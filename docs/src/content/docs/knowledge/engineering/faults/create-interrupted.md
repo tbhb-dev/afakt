@@ -30,7 +30,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Read in code | No |
 
-Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
+Ctrl-C cleans up after itself, and so does a `create` that fails before the supervisor starts, such as [on a full disk](mac-disk-full.md). A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
 
 ## Effect
 
@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. afakt doesn't report partial downloads. This comes from reading the code.
+`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. afakt doesn't report partial downloads. This comes from reading the code.
 
 ## Handling
 

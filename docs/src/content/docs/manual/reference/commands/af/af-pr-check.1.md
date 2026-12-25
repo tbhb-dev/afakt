@@ -50,7 +50,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
 
 `--hook`
-: Leave out `//:golangci_lint_test` and `//:go_fix_test`, which are slow.
+: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test` and `//:go_fix_test`, which are slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -70,13 +70,13 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The Bazel tests that depend on the Bazel packages of the changed Go files, without manual tests. It also runs the domain tests that depend on those packages. It leaves out Go files under `vendor/` and `rules/`.
 
 `coverage`
-: The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage.
+: The same rule as `af pr coverage`, with the coverage that those tests wrote. It takes the lines of `internal/adapter/outbound/store/postgres` and `internal/bootstrap/server` as covered, because CI also tests these packages with Postgres. CI decides their coverage. On a Mac, it leaves out files that need cgo, because these tests run without it. A CI job on macOS tests those files.
 
 `Go formatting`
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
 `front matter`
 : `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.

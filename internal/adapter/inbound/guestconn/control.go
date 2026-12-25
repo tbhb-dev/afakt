@@ -12,21 +12,30 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-// maxGuestText is about how much of the guest's text an error carries.
-const maxGuestText = 200
+const (
+	// maxGuestText is about how much of the guest's text an error carries. It has
+	// room for the 256 bytes of a wire.Quote and the words before it, so that a
+	// quoted text stays whole.
+	maxGuestText = 320
+	// The most answers that no call waits for: a rate, and a burst.
+	droppedPerSecond, droppedBurst = 100, 200
+)
 
 var (
 	// ErrViolation is a guest that broke the rules of the control stream or of a
 	// command's stream.
 	ErrViolation = errors.New("guest broke the rules of the protocol")
 
-	errNotice = errors.New("a notification that nothing waits for")
+	errNotice  = errors.New("a notification that nothing waits for")
+	errDropped = fmt.Errorf("%w: too many answers that no call waits for", ErrLimit)
 )
 
 // short cuts text that has some of the guest's in it.
@@ -56,18 +65,45 @@ type Control struct {
 	// outbox has no buffer, so that a message which the writer didn't take never
 	// reaches the guest.
 	outbox chan []byte
-	// cancels has the newest notices that cancel a call. Only sent calls get one,
-	// so there's room for each while the guest doesn't read.
+	// cancels has the notices that cancel an exec. Each holds the slot of its call
+	// until the writer has written and flushed it.
 	cancels chan []byte
 	slots   chan struct{} // a call holds one
-	done    chan struct{} // closed once the stream is over
+	checks  chan struct{} // a call of health holds one of these instead
+	done    chan struct{} // closed once the session is over
+	why     error         // set before done closes
 
 	mu sync.Mutex
 	// pending has each call by its id, while its caller waits for the answer.
 	pending map[string]*call
-	// starts has each container.start whose container hasn't exited.
-	starts map[string]bool
+	// starts has the container's name for the id of each container.start that
+	// can still be followed by an exit.
+	starts  map[string]string
+	dropped allowance
 }
+
+// allowance is a token bucket for droppedPerSecond and droppedBurst. The zero
+// value is a full one.
+type allowance struct{ full time.Time } // when it's full again
+
+// take uses up one, and reports whether there was one.
+func (a *allowance) take(now time.Time) bool {
+	if a.full.Before(now) {
+		a.full = now
+	}
+
+	a.full = a.full.Add(time.Second / droppedPerSecond)
+
+	return a.full.Sub(now) <= droppedBurst*time.Second/droppedPerSecond
+}
+
+// Done returns a channel that closes when the session of this control stream has
+// ended. The end of another connection doesn't close it.
+func (c *Control) Done() <-chan struct{} { return c.done }
+
+// Err returns the reason for the end of the session. It's only set once the
+// channel of Done has closed.
+func (c *Control) Err() error { return c.why }
 
 // call is a request that the guest hasn't answered.
 type call struct {
@@ -83,11 +119,17 @@ type answer struct {
 // control serves the control stream until the session ends. Its own goroutine
 // writes, and another one reads.
 func (s *session) control(writer http.ResponseWriter, request *http.Request) {
+	if !s.server.choose(s) {
+		s.end(ErrSuperseded)
+		panic(http.ErrAbortHandler)
+	}
+
 	control := &Control{ //nolint:exhaustruct_v5 // the mutex starts at zero
 		checker: s.server.checker, end: s.end, exited: s.server.config.Exited, execs: s.execs,
-		pending: map[string]*call{}, starts: map[string]bool{},
+		pending: map[string]*call{}, starts: map[string]string{},
 		outbox: make(chan []byte), cancels: make(chan []byte, maxCalls),
-		slots: make(chan struct{}, maxCalls), done: make(chan struct{}),
+		slots: make(chan struct{}, maxCalls), checks: make(chan struct{}, maxCalls),
+		done: make(chan struct{}),
 	}
 	out := http.NewResponseController(writer)
 
@@ -106,11 +148,19 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	s.end(ErrLost) // unless there's a reason already
-	close(control.done)
 
-	_ = request.Body.Close() // unblocks the reader
-
+	// The closed connection ends the reader, once it has handled what had
+	// arrived. Closing the body would discard that, and with it exit reports.
 	working.Wait()
+
+	// The calls that still wait hear of the end from done.
+	control.mu.Lock()
+	clear(control.pending)
+	clear(control.starts)
+	control.mu.Unlock()
+
+	control.why = s.reason()
+	close(control.done)
 }
 
 // write sends each call's request, and the notices that cancel one, until the
@@ -118,18 +168,26 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 // for it leaves at its own time limit.
 func (c *Control) write(writer io.Writer, flush func() error, closed <-chan struct{}) {
 	for {
-		var next []byte
+		var (
+			next   []byte
+			notice bool
+		)
 
 		select {
 		case <-closed:
 			return
 		case next = <-c.outbox:
 		case next = <-c.cancels:
+			notice = true
 		}
 
 		// The end of the session unblocks this.
 		if shared.WriteMessage(writer, next) != nil || flush() != nil {
 			return
+		}
+
+		if notice {
+			<-c.slots
 		}
 	}
 }
@@ -158,7 +216,8 @@ func (c *Control) read(body io.Reader) {
 }
 
 // received checks one message. An answer goes to the call that waits for it. One
-// that nobody waits for is dropped, because an honest guest can be late.
+// that nobody waits for is dropped, because an honest guest can be late, up to a
+// rate.
 // container.exited is all else that the guest may send.
 func (c *Control) received(data []byte) error {
 	var (
@@ -199,10 +258,16 @@ func (c *Control) received(data []byte) error {
 
 	waiting, ok := c.pending[callID]
 	if !ok {
+		if !c.dropped.take(time.Now()) {
+			return errDropped
+		}
+
 		return nil
 	}
 
-	if got.err == nil {
+	if got.err != nil {
+		delete(c.starts, callID) // no exit follows a start that the guest refused
+	} else {
 		err := waiting.method.check(c.checker, got.result)
 		if err != nil {
 			return err
@@ -231,16 +296,20 @@ func (c *Control) notified(data []byte) error {
 	params, err := wirecheck.Decode[guestv1.ContainerExitedParams](
 		c.checker, "ContainerExitedParams", notice.Params,
 	)
+	if err == nil {
+		err = guestrules.ContainerExited(params)
+	}
+
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // the caller adds context
 	}
 
 	c.mu.Lock()
-	started := c.starts[params.RequestId]
+	name, started := c.starts[params.RequestId]
 	delete(c.starts, params.RequestId)
 	c.mu.Unlock()
 
-	if !started {
+	if !started || name != params.Name {
 		return errNotice
 	}
 

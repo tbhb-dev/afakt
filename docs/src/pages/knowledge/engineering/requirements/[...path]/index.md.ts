@@ -7,8 +7,8 @@ import type { APIContext, InferGetStaticPropsType } from "astro"
 import { getCollection } from "astro:content"
 import { link, page } from "../../../../../records/markdown"
 import { capital, index, requirement, systems } from "../../../../../records/model"
-import { withArticle } from "../../../../../records/sentence"
 import { COMES_FROM } from "../../../../../records/target"
+import { withArticle } from "../../../../../records/text"
 
 export async function getStaticPaths() {
   return [
@@ -26,9 +26,8 @@ export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof g
       ...(rows.length ? [rows.map(({ sentence, href, badge }) => `- ${link(sentence, href)} (${badge.label})`).join("\n")] : []),
     ]).join("\n\n"))
   }
-  const { sentence, reason, badge, part, origins, verifications } = await requirement(props.entry)
+  const { sentence, reason, part, origins, verifications } = await requirement(props.entry)
   return page(sentence, reason, [
-    `**Status:** ${badge.label}`,
     `**Part of afakt:** ${part.map(({ title, page }) => link(title, page)).join(" › ")}`,
     `## Why\n\n${reason}`,
     `**${COMES_FROM}:**\n\n${origins.map(({ kind, text, href }) => `- ${kind}: ${link(text, href)}`).join("\n")}`,

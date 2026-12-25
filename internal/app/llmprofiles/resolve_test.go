@@ -5,6 +5,7 @@ package llmprofiles //nolint:testpackage // The tests look into memory.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -287,6 +288,68 @@ func TestFailedLoadPauses(t *testing.T) {
 			t.Error("a failure stays in memory after its pause")
 		}
 	})
+}
+
+// Only an error that answers until the pause is over has the mark.
+func TestPausedErrorsAreMarked(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fix := newResolving(t)
+		check := func(err, want error, marked bool) {
+			t.Helper()
+			wantErr(t, "Resolve", err, want)
+
+			if errors.Is(err, ErrLoadPaused) != marked {
+				t.Errorf("the mark on %v isn't %t", err, marked)
+			}
+		}
+
+		fix.store.readErr = errDatabase
+		check(fix.resolve(t.Context()).err, errDatabase, false)
+
+		fix.store.readErr = nil
+		leaving, cancel := context.WithCancel(t.Context())
+		open := fix.hold()
+		left, dropped := fix.start(leaving), fix.start(t.Context())
+
+		cancel()
+		check((<-left).err, context.Canceled, false)
+		fix.Fail(port.ErrSecretStoreLocked)
+		fix.svc.EvictSecret(fix.first)
+		open()
+		check((<-dropped).err, port.ErrSecretStoreLocked, false)
+
+		fix.Fail(port.ErrSecretNotFound)
+
+		for range 2 { // From the load, and from memory.
+			check(fix.resolve(t.Context()).err, llmprofile.ErrSecretMissing, true)
+		}
+	})
+}
+
+// The first request after the database or the audit log is back works.
+func TestDatabaseFailuresDontPause(t *testing.T) {
+	t.Parallel()
+
+	fix := newResolving(t)
+	for want, failing := range map[error]*error{
+		port.ErrDatabaseUnavailable: &fix.store.secretErr,
+		secrets.ErrAuditUnavailable: &fix.auditErr,
+	} {
+		*failing = errDatabase
+		err := fix.resolve(t.Context()).err
+		wantErr(t, "Resolve", err, want)
+
+		*failing = nil
+
+		wantErr(t, "Resolve(after it)", fix.resolve(t.Context()).err, nil)
+
+		if errors.Is(err, ErrLoadPaused) {
+			t.Errorf("%v has a pause", err)
+		}
+
+		fix.svc.EvictSecret(fix.first)
+	}
 }
 
 func TestResolveErrors(t *testing.T) {

@@ -4,7 +4,7 @@ import React from 'react'
 import { useState, useRef, useEffect } from 'react'
 import { Work, Sheet } from './InteractionPatterns'
 import { Button } from '@afakt/ui'
-import { AlarmBadge } from '@afakt/ui'
+import { AlarmBadge, AlarmCounts, type AlarmLevel } from '@afakt/ui'
 import { Time } from '@afakt/ui'
 import { sample } from './times'
 import { run } from './sb-c09-patterns'
@@ -19,11 +19,12 @@ import './InteractionPatterns.css'
 import './NavigationAndAudiences.css'
 
 const preference = 'sky-route.ada.navigation'
+type Alarm = 'open' | 'acknowledged'
 type WorkspaceStart = {
   home: string
   detail?: boolean
   areaClosed?: boolean
-  initialAlarm?: string
+  initialAlarm?: Alarm
   initialDetail?: boolean
   initialQuery?: string
   initialRole?: string
@@ -34,12 +35,16 @@ type WorkspaceStart = {
   focusSkip?: boolean
 }
 export function Workspace({
-  initialAlarm = 'Clear',
+  initialAlarm,
+  unavailable = false,
   collapsed,
   focusSkip,
   ...start
 }: WorkspaceStart) {
   const [alarm, signal] = useState(initialAlarm)
+  // The strip, the navigation, and the alarm panel all lose the alarms with the coverage.
+  const [lost, fail] = useState(unavailable)
+  const counts = lost ? undefined : { now: Number(!!alarm), today: 0 }
   return (
     <div
       className="audience-frame"
@@ -69,9 +74,9 @@ export function Workspace({
           collapsed ?? localStorage.getItem(preference) === 'true'
         }
         showHeading={false}
-        counts={{ 'Active alarms': Number(alarm !== 'Clear') }}
+        counts={counts}
       >
-        <Destination {...start} alarm={alarm} signal={signal} />
+        <Destination {...start} {...{ alarm, signal, lost, fail, counts }} />
       </AppShell>
     </div>
   )
@@ -85,12 +90,17 @@ function Destination({
   initialPanel = '',
   detail = false,
   areaClosed = false,
-  unavailable = false,
   alarm,
   signal,
+  lost,
+  fail,
+  counts,
 }: WorkspaceStart & {
-  alarm: string
-  signal: (s: string) => void
+  alarm?: Alarm
+  signal: (alarm?: Alarm) => void
+  lost: boolean
+  fail: (lost: boolean) => void
+  counts?: Record<AlarmLevel, number>
 }) {
   const [route, go] = useState(home),
     [panel, show] = useState(initialPanel),
@@ -100,7 +110,6 @@ function Destination({
       areaClosed ? [home.split(' / ')[0]] : [],
     ),
     [draft, write] = useState('Check the coastal replay before release.'),
-    [lost, fail] = useState(unavailable),
     [full, expand] = useState(detail),
     [south, selectSouth] = useState(false),
     [board, selectCard] = useState('Coastal replay'),
@@ -122,7 +131,7 @@ function Destination({
   }, [shell])
   const [layer, name] = route.split(' / ')
   const factory = layer === 'Factory',
-    active = alarm !== 'Clear'
+    active = !lost && !!alarm
   function visit(path: string) {
     shell?.querySelector<HTMLDialogElement>('.workspace-drawer')?.close()
     remember('')
@@ -160,20 +169,20 @@ function Destination({
     <div className="stack">
       {active ? (
         <>
-          <AlarmBadge priority={1} count="1 runner" cause="Runner offline" />Restore
+          <div className="row"><AlarmBadge level="now" state={alarm!} /> 1 runner · Runner offline</div>Restore
           north before the queue stalls.
           <Button
-            disabled={alarm === 'Acknowledged'}
-            onClick={() => signal('Acknowledged')}
+            disabled={alarm === 'acknowledged'}
+            onClick={() => signal('acknowledged')}
           >
-            {alarm === 'Acknowledged'
+            {alarm === 'acknowledged'
               ? 'Acknowledged'
               : 'Acknowledge · Confirm seen'}
           </Button>
-          <Button onClick={() => signal('Clear')}>Confirm recovery</Button>
+          <Button onClick={() => signal()}>Confirm recovery</Button>
         </>
       ) : (
-        'No active alarms'
+        <AlarmCounts counts={counts} />
       )}
     </div>
   )
@@ -215,8 +224,8 @@ function Destination({
           {createPortal(
             <>
               {factory && (
-                <Button onClick={() => show('Active alarms')}>
-                  Active alarms ↗
+                <Button onClick={() => show('Alarms')}>
+                  Alarms ↗
                 </Button>
               )}
               <span>
@@ -237,7 +246,7 @@ function Destination({
               <div className="layer-menu">
                 {permitted.map(([area, items], i) => {
                   const open = !closed.includes(area),
-                    mark = area === 'Factory' && active ? 'P1' : ''
+                    mark = area !== 'Factory' ? '' : lost ? <span role="img" aria-label="Alarms unknown">?</span> : active ? 'Now' : ''
                   return (
                     <React.Fragment key={area}>
                       {(area === 'Platform' || !i) && (
@@ -371,14 +380,13 @@ function Destination({
                   {lost ? 'Retry coverage' : 'Lose coverage'}
                 </Button>
                 <Button
-                  onClick={() =>
-                    active ? show('Active alarms') : signal('Active')
-                  }
+                  disabled={lost}
+                  onClick={() => active ? show('Alarms') : signal('open')}
                 >
-                  {active ? 'Inspect P1' : 'Receive alarm'}
+                  {active ? 'Inspect alarm' : 'Receive alarm'}
                 </Button>
               </div>
-              {(name === 'Active alarms' || (active && factory)) && alert}
+              {(name === 'Alarms' || (active && factory)) && alert}
               {role === 'Visitor' && (
                 <p>
                   {
@@ -540,7 +548,7 @@ function Destination({
                 ? 'Crosswind check · Awaiting reviewer signature.'
                 : 'Coastal replay · Turn radius met the expected limit.'}</RecordText>
             </p>
-          ) : panel === 'Active alarms' ? (
+          ) : panel === 'Alarms' ? (
             alert
           ) : panel === 'Account' ? (
             <>

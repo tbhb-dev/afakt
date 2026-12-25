@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3wf30bn1p60gzk19ae
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-25T02:56:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -34,7 +34,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 
 ## Store
 
-The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-locked` too.
+The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-unanswered`, because the keychain can be open, and the call can still finish later.
 
 The server doesn't stop when its store fails. `afakt secret list` and `view` still work, because they need only the database. `GET /readyz` reports the store as failed.
 
@@ -42,9 +42,10 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 
 | What stops | What happens |
 | --- | --- |
-| The command | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
+| The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
+| The command, during a run | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
 | The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. After a refresh, the server first [looks for a new sign-in](rotation.md#after-a-crash). Then it deletes the folder |
-| The server, during a sign-in | The person starts again. The next start ends the tool and deletes the folder |
+| The server, during a sign-in | The person starts again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
@@ -60,15 +61,18 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | --- | --- | --- |
 | A refresh takes up to 60 seconds | None, the request waits | No |
 | A refresh takes longer | `503` | No |
-| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-unavailable` | Yes |
+| Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
+| Store didn't answer in time, and the gateway doesn't have the value in memory | `503`, `secret-store-unanswered` | Yes |
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
-| Secret expired, revoked, or missing | `401`, `secret-needs-rotation` | Yes |
-| Secret [deleted](rotation.md#deletion) during the launch | `401`, `secret-not-found` | Yes |
+| Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
+| Secret's value missing from the store | `403`, `secret-missing` | Yes |
+| Vendor refuses the secret with a `401` | The vendor's own answer | No |
+| Secret [deleted](rotation.md#deletion) during the launch | `403`, `secret-not-found` | Yes |
 
 The message says what the person who runs afakt has to do. The name of the secret isn't in it.
 
 **With a pause, the server also tells the person (proposed).** Otherwise the agent's program gives up, and its work so far ends with it. The launch goes on when the cause is gone, such as after `afakt secret rotate`. Nobody can rotate a deleted secret. In that case, the person points the profile to another one, and the gateway gets a new grant.
 
-**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`.
+**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`. In a later trial with a `503` and `Retry-After: 5`, Claude Code went on for 193 seconds and Codex for 145.
 
 A `429` or `529` from the vendor passes through, and so do the repeats. Claude Code and Gemini's command go on for minutes, often without a word to the person.

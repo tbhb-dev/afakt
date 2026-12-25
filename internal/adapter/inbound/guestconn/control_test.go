@@ -9,11 +9,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -212,6 +214,115 @@ func (g *guest) canceled(t *testing.T, id string) {
 	}
 }
 
+// checkCallTimeout runs one syncClock or health call and asserts that it either
+// answers just before want or times out at want, without $/cancelRequest.
+func checkCallTimeout(
+	t *testing.T, run *rapid.T, method string, meta *guestv1.Meta,
+	caller, want time.Duration, answer bool,
+) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), caller)
+		defer cancel()
+
+		var params any = guestv1.HealthParams{UnderscoreMeta: meta}
+
+		reply := healthy
+
+		if method == "syncClock" {
+			params = guestv1.SyncClockParams{UnderscoreMeta: meta, Now: "2026-01-02T03:04:05Z"}
+			reply = `{"jsonrpc":"2.0","id":"ID","result":{}}`
+		}
+
+		began := time.Now()
+		done := machine.call(ctx, method, params)
+		callID := machine.receive(t)
+
+		if answer {
+			time.Sleep(want - time.Millisecond)
+			machine.send(t, callID, reply)
+
+			err := <-done
+			if err != nil {
+				run.Fatalf("%s answered before %v: %v", method, want, err)
+			}
+
+			return
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != want {
+			run.Fatalf("%s after %v (want %v): %v", method, time.Since(began), want, err)
+		}
+
+		// Only exec sends a cancel notice, so the guest reads the next request.
+		machine.health(t, nil)
+
+		next, err := shared.ReadMessage(machine.from)
+		if err != nil || !strings.Contains(string(next), `"method":"health"`) {
+			run.Fatalf("after the timeout of %s: %s: %v", method, next, err)
+		}
+	})
+}
+
+func drawClockTimeout(run *rapid.T) (*guestv1.Meta, time.Duration) {
+	want := 2 * time.Second
+
+	switch rapid.IntRange(0, 5).Draw(run, "kind") {
+	case 0: // nil _meta
+		return nil, want
+	case 1: // empty _meta
+		return new(guestv1.Meta), want
+	case 2: // zero
+		return &guestv1.Meta{TimeoutMs: new(0)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 3: // negative (invalid)
+		neg := rapid.IntRange(-5000, -1).Draw(run, "neg")
+
+		return &guestv1.Meta{TimeoutMs: new(neg)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 4: // above ceiling (invalid)
+		over := rapid.IntRange(5001, 20000).Draw(run, "over")
+
+		return &guestv1.Meta{TimeoutMs: new(over)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	default: // valid positive within ceiling
+		ms := rapid.IntRange(1, 5000).Draw(run, "ms")
+		want = time.Duration(ms)*time.Millisecond + time.Second
+
+		return &guestv1.Meta{TimeoutMs: new(ms)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	}
+}
+
+// TestCallTimeout checks that syncClock honors valid _meta.timeout_ms values
+// up to the five-second ceiling, while health ignores _meta.timeout_ms and an
+// earlier caller deadline still wins.
+func TestCallTimeout(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		meta, want := drawClockTimeout(run)
+
+		caller := time.Minute
+
+		if rapid.Bool().Draw(run, "shortCaller") {
+			ms := rapid.IntRange(10, int(want.Milliseconds())-1).Draw(run, "caller")
+			caller = time.Duration(ms) * time.Millisecond
+			want = caller
+		}
+
+		checkCallTimeout(
+			t, run, "syncClock", meta, caller, want, rapid.Bool().Draw(run, "answer"),
+		)
+	})
+
+	// Health ignores _meta.timeout_ms and keeps its 2-second host limit.
+	//nolint:exhaustruct_v5 // only timeout_ms
+	checkCallTimeout(
+		t, nil, "health", &guestv1.Meta{TimeoutMs: new(5000)}, time.Minute, 2*time.Second, false,
+	)
+}
+
 // The grace period of a shutdown comes on top of its time limit.
 func TestShutdownGrace(t *testing.T) {
 	t.Parallel()
@@ -221,14 +332,12 @@ func TestShutdownGrace(t *testing.T) {
 		began, grace := time.Now(), 5000
 		done := machine.call(t.Context(), "shutdown",
 			guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: &grace})
-		callID := machine.receive(t)
+		machine.receive(t)
 
 		err := <-done
 		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != 16*time.Second {
 			t.Errorf("shutdown after %v: %v", time.Since(began), err)
 		}
-
-		machine.canceled(t, callID)
 	})
 }
 
@@ -239,12 +348,12 @@ func TestCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		done := machine.call(ctx, "health", struct{}{})
+		done := machine.call(ctx, "exec", struct{}{})
 		callID := machine.receive(t)
 
 		go cancel()
 
-		machine.send(t, callID, healthy)
+		machine.send(t, callID, executed)
 
 		err := <-done
 		if (err != nil && !errors.Is(err, context.Canceled)) || machine.reason() != nil {
@@ -257,42 +366,65 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+// unanswered expects that each of these calls has ended without an answer.
+func unanswered(t *testing.T, calls []chan error) {
+	t.Helper()
+
+	for number, done := range calls {
+		if len(done) == 0 {
+			t.Fatal("a call still waits:", number)
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) {
+			t.Errorf("call %d: %v", number, err)
+		}
+	}
+}
+
 // A guest that's silent for 200 calls and then answers them all keeps its
-// session. Meanwhile, the calls cost the host no goroutine.
-//
-//nolint:paralleltest // it counts goroutines
+// session. Meanwhile, each call has ended, and the host keeps nothing of it.
 func TestLateAnswers(t *testing.T) {
+	t.Parallel()
+
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		health := func() chan error { return machine.call(t.Context(), "health", struct{}{}) }
 
-		synctest.Wait()
-
-		before := runtime.NumGoroutine()
+		calls := make([]chan error, 0, 200)
 
 		for range 199 { // each waits for 2 seconds, so more than ten run at once
-			health()
+			calls = append(calls, health())
+
 			time.Sleep(150 * time.Millisecond)
 		}
 
-		// This one fills the window, so the notices for the last ones have to wait.
-		err := <-machine.call(t.Context(), "exec", []string{strings.Repeat("a", 40<<10)})
+		// This request and the health checks fit in the window without a reader.
+		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
+		defer cancel()
 
+		calls = append(calls, machine.call(limited, "exec", []string{strings.Repeat("a", 40<<10)}))
+
+		time.Sleep(11 * time.Second)
 		synctest.Wait()
 
-		if now := runtime.NumGoroutine(); now != before || !errors.Is(err, guestconn.ErrNoAnswer) {
-			t.Errorf("%d goroutines, and %d before the calls: %v", now, before, err)
-		}
+		unanswered(t, calls)
 
 		for range 200 {
 			machine.send(t, machine.receive(t), healthy)
+		}
+
+		synctest.Wait()
+
+		if kept := machine.control.Kept(); kept != 0 {
+			t.Error("kept:", kept)
 		}
 
 		next := health()
 
 		machine.send(t, machine.receive(t), healthy)
 
-		err = errors.Join(<-next, machine.reason())
+		err := errors.Join(<-next, machine.reason())
 		if err != nil {
 			t.Error(err)
 		}
@@ -307,7 +439,7 @@ func TestContainerExited(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
-		machine.call(t.Context(), "container.start", struct{}{})
+		machine.call(t.Context(), "container.start", started)
 		callID := machine.receive(t)
 
 		// It may come before the answer to its start.
@@ -325,6 +457,11 @@ func TestContainerExited(t *testing.T) {
 	})
 }
 
+// started is a container.start of the container in exited, which is held.
+//
+//nolint:exhaustruct_v5,gochecknoglobals // nothing changes it
+var started = guestv1.ContainerStartParams{Name: "a"}
+
 // Each of these ends the session, with little of the guest's text in the reason.
 func TestBadMessages(t *testing.T) {
 	t.Parallel()
@@ -332,21 +469,32 @@ func TestBadMessages(t *testing.T) {
 	long := strings.Repeat("a", 4000)
 
 	for name, message := range map[string]string{
-		"an exit without a start": exited,
-		"an unknown notification": `{"jsonrpc":"2.0","method":"taskExited","params":{}}`,
-		"a request":               `{"jsonrpc":"2.0","id":"ID","method":"health","params":{}}`,
-		"a long field":            `{"jsonrpc":"2.0","id":"ID","result":{},"` + long + `":1}`,
+		"an exit without a start":   strings.ReplaceAll(exited, "ID", "c_00000000000000000000000000"),
+		"an exit with another name": strings.Replace(exited, `"a"`, `"b"`, 1),
+		"a lost container's code":   strings.Replace(exited, `"exited","code"`, `"lost","code"`, 1),
+		"an unknown notification":   `{"jsonrpc":"2.0","method":"taskExited","params":{}}`,
+		"a request":                 `{"jsonrpc":"2.0","id":"ID","method":"health","params":{}}`,
+		"a long field":              `{"jsonrpc":"2.0","id":"ID","result":{},"` + long + `":1}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
 				machine := commanded(t)
-				machine.send(t, "c_00000000000000000000000000", message)
+				machine.call(t.Context(), "container.start", started)
+				machine.send(t, machine.receive(t), message)
 
 				err := machine.reason()
-				if !errors.Is(err, guestconn.ErrViolation) || len(err.Error()) > 300 {
+				if !errors.Is(err, guestconn.ErrViolation) || len(err.Error()) > 400 {
 					t.Errorf("reason: %v", err)
+				}
+
+				// What the message check has quoted is still whole.
+				_, quoted, found := strings.Cut(err.Error(), `"`)
+				_, broken := strconv.Unquote(`"` + quoted)
+
+				if found && broken != nil {
+					t.Errorf("a cut quote: %v", err)
 				}
 			})
 		})
@@ -391,8 +539,11 @@ func TestStoppedReading(t *testing.T) {
 		}
 		began := time.Now()
 		// The second request doesn't fit into the stream's window.
-		first := machine.call(t.Context(), "exec", params)
-		second := machine.call(t.Context(), "exec", params)
+		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
+		defer cancel()
+
+		first := machine.call(limited, "exec", params)
+		second := machine.call(limited, "exec", params)
 
 		synctest.Wait()
 
@@ -438,5 +589,277 @@ func TestStuckReady(t *testing.T) {
 
 		<-machine.control
 		<-machine.control
+	})
+}
+
+const accepted = `{"jsonrpc":"2.0","id":"ID","result":{"started":true}}`
+
+const refused = `{"jsonrpc":"2.0","id":"ID","error":{"code":-32003,` +
+	`"message":"a","data":{"reason":"not_ready"}}}`
+
+// A call of exec waits for a paused guest, as long as its caller and the session
+// last. The host keeps nothing of a session that has ended.
+func TestCallWaits(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		answered := machine.call(t.Context(), "exec", struct{}{})
+		callID := machine.receive(t)
+		canceled := machine.call(ctx, "exec", struct{}{})
+
+		machine.receive(t)
+
+		lost := machine.call(t.Context(), "container.start", started)
+
+		machine.receive(t)
+		time.Sleep(10 * time.Minute)
+		machine.send(t, callID, executed)
+
+		cancel()
+
+		got, err := <-answered, <-canceled
+		why := errors.Is(err, context.Canceled)
+
+		if got != nil || !why || !errors.Is(err, guestconn.ErrNoAnswer) {
+			t.Error("answered, and canceled:", got, err)
+		}
+
+		_ = machine.client.Close()
+
+		err = <-lost
+		if !errors.Is(err, guestconn.ErrNoAnswer) || !errors.Is(err, guestconn.ErrSessionEnded) {
+			t.Error("lost:", err)
+		}
+
+		<-machine.control.Done()
+
+		err = <-machine.call(t.Context(), "container.start", started)
+		if kept := machine.control.Kept(); kept != 0 || !errors.Is(err, guestconn.ErrNotSent) {
+			t.Errorf("after the end: %v, kept: %d", err, kept)
+		}
+	})
+}
+
+// Sixteen waiting commands hold up neither health nor shutdown.
+func TestBesideCommands(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		for range 16 {
+			machine.call(t.Context(), "exec", struct{}{})
+			machine.receive(t)
+		}
+
+		machine.health(t, nil)
+		machine.receive(t)
+		machine.call(t.Context(), "shutdown", struct{}{})
+		machine.receive(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
+		err := <-machine.call(ctx, "exec", struct{}{})
+		if !errors.Is(err, guestconn.ErrNotSent) {
+			t.Error("the seventeenth command:", err)
+		}
+	})
+}
+
+// Only the end of its own session closes Done.
+func TestDone(t *testing.T) {
+	t.Parallel()
+
+	for message, want := range map[string]error{"": guestconn.ErrLost, "[]": guestconn.ErrViolation} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := commanded(t)
+			_ = machine.dial().Close() // a stray connection
+
+			stray := <-machine.ended
+
+			synctest.Wait()
+
+			select {
+			case <-machine.control.Done():
+				t.Fatal("a stray connection closed Done:", stray)
+			default:
+			}
+
+			if message == "" {
+				_ = machine.client.Close()
+			} else {
+				machine.send(t, "", message)
+			}
+
+			<-machine.control.Done()
+
+			if !errors.Is(machine.control.Err(), want) {
+				t.Error("ended:", machine.control.Err())
+			}
+		})
+	}
+}
+
+// An exit report that arrived before the connection closed reaches Exited before
+// Done closes, also while the reader is behind.
+func TestExitBeforeDone(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		machine.exited = make(chan guestv1.ContainerExitedParams) // the reader waits in Exited
+
+		var ids [2]string
+
+		for i := range ids {
+			machine.call(t.Context(), "container.start", started)
+			ids[i] = machine.receive(t)
+		}
+
+		for _, callID := range ids {
+			machine.send(t, callID, exited)
+		}
+
+		synctest.Wait() // both reports have arrived
+
+		// The host closes the connection. synctest.Wait can't follow that: the
+		// end of a session waits for its streams with a mutex.
+		if send(t, machine.client, http.MethodGet, "http://host/nothing", http.NoBody) != 0 {
+			t.Fatal("the session is open")
+		}
+
+		for _, callID := range ids {
+			select {
+			case <-machine.control.Done():
+				t.Error("Done closed before Exited")
+			default:
+			}
+
+			if (<-machine.exited).RequestId != callID {
+				t.Error("exited out of order")
+			}
+		}
+
+		<-machine.control.Done()
+	})
+}
+
+// Answers that no call waits for are dropped, at 100 a second and with bursts of
+// 200.
+func TestDroppedAnswers(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		drop := func(count int) {
+			for range count {
+				machine.send(t, "c_00000000000000000000000000", healthy)
+			}
+		}
+
+		drop(200)
+		time.Sleep(2 * time.Second) // all of the burst comes back
+		drop(200)
+
+		for range 300 {
+			time.Sleep(10 * time.Millisecond)
+			drop(1)
+		}
+
+		reason := machine.reason()
+		if reason != nil {
+			t.Fatal("within the limit:", reason)
+		}
+
+		drop(1)
+
+		reason = machine.reason()
+		if !errors.Is(reason, guestconn.ErrLimit) {
+			t.Error("past the limit:", reason)
+		}
+	})
+}
+
+// runCommand runs one command to its end, or loses it in one of three ways.
+func (g *guest) runCommand(t *testing.T, turn int) {
+	t.Helper()
+
+	exec, done := g.exec(t)
+	callID := g.receive(t)
+
+	if turn%4 == 0 {
+		g.send(t, callID, refused)
+	} else {
+		g.send(t, callID, executed)
+	}
+
+	err := <-done
+	if (err != nil) != (turn%4 == 0) {
+		t.Error("exec:", err)
+	}
+
+	switch turn % 4 {
+	case 0, 1:
+		_ = exec.Close() // before a stream opens
+	case 2: // the guest never opens a stream
+	case 3:
+		body, out := io.Pipe()
+		resp := postExec(t, g.client, "/v1/execs/a", exec.Tunnel.Id, body)
+
+		go exit(out)
+
+		_, _, err = drainExec(exec)
+		if !errors.Is(err, io.EOF) {
+			t.Error(err)
+		}
+
+		_ = resp.Body.Close()
+	}
+}
+
+// Nothing stays of 1,000 starts and 1,000 commands that ended, were refused, or
+// were given up.
+func TestManyCommands(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		for turn := range 1000 {
+			time.Sleep(10 * time.Millisecond) // within the limit on dropped answers
+
+			ctx, cancel := context.WithCancel(t.Context())
+			machine.call(ctx, "container.start", started)
+			callID := machine.receive(t)
+
+			switch turn % 3 {
+			case 0:
+				machine.send(t, callID, accepted)
+				machine.send(t, callID, refused) // a second reply, so the exit still comes
+				machine.send(t, callID, exited)
+				<-machine.exited
+			case 1:
+				machine.send(t, callID, refused)
+				synctest.Wait()
+			case 2:
+				cancel()
+				synctest.Wait()
+				machine.send(t, callID, refused) // late
+				machine.send(t, callID, exited)  // It may still come.
+				<-machine.exited
+			}
+
+			cancel()
+			machine.runCommand(t, turn)
+		}
+
+		time.Sleep(time.Minute) // the limit for the streams that never opened
+		synctest.Wait()
+
+		if kept := machine.control.Kept(); kept != 0 || machine.reason() != nil {
+			t.Error("kept:", kept)
+		}
 	})
 }

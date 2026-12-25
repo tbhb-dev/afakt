@@ -1,34 +1,36 @@
 ---
 type: Component Reference
 title: Alarm counts
-description: Compare P1, P2, and P3 totals by area.
+description: Show the number of alarms at each level, or that nobody has to act.
 tags: [design-system, components, status]
 status: experimental
-updated: "2026-12-20"
+updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
-import CountsByArea from "@afakt/ui/AlarmCounts/CountsByArea.example.tsx"
-import countsByAreaSource from "@afakt/ui/AlarmCounts/CountsByArea.example.tsx?raw"
+import CountsByLevel from "@afakt/ui/AlarmCounts/CountsByLevel.example.tsx"
+import countsByLevelSource from "@afakt/ui/AlarmCounts/CountsByLevel.example.tsx?raw"
 
-Compare P1, P2, and P3 totals by area.
+Show the number of alarms at each level, or that nobody has to act.
 
-<Example source={countsByAreaSource}>
-  <CountsByArea client:visible />
+<Example source={countsByLevelSource}>
+  <CountsByLevel client:visible />
 </Example>
 
 ## When to use
 
-Place the counts in the strip or sidebar.
+The [app shell](/knowledge/design/components/navigation-and-shell/app-shell/) shows the counts in the strip on every page. Don't repeat them elsewhere on the page.
 
 ## Anatomy
 
-Each area lists all three priorities, including zero counts.
+Each level has its symbol, its word, and a number. Now comes before today. A level without alarms doesn't appear.
 
 ## States
 
-Pass the same visible alarms as the summary. An area shows All acknowledged only when none await recognition.
+- **Some alarms:** count every alarm that isn't closed. A shelved alarm counts too.
+- **No alarms:** with two zeros, the text is “Nobody has to act”.
+- **Missing data:** without counts, the text is “Alarms unknown”. Leave them out when the server didn't answer, and never pass zeros instead.
 
 ## Phone
 
-Allow each area to wrap.
+The levels wrap onto a second line if they have to.

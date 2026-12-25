@@ -19,8 +19,9 @@ func IsRecord(name string) bool {
 
 	folder, _, nested := strings.Cut(relative, "/")
 
-	return nested &&
-		slices.Contains([]string{"constraints", "needs", "requirements", "systems"}, folder)
+	return nested && slices.Contains(
+		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
+	)
 }
 
 // Span identifies a half-open byte interval in the original document.
@@ -97,6 +98,61 @@ func (p *Page) ID() string { return p.field("x-afakt-id") }
 
 // Type reads the declared page classification.
 func (p *Page) Type() string { return p.field("type") }
+
+// Title reads the declared title.
+func (p *Page) Title() string { return p.field("title") }
+
+// Description reads the declared summary.
+func (p *Page) Description() string { return p.field("description") }
+
+// Tags reads the declared tags and skips values that aren't strings.
+func (p *Page) Tags() []string {
+	values, _ := p.Data["tags"].([]any)
+
+	return stringsIn(values)
+}
+
+func stringsIn(values []any) []string {
+	var texts []string
+
+	for _, value := range values {
+		if text, ok := value.(string); ok {
+			texts = append(texts, text)
+		}
+	}
+
+	return texts
+}
+
+// Target resolves a relation's link to a repository path. A web address stays
+// as it is, and a link of only dots means the index.md of that folder.
+func (p *Page) Target(link string) string {
+	if strings.HasPrefix(link, "https://") {
+		return link
+	}
+
+	target := path.Join(path.Dir(p.Path), link)
+	if strings.HasSuffix(link, ".") {
+		target = path.Join(target, "index.md")
+	}
+
+	return target
+}
+
+// Relations returns the resolved targets under x-afakt-relations by relation name.
+func (p *Page) Relations() map[string][]string {
+	targets := make(map[string][]string)
+
+	relations, _ := p.Data["x-afakt-relations"].(map[string]any)
+	for name, value := range relations {
+		links, _ := value.([]any)
+		for _, link := range stringsIn(links) {
+			targets[name] = append(targets[name], p.Target(link))
+		}
+	}
+
+	return targets
+}
 
 // Status reads the declared review status.
 func (p *Page) Status() string {

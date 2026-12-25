@@ -14,10 +14,15 @@ import (
 	"fmt"
 	"net"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Name is the one host name that the model proxy answers for.
 const Name = "llm.afakt.internal"
+
+// Placeholder is what an agent's program gets in place of a sign-in's token.
+const Placeholder = port.ModelPlaceholder
 
 const (
 	// The guest's clock can be behind the host's.

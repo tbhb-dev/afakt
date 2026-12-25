@@ -56,7 +56,7 @@ func (m *memory) Close() error {
 func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
 // The guest dials until the host takes it, and then answers each of the host's
-// methods. It does nothing with a cancel, and the session goes on.
+// methods. The exec works although it was canceled, and the session goes on.
 //
 //nolint:funlen // one conversation, from the first dial to the shutdown
 func TestFirstDial(t *testing.T) {
@@ -236,6 +236,7 @@ func calls() hostconn.Calls {
 		Shutdown: answer[guestv1.ShutdownParams](
 			guestv1.ShutdownResult{Saved: []guestv1.SavedDisk{"workspace"}},
 		),
+		Canceled: nil,
 	}
 }
 
@@ -278,7 +279,9 @@ func callEach(t *testing.T, control *guestconn.Control) {
 
 	held := guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held container
 	call("container.start", held)
-	call("attach", guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel})
+	call("attach", guestv1.AttachParams{
+		UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel, TtySize: nil,
+	})
 
 	id := "a"
 	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
@@ -297,6 +300,17 @@ type pausing struct {
 	queue  chan []byte
 	closed chan struct{}
 	stop   func()
+}
+
+func newPausing(conn net.Conn, until *atomic.Pointer[time.Time]) *pausing {
+	gone := make(chan struct{})
+	made := &pausing{
+		conn, until, make(chan []byte, 1<<10), gone, sync.OnceFunc(func() { close(gone) }),
+	}
+
+	go made.send()
+
+	return made
 }
 
 func (p *pausing) Read(data []byte) (int, error) {
@@ -351,14 +365,7 @@ func pipeSession(t *testing.T) (*hostconn.Session, *guestconn.Control, func(time
 		near, far := net.Pipe()
 		listener.conns <- far
 
-		gone := make(chan struct{})
-		conn := &pausing{
-			near, until, make(chan []byte, 1<<10), gone, sync.OnceFunc(func() { close(gone) }),
-		}
-
-		go conn.send()
-
-		return conn, nil
+		return newPausing(near, until), nil
 	})
 
 	return session, control, func(pause time.Duration) {
@@ -375,7 +382,7 @@ func TestPause(t *testing.T) {
 		session, control, pause := pipeSession(t)
 		log, code := createLog(t, "flow"), 0
 		bulk := bytes.Repeat([]byte("abcdefgh"), 1<<14)
-		exec, done := openExec(t, session, control, "flow", log, nil, &code)
+		exec, done := openExec(t, session, control, "flow", log, &code)
 
 		go func() { _ = session.Serve(t.Context(), calls()) }()
 
@@ -398,5 +405,36 @@ func TestPause(t *testing.T) {
 		}()
 
 		checkExec(t, exec, done, slices.Repeat(bulk, 2), nil, 0, &code)
+	})
+}
+
+// paused is function in a guest that pauses for an hour once it has the call,
+// and takes two.
+func paused[P, R any](
+	pause func(time.Duration), function func(context.Context, P) (R, error),
+) func(context.Context, P) (R, error) {
+	return func(ctx context.Context, params P) (R, error) {
+		pause(time.Hour)
+		time.Sleep(2 * time.Hour)
+
+		return function(ctx, params)
+	}
+}
+
+// Neither end has a default time limit for a call that the guest has admitted.
+func TestPausedCalls(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		session, control, pause := pipeSession(t)
+		slow := calls()
+		slow.ContainerCreate = paused(pause, slow.ContainerCreate)
+		slow.ContainerStart = paused(pause, slow.ContainerStart)
+		slow.Attach = paused(pause, slow.Attach)
+		slow.Signal = paused(pause, slow.Signal)
+
+		go func() { _ = session.Serve(t.Context(), slow) }()
+
+		callEach(t, control)
 	})
 }

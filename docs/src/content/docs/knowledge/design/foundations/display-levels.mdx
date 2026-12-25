@@ -4,7 +4,7 @@ title: Display levels
 description: Match the scope to the reader’s question.
 tags: [design-system, design-language]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-24"
 ---
 
 Match the scope to the reader’s question. Readers can skip levels. Adjacent columns can show a selection and its details together.
@@ -28,12 +28,12 @@ At level 1 show service health and capacity by environment. At level 2 filter a 
 | Overview | Scan normal flow from left to right. Put the most consequential exception first. |
 | Detail | Locate a constraint in one area or inspect the current step and possible transitions for one item. |
 | Trend | Open a small plot to compare values with limits over time. Keep the scope, units, gaps, and selected time visible. |
-| Alarm summary | List active [alarms](/knowledge/design/patterns/alarms/). Show priority, cause, age, owner, and response. Open the source from each row. |
+| Alarm list | List the [alarms](/knowledge/design/patterns/alarms/) that aren’t closed. Show the level, the consequence, who has each one, and the attempts so far. |
 | Faceplate | Open the same compact item panel from a list or diagram. Keep identity, state, and controls together. |
 
-Start a faceplate on Overview with the actions. Follow with Evidence or Logs, Trends, and Configuration where applicable. Put Alarms last and mark its highest active priority. Give each command a stable position. Keep configuration switches separate from commands.
+Start a faceplate on Overview with the actions. Follow with Evidence or Logs, Trends, and Configuration where applicable. Put Alarms last and mark its most urgent level. Give each command a stable position. Keep configuration switches separate from commands.
 
-Change the list, trends, and alarm summary together when scope changes. Keep the factory alarm count visible. In the summary, **Acknowledge** records recognition. **Shelve** pauses announcements for a stated reason and duration. The `Unshelve` command ends the pause before its stated duration.
+Change the work list, trends, and alarm list together when scope changes. Keep the factory alarm count visible. **Acknowledge** records that the operator has seen an alarm. **Shelve** holds back its messages until a set time. The operator can end the shelving earlier.
 
 ## Scope across experiences
 
@@ -51,7 +51,7 @@ Readers can move from context to detail in each experience layer. Match the [lay
 
 ## Where to start in Factory
 
-Open the factory overview at level 1 (L1) on desktop. On phones, show active alarms first, then decisions, then factory status directly below. Follow [Alarms](/knowledge/design/patterns/alarms/) for escalation. Open a notification directly on its item.
+Open the factory overview at level 1 (L1) on desktop. On phones, show alarms first, then decisions, then factory status directly below. Follow [Alarms](/knowledge/design/patterns/alarms/) for their order. Open a notification directly on its item.
 
 Keep the factory alarm count, current scope, and data freshness visible at every level. Back restores filters, the selected row, keyboard focus, and scroll position. Keep the row under the pointer still during live updates. Offer **Show new items** if sorting would move it.
 

@@ -11,9 +11,9 @@ x-afakt-synonyms:
 x-afakt-relations:
   distinct-from: [container-image.md]
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T22:03:54Z"
-updated: "2026-12-23"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T08:13:19Z"
+updated: "2026-12-24"
 ---
 
-afakt builds and signs this image. A [container image](container-image.md) supplies the files for work inside the guest.
+afakt builds and signs this image. Today the host checks its digests and [not the signature](../engineering/architecture/workloads/vm-images.md#in-the-first-iteration). A [container image](container-image.md) supplies the files for work inside the guest.

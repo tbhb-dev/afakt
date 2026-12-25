@@ -20,6 +20,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
 
 type (
@@ -72,7 +73,8 @@ func (l layout) image(
 	cfg.Config.User, cfg.Config.WorkingDir = "1000:1000", "/workspace"
 
 	for _, name := range names {
-		path, desc, diffID := blob(t, gzipped, []entry{file(name, arch)})
+		entries := []imagedisktest.Entry{imagedisktest.File(name, arch)}
+		path, desc, diffID := blob(t, gzipped, entries)
 
 		data, err := os.ReadFile(filepath.Clean(path))
 		if err != nil {
@@ -202,10 +204,9 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 
 		_, err := open(t, dir).Image(t.Context(), string(source), "amd64", "")
 
-		left, readErr := os.ReadDir(dir)
-		if err == nil || !strings.Contains(err.Error(), "can't be applied") ||
-			readErr != nil || len(left) != 0 {
-			t.Errorf("%s: %v, %d files, %v", name, err, len(left), readErr)
+		got := left(t, dir)
+		if err == nil || !strings.Contains(err.Error(), "can't be applied") || got != onlyLock {
+			t.Errorf("%s: %v, and the folder has %q", name, err, got)
 		}
 	}
 }
@@ -214,21 +215,21 @@ func TestOpenRemovesOnlyStalePartialFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "1.partial")
+	disk, stale := filepath.Join(dir, "disk"), filepath.Join(dir, "1.partial")
 
 	var kept error
 
 	open(t, dir)
 
 	// Another run opens the cache while this one writes a disk.
-	err := imagedisk.Publish(filepath.Join(dir, "disk"), func() (io.ReadCloser, error) {
+	err := imagedisk.Publish(t.Context(), disk, func() (io.ReadCloser, error) {
 		err := os.WriteFile(stale, nil, 0o600)
 
 		open(t, dir)
 
 		_, kept = os.Stat(stale)
 
-		return io.NopCloser(bytes.NewReader(pack(t, nil))), err
+		return io.NopCloser(bytes.NewReader(imagedisktest.Pack(t, nil))), err
 	})
 
 	open(t, dir)

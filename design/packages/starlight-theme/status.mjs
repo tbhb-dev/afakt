@@ -3,7 +3,8 @@
 
 // What each frontmatter `status` means, by document type. The frontmatter
 // schema sets which values each type allows. Every allowed value needs a
-// meaning here, so the status popover can explain it.
+// meaning here, so the status popover can explain it. The sidebar marks a page
+// whose status has `mark`, because its design may not match the code.
 
 const lifecycle = {
   draft: { label: "Draft", variant: "caution", meaning: "This page is still being written. It may change, and parts of it may not match how afakt works yet." },
@@ -13,7 +14,7 @@ const lifecycle = {
 
 const architecture = {
   ...lifecycle,
-  draft: { ...lifecycle.draft, meaning: "This page describes the design afakt is building toward. The code doesn't match it yet." },
+  draft: { ...lifecycle.draft, mark: true, meaning: "This page describes the design afakt is building toward. The code doesn't match it yet." },
   stable: { ...lifecycle.stable, meaning: "The code matches the design this page describes." },
 }
 
@@ -90,18 +91,13 @@ export const statuses = {
   "Term Alias": term,
   Architecture: {
     ...process,
-    wip: { ...process.wip, meaning: "This design still has open decisions. Don't build from it yet." },
-    draft: { ...process.draft, meaning: "This design is settled, but the code may not match it yet." },
+    wip: { ...process.wip, mark: true, meaning: "This design still has open decisions. Don't build from it yet." },
+    draft: { ...process.draft, mark: true, meaning: "This design is settled, but the code may not match it yet." },
     approved: { ...process.approved, meaning: "A review accepted this page, and it matches the code." },
   },
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,
-  Standard: {
-    draft: { label: "Draft", variant: "caution", meaning: "This standard is proposed and not yet in force." },
-    active: { label: "Active", variant: "success", meaning: "This standard is in force. Follow it." },
-    deprecated: { label: "Deprecated", variant: "danger", meaning: "This standard is no longer in force." },
-  },
   "Component Reference": {
     draft: { label: "Draft", variant: "caution", meaning: "This component is still being designed. Don't use it yet." },
     experimental: { label: "Experimental", variant: "note", meaning: "You can use this component, but it may change without notice." },
@@ -124,13 +120,11 @@ export const statuses = {
   },
 }
 
-/** A page's status and last-change date. Knowledge base types have a status key of their own, and `generated.at`. */
+/** A page's status. Knowledge base types have a status key of their own. */
 export function attributes(data) {
   const key = `x-afakt-${data.type?.toLowerCase().replaceAll(" ", "-")}-status`
   const value = data.status ?? data[key]
-  // Older pages have a list in `generated`, and a list's own `at` is a function.
-  const at = Array.isArray(data.generated) ? undefined : data.generated?.at
-  return { state: value && status(data.type, value), updated: data.updated ?? at?.slice(0, 10) }
+  return { state: value && status(data.type, value) }
 }
 
 /** The label, badge variant and meaning for a page's status. Throws when the status has no meaning. */

@@ -6,24 +6,44 @@ package workload
 
 import "time"
 
+// MinFreeSpace is how many bytes the disk for workloads needs before one starts.
+// A worker will use the same limit: docs/src/requirements/space-for-the-computer.yaml.
+const MinFreeSpace = 10 << 30
+
 // LocalState says whether a local workload's supervisor and main process are there.
 type LocalState string
 
 // States of a local workload.
 const (
 	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
-	LocalExited  LocalState = LocalState(Exited) // It's held, and its main process has ended.
-	LocalLost    LocalState = "lost"             // The supervisor is gone and the disks remain.
+	LocalExited  LocalState = LocalState(Exited) // Its main process has ended.
+	LocalLost    LocalState = "lost"             // The supervisor ended first. The disks remain.
 	LocalUnknown LocalState = "unknown"          // The records don't say.
 )
 
+// LocalOptions are the settings of a new workload on this machine.
+type LocalOptions struct {
+	Image string // Empty means the default image.
+	//exhaustruct:optional
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
+}
+
 // Local describes a workload on this machine.
 type Local struct {
-	ID        string     `json:"id"`
-	State     LocalState `json:"state"`
-	ExitCode  *int       `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
-	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
-	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no

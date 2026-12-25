@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "folders",
+    srcs = [
+        "config_darwin.go",
+        "directory_darwin.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/driver/macos/folders",
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/driver/folders",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/driver/folders",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "folders_test",
+    srcs = [
+        "config_internal_test.go",
+        "directory_internal_test.go",
+    ],
+    embed = [":folders"],
+    tags = ["macos"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+)

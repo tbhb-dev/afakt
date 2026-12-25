@@ -9,9 +9,10 @@ design_project(
     name = "AlarmCounts",
     srcs = [
         "AlarmCounts.tsx",
-        "CountsByArea.example.tsx",
+        "CountsByLevel.example.tsx",
         "index.ts",
     ],
+    assets = ["AlarmCounts.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -21,13 +22,18 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/AlarmBadge",
+        "//design/packages/ui/StateChip",
     ],
 )
 
 design_project(
     name = "AlarmCounts_tests",
     testonly = True,
-    srcs = ["AlarmCounts.stories.tsx"],
+    srcs = [
+        "AlarmCounts.stories.tsx",
+        "AlarmCounts.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -36,7 +42,9 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":AlarmCounts",
+        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
+        "//design:node_modules/vitest",
         "//design/packages/ui:node_modules/react",
     ],
 )

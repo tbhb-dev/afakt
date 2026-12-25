@@ -52,6 +52,7 @@ func listenSocket(ctx context.Context, path string) (net.Listener, error) {
 	return listener, nil
 }
 
+//nolint:forbidigo // A probe with a limit of 1 second, for a server that still runs.
 func clearSocket(ctx context.Context, path string) error {
 	found, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {

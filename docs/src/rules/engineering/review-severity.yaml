@@ -1,0 +1,20 @@
+---
+type: Rules
+title: Review severity and finding ids
+description: A line or a trace for each blocking finding of a review.
+x-afakt-id: 01mamewha1fmavfh6kbqjfybbv
+x-afakt-rules-status: approved
+x-afakt-scope: Pull request reviews.
+x-afakt-rules:
+  review-severity-001:
+    level: must
+    rule: Cite a line or trace for each blocking finding.
+    reason: Authors can reproduce the defect.
+    verification:
+      - method: inspection
+        shows: Each P1 or P2 finding names a file and a line, or shows the command and the output that prove it.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/review-severity.md
+  see-also:
+    - standards.yaml

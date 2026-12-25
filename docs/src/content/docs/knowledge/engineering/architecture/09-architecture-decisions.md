@@ -18,7 +18,7 @@ sidebar: {order: 9}
 
 # 9. Architecture decisions
 
-afakt records each decision as its own file, as the [decision records standard](../rules/decision-records.md) describes. The decisions below don't have records yet. Each decision gets a record later, and this page then links it.
+afakt records each decision as its own file, as the [guide on decision records](../guides/decision-records.md) describes. The decisions below don't have records yet. Each decision gets a record later, and this page then links it.
 
 ## Execution
 

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,12 +31,23 @@ const (
 	create    = "POST /api/v1/secrets"
 	invalid   = "invalid-request"
 	large     = "secret-too-large"
+	dryRun    = "?dry_run=true"
 )
 
 type fakeCreator func(context.Context, secrets.NewSecret) (secret.Secret, error)
 
 func (f fakeCreator) Create(ctx context.Context, asked secrets.NewSecret) (secret.Secret, error) {
 	return f(ctx, asked)
+}
+
+func (f fakeCreator) Prepare(
+	ctx context.Context, record secret.Secret, skipTool bool,
+) (string, error) {
+	_, err := f(ctx, secrets.NewSecret{
+		Record: record, Value: port.NewSecretValue(nil), SkipCheck: skipTool, Actor: "",
+	})
+
+	return fmt.Sprintf("/%s/%s/%t", record.ProjectID, record.Name, skipTool), err
 }
 
 type server struct {
@@ -49,7 +61,7 @@ func start(t *testing.T, network string, uid int, creator fakeCreator) *server {
 	t.Helper()
 
 	return serve(t, network, func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
-		return httpapi.RegisterNewSecret(ctx, mux, log, creator, uid)
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", uid)
 	})
 }
 
@@ -115,10 +127,14 @@ func (s *server) dial(t *testing.T) net.Conn {
 // send promises length bytes, sends body, and leaves after the answer. An answer that
 // never came has no status.
 func send(conn net.Conn, target string, length int, body string) (int, http.Header, string) {
+	return sendWith(conn, target, "Content-Length: "+strconv.Itoa(length), body)
+}
+
+// sendWith is send with the lines of a request's header.
+func sendWith(conn net.Conn, target, header, body string) (int, http.Header, string) {
 	defer func() { _ = conn.Close() }()
 
-	_, _ = fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n%s",
-		target, length, body)
+	_, _ = fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: a\r\n%s\r\n\r\n%s", target, header, body)
 
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {
@@ -157,7 +173,14 @@ func answerTests(good string) []answerTest {
 		{"", newSecret + `,"value":"` + encode(madeUp) + `!"}`, nil, 400, invalid},
 		{"", newSecret + `,"value":"` + madeUp, nil, 400, invalid},
 		{"", newSecret + `,"` + madeUp + `":"` + encode(madeUp) + `"}`, nil, 400, invalid},
-		{"?dry_run=true", good, nil, 400, invalid},
+		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
+		{dryRun, newSecret + `,"skip_check":true}`, nil, 200, "/project/claude/true"},
+		{dryRun, newSecret + "}", failure(port.SecretToolMissing), 422, "detail of tool"},
+		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
+		{dryRun, good, nil, 400, invalid},
+		{"?dry_run=false", good, nil, 400, invalid},
+		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
+		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
 		{"", good, port.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
@@ -173,10 +196,22 @@ func answerTests(good string) []answerTest {
 		{"", good, failure(port.SecretCheckFailed), 502, "check-failed"},
 		{"", good, failure(port.SecretTimeout), 504, "timeout"},
 		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
+		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{"", good, port.ErrSecretStoreUnavailable, 503, "secret-store-unavailable"},
+		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
+		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
+		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
+		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
+}
+
+// holds reports whether text has each part. Each text has an empty part.
+func holds(text string, parts ...string) bool {
+	return !slices.ContainsFunc(parts, func(part string) bool {
+		return !strings.Contains(text, part)
+	})
 }
 
 func TestNewSecretAnswers(t *testing.T) {
@@ -194,15 +229,23 @@ func TestNewSecretAnswers(t *testing.T) {
 			return asked.Record, fails
 		})
 
+	// Where the keychain stopped a create, the answer also says that there's no secret.
+	said := map[string]string{
+		"secret-store-locked": "the keychain is locked, so the server didn't create the secret",
+		"secret-store-unanswered": "the keychain didn't answer in time, so the server " +
+			"didn't create the secret",
+		"secret-store-denied": "refused access to the keychain, so the server didn't create",
+	}
+
 	for _, test := range answerTests(withValue(madeUp)) {
 		fails, created = test.err, 0
 		status, header, body := send(srv.dial(t), create+test.query, len(test.body), test.body)
 		shown.WriteString(body)
 
-		if status != test.status || !strings.Contains(body, test.want) ||
+		if status != test.status || !holds(body, test.want, said[test.want]) ||
 			header.Get("Cache-Control") != "no-store" ||
 			(status == 201) != (header.Get("Location") == "/api/v1/secrets/secret_1") ||
-			(status == 201 || test.err != nil) != (created == 1) {
+			(status < 300 || test.err != nil) != (created == 1) {
 			t.Errorf("%+v: got %d %v %s", test, status, header, body)
 		}
 	}
@@ -260,7 +303,7 @@ func TestNewSecretOutlastsLimits(t *testing.T) {
 	requireOK(t, srv.stop())
 
 	if status != http.StatusCreated || string(got.Value.Reveal()) != madeUp || !got.SkipCheck ||
-		got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
+		got.Record.ProjectID != "project" || got.Actor != "uid:"+strconv.Itoa(os.Geteuid()) {
 		t.Errorf("got %d %s, and the creator got %+v", status, text, got)
 	}
 }
@@ -307,5 +350,39 @@ func TestNewSecretCancelled(t *testing.T) {
 			strings.Contains(srv.logs.String(), "panic") {
 			t.Errorf("%+v: got %d %s, stored %t", test, status, body, stored)
 		}
+	}
+}
+
+func TestPackagesSkipCheck(t *testing.T) {
+	t.Parallel()
+
+	// A nil backend makes any attempt to reach the store fail.
+	creator := secrets.NewCreator(nil, nil, nil, nil)
+	srv := serve(t, "unix", func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
+		return httpapi.RegisterNewSecret(ctx, mux, log, creator, "project", os.Geteuid())
+	})
+	token := "ghp_" + strings.Repeat("X", 36)
+	prefix := `{"name":"images","type":"github-packages-token","skip_check":true`
+
+	var output strings.Builder
+
+	for query, data := range map[string]string{
+		"": prefix + `,"value":"` + encode(token) + `"}`, dryRun: prefix + "}",
+	} {
+		status, _, body := send(srv.dial(t), create+query, len(data), data)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, "value-invalid") {
+			t.Errorf("skip check with query %q: status %d, want value-invalid", query, status)
+		}
+
+		output.WriteString(body)
+	}
+
+	requireOK(t, srv.stop())
+
+	output.WriteString(srv.logs.String())
+
+	if strings.Contains(output.String(), token) ||
+		strings.Contains(output.String(), encode(token)) {
+		t.Fatal("the token left the server")
 	}
 }

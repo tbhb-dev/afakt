@@ -1,0 +1,18 @@
+{
+  "Requirement": [
+    { "key": "x-afakt-ears.where", "before": "where ", "after": ", " },
+    { "key": "x-afakt-ears.while", "before": "while ", "between": " and ", "after": ", " },
+    { "key": "x-afakt-ears.when", "before": "when ", "after": ", " },
+    { "key": "x-afakt-ears.if", "before": "if ", "after": ", then " },
+    { "key": "x-afakt-ears.system", "before": "the ", "bare": "afakt" },
+    { "key": "x-afakt-ears.shall", "before": " shall ", "after": "." }
+  ],
+  "Constraint": [
+    { "key": "x-afakt-constraint.imposed-by", "after": " " },
+    { "key": "x-afakt-constraint.fact" }
+  ],
+  "Need": [
+    { "key": "x-afakt-need.who", "before": "the " },
+    { "key": "x-afakt-need.needs-to", "before": " needs to ", "after": "." }
+  ]
+}

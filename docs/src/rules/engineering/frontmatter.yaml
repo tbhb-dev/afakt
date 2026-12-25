@@ -1,0 +1,26 @@
+---
+type: Rules
+title: Frontmatter
+description: Metadata that fits the schema for its type.
+x-afakt-id: 01mamewh99eeha1dh48h78479n
+x-afakt-rules-status: approved
+x-afakt-scope: Markdown in repositories using the OKF checker.
+x-afakt-rules:
+  frontmatter-001:
+    level: must
+    rule: Check document metadata against the document schema.
+    reason: Tools can interpret fields consistently.
+    verification:
+      - method: test
+        program: //docs:check_test
+        shows: The site loads each page of the docs, and refuses an unknown field or status on a page whose type has no CUE schema.
+      - method: test
+        program: //docs:cue_test
+        shows: The CUE schemas in `docs/cue/` accept the fields of each page, and refuse an unknown one on types such as `Guide`.
+      - method: inspection
+        shows: For Markdown outside `docs/src/`, such as the reference pages in `rules/`, `frontmatter.schema.json` in `rules/docs/schemas/` accepts the frontmatter.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/frontmatter.md
+  see-also:
+    - standards.yaml

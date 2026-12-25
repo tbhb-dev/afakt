@@ -1,0 +1,98 @@
+---
+type: Rules
+title: TypeScript service
+description: Request-serving TypeScript runs as Cloudflare Workers with typed bindings and a checked deploy path.
+x-afakt-id: 01mamfr752fbrr2qe3wcb6zj07
+x-afakt-rules-status: approved
+x-afakt-scope: Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.yaml). This file has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app doesn't have server code of its own. The [web standard](../web.yaml) covers how a server sends its assets.
+x-afakt-rules:
+  typescript-service-001:
+    level: must
+    rule: Export the Worker as a default object literal with a `fetch` method and check it with `satisfies ExportedHandler<Env>`.
+    reason: The compiler checks the handler signature without widening the exported type. [Workers handlers](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/)
+    verification:
+      - method: inspection
+        shows: The default export of the Worker's entry module is an object literal with a `fetch` method, and `satisfies ExportedHandler<Env>` follows it.
+  typescript-service-002:
+    level: must
+    rule: Declare every binding the Worker reads, such as a bucket, a secret, or version metadata, as a `readonly` member of one `Env` interface.
+    reason: A reader sees each external dependency in one place, and the compiler rejects a binding the code misspells.
+    verification:
+      - method: inspection
+        shows: Each bucket, secret, or other binding that the code reads is a `readonly` member of one `Env` interface, and no cast gets around that type.
+  typescript-service-003:
+    level: must
+    rule: Keep one `wrangler.jsonc` at the project root with a pinned `compatibility_date`, `workers_dev` set to `false`, and one named block under `env` for each environment.
+    reason: Each environment gets the same runtime behavior, and no Worker answers on an unplanned public hostname. [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
+    verification:
+      - method: inspection
+        shows: The project's root folder has one `wrangler.jsonc` with a `compatibility_date`, `workers_dev` set to `false`, and a block under `env` for each environment.
+  typescript-service-004:
+    level: must
+    rule: Build a bundle for each environment with `worker_bundle` and build them all in a `build_test`.
+    reason: A configuration that fails to bundle for one environment fails the pull request, before a deploy.
+    verification:
+      - method: inspection
+        shows: Each environment in `wrangler.jsonc` has a `worker_bundle` target, and one `build_test` lists them all.
+  typescript-service-005:
+    level: must
+    rule: Commit the types that `wrangler types` writes and check that they match a fresh render with `worker_types_test` when the Worker uses generated binding types.
+    reason: The binding types match the configuration that the deploy reads.
+    verification:
+      - method: inspection
+        shows: If the code uses types from `wrangler types`, that output is in the repository, and a `worker_types_test` compares it with a fresh one.
+  typescript-service-006:
+    level: must
+    rule: Bind `version_metadata` and return the version ID in a fixed response header on every response.
+    reason: A post-deploy check can tell which version answered a request.
+    verification:
+      - method: inspection
+        shows: The `wrangler.jsonc` file binds `version_metadata`, every response, errors included, has the version's ID in the same header, and the check after a deploy reads it there.
+  typescript-service-007:
+    level: must
+    rule: Answer an unknown path with 404 and a known path with a method it doesn't serve with 405 and an `Allow` header.
+    reason: A Worker exposes only the routes it declares, and a client can tell a wrong path from a wrong method. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110#name-405-method-not-allowed)
+    verification:
+      - method: inspection
+        shows: Unit tests call the exported `fetch` and get 404 for an unknown path, and 405 with an `Allow` header for a known path with a method that it doesn't serve.
+  typescript-service-008:
+    level: must
+    rule: Authenticate each request that reads or writes protected data before the handler touches a binding, and answer a failed check with 401.
+    reason: An unauthenticated caller can't reach storage. See the [security standard](../security.yaml).
+    verification:
+      - method: inspection
+        shows: The credential check on each route to protected data comes before the first read or write through a binding, and a unit test with a missing or wrong credential gets 401.
+  typescript-service-009:
+    level: must
+    rule: Read secrets only from Worker secret bindings.
+    reason: A secret value never enters the repository or a build log.
+    verification:
+      - method: inspection
+        shows: Each secret that the code uses comes from a secret binding in `Env`, and not from `vars` in `wrangler.jsonc`, a file, or a constant.
+  typescript-service-010:
+    level: must
+    rule: Deploy through `worker_deploy`, which uploads a new version at 0%, runs the pre-deploy checks against it, then moves it to 100% and runs the post-deploy checks.
+    reason: A version that fails its checks never takes traffic, or the target restores the previous version. [Gradual deployments](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/gradual-deployments/)
+    verification:
+      - method: inspection
+        shows: A `worker_deploy` target is the only way that the project deploys, and no workflow, script, or `README.md` runs `wrangler deploy` for it.
+  typescript-service-011:
+    level: should
+    rule: Keep a Node-served end-to-end check that imports the handler sources and runs them against an in-memory store.
+    reason: The handler's HTTP contract runs in CI without a Cloudflare account.
+    verification:
+      - method: inspection
+        shows: The project's `e2e` folder has a `check_test` where Node serves the handler's imported sources with an in-memory store.
+  typescript-service-012:
+    level: must
+    rule: Keep secret names, not values, in `wrangler.jsonc` comments and the README.
+    reason: A reader learns which secrets the Worker needs, and no value enters the repository.
+    verification:
+      - method: inspection
+        shows: Both the comments in `wrangler.jsonc` and the project's `README.md` name every secret binding of the Worker, and neither has the value of one.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../go/service.yaml
+    - ../security.yaml

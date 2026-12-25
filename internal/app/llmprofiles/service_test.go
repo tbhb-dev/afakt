@@ -32,6 +32,8 @@ type memoryStore struct {
 	readErr  error
 	listErr  error
 	writeErr error
+
+	secretErr error // What reading a secret's record says.
 }
 
 func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
@@ -46,6 +48,10 @@ func newFixture(t *testing.T) (*memoryStore, *Service, string, string) {
 }
 
 func (m *memoryStore) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
+	if m.secretErr != nil {
+		return secret.Secret{}, m.secretErr
+	}
+
 	if rec, ok := m.secrets[secretID]; ok {
 		return rec, nil
 	}
@@ -159,7 +165,7 @@ func badSecrets(store *memoryStore) []struct {
 	want     error
 } {
 	tok := secret.ClaudeCodeOAuthToken
-	wrong := store.addSecret(testProject, "app", secret.GitHubAppKey, secret.Ready)
+	wrong := store.addSecret(testProject, "app", secret.GitHubPackagesToken, secret.Ready)
 	gone := store.addSecret(testProject, "old", tok, secret.Deleted)
 	other := store.addSecret(otherProject, "theirs", tok, secret.Ready)
 

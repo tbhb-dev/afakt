@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-wordwrap",
+    srcs = ["wordwrap.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mitchellh/go-wordwrap",
+    importpath = "github.com/mitchellh/go-wordwrap",
+    visibility = ["//visibility:public"],
+)

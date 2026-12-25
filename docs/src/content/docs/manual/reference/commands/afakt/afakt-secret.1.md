@@ -78,7 +78,7 @@ These commands talk to `afakt server` through its socket, so the server has to b
 : The command failed, or an option was wrong. Standard error has a line `error: CODE: MESSAGE`, and the next step.
 
 `2`
-: You pressed Ctrl-C, and the server didn't change anything.
+: You pressed Ctrl-C. It ends a check, but the server finishes a save that has started.
 
 `4`
 : The server needs you to sign in to afakt first.
@@ -93,12 +93,7 @@ afakt secret view codex-primary
 afakt secret rotate codex-primary
 ```
 
-Use a secret in the server's configuration, here to pull private images (proposed):
-
-```toml
-[registries."ghcr.io"]
-secret = "secret:images-app"
-```
+[Store a GitHub packages token](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) through the server's Unix socket.
 
 ## Failures
 
@@ -121,4 +116,4 @@ These can happen with every command in this group:
 
 ## See also
 
-[afakt(1)](afakt.1.md), [afakt-server(1)](afakt-server.1.md), [afakt.toml(5)](afakt.toml.5.md)
+[afakt(1)](afakt.1.md), [afakt-server(1)](afakt-server.1.md), [afakt.toml(5)](afakt.toml.5.md), [When something fails](../../../guides/when-something-fails.md)

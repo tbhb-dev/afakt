@@ -72,18 +72,21 @@ const (
 	StateSecretDeleted State = "secret-deleted"
 )
 
-// Reason explains why a profile is not ready or not loaded.
+// Reason explains a profile's state, or what's wrong with a secret that's still in use.
 type Reason string
 
 // Profile state reasons.
 const (
 	ReasonSecretStoreLocked      Reason = "secret-store-locked"
 	ReasonSecretStoreDenied      Reason = "secret-store-denied"
+	ReasonSecretStoreUnanswered  Reason = "secret-store-unanswered"
 	ReasonSecretStoreUnavailable Reason = "secret-store-unavailable"
 	ReasonAuditUnavailable       Reason = "audit-unavailable"
 	ReasonSecretNeedsRotation    Reason = "secret-needs-rotation"
 	ReasonSecretMissing          Reason = "secret-missing"
 	ReasonSecretDeleted          Reason = "secret-deleted"
+	// ReasonSecretRefused comes with a usable state, because one refusal proves little.
+	ReasonSecretRefused Reason = "secret-refused"
 )
 
 // Errors from LLM profile validation and storage.

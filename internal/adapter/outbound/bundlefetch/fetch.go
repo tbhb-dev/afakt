@@ -5,7 +5,6 @@
 package bundlefetch
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"oras.land/oras-go/v2/content"
@@ -27,11 +25,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	documentLimit = 1 << 20
 	silenceLimit  = 30 * time.Second
+	downloadLimit = 6 * time.Hour // A slow download that still moves may go on.
 	fileMode      = 0o600
 )
 
@@ -42,16 +42,78 @@ type Fetcher struct {
 	Transport http.RoundTripper
 }
 
-// Fetch writes afakt-<platform>.tar.gz and its .sigstore.json into dir.
-// The caller creates dir, which must have no files with those names. Both files are checked
-// against their descriptors; the caller still needs to verify the signature.
-func (f Fetcher) Fetch(
-	ctx context.Context,
-	release releaselist.Release,
-	platform, dir string,
+// Signature returns the .sigstore.json file of platform's bundle in release, and
+// downloads nothing of the bundle itself.
+func (f Fetcher) Signature(
+	ctx context.Context, release releaselist.Release, platform string,
+) ([]byte, error) {
+	var data []byte
+
+	listed := release.Platforms[platform]
+	err := f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+		var err error
+
+		data, err = signature(ctx, repo, listed, platform)
+
+		return err
+	})
+
+	return data, err
+}
+
+func signature(
+	ctx context.Context, repo *remote.Repository, listed releaselist.Platform, platform string,
+) ([]byte, error) {
+	desc, err := find(ctx, repo, platform, ".sigstore.json")
+	if err != nil {
+		return nil, err
+	}
+
+	if desc.Digest.String() == listed.Digest {
+		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
+	}
+
+	if desc.Size <= 0 || desc.Size > documentLimit {
+		return nil, errRelease
+	}
+
+	data, err := content.FetchAll(ctx, repo.Blobs(), desc)
+	if err != nil {
+		return nil, errors.Join(registryhttp.Classify(ctx, err))
+	}
+
+	return data, nil
+}
+
+// Archive writes platform's bundle to the new file path, and checks that it has
+// the size and the digest that release lists. To download nothing large in vain,
+// verify the signature of that digest first.
+func (f Fetcher) Archive(
+	ctx context.Context, release releaselist.Release, platform, path string,
 ) error {
 	listed := release.Platforms[platform]
-	if !validRequest(listed.Size, platform, dir) {
+
+	return f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+		desc, err := find(ctx, repo, platform, "")
+		if err != nil {
+			return err
+		}
+
+		if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
+			return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
+		}
+
+		return save(ctx, repo, desc, path)
+	})
+}
+
+// call runs try with the repository of listed, under one limit for all of its requests.
+func (f Fetcher) call(
+	ctx context.Context,
+	listed releaselist.Platform,
+	try func(context.Context, *remote.Repository) error,
+) error {
+	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
 		return errRelease
 	}
 
@@ -60,38 +122,32 @@ func (f Fetcher) Fetch(
 		return err
 	}
 
-	manifest, err := documents(ctx, repo)
-	if err != nil {
-		return err
-	}
-
-	name := "afakt-" + platform + ".tar.gz"
-	sigName := name + ".sigstore.json"
-
-	archive, found := layer(manifest, name)
-	if !found {
-		return fmt.Errorf("%w: missing %s", errRelease, name)
-	}
-
-	signature, found := layer(manifest, sigName)
-	if !found {
-		return fmt.Errorf("%w: missing %s", errRelease, sigName)
-	}
-
-	if archive.Digest.String() != listed.Digest || archive.Size != listed.Size {
-		return mismatch(archive.Size, archive.Digest.String(), listed.Size, listed.Digest)
-	}
-
-	if signature.Size <= 0 || signature.Size > documentLimit {
-		return errRelease
-	}
-
-	return place(ctx, repo, archive, signature, filepath.Join(dir, name))
+	// No fault page covers bundles, so an error has no fault.
+	return errors.Join(faults.Call(ctx, faults.Options{
+		Operation: "bundlefetch.fetch",
+		Subject:   repo.Reference.Registry,
+		Limit:     downloadLimit,
+		Tries:     1,
+	}, func(ctx context.Context) error { return try(ctx, repo) }))
 }
 
-func validRequest(size int64, platform, dir string) bool {
-	return size > 0 && size < math.MaxInt64 && platform != "" &&
-		!strings.ContainsAny(platform, "/\\") && dir != ""
+// find returns the layer of platform's bundle, or of the file with suffix beside it.
+func find(
+	ctx context.Context, repo *remote.Repository, platform, suffix string,
+) (ocispec.Descriptor, error) {
+	manifest, err := documents(ctx, repo)
+	if err != nil {
+		return ocispec.Descriptor{}, err
+	}
+
+	name := "afakt-" + platform + ".tar.gz" + suffix
+
+	found, ok := layer(manifest, name)
+	if !ok {
+		return found, fmt.Errorf("%w: missing %s", errRelease, name)
+	}
+
+	return found, nil
 }
 
 func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, error) {
@@ -118,39 +174,15 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 	return manifest, nil
 }
 
-func place(
-	ctx context.Context,
-	repo *remote.Repository,
-	archive, signature ocispec.Descriptor,
-	dest string,
-) error {
-	err := save(ctx, repo, archive, dest)
-	if err != nil {
-		return err
-	}
-
-	err = save(ctx, repo, signature, dest+".sigstore.json")
-	if err != nil {
-		return errors.Join(err, os.Remove(dest))
-	}
-
-	return nil
-}
-
 func (f Fetcher) repository(address string) (*remote.Repository, error) {
 	repo, err := remote.NewRepository(address)
 	if err != nil || repo.Reference.ValidateReferenceAsDigest() != nil {
 		return nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
 	}
 
-	var web http.Client
-
-	base := cmp.Or(f.Transport, http.DefaultTransport)
-	web.Transport = &registryhttp.Transport{Base: base, Limit: silenceLimit}
-
 	var client auth.Client
 
-	client.Client, client.Cache = &web, auth.NewCache()
+	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
 	return repo, nil
@@ -179,7 +211,9 @@ func save(
 	}
 	defer func() { _ = body.Close() }()
 
-	file, err := os.OpenFile(filepath.Clean(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
+	path = filepath.Clean(path)
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, fileMode)
 	if err != nil {
 		return errors.Join(err)
 	}

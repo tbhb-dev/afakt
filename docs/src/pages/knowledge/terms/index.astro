@@ -10,9 +10,8 @@ import { description, load, title } from "../../../terms/model"
 const { terms, aliases } = await load()
 const counts = Map.groupBy(terms.flatMap(term => term.data.tags), area => area)
 const areas = [...counts].map(([area, all]) => ({ area, count: all.length })).sort((a, b) => a.area.localeCompare(b.area))
-const updated = [...terms, ...aliases].map(({ data }) => data.updated).sort().at(-1)!
 ---
-<StarlightPage frontmatter={{ title, description, type: "Index", status: "stable", tags: ["terms"], updated, tableOfContents: false }}>
+<StarlightPage frontmatter={{ title, description, type: "Index", status: "stable", tags: ["terms"], tableOfContents: false }}>
   <TermFilter areas={areas} />
   <TermList terms={terms} aliases={aliases} />
 </StarlightPage>

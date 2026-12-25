@@ -1,0 +1,78 @@
+---
+type: Rules
+title: Time
+description: Store times in Coordinated Universal Time, measure durations with a monotonic clock, and show times in the operator's zone.
+x-afakt-id: 01mamhr513e53a5s7jfw51f2y8
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every language in this repository. It covers times in files, logs, records, messages, and network payloads, and the clocks that code reads to measure elapsed time.
+x-afakt-rules:
+  time-001:
+    level: must
+    rule: Store and send each time in Coordinated Universal Time (UTC), and never store a local time.
+    reason: Records from different hosts and zones sort and compare without conversion.
+    verification:
+      - method: inspection
+        shows: The code converts each time to Coordinated Universal Time (UTC) before it writes or sends it, so no file, record, or message has another offset.
+  time-002:
+    level: must
+    rule: Write a stored timestamp as a string with a `Z` suffix, such as `2026-12-08T10:00:00Z`, or as integer seconds since the Unix epoch when a protocol requires a number.
+    reason: Every reader parses one unambiguous form.
+    verification:
+      - method: inspection
+        shows: Each time in a file or record is text that ends in `Z`, or a whole number of seconds where the protocol has a number field.
+  time-003:
+    level: must
+    rule: Create a stored timestamp through the one shared timestamp helper of the language, and don't format a clock reading in place.
+    reason: One helper keeps the zone, precision, and format the same everywhere.
+    verification:
+      - method: inspection
+        shows: Each language has one function that turns a time into stored text, and every place that stores a time calls it.
+  time-004:
+    level: must
+    rule: Measure a duration, timeout, or deadline with a monotonic clock, and never by subtracting wall-clock readings.
+    reason: A wall clock that steps backward leaves elapsed times and timeouts correct.
+    verification:
+      - method: inspection
+        shows: Both ends of each measured time, and each limit, come from a clock that never steps back, such as `time.Since` in Go, `time.monotonic` in Python, or `performance.now` in a browser.
+  time-005:
+    level: should
+    rule: Take the current time as a parameter or an injected clock in domain code.
+    reason: A test fixes the time without patching a global.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`forbidigo` doesn't find a use of `time.Now` in a file under `internal/domain`."
+      - method: inspection
+        shows: No code under `internal/domain` reads the clock in another way, such as with `time.Since`, `time.Until`, or a timer.
+  time-006:
+    level: must
+    rule: Convert a stored time to the operator's zone only when showing it to a person, and keep the UTC value in machine output.
+    reason: Human output reads naturally, and machine output is the same on every host.
+    verification:
+      - method: inspection
+        shows: Files, records, and JSON output have the time in Coordinated Universal Time (UTC), and the code that prints text for a person converts it.
+  time-007:
+    level: must
+    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time.
+    reason: A reader can tell which instant a displayed time means.
+    verification:
+      - method: inspection
+        shows: The printed time is in the zone from the operator's settings, or else in the computer's, and the name or offset of that zone is next to it.
+  time-008:
+    level: must
+    rule: Record an exception to this standard under Exceptions with its rule ID, scope, and reason.
+    reason: A reader can trace each departure to one rule.
+    verification:
+      - method: inspection
+        shows: Each place that departs from a rule of this topic has an entry in `x-afakt-exceptions` with the ID, where it applies, and why.
+  time-009:
+    level: should
+    rule: Read the system clock only at the edge of the program.
+    reason: Code behind the edge gets the time from its caller, so a test can choose it.
+    verification:
+      - method: inspection
+        shows: Outside `cmd/`, `internal/cmd/`, `internal/bootstrap/`, and the adapters, no Go code reads the clock, and in other languages only the entry point does, so everything else gets the time from its caller.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - configuration.yaml

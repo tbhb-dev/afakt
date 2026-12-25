@@ -56,12 +56,7 @@ func Await(ctx context.Context, address, passwordFile string, wait time.Duration
 	}
 	defer func() { _ = database.Close() }()
 
-	files, err := migrationFiles()
-	if err != nil {
-		return err
-	}
-
-	return await(ctx, database, len(files), wait)
+	return await(ctx, database, len(records.Files(migrations)), wait)
 }
 
 // A database that's too old or out of reach may become ready, so only those wait.
@@ -71,6 +66,7 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 
 	var last error
 
+	// ast-grep-ignore: fault-handling-003 -- Waits for the server to migrate the database, up to the caller's limit.
 	for {
 		err := checkVersion(bounded, database, latest)
 		if err == nil || final(err) {
@@ -100,35 +96,6 @@ func final(err error) bool {
 }
 
 func checkVersion(ctx context.Context, database *sql.DB, latest int) error {
-	_, err := compare(ctx, database, latest)
-
-	return err
-}
-
-// compare returns the recorded version, with an error unless it's latest.
-func compare(ctx context.Context, database querier, latest int) (int, error) {
-	version, dirty, err := recordedVersion(ctx, database)
-
-	switch {
-	case err != nil:
-	case dirty:
-		err = fmt.Errorf("%w", records.Dirty(version))
-	case version < latest:
-		err = fmt.Errorf("%w (database %d, afakt %d)", records.ErrTooOld, version, latest)
-	case version > latest:
-		err = fmt.Errorf("%w (database %d, afakt %d)", records.ErrTooNew, version, latest)
-	}
-
-	return version, err
-}
-
-// querier is a database or one of its transactions.
-type querier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-// recordedVersion returns zero for a database that no server has migrated.
-func recordedVersion(ctx context.Context, database querier) (int, bool, error) {
 	var recorded bool
 
 	// Selecting from a missing table would log an error on the server at each look.
@@ -136,26 +103,16 @@ func recordedVersion(ctx context.Context, database querier) (int, bool, error) {
 
 	err := database.QueryRowContext(ctx, exists).Scan(&recorded)
 	if err != nil {
-		return 0, false, fmt.Errorf("check migration record: %w", err)
+		return fmt.Errorf("check migration record: %w", err)
 	}
 
 	if !recorded {
-		return 0, false, nil
+		return fmt.Errorf("%w (database 0, afakt %d)", records.ErrTooOld, latest)
 	}
 
-	var (
-		version int
-		dirty   bool
-	)
+	_, err = records.Compare(ctx, database, latest)
 
-	const query = "SELECT version, dirty FROM schema_migrations"
-
-	err = database.QueryRowContext(ctx, query).Scan(&version, &dirty)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, false, fmt.Errorf("read migration record: %w", err)
-	}
-
-	return version, dirty, nil
+	return err //nolint:wrapcheck // Await returns this advice to the operator.
 }
 
 // openOwn opens a pool that leaves no prepared statement on a connection, which
@@ -171,6 +128,8 @@ func openOwn(path string) (*sql.DB, error) {
 	return stdlib.OpenDB(*config), nil
 }
 
+// migrateDatabase holds the lock for one transaction. PgBouncer in transaction
+// mode can release a session's lock on another connection.
 func migrateDatabase(ctx context.Context, path string) error {
 	database, err := openOwn(path)
 	if err != nil {
@@ -178,12 +137,12 @@ func migrateDatabase(ctx context.Context, path string) error {
 	}
 	defer func() { _ = database.Close() }()
 
-	files, err := migrationFiles()
-	if err != nil {
-		return err
-	}
+	// Each schema takes its own turns.
+	const lock = `SELECT pg_advisory_xact_lock(
+		hashtextextended('afakt.migrate.' || current_schema(), 0))`
 
-	return migrate(ctx, database, files)
+	//nolint:wrapcheck // Open wraps it.
+	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock})
 }
 
 // Connect opens the configured database for the server without exposing

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "stackdump",
+    srcs = ["stackdump.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/stackdump",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "stackdump_test",
+    srcs = ["stackdump_test.go"],
+    # A failure then prints its seed, and no file that ends with the test's folder.
+    args = ["-rapid.nofailfile"],
+    deps = [
+        ":stackdump",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

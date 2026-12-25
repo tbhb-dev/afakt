@@ -1,0 +1,128 @@
+---
+type: Rules
+title: TypeScript
+description: Strictly typed, linted, formatted, and reproducible TypeScript projects.
+x-afakt-id: 01mamfr73nf7etp08ef007kh4h
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes. Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead. The files in `typescript/` cover the rest, such as the [layout and build standard](typescript/layout.yaml) for project files and toolchains, and the [boundaries standard](typescript/boundaries.yaml) for imports. This file has no rules for command-line tools. First-party repositories write command-line tools in Go under the [Go command-line tool standard](go/cli.yaml), and TypeScript's Node code is build and test tooling for a web or Worker project.
+x-afakt-rules:
+  typescript-001:
+    level: must
+    rule: Enable `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride` and `noPropertyAccessFromIndexSignature` in the project configuration.
+    reason: These flags expose absent values and accidental overrides in the compiler. [Compiler options](https://www.typescriptlang.org/tsconfig/)
+    verification:
+      - method: inspection
+        shows: All five flags are `true` in the effective settings of each `tsconfig.json`, which include what it takes from a file in `extends`.
+  typescript-002:
+    level: must
+    rule: Check each runtime against its own libraries and ambient types.
+    reason: A Worker, browser, test runner, and Node expose different globals. [Compiler options](https://www.typescriptlang.org/tsconfig/#lib)
+    verification:
+      - method: inspection
+        shows: Each `tsconfig.json` covers files for one runtime, and its `lib` and `types` offer the globals of that runtime and no others.
+  typescript-003:
+    level: must
+    rule: Use ECMAScript modules with `verbatimModuleSyntax` and explicit type imports.
+    reason: The compiler and bundler agree on imports that exist at runtime. [Compiler options](https://www.typescriptlang.org/tsconfig/#verbatimModuleSyntax)
+    verification:
+      - method: inspection
+        shows: "Each project has `\"type\": \"module\"` in its `package.json` and `verbatimModuleSyntax` in its compiler settings, and an import that only brings in types has the word `type`."
+  typescript-004:
+    level: must
+    rule: "Use `moduleResolution: bundler`, an ECMAScript module target, `isolatedModules` and `noEmit` for Vite inputs."
+    reason: Vite transforms files independently and leaves type checking to the compiler. [Vite](https://vite.dev/guide/features)
+    verification:
+      - method: inspection
+        shows: The compiler settings for code that Vite bundles have `moduleResolution` set to `bundler`, an ECMAScript version such as `ESNext` for `module`, and `true` for both `isolatedModules` and `noEmit`.
+  typescript-005:
+    level: must
+    rule: Match module resolution to the actual runtime for unbundled tools, using `NodeNext` for Node ECMAScript modules.
+    reason: Runtime import rules can differ from bundler rules. [TypeScript](https://www.typescriptlang.org/docs/handbook/modules/reference.html)
+    verification:
+      - method: inspection
+        shows: A script or test that Node runs without a bundler belongs to a `tsconfig.json` whose `module` and `moduleResolution` are `NodeNext`.
+  typescript-006:
+    level: must
+    rule: Narrow external values from `unknown` before use.
+    reason: Incoming data must pass runtime checks. [TypeScript](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+    verification:
+      - method: inspection
+        shows: A value from a request, a file, `JSON.parse`, or another program stays `unknown` until code has checked its fields and their types, and neither `as` nor a type annotation replaces that check.
+  typescript-007:
+    level: must
+    rule: Handle or explicitly hand off each promise rejection.
+    reason: A failed async operation needs an owner. [typescript-eslint](https://typescript-eslint.io/rules/no-floating-promises/)
+    verification:
+      - method: inspection
+        shows: Each promise has an `await`, a `return`, a rejection handler, or a `void` that marks the handoff.
+  typescript-008:
+    level: must
+    rule: Check handwritten TypeScript with ESLint flat config and typescript-eslint typed rules.
+    reason: Typed lint catches unsafe values and promises. [typescript-eslint](https://typescript-eslint.io/getting-started/typed-linting/)
+    verification:
+      - method: inspection
+        shows: Each project has an `eslint_test` with all its handwritten TypeScript in `srcs`, and the flat configuration turns on the typed rules of typescript-eslint.
+  typescript-009:
+    level: must
+    rule: Format handwritten TypeScript with the pinned Biome formatter.
+    reason: One formatter keeps diffs focused. [Biome](https://biomejs.dev/guides/formatter/)
+    verification:
+      - method: inspection
+        shows: Each project has a `biome_test` with all its handwritten TypeScript in `srcs`, and its `biome.json` leaves the formatter on.
+  typescript-010:
+    level: must
+    rule: Extend typescript-eslint's `strictTypeChecked` configuration with type information from `projectService` or `project`, and turn type-checked rules off only for plain JavaScript configuration files.
+    reason: The strict typed preset rejects `any` leaks, unsafe assignments, floating promises, and non-null assertions in one shared set. [Shared configs](https://typescript-eslint.io/users/configs/#strict-type-checked)
+    verification:
+      - method: inspection
+        shows: The project's `eslint.config.mjs` starts from `strictTypeChecked` with `projectService` or `project` set, and only configuration files in plain JavaScript get `disableTypeChecked`.
+  typescript-011:
+    level: must
+    rule: Suppress a compiler diagnostic only with `@ts-expect-error` followed by a reason, and a lint diagnostic only with a comment that cites the rule and gives a reason.
+    reason: A reviewer sees why each check stops, and the compiler reports a stale `@ts-expect-error`. [`ban-ts-comment`](https://typescript-eslint.io/rules/ban-ts-comment/)
+    verification:
+      - method: inspection
+        shows: Every `@ts-expect-error` has its reason after it, a comment that turns off a lint rule cites the rule and says why, and the code has neither `@ts-ignore` nor `@ts-nocheck`.
+  typescript-012:
+    level: must
+    rule: Throw only `Error` instances or subclasses of `Error`.
+    reason: A caller can read a message and a stack from every thrown value. [`only-throw-error`](https://typescript-eslint.io/rules/only-throw-error/)
+    verification:
+      - method: inspection
+        shows: What follows each `throw` is an `Error`, one of its subclasses, or an error that the code caught, and so is what each `Promise.reject` gets.
+  typescript-013:
+    level: must
+    rule: Model a closed set of values as a string literal union or an `as const` tuple.
+    reason: The compiler rejects a value outside the set, and the type erases to plain strings at runtime. [Literal types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types)
+    verification:
+      - method: inspection
+        shows: A value with a fixed choice of strings has a union of those strings as its type, or one that comes from an `as const` tuple, instead of `string` or an `enum`.
+  typescript-014:
+    level: should
+    rule: Mark interface and object members `readonly` unless the code assigns them after construction.
+    reason: The compiler rejects an accidental mutation of shared data.
+    verification:
+      - method: inspection
+        shows: For each member without `readonly` in a changed interface or object type, a line of code assigns it after construction.
+  typescript-015:
+    level: should
+    rule: Give each exported declaration a `/** ... */` doc comment that states what it does.
+    reason: Editors show the comment at each use, and readers learn the contract without reading the body. [JSDoc reference](https://www.typescriptlang.org/docs/handbook/jsdoc-supported-types.html)
+    verification:
+      - method: inspection
+        shows: A `/** ... */` comment directly above each changed export tells a reader something about it that its name doesn't.
+  typescript-016:
+    level: must
+    rule: Start each TypeScript and JavaScript source file with the Apache-2.0 SPDX license line and the copyright notice.
+    reason: Each file states its license, and the license check passes. [REUSE](https://reuse.software/spec-3.3/)
+    verification:
+      - method: test
+        program: //:reuse_test
+        shows: Each TypeScript and JavaScript file outside `design/`, those in `rules/` included, has a copyright line and an SPDX identifier for a license in `LICENSES/`.
+      - method: inspection
+        shows: Each changed file, in `design/` too, starts with the SPDX identifier `Apache-2.0` and the copyright line, with nothing but a `#!` line before them.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - naming.yaml
+    - errors-and-exit-codes.yaml

@@ -54,6 +54,15 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted.
 	Command []string `json:"command,omitempty"`
+	// Streams sets input and a terminal for the main process of a local workload.
+	Streams Streams `json:"streams,omitzero"`
+}
+
+// Streams is what the main process of a local workload has besides its output.
+type Streams struct {
+	Input bool `json:"input,omitempty"` // Keep the input open for the caller.
+	// Terminal is the type of its terminal, such as xterm-256color. Empty is none.
+	Terminal string `json:"terminal,omitempty"`
 }
 
 // Workspace seeds a disk from a warm artifact and Git ref.
@@ -79,33 +88,11 @@ const (
 	EgressPolicy EgressMode = "policy"
 )
 
-// PortSource records how a listener became known.
-type PortSource string
-
-// Sources of port information.
-const (
-	Declared   PortSource = "declared"
-	Discovered PortSource = "discovered"
-)
-
-// ExposedPort records authorization independently of discovery.
+// ExposedPort is a declared port. Declaring one doesn't authorize it.
 type ExposedPort struct {
 	Port       uint16
-	Source     PortSource
 	Authorized bool
 }
-
-type (
-	// PortEvent reports a listener change without granting access.
-	PortEvent interface{ portEvent() }
-	// PortListening reports a new listener.
-	PortListening struct{ Port uint16 }
-	// PortClosed reports a listener disappearing.
-	PortClosed struct{ Port uint16 }
-)
-
-func (PortListening) portEvent() {}
-func (PortClosed) portEvent()    {}
 
 type (
 	// Exit reports a completed command.
@@ -114,7 +101,7 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
-// TerminalSize gives the dimensions of a newly opened terminal.
+// TerminalSize gives the dimensions of a terminal.
 type TerminalSize struct{ Rows, Columns uint16 }
 
 // Command specifies argv, environment overrides and working directory.
@@ -132,6 +119,7 @@ type Signal string
 const (
 	Interrupt Signal = "INT"
 	Terminate Signal = "TERM"
+	Hangup    Signal = "HUP"
 	Kill      Signal = "KILL"
 )
 

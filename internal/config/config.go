@@ -17,9 +17,13 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
-// Config holds the server settings, port and its origin. Zero requests a free port.
+// Config holds the server settings, port and its origin, and the version of the
+// program. Zero requests a free port.
 type Config struct {
 	Addresses
 
@@ -29,6 +33,8 @@ type Config struct {
 	Source string
 	Server Server
 
+	Version string
+
 	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
 
@@ -37,14 +43,15 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
-	var folders Folders
+	var paths Folders
 
 	return Config{
-		Folders:         folders,
+		Folders:         paths,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresDirectURL: "", PostgresPasswordFile: "",
 		NATSCredsFile:     "",
 		WebhookSecretFile: "",
+		Version:           "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -56,13 +63,28 @@ func defaults(defaultPort uint16) Config {
 	}
 }
 
-// LoadFlags resolves settings from flags the caller explicitly set, keyed without
-// leading dashes. It emits no parser diagnostics.
+// Loader reads settings from the files that its driver finds.
+type Loader struct {
+	Folders folders.Resolver
+}
+
+// LoadFlags resolves settings with the driver of this system. It emits no parser
+// diagnostics.
 func LoadFlags(
 	changed map[string]string,
 	lookup func(string) (string, bool),
 	defaultPort uint16,
 	_ io.Writer,
+) (Config, error) {
+	return Loader{Folders: host.New()}.LoadFlags(changed, lookup, defaultPort)
+}
+
+// LoadFlags resolves settings from flags the caller explicitly set, keyed without
+// leading dashes.
+func (l Loader) LoadFlags(
+	changed map[string]string,
+	lookup func(string) (string, bool),
+	defaultPort uint16,
 ) (Config, error) {
 	cfg := defaults(defaultPort)
 
@@ -74,6 +96,11 @@ func LoadFlags(
 		}
 	}
 
+	err := l.loadFolders(&cfg, changed, lookup)
+	if err != nil {
+		return Config{}, err
+	}
+
 	return cfg.load(changed, lookup, invalid)
 }
 
@@ -82,11 +109,6 @@ func (c *Config) load(
 	lookup func(string) (string, bool),
 	invalid error,
 ) (Config, error) {
-	err := c.loadFolders(changed, lookup)
-	if err != nil {
-		return Config{}, err
-	}
-
 	raw, present := lookup("AFAKT_SERVER_PORT")
 
 	source := "AFAKT_SERVER_PORT"
@@ -122,19 +144,23 @@ func (c *Config) load(
 	return *c, nil
 }
 
-func (c *Config) loadFolders(changed map[string]string, lookup func(string) (string, bool)) error {
+func (l Loader) loadFolders(
+	cfg *Config,
+	changed map[string]string,
+	lookup func(string) (string, bool),
+) error {
 	skip, err := skipUserConfig(changed, lookup)
 	if err != nil {
 		return err
 	}
 
-	err = c.files(lookup, skip)
+	err = l.files(cfg, lookup, skip)
 	if err != nil {
 		return err
 	}
 
-	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
-	c.setSocket()
+	cfg.Folders, err = resolveFolders(lookup, cfg.Folders.Assets, false)
+	cfg.setSocket()
 
 	return err
 }
@@ -211,13 +237,13 @@ func (c *Config) addressSettings() []addressSetting {
 
 const configEnv = "AFAKT_CONFIG"
 
-func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
+func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool) error {
 	if path, _ := lookup(configEnv); path != "" {
-		return c.read(path, configEnv, false)
+		return l.read(cfg, path, configEnv, false)
 	}
 
 	if !skip {
-		err := c.host(lookup)
+		err := l.host(cfg, lookup)
 		if err != nil {
 			return err
 		}
@@ -228,10 +254,27 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 		return fmt.Errorf("working directory: %w", err)
 	}
 
-	return c.repository(root)
+	return l.repository(cfg, root)
 }
 
-func (c *Config) read(path, source string, committed bool) error {
+// host reads the least important file first, so that later ones win.
+func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
+	paths, err := l.Folders.HostConfigFiles(lookup)
+	if err != nil {
+		return err //nolint:wrapcheck // The driver says which folder is missing.
+	}
+
+	for _, path := range paths {
+		err = l.read(cfg, path, "host", false)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
 	if source != configEnv && errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -250,8 +293,8 @@ func (c *Config) read(path, source string, committed bool) error {
 	}
 
 	if !committed {
-		file.Addresses = &c.Addresses
-		file.Server = &c.Server
+		file.Addresses = &cfg.Addresses
+		file.Server = &cfg.Server
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
@@ -266,10 +309,10 @@ func (c *Config) read(path, source string, committed bool) error {
 	}
 
 	if file.Port != nil {
-		c.Port, c.Source = *file.Port, path
+		cfg.Port, cfg.Source = *file.Port, path
 	}
 
-	return c.setAssets(file.Storage, source, committed)
+	return l.setAssets(cfg, file.Storage, source, committed)
 }
 
 func configReadError(source string, err error) error {
@@ -325,34 +368,24 @@ type storage struct {
 	Assets *string `toml:"assets"`
 }
 
-func (c *Config) setAssets(section *storage, source string, committed bool) error {
+func (l Loader) setAssets(cfg *Config, section *storage, source string, committed bool) error {
 	if section == nil {
 		return nil
 	}
 
-	if allowRelativeAssets {
-		if committed {
-			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
-		}
+	if committed {
+		return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+	}
 
-		if section.Assets != nil {
-			c.Folders.Assets = *section.Assets
-		}
-
+	if section.Assets == nil {
 		return nil
 	}
 
-	if committed || !linuxFolders {
-		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
+	if !l.Folders.AllowRelativeAssets() && !filepath.IsAbs(*section.Assets) {
+		return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
 	}
 
-	if assets := section.Assets; assets != nil {
-		if !filepath.IsAbs(*assets) {
-			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
-		}
-
-		c.Folders.Assets = *assets
-	}
+	cfg.Folders.Assets = *section.Assets
 
 	return nil
 }

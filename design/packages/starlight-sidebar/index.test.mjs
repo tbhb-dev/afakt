@@ -4,7 +4,8 @@
 import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { syncBuiltinESMExports } from "node:module"
+import path, { dirname, join } from "node:path"
 import { buildSidebar } from "./index.mjs"
 
 const root = mkdtempSync(join(tmpdir(), "sidebar-"))
@@ -13,8 +14,8 @@ function write(file, source) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, source)
 }
-function page(file, sidebar = "") {
-  write(file, `---\ntitle: Page\n${sidebar}---\n`)
+function page(file, fields = "") {
+  write(file, `---\ntitle: Page\n${fields}---\n`)
 }
 const group = (label, items) => ({ label, collapsed: true, items })
 try {
@@ -50,6 +51,39 @@ try {
   write("new-folder/_sidebar.yaml", "hidden: true\n")
   want.splice(-3, 1)
   assert.deepEqual(buildSidebar(root), want)
+
+  // While somebody writes the settings, the file can be empty or hold only a comment.
+  for (const source of ["", "# label: Later\n"]) {
+    write("zz-unset/_sidebar.yaml", source)
+    page("zz-unset/index.md")
+    assert.deepEqual(buildSidebar(root).at(-1), group("Zz unset", [{ slug: "zz-unset" }]), JSON.stringify(source))
+  }
+  rmSync(join(root, "zz-unset"), { recursive: true })
+
+  // Windows separates folders with a backslash, and the addresses still need slashes.
+  const { relative, sep } = path
+  try {
+    Object.assign(path, { relative: path.win32.relative, sep: path.win32.sep })
+    syncBuiltinESMExports()
+    assert.deepEqual(buildSidebar(root), want)
+  } finally {
+    Object.assign(path, { relative, sep })
+    syncBuiltinESMExports()
+  }
+
+  // A page has a mark while its design may not match the code.
+  for (const [status, badge] of [
+    ["wip", { text: "In progress", class: "page-mark" }],
+    ["draft", { text: "Draft", class: "page-mark" }],
+    ["approved"],
+    ["retired"],
+  ]) {
+    page("z-last.md", `type: Architecture\nx-afakt-architecture-status: ${status}\n`)
+    assert.deepEqual(buildSidebar(root).at(-2), { slug: "z-last", ...(badge && { badge }) }, status)
+  }
+  page("z-last.md", "type: Architecture\nx-afakt-architecture-status: gone\n")
+  assert.throws(() => buildSidebar(root), /z-last\.md: No meaning for status "gone"/)
+  page("z-last.md")
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

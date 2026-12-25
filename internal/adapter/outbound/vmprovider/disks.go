@@ -15,7 +15,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -27,8 +29,12 @@ const (
 	scanSize      = 1 << 20
 )
 
-var errDamaged = errors.New("it holds data but no ext4 superblock. " +
-	"afakt will not format it: move it aside to get an empty disk")
+var (
+	errDamaged = errors.New("it holds data but no ext4 superblock. " +
+		"afakt will not format it: move it aside to get an empty disk")
+	errScratch = errors.New("it holds data, and the guest would format it")
+	errUsed    = errors.New("it holds data: move it aside to get an empty disk")
+)
 
 // CheckControlPath reports a folder too deep to hold a control socket.
 func (p Provider) CheckControlPath() error {
@@ -91,23 +97,26 @@ func createDisk(path string, format bool) error {
 }
 
 // firstBootScript runs as PID 1 before the image's init and formats the
-// workspace disk only if "guest blank" finds all zeros. The kernel command line
-// allows no double quote in it.
+// workspace disk, which the host found blank. It looks for a disk for 5 seconds
+// at most. The kernel command line allows no double quote in it.
 const firstBootScript = `set -eu; b=/bin/busybox
-$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys; $b sleep 0.2
-disk() { d=$($b grep -lx afakt-$1 /sys/block/*/serial); d=${d%/serial}; echo /dev/${d##*/}; }
-work=$(disk work)
-if /guest blank $work; then
-$b mount -t erofs -o ro $(disk base) /base
+$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys
+disk() { for i in $($b seq 500); do
+d=$($b grep -lx afakt-$1 /sys/block/*/serial) && d=${d%/serial} && d=/dev/${d##*/} &&
+[ -b $d ] && echo $d && return
+$b sleep 0.01
+done; return 1; }
+work=$(disk work); base=$(disk base)
+$b mount -t erofs -o ro $base /base
 LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q $work
 $b umount /base
-fi
 $b umount /sys; $b umount /dev
 exec /init`
 
-// firstBoot ends args with the script that formats a local workload's disk, if
-// it is marked new. Nothing may follow it.
-func (plan boot) firstBoot(args string) (string, error) {
+// firstBoot ends args with the script that formats disk, a local workload's own
+// copy of the workspace disk, if that is marked new and the copy is blank.
+// Nothing may follow it.
+func (plan boot) firstBoot(args, disk string) (string, error) {
 	if plan.Managed || plan.Spec.Workspace != nil {
 		return args, nil
 	}
@@ -117,7 +126,16 @@ func (plan boot) firstBoot(args string) (string, error) {
 		return args, nil
 	}
 
-	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, err
+	if err != nil {
+		return args, err
+	}
+
+	empty, err := blankDisk(disk)
+	if err != nil || !empty {
+		return args, err
+	}
+
+	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, nil
 }
 
 // statMark looks for the mark beside a linked disk's real place.
@@ -158,10 +176,48 @@ func checkDisk(path string) error {
 	return fmt.Errorf("workspace disk %s is damaged: %w", path, errDamaged)
 }
 
+// scratchArgument lets the guest format the scratch disk at path without reading
+// all of it first. It refuses a disk with data anywhere on it.
+func scratchArgument(path string) (string, error) {
+	empty, err := blankDisk(path)
+	if err == nil && !empty {
+		err = fmt.Errorf("scratch disk %s: %w", path, errScratch)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return " afakt.scratch.blank=1", nil
+}
+
+// packArgument names the packs of kernel modules that the workload needs. The
+// guest loads no other pack, and none later. It needs fuse itself.
+func packArgument(resources workload.Resources) string {
+	argument := " afakt.packs=fuse"
+	if resources.Docker {
+		argument += ",docker"
+	}
+
+	return argument
+}
+
+// blankDisk reports whether the disk at path reads as zeros.
+func blankDisk(path string) (bool, error) {
+	//nolint:gosec // A disk in the operator's assets or the workload's own folder.
+	file, err := os.Open(path)
+	if err != nil {
+		return false, errors.Join(err)
+	}
+	defer func() { _ = file.Close() }()
+
+	return blank(file)
+}
+
 // blank reports whether file reads as zeros. It skips the holes.
 func blank(file *os.File) (bool, error) {
 	// This also moves the offset that Read starts from.
-	_, err := files.NextData(file, 0)
+	_, err := host.New().NextData(file, 0)
 	if errors.Is(err, io.EOF) {
 		return true, nil
 	}

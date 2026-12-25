@@ -13,15 +13,25 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/app/update",
+        "//internal/bootstrap/afaktup",
         "//internal/cmd/afaktup/factory",
         "//internal/cmd/afaktup/root",
         "//internal/cmdutil",
+        "//internal/support/program",
     ],
 )
 
 go_test(
     name = "afaktup_test",
-    srcs = ["afaktup_test.go"],
+    srcs = [
+        "afaktup_test.go",
+        "releases_test.go",
+    ],
     visibility = ["//:__pkg__"],
-    deps = [":afaktup"],
+    deps = [
+        ":afaktup",
+        "//internal/adapter/outbound/releasetest",
+        "//internal/bootstrap/afaktup",
+    ],
 )

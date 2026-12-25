@@ -41,6 +41,7 @@ for (const section of ['Components', 'Patterns']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
 for (const id of [
+  'components-alarm-list--levels-and-states',
   'components-app-shell--expanded',
   'components-linked-records--default',
   'components-record-view--card',
@@ -48,9 +49,7 @@ for (const id of [
   'components-countdown--release',
   'components-timeline--activity',
   'components-conversation--live-reply',
-  'patterns-alarm-summary--alarm-list',
   'patterns-go-or-no-go-poll--go-no-go-poll',
-  'patterns-alarms--latched',
 ]) {
   assert(entries[id], id)
 }

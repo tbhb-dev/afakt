@@ -36,20 +36,21 @@ Its port is in `internal/domain/port`, and each adapter is a package under `inte
 | `List(prefix)` | Returns keys, never values |
 | `Status()` | Says whether the store works right now, and what it can do |
 
-A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
+A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. It looks like `deployment_01kd2y8m3zf5s9q7v4x6n0t1ab`. Each new database makes its own, in the table `deployments`, and a copy of a database keeps it. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
 
 | Error | Meaning | Retry |
 | --- | --- | --- |
 | `not-found`, `exists` | No such item, or the key already has one | No |
 | `locked` | A person has to open the store first | After that |
 | `denied` | The system or a person refused access | After a person changes it |
+| `unanswered` | The store didn't answer in time. The call may still finish later | After a person answers its window, if there's one |
 | `unavailable` | The store can't answer now | Yes |
 | `too-large` | The value is larger than the adapter allows | No |
 
 `Status()` also has these capabilities:
 
 - `guards_programs`: whether it keeps other programs of the same user out. If not, `afakt config check` says so.
-- `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, and run at start instead of in a request where possible.
+- `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
 
 One test suite runs against every adapter. It covers each error and a value of the largest size.
@@ -69,9 +70,9 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
+The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
 
-- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
+- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
 - **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
@@ -99,7 +100,7 @@ systemd credentials can't be the store itself, because a service can't change th
 
 ## Store and database
 
-The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked` or `unavailable` never means that an item is missing. When the two disagree:
+The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked`, `unanswered`, or `unavailable` never means that an item is missing. When the two disagree:
 
 | Found | Meaning | The server |
 | --- | --- | --- |

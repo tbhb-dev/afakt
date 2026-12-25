@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"hookEventName\":\"PostToolUse\",\"toolCall\":\"run_command\",\"result\":\"removed\"}")

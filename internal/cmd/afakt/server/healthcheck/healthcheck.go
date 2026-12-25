@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -27,7 +28,7 @@ func NewCmdHealthcheck(deps factory.Factory, run Probe) *cobra.Command {
 	cmd.Use, cmd.Short, cmd.Hidden = "healthcheck", "Check server readiness", true
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		cfg, err := config.LoadFlags(nil, deps.LookupEnv, factory.ServerPort, deps.Stderr)
+		cfg, err := config.LoadFlags(nil, deps.LookupEnv, service.ServerPort, deps.Stderr)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
@@ -39,6 +40,8 @@ func NewCmdHealthcheck(deps factory.Factory, run Probe) *cobra.Command {
 }
 
 // Run checks the readiness endpoint without printing diagnostics.
+//
+//nolint:forbidigo // A probe with a limit of 4 seconds. Its exit status is the answer.
 func Run(ctx context.Context, cfg config.Config) error {
 	const timeout = 4 * time.Second
 

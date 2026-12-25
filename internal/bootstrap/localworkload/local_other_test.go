@@ -6,24 +6,38 @@
 package localworkload_test
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
-	var local localworkload.Workloads
+	var (
+		local localworkload.Workloads
+		opts  workload.LocalOptions
+		run   workload.LocalRun
+	)
 
-	_, createErr := local.Create(t.Context(), "", nil)
+	run.Options = opts
+	_, createErr := local.Create(t.Context(), opts, nil)
+	_, runErr := local.Run(t.Context(), run, nil, io.Discard, io.Discard)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
+	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 
-	for _, err := range []error{createErr, execErr, shellErr, deleteErr} {
+	if !errors.Is(pullErr, port.ErrImagePull) {
+		t.Errorf("pull: %v", pullErr)
+	}
+
+	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr, pullErr} {
 		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
 			t.Fatalf("unexpected error: %v", err)
 		}

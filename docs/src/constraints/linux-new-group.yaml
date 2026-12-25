@@ -3,12 +3,14 @@ type: Constraint
 sources:
   - resource: https://man7.org/linux/man-pages/man2/getgroups.2.html
     title: 'getgroups(2): a process gets its groups from its parent'
+  - resource: https://man7.org/linux/man-pages/man5/systemd.exec.5.html
+    title: systemd.exec(5), User=
 x-afakt-id: 01majv3fa4e8gaj01j6ra6mrvv
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
   fact: doesn't provide a new group to programs that already run
-x-afakt-consequence: After somebody joins the `kvm` group, a running `systemd` still starts services without it. That lasts until this `systemd` restarts, at the latest with the computer.
+x-afakt-consequence: After somebody joins the `kvm` group, a running user manager (`systemd --user`) still starts services without it, until that manager restarts. The system's own manager reads the groups again for each service with `User=`.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A way to join a group without a restart

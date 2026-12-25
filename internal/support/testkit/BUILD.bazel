@@ -11,7 +11,9 @@ go_library(
     testonly = True,
     srcs = [
         "doc.go",
+        "files.go",
         "scripts.go",
+        "server.go",
         "service.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/testkit",

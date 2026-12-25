@@ -1,0 +1,121 @@
+---
+type: Rules
+title: Go security
+description: Go rules for secrets, input checks, outbound calls, permissions, and vulnerability scans.
+x-afakt-id: 01makvv55tfqd8wb9r8c5338t7
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to all Go modules and Go source in this repository. It states Go rules only. The language-neutral security standard owns credential sources, redaction policy, and security debt.
+x-afakt-rules:
+  go-security-001:
+    level: must
+    rule: Don't write a credential or key as a Go literal, including in tests.
+    reason: A literal in source reaches every clone and build log.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`gosec` rule G101 finds nothing in the Go code, tests included, that looks like a credential."
+      - method: test
+        program: "@afakt_rules_go//:gitleaks_test"
+        shows: In the files of the rules module, `gitleaks` finds nothing that looks like a credential.
+      - method: inspection
+        shows: No literal in the change is a password, token, or key that a real service accepts, even if it looks like ordinary text.
+  go-security-002:
+    level: must
+    rule: Wrap each secret in a named type whose `String`, `GoString`, `LogValue`, and `MarshalText` methods return a fixed mask.
+    reason: A secret passed to `log/slog` or `fmt` stays masked without a call-site rule.
+    verification:
+      - method: inspection
+        shows: Each secret that leaves its package has a type whose `String`, `LogValue`, and `MarshalText` methods return one fixed mask, and so does its `GoString` method or a `Format` method that replaces it.
+  go-security-003:
+    level: must
+    rule: Decode untrusted input into a typed value, reject unknown fields, and bound the bytes read with `io.LimitReader` or `http.MaxBytesReader`.
+    reason: A bounded, typed decode rejects input that's malformed or too large before any policy runs.
+    verification:
+      - method: inspection
+        shows: "`io.LimitReader` or `http.MaxBytesReader` caps the input before anything decodes it, and the decoder fills a struct and fails on a field that it doesn't know."
+  go-security-004:
+    level: must
+    rule: Open a path that comes from untrusted input with `os.Root` or after `filepath.IsLocal` accepts it.
+    reason: A name such as `../x` can't reach a file outside the intended directory.
+    verification:
+      - method: inspection
+        shows: Code opens a path with a part from a request, an archive, an image, or a guest through `os.Root`, or only after `filepath.IsLocal` accepts that part.
+  go-security-005:
+    level: must
+    rule: Start a child process with `exec.CommandContext`, a fixed program, and a separate argument list. Don't pass input to a shell.
+    reason: A shell turns input text into commands.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`noctx` doesn't find an `exec.Command`, and where `gosec` rule G204 finds a program or an argument from a variable, a `nolint` comment gives the reason."
+      - method: inspection
+        shows: In `rules/go`, where neither linter runs, each child process starts with `exec.CommandContext`, a fixed program, and a list of arguments, and none is a shell that gets input.
+  go-security-006:
+    level: must
+    rule: Build each outbound request with `http.NewRequestWithContext` and close each response body.
+    reason: A caller can cancel the request, and a connection isn't leaked.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`noctx` finds a context on each outbound request, and `bodyclose` finds a call that closes each response body."
+      - method: inspection
+        shows: In `rules/go`, where neither linter runs, each outbound request comes from `http.NewRequestWithContext`, and the code closes each response body.
+  go-security-007:
+    level: must
+    rule: Give each outbound client Transport Layer Security (TLS) 1.2 or later.
+    reason: An older protocol can't keep a call private from others on the network.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`gosec` rule G402 doesn't find a TLS configuration that allows a version below 1.2."
+      - method: inspection
+        shows: Where a variable sets the lowest version that a client accepts, the code raises anything older to 1.2, and no client in `rules/go` accepts a version below that.
+  go-security-008:
+    level: must
+    rule: Create files with mode `0o600` and directories with `0o700`, unless the content is public and the code says so.
+    reason: Another local user can't read a file that holds state or credentials.
+    verification:
+      - method: test
+        program: //:golangci_lint_test
+        shows: Where a file mode is above `0o600` or a folder mode above `0o750`, `gosec` rules G301, G302, and G306 find a `nolint` comment with the reason.
+      - method: inspection
+        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, which is `0o600` in `rules/go` too, unless a comment says why the content is public.
+  go-security-009:
+    level: must
+    rule: Run `govulncheck_test` and `go_mod_scan_test` on every Go module.
+    reason: The checks cover different risks.
+    verification:
+      - method: inspection
+        shows: Each Go module has a `govulncheck_test` and a `go_mod_scan_test` whose `srcs` reach all its Go targets, and a CI job runs both.
+  go-security-010:
+    level: must
+    rule: Don't import cryptographic building blocks (`crypto/aes`, `crypto/cipher`, `crypto/des`, `crypto/rc4`, `crypto/md5`, `crypto/sha1`, `crypto/hmac`, `crypto/hkdf`, `crypto/pbkdf2`, `crypto/rsa`, `crypto/dsa`, `crypto/ecdsa`, `crypto/ecdh`, `crypto/elliptic`, `crypto/ed25519`, `crypto/mlkem`, `golang.org/x/crypto`, `encoding/asn1`), `C`, or `unsafe` outside tests. Use a maintained library, or add the package to the list in `.golangci.yml` with a reason. `crypto/rand`, `crypto/sha256`, `crypto/tls`, and `crypto/x509` remain free for random names, checksums, and the configuration of Transport Layer Security (TLS).
+    reason: "Hand-built cryptography and unsafe memory access pose high risks, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it."
+    verification:
+      - method: test
+        program: //:crypto_imports_test
+        shows: On every platform, no Go file of the root module outside tests imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
+      - method: inspection
+        shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`, and outside tests, `rules/go` doesn't import a package on the list.
+  go-security-011:
+    level: must
+    rule: Read a credential or key through an injected resolver at the adapter that uses it.
+    reason: The value stays out of every package that doesn't need it.
+    verification:
+      - method: inspection
+        shows: The adapter that uses a credential receives a function, an interface, or a file's path to get it from, and no other package reads the value and hands it over.
+  go-security-012:
+    level: must
+    rule: Give each outbound client a total timeout, a fixed destination, and explicit redirect and proxy settings.
+    reason: A stalled or redirected call can't reach a host the caller didn't choose.
+    verification:
+      - method: inspection
+        shows: Each outbound client sets `Timeout`, `CheckRedirect`, and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
+x-afakt-exceptions:
+  - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../go.yaml
+    - boundaries.yaml
+    - ../configuration.yaml

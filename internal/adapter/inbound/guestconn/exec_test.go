@@ -5,12 +5,11 @@ package guestconn_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"sync"
 	"testing"
@@ -21,64 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
-
-func tcpExec(t *testing.T) (*guestconn.Control, *http.ClientConn, chan error) {
-	t.Helper()
-
-	host, guest, _ := shared.New()
-	//nolint:exhaustruct_v5 // ephemeral loopback port
-	tcp, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil || tcp == nil {
-		panic(err)
-	}
-
-	ended, ready := make(chan error, 8), make(chan *guestconn.Control, 1)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-
-	go func() {
-		//nolint:exhaustruct_v5 // unused
-		done <- guestconn.Serve(ctx, tcp, host, guestconn.Config{
-			Ready: func(c *guestconn.Control) { ready <- c }, Ended: func(e error) { ended <- e },
-		})
-	}()
-
-	raw, err := new(net.Dialer).DialContext(t.Context(), "tcp4", tcp.Addr().String())
-	if err != nil || raw == nil {
-		panic(err)
-	}
-
-	sec, err := guest.Connect(t.Context(), raw)
-	if err != nil || sec == nil {
-		t.Fatal("the guest's handshake:", err)
-	}
-
-	//nolint:exhaustruct_v5 // fields that matter
-	transport := &http.Transport{
-		Protocols: h2c(),
-		//nolint:exhaustruct_v5 // client stream window
-		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10},
-		DialContext: func(context.Context, string, string) (net.Conn, error) { return sec, nil },
-	}
-	client, _ := transport.NewClientConn(t.Context(), "http", "host:80")
-	pipeR, pipeW := io.Pipe()
-
-	hello(t, client, `{"session_seq":1}`)
-	resp := postExec(t, client, "/v1/control", "", pipeR)
-
-	t.Cleanup(func() {
-		_ = errors.Join(pipeW.Close(), resp.Body.Close(), client.Close(), tcp.Close())
-
-		cancel()
-
-		err := <-done
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
-	return <-ready, client, ended
-}
 
 func postExec(
 	t *testing.T, client *http.ClientConn, path, tunnelID string, body io.Reader,
@@ -145,10 +86,15 @@ func runExec(
 
 	<-done
 
+	// Without an exit status, the end of the stream is an error after all output.
+	end := io.EOF
+	if !exit {
+		end = guestconn.ErrOutputLost
+	}
+
 	want := sha256.Sum256(data)
-	if (!exit && errors.Is(rerr, io.EOF)) ||
-		(exit && (!errors.Is(rerr, io.EOF) || !bytes.Equal(got, want[:]) ||
-			(len(prefix) > 0 && meta != "truncatedeexit"))) {
+	if !errors.Is(rerr, end) || !exit && errors.Is(rerr, io.EOF) || !bytes.Equal(got, want[:]) ||
+		(len(prefix) > 0 && meta != "truncatedeexit") {
 		t.Errorf("%s: err=%v meta=%q", task, rerr, meta)
 	}
 }
@@ -175,10 +121,13 @@ func drainExec(exec *guestconn.Exec) ([]byte, string, error) {
 	}
 }
 
-func TestExecOutput(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecOutput(t *testing.T) { bubble(execOutput)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execOutput(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	bulk := bytes.Repeat([]byte("abcdefgh"), 10<<17) // 10 MiB
 
 	extra := append(stFrame(`{"type":"truncated","missed_bytes":4}`),
@@ -216,10 +165,15 @@ func TestExecOutput(t *testing.T) {
 	}
 }
 
-func TestExecErrors(t *testing.T) {
-	t.Parallel()
+// A stream that the guest may not open gets 404, and the session goes on.
+//
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecErrors(t *testing.T) { bubble(execErrors)(t) }
 
-	ctrl, client, ended := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execErrors(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	good, closed := ctrl.OpenExec("ok"), ctrl.OpenExec("gone")
 	_ = closed.Close()
 
@@ -234,11 +188,14 @@ func TestExecErrors(t *testing.T) {
 		}
 	}
 
-	check("/v1/execs/other", good.Tunnel.Id, http.StatusBadRequest)
+	check("/v1/execs/other", good.Tunnel.Id, http.StatusNotFound)
 	check("/v1/execs/ok", good.Tunnel.Id, http.StatusOK)
-	check("/v1/execs/ok", good.Tunnel.Id, http.StatusConflict)
+	check("/v1/execs/ok", good.Tunnel.Id, http.StatusNotFound)
 	check("/v1/execs/gone", closed.Tunnel.Id, http.StatusNotFound)
 	check("/v1/execs/gone", closed.Tunnel.InputId, http.StatusNotFound)
+	check("/v1/execs/x", "t_00000000000000000000000000", http.StatusNotFound)
+	check("/v1/execs/x", "", http.StatusNotFound)
+	check("/v1/execs/ok", good.Tunnel.InputId, http.StatusOK)
 
 	// A stream that breaks off inside a frame ends its own command alone.
 	broken := ctrl.OpenExec("broken")
@@ -252,16 +209,14 @@ func TestExecErrors(t *testing.T) {
 
 	_ = resp.Body.Close()
 
-	check("/v1/execs/x", "t_00000000000000000000000000", 0)
-
-	if !errors.Is(<-ended, guestconn.ErrStream) {
-		t.Fatal("want ErrStream")
-	}
+	runExec(t, ctrl, client, "next", []byte("a"), nil, true, 0)
 }
 
-func TestExecViolations(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecViolations(t *testing.T) { bubble(execViolations)(t) }
 
+//nolint:thelper // the body of the test above
+func execViolations(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"bad status":      stFrame(`{"type":"truncated","missed_bytes":1,"code":0}`),
 		"data after exit": append(stFrame(`{"type":"exit","code":0}`), 'x'),
@@ -269,16 +224,16 @@ func TestExecViolations(t *testing.T) {
 		"no payload":      {byte(shared.Output), 0, 0},
 		"long payload":    {byte(shared.Output), 0xff, 0xff},
 	} {
-		vCtrl, vClient, vEnded := tcpExec(t)
-		exec := vCtrl.OpenExec("v")
+		machine := commanded(t)
+		exec := machine.control.OpenExec("v")
 		// Closing the answer early would reset the stream before all of body is sent.
-		resp := postExec(t, vClient, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
+		resp := postExec(t, machine.client, "/v1/execs/v", exec.Tunnel.Id, bytes.NewReader(body))
 
 		if name == "data after exit" {
 			_, _ = exec.ReadFrame()
 		}
 
-		if !errors.Is(<-vEnded, guestconn.ErrViolation) {
+		if !errors.Is(<-machine.ended, guestconn.ErrViolation) {
 			t.Fatalf("%s: want ErrViolation", name)
 		}
 
@@ -291,63 +246,194 @@ func TestExecViolations(t *testing.T) {
 	}
 }
 
-// The guest answers the call, and then opens none of the command's streams, or
-// only the one for its output.
+const executed = `{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`
+
+// exec opens a command, and calls exec for it in the background.
+func (g *guest) exec(t *testing.T) (*guestconn.Exec, chan error) {
+	t.Helper()
+
+	exec := g.control.OpenExec("a")
+
+	return exec, g.call(t.Context(), "exec", guestv1.ExecParams{ //nolint:exhaustruct_v5 // fixture
+		Id: "a", Tunnel: &exec.Tunnel,
+		Command: guestv1.Command{Args: []string{"a"}}, //nolint:exhaustruct_v5 // no Env or Dir
+	})
+}
+
+// The guest never opens one or both of a command's streams. Each has a time limit
+// of its own, from the answer on.
 func TestExecNotOpened(t *testing.T) {
 	t.Parallel()
 
-	for _, opened := range []bool{false, true} {
-		synctest.Test(t, func(t *testing.T) { checkNotOpened(t, opened) })
+	for name, opened := range map[string]struct{ output, input bool }{
+		"none": {false, false}, "output": {true, false}, "input": {false, true},
+	} {
+		for _, early := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s before the answer %t", name, early), func(t *testing.T) {
+				t.Parallel()
+
+				synctest.Test(t, func(t *testing.T) {
+					checkNotOpened(t, opened.output, opened.input, early)
+				})
+			})
+		}
 	}
 }
 
-func checkNotOpened(t *testing.T, opened bool) {
+// partly answers a command, and opens the streams that the test asks for. That
+// comes before the answer if it's early.
+func (g *guest) partly(t *testing.T, output, input, early bool) *guestconn.Exec {
+	t.Helper()
+
+	exec, done := g.exec(t)
+	callID := g.receive(t)
+	answer := func() {
+		g.send(t, callID, executed)
+
+		err := <-done
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if !early {
+		answer()
+	}
+
+	if output {
+		body, out := io.Pipe()
+		resp := postExec(t, g.client, "/v1/execs/a", exec.Tunnel.Id, body)
+
+		t.Cleanup(func() { _, _ = out.Close(), resp.Body.Close() })
+	}
+
+	if input {
+		resp := postExec(t, g.client, "/v1/execs/a", exec.Tunnel.InputId, http.NoBody)
+
+		t.Cleanup(func() { _ = resp.Body.Close() })
+	}
+
+	if early {
+		time.Sleep(time.Hour) // the answer starts the limits
+		answer()
+	}
+
+	return exec
+}
+
+func checkNotOpened(t *testing.T, output, input, early bool) {
 	t.Helper()
 
 	machine := commanded(t)
-	exec := machine.control.OpenExec("a")
-	//nolint:exhaustruct_v5 // fixture
-	done := machine.call(t.Context(), "exec", guestv1.ExecParams{
-		Id: "a", Tunnel: &exec.Tunnel, Command: guestv1.Command{Args: []string{"a"}},
-	})
-	machine.send(t, machine.receive(t),
-		`{"jsonrpc":"2.0","id":"ID","result":{"exec_id":"a","started":true}}`)
-
-	err := <-done
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	began, read, written := time.Now(), make(chan error, 1), make(chan error, 1)
+	exec := machine.partly(t, output, input, early)
+	read, written := make(chan error, 1), make(chan error, 1)
 
 	go func() { _, err := exec.ReadFrame(); read <- err }()
 	go func() { _, err := exec.Write([]byte("a")); written <- err }()
 
-	if opened {
-		body, out := io.Pipe()
-		resp := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.Id, body)
-
-		defer func() { _, _ = out.Close(), resp.Body.Close() }()
-	}
-
-	err = <-written
-	if !errors.Is(err, guestconn.ErrNotOpened) || time.Since(began) != time.Minute {
-		t.Errorf("input after %v: %v", time.Since(began), err)
-	}
-
+	time.Sleep(time.Minute - time.Nanosecond)
 	synctest.Wait()
 
-	if opened != (len(read) == 0) {
-		t.Error("only a command without its output stream ends")
+	if len(read) != 0 || (len(written) != 0) != input {
+		t.Error("a stream ended before its limit")
 	}
 
-	late := postExec(t, machine.client, "/v1/execs/a", exec.Tunnel.InputId, http.NoBody)
-	_ = errors.Join(late.Body.Close(), exec.Close())
+	time.Sleep(time.Nanosecond)
+	synctest.Wait()
+
+	if (len(read) == 0) != output || len(written) == 0 {
+		t.Fatal("only a command without its output stream ends")
+	}
+
+	_, err := exec.Write([]byte("a"))
+	if !errors.Is(err, guestconn.ErrNotOpened) {
+		t.Error("input:", err)
+	}
+
+	for _, id := range []string{exec.Tunnel.Id, exec.Tunnel.InputId} { // late, or again
+		late := postExec(t, machine.client, "/v1/execs/a", id, http.NoBody)
+		_ = late.Body.Close()
+
+		if late.StatusCode != http.StatusNotFound {
+			t.Error("late stream:", late.StatusCode)
+		}
+	}
+
+	_ = exec.Close()
 
 	err = <-read
-	if late.StatusCode != http.StatusNotFound ||
-		errors.Is(err, guestconn.ErrNotOpened) == opened {
-		t.Errorf("late stream: %d, output: %v", late.StatusCode, err)
+	if errors.Is(err, guestconn.ErrNotOpened) == output || machine.reason() != nil {
+		t.Error("output:", err)
+	}
+}
+
+// The other calls that open a task's streams have the same limit as exec.
+func TestTaskNotOpened(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		attached, held := machine.control.OpenExec("a"), machine.control.OpenExec("a")
+		attach := guestv1.AttachParams{
+			UnderscoreMeta: nil, TaskId: "a", Tunnel: attached.Tunnel, TtySize: nil,
+		}
+		start := started
+		start.Tunnel = &held.Tunnel
+
+		for _, call := range []struct {
+			exec           *guestconn.Exec
+			method, result string
+			params         any
+		}{
+			{attached, "attach", `{"next_offset":0,"exited":false}`, attach},
+			{held, "container.start", `{"started":true}`, start},
+		} {
+			done := machine.call(t.Context(), call.method, call.params)
+			answer := `{"jsonrpc":"2.0","id":"ID","result":` + call.result + `}`
+			machine.send(t, machine.receive(t), answer)
+
+			err := <-done
+
+			time.Sleep(time.Minute)
+			synctest.Wait()
+
+			_ = call.exec.Close() // does nothing after the limit
+
+			_, limit := call.exec.ReadFrame()
+			if err != nil || !errors.Is(limit, guestconn.ErrNotOpened) {
+				t.Errorf("%s: %v, then %v", call.method, err, limit)
+			}
+		}
+	})
+}
+
+// A stream that comes at its limit is too late, although its timer hasn't fired.
+func TestExecLateTimer(t *testing.T) {
+	t.Parallel()
+
+	for want, early := range map[int]time.Duration{
+		http.StatusOK: time.Nanosecond, http.StatusNotFound: 0,
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := commanded(t)
+			exec := machine.partly(t, false, false, false)
+			machine.control.DelayLimits(time.Hour)
+			time.Sleep(time.Minute - early)
+
+			for _, id := range []string{exec.Tunnel.InputId, exec.Tunnel.Id} {
+				stream := postExec(t, machine.client, "/v1/execs/a", id, http.NoBody)
+				_ = stream.Body.Close()
+
+				if stream.StatusCode != want {
+					t.Errorf("%v before the limit: %d, want %d", early, stream.StatusCode, want)
+				}
+			}
+
+			_, err := exec.ReadFrame() // the late timer still ends the wait
+			if errors.Is(err, guestconn.ErrNotOpened) != (want == http.StatusNotFound) {
+				t.Error("output:", err)
+			}
+		})
 	}
 }
 
@@ -387,4 +473,49 @@ func checkEnded(t *testing.T, read int) {
 		!errors.Is(never, guestconn.ErrSessionEnded) {
 		t.Errorf("after %d frames: %q, %v, %v", read, got, err, never)
 	}
+}
+
+// Close ends a Write that waits for a guest that reads nothing at all.
+func TestExecCloseUnreadInput(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+		cmd := openTask(t, machine.control, machine.client, "a")
+		gate, written := make(chan struct{}), make(chan error, 1)
+
+		synctest.Wait()
+		machine.gate.Store(&gate)
+
+		go func() {
+			_, err := cmd.exec.Write(random(1 << 20))
+			written <- err
+		}()
+
+		synctest.Wait()
+
+		if len(written) != 0 {
+			t.Error("Write didn't wait for the guest")
+		}
+
+		_ = cmd.exec.Close()
+
+		synctest.Wait()
+
+		if len(written) == 0 {
+			t.Error("Write still waits for the guest")
+		}
+
+		close(gate)
+
+		err := <-written
+		if !errors.Is(err, guestconn.ErrExecClosed) {
+			t.Error(err)
+		}
+
+		// The guest reads again, and sees no end of the input.
+		if _, ended := receive(cmd.in); ended || machine.reason() != nil {
+			t.Error("Close ended the command's input, or the session")
+		}
+	})
 }

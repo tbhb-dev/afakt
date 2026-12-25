@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "kbcue",
+    srcs = [
+        "cause.go",
+        "check.go",
+        "rule.go",
+        "schema.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/kb",
+        "//internal/domain/kblint",
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/ast",
+        "//vendor/cuelang.org/go/cue/build",
+        "//vendor/cuelang.org/go/cue/cuecontext",
+        "//vendor/cuelang.org/go/cue/errors",
+        "//vendor/cuelang.org/go/cue/parser",
+        "//vendor/cuelang.org/go/cue/token",
+    ],
+)
+
+go_test(
+    name = "kbcue_test",
+    srcs = [
+        "check_internal_test.go",
+        "schema_internal_test.go",
+    ],
+    data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
+    embed = [":kbcue"],
+    deps = [
+        "//internal/domain/kb",
+        "//internal/domain/kblint",
+        "//internal/domain/kblint/rules",
+        "//vendor/cuelang.org/go/cue",
+        "//vendor/cuelang.org/go/cue/cuecontext",
+    ],
+)

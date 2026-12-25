@@ -4,6 +4,7 @@
 """Guard the release steps that publish the programs and their bundles."""
 
 import os
+import runpy
 import subprocess
 import tarfile
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 import yaml
 
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
-PROGRAMS = ("afakt", "afakt-workload", "afaktup")
+PROGRAMS = runpy.run_path(".github/release/bundle.py")["PROGRAMS"]
 # The folders of programs that prune.py knows a package for.
 PACKAGES = ("afakt", "afakt-guest-init", "afakt-workload")
 IDENTITY = (
@@ -48,6 +49,37 @@ fi
 }
 
 
+# Stand-ins for the build: each program prints the version, and codesign notes what
+# it signs. The guest's program is a target of its own name.
+BUILD_STUBS = {
+    "uname": 'echo "$SYSTEM"',
+    "plutil": "echo true",
+    "codesign": 'echo "$*" >>"$STUB/calls"',
+    "bazel": """
+for target; do
+  case $target in
+  --platforms=*windows*) suffix=.exe ;;
+  //*)
+    label=${target##*/} name=${target##*:}
+    if [[ $target != *:* ]]; then name=$label; fi
+    dir=.bazel-bin/cmd/${label%:*}/${name}_
+    mkdir -p "$dir"
+    printf '#!/bin/sh\necho v1\n' >"$dir/$name${suffix:-}"
+    ;;
+  esac
+done
+""",
+}
+
+
+def stand_in(folder: Path, stubs: dict[str, str]) -> None:
+    for name, body in stubs.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"#!/usr/bin/env bash\nset -e\n{body}\n")
+        path.chmod(0o755)
+
+
 def jobs() -> dict:
     workflow = yaml.safe_load(Path(".github/workflows/release.yml").read_text())
     return workflow["jobs"]
@@ -78,11 +110,7 @@ def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, lis
         script.chmod(0o755)
     else:
         (work / ".github").symlink_to(Path(".github").resolve())
-    for name, body in STUBS.items():
-        path = stub / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"#!/usr/bin/env bash\nset -e\n{body}\n")
-        path.chmod(0o755)
+    stand_in(stub, STUBS)
     [step] = [step for step in steps() if step.get("name") == step_name]
     result = subprocess.run(
         ["bash", "-e", "-c", step["run"]],
@@ -100,6 +128,36 @@ def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, lis
     )
     calls = stub / "calls"
     return result.returncode, calls.read_text().splitlines() if calls.exists() else []
+
+
+@pytest.mark.parametrize("system", ["Linux", "Darwin"])
+def test_the_build_makes_every_program(tmp_path: Path, system: str) -> None:
+    stub, work = tmp_path / "stub", tmp_path / "work"
+    stand_in(stub, BUILD_STUBS)
+    (work / "cmd").mkdir(parents=True)
+    (work / "cmd/afakt-workload").symlink_to(Path("cmd/afakt-workload").resolve())
+    path = f"{stub}{os.pathsep}{os.environ['PATH']}"
+    subprocess.run(
+        ["bash", Path(".github/release/build.sh").resolve(), "v1"],
+        cwd=work,
+        check=True,
+        env={**os.environ, "PATH": path, "STUB": str(stub), "SYSTEM": system},
+    )
+    made = {file.name for file in (work / "out").glob("*/*")}
+    if system == "Linux":
+        hosts = ("linux_amd64", "linux_arm64", "windows_amd64.exe")
+        programs = {f"{name}-{host}" for name in PROGRAMS for host in hosts}
+        assert made == programs | {f"afakt-guest-init-{host}" for host in hosts[:2]}
+        return
+    assert made == {f"{name}-darwin_arm64" for name in PROGRAMS}
+    calls = (stub / "calls").read_text().splitlines()
+    signed = [Path(call.split()[-1]).name for call in calls if "vz.plist" in call]
+    assert signed == ["afakt-darwin_arm64", "afakt-workload-darwin_arm64"]
+
+
+def test_the_signing_script_takes_every_program() -> None:
+    script = Path(".github/release/macos-sign.sh").read_text()
+    assert f"\nprograms=({' '.join(PROGRAMS)})\n" in script
 
 
 def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
@@ -208,6 +266,7 @@ def test_the_signing_job_hands_on_every_program() -> None:
     assert upload["path"].split() == [
         f"out/{program}/{program}-darwin_arm64" for program in PROGRAMS
     ]
+    assert upload["overwrite"]
 
 
 def test_publish_takes_the_macos_programs_only_from_the_signing_job() -> None:
@@ -226,4 +285,13 @@ def test_the_tag_waits_for_the_bundles() -> None:
     tag = names.index("Push the signed tag after all uploads")
     assert names.index(STEP) < tag == len(names) - 1
     assert not any({"if", "continue-on-error"} & step.keys() for step in steps())
-    assert ["git push" in step.get("run", "") for step in steps()].count(True) == 1
+    assert ["push-tag.sh" in step.get("run", "") for step in steps()].count(True) == 1
+
+
+def test_every_job_has_a_time_limit() -> None:
+    prune = yaml.safe_load(Path(".github/workflows/prune.yml").read_text())["jobs"]
+    # A job that calls a workflow can't have a limit of its own.
+    called = {name for name, job in jobs().items() if "uses" in job}
+    assert called == {"prune"}
+    limited = [job for name, job in jobs().items() if name not in called]
+    assert all("timeout-minutes" in job for job in [*limited, *prune.values()])

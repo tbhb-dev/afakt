@@ -10,19 +10,24 @@ repo_files()
 # The packages with logic, by directory. Every condition of each must be both
 # true and false in its tests (go-testing-008).
 LOGIC_PACKAGES = [
+    "agentrun",
     "kb",
     "kblint",
     "kblint/rules",
+    "kbquery",
     "llmprofile",
     "port",
     "secret",
     "typeid",
+    "watchdog",
     "workload",
 ]
 
 [
     gobco_test(
         name = package.replace("/", "_") + "_gobco_test",
+        # Go reads vendored packages only beside this list.
+        data = ["//vendor:modules.txt"],
         go_mod = "//:go.mod",
         tests = ["//internal/domain/{}:{}_test".format(
             package,

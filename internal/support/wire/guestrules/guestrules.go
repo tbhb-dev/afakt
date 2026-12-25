@@ -6,6 +6,8 @@
 package guestrules
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"path"
 	"slices"
@@ -14,6 +16,10 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/support/wire"
 )
+
+// maxCertificate is the schema's limit on ca_certificate. The validator would
+// quote a longer one.
+const maxCertificate = 8192
 
 var (
 	errTarget = errors.New("signal names one of container and task_id")
@@ -26,7 +32,10 @@ var (
 	errCode   = errors.New("code is absent for lost, and required otherwise")
 	errStatus = errors.New("truncated has only missed_bytes")
 	errNoMiss = errors.New("exit has no missed_bytes")
+	errCA     = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 )
+
+var errTtyStdin = errors.New("tty requires stdin")
 
 // Signal checks that params names one thing to signal. It returns
 // wire.ErrInvalid otherwise, as all the checks of this package do.
@@ -39,7 +48,8 @@ func Signal(params guestv1.SignalParams) error {
 }
 
 // ContainerCreate checks that hold goes without a main process, and that the
-// main process is complete otherwise.
+// main process is complete otherwise. It also checks that no private key can be
+// in ca_certificate. No error quotes that.
 func ContainerCreate(params guestv1.ContainerCreateParams) error {
 	err := mainProcess(params)
 	if err != nil {
@@ -51,7 +61,30 @@ func ContainerCreate(params guestv1.ContainerCreateParams) error {
 		return invalid(errPath)
 	}
 
+	if params.CaCertificate != nil && !authority(*params.CaCertificate) {
+		return invalid(errCA)
+	}
+
 	return noNUL(value(params.Args), value(params.ImageEnv), value(params.Env), []string{dir})
+}
+
+// authority reports whether text is exactly one certificate of an authority.
+// Decode skips what's in front of a block, so the comparison finds that, as well
+// as headers and anything behind the block.
+func authority(text string) bool {
+	block, _ := pem.Decode([]byte(text))
+	if block == nil || len(text) > maxCertificate {
+		return false
+	}
+
+	only := pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: block.Bytes}
+	if string(pem.EncodeToMemory(&only)) != text {
+		return false
+	}
+
+	certificate, err := x509.ParseCertificate(block.Bytes)
+
+	return err == nil && certificate != nil && certificate.IsCA
 }
 
 func mainProcess(params guestv1.ContainerCreateParams) error {
@@ -67,6 +100,10 @@ func mainProcess(params guestv1.ContainerCreateParams) error {
 
 	if slices.Contains(parts, false) {
 		return invalid(errMain)
+	}
+
+	if params.Tty && !params.Stdin {
+		return invalid(errTtyStdin)
 	}
 
 	return nil

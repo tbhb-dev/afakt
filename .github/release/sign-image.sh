@@ -46,12 +46,10 @@ for signed in "$digest" $platforms; do
   verify "$repo@$signed"
 done
 # A re-run, or an older push that finished late, must not move latest back.
-pages=$(gh api --paginate --slurp "/orgs/tbhb-dev/packages/container/${repo##*/}/versions?per_page=100")
-newest=$(jq -r '
-  [.[][] | .metadata.container.tags | select(index("latest")) | .[]
-    | capture("^v[0-9]+[.][0-9]+[.]0-dev[.](?<count>[0-9]+)_").count | tonumber]
-  | max // 0' <<<"$pages")
-if ((newest > count)); then
+scripts=$(dirname "$0")
+build=$("$scripts/latest-build.sh" "${repo##*/afakt-}")
+newest=${build%% *}
+if ((${newest:-0} > count)); then
   echo "::notice::Keeping latest at development build $newest, which is newer than $version."
   exit 0
 fi

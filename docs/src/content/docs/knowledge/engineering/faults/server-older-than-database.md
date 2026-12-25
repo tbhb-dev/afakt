@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26hhf7hbdz9kxpn81we4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -19,9 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Migrate, ErrTooNew]
-  - file: internal/adapter/outbound/store/postgres/store.go
-    names: [compare]
+    names: [Compare, ErrTooNew]
   - file: deploy/compose/server/update.py
 ---
 
@@ -39,25 +37,25 @@ Going back to the previous version doesn't work, and the server is down if the n
 
 ## Cause
 
-The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number, before the PostgreSQL error changed. Nobody has run the updater itself. The probability is a guess, because nobody has counted.
+The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater with a real Docker. At `00763aa28`, it did go back with a stand-in. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
-None. The updater doesn't check whether the update changed the database.
+The updater doesn't check whether the update changed the database. Someone who runs [`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) with the new version first gets a copy of the built-in database that the earlier version can still use.
 
 ## Detection
 
-The start fails at once. On PostgreSQL, the error says that the database is newer than this afakt, and to run the newer version. On SQLite, it says only `no migration found for version` with the database's number, which is higher than afakt knows.
+The start fails at once with `the database is newer than this afakt: run the newer version of afakt`. The error also has both version numbers.
 
 ## Handling
 
 ### What afakt does
 
-The server exits. The updater logs that the update failed.
+The server exits. The updater logs that the update failed and that the server is down. It doesn't try the failed version again, and installs the next newer one by itself.
 
 ### What to do
 
-Start the newer version again, or a later one that fixes the problem.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) has the steps.
 
 ### Not built yet
 

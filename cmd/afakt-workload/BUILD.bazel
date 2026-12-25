@@ -8,7 +8,10 @@ repo_files()
 
 exports_files(
     ["sign.sh"],
-    visibility = ["//test/e2e/bundle:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
 )
 
 go_library(
@@ -16,7 +19,7 @@ go_library(
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-workload",
     visibility = ["//:__pkg__"],
-    deps = ["//internal/bootstrap/workload"],
+    deps = ["//internal/cmd/afakt-workload/afakt-workload"],
 )
 
 go_binary(

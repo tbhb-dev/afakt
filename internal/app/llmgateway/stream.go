@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -22,12 +23,15 @@ import (
 const (
 	// requestTimeout is how long the caller has to send its whole request.
 	requestTimeout = 5 * time.Minute
+	// answerTimeout leaves time to refuse a silent provider before the harness leaves.
+	answerTimeout = 4*time.Minute + 45*time.Second
 	// writeTimeout is how long the caller has to take each piece of an answer.
-	writeTimeout     = 5 * time.Minute
-	gatewayError     = "Afakt-Llm-Gateway-Error"
-	upstreamRedirect = "upstream-redirect"
-	upstreamFailed   = "upstream-unreachable"
-	credentialEcho   = "credential-echo" //nolint:gosec // A code, not a credential.
+	writeTimeout = 5 * time.Minute
+	// routeLimit is how many characters of a path the log gets. The guest writes the path.
+	routeLimit     = 300
+	gatewayError   = "Afakt-Llm-Gateway-Error"
+	upstreamFailed = "upstream-unreachable"
+	secretRefused  = "secret-refused"
 )
 
 // Forwarder sends a harness's model requests to the provider and streams the
@@ -35,12 +39,15 @@ const (
 type Forwarder struct {
 	provider port.ModelProvider
 	log      *slog.Logger
+	timedOut func(context.Context)
 	memory   *bodyMemory
 }
 
 // NewForwarder returns a forwarder.
-func NewForwarder(provider port.ModelProvider, log *slog.Logger) *Forwarder {
-	return &Forwarder{provider, log, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
+func NewForwarder(
+	provider port.ModelProvider, log *slog.Logger, timedOut func(context.Context),
+) *Forwarder {
+	return &Forwarder{provider, log, timedOut, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
 }
 
 // Binding identifies the workload, profile and secret version approved for a request.
@@ -49,8 +56,17 @@ type Binding struct {
 	Profile llmprofile.Ref
 }
 
+// profile is empty for a name that didn't parse.
+func (b Binding) profile() string {
+	if b.Profile.Provider == "" {
+		return ""
+	}
+
+	return b.Profile.String()
+}
+
 // Forward reads the harness's request from message, sends it with token in place
-// of the harness's credential, and answers writer. It refuses a profile of another
+// of the harness's placeholder, and answers writer. It refuses a profile of another
 // provider than Claude Code, because each request goes to Anthropic.
 //
 // ctx must end with either the caller's request or the launch. When it ends,
@@ -62,34 +78,46 @@ func (f *Forwarder) Forward(
 	token string, binding Binding,
 ) {
 	f.answer(ctx, writer, message, binding, func(out *callerWriter) *RefusalError {
-		if binding.Profile.Provider != llmprofile.ClaudeCode {
-			return finalRefusal(http.StatusForbidden, "provider-unsupported",
-				"the LLM gateway can't send requests for this profile's provider yet")
+		reply := checkProvider(binding.Profile)
+		if reply != nil {
+			return reply
 		}
 
-		return f.forward(ctx, out, message, token, binding.Scope)
+		return f.forward(ctx, out, message, func() (string, error) { return token, nil })
 	})
 }
 
+// checkProvider refuses a profile whose secret isn't for Anthropic.
+func checkProvider(profile llmprofile.Ref) *RefusalError {
+	if profile.Provider == llmprofile.ClaudeCode {
+		return nil
+	}
+
+	return finalRefusal(http.StatusForbidden, "provider-unsupported",
+		"the LLM gateway can't send requests for this profile's provider yet")
+}
+
 // answer runs handle, which answers the request or returns a refusal, and writes
-// the request's log line. Before it writes a refusal, it reads the rest of message,
-// because a client that still uploads would lose the answer.
+// the request's log line. Handle can complete the binding in out. Before answer
+// writes a refusal, it reads the rest of message, because a client that still
+// uploads would lose the answer.
 func (f *Forwarder) answer(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader, binding Binding,
 	handle func(out *callerWriter) *RefusalError,
 ) {
 	out := &callerWriter{ //nolint:exhaustruct_v5 // Nothing is over or closed yet.
 		ResponseWriter: writer, control: http.NewResponseController(writer), started: time.Now(),
+		binding: binding,
 	}
 
 	stop := context.AfterFunc(ctx, out.cut)
 
-	complete := false
+	complete, log := false, f.log
 
 	defer func() {
 		stop()
 		out.close()
-		out.record(ctx, f.log, binding, complete)
+		out.record(ctx, log, complete)
 	}()
 
 	out.limit(out.control.SetReadDeadline, requestTimeout)
@@ -100,6 +128,10 @@ func (f *Forwarder) answer(
 		abortOn(ctx.Err())
 
 		out.reason = reply.Code
+		if reply.Status >= http.StatusInternalServerError && reply.cause != nil {
+			log = log.With("error", reply.cause)
+		}
+
 		reply.Write(out)
 	}
 
@@ -113,9 +145,9 @@ func (f *Forwarder) answer(
 // forward sends the request on and streams the answer, or returns a refusal. The
 // caller has set the read deadline.
 func (f *Forwarder) forward(
-	ctx context.Context, out *callerWriter, message io.Reader, token string, scope port.ModelScope,
+	ctx context.Context, out *callerWriter, message io.Reader, token func() (string, error),
 ) *RefusalError {
-	reserve, release := f.memory.open(scope.WorkloadID)
+	reserve, release := f.memory.open(out.binding.Scope.WorkloadID)
 	defer release()
 
 	request, err := Rebuild(message, token, reserve)
@@ -131,33 +163,42 @@ func (f *Forwarder) forward(
 
 	out.requestBytes = len(request.Body)
 	out.route, _, _ = strings.Cut(request.Target, "?")
+	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
-	response, err := f.provider.Send(ctx, scope, request)
+	deadline := out.started.Add(answerTimeout)
+
+	left := time.Until(deadline)
+	if left <= 0 {
+		return refused(os.ErrDeadlineExceeded)
+	}
+
+	upstream, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	timer := time.AfterFunc(left, cancel)
+	response, err := f.provider.Send(upstream, out.binding.Scope, request)
+	arrived := time.Now()
+	stopped := timer.Stop()
+
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
 	}
 
 	abortOn(ctx.Err())
 
+	if !stopped || !arrived.Before(deadline) {
+		f.timedOut(ctx)
+
+		return refusal(http.StatusGatewayTimeout, "upstream-timeout",
+			"the model provider didn't start its answer in time", nil)
+	}
+
 	if err != nil {
-		// The error's text can quote the provider's bytes, so it goes nowhere.
 		return unreachable(err)
 	}
 
-	header := http.Header(response.Header)
-	for name := range header {
-		// Only the gateway says what the gateway did.
-		if strings.HasPrefix(strings.ToLower(name), "afakt-") {
-			delete(header, name)
-		}
-	}
-
-	check := NewEchoCheck(token)
-	defer func() { out.reason = check.reason }()
-	//nolint:exhaustruct_v5 // Relay reads these alone.
-	check.Relay(out, &http.Response{
-		StatusCode: response.Status, Header: header, Body: response.Body,
-	})
+	out.judge(response.Status)
+	relay(out, response)
 
 	return nil
 }
@@ -176,14 +217,24 @@ func refused(err error) *RefusalError {
 	return refusal(http.StatusBadRequest, "invalid-request", "the request can't be read", nil)
 }
 
+// unreachable is the refusal for an error of Send. Its cause goes to the log.
 func unreachable(err error) *RefusalError {
-	if errors.Is(err, port.ErrModelRedirect) {
-		return refusal(http.StatusBadGateway, upstreamRedirect,
-			"the model provider redirected the request", nil)
+	// Each cause is the error with the fixed text, without what wraps it.
+	if errors.Is(err, port.ErrModelCertificate) {
+		return refusal(http.StatusBadGateway, upstreamFailed,
+			"afakt refused the model provider's certificate", port.ErrModelCertificate)
 	}
 
+	if address, ok := errors.AsType[*port.ModelAddressError](err); ok {
+		return refusal(http.StatusBadGateway, upstreamFailed,
+			"afakt refused the model provider's address", address)
+	}
+
+	// The text of any other error can quote the provider's bytes, so it goes nowhere.
+	network, _ := errors.AsType[net.Error](err)
+
 	return refusal(http.StatusBadGateway, upstreamFailed,
-		"the model provider gave no answer", nil)
+		"the model provider gave no answer", network)
 }
 
 // callerWriter limits how long the caller can keep a write waiting.
@@ -194,6 +245,7 @@ type callerWriter struct {
 	http.ResponseWriter
 
 	control *http.ResponseController
+	binding Binding
 
 	mu           sync.Mutex
 	over, closed bool
@@ -202,6 +254,8 @@ type callerWriter struct {
 	status, requestBytes, responseBytes int
 	route, reason                       string
 	writeFailed                         bool
+
+	note func(refused bool) // Nil for a request without the secret.
 }
 
 func (w *callerWriter) WriteHeader(status int) {
@@ -235,21 +289,33 @@ func (w *callerWriter) FlushError() error {
 	return err //nolint:wrapcheck // A writer's errors pass unchanged.
 }
 
-func (w *callerWriter) record(
-	ctx context.Context, log *slog.Logger, binding Binding, complete bool,
-) {
+// judge keeps what the status of the provider's answer says about the secret.
+func (w *callerWriter) judge(status int) {
+	refused := status == http.StatusUnauthorized
+
+	// Another error, such as an overload, says nothing about the secret.
+	if w.note == nil || (!refused && status >= http.StatusMultipleChoices) {
+		return
+	}
+
+	w.note(refused)
+
+	if refused {
+		w.reason = secretRefused
+	}
+}
+
+func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bool) {
 	outcome := "ok"
 
 	switch {
 	case ctx.Err() != nil:
 		outcome = "cancelled"
-	case w.reason == credentialEcho:
-		outcome = credentialEcho
 	case !complete && w.writeFailed:
 		outcome = "cut-caller"
 	case !complete:
 		outcome = "cut-upstream"
-	case w.reason != "":
+	case w.reason != "" && w.reason != secretRefused:
 		outcome = "refused"
 	case w.status >= http.StatusBadRequest:
 		outcome = "upstream-error"
@@ -260,14 +326,10 @@ func (w *callerWriter) record(
 		firstByte = w.firstByte.Sub(w.started).Milliseconds()
 	}
 
-	level := slog.LevelInfo
-	if w.reason == credentialEcho {
-		level = slog.LevelWarn
-	}
-
-	log.Log(ctx, level, "model request",
-		"workload_id", binding.Scope.WorkloadID, "profile", binding.Profile.String(),
-		"secret_id", binding.Scope.SecretID, "secret_version", binding.Scope.SecretVersion,
+	scope := w.binding.Scope
+	log.InfoContext(ctx, "model request",
+		"workload_id", scope.WorkloadID, "profile", w.binding.profile(),
+		"secret_id", scope.SecretID, "secret_version", scope.SecretVersion,
 		"route", w.route, "status", w.status, "reason", w.reason,
 		"outcome", outcome, "first_byte_ms", firstByte,
 		"duration_ms", time.Since(w.started).Milliseconds(),

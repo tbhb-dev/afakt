@@ -39,7 +39,9 @@ func loopback(t *testing.T) *net.TCPListener {
 }
 
 // Both the guest session and the destination use real sockets.
-func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
+func tunnelSession(
+	t *testing.T, changes ...func(*guestconn.Config),
+) (*hostconn.Session, *net.TCPListener) {
 	t.Helper()
 
 	host, guest, err := shared.New()
@@ -65,6 +67,10 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 
 			return conn, err //nolint:wrapcheck // test dialer
 		},
+	}
+
+	for _, change := range changes {
+		change(&config)
 	}
 
 	go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
@@ -168,6 +174,18 @@ func TestTunnelRefusalsAndReset(t *testing.T) {
 	_, err = last.Read(make([]byte, 1))
 	if err == nil || errors.Is(err, io.EOF) {
 		t.Errorf("lost session: %v", err)
+	}
+}
+
+func TestTunnelDialAfterClose(t *testing.T) {
+	t.Parallel()
+
+	session, _ := tunnelSession(t)
+	_ = session.Close()
+
+	conn, err := session.Dial(t.Context(), "test.example", 443)
+	if err == nil || conn != nil {
+		t.Errorf("dial on a closed session: %v, %v", conn, err)
 	}
 }
 

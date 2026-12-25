@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+sha256:1638e96d9d60e2a96786ba24a441750b3c15c3bc546041ac63db8a3326661634
+https://github.com/tbhb-dev/afakt/.github/workflows/base-images.yml@refs/heads/main

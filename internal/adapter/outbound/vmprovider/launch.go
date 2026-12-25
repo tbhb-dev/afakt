@@ -11,18 +11,37 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+const (
+	failedLogs = 5 // How many logs of failed starts stay.
+	failedEnd  = ".failed.log"
+
+	modelLogEnd = ".model.log"
+	// modelLogLimit is the most bytes that the logs of deleted workloads keep.
+	modelLogLimit = 1_000_000_000
+	// blockSize is the least that a file counts, so that empty ones reach the limit too.
+	blockSize = 4 << 10
+)
+
+// modelLogName has the name of a workload's folder before modelLogEnd.
+var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)
 
 // provision readies dir for a new supervisor. The caller holds the owner lock.
 func provision(ctx context.Context, dir string, plan boot, from source) error {
@@ -52,6 +71,16 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 		}
 	}
 
+	// The next launch with a profile tries again.
+	if plan.Model != nil {
+		logs := filepath.Dir(plan.Model.Log)
+
+		err = cleanModelLogs(logs, filepath.Dir(dir), modelLogLimit)
+		if err != nil {
+			slog.WarnContext(ctx, "connection logs not cleaned", "folder", logs, "reason", err)
+		}
+	}
+
 	return keepRefs(dir)
 }
 
@@ -59,7 +88,7 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 // the workload's folder says what it uses.
 func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	if plan.Cache != "" {
-		held, err := imagecache.Use(plan.Cache)
+		held, err := imagecache.Use(ctx, plan.Cache)
 		if err != nil {
 			return fmt.Errorf("image cache: %w", err)
 		}
@@ -71,8 +100,7 @@ func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 		return err
 	}
 
-	// Report an incomplete folder or an unfit image here: a local supervisor's
-	// log doesn't last.
+	// Report an incomplete folder or an unfit image here, before a VM boots.
 	return plan.makeImage(ctx, dir)
 }
 
@@ -101,7 +129,7 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
 	)
 	if err == nil {
-		err = checkImageConfig(image)
+		err = cmp.Or(checkImageConfig(image), checkContainerCreate(image, ready.Spec))
 	}
 
 	if err != nil {
@@ -118,6 +146,37 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	}
 
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+}
+
+var errTtyNeedsStdin = errors.New("a terminal requires input")
+
+func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) error {
+	create, err := containerCreate(image, spec)
+	if err != nil {
+		return err
+	}
+
+	return imagedisk.CheckCreate(create) //nolint:wrapcheck // imagedisk says what failed.
+}
+
+// containerCreate builds the guest container.create request from image and spec.
+func containerCreate(
+	image imagedisk.Image, spec workload.WorkloadSpec,
+) (guestv1.ContainerCreateParams, error) {
+	if spec.Streams.Terminal != "" && !spec.Streams.Input {
+		return guestv1.ContainerCreateParams{}, errTtyNeedsStdin
+	}
+
+	params := image.Container(spec.Command)
+	params.Stdin = spec.Streams.Input
+
+	if spec.Streams.Terminal != "" {
+		params.Tty = true
+		env := []string{"TERM=" + spec.Streams.Terminal}
+		params.Env = &env
+	}
+
+	return params, nil
 }
 
 // checkImageConfig refuses image settings that the current guest can't apply,
@@ -168,4 +227,155 @@ func keepRefs(dir string) error {
 // stay with the caller. The list is never nil: a nil one would inherit them all.
 func supervisorEnv() []string {
 	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
+}
+
+// failedLog is where the log of a failed start stays. Listings read only folders,
+// and a deletion takes only the workload's own log, so both leave this file alone.
+func (p Provider) failedLog(dir string) string {
+	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+failedEnd)
+}
+
+// modelLog is where the log of a guest's connections goes. As with failedLog, listings
+// and deletions leave it alone. Only cleanModelLogs removes it.
+func (p Provider) modelLog(dir string) string {
+	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+modelLogEnd)
+}
+
+// cleanModelLogs removes the oldest logs of connections that deleted workloads left in
+// the folder logs, until those logs count at most limit bytes. The folders in state say
+// which workloads exist.
+func cleanModelLogs(logs, state string, limit int64) error {
+	folder, err := os.OpenRoot(logs)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = folder.Close() }()
+
+	// Without the state folder, every workload would look deleted.
+	workloads, err := os.OpenRoot(state)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = workloads.Close() }()
+
+	old, err := oldModelLogs(folder, workloads, limit)
+	if err != nil {
+		return err
+	}
+
+	var failed []error
+
+	// The log directory is private. Other afakt commands can remove selected
+	// names, but no new launch reuses them.
+	for _, log := range old {
+		err = folder.Remove(log.Name())
+		if err != nil && !errors.Is(err, fs.ErrNotExist) { // Another command can be faster.
+			failed = append(failed, err)
+		}
+	}
+
+	return errors.Join(failed...)
+}
+
+// oldModelLogs returns the logs that cleanModelLogs has to remove, oldest first.
+func oldModelLogs(folder, workloads *os.Root, limit int64) ([]fs.FileInfo, error) {
+	// List the logs before looking for any workload's folder, never the other way
+	// around. A launch makes the folder before the supervisor makes the log, and a
+	// deletion removes the folder last. IDs are random, so a folder that's gone never
+	// comes back. That's why no lock is needed.
+	entries, err := fs.ReadDir(folder.FS(), ".")
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	deleted := make([]fs.FileInfo, 0, len(entries))
+
+	for _, entry := range entries {
+		if !modelLogName.MatchString(entry.Name()) {
+			continue
+		}
+
+		info, err := folder.Lstat(entry.Name())
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+
+		// Ask for each folder by itself. A listing of the state folder can miss entries
+		// while another command deletes some, and a missed one would cost an existing
+		// workload its log.
+		_, err = workloads.Lstat(strings.TrimSuffix(entry.Name(), modelLogEnd))
+		if errors.Is(err, fs.ErrNotExist) {
+			deleted = append(deleted, info)
+		} else if err != nil {
+			return nil, fmt.Errorf("check workload for %s: %w", entry.Name(), err)
+		}
+	}
+
+	slices.SortFunc(deleted, func(a, b fs.FileInfo) int {
+		return cmp.Or(a.ModTime().Compare(b.ModTime()), cmp.Compare(a.Name(), b.Name()))
+	})
+
+	// The newest ones stay, as far as the limit goes.
+	for index, info := range slices.Backward(deleted) {
+		limit -= max(info.Size(), blockSize)
+		if limit < 0 {
+			return deleted[:index+1], nil
+		}
+	}
+
+	return nil, nil
+}
+
+// failed adds to why a start failed where the log is and which files stayed.
+// Call it only once the supervisor has ended, or if none has started.
+func (handle *guest) failed(err error) error {
+	err = cmp.Or(handle.failure, err)
+
+	if handle.log != nil {
+		keepErr := keepLog(handle.failedLog, handle.log)
+		if keepErr == nil {
+			err = fmt.Errorf("%w: its log is %s", err, handle.failedLog)
+		} else {
+			err = fmt.Errorf("%w: its log wasn't kept: %w", err, keepErr)
+		}
+	}
+
+	if handle.left != nil {
+		err = fmt.Errorf("%w: %w", err, handle.filesLeft(handle.left))
+	}
+
+	return err
+}
+
+// keepLog writes the log of a failed start to path, and deletes the oldest ones
+// beside it.
+func keepLog(path string, log []byte) error {
+	err := os.WriteFile(path, log, privateFile)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	folder := filepath.Dir(path)
+	kept, _ := os.ReadDir(folder) // Without a list, the next failed start cleans up.
+
+	kept = slices.DeleteFunc(kept, func(entry os.DirEntry) bool {
+		return !strings.HasSuffix(entry.Name(), failedEnd)
+	})
+	slices.SortFunc(kept, func(a, b os.DirEntry) int { return written(b).Compare(written(a)) })
+
+	for _, old := range kept[min(failedLogs, len(kept)):] {
+		_ = os.Remove(filepath.Join(folder, old.Name()))
+	}
+
+	return nil
+}
+
+// written is the zero time for a file that another failed start just deleted.
+func written(entry os.DirEntry) time.Time {
+	info, err := entry.Info()
+	if err != nil {
+		return time.Time{}
+	}
+
+	return info.ModTime()
 }

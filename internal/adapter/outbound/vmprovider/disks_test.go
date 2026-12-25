@@ -10,8 +10,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestPrepareDisksTogether(t *testing.T) {
@@ -76,7 +79,70 @@ func TestDamagedDiskRefused(t *testing.T) {
 	}
 }
 
-// Only a local workload with a disk marked new gets the script, linked or not.
+// writeLate puts data into the last megabyte of a disk.
+func writeLate(t *testing.T, path string) {
+	t.Helper()
+
+	//nolint:gosec // The disk is inside the test temporary directory.
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = file.WriteAt([]byte("x"), diskSize-1<<19)
+
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The guest formats the scratch disk, so data in its last megabyte counts too.
+func TestScratchWithDataRefused(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, scratchDisk)
+
+	err := PrepareDisks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := scratchArgument(path)
+	if err != nil || got != " afakt.scratch.blank=1" {
+		t.Fatalf("an empty disk: %q, %v", got, err)
+	}
+
+	writeLate(t, path)
+
+	got, err = scratchArgument(path)
+	if got != "" || !errors.Is(err, errScratch) {
+		t.Fatalf("a disk with data: %q, %v", got, err)
+	}
+
+	got, err = scratchArgument(filepath.Join(dir, "absent"))
+	if got != "" || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("no disk: %q, %v", got, err)
+	}
+}
+
+func TestPackArgument(t *testing.T) {
+	t.Parallel()
+
+	var resources workload.Resources
+
+	plain := packArgument(resources)
+	resources.Docker = true
+
+	docker := packArgument(resources)
+	if plain != " afakt.packs=fuse" || docker != " afakt.packs=fuse,docker" {
+		t.Fatalf("%q, with Docker %q", plain, docker)
+	}
+}
+
+// Only a local workload with a blank disk marked new gets the script, linked or
+// not.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
@@ -86,15 +152,29 @@ func TestFirstBootGate(t *testing.T) {
 	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
 	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
 		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
-	local, localErr := plan.firstBoot("")
+	local, localErr := plan.firstBoot("panic=1", path)
+
+	used := filepath.Join(t.TempDir(), "used")
+	wrote := os.WriteFile(used, append(make([]byte, 3<<20), 'x'), privateFile)
+	written, writtenErr := plan.firstBoot("", used)
+	_, missingErr := plan.firstBoot("", used+"-missing")
+
 	plan.Managed = true
-	managed, managedErr := plan.firstBoot("")
+	managed, managedErr := plan.firstBoot("", path)
 	plan.Managed = false
 	removed := os.Remove(moved + newMark)
-	unmarked, unmarkedErr := plan.firstBoot("")
+	unmarked, unmarkedErr := plan.firstBoot("", path)
 
-	err := errors.Join(made, localErr, managedErr, removed, unmarkedErr)
-	if err != nil || local == "" || managed != "" || unmarked != "" {
-		t.Fatal(err, local != "", managed != "", unmarked != "")
+	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
+	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") {
+		t.Fatal(err, local)
+	}
+
+	if written != "" || managed != "" || unmarked != "" {
+		t.Fatal(written != "", managed != "", unmarked != "")
+	}
+
+	if !errors.Is(missingErr, os.ErrNotExist) {
+		t.Fatal(missingErr)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,11 +16,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -39,54 +43,39 @@ func TestPages(t *testing.T) {
 		"../../../../docs/src/content/docs/manual/reference/commands/afakt")
 }
 
-func TestDiagnostics(t *testing.T) {
+func TestStartServer(t *testing.T) {
 	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	err := os.WriteFile(path, []byte("[server]\napi_address='::'"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	var deps factory.Factory
 
-	var got config.Config
+	var got map[string]string
 
-	deps.LookupEnv = func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
-	deps.ServerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
-		got = cfg
+	// The server's program reads the configuration, and afakt doesn't.
+	deps.LookupEnv = func(key string) (string, bool) {
+		t.Errorf("afakt read %s", key)
 
-		return cfg.Server.Validate()
+		return "", false
 	}
+	deps.StartServer = func(_ *cobra.Command, options map[string]string) error {
+		got = options
 
-	var out strings.Builder
-
-	deps.Stdout, deps.Stderr = &out, &out
-
-	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server, "start"}) != 1 ||
-		got.Port != 8080 || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
-		t.Fatalf("start: %s", out.String())
+		return nil
 	}
-
-	path = ""
-
-	checkFlags(t, deps, &got)
-}
-
-func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
-	t.Helper()
 
 	cmd := root.NewCmdRoot(deps)
 	cmdutiltest.CheckTree(t, cmd)
 
-	cmd.SetArgs(strings.Fields("server start --no-user-config --port=42 --nats-url=nats://bus " +
-		"--postgres-url=postgres://db --temporal-address=host --temporal-namespace=test"))
-
-	err := cmd.ExecuteContext(t.Context())
-	if err != nil || got.Port != 42 || got.PostgresURL != "postgres://db" ||
-		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" {
-		t.Fatalf("start: %+v, %v", got, err)
+	for args, want := range map[string]map[string]string{
+		server:         {},
+		"server start": {},
+		"server start --port=65536 --temporal-address=host --nats-url=": {
+			"port": "65536", "temporal-address": "host", "nats-url": "",
+		},
+	} {
+		if root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args)) != 0 ||
+			!maps.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", args, got, want)
+		}
 	}
 }
 
@@ -115,8 +104,8 @@ func TestRedaction(t *testing.T) {
 		settings := map[string]string{serverPortEnv: "0"}
 		settings[env] = value
 		deps.LookupEnv = lookup(settings)
-		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
-		deps.WorkerRun = deps.ServerRun
+		deps.StartServer = func(*cobra.Command, map[string]string) error { return nil }
+		deps.WorkerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
 
 		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
 		if strings.Contains(stdout.String()+stderr.String(), marker) ||
@@ -159,7 +148,7 @@ func checkErrors(check func(string, string, string), marker, value string) {
 	}
 
 	for _, args := range []string{
-		"unknown", "worker stop", "server --port=65536", "worker start --bad",
+		"unknown", "worker stop", "worker --port=65536", "worker start --bad",
 		"--version extra", "--version=x", "--version=" + value,
 	} {
 		check(args, "", "usage:")
@@ -181,6 +170,7 @@ var (
 	errAt       = errors.New("postgres://u:" + uncodedMarker + "@db")
 	errQuestion = errors.New("what?")
 	errNumber   = errors.New("item #1")
+	errRefused  = errors.New("connection refused")
 )
 
 const uncodedMarker = "made-up-value"
@@ -199,6 +189,14 @@ func TestCodedErrors(t *testing.T) {
 	const object = `{"code":"server-unreachable","exit_code":1,"hint":"","message":"` + message +
 		`","schema_version":"v1"}` + "\n"
 
+	refused := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", errRefused)
+	image := fmt.Errorf("fetch ghcr.io/a@sha256:0123: %w", fmt.Errorf("resolve: %w", refused))
+
+	twice := faults.Wrap(faults.ImageDownloadSlow, "vm", image)
+	outer := faults.Wrap(faults.ImageRegistryUnreachable, "ghcr.io", coded)
+
+	const named = "error: image-registry-unreachable: ghcr.io: connection refused\n"
+
 	const redacted = "error: failure: invalid flag or value\n"
 
 	const redactedObject = `{"code":"failure","exit_code":1,"hint":"","message":"invalid flag or value",` +
@@ -210,6 +208,10 @@ func TestCodedErrors(t *testing.T) {
 	}{
 		{coded, line},
 		{wrapped, line},
+		{image, named},
+		{twice, named},
+		{errors.Join(errAt, image, twice), named},
+		{outer, "error: image-registry-unreachable: ghcr.io: " + message + "\n"},
 		{&cmdutil.ModeError{Err: coded, Mode: asJSON}, object},
 		{&cmdutil.ModeError{Err: wrapped, Mode: asJSON}, object},
 		{errAt, redacted},
@@ -223,7 +225,7 @@ func TestCodedErrors(t *testing.T) {
 
 		deps.Stdout, deps.Stderr = &stderr, &stderr
 		deps.LookupEnv = lookup(map[string]string{noUserConfigEnv: "1"})
-		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return item.err }
+		deps.StartServer = func(*cobra.Command, map[string]string) error { return item.err }
 
 		status := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server})
 		got := stderr.String()
@@ -320,7 +322,7 @@ nats_url="nats://file"`
 		t.Fatal(err)
 	}
 
-	for _, service := range []string{server, "server start", worker, "worker start"} {
+	for _, service := range []string{worker, "worker start"} {
 		checkPrecedence(t, service, path)
 	}
 }
@@ -336,18 +338,10 @@ func checkPrecedence(t *testing.T, service, path string) {
 
 	var got config.Config
 
-	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
+	deps.WorkerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got = cfg
 
 		return nil
-	}
-
-	port := uint16(8080)
-
-	if strings.HasPrefix(service, worker) {
-		deps.WorkerRun, port = run, 8081
-	} else {
-		deps.ServerRun = run
 	}
 
 	check := func(flags, source string, want uint16) {
@@ -367,7 +361,7 @@ func checkPrecedence(t *testing.T, service, path string) {
 			t.Fatalf("%v: got %+v, want %s port %d", args, got, source, want)
 		}
 	}
-	check("", "", port)
+	check("", "", 8081)
 
 	env["AFAKT_CONFIG"] = path
 

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "dial_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker/boottest/testdata/dial",
+    visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/mdlayher/vsock"],
+)
+
+# It runs in a guest on a Mac.
+go_binary(
+    name = "dial",
+    embed = [":dial_lib"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    static = "on",
+    visibility = ["//:__subpackages__"],
+)

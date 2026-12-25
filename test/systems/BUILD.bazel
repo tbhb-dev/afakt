@@ -11,6 +11,14 @@ go_test(
     size = "small",
     srcs = ["systems_test.go"],
     # The test reads every Go file, so every file is its input.
-    data = ["//:repo_files"],
+    data = [
+        "//:repo_files",
+        "@afakt_rules_go//:go.mod",
+        "@afakt_rules_go//:go_srcs",
+    ],
+    embedsrcs = ["exceptions.yaml"],
+    # Names the folder of the rules module.
+    env = {"RULES_GO_MOD": "$(rootpath @afakt_rules_go//:go.mod)"},
     visibility = ["//:__pkg__"],
+    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
 )

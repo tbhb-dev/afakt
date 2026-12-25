@@ -22,6 +22,7 @@ func (one) List(context.Context) ([]workload.Local, error) {
 	code := 7
 	item.ID, item.Image = "an-id-that-stays-whole", "registry.example/a/long/image:tag"
 	item.State, item.ExitCode = workload.LocalExited, &code
+	item.LLMProfile = "claude-code:" + strings.Repeat("z", 63) + "\n\t\x1b\u202e"
 
 	return []workload.Local{item}, nil
 }
@@ -39,8 +40,14 @@ func TestRunCutsOnlyTheImage(t *testing.T) {
 
 	err := list.Run(t.Context(), one{LocalWorkloads: nil}, opts)
 
-	want := "an-id-that-stays-whole  exited  7     regis...  "
-	if err != nil || !strings.Contains(out.String(), want) {
+	rows := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	want := "an-id-that-stays-whole exited 7 regis... claude-code:" + strings.Repeat(
+		"z",
+		63,
+	) + `\n\t\x1b\u202e`
+
+	if err != nil || len(rows) != 2 ||
+		!strings.HasPrefix(strings.Join(strings.Fields(rows[1]), " "), want+" ") {
 		t.Fatalf("narrow table: %q, %v", out.String(), err)
 	}
 }
@@ -48,16 +55,27 @@ func TestRunCutsOnlyTheImage(t *testing.T) {
 type lost struct{ factory.LocalWorkloads }
 
 func (lost) List(context.Context) ([]workload.Local, error) {
-	code := 7
-
 	return []workload.Local{
-		{ID: "a", State: workload.LocalLost, ExitCode: nil, Image: "", CreatedAt: time.Now()},
-		{ID: "b", State: workload.LocalLost, ExitCode: &code, Image: "", CreatedAt: time.Now()},
-		{ID: "c", State: workload.LocalRunning, ExitCode: nil, Image: "", CreatedAt: time.Now()},
+		{
+			ID:         "a",
+			State:      workload.LocalLost,
+			ExitCode:   nil,
+			Image:      "",
+			CreatedAt:  time.Now(),
+			LLMProfile: "",
+		},
+		{
+			ID:         "c",
+			State:      workload.LocalRunning,
+			ExitCode:   nil,
+			Image:      "",
+			CreatedAt:  time.Now(),
+			LLMProfile: "",
+		},
 	}, nil
 }
 
-// The main process of a lost workload has ended, with or without a known status.
+// The main process of a lost workload has ended, and nobody saved its status.
 func TestRunShowsUnknownStatus(t *testing.T) {
 	t.Parallel()
 
@@ -65,12 +83,17 @@ func TestRunShowsUnknownStatus(t *testing.T) {
 
 	var opts list.Options
 
-	opts.Limit, opts.Out, opts.Errors = 3, &out, &errs
+	opts.Limit, opts.Out, opts.Errors = 2, &out, &errs
 
 	err := list.Run(t.Context(), lost{LocalWorkloads: nil}, opts)
 
-	for _, want := range []string{"a   lost     unknown", "b   lost     7  ", "c   running  -  "} {
-		if err != nil || !strings.Contains(out.String(), want) {
+	rows := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(rows) != 3 {
+		t.Fatalf("table: %q", out.String())
+	}
+
+	for i, want := range []string{"a lost unknown - ", "c running - - "} {
+		if err != nil || !strings.HasPrefix(strings.Join(strings.Fields(rows[i+1]), " "), want) {
 			t.Errorf("table without %q: %q, %v", want, out.String(), err)
 		}
 	}

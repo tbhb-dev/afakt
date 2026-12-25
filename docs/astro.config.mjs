@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-import { ORIGIN } from "./src/origin.mjs"
 import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
@@ -44,10 +43,10 @@ export default {
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
     pagination: false,
-    routeMiddleware: "./src/design-tabs.ts",
+    routeMiddleware: ["./src/design-tabs.ts", "./src/page-dates.ts"],
     plugins: [
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar, terms,
-      asMarkdown({ origin: ORIGIN, registry }),
+      asMarkdown({ registry }),
     ],
   }))],
 }

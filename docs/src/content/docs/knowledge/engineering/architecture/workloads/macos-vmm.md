@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T02:16:24Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code
+      harness: claude-code:2.1.346
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
 ---
@@ -51,8 +51,8 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 ### Build and signature
 
 - **The supervisor needs the entitlement** [`com.apple.security.virtualization`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization). Without it, the framework refuses to create a virtual machine.
-- **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself builds without cgo.
-- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afaktup` doesn't. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
+- **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself needs cgo too, for the keychain.
+- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt`, `afakt-server` as `dev.tbhb.afakt-server`, `afakt-worker` as `dev.tbhb.afakt-worker`, `afakt-workload` as `dev.tbhb.afakt-workload`, and `afaktup` as `dev.tbhb.afaktup`, each with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime). `afakt` and `afakt-workload` get the entitlement. `afakt-server`, `afakt-worker`, and `afaktup` don't. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
 
 ## Confinement
 
@@ -60,7 +60,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 
 Apple starts one for each virtual machine, in a sandbox that denies by default. Apple doesn't document its rules, and can change them. afakt can't change them, and relies only on the process being separate. In a test with two virtual machines, each process was in such a sandbox. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
 
-The virtual machine gets few devices, so there's little to attack. [Boot](#boot) lists them. A network interface and shared folders aren't among them.
+The virtual machine gets a short list of devices, so there's little to attack. [Boot](#boot) has that list. A network interface and shared folders aren't among them.
 
 ### Proxy
 
@@ -181,12 +181,12 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
 | `state/ID/` in that folder | Disks and configuration for one local workload, along with the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
-| `~/Library/Logs/dev.afakt/` | One log for each supervisor |
+| `~/Library/Logs/dev.afakt/` | One log for each supervisor, and the last 5 of failed starts |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
 | `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 
 - **These follow [Apple's rules for folders](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html).** afakt ignores variables such as `XDG_DATA_HOME` on macOS.
-- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again. Both folders, `afakt/` and `ID/`, have to belong to the user and have mode `0700`. Otherwise, the supervisor doesn't open the socket.
+- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. Go refuses a socket's path of more than 103 bytes, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again. Both folders, `afakt/` and `ID/`, have to belong to the user and have mode `0700`. Otherwise, the supervisor doesn't open the socket.
 
 ## Pause and end
 
@@ -204,7 +204,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | A Mac with Apple silicon | afakt's kernel for macOS is `arm64` only | Owner of the Mac |
-| A supported version of macOS | See [Open questions](#open-questions) | Owner of the Mac |
+| macOS 27.0 or later | It's the oldest version that afakt supports, and afakt builds its programs for it | Owner of the Mac |
 | APFS | Clones | macOS, by default |
 
 An administrator has nothing to do. For CI, though, that Mac has to be a real one, because the framework doesn't work in virtual machines such as GitHub's own [macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -249,9 +249,9 @@ The isolation level is `full`, because the system confines each virtual machine 
 
 - **The guest connects and disconnects without a pause,** in 1,500 rounds, and each destroy and quarantine arrives. An earlier fault showed up in about 3 of 480 rounds. It also disappeared once without a fix, so this test only counts together with the known cause.
 - **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine and doesn't leave anything paused.
-- **A new worker adopts the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
+- **A new worker takes over the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
 
-The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail without somebody who is signed in at the screen.
+The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail unless somebody has signed in at the screen.
 
 ### Not tested yet
 
@@ -274,11 +274,10 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **Each virtual machine has 4 virtual CPUs and 6 GiB of memory.** Nobody can change that yet.
 - **Disks only attach at boot.** A pause and a console don't exist yet.
 - **The folders are those in [Folders](#folders),** and `ID` in them is a hash of the workload's ID. The variable `AFAKT_STORAGE_ASSETS` or the setting `storage.assets` can name another folder for the disks and the downloads. The workloads and the logs of their supervisors are then in `local/` below it, and the control socket stays in its place.
-- **The guest connects once.** The supervisor closes the port after the first connection of each boot. If that connection ends, so does the virtual machine.
+- **The guest signs in once.** The supervisor closes the port right after that. If the session ends, so does the virtual machine.
 
 ## Open questions
 
-- **Which versions of macOS does afakt support?** Recommendation: the newest two major versions. macOS 15 is the oldest possible one, because it brought disks for running machines. Each one needs a Mac in CI that runs the hostile program.
 - **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
 - **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [VM disks](vm-disks.md) explains.
 - **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then doesn't leak anything. A fix in the library would be better, and wouldn't change the design.

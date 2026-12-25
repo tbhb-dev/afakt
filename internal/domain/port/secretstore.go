@@ -6,6 +6,7 @@ package port
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 )
 
@@ -22,6 +23,11 @@ var (
 	ErrSecretStoreDenied = errors.New("secret store access denied")
 	// ErrSecretStoreUnavailable means that the store can't answer now.
 	ErrSecretStoreUnavailable = errors.New("secret store unavailable")
+	// ErrNoSecretStore means that this system has no store for secrets.
+	ErrNoSecretStore = fmt.Errorf("%w: afakt has none for this system", ErrSecretStoreUnavailable)
+	// ErrSecretStoreUnanswered means that the store didn't answer within the
+	// time that a call gets. The call may still finish later.
+	ErrSecretStoreUnanswered = errors.New("secret store didn't answer in time")
 	// ErrSecretTooLarge means that the value is larger than the store allows.
 	ErrSecretTooLarge = errors.New("secret too large")
 )

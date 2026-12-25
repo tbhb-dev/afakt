@@ -10,7 +10,6 @@ const state = z.enum(["draft", "approved", "retired"])
 const page = {
   title: z.string(),
   description: z.string(),
-  updated: z.string(),
 }
 
 export const term = z.object({

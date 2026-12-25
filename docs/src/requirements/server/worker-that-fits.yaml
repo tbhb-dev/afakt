@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the server gives a launch to a worker
   system: server
-  shall: choose one with the right processor and a free slot
+  shall: choose one that takes new workloads, and has a free slot, enough memory, and the processor and operating system that the launch needs
 x-afakt-reason: A free Mac can't run a job for an x86-64 processor, and a busy computer has no room for another job.
 x-afakt-relations:
   derived-from:
@@ -17,3 +17,15 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A job for x86-64 waits while only an arm64 Mac is free, and starts once a worker with an x86-64 processor has a free slot.
+  full-disk:
+    method: test
+    level: part
+    shows: One worker has too little disk space for new workloads, and another has enough. The launch goes to the second one.
+  full-memory:
+    method: test
+    level: part
+    shows: A launch needs 8 GB, and the only free slot is on a worker with 2 GB of free memory. The launch waits, and starts when another worker with 16 GB has a slot.
+  other-system:
+    method: test
+    level: part
+    shows: Only a Linux computer with an arm64 processor has a free slot. A launch that needs macOS waits, and starts when the Mac has a free slot.

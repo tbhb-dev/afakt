@@ -10,17 +10,20 @@ go_library(
     name = "llmgateway",
     srcs = [
         "claudecode.go",
-        "echo.go",
+        "gateway.go",
         "memory.go",
+        "relay.go",
         "request.go",
-        "routes.go",
         "stream.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/llmgateway",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/app/llmprofiles",
+        "//internal/app/secrets",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/support/httphead",
     ],
 )
@@ -28,16 +31,27 @@ go_library(
 go_test(
     name = "llmgateway_test",
     srcs = [
-        "echo_test.go",
         "export_test.go",
+        "gateway_test.go",
         "memory_test.go",
+        "relay_test.go",
         "request_test.go",
         "stream_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     embed = [":llmgateway"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/adapter/outbound/secretstore/secretstoretest",
+        "//internal/app/llmprofiles",
+        "//internal/app/secrets",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
+        "//internal/domain/secret",
+        "//vendor/pgregory.net/rapid",
     ],
 )

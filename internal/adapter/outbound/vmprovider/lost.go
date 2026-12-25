@@ -9,7 +9,10 @@ package vmprovider
 // boot a workload, and they remove a folder only when a caller asks.
 
 import (
+	"cmp"
+	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -17,7 +20,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
@@ -34,8 +39,9 @@ var (
 		"wait a moment and run the command again")
 )
 
-// Lost reports whether an unmanaged workload's supervisor is gone. It returns
-// [os.ErrNotExist] for an unknown ID, and it changes nothing.
+// Lost reports whether an unmanaged workload's supervisor is gone, and then
+// deletes the boot files that a killed one leaves behind. It changes nothing else.
+// It returns [os.ErrNotExist] for an unknown ID.
 func (p Provider) Lost(workloadID string) (bool, error) {
 	dir := p.Folder(workloadID)
 
@@ -58,7 +64,7 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	}
 
 	// A shared lock, so that two readers never see each other as a supervisor.
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -69,7 +75,30 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	return true, errors.Join(lock.Close())
+	// No supervisor can start while the lock is held.
+	removeBoot(dir)
+
+	return true, errors.Join(lock.Unlock())
+}
+
+// removeBoot deletes the boot files in dir, which only a running supervisor needs.
+// If some stay, the workload is still as usable as before, and the next call tries
+// again.
+func removeBoot(dir string) {
+	err := discardBoot(dir)
+	// ast-grep-ignore: fault-handling-002 -- The workload stays usable, and the next call tries again.
+	if err != nil {
+		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
+	}
+}
+
+// discardBoot empties the file with the guest's key, and deletes the boot files.
+func discardBoot(dir string) error {
+	boot := filepath.Join(dir, bootDir)
+
+	return errors.Join(
+		guestconn.DiscardInitrd(filepath.Join(boot, signedInitrd)), os.RemoveAll(boot),
+	)
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
@@ -79,10 +108,10 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	dir := p.Folder(workloadID)
 
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if !errors.Is(err, files.ErrLocked) {
 		if err == nil {
-			err = lock.Close()
+			err = lock.Unlock()
 		}
 
 		return nil, errors.Join(workload.ErrStopped, err)
@@ -103,9 +132,24 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 		handle.socket = p.controlSocket(dir)
 	}
 
-	go handle.watch(dir)
+	// The open file outlasts a supervisor that deletes its own log. Without a log,
+	// nobody learns why the workload ended.
+	log, _ := os.Open(handle.logPath)
+	go handle.watch(dir, log)
 
 	return handle, nil
+}
+
+// EndReason says why a lost workload ended, or nil if its log doesn't.
+func (p Provider) EndReason(workloadID string) error {
+	log, err := os.Open(p.supervisorLog(p.Folder(workloadID)))
+	if err != nil {
+		return nil // A log that nobody can read has no reason.
+	}
+
+	defer func() { _ = log.Close() }()
+
+	return endReason(log)
 }
 
 // Booting reports whether a workload that [Provider.Adopt] returned has yet to
@@ -125,8 +169,13 @@ func (p Provider) Booting(workloadID string) bool {
 
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
-func (handle *guest) watch(dir string) {
-	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+func (handle *guest) watch(dir string, log *os.File) {
+	lock, err := host.New().
+		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+
+	handle.failure = endReason(log)
+	_ = log.Close()
+
 	if err == nil {
 		handle.removeFiles(dir)
 
@@ -159,7 +208,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errors.Join(err)
 	}
 
-	lock, err := files.TryLock(path, files.Exclusive)
+	lock, err := host.New().TryLock(path, files.Exclusive)
 	for range lockAttempts {
 		if !errors.Is(err, files.ErrLocked) {
 			break
@@ -167,7 +216,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 		time.Sleep(retryDelay)
 
-		lock, err = files.TryLock(path, files.Exclusive)
+		lock, err = host.New().TryLock(path, files.Exclusive)
 	}
 
 	if errors.Is(err, files.ErrLocked) {
@@ -178,7 +227,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Unlock() }()
 
 	_, err = os.Lstat(filepath.Join(dir, "managed"))
 	if !errors.Is(err, os.ErrNotExist) {
@@ -188,8 +237,23 @@ func (p Provider) DiscardLost(workloadID string) error {
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }
 
+// removeLocal removes the log after the other files, so that a supervisor can
+// still log which of those stayed. The folder goes last: while anything stays,
+// the workload's ID still finds it, and the next deletion removes the rest.
 func removeLocal(dir, log, socket string) error {
-	err := os.RemoveAll(dir)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+
+	err = cmp.Or(err, discardBoot(dir))
+
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(log) {
+			err = cmp.Or(err, os.RemoveAll(filepath.Join(dir, entry.Name())))
+		}
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -200,9 +264,9 @@ func removeLocal(dir, log, socket string) error {
 	}
 
 	err = os.Remove(log)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errors.Join(err)
 	}
 
-	return errors.Join(err)
+	return errors.Join(os.RemoveAll(dir))
 }

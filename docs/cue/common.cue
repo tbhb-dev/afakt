@@ -121,9 +121,9 @@ states: {
 	generated!:            {by!: _}
 	"x-afakt-validation"?: #Validation @rule("validation.wrong")
 	// Only an ID names one agent. Two runs of the same model have the same name otherwise, so the reviewer checks those.
-	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by}}
+	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by | error("the agent that wrote the page can't validate it")}}
 	if #status == "approved" && #needed {"x-afakt-validation"!: _}
-	if #status == "wip" || #status == "draft" {"x-afakt-validation"?: null} // null, so the error names the key
+	if #status == "wip" || #status == "draft" {"x-afakt-validation"?: error("a page that isn't approved yet can't have a validation")}
 }
 
 // What every YAML record has. A type embeds this, then adds its own status key, its relations and any other keys it needs.

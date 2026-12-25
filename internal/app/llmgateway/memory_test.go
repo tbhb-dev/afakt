@@ -87,7 +87,8 @@ func startUpload(t *testing.T, forwarder *llmgateway.Forwarder, workload, part s
 func TestForwardLimitsMemory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		forwarder := llmgateway.NewForwarder(provider(full), slog.New(slog.DiscardHandler))
+		log := slog.New(slog.DiscardHandler)
+		forwarder := llmgateway.NewForwarder(provider(full), log, ignoreTimeout)
 		claim := post(credential+beta+"Content-Length: 33554432\r\n", "")
 		open := make([]upload, 0, 18)
 
@@ -162,7 +163,7 @@ func TestRebuildCountsChunks(t *testing.T) {
 	} {
 		room := test.room
 		got, err := llmgateway.Rebuild(
-			strings.NewReader(post(chunked, test.body)), token, func(size int64) error {
+			strings.NewReader(post(chunked, test.body)), given, func(size int64) error {
 				if size > room {
 					return errNoRoom
 				}
@@ -180,14 +181,14 @@ func TestRebuildCountsChunks(t *testing.T) {
 	}
 }
 
-// uploadAll sends a whole request on a connection of its own before it reads.
-func uploadAll(t *testing.T, bound llmgateway.Binding, message string) string {
+// uploadAll sends a whole request on a connection of its own before it reads. It
+// returns the answer's verdict, header and body once the handler is done.
+func uploadAll(
+	t *testing.T, handler http.HandlerFunc, message string,
+) (string, http.Header, string) {
 	t.Helper()
 
-	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler)) // Sending would panic.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forwarder.Forward(r.Context(), w, r.Body, token, bound)
-	}))
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
 	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
@@ -207,12 +208,19 @@ func uploadAll(t *testing.T, bound llmgateway.Binding, message string) string {
 	if err != nil || got == nil {
 		t.Fatal(err)
 
-		return ""
+		return "", nil, ""
 	}
 
-	_ = got.Body.Close()
+	defer func() { _ = got.Body.Close() }()
 
-	return verdict(got.StatusCode, got.Header)
+	body, err := io.ReadAll(got.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server.Close() // Waits for the handler, and so for its log line.
+
+	return verdict(got.StatusCode, got.Header), got.Header, string(body)
 }
 
 func TestRefusalWaitsForUpload(t *testing.T) {
@@ -223,13 +231,13 @@ func TestRefusalWaitsForUpload(t *testing.T) {
 	other := binding()
 	other.Profile.Provider = llmprofile.OpenAIAPI
 
-	for want, bound := range map[string]llmgateway.Binding{
-		"404|route-not-allowed||":         binding(),
-		"403|provider-unsupported||false": other,
-	} {
-		got := uploadAll(t, bound, inner("POST", "/other", fields, body))
-		if got != want {
-			t.Errorf("got %s, want %s", got, want)
-		}
+	// Without a provider, sending would panic.
+	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler), ignoreTimeout)
+
+	got, _, _ := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
+		forwarder.Forward(r.Context(), w, r.Body, token, other)
+	}, post(fields, body))
+	if got != "403|provider-unsupported||false" {
+		t.Errorf("got %s", got)
 	}
 }

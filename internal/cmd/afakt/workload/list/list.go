@@ -5,6 +5,7 @@
 package list
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,8 +48,11 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List workloads"
 	cmd.Long = "List the local workloads, newest first. An exited workload is one whose main " +
-		"process has ended. A lost workload is one whose supervisor is gone. The disks of both " +
-		"remain until you delete them.\n\n" +
+		"process has ended. A lost workload is one whose supervisor ended first. The disks of " +
+		"both remain until you delete them.\n\n" +
+		"LLM PROFILE shows the saved provider and name, even if the server is down or " +
+		"the profile was deleted. Workloads started without a profile show - in the table " +
+		"and omit llm_profile in JSON.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload list --local\n  afakt workload list --local -q"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
@@ -145,17 +149,18 @@ func writeTable(opts Options, found []workload.Local) error {
 	const gap, image, least, mark = 2, 3, 8, "..."
 
 	rows := make([][]string, 1, 1+len(found))
-	rows[0] = []string{"ID", "STATE", "EXIT", "IMAGE", "AGE"}
+	rows[0] = []string{"ID", "STATE", "EXIT", "IMAGE", "LLM PROFILE", "AGE"}
 
 	for _, item := range found {
 		rows = append(rows, []string{
 			cmdutil.Escape(item.ID), string(item.State), exitStatus(item),
 			cmdutil.Escape(item.Image),
+			cmp.Or(cmdutil.Escape(item.LLMProfile), "-"),
 			cmdutil.Age(time.Since(item.CreatedAt)),
 		})
 	}
 
-	// Only a long image name is cut to fit a terminal, never an ID.
+	// Shorten only the image to fit a terminal.
 	room := opts.Output.Width - gap*(len(rows[0])-1)
 
 	for column := range rows[0] {

@@ -10,12 +10,12 @@
 #        macos-sign.sh check DIR
 #          One step alone, so that a self-made certificate can try it.
 #
-# DIR holds NAME/NAME-darwin_arm64 for afakt, afakt-workload and afaktup.
+# DIR holds NAME/NAME-darwin_arm64 for each program below.
 set -euo pipefail
 
 mode=${1:?release, sign or check}
 dir=${2:?folder of the programs}
-programs=(afakt afakt-workload afaktup)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
 # virtualizes NAME: whether the program starts virtual machines, and so has the
 # entitlement for them.
 virtualizes() { [[ $1 == afakt || $1 == afakt-workload ]]; }
@@ -124,7 +124,7 @@ check() {
     else
       # The key must be absent, whatever its value's type.
       shown=$(codesign --display --entitlements - --xml "$file") || refuse 'unreadable entitlements'
-      [[ $shown != *com.apple.security.virtualization* ]] || refuse 'unwanted virtualization entitlement'
+      [[ $shown != *'<key>com.apple.security.virtualization</key>'* ]] || refuse 'unwanted virtualization entitlement'
     fi
     # spctl assesses only app bundles. This asks Apple for the program's ticket.
     codesign --verify --check-notarization -R=notarized "$file" || refuse 'notarization'

@@ -110,7 +110,7 @@ func TestClaudeSpec(t *testing.T) {
 
 type createCase struct {
 	name, answer string
-	cancel, hint bool
+	cancel       bool
 	showFail     bool
 	timeout      bool
 	code         port.SecretCode
@@ -124,13 +124,13 @@ func TestCreate(t *testing.T) {
 	provider := claudecode.New(missing)
 
 	for _, tc := range []createCase{ //nolint:varnamelen // Short table loop var.
-		{"good", token, false, false, false, false, ""},
-		{"whitespace", " \t" + token + "\n ", false, false, false, false, ""},
-		{"api key", apiKey, false, true, false, false, port.SecretValueInvalid},
-		{"empty", "", false, false, false, false, port.SecretValueInvalid},
-		{"cancel", "", true, false, false, false, port.SecretCancelled},
-		{"timeout", "", false, false, false, true, port.SecretTimeout},
-		{"show error", "", false, false, true, false, port.SecretInternal},
+		{"good", token, false, false, false, ""},
+		{"whitespace", " \t" + token + "\n ", false, false, false, ""},
+		{"api key", apiKey, false, false, false, port.SecretValueInvalid},
+		{"empty", "", false, false, false, port.SecretValueInvalid},
+		{"cancel", "", true, false, false, port.SecretCancelled},
+		{"timeout", "", false, false, true, port.SecretTimeout},
+		{"show error", "", false, true, false, port.SecretInternal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runCreateCase(t, provider, logs, token, apiKey, tc)
@@ -182,11 +182,11 @@ func runCreateCase(
 
 	requireCode(t, err, tc.code, token, apiKey)
 	noLeak(t, fmt.Sprintf("%v %s", res.Value, logs.String()), token, apiKey)
-	assertCreateOutcome(t, &person, res, err, tc, token, before, after)
+	assertCreateOutcome(t, &person, res, tc, token, before, after)
 }
 
 func assertCreateOutcome(
-	t *testing.T, person *fakePerson, res port.SecretResult, err error,
+	t *testing.T, person *fakePerson, res port.SecretResult,
 	tc createCase, token string, //nolint:varnamelen // Short case parameter.
 	before, after time.Time,
 ) {
@@ -197,12 +197,9 @@ func assertCreateOutcome(
 	}
 
 	if person.asks != 1 || !person.question.Hidden || len(person.shown) != 1 ||
+		person.question.Prompt != "Paste the token (it stays hidden), then press Ctrl+D:" ||
 		person.shown[0] != "Run this on a computer with a browser: claude setup-token" {
 		t.Fatalf("bad interaction: %d %+v %v", person.asks, person.question, person.shown)
-	}
-
-	if tc.hint && !strings.Contains(err.Error(), "anthropic-api-key") {
-		t.Fatalf("missing hint: %v", err)
 	}
 
 	if tc.code == "" {

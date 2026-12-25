@@ -18,7 +18,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
@@ -36,7 +39,22 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
+// socketFolder returns a private folder whose path is short enough for a socket.
+func socketFolder(t *testing.T) string {
+	t.Helper()
+
+	//nolint:usetesting // Bazel's own folder is too long for a socket.
+	folder, err := os.MkdirTemp("/tmp", "afakt")
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
+
+	return folder
+}
+
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
+	// First, because a test that has the addresses can read the log.
+	err := l.Handler.Handle(ctx, record)
+
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
@@ -47,7 +65,11 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
+	return err //nolint:wrapcheck // A test's handler.
+}
+
+func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
 }
 
 func listenerConfig(host, socket string) config.Config {
@@ -59,12 +81,26 @@ func listenerConfig(host, socket string) config.Config {
 		Addresses:            addresses,
 		Folders:              folders,
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		Version: "test",
 
 		Port: 0, Source: "test",
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 		},
+	}
+}
+
+func wantStatus(t *testing.T, socket string, pid, requests int) {
+	t.Helper()
+
+	version := listenerConfig("", socket).Version
+	client := serverapi.New(version, func() (string, error) { return socket, nil })
+	want := port.ServerStatus{Version: version, PID: pid, Requests: requests}
+
+	got, err := client.ServerStatus(t.Context())
+	if err != nil || got != want {
+		t.Errorf("status: got %+v, %v, want %+v", got, err, want)
 	}
 }
 
@@ -114,7 +150,10 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil, nil) }()
+	go func() {
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil))
+	}()
 
 	defer func() {
 		cancel()
@@ -230,7 +269,7 @@ func TestReadiness(t *testing.T) {
 
 		response := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
-		checks.Health(t.Context())(response, request)
+		checks.Health(t.Context(), http.StatusServiceUnavailable)(response, request)
 
 		var states map[string]bool
 

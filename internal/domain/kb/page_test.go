@@ -4,6 +4,7 @@
 package kb_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -84,6 +85,72 @@ func TestCorpus(t *testing.T) {
 	}
 }
 
+//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
+func TestPageDescriptions(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		title, summary, tags   any
+		wantTitle, wantSummary string
+		wantTags               []string
+	}{
+		{nil, nil, nil, "", "", nil},
+		{"Pear", "Green.", []any{"ripe", 3, "sweet"}, "Pear", "Green.", []string{"ripe", "sweet"}},
+		{3, []any{"Green"}, "red", "", "", nil},
+	} {
+		page := &kb.Page{Data: map[string]any{
+			"title": row.title, "description": row.summary, "tags": row.tags,
+		}}
+		if page.Title() != row.wantTitle || page.Description() != row.wantSummary ||
+			!slices.Equal(page.Tags(), row.wantTags) {
+			t.Errorf("%v: got %q, %q, %q", page.Data, page.Title(), page.Description(), page.Tags())
+		}
+	}
+}
+
+//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
+func TestPageRelations(t *testing.T) {
+	t.Parallel()
+
+	const (
+		key     = "x-afakt-relations"
+		peer    = "peer.md"
+		address = "https://example.invalid/a/../b."
+	)
+
+	page := &kb.Page{Path: "a/b/page.md"}
+
+	for link, want := range map[string]string{
+		peer:            "a/b/peer.md",
+		"../c/one.yaml": "a/c/one.yaml",
+		".":             "a/b/index.md",
+		"..":            "a/index.md",
+		"../..":         "index.md",
+		address:         address,
+	} {
+		if got := page.Target(link); got != want {
+			t.Errorf("target %q: got %q, want %q", link, got, want)
+		}
+	}
+
+	for _, row := range []struct {
+		value any
+		want  map[string][]string
+	}{
+		{nil, map[string][]string{}},
+		{[]any{peer}, map[string][]string{}},
+		{
+			map[string]any{"near": []any{peer, 3, "..", address}, "far": peer},
+			map[string][]string{"near": {"a/b/peer.md", "a/index.md", address}},
+		},
+	} {
+		page.Data = map[string]any{key: row.value}
+		if got := page.Relations(); !reflect.DeepEqual(got, row.want) {
+			t.Errorf("%v: got %q, want %q", row.value, got, row.want)
+		}
+	}
+}
+
 func TestIsRecord(t *testing.T) {
 	t.Parallel()
 
@@ -94,6 +161,7 @@ func TestIsRecord(t *testing.T) {
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
+		{"docs/src/rules/engineering/one.yaml", true},
 		{"docs/src/systems/_one.yaml", true},
 		{"docs/src/requirements-extra/one.yaml", false},
 		{"docs/src/records/config.yaml", false},

@@ -32,7 +32,76 @@ cp clean.txt docs/src/content/docs/page.md
 af kb check --root . --plain
 stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.$'
 ! stderr .
+
+# A wrong value and a missing section have the same place in both formats.
+cp fault.txt docs/src/content/docs/fault.md
+! af kb check --root . --plain
+stdout '^2 errors and 0 advice on 1 page\. Checked 3 pages\. Skipped base checks\.$'
+stdout '^  5:11 error page\.bad-value: severity has to be .*, not 3\. Correct the value\.$'
+stdout '^  8:1 error section\.missing: The section "Cause" is missing\. Put it before "Handling"\. Add the section\.$'
+stderr 'findings'
+! af kb check --root . --json
+stdout '"line":5,"column":11,"page":"docs/src/content/docs/fault.md","end":{"line":5,"column":12},"rule":"page.bad-value","level":"error","key":"severity",.*"fix":"Correct the value."'
+stdout '"line":8,"column":1,"page":"docs/src/content/docs/fault.md",.*"rule":"section.missing",.*"fix":"Add the section."'
+
+# A named page leaves out the mistakes of the others.
+af kb check --root . --plain docs/src/content/docs/page.md
+stdout '^0 errors and 0 advice on 0 pages\. Checked 3 pages\.'
+
+# What an unfinished page lacks is only advice.
+cp wip.txt docs/src/content/docs/fault.md
+af kb check --root . --plain
+stdout '^0 errors and 1 advice on 1 page\.'
+stdout '^  8:1 advice section\.missing: The section "Cause" is missing\.'
+! stderr .
+cp draft.txt docs/src/content/docs/fault.md
+! af kb check --root . --plain
+stdout '^1 error and 0 advice on 1 page\.'
+stdout '^  8:1 error section\.missing: The section "Cause" is missing\.'
+
+# A missing key and a file that isn't a mapping have no line of their own.
+rm docs/src/content/docs/fault.md
+cp untyped.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.missing-key: The key type is missing\. .* Add the key\.$'
+! af kb check --root . --json
+stdout '"line":1,"column":1,"page":"docs/src/requirements/team/item.yaml",.*"rule":"page.missing-key",.*"key":"type"'
+cp list.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.unreadable: Record must be a YAML mapping\. '
+cp empty.txt docs/src/requirements/team/item.yaml
+! af kb check --root . --plain
+stdout '^  1:1 error page\.unreadable: Page is empty\. '
 rm docs/src/requirements/team/item.yaml
+
+# Without a schema file, the check fails and names it.
+mv rules/docs/schemas/docs.cue docs.cue
+! af kb check --root . --plain
+stderr 'invalid schema: missing rules/docs/schemas/docs\.cue$'
+! stdout .
+mv docs.cue rules/docs/schemas/docs.cue
+
+# bazelisk run starts the program outside the checkout, and names the folder
+# where somebody typed the command.
+exec git init -q checkout
+mkdir checkout/docs/src/content/docs
+cp docs/src/content/docs/broken.txt checkout/docs/src/content/docs/page.md
+mkdir checkout/docs/cue checkout/rules/docs/schemas
+cp docs/cue/schema.cue checkout/docs/cue
+cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
+! af kb check --plain --base ''
+stderr 'not a git repository'
+env BUILD_WORKSPACE_DIRECTORY=$WORK/checkout
+env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs/src
+! af kb check --plain --base ''
+stdout '^docs/src/content/docs/page.md$'
+stdout '  4:10 error link.broken:'
+! af kb check --plain --base '' content/docs/page.md
+stdout '  4:10 error link.broken:'
+! af kb check --plain --root ../.. content/docs/page.md
+stdout '  4:10 error link.broken:'
+env BUILD_WORKSPACE_DIRECTORY= BUILD_WORKING_DIRECTORY=
+rm checkout
 
 exec git init -q
 exec git config user.name test
@@ -43,6 +112,15 @@ exec git commit -qm base
 af kb check --plain --base HEAD
 stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
 ! stderr .
+
+# The staged page has a mistake that the one on disk doesn't have.
+cp draft.txt docs/src/content/docs/fault.md
+exec git add docs/src/content/docs/fault.md
+rm docs/src/content/docs/fault.md
+af kb check --plain --base HEAD
+! af kb check --plain --base HEAD --staged
+stdout '^  8:1 error section\.missing: '
+exec git reset -q
 
 cd docs/src/content/docs
 cp broken.txt page.md
@@ -55,14 +133,34 @@ cd ../..
 ! af kb check --json --base HEAD content/docs/page.md
 stdout '"errors":1'
 
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {type!: string}
+#Record: {type!: string}
+generic: frontmatter: #Common
+pages: Index: generic
+pages: Fault: {
+	frontmatter: {#Common..., status!: "wip" | "draft", severity!: 1 | 2}
+	outline: sections: ["Effect", "Cause", "Handling"]
+	if frontmatter.type != _|_ {
+		outline: sections: [for h in outline.headings {h.title}]
+	}
+}
+records: requirements: #Record
+relations: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
 -- docs/src/content/docs/page.md --
 ---
-title: Test
+type: Guide
 ---
 [Home](/) [generated](/generated/123) [static](/static)
 -- docs/src/content/docs/broken.txt --
 ---
-title: Test
+type: Guide
 ---
 [broken](missing.md)
 -- docs/src/pages/index.astro --
@@ -75,15 +173,48 @@ title: Test
 type: Requirement
 -- record-link.txt --
 ---
-title: Test
+type: Guide
 ---
 [req](../../requirements/team/lost.yaml)
+-- fault.txt --
+---
+type: Fault
+status: draft
+# At most 2.
+severity: 3
+---
+## Effect
+## Handling
+-- draft.txt --
+---
+type: Fault
+status: draft
+severity: 2
+---
+
+## Effect
+## Handling
+-- wip.txt --
+---
+type: Fault
+status: wip
+severity: 2
+---
+
+## Effect
+## Handling
+-- untyped.txt --
+# No type.
+{}
+-- list.txt --
+- type: Requirement
+-- empty.txt --
 -- invalid.txt --
 type: [
 -- valid.txt --
 type: Requirement
 -- clean.txt --
 ---
-title: Test
+type: Guide
 ---
 [Home](/) [generated](/generated/123) [static](/static)
