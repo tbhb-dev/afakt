@@ -23,7 +23,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | Playwright | `@afakt_rules_playwright//:defs.bzl` | Test pages in the pinned Chromium with `playwright_js_test`. Rules can use `@afakt_rules_playwright//:chromium` directly. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
-| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
+| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs and generate CSS, resolved values, and standalone resolvers. |
 | TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).

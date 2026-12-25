@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@afakt_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
@@ -30,6 +31,29 @@ expect_failure_test(
     pattern = "proof/alias/a.tokens.json: color.text refers to {color.ink}, which no token defines",
     target_compatible_with = NOT_WINDOWS,
     test = ":proof_alias",
+)
+
+tree_check_test(
+    name = "proof_missing_property",
+    config = "var.resolver.json",
+    env = {"BAZEL_BINDIR": "."},
+    tags = ["manual"],
+    target_compatible_with = NOT_WINDOWS,
+    tool = "@afakt_rules_tokens//:tokens",
+    tool_args = [
+        "css",
+        ".",
+        "{config}",
+        "bad.css",
+        json.encode({"prefix": "smoke"}),
+    ],
+)
+
+expect_failure_test(
+    name = "proof_missing_property_fails",
+    pattern = "proof/var.resolver.json: pattern.bad refers to --smoke-missing, which no token defines",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_missing_property",
 )
 
 tokens_test(

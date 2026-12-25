@@ -19,7 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/exec_test.go#TestExecEndsBeforeSession"
     shows: stand-in
-  - test: "internal/adapter/inbound/guestconn/control_test.go#TestDroppedAnswers"
+  - test: "internal/adapter/inbound/guestconn/control_test.go#TestLongPauseHealthChecks"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/control_test.go#TestUnknownAnswersEndSession"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/control_test.go#TestAbandonedLimit"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/control_test.go#TestLateAndUnknownAnswers"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestEndedSession"
     shows: stand-in
@@ -39,7 +45,7 @@ x-afakt-code:
   - file: internal/adapter/inbound/guestconn/call.go
     names: [Call]
   - file: internal/adapter/inbound/guestconn/control.go
-    names: [droppedPerSecond, received]
+    names: [maxAbandoned, abandonedSet, received]
   - file: internal/adapter/inbound/guestconn/exec.go
     names: [ReadFrame]
   - file: internal/guest/hostconn/session.go
@@ -67,16 +73,16 @@ All tunnels and output streams end together. The guest's agent stops without sav
 ## Cause
 
 - **The guest's own program crashes.** On a Mac, it's the first process of the guest, so the kernel panics, and the workload ends [in another way](#detection).
-- **The guest breaks a rule of the protocol,** such as the limit on new streams.
-- **The guest recovers from a long pause,** although silence alone [doesn't end the connection](guest-stops-answering.md). It then answers everything that has arrived meanwhile. The supervisor has stopped waiting for a health check after 2 seconds, and takes at most 200 late answers at once, and then 100 a second. More than that counts as a broken rule.
+- **The guest breaks a rule of the protocol,** such as the limit on new streams, or sending an answer that nothing waits for (including an unknown, evicted, or duplicate answer ID).
+- **The guest recovers from a long pause after the host abandons more than 4,096 sent calls,** although silence alone [doesn't end the connection](guest-stops-answering.md). When a sent call times out or its caller leaves, the host moves its ID into a first-in, first-out set of up to 4,096 abandoned IDs and accepts one late answer for each retained ID. Past that limit, it drops the oldest IDs from the set so a late answer for an evicted ID ends the session as a protocol violation.
 
-All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. The supervisor's code has regular checks now, and [waits longer each time](#prevention) while the guest is silent. Late answers to calls of other kinds still count.
+The first two come from tests with a guest in the same process. Earlier, at `34fcbfc18`, the host used a shared token bucket for dropped answers (100 a second, burst of 200): the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks and broke after 250 when the guest resumed. With only 32 KiB of room for unread data, it held after 400 because the rest never left the supervisor. Replacing that rate limit with the 4,096-entry abandoned-ID set lets a recovered guest answer hundreds of queued checks (720 over an hour in `TestLongPauseHealthChecks`) while rejecting forged or duplicate answers at once.
 
 That the guest doesn't save its disks comes from reading the code at `857270600`. In a real virtual machine, the end of the session has a test: the guest powers itself off within a second. Another one ends the guest's program. Nobody has seen a cause happen by itself there, so probability is 2, a guess.
 
 ## Prevention
 
-A session has no time limit for silence. When a guest doesn't answer a health check, the supervisor waits a quarter longer before the next one. Even a year of silence then takes fewer than 100 checks, which is below the limit for late answers. In a test, a guest went on after a day and kept its session.
+A session has no time limit for silence. The host keeps up to 4,096 sent-and-abandoned call IDs (evicting the oldest first) and drops one late answer for each retained ID without ending the session. When a caller leaves before the writer sends a call, the host forgets the call without adding it to that set. Any unknown, evicted, or duplicate answer ends the session at once as a protocol violation. When a guest doesn't answer a health check, the supervisor also waits a quarter longer before the next one, reducing unnecessary checks and the backlog after silence: even a year takes fewer than 100 checks. In a test, a guest went on after a day and kept its session.
 
 ## Detection
 

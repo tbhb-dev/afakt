@@ -72,8 +72,8 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// The expected outline follows the top-level children of the remark exporter
-// in docs/cue.test.ts for both Markdown and MDX without JSX.
+// The expected outline follows the top-level children of remark's tree for both
+// Markdown and MDX without JSX.
 func TestOutline(t *testing.T) {
 	t.Parallel()
 

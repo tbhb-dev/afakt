@@ -352,7 +352,7 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_kbcue: {mayDependOn: [domain, out_kbcue], canUse: [cue]}
-  out_gitbundle: {mayDependOn: [out_gitbundle, drv_files], canUse: [rapid]}
+  out_gitbundle: {mayDependOn: [out_gitbundle, drv_files, s_process], canUse: [rapid]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore:
@@ -557,8 +557,8 @@ deps:
                   out_releasebundle, out_releasefeed, out_releaselist]
     canUse: [semver]
   boot_workload:
-    mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, out_llmlink, out_vmprovider,
-                  out_vmsandbox, supervisor, s_faults, s_guestconn, s_process]
+    mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, out_egress, out_llmlink,
+                  out_vmprovider, out_vmsandbox, supervisor, s_faults, s_guestconn, s_process]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, drv_files, drv_files_host, out_stackdump, s_process]}
   boot_localworkload:
