@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b37efrbbz93nkt9w93bd
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T05:35:24Z"
+  at: "2026-12-25T01:18:00Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -38,14 +38,14 @@ Use something else in these cases:
 If GitHub refuses your note at any step, put its text in the pull request and ask the reviewer to post it, or send it to the maintainer if there's no pull request.
 
 1. Read the failing code on main. Someone may have fixed it already. If afakt uses the fix, write that in the issue and stop. If nothing uses it yet, the failure can still happen. Say in the issue what still has to use the fix, and go on.
-2. Search the open pull requests for a fix, and link it in the issue. If it fixes only a part, say what's left. If planned work replaces the code, say that too, and don't ask for a fix of the old code.
+2. Search the open pull requests for a fix, and link it in the issue. Say what's left if it fixes only a part. If planned work replaces the code, say that too, and don't ask for a fix of the old code.
 3. Decide whether it's a failure. Refusing a bad request isn't one, and neither is a missing feature. Explain that in the issue, correct its type, and stop.
 4. Ask whether it could still happen if the code did what its authors meant. Otherwise it's only a defect. Write that in the issue and stop.
 5. Look through the fault pages for the condition, such as a full disk. Don't search for what afakt got wrong.
-6. If a page matches, add what this failure shows that the page doesn't say yet. Update its evidence, and its probability if this shows that it happens more often. If afakt or a person handled it in another way than the page says, correct the page. If an open pull request changes the same page, tell its author, and agree on who merges first.
+6. If a page matches, add what this failure shows that the page doesn't say yet. Update its evidence, and its probability if this shows that it happens more often. Correct the page if afakt or a person handled it in another way than it says. If an open pull request changes the same page, tell its author, and agree on who merges first.
 7. If no page matches, write one.
 8. Link the page from the issue if afakt should have handled it better. Otherwise, say in the issue that the handling is good enough.
-9. If the page is new, ask which question in Analyze a change would have found it. Then ask that question about the steps before and after it. If none would have, propose a new question.
+9. For a new page, ask which question in Analyze a change would have found it. Then ask that question about the steps before and after it. If none would have, propose a new question.
 
 ## Done when
 

@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-25T01:18:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -153,7 +153,9 @@ For `codex-login` and `agy-login`, the command warns that using the copy can end
 
 An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. To stop accidents, the command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment.
 
-**A person can still approve the wrong request.** A window that nobody expected is a reason to refuse. A program that already controls the person's account can also wait for a real `reveal` and read the screen.
+**A person can still approve the wrong request.** A window that nobody expected is a reason to refuse.
+
+A program that already controls the person's account can also wait for a real `reveal` and read the screen.
 
 ## Open questions
 
