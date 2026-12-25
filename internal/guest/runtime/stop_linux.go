@@ -21,9 +21,9 @@ const killWait = time.Second
 
 var errSurvived = errors.New("killed processes still run")
 
-// Held is process 1 of a running held container, catatonit, and the first
-// processes of the commands that a stop waits for before it ends that one. The
-// zero value means that no held container runs.
+// Held is what a stop has to know of a held container: the process ID of
+// catatonit, its process 1, and those of the commands that catatonit has to
+// outlast. The zero value is for a container with a main command, or for none.
 type Held struct {
 	Holder   int
 	Commands []int
