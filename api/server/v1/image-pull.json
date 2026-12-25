@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/image-pull.json",
+  "title": "The request that downloads afakt's private image, and the signed digest",
+  "$defs": {
+    "NewImagePull": {
+      "description": "A tag or a digest of afakt's private image. It names no package, so a caller can't ask for another one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference"],
+      "properties": {
+        "reference": {
+          "description": "A tag or a SHA-256 digest.",
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(sha256:[0-9a-f]{64}|[A-Za-z0-9_][A-Za-z0-9._-]{0,127})$"
+        }
+      }
+    },
+    "ImagePull": {
+      "description": "The signed digest that the reference stands for.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest"],
+      "properties": {
+        "digest": {
+          "description": "The SHA-256 digest whose signature the server verified.",
+          "type": "string",
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}
