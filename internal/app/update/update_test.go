@@ -241,20 +241,27 @@ func TestUpdateRemembers(t *testing.T) {
 	}
 }
 
-// The run before got killed after its work, and before it could say so.
+// The run before got killed after its work, and before it could say so. A time that
+// a wrong clock left holds nothing up either.
 func TestUpdateAfterAStop(t *testing.T) {
 	t.Parallel()
 
-	host := newHost(newest, newest)
-	host.saved = update.Record{
-		LastRun: host.now, Error: "stopped", Release: newest, Failures: 1,
-		RetryAt: host.now.Add(10 * time.Minute),
-	}
+	for current, ahead := range map[string]time.Duration{
+		newest: 10 * time.Minute, // Killed after its work.
+		"v1":   9000 * time.Hour, // A wrong clock.
+	} {
+		host := newHost(current, newest)
+		host.saved = update.Record{
+			LastRun: host.now, Error: "stopped", Release: newest, Failures: 1,
+			RetryAt: host.now.Add(ahead),
+		}
 
-	version, err := on(host).Update(t.Context())
-	if err != nil || version != newest || slices.Contains(host.calls, verify) ||
-		host.saved != succeeded(host.now) {
-		t.Errorf("after it: %q, %v, %q, saved %+v", version, err, host.calls, host.saved)
+		// The version is there, so nothing gets verified or downloaded.
+		version, err := on(host).Update(t.Context())
+		if err != nil || version != newest || slices.Contains(host.calls, verify) ||
+			host.saved != succeeded(host.now) {
+			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
+		}
 	}
 }
 
@@ -276,20 +283,11 @@ func TestUpdateMovesEachLink(t *testing.T) {
 	}
 }
 
-func TestUpdateWithoutHistory(t *testing.T) {
+func TestUpdateBeforeAnInstall(t *testing.T) {
 	t.Parallel()
 
 	_, err := on(newHost("", "")).Update(t.Context())
 	if !errors.Is(err, update.ErrNotInstalled) {
 		t.Errorf("before an install: %v", err)
-	}
-
-	// A clock that was years ahead, and a version that's already unpacked.
-	host := newHost("v1", newest)
-	host.saved.Release, host.saved.RetryAt = newest, host.now.Add(9000*time.Hour)
-
-	version, err := on(host).Update(t.Context())
-	if err != nil || version != newest || slices.Contains(host.calls, "download") {
-		t.Errorf("a wrong clock: %q, %v, %q", version, err, host.calls)
 	}
 }

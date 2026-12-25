@@ -77,7 +77,7 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 	switch {
 	case !newer(release, current) && !newer(release, updater):
 		// The version before stays until the next release, as a way back by hand.
-		return current, u.succeeded()
+		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && u.waits(before):
 		//nolint:gosmopolitan // A person reads it.
 		until := before.RetryAt.Local().Format(time.TimeOnly)
@@ -140,7 +140,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 
 	switch {
 	case err == nil:
-		return current, u.succeeded()
+		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	// A person or the system stopped it. An interrupted trial reports another error.
 	case errors.Is(ctx.Err(), context.Canceled):
 		return "", errors.Join(
@@ -164,12 +164,6 @@ func (u Updater) forgive() error {
 	var none Record
 
 	return u.State.Save(none) //nolint:wrapcheck // The caller names the release.
-}
-
-func (u Updater) succeeded() error {
-	var none Record
-
-	return u.save(none, nil)
 }
 
 // save remembers how a run ended.

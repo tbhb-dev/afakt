@@ -90,15 +90,9 @@ func (s stateFile) Load() update.Record {
 
 func (s stateFile) Save(record update.Record) error {
 	data, err := json.Marshal(record)
-	if err == nil {
-		err = fileshost.New().MakePrivate(filepath.Dir(s.path))
-	}
 
-	if err == nil {
-		err = files.Replace(s.path, data)
-	}
-
-	return errors.Join(err)
+	return errors.Join(err, fileshost.New().MakePrivate(filepath.Dir(s.path)),
+		files.Replace(s.path, data))
 }
 
 type list struct {
