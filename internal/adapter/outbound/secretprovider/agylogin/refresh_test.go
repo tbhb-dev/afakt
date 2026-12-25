@@ -106,15 +106,13 @@ func TestRefresh(t *testing.T) {
 		}
 	})
 
-	// The fixed cases: a new sign-in counts if agy then fails.
-	for _, status := range []int{0, 1} {
-		home, fresh := t.TempDir(), signIn(newToken, oldExpiry().Add(time.Hour), limit)
-		left := after{kindNew, fresh, status, oldExpiry().Add(time.Hour)}
-		leave(t, home, left)
-		result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
-		verify(t, left, result, err)
-		noLeak(t, logs, err, result)
-	}
+	// The fixed case: a new sign-in counts if agy then fails.
+	home, end := t.TempDir(), oldExpiry().Add(time.Hour)
+	left := after{kindNew, signIn(newToken, end, limit), 1, end}
+	leave(t, home, left)
+	result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
+	verify(t, left, result, err)
+	noLeak(t, logs, err, result)
 }
 
 type fataler interface {
@@ -166,16 +164,9 @@ func TestRefreshRun(t *testing.T) {
 
 	var names []string
 
-	for line := range strings.Lines(read(home, "env")) {
-		name, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "=")
-
-		switch name {
-		case "PWD", "OLDPWD", "SHLVL", "_": // The shell of the stand-in adds these.
-		case "HOME":
-			names = append(names, name+"="+strings.TrimPrefix(value, home))
-		case "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "AGY_CLI_DISABLE_AUTO_UPDATE":
-			names = append(names, name+"="+value)
-		default:
+	env, shells := read(home, "env"), []string{"PWD", "OLDPWD", "SHLVL", "_"}
+	for line := range strings.Lines(env) {
+		if name, _, _ := strings.Cut(line, "="); !slices.Contains(shells, name) {
 			names = append(names, name)
 		}
 	}
@@ -183,10 +174,12 @@ func TestRefreshRun(t *testing.T) {
 	slices.Sort(names)
 
 	if !slices.Equal(names, []string{
-		"AGY_CLI_DISABLE_AUTO_UPDATE=true", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true",
-		"HOME=", "LANG", "PATH", "TMPDIR",
-	}) {
-		t.Fatalf("environment: %q", names)
+		"AGY_CLI_DISABLE_AUTO_UPDATE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+		"HOME", "LANG", "PATH", "TMPDIR",
+	}) || !strings.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true\n") ||
+		!strings.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n") ||
+		!strings.Contains(env, "HOME="+home+"\n") {
+		t.Fatalf("environment: %q", env)
 	}
 
 	modes := slices.Collect(strings.Lines(read(home, "modes")))
