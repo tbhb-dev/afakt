@@ -290,6 +290,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **The guest starts the network itself,** and not a service like `early`. `afakt-guest-init` first brings up `lo`. The guest then signs in. Its name server, `resolv.conf`, `afakt0`, and the capture rules follow with the first `container.create`, before the container exists. They start once in each boot, and the host refuses every tunnel for now. [Network egress](network-egress.md#in-the-first-iteration) has a table with what a program sees.
 - **s6 already runs, but only for a moment.** The initrd uses s6 and s6-rc to load the kernel modules and lock the kernel, and stops them before it hands over.
 - **containerd doesn't restart,** and nothing collects processes whose parent has ended.
+- **No program has an `oom_score_adj` of -1000.** The kernel never ends PID 1 for its memory. The container's memory limit keeps 384 MiB for containerd and the rest of the guest, or half of the memory if that's less. In tests with full memory, the kernel only ended programs in the container.
 - **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. Processes get the call's grace period after `TERM`. If one is still there a second after `KILL`, the answer is an error, because that process may still write.
 - **`delete` doesn't use it,** and destroys the virtual machine directly.
 

@@ -4,6 +4,7 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"testing"
@@ -48,6 +49,23 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 		checkRefusal(t, open(), "Dirty database version 6")
 		checkFailure(t, database)
 	})
+}
+
+type connection interface {
+	Connected(ctx context.Context) bool
+	Close() error
+}
+
+// Connected closes a store, and expects it to say that its database is gone.
+func Connected(t *testing.T, store connection) {
+	t.Helper()
+
+	before := store.Connected(t.Context())
+	must(t, store.Close())
+
+	if after := store.Connected(t.Context()); !before || after {
+		t.Fatalf("Connected() = %t while open, %t once closed", before, after)
+	}
 }
 
 func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
