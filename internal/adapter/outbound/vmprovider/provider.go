@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -775,7 +777,31 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 		return errors.Join(err)
 	}
 
+	images.fetcher.Reporter = launchLog{handle}
+
 	return provision(ctx, dir, plan, images)
+}
+
+// launchLog gets the faults of a launch, before there's a supervisor.
+type launchLog struct{ handle *guest }
+
+// Report writes to the log that the supervisor of a local workload goes on with.
+func (l launchLog) Report(ctx context.Context, report faults.Report) {
+	log := slog.Default()
+
+	if l.handle.owner.Generation == 0 {
+		// The supervisor needs the same file, so the launch fails if it doesn't open.
+		file, err := l.handle.openSupervisorLog()
+		if err != nil {
+			return
+		}
+
+		defer func() { _ = file.Close() }()
+
+		log = slog.New(slog.NewJSONHandler(file, nil))
+	}
+
+	faults.LogReporter{Log: log}.Report(ctx, report)
 }
 
 func writeBoot(dir string, plan boot) error {

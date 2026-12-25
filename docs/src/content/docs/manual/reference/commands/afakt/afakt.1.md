@@ -7,7 +7,7 @@ sidebar:
 description: Run the afakt services and manage workloads.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -39,10 +39,16 @@ The server is a program of its own, `afakt-server`. It has to be in the same fol
 
 Without a command, `afakt` prints its help and exits with status 0.
 
+<!-- TestPages wants each entry to start with the command. -->
+<!-- vale ai-tells-experimental.SentenceStartRepetition = NO -->
+
 ## Commands
 
 [`afakt config`](afakt-config.1.md)
 : Inspect the configuration.
+
+[`afakt llm`](afakt-llm.1.md)
+: Manage access to LLM providers.
 
 [`afakt server`](afakt-server.1.md)
 : Start the afakt server.
@@ -55,6 +61,8 @@ Without a command, `afakt` prints its help and exits with status 0.
 
 [`afakt workload`](afakt-workload.1.md)
 : Create, use, list, view, and delete workloads.
+
+<!-- vale ai-tells-experimental.SentenceStartRepetition = YES -->
 
 ## Options
 
@@ -77,7 +85,7 @@ These statuses apply to every command, unless its own page says otherwise.
 `2`
 : An interrupt stopped the command.
 
-A failed command prints one line on standard error, in the form `error: KIND: MESSAGE`. A wrong argument, option, or setting has the kind `usage`. Most other errors have the kind `failure`.
+A failed command prints one line on standard error, in the form `error: KIND: MESSAGE`. A wrong argument, option, or setting has the kind `usage`. A known fault has its own name as the kind, such as `image-registry-unreachable`. Most other errors have the kind `failure`.
 
 Error messages don't show credentials. `afakt` removes the user, the password, and everything after the path from each URL in a message. If it can't tell where a password ends, it shows `[hidden]` instead of the address. Some messages with `@`, `?`, or `#` become `invalid flag or value`, because those characters can mean that a password is in the text. That happens to an error of `afakt server` or `afakt worker`, and to an error of the kind `usage`. It also happens when `afakt` runs without a subcommand.
 

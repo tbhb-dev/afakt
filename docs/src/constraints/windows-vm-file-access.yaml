@@ -5,12 +5,16 @@ sources:
     title: HcsGrantVmAccess
   - resource: https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess
     title: HcsRevokeVmAccess
+  - resource: https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsgrantvmgroupaccess
+    title: HcsGrantVmGroupAccess
+  - resource: https://learn.microsoft.com/en-us/troubleshoot/windows-server/virtualization/hyper-v-virtual-machine-not-start-0x80070005
+    title: A virtual machine doesn't start, error 0x80070005
 x-afakt-id: 01majv3f9neqt9pr3hzfvtrgpq
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Windows
-  fact: requires a grant on each file that a virtual machine opens
-x-afakt-consequence: The grant changes the access list of the file itself, and stays there until somebody takes it back. Virtual machines that share a file each need a grant on it.
+  fact: requires a grant on each file that a virtual machine opens, either for this machine or for its group
+x-afakt-consequence: The grant adds an entry to the access list of the file itself, and a second call takes the entry away again. Without a grant, the virtual machine doesn't start.
 x-afakt-platforms:
   - Windows
 x-afakt-look-again: A new release of Windows
