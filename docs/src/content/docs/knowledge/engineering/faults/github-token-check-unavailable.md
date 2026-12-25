@@ -2,8 +2,11 @@
 type: Fault
 title: GitHub can't check a new token
 description: The server can't confirm the account and scope of a new GitHub packages token.
-x-afakt-id: 01mapc56yy5xzwc2d7pehzs0fp
+x-afakt-id: 01mapctgv7fphvps585hn6mvz4
 x-afakt-fault-status: draft
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2026-12-25T10:44:23Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -12,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/secretprovider/githubpackages/provider_test.go#TestCheck"
+  - test: "internal/adapter/outbound/secretprovider/githubpackages/provider_internal_test.go#TestCheck"
     shows: stand-in
   - test: "internal/app/secrets/creator_test.go#TestCreatorProviderFailures"
     shows: stand-in
@@ -39,7 +42,7 @@ The new secret doesn't exist. The person who tried to store it has to try again.
 
 ## Cause
 
-GitHub can return a server error or send an answer that afakt can't read. Tests use a stand-in for both. Code inspection shows that the check also fails when the server can't connect to GitHub. Probability is a guess.
+GitHub can return a server error or send an answer that afakt can't read. Tests use a stand-in for both. Code inspection shows that the check also fails when the server can't connect to GitHub. Without data from live use, the probability score of 2 is an estimate.
 
 ## Prevention
 
