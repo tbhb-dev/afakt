@@ -491,7 +491,8 @@ func TestRunMain(t *testing.T) {
 		}}
 		began := time.Now()
 		workloadID, code, err := workloads.RunMain(
-			run, opts, []string{"sh", "-c", test.script}, stdout, &stderr)
+			run, opts, []string{"sh", "-c", test.script}, stdout, &stderr,
+		)
 		_, gone := workloads.View(ctx, workloadID)
 
 		if code != test.code || errors.Is(err, context.Canceled) != test.canceled ||

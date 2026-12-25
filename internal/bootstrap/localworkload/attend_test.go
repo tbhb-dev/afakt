@@ -17,12 +17,15 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+var errFake = errors.New("fake failure")
+
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
 type fakeAttached struct {
-	starts, runs                               time.Duration
-	followErr, waitErr, removeErr, closeErr    error
-	followed                                   context.Context //nolint:containedctx // Wait has none.
-	calls                                      []string
+	starts, runs                            time.Duration
+	followErr, waitErr, removeErr, closeErr error
+
+	followed context.Context //nolint:containedctx // Wait has none.
+	calls    []string
 }
 
 func (f *fakeAttached) Follow(
@@ -67,14 +70,14 @@ func (f *fakeAttached) Close() error {
 func TestAttachedCleanup(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(rt *rapid.T) {
+	rapid.Check(t, func(check *rapid.T) {
 		fail := func(name string) error {
-			return rapid.SampledFrom([]error{nil, errors.New(name)}).Draw(rt, name)
+			return rapid.SampledFrom([]error{nil, errFake}).Draw(check, name)
 		}
 		delay := func(name string) time.Duration {
-			return time.Duration(rapid.IntRange(0, 3).Draw(rt, name)) * time.Second
+			return time.Duration(rapid.IntRange(0, 3).Draw(check, name)) * time.Second
 		}
-		attached := &fakeAttached{
+		attached := &fakeAttached{ //nolint:exhaustruct_v5 // The calls fill the rest.
 			followErr: fail("follow"), waitErr: fail("wait"),
 			removeErr: fail("remove"), closeErr: fail("close"),
 			starts: delay("starts"), runs: delay("runs"),
@@ -100,7 +103,7 @@ func TestAttachedCleanup(t *testing.T) {
 
 		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
 			(code == 7) != ran || (code == unknownStatus) == ran || (err == nil) != (ran && clean) {
-			rt.Fatalf("%q: %d, %v; ran %t, clean %t", attached.calls, code, err, ran, clean)
+			check.Fatalf("%q: %d, %v; ran %t, clean %t", attached.calls, code, err, ran, clean)
 		}
 	})
 }
@@ -110,6 +113,7 @@ func TestAttachedCleanup(t *testing.T) {
 func TestAttachedCancellation(t *testing.T) {
 	t.Parallel()
 
+	//nolint:exhaustruct_v5 // A zero field doesn't delay or fail.
 	for _, attached := range []*fakeAttached{{starts: time.Hour}, {runs: time.Hour}} {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())

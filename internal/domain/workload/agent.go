@@ -65,7 +65,7 @@ func (l AgentLaunch) Validate() error {
 		name  string
 	}{
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
-		{workerName.MatchString(l.Worker), "worker"},
+		{workerName.MatchString(l.Worker), "worker name"},
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},

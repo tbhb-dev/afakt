@@ -37,7 +37,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 			func(l *launch, v string) { l.LaunchID = v },
 			[]string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"},
 		},
-		"worker": {
+		"worker name": {
 			func(l *launch, v string) { l.Worker = v },
 			[]string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)},
 		},
@@ -48,7 +48,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 		},
 		"image_digest": {
 			func(l *launch, v string) { l.ImageDigest = v },
-			[]string{"latest", "sha256:" + strings.Repeat("A", 64)},
+			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
 		},
 		"prompt": {
 			func(l *launch, v string) { l.Prompt = v },
