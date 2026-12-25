@@ -111,7 +111,7 @@ func ChildExit(status int, why error) error {
 		return &SilentError{Err: child}
 	}
 
-	return fmt.Errorf("%w: %w", why, child)
+	return fmt.Errorf("%w: %w", child, why)
 }
 
 func (e *ExitError) classify(err error) (int, string) {

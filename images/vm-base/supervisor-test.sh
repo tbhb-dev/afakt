@@ -142,7 +142,7 @@ df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
 workload 'exit 137' 137 '' \
-  'error: child-exit: if nobody killed the command, the workload may have run out of memory: child exited with status 137'
+  'error: child-exit: child exited with status 137: if nobody killed the command, the workload may have run out of memory'
 cleaned
 
 # Keep the main process alive until the exec command has started.

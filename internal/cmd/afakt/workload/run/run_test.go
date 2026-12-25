@@ -155,7 +155,7 @@ func TestExitStatus(t *testing.T) {
 		{name: "command status", main: ended{code: 7}, code: 7},
 		{
 			name: "killed command", main: ended{code: 137, err: errMemory}, code: 137,
-			diagnostic: "error: child-exit: " + errMemory.Error() + ": child exited with status 137\n",
+			diagnostic: "error: child-exit: child exited with status 137: " + errMemory.Error() + "\n",
 		},
 		{
 			name: "files left", main: ended{err: workload.ErrFilesLeft}, code: 125, remove: true,

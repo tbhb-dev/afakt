@@ -52,7 +52,7 @@ func TestExitStatus(t *testing.T) {
 	status := cmdutil.Exit(err, &stderr, mode)
 
 	if status != 137 ||
-		stderr.String() != "error: child-exit: "+errMemory.Error()+": child exited with status 137\n" {
+		stderr.String() != "error: child-exit: child exited with status 137: "+errMemory.Error()+"\n" {
 		t.Fatalf("status %d, stderr %q", status, &stderr)
 	}
 }

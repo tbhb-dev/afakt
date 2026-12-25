@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -189,16 +190,16 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 
 	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
 
-	code, err := wait(attached, signals)
+	code, killed, err := wait(attached, signals, termGrace)
 
-	return finishRun(code, err, remove, func() error {
+	return finishRun(code, err, remove, killed, func() error {
 		return deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
 	})
 }
 
 // finishRun applies the cleanup result before adding any advice about the
 // main process's exit status.
-func finishRun(code int, err error, remove bool, cleanup func() error) (int, error) {
+func finishRun(code int, err error, remove, killed bool, cleanup func() error) (int, error) {
 	if remove && finished(err) {
 		err = errors.Join(err, cleanup())
 	}
@@ -206,7 +207,7 @@ func finishRun(code int, err error, remove bool, cleanup func() error) (int, err
 	switch {
 	case err != nil:
 		return 0, err
-	case code == killedStatus:
+	case code == killedStatus && !killed:
 		return code, errMemory
 	default:
 		return code, nil
@@ -577,11 +578,21 @@ func deletion(workloadID string, err error) error {
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
-// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
-	var exit workload.Exit
+// one stops waiting. TERM asks afakt to end, so a kill follows it in grace.
+// The bool reports whether that kill fired, so Run doesn't blame memory.
+func wait(proc port.Process, signals <-chan os.Signal, grace time.Duration) (int, bool, error) {
+	var (
+		exit      workload.Exit
+		err       error
+		killed    atomic.Bool
+		killTimer *time.Timer
+	)
 
-	var err error
+	defer func() {
+		if killTimer != nil {
+			killTimer.Stop()
+		}
+	}()
 
 	done := make(chan struct{})
 
@@ -594,17 +605,21 @@ func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
 	for interrupted := false; ; interrupted = true {
 		select {
 		case <-done:
-			return exit.Code, errors.Join(err)
+			return exit.Code, killed.Load(), errors.Join(err)
 		case sig := <-signals:
 			if interrupted {
-				return 0, interruption(stoppedWaiting)
+				return 0, false, interruption(stoppedWaiting)
 			}
 
 			// The send must not delay a second interrupt.
 			go func() { _ = proc.Signal(guestSignal(sig)) }()
 
 			if sig == syscall.SIGTERM {
-				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
+				killTimer = time.AfterFunc(grace, func() {
+					killed.Store(true)
+
+					_ = proc.Signal(workload.Kill)
+				})
 			}
 		}
 	}

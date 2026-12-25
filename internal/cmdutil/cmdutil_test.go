@@ -286,7 +286,7 @@ func TestChildExit(t *testing.T) {
 		code    string
 		message string
 	}{
-		{err: errPlain, code: "child-exit", message: errPlain.Error() + ": child exited with status 137"},
+		{err: errPlain, code: "child-exit", message: "child exited with status 137: " + errPlain.Error()},
 		{err: cmdutil.NewCodeError("example", "reason"), code: "example", message: "reason"},
 	} {
 		err := cmdutil.ChildExit(status, test.err)
