@@ -26,11 +26,12 @@ async function submits({ args, canvas, userEvent }, settle) {
   const submission = Promise.withResolvers()
   args.onSubmit.mockReturnValue(submission.promise)
   await userEvent.click(submitButton(canvas))
-  await waitFor(() => {
-    const busy = canvas.getAllByRole('button').find((button) => /submitting/i.test(button.textContent))
-    expect(busy, 'a button that says "submitting"').toBeDefined()
-    expect(busy).toBeDisabled()
-    expect(busy).toHaveAttribute('aria-busy', 'true')
+  await waitFor(async () => {
+    const primary = canvas.getAllByRole('button').find((button) => button.dataset.primary === 'true')
+    await expect(primary, 'the primary button').toBeDefined()
+    await expect(primary).toHaveAccessibleName(/submitting/i)
+    await expect(primary).toBeDisabled()
+    await expect(primary).toHaveAttribute('aria-busy', 'true')
   })
   settle(submission)
   await waitFor(() => {
@@ -62,7 +63,8 @@ export const Fails = {
 
 export const Cancels = {
   async play({ args, canvas, userEvent }) {
-    await userEvent.click(canvas.getByRole('button', { name: /cancel/i }))
+    const [, cancel] = canvas.getAllByRole('button')
+    await userEvent.click(cancel)
     await expect(args.onCancel).toHaveBeenCalledTimes(1)
   },
 }

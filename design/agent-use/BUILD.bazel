@@ -37,11 +37,18 @@ answer_checks(
     component = "button",
 )
 
+answer_checks(
+    name = "button_discard_draft",
+    answer = "button/discard-draft.tsx",
+    component = "button",
+)
+
 # Each wrong answer fails the check that it's for. The tests of the answers
 # themselves are manual, so only expect_failure_test runs them.
 WRONG = {
     "button_wrong": "button/wrong-props.tsx",
     "proof_deep_import": "proof/deep-import.tsx",
+    "proof_exemption": "proof/exemption.tsx",
     "proof_imports": "proof/imports.tsx",
     "proof_raw_values": "proof/raw-values.tsx",
     "proof_types": "proof/types.tsx",
@@ -67,6 +74,13 @@ expect_failure_test(
     name = "proof_deep_import_fails",
     pattern = "documented-imports-only",
     test = ":proof_deep_import_imports_test",
+)
+
+expect_failure_test(
+    name = "proof_exemption_fails",
+    args = ["agent-use/checks/proof_exemption"],
+    pattern = "token-check exemptions are not allowed in agent answers",
+    test = ":proof_exemption_raw_values_test",
 )
 
 expect_failure_test(
