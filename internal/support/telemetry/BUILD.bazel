@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "telemetry",
+    srcs = ["telemetry.go"],
+    importpath = "go.tbhb.dev/afakt/internal/support/telemetry",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/github.com/go-logr/logr",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+        "//vendor/go.opentelemetry.io/otel/sdk/resource",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.45.0:v1_45_0",
+    ],
+)
+
+go_test(
+    name = "telemetry_test",
+    srcs = ["telemetry_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":telemetry",
+        "//internal/support/faults",
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/trace/v1:trace",
+        "//vendor/google.golang.org/grpc",
+    ],
+)

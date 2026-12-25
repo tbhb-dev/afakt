@@ -32,13 +32,13 @@ go_binary(
 linked_test(
     name = "deps_test",
     binary = ":afakt",
-    # Each command would initialize what only afakt-server needs.
+    # Each command would initialize what only afakt-server needs. gRPC isn't here,
+    # because afakt sends its telemetry with it.
     forbidden_prefixes = [
         "github.com/jackc/pgx",
         "github.com/nats-io/",
         "go.tbhb.dev/afakt/internal/bootstrap/server",
         "go.temporal.io/",
-        "google.golang.org/grpc",
         "modernc.org/",
     ],
 )
