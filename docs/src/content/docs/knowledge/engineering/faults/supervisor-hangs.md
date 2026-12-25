@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer, as for [a silent guest](guest-stops-answering.md). A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the log says `destroy failed: cleanup will retry`.
+A new `exec` or `shell` prints nothing for 60 seconds. Then it says `it's running and doesn't answer, so no command was started: try again later`, as for [a silent guest](guest-stops-answering.md). A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the log says `destroy failed: cleanup will retry`.
 
 ## Handling
 

@@ -116,4 +116,4 @@ These can happen with every command in this group:
 
 ## See also
 
-[afakt(1)](afakt.1.md), [afakt-server(1)](afakt-server.1.md), [afakt.toml(5)](afakt.toml.5.md)
+[afakt(1)](afakt.1.md), [afakt-server(1)](afakt-server.1.md), [afakt.toml(5)](afakt.toml.5.md), [When something fails](../../../guides/when-something-fails.md)

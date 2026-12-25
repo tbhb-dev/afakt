@@ -13,7 +13,7 @@ x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
-x-afakt-fault-evidence: read-in-code
+x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
@@ -52,7 +52,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 The guest has 60 seconds to sign in to its supervisor, and then 20 seconds for its clock and its container. `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload.
 
@@ -62,7 +62,9 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 
 ## Cause
 
-A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), or a guest that hangs while starting. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the time limit of the sign-in, and a test supplies a failed launch to `run` and checks the returned status.
+A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), a guest that hangs while starting, or a guest whose kernel panics. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the time limit of the sign-in, and a test supplies a failed launch to `run` and checks the returned status.
+
+After a panic, the kernel restarts within a second, in the same virtual machine. Before the sign-in, the boot files are still there, and the guest boots again. A panic at each boot repeats until the time for the sign-in is over. Reproduced on a Mac at `f1d15148e`, where the first process of the guest ended at each boot: `run` failed after 61 seconds. `images/vm-base/supervisor-test.sh` repeats it.
 
 A guest can also be late with its clock. That alone doesn't fail the start: the supervisor sends it the newer time.
 
@@ -78,10 +80,10 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | --- | --- |
 | `container did not start`, and the guest's own reason | The guest refused the container, or took too long |
 | `the guest's clock isn't set` | The guest signed in, and then failed, took too long, or lost its connection |
-| `no sign-in from the guest within a minute` | The guest hangs while it starts, or its VM image doesn't belong to this afakt. A guest whose kernel panics looks the same, because its virtual machine keeps running. The error has the reason of the last attempt |
+| `no sign-in from the guest within a minute` | The guest hangs while it starts, or its VM image doesn't belong to this afakt. A kernel that panics at each boot looks the same. The error says that the kernel may have crashed, and has the reason of the last attempt |
 | `the guest and its supervisor refused each other's certificates` | The guest's certificates are from another boot, or its program doesn't belong to this afakt. A wrong clock [isn't the reason](guest-clock-wrong.md) |
 | `the VM ended before its guest signed in` | The guest switched the virtual machine off |
-| `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process |
+| `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process, or when the guest's kernel [panics after the sign-in](guest-connection-breaks.md) |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.

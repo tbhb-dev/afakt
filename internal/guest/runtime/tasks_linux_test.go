@@ -265,6 +265,8 @@ func TestStopFails(t *testing.T) {
 			daemon.fails.Store(test.broken, syscall.EIO)
 			daemon.starting = func() error {
 				stopped = stopping(t, subject)
+				// The guest's own KILL misses: no handle opens for such a number.
+				subject.tasks["a"].Process.(*first).pid *= -1 //nolint:errcheck,forcetypeassert,nilaway // It's there.
 
 				return nil
 			}
@@ -290,6 +292,11 @@ func TestStopFails(t *testing.T) {
 
 func signalCanceled(t *testing.T, subject *Workload) {
 	t.Helper()
+
+	if command := subject.tasks["a"]; command != nil { // The signal needs a handle.
+		command.Process.(*first).pid *= -1 //nolint:errcheck,forcetypeassert // The stand-in's.
+		_ = command.open()
+	}
 
 	_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
 
@@ -395,7 +402,8 @@ func TestCanceledChild(t *testing.T) {
 		return nil
 	}
 
-	program := "sleep 60 & echo $! >" + group + "/cgroup.procs; exec sleep 60"
+	// With a session of its own, it doesn't get the KILL for the command.
+	program := "setsid sh -c 'echo $$ >" + group + "/cgroup.procs; exec sleep 60' & exec sleep 60"
 
 	go func() {
 		defer close(done)

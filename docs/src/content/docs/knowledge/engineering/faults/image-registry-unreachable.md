@@ -66,13 +66,15 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 
 ## Detection
 
-`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
+`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error has `the registry can't be reached`, and says that `afakt doesn't work offline yet`.
 
 These count as this fault:
 
-- No connection, a failed lookup of the host name, or a certificate that isn't trusted
-- The status 408, 429, or any from 500 on
-- 30 seconds without data, when afakt asks which image a name stands for
+- No connection: `the connection failed` or `connection refused`
+- A failed lookup of the host name: `the host name lookup failed`
+- A certificate that isn't trusted: `the TLS certificate isn't trusted`
+- The status 408, 429, or any from 500 on: `the registry answered`, with the status
+- 30 seconds without data, when afakt asks which image a name stands for: `no data arrived within the time limit`
 
 A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
 
