@@ -17,6 +17,10 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
     shows: stand-in
+  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
+    shows: stand-in
+  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexCheckExpiry"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -24,6 +28,10 @@ x-afakt-code:
     names: [judge, record]
   - file: internal/app/llmprofiles/view.go
     names: [NoteAnswer, withRefusal]
+  - file: internal/adapter/outbound/store/records/llmprofile.go
+    names: [llmProfileQuery]
+  - file: internal/adapter/outbound/secretprovider/codexlogin/codexlogin.go
+    names: [Check]
 ---
 
 # The model provider refuses a secret
@@ -32,7 +40,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
 
-A secret can expire, or somebody can revoke it at the provider. Each model request then gets status 401 from the provider.
+A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401.
 
 ## Effect
 
@@ -42,6 +50,8 @@ The agent ends its turn at once, even in the middle of its work, and so does any
 
 A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn.
 
+A saved Codex sign-in has the access token's expiry. The server uses that time when it reads the profile. The SQLite server test exercises an expired profile with a synthetic sign-in.
+
 ## Prevention
 
 None. afakt estimates when a token expires, but doesn't warn anyone.
@@ -49,6 +59,9 @@ None. afakt estimates when a token expires, but doesn't warn anyone.
 ## Detection
 
 The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
+
+When a saved Codex access token expires, the profile shows `needs-rotation` with reason `secret-needs-rotation`.
+An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
 
 ## Handling
 
@@ -60,7 +73,7 @@ The LLM gateway passes the provider's 401 on unchanged. Whether to try again is 
 
 If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
 
-Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
+Make a new token with `claude setup-token`, or [import a new Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). afakt has no command yet that puts it in place of the old one, but the server's API can:
 
 1. Create a second secret with the new token, through `POST /api/v1/secrets`.
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
