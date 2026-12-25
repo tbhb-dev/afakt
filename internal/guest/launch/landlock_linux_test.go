@@ -11,10 +11,13 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
@@ -25,6 +28,16 @@ const probeEnv = "AFAKT_PROBE"
 func TestMain(m *testing.M) {
 	if os.Getenv(probeEnv) == "" {
 		os.Exit(m.Run())
+	}
+
+	// The launcher takes the place of the probe, and adopts orphans.
+	if program, adopt := strings.CutPrefix(os.Args[1], "adopt "); adopt {
+		err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+
+		args := append([]string{program}, os.Args[2:]...)
+
+		fmt.Println(err, unix.Exec(program, args, os.Environ()))
+		os.Exit(1)
 	}
 
 	for _, step := range os.Args[1:] {
@@ -55,6 +68,27 @@ func attempt(verb, object string) error {
 		err = os.WriteFile(object, nil, 0o600)
 	case "signal":
 		err = syscall.Kill(os.Getppid(), 0) // The test, outside the rules.
+	case "lend":
+		// A child in the foreground that ends leaves nobody there.
+		child := exec.CommandContext(context.Background(), "true")
+		child.Stdin, child.SysProcAttr = os.Stdin, new(syscall.SysProcAttr)
+		child.SysProcAttr.Foreground = true
+		err = child.Run()
+	case "stop":
+		// This thread can run on for a moment, so it waits for the end of the stop.
+		resumed := make(chan os.Signal, 1)
+		signal.Notify(resumed, syscall.SIGCONT)
+
+		err = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+
+		<-resumed
+	case "foreground":
+		var group int
+
+		group, err = unix.IoctlGetInt(unix.Stdin, unix.TIOCGPGRP)
+		if group != unix.Getpgrp() {
+			err = syscall.EPERM
+		}
 	// The probe ends at once, which closes both.
 	case "connect":
 		_, err = new(net.Dialer).DialContext(context.Background(), "tcp4", "127.0.0.1:"+object)
@@ -71,23 +105,38 @@ func TestLandlock(t *testing.T) {
 	for _, rules := range []string{launch.RulesLaunch, launch.RulesWide} {
 		t.Run(rules, func(t *testing.T) {
 			t.Parallel()
-			testRules(t, rules)
+			testRules(t, rules, false)
 		})
 	}
 }
 
-func testRules(t *testing.T, rules string) {
+// self is the path of the test binary.
+func self(t *testing.T) string {
 	t.Helper()
 
-	self, err := os.Executable()
+	path, err := os.Executable()
 	if err == nil {
-		self, err = filepath.EvalSymlinks(self)
+		path, err = filepath.EvalSymlinks(path)
 	}
 
-	home, homeErr := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+// testRules compares what the rules allow, for a command that the launcher
+// becomes or, with onTerminal, for one that is its child.
+func testRules(t *testing.T, rules string, onTerminal bool) {
+	t.Helper()
+
+	probe := self(t)
+
+	home, err := filepath.EvalSymlinks(t.TempDir())
 	linked := home + "-link"
 
-	err = errors.Join(err, homeErr, os.Symlink("/var/log", linked))
+	err = errors.Join(err, os.Symlink("/var/log", linked))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +159,7 @@ func testRules(t *testing.T, rules string) {
 		"listen 9229: allowed",
 		"listen 6006: refused",
 	}
-	command := append(make([]string, 0, len(want)+1), self)
+	command := append(make([]string, 0, len(want)+1), probe)
 
 	for _, line := range want {
 		step, _, _ := strings.Cut(line, ":")
@@ -121,9 +170,11 @@ func testRules(t *testing.T, rules string) {
 
 	// A link only takes away the rule of a folder that is read.
 	limits.Rules, limits.Home = rules, home
-	limits.ReadPaths = []string{filepath.Dir(self), linked, "/none"}
+	limits.ReadPaths = []string{filepath.Dir(probe), linked, "/none"}
 
-	data, err := json.Marshal(launch.Request{Dir: "/", Command: command, Landlock: &limits})
+	data, err := json.Marshal(
+		launch.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +183,12 @@ func testRules(t *testing.T, rules string) {
 	// Go listens with MPTCP where the kernel has it, and Landlock's port rules
 	// cover TCP only, which is all that the guest's kernel has.
 	cmd.Env = []string{probeEnv + "=1", "GODEBUG=multipathtcp=0"}
+
+	if onTerminal {
+		start(t, cmd).wantEnd(0, strings.Join(want, "\n")+"\n")
+
+		return
+	}
 
 	code, stdout, stderr := run(t, cmd)
 	if code != 0 || stdout != strings.Join(want, "\n")+"\n" {

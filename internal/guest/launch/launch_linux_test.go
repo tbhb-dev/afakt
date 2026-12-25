@@ -39,7 +39,9 @@ func command(t *testing.T, path string, args ...string) *exec.Cmd {
 func request(t *testing.T, dir string, command ...string) string {
 	t.Helper()
 
-	data, err := json.Marshal(launch.Request{Dir: dir, Command: command, Landlock: nil})
+	data, err := json.Marshal(
+		launch.Request{Dir: dir, Command: command, Landlock: nil, Terminal: false},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

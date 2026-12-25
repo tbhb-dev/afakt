@@ -33,11 +33,11 @@ afakt-launch REQUEST
 
 ## Description
 
-A static Linux program that doesn't need any file from a container image. It takes one request and sets up what the command needs. Then it replaces itself with the command by `execve`. The command keeps the process ID, the user, the environment, and the input and output of the launcher, and doesn't get any other open file.
+A static Linux program that doesn't need any file from a container image. It takes one request and sets up what the command needs. Then it replaces itself with the command by `execve`. The command keeps the process ID, the user, the environment, and the input and output of the launcher, and doesn't get any other open file. With `terminal`, the launcher stays as the parent of the command.
 
 Each container in a VM has the launcher as `/.afakt/bin/afakt-launch`, in a folder that's mounted read-only. The commands from [`exec`](afakt-workload-exec.1.md) and [`shell`](afakt-workload-shell.1.md) start through it, without `landlock`. The main process of a workload doesn't.
 
-`REQUEST` is one JSON object. The request needs `dir` and `command`. `landlock` is optional, and any other member is an error.
+`REQUEST` is one JSON object. The request needs `dir` and `command`. `landlock` and `terminal` are optional, and any other member is an error.
 
 `dir`
 : The working folder of the command.
@@ -63,6 +63,19 @@ Each container in a VM has the launcher as `/.afakt/bin/afakt-launch`, in a fold
 `landlock.writePaths`
 : More folders that the command may write to.
 
+`terminal`
+: If `true`, the command is a child of the launcher, with a process group of its own in the foreground of the terminal on standard input. The default is `false`. No container uses it yet.
+
+## Terminal
+
+With `terminal`, the launcher does the following until the command ends:
+
+- If the command stops, such as by Ctrl+Z, its process group gets the terminal back and `SIGCONT`.
+- Its process group also gets each `SIGHUP`, `SIGINT`, `SIGTERM`, and `SIGWINCH` that the launcher receives.
+- Processes whose parent has ended become children of process 1. The launcher collects them there.
+
+It doesn't wait for other processes when the command ends. The limits from `landlock` apply to the command, and not to the launcher.
+
 ## Limits
 
 The launcher needs Landlock ABI 6 or later, and it restricts every kind of access below that the kernel's version knows.
@@ -81,10 +94,10 @@ Signals and Unix sockets
 
 ## Exit status
 
-If the command starts, its exit status is the only one. Otherwise, the launcher writes one line on standard error and exits with one of these:
+If the command starts, its exit status is the only one. With `terminal`, a command that a signal ended counts as 128 plus the signal's number. Otherwise, the launcher writes one line on standard error and exits with one of these:
 
 `125`
-: The launcher failed, such as when the request is invalid or it can't enter the working folder. With `landlock`, the path of a folder that the command may write to has a link, or the kernel's Landlock is older than ABI 6. The message for the second names `landlock_unavailable`.
+: The launcher failed, such as when the request is invalid or it can't enter the working folder. For a request with `terminal`, standard input isn't the terminal of the launcher's session. With `landlock`, the path of a folder that the command may write to has a link, or the kernel's Landlock is older than ABI 6. The message for the second names `landlock_unavailable`.
 
 `126`
 : The program exists, but can't run.

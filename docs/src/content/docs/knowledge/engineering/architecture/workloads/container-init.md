@@ -26,7 +26,7 @@ sidebar: {order: 13}
 
 A container runs one program, and it ends with that program. This page covers that program and the others that run beside it, including process 1, how a command from `exec` enters, and what happens to signals, output, and shutdown.
 
-**afakt doesn't keep a program of its own in a container.** The command of a workload is process 1 of its container, as in Docker. When it ends, the container ends, and the virtual machine stops with the last main container. The files stay. An agent run works the same way: the program that runs the agent is the command, and the workload ends when that program finishes.
+**afakt doesn't keep a program of its own in a container, with one exception.** The command of a workload is process 1 of its container, as in Docker. Only a command with a terminal has the launcher [as its parent](#with-a-terminal). When it ends, the container ends, and the virtual machine stops with the last main container. The files stay. An agent run works the same way: the program that runs the agent is the command, and the workload ends when that program finishes.
 
 A process with its log is a **task**. That includes a main process, a command from `exec`, and a debug container. [Workload model](model.md) defines the other terms.
 
@@ -38,7 +38,7 @@ A process with its log is a **task**. That includes a main process, a command fr
 | --- | --- | --- |
 | `afakt-guest-agent` | In the guest, as an s6 service | Takes calls from the host. Creates, starts, and ends containers and commands. Writes their logs, and sends the output to the host |
 | `containerd`, with a shim for each container | In the guest, as an s6 service | Starts the processes with `runc`. Manages their input and output, and keeps their exit codes |
-| The launcher, `afakt-launch` (proposed) | In the container, for a moment | Applies [Landlock](container-hardening.md#landlock), and then becomes the command |
+| The launcher, `afakt-launch` (proposed) | In the container, for a moment. With a terminal, as process 1 | Applies [Landlock](container-hardening.md#landlock), and then becomes the command. With a terminal, it stays as the command's parent |
 | [`catatonit`](https://github.com/openSUSE/catatonit) | In a container without a command, as process 1 | Holds the container open. Does nothing else |
 
 **The guest agent uses the [Go client](https://github.com/containerd/containerd/tree/fcd43222d6b07379a4be9786bda52438f0dd16a1/client) for containerd.** It never calls a command-line tool. It never runs `runc` itself. A command from `exec` or `shell` goes through `Exec` of that client.
@@ -60,6 +60,7 @@ The launcher and `catatonit` are static programs that don't need any file from t
 | Container | Process 1 | When it ends |
 | --- | --- | --- |
 | With a command, from the spec or the image | The command. The launcher becomes it with `execve` | The container ends |
+| With a command and a terminal | The launcher, with the command as its child | It ends with the command, and the container ends |
 | Main container of an `agent` workload | The program that runs the agent, from the launch | The container ends, and with it the launch |
 | With `hold`, as in an `empty` workload | `catatonit -P` | It doesn't end by itself. A `stop` ends it |
 | `debug-ID` | The shell of the toolbox. See [Debug containers](command-execution.md#debug-containers) | The container ends |
@@ -75,6 +76,22 @@ The launcher and `catatonit` are static programs that don't need any file from t
 
 For an image whose program does neither, the command can start an init of its own, such as `tini -- PROGRAM`. The spec has no field for that.
 
+### With a terminal
+
+**The launcher stays as process 1 of a container with a terminal,** and has the command as its child. This is for containers that the guest agent doesn't start yet. As process 1, the command itself would have trouble with these keys:
+
+- **Ctrl+C** sends `INT`. Linux drops it for a process 1 without a handler, so a `sleep` would ignore it.
+- **Ctrl+Z** stops a program. Linux drops the stop too if process 1 doesn't handle it. Some programs leave raw mode, stop themselves, and wait for `CONT`. In a container, nobody would send that, and the keys would no longer work.
+
+The launcher does this for the command:
+
+- **It continues the command when it stops,** because no shell is there to do so. The command's process group gets the terminal back first, and then `CONT`. Jobs in an interactive shell work as usual, because the shell is their parent.
+- **It passes on `HUP`, `INT`, `TERM`, and `WINCH`** to the command's process group. When a terminal closes, the kernel sends `HUP` only to the launcher.
+- **It collects orphans.**
+- **It ends when the command ends,** with the same exit code, or 128 plus the number of the signal. It doesn't wait for other processes.
+
+The launcher has the user of the command, and no capabilities that the command doesn't have. The Landlock rules apply to the command alone, and they keep it from sending signals to the launcher. `catatonit` can't take this part, because it only notices children that ended, and not one that stopped.
+
 ## The launcher
 
 The launcher is small, and stays so. Every main process and every command starts through it, also those without Landlock (proposed). A missing program then has the same exit code everywhere, and there's one way into the working folder.
@@ -87,11 +104,13 @@ The launcher is small, and stays so. Every main process and every command starts
 4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
 5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
 
+For a command with a terminal, the launcher starts itself again after the first step. That child takes all the steps, with a process group of its own in the foreground of the terminal. The first launcher [stays as its parent](#with-a-terminal).
+
 The launcher gets its request as an argument (proposed), containing the Landlock rules plus the working folder and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which supports these limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
 
 | Exit code | Meaning |
 | --- | --- |
-| 125 | The launcher couldn't apply the settings (such as because of a link). The reason is on the error output |
+| 125 | The launcher couldn't apply the settings (such as because of a link), or the request has `terminal` and the input isn't one. The reason is on the error output |
 | 126 | The program exists, but can't run |
 | 127 | The program or the working folder doesn't exist |
 
@@ -202,7 +221,7 @@ The shim keeps open the ends of a task's pipes, or its terminal. It copies the o
 | `KILL` for a command from `exec` | Its first process only |
 | `TERM`, when the container stops or the workload ends | The main process, and the first process of each command. `catatonit` gets it after the commands have ended. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md#shutdown) has the whole order for the end of a workload |
 
-No other process stands between afakt and the program. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
+No other process stands between afakt and a program without a terminal. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
 
 With a terminal, Ctrl-C arrives as a character. The kernel turns it into a signal for the program in the foreground and its children, as on any Linux system.
 

@@ -12,6 +12,9 @@ import (
 
 func main() {
 	code, err := launch.Run(os.Args[1:])
-	fmt.Fprintln(os.Stderr, "afakt-launch:", err)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "afakt-launch:", err)
+	}
+
 	os.Exit(code)
 }

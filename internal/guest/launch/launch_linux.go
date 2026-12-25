@@ -39,11 +39,15 @@ type Request struct {
 	Command []string `json:"command"`
 	// Landlock limits the command. Without it, the command has no rules.
 	Landlock *Landlock `json:"landlock,omitzero"`
+	// Terminal keeps the launcher as the parent of the command, which gets the
+	// terminal on its input.
+	Terminal bool `json:"terminal,omitzero"`
 }
 
 // Run applies the request in args and replaces the process with its command,
 // which keeps the process ID and the environment. It returns only on failure,
-// with the exit code for the launcher.
+// with the exit code for the launcher. With Terminal, the command is a child,
+// and Run returns the command's exit code without an error when it ends.
 func Run(args []string) (int, error) {
 	request, err := parse(args)
 	if err != nil {
@@ -54,6 +58,11 @@ func Run(args []string) (int, error) {
 	err = unix.CloseRange(uint(unix.Stderr)+1, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC)
 	if err != nil {
 		return exitFailed, fmt.Errorf("mark open files: %w", err)
+	}
+
+	//coverage:ignore The TestTerminal tests run the launcher in a child process.
+	if request.Terminal {
+		return parent(request)
 	}
 
 	if request.Landlock != nil {

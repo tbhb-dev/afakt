@@ -164,7 +164,7 @@ func mainProcess(params guestv1.ContainerCreateParams) oci.SpecOpts {
 		if !params.Hold {
 			argument, err := json.Marshal(launch.Request{
 				Dir: value(params.WorkingDir), Command: value(params.Args),
-				Landlock: landlock(params.Security.Main, home),
+				Landlock: landlock(params.Security.Main, home), Terminal: false,
 			})
 			if err != nil {
 				return fmt.Errorf("describe the command: %w", err)
