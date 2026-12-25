@@ -28,6 +28,7 @@ func (Workloads) Create(
 	context.Context,
 	workload.LocalOptions,
 	[]string,
+	io.Writer,
 ) (string, error) {
 	return "", errUnsupported
 }
@@ -73,6 +74,9 @@ func (Workloads) Shell(
 ) (int, error) {
 	return 0, errUnsupported
 }
+
+// ServerPuller returns nil outside macOS, so the server doesn't register the route.
+func ServerPuller() port.ImagePuller { return nil }
 
 // PullImage reports that local workloads are unavailable.
 func PullImage(context.Context, port.SecretValue, string, string) (string, error) {

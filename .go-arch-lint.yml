@@ -108,6 +108,7 @@ components:
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
+  out_agentstore: {in: internal/adapter/outbound/agentstore}
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
@@ -334,6 +335,7 @@ deps:
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
 
+  out_agentstore: {mayDependOn: [domain, drv_files, drv_files_host, out_agentstore], canUse: [rapid]}
   out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host]}
   out_imagedisk:
@@ -476,13 +478,13 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api: {mayDependOn: [api]}
   afakt:
-    mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
+    mayDependOn: [afakt_factory, afakt_root, boot_localworkload, afakt, cmdutil, config,
                   out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
                   service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
-                  afakt_workload, afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
+                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
@@ -504,20 +506,22 @@ deps:
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
-  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_run], canUse: [cobra]}
+  afakt_workload_run:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_run]
+    canUse: [cobra, pty, term]  # Only a test can use pty.
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
     canUse: [cobra]
-  afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
-  afakt_worker_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
+  afakt_worker: {mayDependOn: [afakt_worker_start, service], canUse: [cobra]}
+  afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt]}
   cmd_afakt_server: {mayDependOn: [afaktserver, service]}
-  afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, s_testkit, service]}
+  afaktserver: {mayDependOn: [afaktserver, boot_localworkload, boot_server, cmdutil, s_program, s_testkit, service]}
   cmd_afakt_worker: {mayDependOn: [afaktworker, service]}
   afaktworker: {mayDependOn: [afaktworker, boot_worker, cmdutil, s_program, s_testkit, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}

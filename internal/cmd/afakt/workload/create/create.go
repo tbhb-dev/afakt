@@ -19,22 +19,27 @@ import (
 )
 
 var (
-	errImage     = errors.New("--image needs a value")
+	errImage       = errors.New("--image needs a value")
+	errRepo        = errors.New("--repo needs a path")
+	errRepoCommand = errors.New("--repo can't be used with a command after --; " +
+		"leave out the command and use exec or shell")
 	errSeparator = errors.New("put -- before the command")
 )
 
 // Runner creates a workload and writes its ID.
 type Runner func(
-	context.Context, factory.LocalWorkloads, workload.LocalOptions, []string, io.Writer,
+	context.Context, factory.LocalWorkloads, workload.LocalOptions, []string, io.Writer, io.Writer,
 ) error
 
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "create [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]", "Create a workload"
+	cmd.Use = "create [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]"
+	cmd.Short = "Create a workload"
 	cmd.Long = "Create a local workload and print its ID. A command after -- is its main process, " +
 		"and the workload takes no more commands once that ends. Without one, it runs until deleted."
-	cmd.Example = "  afakt workload create --local\n  afakt workload create --local --image debian:stable -- sleep 600"
+	cmd.Example = "  afakt workload create --local\n  afakt workload create --local --repo .\n" +
+		"  afakt workload create --local --image debian:stable -- sleep 600"
 	// The separator keeps a mistyped argument from running as a command.
 	cmd.Args = cmdutil.WrapArgs(func(command *cobra.Command, args []string) error {
 		if len(args) > 0 && command.ArgsLenAtDash() != 0 {
@@ -49,15 +54,21 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	var opts workload.LocalOptions
 
 	cmd.Flags().StringVar(&opts.Image, "image", "", "Container image reference")
+	cmd.Flags().StringVar(&opts.Repository, "repo", "", "Copy checked-out commit into /workspace")
 
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := requireLocal(command, args)
-		if err == nil && command.Flags().Changed("image") && strings.TrimSpace(opts.Image) == "" {
-			return cmdutil.FlagErrorFunc(command, errImage)
+		if err != nil {
+			return err
 		}
 
-		return err
+		err = checkFlags(command, opts, args)
+		if err != nil {
+			return cmdutil.FlagErrorFunc(command, err)
+		}
+
+		return nil
 	}
 
 	local, server := deps.LocalWorkloads, deps.Server
@@ -69,10 +80,25 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 			return errors.Join(err)
 		}
 
-		return run(command.Context(), local, opts, args, command.OutOrStdout())
+		return run(
+			command.Context(), local, opts, args, command.OutOrStdout(), command.ErrOrStderr(),
+		)
 	}
 
 	return cmd
+}
+
+func checkFlags(command *cobra.Command, opts workload.LocalOptions, args []string) error {
+	switch {
+	case command.Flags().Changed("image") && strings.TrimSpace(opts.Image) == "":
+		return errImage
+	case command.Flags().Changed("repo") && strings.TrimSpace(opts.Repository) == "":
+		return errRepo
+	case command.Flags().Changed("repo") && len(args) > 0:
+		return errRepoCommand
+	default:
+		return nil
+	}
 }
 
 // Run creates a workload and prints its ID.
@@ -81,9 +107,9 @@ func Run(
 	local factory.LocalWorkloads,
 	opts workload.LocalOptions,
 	command []string,
-	out io.Writer,
+	out, stderr io.Writer,
 ) error {
-	id, err := local.Create(ctx, opts, command)
+	id, err := local.Create(ctx, opts, command, stderr)
 	if err != nil {
 		return errors.Join(err)
 	}

@@ -12,7 +12,6 @@ export const ruleList = {
   engineering: { title: "Rules", description: "Repository rules and how to verify them." },
   design: { title: "Design rules", description: "Rules for the design of afakt and how to verify them." },
 }
-export const verificationLabel = { test: "Program", inspection: "Review" } as const
 const catalog = (area: Area) => `/knowledge/${area}/rules/`
 
 function address(id: string) {

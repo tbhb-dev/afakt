@@ -17,7 +17,6 @@ go_library(
     deps = [
         "//internal/adapter/outbound/serverapi",
         "//internal/bootstrap/localworkload",
-        "//internal/bootstrap/worker",
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/root",
         "//internal/cmdutil",

@@ -157,23 +157,27 @@ func (w *window) pass(now time.Time) (int, bool) {
 func allowModel(
 	params *guestv1.ContainerCreateParams, provider llmprofile.Provider, certificate []byte,
 ) {
-	var env []string
+	env := []string{}
 
-	//nolint:exhaustive // Every provider other than agy keeps the Claude Code variables.
 	switch provider {
-	case llmprofile.Agy:
-		env = []string{
-			"CLOUD_CODE_URL=https://" + llmproxy.Name,
-			"USER_INFO_OVERRIDE_URL=https://" + llmproxy.Name + "/oauth2/v2/userinfo",
-			"AGY_CA_CERT=" + shared.CACertificatePath,
-		}
-	default:
+	case llmprofile.ClaudeCode:
 		env = []string{
 			"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
 			// Claude Code needs one to start. The gateway puts the real one there.
 			"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
 			"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
 		}
+	case llmprofile.Codex:
+		// Codex reads its base URLs and inert auth file from the agents' image.
+		env = []string{"CODEX_CA_CERTIFICATE=" + shared.CACertificatePath}
+	case llmprofile.Agy:
+		env = []string{
+			"CLOUD_CODE_URL=https://" + llmproxy.Name,
+			"USER_INFO_OVERRIDE_URL=https://" + llmproxy.Name + "/oauth2/v2/userinfo",
+			"AGY_CA_CERT=" + shared.CACertificatePath,
+		}
+	case llmprofile.AnthropicAPI, llmprofile.GeminiAPI, llmprofile.OpenAIAPI:
+		// --llm-profile refuses these, so no program's variables fit them.
 	}
 
 	if params.Env != nil {

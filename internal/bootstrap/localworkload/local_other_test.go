@@ -26,12 +26,16 @@ func TestUnsupported(t *testing.T) {
 	)
 
 	run.Options = opts
-	_, createErr := local.Create(t.Context(), opts, nil)
+	_, createErr := local.Create(t.Context(), opts, nil, io.Discard)
 	_, runErr := local.Run(t.Context(), run, nil, io.Discard, io.Discard)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
 	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
+
+	if localworkload.ServerPuller() != nil {
+		t.Error("ServerPuller() should be nil outside macOS")
+	}
 
 	if !errors.Is(pullErr, port.ErrImagePull) {
 		t.Errorf("pull: %v", pullErr)

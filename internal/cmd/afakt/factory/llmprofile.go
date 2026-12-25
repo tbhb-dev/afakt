@@ -15,13 +15,16 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
-var errLLMProfile = errors.New("--llm-profile needs the name of a Claude Code profile, " +
-	"such as primary, or agy:NAME, with only lowercase letters, digits, and hyphens")
+var errLLMProfile = errors.New("--llm-profile needs a Claude Code profile name such as " +
+	"primary, codex:NAME, or agy:NAME, with only lowercase letters, digits, and hyphens " +
+	"in the name")
 
+// parseLLMProfile accepts a plain NAME for Claude Code, codex:NAME for Codex or
+// agy:NAME for agy.
 func parseLLMProfile(value string) (llmprofile.Ref, error) {
 	if strings.Contains(value, ":") {
 		ref, err := llmprofile.ParseRef(value)
-		if err != nil || ref.Provider != llmprofile.Agy {
+		if err != nil || ref.Provider != llmprofile.Codex && ref.Provider != llmprofile.Agy {
 			return llmprofile.Ref{}, errLLMProfile
 		}
 
@@ -36,16 +39,16 @@ func parseLLMProfile(value string) (llmprofile.Ref, error) {
 }
 
 // AddLLMProfile registers the flag for a workload's LLM profile, and refuses a value
-// that isn't a supported profile reference. Call it after [RequireLocal], whose check
-// comes first.
+// that isn't a Claude Code profile name, codex:NAME or agy:NAME. Call it after
+// [RequireLocal], whose check comes first.
 func AddLLMProfile(cmd *cobra.Command) *string {
-	value := cmd.Flags().String("llm-profile", "",
-		"LLM profile for model requests (NAME for Claude Code, or agy:NAME)")
+	name := cmd.Flags().String("llm-profile", "",
+		"LLM profile for model requests (NAME for Claude Code, codex:NAME, or agy:NAME)")
 	before := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := before(command, args)
 		if err == nil && command.Flags().Changed("llm-profile") {
-			_, parseErr := parseLLMProfile(*value)
+			_, parseErr := parseLLMProfile(*name)
 			if parseErr != nil {
 				return cmdutil.FlagErrorFunc(command, parseErr)
 			}
@@ -54,19 +57,18 @@ func AddLLMProfile(cmd *cobra.Command) *string {
 		return err
 	}
 
-	return value
+	return name
 }
 
 // ReadyLLMProfile returns the reference of the profile after the server has loaded its
-// secret, which can wait for a person. A bare name selects a Claude Code profile;
-// agy:NAME selects an agy profile. A profile that isn't ready is an error. Without a
-// value, there's no profile, and no request.
-func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, value string) (string, error) {
-	if value == "" {
+// secret, which can wait for a person. A profile that isn't ready is an error. Without
+// a name, there's no profile, and no request.
+func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, name string) (string, error) {
+	if name == "" {
 		return "", nil
 	}
 
-	parsed, err := parseLLMProfile(value)
+	parsed, err := parseLLMProfile(name)
 	if err != nil {
 		return "", err
 	}

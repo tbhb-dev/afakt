@@ -88,7 +88,7 @@ try {
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
-  assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
+  assert.match(await page.locator("h1").textContent(), /^Where a person gives the --local flag, when a person deletes a workload, the delete command shall /)
   assert.ok(await titleSize() < listSize, "A sentence as the title has smaller text")
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())

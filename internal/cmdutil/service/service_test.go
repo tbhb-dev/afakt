@@ -34,6 +34,15 @@ type result struct {
 func start(t *testing.T, env map[string]string, err error, args ...string) result {
 	t.Helper()
 
+	return startService(t, service.Server, env, err, args...)
+}
+
+// startService runs the standalone command's configuration path.
+func startService(
+	t *testing.T, name string, env map[string]string, err error, args ...string,
+) result {
+	t.Helper()
+
 	var (
 		got            result
 		stdout, stderr strings.Builder
@@ -51,14 +60,22 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
 		got.cfg = cfg
 
-		return errors.Join(err, cfg.Server.Validate())
+		if name == service.Server {
+			return errors.Join(err, cfg.Server.Validate())
+		}
+
+		return err
 	}
 
-	// Unlike the other one, it leaves no configuration.
-	try := func(context.Context, *slog.Logger, config.Config) error { return err }
+	handle := service.Configured(service.WorkerPort, version, streams, run)
 
-	got.status = service.Main(t.Context(), service.Server, version, args, streams,
-		service.ConfiguredServer(version, streams, run, try))
+	if name == service.Server {
+		// Unlike the other one, it leaves no configuration.
+		try := func(context.Context, *slog.Logger, config.Config) error { return err }
+		handle = service.ConfiguredServer(version, streams, run, try)
+	}
+
+	got.status = service.Main(t.Context(), name, version, args, streams, handle)
 	got.stdout, got.stderr = stdout.String(), stderr.String()
 
 	return got
@@ -82,6 +99,52 @@ func TestOptions(t *testing.T) {
 	if got.cfg.Port != 42 || got.cfg.NATSURL != "nats://option" {
 		t.Errorf("with options: %+v", got)
 	}
+}
+
+func TestWorkerPrecedence(t *testing.T) {
+	t.Parallel()
+
+	const content = `port=42
+temporal_address="file"
+temporal_namespace="file"
+postgres_url="postgres://file"
+nats_url="nats://file"`
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	err := os.WriteFile(path, []byte(content), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env := make(map[string]string)
+	check := func(source string, port uint16, flags ...string) {
+		t.Helper()
+
+		var want config.Addresses
+		if source != "" {
+			want.TemporalAddress, want.TemporalNamespace = source, source
+			want.PostgresURL, want.NATSURL = "postgres://"+source, "nats://"+source
+		}
+
+		got := startService(t, service.Worker, env, nil, flags...)
+		if got.status != 0 || got.cfg.Port != port || got.cfg.Addresses != want {
+			t.Fatalf("%v: got %+v, want %s port %d", flags, got, source, port)
+		}
+	}
+
+	check("", service.WorkerPort)
+
+	env["AFAKT_CONFIG"] = path
+
+	check("file", 42)
+
+	env["AFAKT_SERVER_PORT"], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
+	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
+
+	check("env", 43)
+	check("flag", 0, "--port=0", "--temporal-address=flag", "--temporal-namespace=flag",
+		"--postgres-url=postgres://flag", "--nats-url=nats://flag")
 }
 
 func TestTry(t *testing.T) {

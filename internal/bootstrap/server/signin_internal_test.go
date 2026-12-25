@@ -147,7 +147,7 @@ func startSignIns(
 	//nolint:exhaustive // As in secretProviders.
 	claudeOnly := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: claude}
 
-	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots, nil) }()
 
 	for range 2 {
 		select {

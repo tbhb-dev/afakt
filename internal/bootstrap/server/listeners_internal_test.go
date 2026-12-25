@@ -152,7 +152,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	done := make(chan error, 1)
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil))
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil)
 	}()
 
 	defer func() {
@@ -238,7 +238,7 @@ func TestRunRefusesWildcard(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err := Run(ctx, log, listenerConfig("0.0.0.0", ""))
+	err := Run(nil)(ctx, log, listenerConfig("0.0.0.0", ""))
 	if !errors.Is(err, config.ErrBind) {
 		t.Errorf("Run: %v, want ErrBind", err)
 	}

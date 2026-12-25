@@ -140,14 +140,6 @@ func TestLLMProfileAgy(t *testing.T) {
 
 	const agyPrimary = "agy:primary"
 
-	invalid := &profiles{profile: readyProfile}
-
-	ref, err := factory.ReadyLLMProfile(t.Context(), invalid, "codex:primary")
-	if ref != "" || err == nil || len(invalid.asked) != 0 {
-		t.Errorf("direct ReadyLLMProfile(codex:primary): got %q, %v, asked %q",
-			ref, err, invalid.asked)
-	}
-
 	wantMissing := "error: profile-not-found: The afakt server has no LLM profile " +
 		agyPrimary + ". Create it: afakt llm profile create agy primary\n"
 
@@ -174,46 +166,45 @@ func checkAgyLaunch(
 	}
 }
 
-// Whatever a person types, the server and the workload get claude-code:NAME for a valid
-// bare name or agy:NAME for a valid agy reference, or neither gets anything.
+// Whatever a person types, the server and the workload get claude-code:NAME for a
+// plain valid name, codex:NAME or agy:NAME for such a reference with a valid name, or
+// neither gets anything.
 func TestLLMProfileNames(t *testing.T) {
 	t.Parallel()
 
 	names := rapid.OneOf(
 		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`),
-		rapid.StringMatching(`agy:[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(`(codex|agy):[a-z][a-z0-9-]{0,62}`),
 		rapid.StringMatching(
-			`(claude-code|codex|anthropic-api|openai-api|gemini-api):[a-z][a-z0-9-]{0,62}`,
+			`(claude-code|anthropic-api|openai-api|gemini-api):[a-z][a-z0-9-]{0,62}`,
 		),
 		rapid.StringMatching(`[a-z0-9:-]{0,65}`),
 		rapid.SampledFrom([]string{
-			"", " ", ":primary", "agy:", "agy:Primary", "agy:a:b", "primary\n", "../a",
+			"", " ", ":primary", "codex:", "codex:Primary", "codex:a:b", "agy:", "agy:Primary",
+			"agy:a:b", "claude-code:primary", "primary\n", "../a",
 		}),
 		rapid.String(),
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
 		value := names.Draw(run, "name")
-
-		var wantRef string
+		provider, rest, _ := strings.Cut(value, ":")
+		wantRef := ""
 
 		switch {
-		case strings.Contains(value, ":"):
-			ref, err := llmprofile.ParseRef(value)
-			if err == nil && ref.Provider == llmprofile.Agy {
-				wantRef = ref.String()
-			}
+		case (provider == "codex" || provider == "agy") && llmprofile.CheckName(rest) == nil:
+			wantRef = value
 		case llmprofile.CheckName(value) == nil:
-			wantRef = llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: value}.String()
+			wantRef = "claude-code:" + value
 		}
 
 		for verb, status := range launchers() {
 			server := &profiles{profile: readyProfile}
 			started, code, _ := launch(t.Context(), verb, value, server)
 
-			want := fmt.Sprintf("%q, %q, 0", wantRef, []string{wantRef})
-			if wantRef == "" {
-				want = fmt.Sprintf(`"", [], %d`, status)
+			want := fmt.Sprintf(`"", [], %d`, status)
+			if wantRef != "" {
+				want = fmt.Sprintf("%q, %q, 0", wantRef, []string{wantRef})
 			}
 
 			if got := fmt.Sprintf("%q, %q, %d", started, server.asked, code); got != want {
@@ -221,4 +212,30 @@ func TestLLMProfileNames(t *testing.T) {
 			}
 		}
 	})
+}
+
+// ReadyLLMProfile refuses unsupported references directly, and a missing Codex
+// profile directs the person to create a codex profile.
+func TestCodexLLMProfile(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{
+		"claude-code:primary", "anthropic-api:primary", "codex:Bad", "agy:Bad",
+	} {
+		server := &profiles{profile: readyProfile}
+
+		_, err := factory.ReadyLLMProfile(t.Context(), server, bad)
+		if err == nil || len(server.asked) != 0 {
+			t.Errorf("ReadyLLMProfile(%q): got %v, asked %q", bad, err, server.asked)
+		}
+	}
+
+	server := &profiles{err: cmdutil.NewCodeError("profile-not-found", "none. Name another one")}
+	started, code, diag := launch(t.Context(), "create --local", "codex:primary", server)
+	want := "error: profile-not-found: The afakt server has no LLM profile codex:primary. " +
+		"Create it: afakt llm profile create codex primary\n"
+
+	if started != "" || code != 1 || diag != want {
+		t.Errorf("missing codex profile: started %q, status %d, %q", started, code, diag)
+	}
 }

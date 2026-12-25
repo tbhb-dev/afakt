@@ -41,7 +41,7 @@ func TestSecondServerRefused(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = storeDir
 
-	err = Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	err = Run(nil)(t.Context(), slog.New(slog.DiscardHandler), cfg)
 	if !errors.Is(err, port.ErrServerRunning) {
 		t.Fatalf("Run() = %v, want ErrServerRunning", err)
 	}
@@ -68,7 +68,7 @@ func TestPooledStart(t *testing.T) {
 		done := make(chan error, 1)
 
 		go func() {
-			done <- Run(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+			done <- Run(nil)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 
 			_ = writer.Close()
 		}()
@@ -94,7 +94,7 @@ func TestPooledStart(t *testing.T) {
 		}
 
 		if directURL != "" {
-			err := Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
+			err := Run(nil)(t.Context(), slog.New(slog.DiscardHandler), cfg)
 			if !errors.Is(err, port.ErrServerRunning) {
 				t.Errorf("second Run() = %v, want ErrServerRunning", err)
 			}

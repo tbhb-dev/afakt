@@ -251,22 +251,30 @@ func TestAllowModel(t *testing.T) {
 	const (
 		wantClaude = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
 			"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
-		wantAgy = "CLOUD_CODE_URL=https://llm.afakt.internal " +
+		wantCodex = "CODEX_CA_CERTIFICATE=/.afakt/ca/afakt.pem"
+		wantAgy   = "CLOUD_CODE_URL=https://llm.afakt.internal " +
 			"USER_INFO_OVERRIDE_URL=https://llm.afakt.internal/oauth2/v2/userinfo " +
 			"AGY_CA_CERT=/.afakt/ca/afakt.pem"
 	)
 
+	// The API providers have no program in a workload, so they get no variables.
+	wants := map[llmprofile.Provider]string{
+		llmprofile.ClaudeCode:   wantClaude,
+		llmprofile.Codex:        wantCodex,
+		llmprofile.Agy:          wantAgy,
+		llmprofile.AnthropicAPI: "",
+		llmprofile.GeminiAPI:    "",
+		llmprofile.OpenAIAPI:    "",
+	}
+
 	for _, provider := range llmprofile.Providers() {
-		want := wantClaude
-		if provider == llmprofile.Agy {
-			want = wantAgy
-		}
+		want := strings.Fields(wants[provider])
 
 		var params guestv1.ContainerCreateParams
 
 		allowModel(&params, provider, []byte("certificate"))
 
-		if strings.Join(*params.Env, " ") != want || *params.CaCertificate != "certificate" ||
+		if !slices.Equal(*params.Env, want) || *params.CaCertificate != "certificate" ||
 			!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
 			t.Errorf("%s: got %q, %q and %q",
 				provider, *params.Env, *params.CaCertificate, *params.Names)
@@ -276,7 +284,7 @@ func TestAllowModel(t *testing.T) {
 
 		allowModel(&params, provider, nil)
 
-		if strings.Join(*params.Env, " ") != want+" A=b" {
+		if !slices.Equal(*params.Env, append(want, "A=b")) {
 			t.Errorf("%s: got %q", provider, *params.Env)
 		}
 	}
