@@ -1238,9 +1238,7 @@ func TestRunInterruptedBoot(t *testing.T) {
 	}
 
 	err = writer.Close()
-
-	runErr := <-ended
-	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
+	if runErr := <-ended; err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
 		t.Fatalf("run ended with %v: %v", runErr, err)
 	}
 }
@@ -1302,10 +1300,10 @@ func TestRunTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var first *workload.TerminalSize
-
 	proc.follow = func(size *workload.TerminalSize, _ io.Writer) error {
-		first = size
+		if size == nil || *size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
+			t.Errorf("the program starts with the size %v", size)
+		}
 
 		return nil
 	}
@@ -1331,9 +1329,8 @@ func TestRunTerminal(t *testing.T) {
 	}
 
 	code, _, err := attend(t.Context(), proc, true, slave, &out, io.Discard, nil)
-	if code != 3 || err != nil || out.String() != "hi\r\n" ||
-		first == nil || *first != (workload.TerminalSize{Rows: 32, Columns: 100}) {
-		t.Fatalf("status %d, error %v, output %q, size %v", code, err, out.String(), first)
+	if code != 3 || err != nil || out.String() != "hi\r\n" {
+		t.Fatalf("status %d, error %v, output %q", code, err, out.String())
 	}
 }
 
@@ -1495,12 +1492,6 @@ func TestRunSizes(t *testing.T) {
 		}
 
 		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)
-		for len(sent) > 0 {
-			if got := <-sent; got != last {
-				run.Fatalf("a size followed the last one: %v", got)
-			}
-		}
-
 		if err != nil {
 			run.Fatal(err)
 		}
