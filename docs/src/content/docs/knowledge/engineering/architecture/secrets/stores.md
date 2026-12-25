@@ -69,7 +69,7 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The driver calls the `SecItem` functions through Keybase's [go-keychain](https://github.com/keybase/go-keychain) library, which Docker's credential helper uses too. It writes to the user's default keychain, which is the login keychain unless the person chose another one. It reads, lists, and deletes in every keychain of the user's search list. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
+The driver calls the `SecItem` functions through [go-keychain](https://github.com/keybase/go-keychain), a library that Docker's credential helper uses too. It writes to the user's default keychain. That's the login keychain, unless the person chose another one. It reads, lists, and deletes in every keychain of the user's search list. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
 
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build. With an ad hoc signature, each build is another program, so it can't read the items of an older build until the person allows it.

@@ -50,7 +50,7 @@ With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/af
 | The server's Unix socket | During one request. The command first checks that the server runs as the same user |
 | The memory of the server | During the request, and later while a [grant](access.md#grants) uses it |
 | A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
-| The default keychain, usually the login keychain | Until someone deletes it |
+| The default keychain, which is the login keychain unless the person chose another one | Until someone deletes it |
 
 Once the command has asked for a token, it reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it.
 
