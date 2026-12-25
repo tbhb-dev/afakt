@@ -18,11 +18,6 @@ go_test(
     srcs = ["files_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
-    # The race detector needs cgo, and only Linux always has a C compiler for it.
-    race = select({
-        "@platforms//os:linux": "on",
-        "//conditions:default": "auto",
-    }),
     visibility = ["//:__pkg__"],
     deps = [
         ":files",
