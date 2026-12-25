@@ -81,6 +81,7 @@ func TestRun(t *testing.T) {
 			}
 			var out bytes.Buffer
 			if code := run(
+				t.Context(),
 				tc.args,
 				dir,
 				&out,
@@ -157,6 +158,27 @@ func TestChanged(t *testing.T) {
 	}
 }
 
+// The release list comes from its own host alone.
+func TestNewClientFollowsNoRedirect(t *testing.T) {
+	client := newClient()
+	client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != releaseURL {
+			t.Errorf("a redirect led to %s", r.URL)
+			return nil, errors.New("not the release list")
+		}
+		return &http.Response{
+			StatusCode: http.StatusFound,
+			Status:     "302 Found",
+			Header:     http.Header{"Location": {"https://other.example/releases"}},
+			Body:       http.NoBody,
+		}, nil
+	})
+	_, err := fetch(t.Context(), client)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 302 Found") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 type brokenReader struct{}
 
 func (brokenReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
@@ -164,15 +186,19 @@ func (brokenReader) Close() error             { return nil }
 
 func TestFetchReadFailure(t *testing.T) {
 	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: brokenReader{}}, nil
+		return &http.Response{StatusCode: http.StatusOK, Body: brokenReader{}}, nil
 	})}
-	if _, err := fetch(client); err == nil || !strings.Contains(err.Error(), "read failed") {
+	if _, err := fetch(
+		t.Context(),
+		client,
+	); err == nil ||
+		!strings.Contains(err.Error(), "read failed") {
 		t.Fatalf("error = %v", err)
 	}
 }
 
 func TestGit(t *testing.T) {
-	if _, err := git(t.TempDir(), "status"); err == nil {
+	if _, err := git(t.Context())(t.TempDir(), "status"); err == nil {
 		t.Fatal("git status succeeded outside a repository")
 	}
 }
