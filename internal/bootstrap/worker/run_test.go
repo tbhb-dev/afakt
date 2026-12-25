@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker
+package worker //nolint:testpackage // Check the private startup error.
 
 import (
-	"io"
+	"errors"
 	"log/slog"
 	"testing"
 
@@ -18,8 +18,8 @@ func TestRunRefusesNamedWorker(t *testing.T) {
 
 	cfg.WorkerName = "alpha"
 
-	err := Run(t.Context(), slog.New(slog.NewJSONHandler(io.Discard, nil)), cfg)
-	if err == nil {
-		t.Fatal("expected named worker to be refused")
+	err := Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	if !errors.Is(err, errNoAgentRunner) {
+		t.Fatalf("named worker returned %v, want %v", err, errNoAgentRunner)
 	}
 }

@@ -29,5 +29,3 @@ The model requests of a workload, and the answers. The supervisor adds the workl
 ## What protects it
 
 A private socket, where each side checks the user of the other one ([C13](../controls/private-model-socket.md)).
-
-When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can use every LLM profile on the server. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.

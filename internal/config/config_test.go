@@ -50,6 +50,7 @@ const (
 	enabled      = "true"
 	disabled     = "false"
 	loopbackIP   = "127.0.0.1"
+	temporalAddr = "temporal-address"
 )
 
 // resolver stands in for a system's driver.
@@ -326,9 +327,9 @@ func TestLoadFlagsAddresses(t *testing.T) {
 		return value, ok
 	}
 	changed := map[string]string{
-		"temporal-address": "",
-		"postgres-url":     "postgres://localhost/db",
-		"nats-url":         "nats://localhost",
+		temporalAddr:   "",
+		"postgres-url": "postgres://localhost/db",
+		"nats-url":     "nats://localhost",
 	}
 
 	got, err := config.LoadFlags(changed, lookup, 8080, io.Discard)
@@ -541,25 +542,36 @@ func TestServerLongSocket(t *testing.T) {
 func TestWorkerNameConfig(t *testing.T) {
 	t.Parallel()
 
+	const (
+		nameFlag = "name"
+		name     = "alpha"
+	)
+
 	lookup := func(k string) (string, bool) {
 		v, ok := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}[k]
+
 		return v, ok
 	}
-	for _, bad := range []map[string]string{
-		{"name": ""},
-		{"name": "Alpha"},
-		{"name": "alpha"},
-		{"name": "alpha", "temporal-address": "127.0.0.1:7233"},
-		{"name": "alpha", "temporal-namespace": "ns"},
+	for _, test := range []struct {
+		flags map[string]string
+		want  string
+	}{
+		{map[string]string{nameFlag: ""}, "--name must match ^[a-z][a-z0-9-]{0,62}$"},
+		{map[string]string{nameFlag: "Alpha"}, "--name must match ^[a-z][a-z0-9-]{0,62}$"},
+		{map[string]string{nameFlag: name}, "--name requires --temporal-address and --temporal-namespace"},
+		{map[string]string{nameFlag: name, temporalAddr: "127.0.0.1:7233"}, "--name requires --temporal-namespace"},
+		{map[string]string{nameFlag: name, "temporal-namespace": "ns"}, "--name requires --temporal-address"},
 	} {
-		if _, err := config.LoadFlags(bad, lookup, 8081, io.Discard); err == nil {
-			t.Errorf("LoadFlags(%v): expected error", bad)
+		_, err := config.LoadFlags(test.flags, lookup, 8081, io.Discard)
+		if err == nil || err.Error() != test.want {
+			t.Errorf("LoadFlags(%v): got %v, want %q", test.flags, err, test.want)
 		}
 	}
+
 	got, err := config.LoadFlags(map[string]string{
-		"name": "alpha", "temporal-address": "127.0.0.1:7233", "temporal-namespace": "ns",
+		nameFlag: name, temporalAddr: "127.0.0.1:7233", "temporal-namespace": "ns",
 	}, lookup, 8081, io.Discard)
-	if err != nil || got.WorkerName != "alpha" {
+	if err != nil || got.WorkerName != name {
 		t.Fatalf("valid worker config: %+v, %v", got, err)
 	}
 }

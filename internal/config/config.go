@@ -46,6 +46,8 @@ var (
 	errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 	errWorkerName      = errors.New("--name must match ^[a-z][a-z0-9-]{0,62}$")
 	errWorkerTemporal  = errors.New("--name requires --temporal-address and --temporal-namespace")
+	errWorkerAddress   = errors.New("--name requires --temporal-address")
+	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
 
 func defaults(defaultPort uint16) Config {
@@ -145,15 +147,7 @@ func (c *Config) load(
 	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
 	if name, ok := changed["name"]; ok {
-		if !workload.ValidWorkerName(name) {
-			invalid = errors.Join(invalid, errWorkerName)
-		} else {
-			c.WorkerName = name
-		}
-	}
-
-	if c.WorkerName != "" && (c.TemporalAddress == "" || c.TemporalNamespace == "") {
-		invalid = errors.Join(invalid, errWorkerTemporal)
+		invalid = c.loadWorkerName(invalid, name)
 	}
 
 	if invalid != nil {
@@ -161,6 +155,23 @@ func (c *Config) load(
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadWorkerName(invalid error, name string) error {
+	switch {
+	case !workload.ValidWorkerName(name):
+		return errors.Join(invalid, errWorkerName)
+	case c.TemporalAddress == "" && c.TemporalNamespace == "":
+		return errors.Join(invalid, errWorkerTemporal)
+	case c.TemporalAddress == "":
+		return errors.Join(invalid, errWorkerAddress)
+	case c.TemporalNamespace == "":
+		return errors.Join(invalid, errWorkerNamespace)
+	}
+
+	c.WorkerName = name
+
+	return invalid
 }
 
 func (l Loader) loadFolders(
