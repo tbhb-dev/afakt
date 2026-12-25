@@ -306,6 +306,16 @@ func (g *guest) begin(ctx context.Context, command workload.Command, out io.Writ
 	return proc
 }
 
+// exits waits for the main process, which has to end with this code.
+func exits(t *testing.T, proc *Attached, code int) {
+	t.Helper()
+
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != code {
+		t.Fatalf("status %d, not %d: %v", exit.Code, code, err)
+	}
+}
+
 // Each of 20 commands at once gets its own input, output, and exit code.
 func TestTasksTogether(t *testing.T) {
 	t.Parallel()
@@ -348,21 +358,19 @@ func TestTaskAttach(t *testing.T) {
 	proc := handle.attach(nil)
 	proc.Follow(t.Context(), &out, &stderr)
 
-	exit, err := proc.Wait()
-	if err != nil || exit.Code != 3 {
-		t.Fatalf("status %d: %v", exit.Code, err)
-	}
+	exits(t, proc, 3)
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	proc.end(gone, 4, nil)
 
-	exit, err = proc.Wait()
-	if err != nil || exit.Code != 4 || out.String() != "out" || stderr.String() != "err" {
-		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
+	exits(t, proc, 4)
+
+	if out.String() != "out" || stderr.String() != "err" {
+		t.Fatalf("%q, %q", &out, &stderr)
 	}
 
-	err = proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
+	err := proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
 	if !errors.Is(err, workload.ErrUnsupported) {
 		t.Errorf("resize without a terminal: %v", err)
 	}
