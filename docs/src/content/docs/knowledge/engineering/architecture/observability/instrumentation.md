@@ -57,15 +57,19 @@ Each call has one span, whatever its number of tries. The span has the name of t
 
 ### Sending to a collector
 
-The address of the collector comes from the person who runs the command. If `OTEL_EXPORTER_OTLP_ENDPOINT` is empty or missing, afakt starts nothing and connects to nothing. With an `http` or `https` URL, `internal/support/telemetry` sends the spans to that address over gRPC. With `http`, they aren't encrypted. This is what goes out:
+The address of the collector comes from the person who runs the command. If `OTEL_EXPORTER_OTLP_ENDPOINT` is empty or missing, afakt starts nothing and connects to nothing. With an `http` or `https` URL, `internal/support/telemetry` sends the spans and the histogram to that address over gRPC. With `http`, they aren't encrypted. This is what goes out:
 
 - **For each call,** the operation, the subject, the number of tries, the outcome, and the name of the fault, as in the table of attributes. The start and the end are there too.
-- **For each group of spans,** the name `afakt`, its version, and the Go package that recorded them.
+- **In the histogram,** the durations with their labels, as in the same table, but not the subject. It also has the trace ID and span ID of some calls, as examples.
+- **With both,** the name `afakt`, its version, and the Go package that recorded them.
 - **What the person adds** with OpenTelemetry's own variables, such as `OTEL_RESOURCE_ATTRIBUTES`. The headers in `OTEL_EXPORTER_OTLP_HEADERS` often hold a token, and they go out unencrypted too if the address starts with `http`.
 
-The subject is the host name of the registry, also for a private one. The name of the image, the workload's ID, its command, and the text of an error stay on the computer.
+The subject is the host name of the registry, also for a private one. The name of the image, the workload's ID, its command, and the text of an error stay on the computer. A user name and a password in the address do, too.
 
-afakt connects only after a call, and doesn't send the histogram yet.
+afakt connects only after a call.
+
+- **Spans** go out in the background while the command runs, and the rest when it ends.
+- **The histogram** goes out once, when the command ends, also after Ctrl-C. `afakt workload run` ends with its workload, so the durations of its downloads can arrive hours after them.
 
 ## Spans
 
@@ -166,6 +170,6 @@ These types also replace checks that each command does by itself today. `--port`
 ## When sending fails
 
 - **Sending happens in the background,** and has a limit on memory. When that's full, it drops the newest data, as OpenTelemetry's own queue in Go does.
-- **afakt sends each batch of spans once,** and says nothing if [that fails](../../faults/telemetry-lost.md).
+- **afakt sends each batch of spans once, and the histogram once,** and says nothing if [that fails](../../faults/telemetry-lost.md).
 - **Only the end of a process waits for it.** A server waits for at most two seconds (proposed), and a command for half a second.
 - **afakt counts what it drops as a metric,** and a [detector](../fdir/detectors.md) also reads that count directly. It reports `telemetry-lost` (proposed).

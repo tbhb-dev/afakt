@@ -12,7 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -33,6 +35,10 @@ const (
 const imageIdentity = "https://github.com/tbhb-dev/tbhbdev-private/" +
 	".github/workflows/afakt-workload-agents.yml@refs/heads/main"
 
+// imageStatement is the one kind of signed statement that vouches for an image.
+// Others about the same digest, such as a list of its software, don't.
+const imageStatement = "https://sigstore.dev/cosign/sign/v1"
+
 var (
 	// ErrSignature means that no signature of an image is the publishing workflow's.
 	ErrSignature = errors.New("the image has no valid signature of its publisher")
@@ -41,6 +47,7 @@ var (
 	ErrTrustedRoot = errors.New("get Sigstore's trusted root")
 
 	errRelease = errors.New("release can't be verified")
+	errVerify  = errors.New("verify signature")
 )
 
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -67,10 +74,13 @@ func VerifyImage(ctx context.Context, digest string, bundles [][]byte, trustDir 
 	return verifier{}.verifyImage(ctx, digest, bundles, trustDir, imageSigner())
 }
 
-// signer is who has to have made a signature. An image names no commit.
-type signer struct{ issuer, identity, commit string }
+// signer is who has to have made a signature, and the kind of statement in it. An
+// image names no commit, and a release has no statement.
+type signer struct{ issuer, identity, commit, statement string }
 
-func imageSigner() signer { return signer{issuer: issuer, identity: imageIdentity, commit: ""} }
+func imageSigner() signer {
+	return signer{issuer: issuer, identity: imageIdentity, commit: "", statement: imageStatement}
+}
 
 // verifier holds what tests replace. Without trusted, it takes Sigstore's.
 type verifier struct {
@@ -171,7 +181,7 @@ func (v verifier) verifySignature(
 		return fmt.Errorf("%w: expected a full release commit", errRelease)
 	}
 
-	release := signer{issuer: issuer, identity: identity, commit: commit}
+	release := signer{issuer: issuer, identity: identity, commit: commit, statement: ""}
 
 	return v.check(trusted, release, sum, signature)
 }
@@ -190,16 +200,39 @@ func (v verifier) check(
 
 	certificate.SourceRepositoryDigest = expected.commit
 
+	var result *verify.VerificationResult
+
 	err := errors.Join(parseErr, checkerErr, signerErr)
 	if err == nil {
-		_, err = checker.Verify(&signed, verify.NewPolicy(
+		result, err = checker.Verify(&signed, verify.NewPolicy(
 			verify.WithArtifactDigest("sha256", sum), verify.WithCertificateIdentity(certificate),
 		))
 	}
 
 	if err != nil {
-		return fmt.Errorf("verify signature: %w", err)
+		return fmt.Errorf("%w: %s", errVerify, visible(err.Error()))
+	}
+
+	kind := result.Statement.GetPredicateType()
+	if kind != expected.statement {
+		return fmt.Errorf("%w: expected statement %q, got %q", errVerify, expected.statement, kind)
 	}
 
 	return nil
+}
+
+// visible writes out what a terminal would obey or hide. The text can quote a
+// certificate that anybody got from Sigstore.
+func visible(text string) string {
+	var out strings.Builder
+
+	for _, char := range text {
+		if unicode.IsGraphic(char) {
+			out.WriteRune(char)
+		} else {
+			out.WriteString(strings.Trim(strconv.QuoteRuneToASCII(char), "'"))
+		}
+	}
+
+	return out.String()
 }

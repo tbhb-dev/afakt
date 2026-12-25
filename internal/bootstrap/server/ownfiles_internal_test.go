@@ -62,7 +62,7 @@ func TestOwnFilesFollowPath(t *testing.T) {
 
 	put := func(at place) {
 		requireOK(t, os.RemoveAll(folder))
-		requireOK(t, errors.Join(os.Mkdir(folder, folderMode), at.make()))
+		requireOK(t, errors.Join(os.Mkdir(folder, 0o700), at.make()))
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
@@ -114,7 +114,7 @@ func TestWatchLogsLostFile(t *testing.T) {
 
 		files := newOwnFiles(slog.New(slog.NewTextHandler(&logs, nil)))
 
-		requireOK(t, os.Mkdir(folder, folderMode))
+		requireOK(t, os.Mkdir(folder, 0o700))
 		requireOK(t, os.WriteFile(database, nil, 0o600))
 		requireOK(t, os.WriteFile(socket, nil, 0o600))
 		requireOK(t, files.add(databaseCheck, database))

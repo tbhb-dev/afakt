@@ -14,7 +14,10 @@ go_library(
     deps = [
         "//vendor/github.com/go-logr/logr",
         "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc",
         "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
         "//vendor/go.opentelemetry.io/otel/sdk/resource",
         "//vendor/go.opentelemetry.io/otel/sdk/trace",
         "//vendor/go.opentelemetry.io/otel/semconv/v1.45.0:v1_45_0",
@@ -28,6 +31,7 @@ go_test(
     deps = [
         ":telemetry",
         "//internal/support/faults",
+        "//vendor/go.opentelemetry.io/proto/otlp/collector/metrics/v1:metrics",
         "//vendor/go.opentelemetry.io/proto/otlp/collector/trace/v1:trace",
         "//vendor/google.golang.org/grpc",
     ],

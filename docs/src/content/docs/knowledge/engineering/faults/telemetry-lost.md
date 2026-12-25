@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/support/telemetry/telemetry_test.go#TestSend"
     shows: stand-in
+  - test: "internal/support/telemetry/telemetry_test.go#TestStopTogether"
+    shows: stand-in
   - test: "internal/cmd/afakt/afakt/record_internal_test.go#TestSilentCollector"
     shows: stand-in
 x-afakt-relations:
@@ -36,7 +38,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Reproduced | Stand in |
 
-If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
+If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call and its duration](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
 
 ## Effect
 
@@ -47,6 +49,7 @@ The records are gone, so somebody who looks for a slow or failed download at the
 - The collector isn't running, or a firewall drops the connection.
 - The address is wrong, or it's the port for HTTP instead of the one for gRPC.
 - The collector is so slow that it doesn't answer within the last half second of the command.
+- Something kills the command before it can send, such as a closed terminal once the workload of `run` has started. The durations go out only at the end, so none of them arrive.
 
 Reproduced at `02a9f9a5d` with the committed tests, which use a local server that refuses, one that never answers, and a closed port. The probability is a guess.
 
@@ -62,7 +65,7 @@ The records are missing at the collector. `afakt` itself doesn't show it.
 
 ### What afakt does
 
-It sends each batch once, and drops it after a failure. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
+It sends each batch of spans once, and the durations once at the end of the command. After a failure, it drops them. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
 
 ### What to do
 

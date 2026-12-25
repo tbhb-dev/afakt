@@ -6,7 +6,7 @@ x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T08:31:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -59,7 +59,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real guest, Stand in |
 
-A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md). A workload that runs out of memory can end up here too. If the kernel ends a program and the guest still answers, that's [a page of its own](workload-memory-full.md).
+A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md). If a workload runs out of memory, the kernel ends a program and the guest still answers, which is [a page of its own](workload-memory-full.md). It ends up here only if hundreds of programs keep starting then.
 
 ## Effect
 
@@ -67,11 +67,11 @@ Commands that already run wait, and new ones fail after 60 seconds. When a pause
 
 ## Cause
 
-- **The programs in the workload need more memory than the guest has.** A workload has 6 GiB and no swap. Without a [limit for its container](#prevention), the guest's own programs run short too. The guest's kernel then ends some programs. If a large number of small ones run, that isn't enough, and the guest is busy with nothing else.
+- **The programs in the workload need more memory than they can have.** A workload has 6 GiB and no swap. With the [limit for its container](#prevention), the guest's kernel ends some programs, and the guest answers late only if hundreds of them keep starting. Without the limit, the guest's own programs ran short too, and the guest was busy with nothing else.
 - **A bug in the guest's kernel** can hang it until the next boot.
 - **A Mac that's short of memory** could pause it for a while.
 
-Agents run large builds and tests, so they run out of memory from time to time. The VM image that afakt boots has the limit. With it, the guest answered in each test, even if late. Probability is 2, a guess, because nobody has measured the other two causes.
+Agents run large builds and tests, so they [run out of memory](workload-memory-full.md#cause) from time to time. The VM image that afakt boots has the limit. With it, the guest answered in each test, even if late. Probability is 2, a guess, because a lack of memory alone didn't stop the guest in these tests, and nobody has measured the other two causes.
 
 Tests at `34fcbfc18`, without the limit, reproduced the first cause with real workloads on a Mac. A second test at `857270600`, which has the limit of 60 seconds, repeated the last row:
 
@@ -81,20 +81,22 @@ Tests at `34fcbfc18`, without the limit, reproduced the first cause with real wo
 | 420 with 16 MiB each | The guest was silent for some seconds, then answered again. About 50 of the programs were gone, without a message |
 | 700 or 800 with 8 MiB each | For more than 3 minutes, the programs in the guest nearly stopped, until the test deleted the workload. A new `exec` failed after 61 seconds. The guest answered the question of the next one, and then that one waited for more than 2 minutes, until an interrupt |
 
-Tests with the limit, in a VM image built from `c315abe06` with this change:
+Tests with the limit. Those at `c315abe06` used a VM image built for the test. Those at `0b246bfdc` used the image that afakt boots, on a Mac where other virtual machines ran too, so their times may be a bit off:
 
-| Programs in the workload | What happened |
-| --- | --- |
-| One that takes all the memory | The kernel ended it after about a second. `exec` returned 137, and new commands ran in less than a second |
-| 700 with 8 MiB each | The kernel ended 31 to 71 of them. While they started, a new command took up to 5 seconds, and at most 1 second later |
-| 1,200 with 8 MiB each | While they started, some new commands took 15 to 34 seconds. Later ones took less than 1 second |
-| 750 with 8 MiB each, each started again as soon as it ended | New commands took from 4 seconds to more than a minute, for as long as this went on |
+| Programs in the workload | Commit | What happened |
+| --- | --- | --- |
+| One that takes all the memory | `c315abe06` | The kernel ended it after about a second. `exec` returned 137, and new commands ran in less than a second |
+| One that takes all the memory | `0b246bfdc` | The kernel ended it after 3 seconds. `exec` returned 137, new commands took at most 0.07 seconds, and another command ran on |
+| 700 with 8 MiB each, started one after another | `0b246bfdc` | The kernel ended 19 of them, with status 137, and the others ran on. A new command each second took at most 0.09 seconds |
+| 700 with 8 MiB each | `c315abe06` | The kernel ended 31 to 71 of them. While they started, a new command took up to 5 seconds, and at most 1 second later |
+| 1,200 with 8 MiB each | `c315abe06` | While they started, some new commands took 15 to 34 seconds. Later ones took less than 1 second |
+| 750 with 8 MiB each, each started again as soon as it ended | `c315abe06` | New commands took from 4 seconds to more than a minute, for as long as this went on |
 
 A pause is easier to survive. Without the limit, at both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on. At `2d340b6f4`, a real workload got all 200 MB of an `exec -i` in spite of a pause of 15 seconds. When the test froze that process for a minute, macOS ended the virtual machine, and so the workload. A guest that hangs by itself doesn't have that problem.
 
 ## Prevention
 
-The container has a memory limit of 384 MiB less than the guest's total, about 5.4 of 6 GiB. All commands of a workload share it. At the limit, the kernel ends the largest program in the container, and the guest's own programs go on. Reading a large number of files ends nothing, because the kernel drops their copies in memory first.
+The container has a memory limit of 384 MiB less than the guest's total, about 5.4 of 6 GiB. At `0b246bfdc`, the kernel of a real guest gave its limit as 5,692,428 of 6,085,644 kB. All commands of a workload share it. At the limit, the kernel ends the largest program in the container, and the guest's own programs go on. Reading a large number of files ends nothing, because the kernel drops their copies in memory first.
 
 `create` and `run` have no option for a workload's memory.
 
