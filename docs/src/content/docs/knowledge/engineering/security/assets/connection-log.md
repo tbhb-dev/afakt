@@ -33,7 +33,7 @@ x-afakt-relations:
 
 # Log of a workload's connections (AF10)
 
-Which connections the guest of a workload with an LLM profile asked the supervisor for, and why the supervisor refused some. It has the target and port of each connection to a public address too. If the server stops answering, each model request that fails for that reason also gets an entry. When the guest's own resolver refuses a name, the log doesn't show that. The guest chooses the names in it, so treat them as untrusted. The log escapes their line breaks and control characters. It has no requests, answers, or credentials.
+Which connections the guest of a workload with an LLM profile asked the supervisor for, and why some failed. It leaves out what an address rule refuses. Those refusals are in the [supervisor log](supervisor-log.md), and `delete` removes them with it. This log has the target and port of each connection to a public address too. If the server stops answering, each model request that fails for that reason also gets an entry. When the guest's own resolver refuses a name, the log doesn't show that. The guest chooses the names in it, so treat them as untrusted. The log escapes their line breaks and control characters. It has no requests, answers, or credentials.
 
 | Class | Crosses |
 | --- | --- |
