@@ -37,7 +37,7 @@ Most of the design follows from these rules:
 | State | Meaning | What runs |
 | --- | --- | --- |
 | `provisioning` | A worker has the workload, and prepares its virtual machine and its disks | The virtual machine, after a while |
-| `created` | All containers exist. Their main processes haven't started | The virtual machine and the add-ons |
+| `created` | All containers exist, except for the main container of an `agent` workload. No main process has started | The virtual machine and the add-ons |
 | `idle` | Started, without a launch | The containers |
 | `busy` | Started for a launch of its agent | The containers. The launch is the main process |
 | `exited` | The main processes have ended and don't start again | Nothing. The disks are on the host |
@@ -116,7 +116,7 @@ With a server, a command takes one of these paths:
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list`, and for an `exited` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
-`run` is a `create`, and an `attach` or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
+`run` is a `create` with an `attach`, or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 With `--local`, `afakt` uses the control socket for everything. The flags and the output are the same. `preview` and `editor` need a server.
 
@@ -150,7 +150,7 @@ Without `--type`, a workload with a command is a `job`, and one without is `empt
 
 With `--local`, `afakt` takes the steps of the server and the worker.
 
-The supervisor reports the end of step 7, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. The start follows by itself (proposed). In an `agent` workload, the main container is missing until the launch, because its command comes from there (proposed). `create` prints the ID after step 2, and `--wait` makes it wait until the main containers run, or until step 7 for an `agent` workload (proposed).
+The supervisor reports the end of step 7, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. The start follows by itself, as a separate call to the guest (proposed). In an `agent` workload, the main container is missing until the launch, because its command comes from there (proposed). `create` prints the ID after step 2, and `--wait` makes it wait until the main containers run, or until step 7 for an `agent` workload (proposed).
 
 ### Warm pool
 
@@ -177,7 +177,7 @@ The guest mounts the workspace and home disks. It fetches the commit, checks it 
 
 ## Start
 
-`start` works from `created` and from `exited`. An `exited` workload first gets a new virtual machine (proposed): the worker starts a new supervisor on the same folder, and that boots with the disks from the last run. The host stays the same, because the disks are there.
+`start` works from `created`, where `create` already does it by itself (proposed), and from `exited`. An `exited` workload first gets a new virtual machine (proposed): the worker starts a new supervisor on the same folder, and that boots with the disks from the last run. The host stays the same, because the disks are there.
 
 The proxy then runs the reconcile loop, with the order from [Workload model](model.md#containers). For each container, the proxy has the guest agent start it. Once the main containers run, the supervisor reports it and the state becomes `idle`, or `busy` with a launch.
 
@@ -189,6 +189,8 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 - **Each boot of a workload uses the same [set of VM images](vm-images.md#which-set-a-workload-gets)** (proposed), because the system disk only fits that one.
 
 `run` is `create` and `attach` in one command. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
+
+Before the main process starts, `run` connects to it (proposed). That way, the program has its input and the size of the terminal from the beginning.
 
 | Flag of `run` | Effect |
 | --- | --- |
@@ -293,7 +295,7 @@ In an `empty` workload, `--for exited` waits for a `stop` or the end of the leas
 
 ## Disconnects
 
-A terminal closes, a laptop goes to sleep, or somebody kills `afakt`. What happens next depends on the command:
+A terminal closes, a laptop with only `afakt` on it goes to sleep, or somebody kills `afakt`. What happens next depends on the command:
 
 | Command | After a disconnect |
 | --- | --- |
@@ -309,6 +311,7 @@ The reason for the difference is what people expect. `run` stands for one comman
 - **The detach keys** are `ctrl-p ctrl-q`, and `--detach-keys` changes them.
 - **The host notices the disconnect,** not the guest. With a server, that's the server, because it holds the client's stream. It sends the stop to the supervisor through the worker. With `--local`, the supervisor notices by itself.
 - **After `run --rm --local`, the supervisor also deletes the folder,** as its last step (proposed). The `afakt` process that would do it has ended.
+- **Sleep of the computer that runs the workload isn't a disconnect** (proposed). After it wakes, `run` goes on. With a server, the 30 seconds for the client only count while the server has a connection to the worker, because `afakt` and the workload may be on the same laptop.
 - **A lost connection between the host's own processes isn't a disconnect.** When a worker restarts, `run` goes on. When the server restarts, `afakt` has 30 seconds to connect again before that counts as a disconnect (proposed).
 
 ## Lease
@@ -331,10 +334,10 @@ Use `delete` to terminate a workload. It asks for a confirmation, which `--yes` 
 
 1. The server sets the state to `terminating`. From here on, launches and commands can't get in.
 2. The worker passes the request to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
-3. The workload ends as after an [exit](#exit): the processes in the guest end, and the guest saves its disks. Step 3 of that list isn't necessary if nobody wants to keep the workspace. After the save, the guest answers. **The answer means that the files are safe.**
+3. The workload ends as after an [exit](#exit): the processes in the guest end, and the guest saves its disks. Step 3 of that list isn't necessary for a discarded workspace. After the save, the guest answers. **The answer means that the files are safe.**
 4. When the answer or the timer comes, the supervisor destroys the virtual machine.
-5. The worker deletes the system and scratch disks, and the disks of a workspace that nobody wants to keep.
-6. The server records the workload as `terminated`, and that workspace as `deleted` (proposed).
+5. The worker deletes the system and scratch disks, and the disks of a discarded workspace.
+6. The server records the workload as `terminated`. A discarded workspace becomes `deleted`, and any other one `suspended` (proposed).
 
 An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply to it.
 
@@ -344,7 +347,7 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | Between `TERM` and `KILL` for the guest's own processes | 1 second (proposed) |
 | The supervisor's timer | The grace period and 10 seconds (proposed) |
 
-**A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go. A termination that keeps the workspace is a suspend (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
+**A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go, with or without `--discard`. A termination that keeps the workspace is a suspend (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
 
 **When a limit runs out, the supervisor starts the termination itself** and tells the server. It keeps the workspace.
 
@@ -360,7 +363,9 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | `until=TIME` | Those that are older |
 | `type=TYPE` | Those of one type |
 | `label=KEY=VALUE` | Those with the label |
-| `state=idle` | Also those that are `idle`, such as a forgotten one for `shell` |
+| `state=idle` | Also those that are `idle`, such as a forgotten one for `shell`. No other filter adds workloads |
+
+The workspaces stay, as after a `delete`. With `--local`, all files go (proposed).
 
 ## Suspend and resume
 

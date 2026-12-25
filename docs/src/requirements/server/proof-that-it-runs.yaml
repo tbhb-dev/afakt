@@ -17,8 +17,12 @@ x-afakt-verification:
   each-part-missing:
     method: test
     level: part
-    shows: In three tries, the review, the release, or the health check is missing. The server never calls the software running, and says what's missing.
+    shows: In four tries, the change has only a review by its author, the release fails, the health check fails, or nobody ran one. The server never calls the software running, and says what's missing.
   another-version:
     method: test
     level: part
     shows: The health check passes while an older version still runs, and the server doesn't call the new one running.
+  all-there:
+    method: test
+    level: part
+    shows: Somebody else approves the change, its release succeeds, and the health check of this version passes. The server calls the software running, and shows all three.

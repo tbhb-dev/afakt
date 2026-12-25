@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   where: the computer has mains power and nobody has turned this off
   system: supervisor
-  shall: keep the computer from going to sleep by itself while a launch runs, or a command from `exec` or `run`
+  shall: keep the operating system from putting an unused computer to sleep while a launch runs, or a command from `exec` or `run`
 x-afakt-reason: Work that should finish overnight otherwise stops when the computer goes to sleep.
 x-afakt-relations:
   derived-from:
@@ -16,12 +16,24 @@ x-afakt-verification:
   overnight:
     method: test
     level: whole
-    shows: A computer goes to sleep after ten minutes without use. A `run` of 30 minutes finishes without a pause, and after it, the computer goes to sleep.
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: The operating system puts a computer to sleep after ten minutes without use. A `run`, an `exec` and a launch of 30 minutes, one after the other, finish without a pause. Ten minutes later, the computer sleeps.
   battery:
     method: test
     level: whole
-    shows: On battery, the computer goes to sleep during the same `run`.
+    shows: On battery, the computer sleeps during a `run` of 30 minutes. The command finishes after it wakes.
   turned-off:
     method: test
     level: whole
-    shows: With the setting turned off, the computer goes to sleep during the same `run` on mains power.
+    shows: Somebody turns the setting off. The computer then sleeps during a long command, although it has mains power.
+  two-commands:
+    method: test
+    level: whole
+    shows: Of two commands in different workloads, one ends after five minutes. The computer stays awake until the other one ends.
+  on-purpose:
+    method: test
+    level: whole
+    shows: A person puts the computer to sleep during a `run`. It sleeps at once. After it wakes, it stays awake until the command ends.

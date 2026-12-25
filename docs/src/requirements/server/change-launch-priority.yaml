@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mapypagdf1nr2napdcwr1740
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person changes the priority of a launch that hasn't started
+  when: a person changes the priority of a launch that still waits for a slot
   system: server
-  shall: put the launch at the place in the queue that fits the new priority
+  shall: give the launch the new priority, and count its waiting time from the same moment as before
 x-afakt-reason: What's urgent can change while work waits.
 x-afakt-relations:
   derived-from:
@@ -16,8 +16,16 @@ x-afakt-verification:
   urgent-now:
     method: test
     level: part
-    shows: The last of three waiting launches with normal priority becomes urgent. It starts first, and the others keep their order.
+    shows: Of four waiting launches with normal priority, the last and then the third become urgent. The third starts first, then the last, and then the other two in their old order.
   restart:
     method: test
     level: part
-    shows: The new order is the same after a restart of the server.
+    shows: A person makes a launch urgent, and the server restarts. Then a new launch with normal priority arrives, and the urgent one still starts before it.
+  less-urgent:
+    method: test
+    level: part
+    shows: Of three waiting launches with normal priority, the first gets a low one and starts last.
+  just-started:
+    method: test
+    level: part
+    shows: A launch gets its slot while a person changes its priority. The answer says so, and the launch goes on.

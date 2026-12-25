@@ -16,8 +16,8 @@ x-afakt-verification:
   kept:
     method: test
     level: whole
-    shows: A new workload with the same workspace has the files that the deleted one saved. The output of `delete` has the command that deletes the workspace.
+    shows: A workload changes a file twice before the `delete`. A new workload with the same workspace has the last version. The command from the output of `delete` then deletes this workspace, and no other one.
   discarded:
     method: test
     level: whole
-    shows: After `delete --discard`, neither the server nor the worker has a file of the workspace.
+    shows: After `delete --discard`, afakt has no file of the workspace on any computer or in its storage.
