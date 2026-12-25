@@ -38,7 +38,7 @@ x-afakt-requirements:
       - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused
         shows: stand-in
   - id: hidden-addresses
-    text: An IPv4 address inside an IPv6 address gets the same answer as on its own.
+    text: An IPv4 address that's mapped into IPv6 or has the standard NAT64 prefix gets the same answer as on its own.
     evidence:
       - test: internal/adapter/outbound/egress/policy_test.go#TestInnerAddresses
         shows: stand-in
@@ -95,7 +95,7 @@ These checks also apply to a guest that somebody took over, because the supervis
 | --- | --- |
 | Each local workload gets these checks, also one that has an LLM profile. | `TestLocalEgress`, `TestBootConnect` |
 | The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses. | `TestRanges`, `TestDialRefused` |
-| An IPv4 address inside an IPv6 address gets the same answer as on its own. | `TestInnerAddresses` |
+| An IPv4 address that's mapped into IPv6 or has the standard NAT64 prefix gets the same answer as on its own. | `TestInnerAddresses` |
 | The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address. | `TestOwnNetworks`, `TestNilOwnListsInterfaces`, `TestOwnNetworksChange`, `TestOwnNetworksFail` |
 | One refused address in the answer for a name refuses the name. | `TestDialRefused` |
 | The check runs again on the address that the socket connects to. | `TestControl` |
@@ -103,8 +103,9 @@ These checks also apply to a guest that somebody took over, because the supervis
 
 ## Limits
 
-- The supervisor looks up a name before it can check the address. A guest can make the Mac send a query for any name to its DNS server, which is often the router.
+- The supervisor looks up a name before it can check the address. A guest can make the Mac send a query for any name to its DNS server, which is often the router. For a name that ends in `.local`, macOS asks the whole local network.
 - The router's own public address isn't refused. Neither are public IPv6 addresses in a part of the user's site where the Mac has no interface.
+- NAT64 lets IPv6 networks connect to IPv4 addresses. If the user's network has a NAT64 prefix of its own, a guest can use it to name a private IPv4 address, and the supervisor doesn't recognize that.
 - A connection takes the Mac's routes. If the Mac uses a virtual private network, a guest can connect through it to servers that only accept that network's users.
 - Every port of a public address is open to the guest.
 

@@ -6,7 +6,7 @@ sidebar:
 description: "What the user types or pipes into a workload, and what its commands print."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsxfxjb83b6gvs8cr86
 x-afakt-label: AF4
 x-afakt-asset-class: internal
@@ -33,7 +33,7 @@ Guest memory and the scratch disk. The command given to `create` or `run` is als
 
 ## When it's destroyed
 
-With the workload. After a crash, the disk and the folder stay until the user runs `delete`, or until a waiting `run --rm` deletes them.
+With the workload. After a crash, the disk and the folder stay until the user runs `delete`. If `run --rm` made the workload, that command deletes them while it still waits, and otherwise the next `run` does.
 
 ## Controls
 

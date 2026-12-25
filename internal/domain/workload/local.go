@@ -59,6 +59,7 @@ type LocalView struct {
 	Command     []string    `json:"command,omitempty"` // May hold something private.
 	Disks       []LocalDisk `json:"disks"`
 	Folder      string      `json:"folder"`
+	Log         string      `json:"log"`
 	Damaged     []Damage    `json:"damaged,omitempty"`
 }
 

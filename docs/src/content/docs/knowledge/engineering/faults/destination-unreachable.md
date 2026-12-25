@@ -37,6 +37,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelCutOffResets"
     shows: stand-in
+  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusalsKeepTheRule"
+    shows: stand-in
+  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusedAtOnce"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -54,6 +58,10 @@ x-afakt-code:
     names: [Lookup, assign, maxNames]
   - file: internal/guest/dns/server.go
     names: [answer]
+  - file: internal/bootstrap/workload/refusals.go
+    names: [refusals, record, maxRefused]
+  - file: internal/adapter/outbound/vmprovider/view.go
+    names: [View]
 ---
 
 # A workload can't reach a server on the network
@@ -88,7 +96,9 @@ None.
 
 In the workload, a connection opens and then breaks, such as with `Recv failure: Connection reset by peer`. Without a reason from the guest, an unknown name looks like a refused address, or like a server that doesn't accept the connection. An unknown name even resolves in the workload first. Only a full name server differs: there, a lookup of a new name fails with `SERVFAIL`.
 
-For each connection that it couldn't make, the supervisor's log has the line `refused a connection of the guest`, with the name, the port, and the reason. Look there for `egress destination denied`, which is an address that afakt refuses, or for `no such host`. With an LLM profile, [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has the same. In any 10 minutes, each log gets a limited number of these lines. Neither has a connection that reset at one of the two limits in the guest.
+When an address rule or an internal name refuses a connection, the supervisor writes a warning line to its own log, with the rule name, target, protocol, and reason. Other failures, such as a name that doesn't resolve, also go to the supervisor's log. The guest still doesn't get a reason.
+
+With an LLM profile, [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has the other failures too, but no refusal by an address rule or an internal name. In any 10 minutes, each log gets a limited number of lines for these other failures. Neither has a connection that reset at one of the two limits in the guest.
 
 ## Handling
 
@@ -96,13 +106,15 @@ For each connection that it couldn't make, the supervisor's log has the line `re
 
 The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
 
+For a refused address or internal name, the supervisor records the first refusal of each target under each rule in its log, before returning the refusal to the guest. Each rule keeps at most 1,000 targets. Target 1,001 logs one line saying that the rule's list is full.
+
 ### What to do
 
-1. Look for `refused a connection of the guest` in the supervisor's log, `~/Library/Logs/dev.afakt/ID.log`. `delete` and `run --rm` remove this file.
-2. If the reason says that afakt refused the address, use a public one. No setting allows another.
-3. For other reasons, try that name and port on the Mac itself. A program that works there may be passing a limit in the workload: more than 64 connections at once, or more than 64 in a second.
+1. Run `afakt workload view --local ID` and read the `Log` row to find the supervisor's log. Search that file for `refused a connection of the guest` and read its `rule` field. Because `delete` and `run --rm` remove the supervisor's log, run the command again without `--rm` if you need to read it.
+2. If the line has a `rule` field, afakt refused the address or the name. Use a public one. No setting allows another.
+3. If the log doesn't show a refusal rule, read the line's `reason`, such as `no such host`, and try that name and port on the Mac itself. A program that works there may be passing a limit in the workload: more than 64 connections at once, or more than 64 in a second.
 4. If each new connection resets, or lookups of new names fail, make a new workload. `delete` removes the old one with its files, so [take your work out](../../../manual/guides/workloads/take-work-out.md) first.
 
 ### Not built yet
 
-The plan has a line in the supervisor's log for each connection, with the reason for its end, and a status of its own for a refused address. A name that a rule refuses would look like one that doesn't exist. Nobody has decided how afakt ends a connection that its program has given up.
+The plan still has a status of its own for a refused address in the guest connection, and a line for each connection that succeeds or ends. A name that a rule refuses would look like one that doesn't exist. Nobody has decided how afakt ends a connection that its program has given up.

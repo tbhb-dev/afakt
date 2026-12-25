@@ -38,8 +38,8 @@ type Runner func(context.Context, factory.LocalWorkloads, Options) error
 func NewCmdView(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "view ID", "Show one workload"
-	cmd.Long = "Show one local workload in detail: its state and why, its images, its disks " +
-		"and its folder. The command that it was created with may hold something private, " +
+	cmd.Long = "Show one local workload in detail: its state and why, its images, its disks, " +
+		"its folder and its log. The command that it was created with may hold something private, " +
 		"so it's hidden unless you add --show-command.\n\n" +
 		"LLM profile shows the saved provider and name, even if the server is down or " +
 		"the profile was deleted. It shows none if the workload started without a profile " +
@@ -129,6 +129,7 @@ func writeText(out io.Writer, found workload.LocalView) error {
 	}
 
 	row("Folder", cmdutil.Escape(found.Folder))
+	row("Log", cmdutil.Escape(found.Log))
 
 	for _, bad := range found.Damaged {
 		row("Damaged", cmdutil.Escape(bad.Record)+": "+cmdutil.Escape(bad.Reason))
