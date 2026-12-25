@@ -115,7 +115,7 @@ x-afakt-rules:
     reason: Unit tests are fast and give the same result each time.
     verification:
       - method: inspection
-        shows: A test below `tests/unit/` runs without a process of its own, a file, a connection, or an environment variable, because it gives the code a fake for each of them.
+        shows: A test of a function or module in isolation runs without starting a subprocess or using the real file system, network, or environment, and supplies a fake for each of those boundaries that the code uses.
   python-013:
     level: must
     rule: Start an external program from a list of arguments, never with `shell=True`.
