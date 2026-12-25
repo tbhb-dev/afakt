@@ -29,11 +29,13 @@ x-afakt-rules:
         shows: Each `CREATE TABLE` declares one column as `PRIMARY KEY`, and its name is `id`.
   database-004:
     level: must
-    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`. If the table alone leaves the row unclear, put the row's role in front, in one or more words, as in `cache_worker_id` for a key to `workers`.
+    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`. If the table's name alone leaves open which row is meant, put the row's role in front, in one or more words, as in `cache_worker_id` for a key to `workers`.
     reason: A reader can tell the referenced table from the column name.
     verification:
       - method: inspection
-        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it and nothing but the row's role in front.
+        shows: Each foreign key column, whether the column or a `FOREIGN KEY` of its table has the `REFERENCES` clause, has the table from that clause in its name, in the singular, with `_id` after it.
+      - method: inspection
+        shows: The row's role stands in front if the table's name alone leaves open which row is meant, and nothing stands there otherwise.
   database-005:
     level: must
     rule: End the name of a `timestamptz` column with `_at` or, for an instant that ends a period, `_until` (as in `blocked_until`). Reserve both suffixes for `timestamptz`.
@@ -50,7 +52,7 @@ x-afakt-rules:
         shows: Every column of the type `boolean` begins with `is_` or `has_`.
   database-007:
     level: must
-    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with every column that the key, the check, or the index lists. The suffix is `key` for a unique constraint or a unique index, `fkey`, `check`, `excl`, or `idx` for any other index. Only three kinds of names differ. For a check on more than one column, one of them or a word for its purpose is enough, and a name can have both, as in `workload_execs_state_ended_check`. A partial index can have a word for its purpose instead of the columns, as in `outbox_messages_pending_idx`. If another constraint or index already has the name, a word for the purpose follows the columns, as in `outbox_messages_event_document_size_check`.
+    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with every column that the key, the check, or the index lists. The table's name is the one that it has at the end of the migration, and a column that only the `WHERE` of a partial index uses doesn't count. The suffix is `key` for a unique constraint or a unique index, `fkey`, `check`, `excl`, or `idx` for any other index. Only three kinds of names differ. For a check on more than one column, one of them or a word for its purpose is enough, and a name can have both, as in `workload_execs_state_ended_check`. A partial index can have a word for its purpose instead of the columns, as in `outbox_messages_pending_idx`. If another constraint or index already has the name, a word for the purpose follows the columns, as in `outbox_messages_event_document_size_check`.
     reason: A constraint error then states the table and what the constraint guards. For most of them, Postgres picks the same name by default. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
     verification:
       - method: inspection
@@ -91,7 +93,7 @@ x-afakt-rules:
     reason: Since version 18, Postgres generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/18/functions-uuid.html)
     verification:
       - method: inspection
-        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token.
+        shows: Each primary key `id` is a `uuid` that has `DEFAULT uuidv7()` or gets a version 7 value from the app's UUID generator, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token.
   database-013:
     level: must
     rule: Store each instant as `timestamptz`, without a precision modifier, and never as `timestamp`, `date`, or text.
