@@ -186,6 +186,7 @@ func (a ResourceWorkloads) withdraw(
 	ctx context.Context, item workload.Workload, guest port.Guest,
 ) {
 	record, err := a.Store.ReadWorkload(ctx, item.ID)
+	// ast-grep-ignore: fault-handling-002 -- A known gap: only the log tells of it. tbhb-dev/afakt#918 closes it.
 	if err != nil {
 		slog.WarnContext(ctx, "late guest may remain: can't read the workload",
 			"workload", item.ID, "reason", err)
@@ -206,6 +207,7 @@ func (a ResourceWorkloads) withdraw(
 		err = a.Provider.Discard(ctx, item.Spec)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- A known gap: only the log tells of it. tbhb-dev/afakt#918 closes it.
 	if err != nil {
 		slog.WarnContext(ctx, "late guest may remain: can't end it",
 			"workload", item.ID, "reason", err)

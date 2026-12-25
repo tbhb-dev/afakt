@@ -240,6 +240,11 @@ func TestUnasked(t *testing.T) {
 		if err.Error() != "the workload ended: "+test.want.Error() {
 			t.Errorf("%s: %v", name, err)
 		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
+		}
 	}
 }
 

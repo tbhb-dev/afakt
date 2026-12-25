@@ -198,7 +198,7 @@ func TestCheckNew(t *testing.T) {
 
 		var existing, record secret.Secret
 
-		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubAppKey
+		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubPackagesToken
 		existing.State = test.state
 		fix.database.records[existing.ID] = existing
 
@@ -307,7 +307,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -412,7 +412,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}

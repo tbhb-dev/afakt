@@ -40,7 +40,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Key for signing commits | Server | Server, in the steps after a run | Never |
 | For reports about usage and cost | Server | Server, for its own reports | Never |
 | For other services, later | Server | Server (proposed) | Never. A placeholder |
-| For pulling private images: the key of a GitHub App | Server | The server makes a short-lived token from it. The worker, or `afakt` with `--local`, uses the token for one pull. See [Container images](container-images.md#sign-in-to-a-private-registry) | Never |
+| For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it. afakt plans to use it for [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |

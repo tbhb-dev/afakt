@@ -40,7 +40,9 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 If you close the terminal, the shell and what runs in it stay in the workload. To end the shell, type `exit` instead.
 
-A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
+To leave a shell that doesn't answer, press Ctrl-P and then Ctrl-Q. `shell` returns within a second and puts your terminal back. It also ends the shell in the workload, and confirms that with `killed the command in the workload`. A workload that doesn't answer within half a second gets another message, `the command may still be running in the workload`, because the shell can then stay. The keys work at any time, also while the shell answers. A program in the shell never gets a Ctrl-Q right after a Ctrl-P, but Ctrl-P alone reaches it at once. After a large paste into a shell that hangs, `shell` may not see the keys.
+
+A `SIGTERM` to `afakt` ends the shell too. Either way, other programs that the shell started can stay.
 
 Ctrl-C or a `SIGTERM` before the shell has opened also kills it, [as for a command of `exec`](afakt-workload-exec.1.md#interrupts-and-disconnects).
 
@@ -60,7 +62,7 @@ When you resize the window, programs in the shell get the new size.
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, or a `SIGTERM` at any time, it returns 2. If the main process ends while the shell is open, the status is 137.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, a `SIGTERM` arrives at any time, or you leave with Ctrl-P and Ctrl-Q, it returns 2. If the main process ends while the shell is open, the status is 137.
 
 ## Examples
 

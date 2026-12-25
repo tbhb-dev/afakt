@@ -5,15 +5,22 @@ tags:
 x-afakt-id: 01mafx7s8mes1r9cnjxt6hkbsb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: the computer runs macOS
+  where: the computer runs macOS or Linux
   system: supervisor
   shall: create the control socket at a path of 103 bytes or fewer
 x-afakt-reason: The commands talk to a workload through this socket, so without it nobody can use the workload.
 x-afakt-relations:
   derived-from:
+    - "../../constraints/linux-socket-path.yaml"
     - "../../constraints/macos-unix-socket-path.yaml"
 x-afakt-verification:
   long-account-name:
     method: test
     level: part
     shows: With a username of 20 letters, the path has 103 bytes or fewer.
+  long-runtime-folder:
+    method: test
+    level: part
+    platforms:
+      - Linux
+    shows: The folder for running programs has a path of 90 bytes. The socket's path has 103 bytes or fewer, and `exec` works in a new workload.

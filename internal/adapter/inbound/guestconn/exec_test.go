@@ -89,7 +89,7 @@ func runExec(
 	// Without an exit status, the end of the stream is an error after all output.
 	end := io.EOF
 	if !exit {
-		end = guestconn.ErrLost
+		end = guestconn.ErrOutputLost
 	}
 
 	want := sha256.Sum256(data)
