@@ -33,7 +33,7 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 
 [Workload model](model.md) defines the terms on this page.
 
-![The initial RAM disk hands over to s6-svscan, which is PID 1. Below it are a logger and one s6-supervise for each service. The one-time step early runs first, and then the step bpf. After bpf comes containerd. The guest agent and the services of add-ons start after containerd. The containers belong to the shims from containerd, and not to s6.](./vm-init.d2)
+![The initial RAM disk hands over to s6-svscan, which is PID 1. Below it are a logger and one s6-supervise for each service. Two one-time steps run first, and bpf is the second of them. After bpf comes containerd. The guest agent and the services of add-ons start after containerd. The containers belong to the shims from containerd, and not to s6.](./vm-init.d2)
 
 ## Programs
 
@@ -118,7 +118,7 @@ These parts of the guest agent need a process, so they stay in the guest agent, 
 | Captured connections, from `nftables` | Port 15001 for TCP and UDP |
 | Captured connections, from BPF | Port 14443 |
 
-The guest agent also mounts the disks that arrive after the boot, and fills the workspace. It creates the containers too. The host requests each of these in a call. See [VM disks](vm-disks.md) and [VM control API](vm-control-api.md).
+The guest agent also mounts the disks that arrive after the boot, and fills the workspace. It creates the containers too. Each of these is a call from the host. See [VM disks](vm-disks.md) and [VM control API](vm-control-api.md).
 
 ## Files and versions
 

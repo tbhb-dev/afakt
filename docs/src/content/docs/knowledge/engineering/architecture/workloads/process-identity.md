@@ -34,7 +34,7 @@ It has two uses. People see in a log which program did something. And a rule can
 
 ## Capture in the kernel
 
-The capture with `nftables` in [Network egress](network-egress.md) delivers a connection, but it doesn't say which program is behind it. Process identity replaces it with the [Berkeley Packet Filter (BPF)](https://docs.kernel.org/bpf/). These are small programs in the kernel that run at fixed points, called hooks. Because they run while a program makes its call, they see which program that was. They read the kernel's own copy of the address, so the program can't change it afterwards.
+The capture with `nftables` in [Network egress](network-egress.md) delivers a connection, but it doesn't say which program is behind it. Process identity replaces it with the [Berkeley Packet Filter (BPF)](https://docs.kernel.org/bpf/). These are small programs in the kernel that run at fixed points, called hooks, and because they run while a program makes its call, they see which program that was. They read the kernel's own copy of the address, so the program can't change it afterwards.
 
 A filter for system calls (seccomp) could hold a call until the guest agent has decided. Each connection would then wait for the guest agent, though, and containers from Docker would need the filter too.
 
@@ -109,9 +109,7 @@ The program `/usr/local/bin/gh` opens `api.github.com`, port 443. A rule says th
 5. **Decision.** First, a rule has to permit the site for any program. Then comes the rule about `gh`, where the hash counts and not the path. The supervisor writes the audit record before it connects.
 6. **Result.** The supervisor connects to the address that it checked in step 1. `gh` gets its connection. As with any site, afakt doesn't see into the encrypted session.
 
-If `curl` tries the same, the supervisor answers `403`. The guest agent resets the connection. It also adds a refusal to the table, for this program with this address and port. The next try fails at once, with `EPERM`.
-
-**The first refusal is a reset and not an error from `connect`,** because a hook can't wait for an answer from the host. The list from step 1 avoids that in most cases, because the hook then knows the answer before the first connection. It remains for a connection without a lookup, such as one to a plain address, or to a name that another program has looked up.
+If `curl` tries the same, the supervisor answers `403`. The guest agent resets the connection. It also adds a refusal to the table, for this program with this address and port. The next try fails at once, with `EPERM`. The first refusal is a reset and not an error from `connect`, because a hook can't wait for an answer from the host. The list from step 1 avoids that in most cases, because the hook then knows the answer before the first connection. It remains for a connection without a lookup, such as one to a plain address, or to a name that another program has looked up.
 
 **From the list to a file.** The list has paths and hashes. The guest agent opens the path as the asking program sees it, through `/proc/PID/root/PATH`, because each container has its own files. If the hash fits, it stores the device and the `inode` of the file in the hook's table.
 
@@ -147,9 +145,9 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | A container with Docker's socket and the host's network | It can connect to the guest agent's port directly. Nobody has checked which program the information names then |
 | Scripts | The program is the interpreter, such as `python3`. The script's name isn't in the information |
 
-`AF_PACKET` sockets could get around the hooks. The guest's kernel doesn't have them.
+`AF_PACKET` sockets could get around the hooks, but the guest's kernel doesn't have them.
 
-**What worked in tests:** with Landlock turned on, the hooks found the right program for each TCP connection. The tests ran on three hypervisors. The one that afakt uses on Linux now wasn't among them.
+**What worked in tests:** with Landlock turned on, the hooks found the right program for each TCP connection. The tests ran on three hypervisors, but not on the one that afakt uses on Linux now.
 
 **Until these gaps close, the capture with `nftables` stays the default** (proposed). The hooks replace it when they cover everything that it covers. One connection can't use both.
 
