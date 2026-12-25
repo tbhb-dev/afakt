@@ -155,14 +155,11 @@ func TestClassify(t *testing.T) {
 		status := rapid.SampledFrom([]uint8{0, failure}).Draw(run, "status")
 		stops := []agentrun.Outcome{"", agentrun.Cancelled, agentrun.TimedOut}
 		stop := rapid.SampledFrom(stops).Draw(run, "stop")
-		launch := agentrun.Launch{ //nolint:exhaustruct_v5 // Use an expired launch.
-			TimeoutSeconds: 60,
-			Checks:         []string{"true", "make test"},
-		}
-		transcript := agentrun.Transcript{ //nolint:exhaustruct_v5 // A retry may leave an earlier error.
-			HasResult: rapid.Bool().Draw(run, "result"),
-			Error:     "rate_limit",
-		}
+		//nolint:exhaustruct_v5 // The expired launch supplies the command list.
+		launch := agentrun.Launch{TimeoutSeconds: 60, Checks: []string{"true", "make test"}}
+		seen := rapid.Bool().Draw(run, "result")
+		//nolint:exhaustruct_v5 // A retry may leave an earlier error.
+		transcript := agentrun.Transcript{HasResult: seen, Error: "rate_limit"}
 
 		for _, history := range []struct {
 			codes  []uint8
@@ -177,9 +174,8 @@ func TestClassify(t *testing.T) {
 			for _, isError := range []*bool{nil, &failed, &passed} {
 				transcript.IsError = isError
 				report := agentrun.Report{Agent: status, Checks: history.codes, Stop: stop}
-				ending := agentrun.Ending{ //nolint:exhaustruct_v5 // Both records exist.
-					Launch: launch, Report: report, Transcript: transcript,
-				}
+				//nolint:exhaustruct_v5 // Both records exist.
+				ending := agentrun.Ending{Launch: launch, Report: report, Transcript: transcript}
 				success := status == 0 && transcript.HasResult && isError == &passed
 				checkOutcome(run, ending, success, history.reason)
 			}
@@ -222,11 +218,11 @@ func checkOutcome(run *rapid.T, ending agentrun.Ending, agentPassed bool, reason
 func TestClassifyFailures(t *testing.T) {
 	t.Parallel()
 
-	limited, other := 429, 500
+	limited := agentrun.Transcript{APIErrorStatus: new(429)}
 	damaged := io.ErrUnexpectedEOF
 	stopped := agentrun.Report{Stop: agentrun.TimedOut}
 	unreachable := agentrun.Transcript{
-		APIErrorStatus: &other,
+		APIErrorStatus: new(500),
 		Result:         "Error: afakt LLM gateway: refused",
 	}
 
@@ -238,7 +234,7 @@ func TestClassifyFailures(t *testing.T) {
 		{agentrun.Ending{Lost: true, Gone: true, ReportError: damaged}, agentrun.Lost, ""},
 		{agentrun.Ending{Gone: true, ReportError: damaged}, agentrun.Failed, "runner-died"},
 		{agentrun.Ending{ReportError: damaged, Report: stopped}, agentrun.Failed, reportDamaged},
-		{agentrun.Ending{Transcript: agentrun.Transcript{APIErrorStatus: &limited}}, agentrun.Failed, "usage-limit"},
+		{agentrun.Ending{Transcript: limited}, agentrun.Failed, "usage-limit"},
 		{agentrun.Ending{Transcript: unreachable}, agentrun.Failed, "model-unreachable"},
 		{agentrun.Ending{}, agentrun.Failed, "no-result"},
 		{agentrun.Ending{Transcript: agentrun.Transcript{HasResult: true}}, agentrun.Failed, "agent-error"},
