@@ -21,12 +21,13 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R1](host-process-takeover.md) | Host process taken over by a guest | Critical | `Unlikely` | High | [C4](../controls/one-kind-of-guest-request.md), [C5](../controls/one-connection-per-boot.md), [C6](../controls/guest-message-limits.md), [C8](../controls/minimal-supervisor-environment.md) |
 | [R2](virtual-machine-process-takeover.md) | Virtual machine process taken over by a guest | High | `Unlikely` | Medium | [C1](../controls/one-machine-per-workload.md), [C2](../controls/short-device-list.md), [C3](../controls/separate-disks.md) |
 | [R3](misleading-terminal-output.md) | Misleading terminal output from a guest | Medium | `Likely` | High | None |
-| [R4](unpublished-image.md) | Image that afakt's CI didn't publish | Medium | `Possible` | Medium | [C10](../controls/image-digests.md) |
+| [R4](unpublished-image.md) | Image that afakt's CI didn't publish | Medium | `Possible` | Medium | [C10](../controls/image-digests.md), [C14](../controls/private-image-signature.md) |
 | [R5](control-from-another-account.md) | Workload controlled from another account | Medium | `Unlikely` | Low | [C7](../controls/control-key.md) |
 | [R6](mac-exhaustion.md) | Mac exhausted by workloads | Low | `Likely` | Medium | [C11](../controls/fixed-machine-size.md) |
 | [R7](delayed-stop.md) | Stop delayed by a guest | Low | `Possible` | Low | [C9](../controls/stop-without-the-guest.md) |
 | [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md) |
 | [R9](model-credential-misuse.md) | Model credential misused | Medium | `Likely` | High | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
+| [R10](packages-token-misuse.md) | GitHub packages token misused | Medium | `Unlikely` | Low | [C15](../controls/packages-token-stays-with-github.md) |
 
 ## Not registered
 

@@ -26,6 +26,7 @@ This part follows MAESTRO's asset flow analysis (playbook 06, phase 5).
 | [AF8](model-credential.md) | Model credential | Restricted | [TB7](../boundaries/server-to-model-provider.md) | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
 | [AF9](model-requests.md) | Model requests and answers | Confidential | [TB2](../boundaries/guest-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md), [TB7](../boundaries/server-to-model-provider.md) | [C4](../controls/one-kind-of-guest-request.md), [C13](../controls/private-model-socket.md) |
 | [AF10](connection-log.md) | Log of a workload's connections | Internal | None | [C4](../controls/one-kind-of-guest-request.md) |
+| [AF11](packages-token.md) | GitHub packages token | Restricted | [TB8](../boundaries/server-to-registry.md), [TB9](../boundaries/server-to-signature-services.md) | [C15](../controls/packages-token-stays-with-github.md) |
 
 ---
 
