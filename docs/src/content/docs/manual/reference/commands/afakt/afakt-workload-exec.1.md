@@ -50,11 +50,29 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 ### Interrupts and disconnects
 
-An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once.
+An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once. The signal reaches only the first process of `COMMAND`. Programs that it started, such as the `cat` in `sh -c 'cat > file'`, can stay in the workload.
+
+With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. If `exec` hadn't sent the end yet, the error says that the command `got only a part of its input`. A lost connection and a failure to read your input work the same way.
 
 If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
 
 If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
+
+### Replace a file
+
+In a pipe, `exec` can't tell whether the program before it finished or failed. Either way, its input ends, and so does the command's. Write to a new file first, and put it in place with a second `exec`. Join the two with `&&`, after `set -o pipefail`:
+
+```sh
+set -o pipefail
+make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data.new' &&
+  afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
+```
+
+For an archive, unpack it into a new folder, and swap the folders with the second command. Not every program notices that its input is incomplete:
+
+- `tar x` returns 0 if the archive stops between two files.
+- `git fast-import` and `git apply` can accept a part, too.
+- `git clone` of a bundle fails.
 
 ## Arguments
 
@@ -70,7 +88,7 @@ If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the worklo
 : Run the workload on this Mac, without a server. Required.
 
 `-i`, `--interactive`
-: Pass your standard input to the command. The command's input ends when yours does.
+: Pass your standard input to the command. The command's input ends 0.1 seconds after yours, so that an interrupt can still arrive first.
 
 ## Exit status
 

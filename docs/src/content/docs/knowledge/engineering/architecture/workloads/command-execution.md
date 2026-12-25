@@ -211,7 +211,7 @@ The commands for agents show something else than these:
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
 | You press Ctrl-C with a terminal | The program gets `INT` from its terminal, as usual |
 | You press Ctrl-C without a terminal, or `afakt` gets a `SIGTERM` | `afakt` passes the signal on. After 3 seconds, or at a second Ctrl-C, it ends the command and the programs that the command started (proposed) |
-| The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input. Most programs end then |
+| The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input 0.1 seconds later. Most programs end then. After a Ctrl-C or `SIGTERM` in that time or before, it leaves the input open |
 
 **The end of a connection never closes the input.** Only `[255, 0]` does. A program that reads from its input doesn't notice that its client is gone, and waits.
 
