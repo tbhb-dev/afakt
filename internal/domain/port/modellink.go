@@ -18,5 +18,8 @@ type ModelLink interface {
 	// Send streams message, the harness's request as message/http, and returns
 	// the head of the server's answer. Host is the name that the harness
 	// connected to. Ending the context ends the request, the answer included.
+	// Send or a read of the answer can return an error matching
+	// os.ErrDeadlineExceeded if the connection stops responding. The server
+	// might already have received the request.
 	Send(ctx context.Context, host string, message io.Reader) (ModelResponse, error)
 }

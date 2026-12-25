@@ -61,6 +61,8 @@ Model
 
   A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB, and stays until you remove it.
 
+  A `server-hangs` line marks a model request that failed when the server stopped answering. These lines count toward the 10 MiB cap and are outside the limits on connection entries.
+
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.

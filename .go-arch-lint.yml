@@ -411,7 +411,7 @@ deps:
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
-  out_llmlink: {mayDependOn: [out_llmlink, domain]}
+  out_llmlink: {mayDependOn: [out_llmlink, domain], canUse: [rapid]}  # Only tests can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
@@ -548,7 +548,7 @@ deps:
     canUse: [semver]
   boot_workload:
     mayDependOn: [api, in_guestconn, in_llmproxy, drv_files_host, out_llmlink, out_vmprovider, out_vmsandbox,
-                  supervisor, s_files, s_guestconn, s_process]
+                  supervisor, s_faults, s_files, s_guestconn, s_process]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, out_stackdump, s_files, s_process]}
   boot_localworkload:

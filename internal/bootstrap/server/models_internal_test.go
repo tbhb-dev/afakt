@@ -171,7 +171,7 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 
 	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try")
+	}, "workload", "claude-code:try", func(context.Context) {})
 
 	return func(status int, start string) io.Reader {
 		t.Helper()
@@ -364,7 +364,7 @@ func harness(t *testing.T, socket string) func(message string) *http.Response {
 
 	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try"))
+	}, "workload", "claude-code:try", func(context.Context) {}))
 	requireOK(t, err)
 
 	done := make(chan struct{})

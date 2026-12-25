@@ -60,7 +60,9 @@ The agent's program shows ``server-unavailable: the afakt server can't be reache
 
 ### What afakt does
 
-A new request gets status 503 from the supervisor. It never makes a cut answer look complete, and never repeats a request. Once the server is back, the next request works without a restart of the workload.
+If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
+
+An interrupted answer ends with a read error. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
 Claude Code tries 10 more times, and waits longer before each try:
 

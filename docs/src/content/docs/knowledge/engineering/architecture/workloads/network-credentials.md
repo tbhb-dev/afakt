@@ -170,12 +170,16 @@ That goes beyond a documented setting, so it's an open question below.
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
+| Supervisor link without a frame from the server | Send an HTTP/2 ping after 15 seconds. Close the connection after another 15 seconds without a ping reply |
+| Supervisor link write without progress | 30 seconds, including the connection preface |
 | Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
 | Idle connection of a harness | 60 seconds |
 | End of a launch | Its open requests end within 1 second |
 
 An answer that keeps making progress can last for the rest of the launch, unless the caller leaves sooner.
+
+The first request on a [frozen server connection](../../faults/server-hangs.md) fails after about 30 seconds. With concurrent large uploads, Go can move an unsent request to a new connection, where it can wait through further rounds of about 30 seconds. An answer in progress ends incomplete.
 
 **The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
 
@@ -213,6 +217,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The gateway began forwarding and timed out before it had a complete provider response head |
+| 504 `server-hung` | The supervisor's connection stopped responding before the response head |
 
 `profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
@@ -297,6 +302,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | --- | --- |
 | The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
+| The server stops answering on an open connection | The supervisor logs `server-hangs` for each affected request. A request waiting for its response head gets `504` with `server-hung` if the harness can still read it |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
 | A secret doesn't load for a request | For one minute, requests that need the secret get the same error, which says so. They don't cause another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |

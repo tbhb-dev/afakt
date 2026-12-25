@@ -69,6 +69,7 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | `You've hit your 5-hour limit` | [An account reaches its usage limit](../../knowledge/engineering/faults/usage-limit-reached.md) |
 | `upstream-unreachable` | [The model provider doesn't answer](../../knowledge/engineering/faults/provider-unreachable.md) |
 | `server-unavailable` | [The server is away](../../knowledge/engineering/faults/server-away-during-request.md). If it runs, [its socket for model requests is missing](../../knowledge/engineering/faults/model-socket-missing.md) |
+| `server-hung` | [The server stopped answering](../../knowledge/engineering/faults/server-hangs.md). Check for a stopped process or restart the server |
 
 ## Cleaning up fails
 
