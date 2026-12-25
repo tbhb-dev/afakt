@@ -38,11 +38,9 @@ Opens a login shell in the workload's container and connects it to your terminal
 
 A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` waits up to 60 seconds for an answer. Then it fails and says that the workload is running and doesn't answer. The workload keeps running, so try again later. Press Ctrl-C to stop waiting earlier.
 
-If you close the terminal, the shell and what runs in it stay in the workload and count toward its [limit](afakt-workload.1.md#known-limits). To end the shell, type `exit` instead.
+If you close the terminal, the shell and what runs in it stay in the workload. To end the shell, type `exit` instead.
 
 A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
-
-The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 

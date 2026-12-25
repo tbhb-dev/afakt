@@ -55,7 +55,7 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, run without a shell. Put `--` before them. `COMMAND` can't start with `-`. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
+: The main process and its arguments, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
 

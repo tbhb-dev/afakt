@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:43:48Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -1122,23 +1122,13 @@ Most of them need a hostile guest: a program that completes authentication and t
 
 ## In the first iteration
 
-The guest on `main` speaks only the new protocol. The supervisor and the [older guest that the commands run](vm-images.md#in-the-first-iteration) still have another one, from `internal/guest/rpc`. [The path of a command](command-path.md) follows a command through it, and this table describes it:
+Local workloads on a Mac use this connection. [The path of a command](command-path.md) follows a command through it. The supervisor itself reads the guest's messages, because there's no proxy yet.
 
-| Topic | Now |
-| --- | --- |
-| Encryption and authentication | None. The host accepts the first connection from the guest, and no other |
-| Streams | [`github.com/hashicorp/yamux`](https://github.com/hashicorp/yamux) instead of HTTP/2, with one stream for each call |
-| Messages | Protocol Buffers with three fields, up to 65,536 bytes. No hello |
-| Calls | `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `DialPort`, `WatchPorts`, `ExtractChanges`, and `Shutdown` |
-| After a break | The host ends the virtual machine. The guest dials again, but the host has closed its port. [Silence alone](../../faults/guest-stops-answering.md) doesn't break the connection |
-| Concurrent calls | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
-| Who reads the guest's messages | The supervisor itself. There's no proxy yet |
+At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. Network tunnels exist at both ends, but the supervisor refuses each one for now. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
-On the main branch, these parts of the new protocol are still unused: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
+The boot test on Linux and the one on Windows still use an older protocol from `internal/guest/rpc`. No workload does.
 
-At the host's end are sessions, network tunnels, calls on the control stream, and the two streams of a task. On its side, the guest opens a session and network tunnels, and returns results for the host's calls, at most 16 at once. Only tests use the host's end, so no workload's virtual machine gets the certificates in its boot files yet. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
-
-- **The guest signs in within a minute.** The supervisor's code waits up to one minute for that, and then closes the port of the virtual machine. The session goes on without the port. The guest may try more than once, but the first refused certificate or broken rule ends the wait. The guest gives up after a minute too. Once its session is over, it never signs in again. If the port closes before the sign-in, the virtual machine counts as ended. The host refuses each network tunnel for now.
+- **The guest signs in within a minute.** The supervisor waits up to one minute for that, and then closes the port of the virtual machine. The session goes on without the port. The guest may try more than once, but the first refused certificate or broken rule ends the wait. The guest gives up after a minute too. Once its session is over, it never signs in again. If the port closes before the sign-in, the virtual machine counts as ended.
 - **The container starts right after the sign-in.** The host sends `syncClock` first. If the guest is late, the host waits for 100 ms and repeats the call with the current time. Then come `container.create` and `container.start`, unless the main process waits for a client. The clock and the container share a limit of 20 seconds. After an error, the host ends the session.
 - **A refused sign-in says why.** The error has the reason from the TLS handshake in quotes, because it can contain text from the guest.
 - **A lost main process ends the guest's use.** The supervisor takes the exit code from `container.exited`. If the guest reports the main process as `lost`, there's no code, and the workload can't go on.
@@ -1149,13 +1139,13 @@ At the host's end are sessions, network tunnels, calls on the control stream, an
 - **`attach` starts a main process that waits for a client.** The host sends `container.start` with a `tunnel` then, once. The answer is always `next_offset: 0` and `exited: false`, the state before the start, so the exit code is only in the stream. The start goes on if its client leaves, and then nobody gets the output. Any other `attach` fails with `not_attachable` (`-32003`). A `signal` to the main process waits for the start. If the guest refuses the start, the client gets the guest's error, and the workload can't go on.
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
 - **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
-- **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor's code serves `exec`, `attach`, `signal`, and `health` for the control socket, but no command uses that yet. The client for `exec`, `attach`, and `signal` is in `afakt` too, and commands don't use it yet. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, containerd still sends it a signal, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
+- **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor serves `exec`, `attach`, `signal`, and `health` on the control socket, for one request in each connection. When the client goes away, the supervisor gives up the request. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, containerd still sends it a signal, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
 - **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.
 - **A repeated `container.start`:** if the first request still runs, the same one waits for it. The answer is then `started: false` or the first one's error. The host drops a second answer to a start, even an error. It still expects the container's exit then.
 - **Starts during a shutdown:** the guest first refuses new starts and cancels the ones in progress. It ends each process that starts after that. Only then does it end all processes and save the disk, and `saved` has only `workspace`. A start that hangs is an error, so that a save can fail in time. It's an error too if containerd couldn't end the process of a failed start, because that may still run. Each new try to stop also tries again to end it.
-- **At the end, the supervisor's code sends `shutdown` once,** with a grace period of 500 ms. It waits for at most 10 seconds in all. An answer with `workspace` in `saved` is the only one that counts as a save, and the host then ends the session. Any other result is an error that leaves the session open, and the workspace may or may not be on its disk.
-- **Regular health checks tell the log about silence.** The supervisor's code writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. After each check without an answer, the next one waits a quarter longer. Without that, a guest that comes back could send more than 200 late answers at once, which would end the session. The price is that the second line can come late, by about a quarter of the silence. No program uses the save or these checks yet.
+- **At the end, the supervisor sends `shutdown` once,** with a grace period of 500 ms. It waits for at most 10 seconds in all. An answer with `workspace` in `saved` is the only one that counts as a save, and the host then ends the session. Any other result is an error that leaves the session open, and the workspace may or may not be on its disk.
+- **Regular health checks tell the log about silence.** The supervisor writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. After each check without an answer, the next one waits a quarter longer. Without that, a guest that comes back could send more than 200 late answers at once, which would end the session. The price is that the second line can come late, by about a quarter of the silence.
 - **Checks:** the host drops an answer without a waiting call, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
 - **The session that opens its control stream first is the only one.** When it ends, the supervisor first gets the exit reports that had arrived, and then learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
 
@@ -1163,7 +1153,7 @@ Other methods and notifications are still to come.
 
 When a call fails, `message` has the text of the guest's own error, cut to 2,048 bytes. A call that panics gets a fixed text. The guest logs the place of the panic and the value's type. It leaves out the value itself, because that can contain a credential.
 
-Before networking, the new protocol replaces the old one in one step because networking needs it. They don't run side by side. Initially, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
+The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. After networking come the calls for files, Git, and workspaces.
 
 ## Open questions
 

@@ -14,10 +14,14 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestKilledClient"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestClientLeaves"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [system-disk-full.md, command-input-cut.md]
+  can-cause: [command-input-cut.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [Exec]
@@ -25,30 +29,29 @@ x-afakt-code:
     names: [interrupt]
   - file: internal/guest/runtime/tasks_linux.go
     names: [Exec, Signal]
-  - file: internal/guest/rpc/session.go
-    names: [callLimit, operationTimeout, serveStream]
+  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    names: [watchHangup]
 ---
 
 # A running command loses its connection
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | No |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | Stand in |
 
 A terminal closes, or `afakt` ends for another reason, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 
-Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. Its output still [fills the system disk](system-disk-full.md). Severity is 2 because someone has to find and end it.
+Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. The guest discards its output. Severity is 2 because someone has to find and end it.
 
 ## Cause
 
 - **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` kills its shell after a `SIGTERM`, but not after the terminal closes.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
 - **Ctrl-C on a command that started others.** The signal goes to the first process only.
-- **The command prints a lot after an hour.** The guest gives each call one hour. After that, the output goes on only for as long as `afakt` keeps up with it. Otherwise the guest closes the connection. `run` connects again, but `exec` and `shell` don't.
 
-Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. A command that printed a line every 10 seconds still gave its whole output and its status after 67 minutes. That a lot of output ends the connection comes from reading the code.
+Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. A command has no time limit: with simulated time, one that had been quiet for 70 minutes still passed on 4 MiB of input and output.
 
 ## Prevention
 
@@ -56,13 +59,13 @@ Probability is 4 because people close terminals all the time. Reproduced with th
 
 ## Detection
 
-Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. When the guest closes the connection, it returns 1 with `the output stream ended early`. Both errors leave out that the command still runs. After Ctrl-C, `exec` says so. If something killed `afakt`, there's no message.
+Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so. If something killed `afakt`, there's no message.
 
 ## Handling
 
 ### What afakt does
 
-Nothing. The command keeps running.
+The supervisor notices within a second that the client has gone, and gives up the command's streams. The command keeps running.
 
 ### What to do
 
@@ -77,5 +80,3 @@ Before you start a command again, check with `ps` that the first one has ended.
 ### Not built yet
 
 The plan has a way to list the commands in a workload and to stop one.
-
-The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration), and this page describes that one. In the guest on `main`, a command that nobody reads from keeps running too. Its output takes at most 16 MiB of the system disk, and goes away when it ends.

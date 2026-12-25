@@ -8,11 +8,14 @@ supervisor: afakt-workload
 guest: afakt-guest-init
 containerd: containerd
 
-cli -> supervisor: key and R
-supervisor -> guest: open a stream
-cli -> guest: v1/Exec
+cli -> supervisor: key, R, and exec
+supervisor -> guest: exec
 guest -> containerd: start the launcher
+guest -> supervisor: started
+supervisor -> cli: started
+guest -> supervisor: two streams
 containerd -> guest: output
-guest -> guest: store
-guest -> cli: output frames
-guest -> cli: exit frame
+guest -> supervisor: output frames
+supervisor -> cli: checked frames
+guest -> supervisor: exit code
+supervisor -> cli: exit code

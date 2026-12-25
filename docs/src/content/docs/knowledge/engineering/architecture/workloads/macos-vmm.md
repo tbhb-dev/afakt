@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:19Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -274,7 +274,7 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **Each virtual machine has 4 virtual CPUs and 6 GiB of memory.** Nobody can change that yet.
 - **Disks only attach at boot.** A pause and a console don't exist yet.
 - **The folders are those in [Folders](#folders),** and `ID` in them is a hash of the workload's ID. The variable `AFAKT_STORAGE_ASSETS` or the setting `storage.assets` can name another folder for the disks and the downloads. The workloads and the logs of their supervisors are then in `local/` below it, and the control socket stays in its place.
-- **The guest connects once.** The supervisor closes the port after the first connection of each boot. If that connection ends, so does the virtual machine.
+- **The guest signs in once.** The supervisor closes the port right after that. If the session ends, so does the virtual machine.
 
 ## Open questions
 
