@@ -480,13 +480,13 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api: {mayDependOn: [api]}
   afakt:
-    mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
+    mayDependOn: [afakt_factory, afakt_root, boot_localworkload, afakt, cmdutil, config,
                   out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
                   service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
-                  afakt_workload, afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
+                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
@@ -513,8 +513,8 @@ deps:
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
     canUse: [cobra]
-  afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
-  afakt_worker_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
+  afakt_worker: {mayDependOn: [afakt_worker_start, service], canUse: [cobra]}
+  afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
