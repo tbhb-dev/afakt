@@ -130,7 +130,7 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 
 ### Store a GitHub packages token through the server
 
-Sign in as `tbhb-agent` at [GitHub's token settings](https://github.com/settings/tokens). Select a classic personal access token and give it only `read:packages`. Choose 90 days for its lifetime. The server accepts a lifetime of up to 366 days.
+As `tbhb-agent`, create a classic personal access token at [GitHub's token settings](https://github.com/settings/tokens). Give it only `read:packages` and choose a lifetime of 90 days. The server accepts up to 366 days.
 
 On a Mac with `afakt server start` using its built-in database on disk, run this in Bash, paste the token, and press Return. Bash hides the token as you type. The command sends it through the server's Unix socket.
 

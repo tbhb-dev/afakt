@@ -66,7 +66,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 ## Tokens for private images
 
-The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. Using it to download afakt's private image is planned.
+The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. afakt plans to use it to pull the private image.
 
 ## Audit entries
 

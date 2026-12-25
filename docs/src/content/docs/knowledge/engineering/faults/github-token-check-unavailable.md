@@ -39,11 +39,11 @@ The new secret doesn't exist. The person who tried to store it has to try again.
 
 ## Cause
 
-GitHub can return a server error or send an answer that afakt can't read. Tests use a stand-in for both. Code inspection shows that the check also fails when the server can't connect to GitHub. Probability is 2 because we have no failure data.
+GitHub can return a server error or send an answer that afakt can't read. Tests use a stand-in for both. Code inspection shows that the check also fails when the server can't connect to GitHub. Probability is a guess.
 
 ## Prevention
 
-The server contacts the GitHub API directly over TLS and waits up to 30 seconds. It checks the response before saving.
+The server contacts the GitHub API directly over HTTPS and waits up to 30 seconds. It checks the response before saving.
 
 ## Detection
 
