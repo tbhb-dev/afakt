@@ -5,126 +5,129 @@
 """Reject growing lint allowances between the merge base and the PR head."""
 
 import argparse
-import ast
-import json
 import os
 import re
-import subprocess  # nosec B404
 import sys
 import tokenize
-import tomllib
-import zlib
-from codecs import BOM_UTF8
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
-from typing import cast
+from typing import NamedTuple
 
 from lint.private.git_read import GitError, git_output
 from lint.private.instruction_budgets import check_instruction_budgets
 
-type Ceilings = dict[tuple[str, str], int]
-type Metrics = tuple[dict[str, int], Counter[str]]
-type TomlDocument = dict[str, object]
-
-
-MODULE_LIMIT = "max-module-lines"
-TEST_LIMIT = "max-test-lines"
-LAYERS = "layers"
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
-ENTRY_BASELINES = {
-    "efficiency_baseline.txt",
-    "test_doubles_baseline.txt",
-    "test_tree_imports_baseline.txt",
-}
-CONFIG_PATH = re.compile(r"factory/[^/]+/(pyproject\.toml|go-lint-baselines\.toml)")
-NOQA = re.compile(r"#\s*(?:(?:ruff|flake8):\s*)?noqa\b(?::\s*(.*))?", re.IGNORECASE)
-CODES = re.compile(r"[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*", re.IGNORECASE)
-NOLINT = re.compile(r"//[ \t]*nolint(?=$|[ \t:]|//)(?::([^/]*))?")
+GO_MODULE_LIMIT, GO_TEST_LIMIT, MIN_WORDS, MAX_WORDS = 400, 800, 5, 12
+SHOWN_LIMIT, GEN_SCAN_LINES = 3, 10
 GO_GENERATED = re.compile(r"// Code generated .* DO NOT EDIT\.")
-OVERSIZE = re.compile(r"(.+): (\d+) code lines \(ceiling (\d+)\)")
+GENERATED_HEADER = re.compile(r"(?:Code|Auto)generated .* DO NOT EDIT", re.IGNORECASE)
 GO_TOKEN = re.compile(
     r"""//[^\n]*|/\*[\s\S]*?\*/|`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
+TOKEN = re.compile(
+    r"""//[^\n]*|/\*[\s\S]*?\*/|<!--[\s\S]*?-->|`(?:\\.|[^`\\])*`"""
+    r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+)
+EXCLUDED_PATH = re.compile(
+    r"(?:^|/)(?:vendor|third_party|testdata|fixtures|goldens?|(?:__)?snapshots__)(?:/|$)"
+    r"|(?:^|/)(?:go\.sum|pnpm-lock\.yaml|package-lock\.json)$"
+    r"|\.(?:lock|svg|png|min\.(?:js|css)|golden|snap)$|\.golden\."
+)
+MD_FENCE = re.compile(r"^[ \t]*(```|~~~)")
+MD_COMMENT = re.compile(r"<!--([\s\S]*?)-->|\{/\*([\s\S]*?)\*/\}")
+HASH_COMMENT = re.compile(
+    r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|((?:^|[ \t])#[^\n]*)"""
+)
+POINTER = re.compile(
+    r"\b(?:(?:as|see|like)\s+(?:above|below)|same\s+(?:as|reason|here)|ditto|idem|likewise)\b",
+    re.IGNORECASE,
+)
+WORD = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
+C_EXT = re.compile(
+    r"\.(?:[jt]sx?|m[jt]s|c[jt]s|s?css|astro|c|cc|cpp|h|rs|java)$", re.IGNORECASE
+)
+MD_EXT = re.compile(r"\.(?:mdx?|html?|xml)$", re.IGNORECASE)
+HASH_PATH = re.compile(
+    r"(?:^|/)(?:BUILD(?:\.bazel)?|WORKSPACE|Makefile|Dockerfile)$"
+    r"|\.(?:sh|bash|zsh|bats|ya?ml|toml|bzl|ini|cfg|mk|bazelrc|env)$",
+    re.IGNORECASE,
+)
+GREP_PATTERN = (
+    r"nolint|ast-grep-ignore|noqa|type:[[:space:]]*ignore|pyright:[[:space:]]*ignore"
+    r"|shellcheck|eslint-disable|@ts-ignore|@ts-expect-error|stylelint-disable"
+    r"|vale[[:space:]]+off|vale[[:space:]]+[A-Za-z0-9._-]+[[:space:]]*=[[:space:]]*NO"
+    r"|token-check:[[:space:]]*allow|buildifier:[[:space:]]*disable"
+    r"|gitleaks:[[:space:]]*allow|rumdl-disable|markdownlint-disable"
+    r"|yamllint[[:space:]]+disable|ryl[[:space:]]+(format-)?(disable|ignore)"
+    r"|:?tombi|editorconfig-checker-disable"
+)
+NO_RULE = re.compile(
+    r"(@ts-(?:ignore|expect-error)|token-check:\s*allow|gitleaks:\s*allow"
+    r"|ryl\s+format-(?:disable|ignore)|editorconfig-checker-disable(?:-next-line|-line|-file)?)\b(.*)",
+    re.IGNORECASE,
+)
+VALE_OFF = re.compile(r"vale\s+off\b(.*)", re.IGNORECASE)
+TOMBI = re.compile(
+    r":?tombi:?\s+(lint\.rules\.[\w-]+\.disabled|format\.disabled|schema\.strict)"
+    r"\s*=\s*(true|false)\b(.*)",
+    re.IGNORECASE,
+)
+_RULES = r"""
+,|(?P<k>nolint)(?=$|[\s:]|//)(?::\s*(?P<r>(?:\w|-(?!-))+(?:[\s,]+(?:\w|-(?!-))+)*))?(?P<t>.*)
+,|(?P<k>ast-grep-ignore)\b(?::\s*(?P<r>[\w.-]+(?:\s*,\s*[\w.-]+)*))?(?P<t>.*)
+,|(?P<k>(?:(?:ruff|flake8):\s*)?noqa)\b(?::\s*(?P<r>(?:[a-z]+\d+|all)(?:\s*,\s*(?:[a-z]+\d+|all))*))?(?P<t>.*)
+,|(?P<k>(?:type|pyright):\s*ignore)\b(?:\[\s*(?P<r>[^\]]*)\])?(?P<t>.*)
+,|(?P<k>shellcheck)\b[^\n]*?\bdisable=(?P<r>[\w,-]*)(?P<t>.*)
+,|(?P<k>(?:eslint|stylelint)-disable)(?:-next-line|-line)?\b(?:\s+(?P<r>[@\w][@\w/*-]*(?:\s*,\s*[@\w][@\w/*-]*)*))?(?P<t>.*)
+,|(?P<k>buildifier:\s*disable)\b(?:=\s*(?P<r>[\w-]+(?:\s*,\s*[\w-]+)*))?(?P<t>.*)
+,|(?P<k>vale)\s+(?P<r>[a-z0-9_.-]+)\s*=\s*no\b(?P<t>.*)
+ws|(?P<k>(?:rumdl|markdownlint)-disable)(?:-next-line|-line|-file)?\b(?:\s+(?P<r>(?:md\d+|[a-z][a-z0-9-]*)(?:[\s,]+(?:md\d+|[a-z][a-z0-9-]*))*))?(?P<t>.*)
+ws|(?P<k>(?:yamllint|ryl)\s+disable)(?:-line|-file)?\b(?:\s+(?P<r>(?:rule:)?[a-z][a-z0-9-]*(?:[\s,]+(?:rule:)?[a-z][a-z0-9-]*)*))?(?P<t>.*)
+"""
+DIRECTIVES = tuple(
+    (sep, re.compile(pat, re.IGNORECASE))
+    for ln in _RULES.strip().splitlines()
+    for sep, pat in (ln.split("|", 1),)
+)
 
 
-def project_ceilings(doc: TomlDocument) -> Ceilings | None:
-    tool = cast("TomlDocument", doc.get("tool", {}))
-    imports = tool.get("importlinter")
-    if imports is None:
-        return None
-    contracts = cast("dict[str, list[TomlDocument]]", imports)["contracts"]
-    ceilings = Counter(
-        (cast("str", contract["id"]), edge)
-        for contract in contracts
-        for edge in cast("list[str]", contract.get("ignore_imports", []))
-    )
-    # A layers contract records a fingerprint of its layers, so a change to
-    # them is visible to growth().
-    for contract in contracts:
-        if LAYERS in contract:
-            layers = "\n".join(cast("list[str]", contract[LAYERS]))
-            ceilings[cast("str", contract["id"]), LAYERS] = zlib.crc32(layers.encode())
-    limits = cast("dict[str, int] | None", tool.get("lint-baselines"))
-    if limits is None:
-        # Older revisions kept the module limit in Pylint's format table.
-        pylint = cast("dict[str, dict[str, int]]", tool["pylint"])
-        ceilings["lint-baselines", MODULE_LIMIT] = pylint["format"][MODULE_LIMIT]
-    else:
-        for key in (MODULE_LIMIT, TEST_LIMIT):
-            ceilings["lint-baselines", key] = limits[key]
-    return dict(ceilings)
+class Suppression(NamedTuple):
+    path: str
+    line: int
+    kind: str
+    rules: tuple[str, ...]
+    bare: bool
+    reason: str
+    count: int
 
 
-def remove_docstrings(tree: ast.Module, lines: list[str]) -> None:
-    for node in ast.walk(tree):
-        if not isinstance(
-            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-        ):
-            continue
-        if ast.get_docstring(node, clean=False) is None:
-            continue
-        statement = node.body[0]
-        first = statement.lineno - 1
-        last = cast("int", statement.end_lineno) - 1
-        # AST columns are UTF-8 byte offsets, even for other source encodings.
-        prefix = lines[first].encode()[: statement.col_offset].decode()
-        suffix = lines[last].encode()[statement.end_col_offset :].decode()
-        lines[first] = prefix
-        lines[first + 1 : last + 1] = [""] * (last - first)
-        lines[last] += suffix.lstrip().removeprefix(";")
+def is_excluded(path: str) -> bool:
+    return bool(EXCLUDED_PATH.search(path))
 
 
-def source_metrics(content: bytes) -> tuple[int, Counter[str]]:
-    content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    tokens = tokenize.tokenize(BytesIO(content).readline)
-    lines = content.removeprefix(BOM_UTF8).decode(next(tokens).string).split("\n")
-    counts: Counter[str] = Counter()
-    for token in tokens:
-        if token.type != tokenize.COMMENT:
-            continue
-        row, column = token.start
-        lines[row - 1] = lines[row - 1][:column]
-        if not (directive := NOQA.search(token.string)):
-            continue
-        codes = CODES.match(directive[1] or "")
-        counts.update(
-            set(re.findall(r"[A-Z]+\d+", codes[0].upper())) if codes else {"all"}
-        )
-    remove_docstrings(ast.parse(content), lines)
-    return sum(1 for line in lines if line.strip()), counts
+def _sup(
+    where: tuple[str, int],
+    kind: str,
+    rules: tuple[str, ...],
+    tail: str,
+    *,
+    bare: bool = False,
+) -> Suppression:
+    first = re.sub(r"\s*(?:-->|\*/\}|\*/)\s*$", "", tail.split("\n", 1)[0]).strip()
+    reason = re.sub(r"^(?:--|//|#|:|-\s+)\s*", "", first).strip()
+    return Suppression(*where, kind, rules, bare, reason, len(rules) or 1)
 
 
-def classify_go_source(text: str) -> tuple[str, list[str]] | None:
-    # Match literals with comments so comment markers inside literals stay code.
+def classify_go_source(text: str) -> tuple[str, list[tuple[int, str]]] | None:
     code: list[str] = []
-    line_comments: list[str] = []
+    comments: list[tuple[int, str]] = []
     end = 0
     for token in GO_TOKEN.finditer(text):
-        start = token.start()
+        start, value = token.start(), token[0]
         code.append(text[end:start])
         end = token.end()
-        value = token[0]
+        line = text.count("\n", 0, start) + 1
         if value.startswith("//"):
             if (
                 GO_GENERATED.fullmatch(value)
@@ -132,171 +135,267 @@ def classify_go_source(text: str) -> tuple[str, list[str]] | None:
                 and not any(part.strip() for part in code)
             ):
                 return None
-            line_comments.append(value)
+            comments.append((line, value[2:]))
         elif value.startswith("/*"):
             code.append("\n" * value.count("\n"))
+            comments.append((line, value[2:-2]))
         else:
             code.append(value)
     code.append(text[end:])
-    return "".join(code), line_comments
+    return "".join(code), comments
 
 
-def go_source_metrics(content: bytes) -> tuple[int, Counter[str]] | None:
-    text = content.decode("utf-8-sig").replace("\r\n", "\n")
-    classified = classify_go_source(text)
-    if classified is None:
-        return None
-    code, line_comments = classified
-    counts: Counter[str] = Counter()
-    for comment in line_comments:
-        if directive := NOLINT.match(comment):
-            names = {name.strip().lower() for name in (directive[1] or "").split(",")}
-            counts.update(names - {""} or {"(bare)"})
-    return sum(1 for line in code.split("\n") if line.strip()), counts
+def _extract_comments(path: str, content: bytes) -> list[tuple[int, str]]:
+    text = content.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    lower = path.lower()
+    if not lower.endswith(".go") and any(
+        GENERATED_HEADER.search(ln)
+        for ln in text.split("\n", GEN_SCAN_LINES)[:GEN_SCAN_LINES]
+    ):
+        return []
+    comments: list[tuple[int, str]] = []
+    if lower.endswith(".go"):
+        c = classify_go_source(text)
+        comments = [] if c is None else c[1]
+    elif lower.endswith(".py"):
+        try:
+            data = BytesIO(content.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+            comments = [
+                (t.start[0], t.string[1:])
+                for t in tokenize.tokenize(data.readline)
+                if t.type == tokenize.COMMENT
+            ]
+        except tokenize.TokenError, IndentationError, UnicodeDecodeError:
+            comments = []
+    elif MD_EXT.search(path):
+        kept, fence = [], None
+        for ln in text.split("\n"):
+            if lower.endswith((".md", ".mdx")) and (m := MD_FENCE.match(ln)):
+                fence = None if fence == m[1] else (fence or m[1])
+                kept.append("")
+            else:
+                kept.append("" if fence else ln)
+        joined = "\n".join(kept)
+        comments = [
+            (joined.count("\n", 0, m.start()) + 1, m[1] or m[2])
+            for m in MD_COMMENT.finditer(joined)
+        ]
+    elif C_EXT.search(path):
+        for m in TOKEN.finditer(text):
+            v = m[0]
+            if v.startswith(("//", "/*", "<!--")):
+                body = (
+                    v[2:]
+                    if v.startswith("//")
+                    else v[4:-3]
+                    if v.startswith("<!--")
+                    else v[2:-2]
+                )
+                comments.append((text.count("\n", 0, m.start()) + 1, body))
+    elif HASH_PATH.search(path) or text.startswith("#!"):
+        comments = [
+            (n, m[1].lstrip()[1:])
+            for n, ln in enumerate(text.split("\n"), 1)
+            for m in HASH_COMMENT.finditer(ln)
+            if m[1]
+        ]
+    return comments
 
 
-def project_metrics(
-    root: Path, revision: str, project: str, *, is_python: bool
-) -> Metrics:
-    paths = [f"{project}/src", f"{project}/tests"] if is_python else [project]
-    suffix = b".py" if is_python else b".go"
-    measure = source_metrics if is_python else go_source_metrics
-    entries = git_output(root, "ls-tree", "-rz", "--full-tree", revision, "--", *paths)
-    lengths: dict[str, int] = {}
-    counts: Counter[str] = Counter()
-    for entry in entries.split(b"\0")[:-1]:
-        metadata, path = entry.split(b"\t", 1)
-        if metadata.startswith(b"100") and path.endswith(suffix):
-            content = git_output(
-                root, "cat-file", "blob", metadata.split()[-1].decode()
-            )
-            if (metrics := measure(content)) is not None:
-                lines, file_counts = metrics
-                lengths[os.fsdecode(path)] = lines
-                counts.update(file_counts)
-    return lengths, counts
-
-
-def file_growth(
-    project: str, limits: Ceilings, before: Metrics, after: Metrics, *, is_python: bool
-) -> list[str]:
-    old_lengths, old_counts = before
-    lengths, counts = after
-    errors = []
-    for path, lines in lengths.items():
-        is_test = (
-            path.startswith(f"{project}/tests/")
-            if is_python
-            else path.endswith("_test.go")
+def _parse_comment(path: str, line: int, body: str) -> Suppression | None:
+    stripped, where = body.split("\n", 1)[0].strip(), (path, line)
+    if m := TOMBI.match(stripped):
+        key, val = m[1].lower(), m[2].lower()
+        disables = (key.endswith(".disabled") and val == "true") or (
+            key == "schema.strict" and val == "false"
         )
-        key = TEST_LIMIT if is_test else MODULE_LIMIT
-        ceiling = max(limits["lint-baselines", key], old_lengths.get(path, 0))
-        if lines > ceiling:
-            errors.append(f"{path}: {lines} code lines (ceiling {ceiling})")
-    suppression = "noqa" if is_python else "nolint"
-    for rule, count in sorted(counts.items()):
-        ceiling = old_counts[rule]
-        if count > ceiling:
-            errors.append(
-                f"{project}: {rule} has {count} {suppression} suppressions"
-                f" (ceiling {ceiling})"
+        return _sup(where, "tombi", (key,), m[3]) if disables else None
+    if m := VALE_OFF.match(stripped):
+        return _sup(where, "vale off", (), m[1], bare=True)
+    if m := NO_RULE.match(stripped):
+        return _sup(where, re.sub(r"\s+", " ", m[1].lower()), (), m[2])
+    for sep, pattern in DIRECTIVES:
+        if m := pattern.match(stripped):
+            kind = re.sub(r"\s+", " ", m["k"].lower())
+            kind = "noqa" if kind.endswith("noqa") else kind
+            raw = m["r"] or ""
+            parts = re.split(r"[\s,]+", raw.strip()) if sep == "ws" else raw.split(",")
+            rules = tuple(
+                sorted(
+                    {
+                        p.strip().lower().removeprefix("rule:")
+                        for p in parts
+                        if p.strip()
+                    }
+                )
             )
-    return errors
+            return _sup(where, kind, rules, m["t"], bare=not rules)
+    return None
 
 
-def growth(before: Ceilings, after: Ceilings) -> list[str]:
-    # Tightening a contract's layers may expose imports that the new layers
-    # forbid, so those can be recorded in the same change that tightens them.
-    tightened = {
-        section
-        for (section, key), value in after.items()
-        if key == LAYERS and (section, key) in before and before[section, key] != value
-    }
+def _batch_read(root: Path, revision: str, paths: list[str]) -> dict[str, bytes]:
+    if not paths:
+        return {}
+    raw = git_output(
+        root,
+        "cat-file",
+        "--batch",
+        input_bytes="".join(f"{revision}:{p}\n" for p in paths).encode(),
+    )
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    for path in paths:
+        end = raw.index(b"\n", pos)
+        header, pos = raw[pos:end].split(), end + 1
+        if len(header) >= SHOWN_LIMIT and header[1] == b"blob":
+            size = int(header[2])
+            blobs[path], pos = raw[pos : pos + size], pos + size + 1
+    return blobs
+
+
+def scan_suppressions(root: Path, revision: str) -> list[Suppression]:
+    try:
+        out = git_output(
+            root,
+            "grep",
+            "-I",
+            "-i",
+            "-z",
+            "-l",
+            "-E",
+            GREP_PATTERN,
+            revision,
+            "--",
+            ":!vendor",
+            ":!third_party",
+        )
+    except GitError as error:
+        if error.returncode == 1:
+            return []
+        raise
+    prefix = f"{revision}:"
+    paths = [
+        p
+        for raw in out.split(b"\0")
+        if raw and not is_excluded(p := os.fsdecode(raw).removeprefix(prefix))
+    ]
     return [
-        f"{section} / {key} grew from {before.get((section, key), 0)} to {ceiling}"
-        for (section, key), ceiling in sorted(after.items())
-        if key != LAYERS
-        and section not in tightened
-        and ceiling > before.get((section, key), 0)
+        s
+        for path, data in _batch_read(root, revision, paths).items()
+        for ln, body in _extract_comments(path, data)
+        if (s := _parse_comment(path, ln, body))
     ]
 
 
-def go_ceilings(doc: TomlDocument, path: str) -> Ceilings:
-    limits = {}
-    for key in (MODULE_LIMIT, TEST_LIMIT):
-        limit = doc.get(key)
-        if type(limit) is not int or limit <= 0:
-            msg = f"{path}: {key} must be a positive integer"
-            raise ValueError(msg)
-        limits["lint-baselines", key] = limit
-    return limits
+def _norm_reason(reason: str) -> str:
+    return " ".join(w.lower() for w in WORD.findall(reason))
 
 
-def read_configs(root: Path, revision: str) -> dict[str, Ceilings]:
-    tree = git_output(
-        root, "ls-tree", "-rz", "--full-tree", "--name-only", revision, "--", "factory"
+def _check_new(
+    base_items: list[Suppression], head_items: list[Suppression]
+) -> tuple[list[Suppression], list[str]]:
+    exact = Counter((s.kind, s.rules, s.bare, s.reason) for s in base_items)
+    by_path = Counter((s.path, s.kind, s.rules, s.bare, s.reason) for s in base_items)
+    pending: list[Suppression] = []
+    for s in head_items:
+        k = (s.kind, s.rules, s.bare, s.reason)
+        if by_path[s.path, *k] > 0:
+            by_path[s.path, *k] -= 1
+            exact[k] -= 1
+        else:
+            pending.append(s)
+    new = [
+        s
+        for s in pending
+        if not (
+            exact[k := (s.kind, s.rules, s.bare, s.reason)] > 0
+            and (exact.subtract([k]) or True)
+        )
+    ]
+    counts = Counter(n for s in head_items if (n := _norm_reason(s.reason)))
+    problems: list[str] = []
+    for s in new:
+        label, words = f"{s.path}:{s.line} {s.kind}", len(WORD.findall(s.reason))
+        if s.bare:
+            problems.append(f"{label} (missing linter name)")
+        elif words < MIN_WORDS or words > MAX_WORDS:
+            problems.append(f"{label} (reason has {words} words, need 5-12)")
+        elif POINTER.search(s.reason):
+            problems.append(f"{label} (reason points elsewhere)")
+        elif counts[_norm_reason(s.reason)] > 1:
+            problems.append(f"{label} (duplicate reason)")
+    return new, problems
+
+
+def check_suppressions(root: Path, base: str, head: str) -> list[str]:
+    base_items, head_items = (
+        scan_suppressions(root, base),
+        scan_suppressions(root, head),
     )
-    configs = {}
-    for path in map(os.fsdecode, tree.split(b"\0")[:-1]):
-        if not CONFIG_PATH.fullmatch(path):
+    base_total, head_total = (
+        sum(s.count for s in base_items),
+        sum(s.count for s in head_items),
+    )
+    new_items, problems = _check_new(base_items, head_items)
+    if head_total <= base_total and not problems:
+        return []
+    lines = (
+        [f"suppressions grew from {base_total} to {head_total} (one in, one out)"]
+        if head_total > base_total
+        else []
+    )
+    entries = problems or [f"{s.path}:{s.line} {s.kind}" for s in new_items]
+    extra = (
+        f" (+{len(entries) - SHOWN_LIMIT} more)" if len(entries) > SHOWN_LIMIT else ""
+    )
+    if entries:
+        lines.append(f"new: {'; '.join(entries[:SHOWN_LIMIT])}{extra}")
+    return [
+        *lines,
+        "fix the code first instead of switching off the check",
+        "if really needed, remove an old exception and give a unique 5-12 word reason",
+        "if a linter rule does not fit our code, change its setting in its own PR",
+    ]
+
+
+def _go_code_lines(content: bytes) -> int | None:
+    classified = classify_go_source(
+        content.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    )
+    return (
+        None
+        if classified is None
+        else sum(1 for ln in classified[0].split("\n") if ln.strip())
+    )
+
+
+def check_go_lengths(root: Path, base: str, head: str) -> list[str]:
+    changed = [
+        p
+        for raw in git_output(
+            root, "diff", "--name-only", "--diff-filter=AM", "-z", base, head
+        ).split(b"\0")
+        if raw and (p := os.fsdecode(raw)).endswith(".go") and not is_excluded(p)
+    ]
+    if not changed:
+        return []
+    base_blobs, head_blobs = (
+        _batch_read(root, base, changed),
+        _batch_read(root, head, changed),
+    )
+    errors: list[str] = []
+    for path in sorted(changed):
+        if (
+            path not in head_blobs
+            or (lines := _go_code_lines(head_blobs[path])) is None
+        ):
             continue
-        doc = tomllib.loads(git_output(root, "show", f"{revision}:{path}").decode())
-        ceilings = (
-            project_ceilings(doc)
-            if path.endswith("/pyproject.toml")
-            else go_ceilings(doc, path)
+        limit = GO_TEST_LIMIT if path.endswith("_test.go") else GO_MODULE_LIMIT
+        ceiling = max(
+            limit, (_go_code_lines(base_blobs[path]) if path in base_blobs else 0) or 0
         )
-        if ceilings is not None:
-            configs[path] = ceilings
-    return configs
-
-
-def read_entry_baselines(root: Path, revision: str) -> dict[str, set[str]]:
-    """Read baselines with one allowance per line."""
-    tree = git_output(
-        root,
-        "ls-tree",
-        "-rz",
-        "--full-tree",
-        "--name-only",
-        revision,
-        "--",
-        "factory",
-        "ops/packages",
-    )
-    return {
-        path: set(git_output(root, "show", f"{revision}:{path}").decode().splitlines())
-        for path in map(os.fsdecode, tree.split(b"\0")[:-1])
-        if path.rsplit("/", 1)[-1] in ENTRY_BASELINES
-    }
-
-
-def entry_baseline_errors(root: Path, base: str, head: str) -> list[str]:
-    """Reject new entries and entries whose files are gone."""
-    old_baselines = read_entry_baselines(root, base)
-    errors = []
-    for path, listed in sorted(read_entry_baselines(root, head).items()):
-        by_entry = {entry: entry.partition(": ")[0] for entry in listed}
-        existing = set()
-        if listed:
-            tree = git_output(
-                root,
-                "ls-tree",
-                "-rz",
-                "--name-only",
-                head,
-                "--",
-                *sorted(set(by_entry.values())),
-            )
-            existing = set(map(os.fsdecode, tree.split(b"\0")[:-1]))
-        errors.extend(
-            f"{path}: stale entry {entry}"
-            for entry in sorted(listed)
-            if by_entry[entry] not in existing
-        )
-        if path in old_baselines:
-            new = listed - old_baselines[path]
-            errors.extend(f"{path}: new entry {name}" for name in sorted(new))
+        if lines > ceiling:
+            errors.append(f"{path}: {lines} code lines (ceiling {ceiling})")
     return errors
 
 
@@ -315,102 +414,14 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
-def renamed_configs(root: Path, base: str, head: str) -> dict[str, str]:
-    """Map each renamed project config to the path it had at the base."""
-    fields = git_output(
-        root, "diff", "--name-status", "-z", "-M", "--diff-filter=R", base, head
-    ).split(b"\0")[:-1]
-    paths = [os.fsdecode(field) for field in fields]
-    return {
-        new: old
-        for old, new in zip(paths[1::3], paths[2::3], strict=True)
-        if CONFIG_PATH.fullmatch(old)
-        and CONFIG_PATH.fullmatch(new)
-        and old.rsplit("/", 1)[1] == new.rsplit("/", 1)[1]
-    }
-
-
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
-    old_configs = read_configs(root, base)
-    renames = renamed_configs(root, base, head)
-    for new, old in renames.items():
-        # A renamed project keeps its ceilings; only a new project starts at zero.
-        # The old path stays listed, so files left behind still report its
-        # missing config.
-        old_configs[new] = old_configs[old]
-    configs = read_configs(root, head)
-    errors = (
+    return (
         added_draft(root, base, head)
-        + entry_baseline_errors(root, base, head)
         + check_instruction_budgets(root, base, head)
+        + check_go_lengths(root, base, head)
+        + check_suppressions(root, base, head)
     )
-    for config in sorted(old_configs.keys() | configs.keys()):
-        project, filename = config.rsplit("/", 1)
-        if config not in configs:
-            # A project deleted whole takes its config with it.
-            if git_output(root, "ls-tree", "-r", "--name-only", head, "--", project):
-                errors.append(f"{config}: missing from {head}")
-            continue
-        is_python = filename == "pyproject.toml"
-        after = configs[config]
-        if config in old_configs:
-            before = old_configs[config]
-            before.setdefault(
-                ("lint-baselines", TEST_LIMIT), after["lint-baselines", TEST_LIMIT]
-            )
-            errors.extend(f"{config}: {error}" for error in growth(before, after))
-        old_project = renames.get(config, config).rsplit("/", 1)[0]
-        old_lengths, old_counts = project_metrics(
-            root, base, old_project, is_python=is_python
-        )
-        before_metrics = (
-            {project + path[len(old_project) :]: n for path, n in old_lengths.items()},
-            old_counts,
-        )
-        errors.extend(
-            file_growth(
-                project,
-                after,
-                before_metrics,
-                project_metrics(root, head, project, is_python=is_python),
-                is_python=is_python,
-            )
-        )
-    return errors
-
-
-def gh(*args: str, root: Path) -> str:
-    return subprocess.run(  # noqa: S603  # nosec B603, B607
-        ["gh", *args],  # noqa: S607
-        cwd=root,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-
-
-def file_split_issues(root: Path, oversized: list[str]) -> None:
-    for message in oversized:
-        match = cast("re.Match[str]", OVERSIZE.fullmatch(message))
-        path, lines, ceiling = match.groups()
-        title = f"chore: split {path}"
-        body = (
-            f"`{path}` has {lines} code lines, over its ceiling of {ceiling}."
-            " Split it into smaller modules with no behavior change."
-        )
-        try:
-            search = f"{title} in:title"
-            listing = gh(
-                *("issue", "list", "--state", "open", "--search", search),
-                *("--json", "title"),
-                root=root,
-            )
-            if any(issue["title"] == title for issue in json.loads(listing)):
-                continue
-            gh("issue", "create", "--title", title, "--body", body, root=root)
-        except (OSError, subprocess.CalledProcessError) as error:
-            sys.stderr.write(f"lint_baselines: could not file {title!r}: {error}\n")
 
 
 def main() -> int:
@@ -420,14 +431,9 @@ def main() -> int:
     root = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
     try:
         errors = check(root, base, head)
-    except (GitError, KeyError, SyntaxError, tokenize.TokenError, ValueError) as error:
+    except (GitError, KeyError, ValueError) as error:
         sys.stderr.write(f"lint_baselines: {error}\n")
         return 2
-    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group":
-        # The queue gates main, so a size ceiling files a split issue, not a failure.
-        oversized = [error for error in errors if OVERSIZE.fullmatch(error)]
-        errors = [error for error in errors if error not in oversized]
-        file_split_issues(root, oversized)
     for error in errors:
         sys.stderr.write(f"lint_baselines: {error}\n")
     return int(bool(errors))
