@@ -694,9 +694,10 @@ func (reg *fixtureRegistry) publishAgents(t *testing.T, command string) (string,
 			`"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
 		runtime.GOARCH, command, sha256.Sum256(layer)))
 	manifest := reg.Manifest(t, config, reg.Put(ocispec.MediaTypeImageLayer, layer))
-	index := reg.Put(ocispec.MediaTypeImageIndex, fmt.Appendf(nil, `{"schemaVersion":2,"manifests":[`+
+	list := fmt.Appendf(nil, `{"schemaVersion":2,"manifests":[`+
 		`{"mediaType":%q,"digest":%q,"size":%d,"platform":{"os":"linux","architecture":%q}}]}`,
-		manifest.MediaType, manifest.Digest, manifest.Size, runtime.GOARCH))
+		manifest.MediaType, manifest.Digest, manifest.Size, runtime.GOARCH)
+	index := reg.Put(ocispec.MediaTypeImageIndex, list)
 	reg.Tag(agents, "latest", index)
 
 	return index.Digest.String(), manifest.Digest.String()
@@ -714,7 +715,8 @@ func (reg *fixtureRegistry) serverFills(
 
 		fetcher := reg.from.fetcher
 		fetcher.Cache, fetcher.Transport = cache, reg.Transport()
-		_, err := fetcher.Image(ctx, reg.Host()+"/"+agents+"@"+reference, runtime.GOARCH, t.TempDir())
+		image := reg.Host() + "/" + agents + "@" + reference
+		_, err := fetcher.Image(ctx, image, runtime.GOARCH, t.TempDir())
 
 		return reference, errors.Join(err)
 	}
