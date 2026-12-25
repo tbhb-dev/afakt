@@ -43,6 +43,20 @@ utils:
         all:
           - has: {field: value, regex: '^nil$|^\w*[eE]rr == nil'}
           - has: {stopBy: end, kind: return_statement}
+  # Such as if ready() { return }. A condition on an error is about another failure.
+  ends-the-loop:
+    any:
+      - matches: leaves
+      - kind: if_statement
+        all:
+          - has: {field: consequence, has: {stopBy: end, matches: leaves}}
+          - not: {has: {field: condition, regex: '[eE]rr\b'}}
+  # An if that does something and then starts the next turn: what's below it isn't the end of a retry.
+  goes-on-after-a-success:
+    kind: if_statement
+    has:
+      field: consequence
+      has: {stopBy: end, kind: continue_statement, follows: {stopBy: end, kind: expression_statement}}
   # A heartbeat goes on as well, but waits at the same place after a success.
   goes-on-after-a-failure:
     kind: if_statement
@@ -52,16 +66,23 @@ utils:
           - has: {field: consequence, has: {stopBy: end, matches: waits}}
           - all:
               - has: {field: consequence, has: {stopBy: end, kind: continue_statement}}
-              - precedes: {stopBy: end, matches: leaves}
-  # Such as errors.Is(err, errBusy). The end of the context isn't a fault.
+              - precedes: {stopBy: {matches: goes-on-after-a-success}, matches: ends-the-loop}
+  takes-the-error:
+    all:
+      - has:
+          stopBy: end
+          any:
+            - {kind: argument_list, has: {kind: identifier, regex: '^\w*[eE]rr$'}}
+            # Go's parser reads errors.AsType[*busyError](err) as a conversion.
+            - {kind: type_conversion_expression, has: {field: operand, regex: '^\w*[eE]rr$'}}
+      - not: {regex: 'context\.Canceled'}
+  # Such as errors.Is(err, errBusy). A canceled context isn't a fault.
   asks-for-the-kind-of-error:
     kind: if_statement
     all:
-      - has:
-          field: condition
-          all:
-            - has: {stopBy: end, kind: argument_list, has: {kind: identifier, regex: '^\w*[eE]rr$'}}
-            - not: {regex: 'context\.(Canceled|DeadlineExceeded)'}
+      - any:
+          - has: {field: condition, matches: takes-the-error}
+          - has: {field: initializer, matches: takes-the-error}
       - has:
           field: consequence
           has: {stopBy: end, any: [{matches: leaves}, {kind: continue_statement}, {matches: waits}]}
