@@ -45,5 +45,18 @@ afakt server healthcheck
 
 stopservice
 
+# A try needs a database on disk, and makes none. afakt passes the option on.
+[linux] ! afakt-server --try
+[linux] stderr '^error: failure: --try needs a built-in database on disk: '
+! afakt-server --try --postgres-url=postgres://db
+stderr '^error: failure: --try needs a built-in database on disk: '
+
+[!windows] env AFAKT_STORAGE_ASSETS=$WORK/assets
+[!windows] installed server --try
+[!windows] ! stdout .
+[!windows] stderr '"address":".*/assets/run/try/s"'
+[!windows] ! stderr '^error'
+[!windows] ! exists assets/run/server.db assets/run/try
+
 -- broken.toml --
 port=

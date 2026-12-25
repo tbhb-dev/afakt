@@ -42,7 +42,7 @@ Agents don't get the secrets that are missing on either side. Severity is 3, bec
 
 ## Cause
 
-- **The database is new or older:** someone restored a backup, or moved [a damaged database](database-file-damaged.md) away.
+- **The database is new or older:** someone restored a backup or [the copy from a `--try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), or moved [a damaged database](database-file-damaged.md) away.
 - **The values are missing:** someone deleted them from the keychain, or moved the database to another Mac.
 
 Reproduced at `8b067635d` with a real SQLite database and a stand-in for the keychain, in both directions. Probability is 2, a guess.
