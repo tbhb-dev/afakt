@@ -61,9 +61,8 @@ func TestIDs(t *testing.T) {
 		const last = 1<<48 - 1
 
 		earlier := rapid.Int64Range(0, last-1).Draw(run, "earlier")
-		later := earlier + rapid.OneOf(
-			rapid.Just(int64(1)), rapid.Int64Range(1, last-earlier),
-		).Draw(run, "gap")
+		gaps := rapid.OneOf(rapid.Just(int64(1)), rapid.Int64Range(1, last-earlier))
+		later := earlier + gaps.Draw(run, "gap")
 
 		ids := make([]string, 0, 3)
 
@@ -80,13 +79,9 @@ func TestIDs(t *testing.T) {
 			ids = append(ids, out.String())
 		}
 
-		if ids[0] == ids[1] {
-			run.Fatal("two IDs of one millisecond are the same")
-		}
-
-		if max(ids[0], ids[1]) >= ids[2] {
+		if ids[0] == ids[1] || max(ids[0], ids[1]) >= ids[2] {
 			run.Logf("%q", ids)
-			run.Fatal("a later ID doesn't sort after an earlier one")
+			run.Fatal("two IDs are the same, or a later one doesn't sort after an earlier one")
 		}
 	})
 }
@@ -95,14 +90,10 @@ func TestFailedWrite(t *testing.T) {
 	t.Parallel()
 
 	reader, closed := io.Pipe()
-
-	err := reader.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	_ = reader.Close() // It never fails.
 
 	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
-		err = execute(t, format, closed, 0)
+		err := execute(t, format, closed, 0)
 		if !errors.Is(err, io.ErrClosedPipe) {
 			t.Errorf("%s: %v", format, err)
 		}
