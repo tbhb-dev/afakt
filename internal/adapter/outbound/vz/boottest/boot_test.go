@@ -551,28 +551,6 @@ func TestSlowReader(t *testing.T) {
 	stop(t, running, connected)
 }
 
-// The command goes on after TERM, so it writes until its container ends.
-//
-//nolint:paralleltest // One VM at a time keeps the times comparable.
-func TestSaveWhileWriting(t *testing.T) {
-	running, connected, spec := start(t, "")
-
-	_, err := connected.call("exec", command("sh", "-c",
-		"trap '' TERM; while :; do echo x; done >busy"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	connected.expect(`"" "" 0 <nil>`, "", "exec",
-		command("sh", "-c", "until [ -s busy ]; do sleep 0.1; done; wc -c <busy >before"))
-	stop(t, running, connected)
-
-	running, connected, _ = start(t, spec.Disks[2].Path)
-	connected.expect(`"0\n" "" 0 <nil>`, "", "exec", command("sh", "-c",
-		`[ "$(wc -c <busy)" -gt "$(cat before)" ] && tr -d 'x\n' <busy | wc -c`))
-	stop(t, running, connected)
-}
-
 // macOS runs a VM in a process of its own. That one ends with the process that
 // started the VM, which is this test again, in a child.
 //

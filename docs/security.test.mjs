@@ -128,13 +128,18 @@ export function check(files) {
 }
 
 // The scripts that boot a real guest, and the workflow that runs them. A line
-// `run FOLDER PROGRAM TEST...` in a script names the tests that have to pass.
+// `run FOLDER PROGRAM TEST...` in a script names the tests that have to pass. A job
+// or step with the condition `false` doesn't run, and a comment names nothing.
 const guestWorkflow = ".github/workflows/vz.yml"
 const guestScripts = ["images/vm-base/supervisor-test.sh", "images/vm-base/driver-test.sh"]
+const enabled = ({ if: condition }) => !/^(?:\$\{\{)?\s*false\s*(?:\}\})?$/.test(condition)
+const uncommented = shell => shell.replace(/(^|\s)#.*$/gm, "$1")
 function guestTests(read) {
-  const steps = read(guestWorkflow) ?? ""
+  const { jobs = {} } = parse(read(guestWorkflow) ?? "") ?? {}
+  const steps = Object.values(jobs).filter(enabled).flatMap(job => job.steps ?? []).filter(enabled)
+    .map(step => uncommented(step.run ?? "")).join("\n")
   const runs = guestScripts.filter(script => new RegExp(`^\\s*bash ${literal(script)} `, "m").test(steps))
-    .flatMap(script => [...(read(script) ?? "").matchAll(/^run (\S+) ((?:.*\\\n)*.*)$/gm)])
+    .flatMap(script => [...uncommented(read(script) ?? "").matchAll(/^run (\S+) ((?:.*\\\n)*.*)$/gm)])
   return new Set(runs.flatMap(([, dir, rest]) => (rest.match(/\bTest\w+/g) ?? []).map(name => `${dir}/${name}`)))
 }
 // The requirements of one control: the code and tests exist, the page shows them, and `x-afakt-tested` follows from them.
@@ -251,7 +256,14 @@ x-afakt-requirements:
 | It waits. | None |
 `
 const driver = guestScripts[1]
-const code = { [guestWorkflow]: `  bash ${driver} "$b"\n`, [driver]: "run a \"$b\" TestOther \\\n  TestAccept\n", "a.go": "const (\n\tlimit = 1\n)\n\nfunc accept() {}\n", "a/a_test.go": "func TestAccept(t *testing.T) {}\n" }
+const workflow = `jobs:
+  boot:
+    steps:
+      - name: Boot
+        run: |
+          bash ${driver} "$b"
+`
+const code = { [guestWorkflow]: workflow, [driver]: "run a \"$b\" TestOther \\\n  TestAccept\n", "a.go": "const (\n\tlimit = 1\n)\n\nfunc accept() {}\n", "a/a_test.go": "func TestAccept(t *testing.T) {}\n" }
 const control1 = (from = "", to = "", sources = code) => {
   assert.ok(tested.includes(from))
   return checkControl("c.md", tested.replace(from, to), file => sources[file]).join("\n")
@@ -262,8 +274,13 @@ assert.match(control1("", "", { ...code, "a/a_test.go": "// TestAccept is gone.\
 assert.equal(control1("shows: stand-in", "shows: real-guest"), "")
 for (const other of [
   { [driver]: "# TestAccept\nrun a \"$b\" TestOther\n" }, // not named
+  { [driver]: "run a \"$b\" TestOther # TestAccept\n" }, // only in a comment
+  { [driver]: "run a \"$b\" TestOther \\\n  # TestAccept\n" },
   { [driver]: "run b \"$b\" TestAccept\n" }, // the test of another folder
-  { [guestWorkflow]: `  # bash ${driver} "$b"\n` }, // a script that CI doesn't run
+  { [guestWorkflow]: workflow.replace("bash", "# bash") }, // a script that CI doesn't run
+  { [guestWorkflow]: workflow.replace("- name: Boot", "- if: false") },
+  { [guestWorkflow]: workflow.replace("- name: Boot", "- if: ${{ false }}") },
+  { [guestWorkflow]: workflow.replace("    steps:", "    if: false\n    steps:") },
 ]) assert.match(control1("shows: stand-in", "shows: real-guest", { ...code, ...other }), /doesn't run TestAccept/)
 assert.match(control1("a.go", "b.go"), /b\.go doesn't exist/)
 assert.match(control1("| It waits. | None |", ""), /add the row "\| It waits\. \| None \|"/)

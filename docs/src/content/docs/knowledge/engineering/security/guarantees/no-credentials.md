@@ -17,7 +17,7 @@ afakt gives the guest no credential of the user or of a service. With an LLM pro
 
 A guest gets one secret, [the key of its boot](../assets/boot-key.md), which works only for the guest's own connection to the supervisor. This is true whatever the guest does, unless it takes over a process on the Mac.
 
-The key stays off the guest's disks. `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) boots a real guest, has it save its workspace, and then searches both disks for that key.
+`TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) boots a real guest and has it save its workspace. After that, neither of the guest's two writable disks holds that key in one piece, as PEM or DER. The test doesn't look for the key in another form, or before a save.
 
 ## Upheld by
 
