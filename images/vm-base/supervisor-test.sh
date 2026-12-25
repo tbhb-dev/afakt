@@ -125,14 +125,17 @@ workload() {
 
 # --rm deletes the workload and ends its supervisor, which can take a moment.
 cleaned() {
-  local attempt left
+  local folder=${1:-$assets} attempt left pids
   for ((attempt = 0; attempt < 50; attempt++)); do
-    left=$(ls -A "$assets/local" || true)
-    left+=$(running afakt-workload)
-    [[ -n $left ]] || return 0
+    left=
+    if [[ -d $folder/local ]]; then
+      left=$(find "$folder/local" -mindepth 1 -maxdepth 1 \! \( -type f -name '*.failed.log' \) -print)
+    fi
+    pids=$(running afakt-workload)
+    [[ -n $left || -n $pids ]] || return 0
     sleep 0.1
   done
-  echo "afakt left $left in $assets/local" >&2
+  printf 'afakt left files "%s" and supervisor PIDs "%s" for %s\n' "$left" "$pids" "$folder" >&2
   status=1
 }
 # afakt refuses to start a workload below 10 GiB, so show what this Mac has.
@@ -140,6 +143,56 @@ df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
 cleaned
+
+# Append a replacement init to the pinned image, as in boot.sh.
+panic_image() (
+  cd "$1"
+  mkdir overlay
+  gzip -dc initrd | (cd overlay && cpio -idm init)
+  STEP=$2 awk '/^exec switch_root / { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
+    overlay/init >overlay/new
+  mv overlay/new overlay/init
+  chmod 755 overlay/init
+  (cd overlay && printf '%s\n' init | cpio -o -H newc | gzip -1) >>initrd
+  rm -r overlay
+)
+
+panicked() {
+  local phase=$1 limit=$2 pattern=$3 command=$4 step=$5
+  local folder=$dir/$phase got=0 out err began
+  mkdir "$folder"
+  prepare "$folder"
+  panic_image "$folder" "$step"
+
+  # Bound the CLI wait even if a reboot leaves the connection open. The
+  # supervisor still sees its caller disconnect, and cleaned checks its exit.
+  began=$SECONDS
+  AFAKT_STORAGE_ASSETS=$folder python3 - "$limit" "$dir/afakt" workload run --local --rm -- sh -c "$command" \
+    >"$dir/out" 2>"$dir/err" <<'PY' || got=$?
+import subprocess
+import sys
+
+try:
+    result = subprocess.run(sys.argv[2:], stdin=subprocess.DEVNULL, timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+sys.exit(result.returncode)
+PY
+  out=$(<"$dir/out")
+  err=$(<"$dir/err")
+  printf 'panicked %s after %ss: status %s, output "%s", errors "%s"\n' \
+    "$phase" "$((SECONDS - began))" "$got" "$out" "$err"
+  if [[ $got != 125 || -n $out || ! $err =~ $pattern ]]; then
+    status=1
+  fi
+  cleaned "$folder"
+}
+
+panicked early 90 'no sign-in from the guest within a minute:.*kernel may have crashed' \
+  true 'exec /bin/false'
+panicked late 30 'guest connection lost:.*kernel or its own program may have crashed' \
+  'touch /workspace/panic; sleep 100' \
+  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {
