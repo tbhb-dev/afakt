@@ -58,9 +58,9 @@ Whoever started the command can't see the rest of its output or its exit status.
 - **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` kills its shell after a `SIGTERM`, but not after the terminal closes.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
 - **Ctrl-C on a command that started programs in the background.** A shell makes a program that it starts with `&` ignore the interrupt, and signals don't go to one that starts with `setsid`. If the command itself ends, both keep running.
-- **An interrupt while the command starts, in a workload that doesn't answer.** `exec` and `shell` then can't stop the command, and it can start later.
+- **An interrupt while the command starts, in a workload that doesn't answer.** `exec` and `shell` then can't stop the command, and it can start later. The same can happen when two signals arrive within a millisecond, because the second one ends `afakt` before it has sent the kill.
 
-Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. A command has no time limit: with simulated time, one that had been quiet for 70 minutes still passed on 4 MiB of input and output.
+Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. The two interrupts during the start were reproduced with real workloads at `df35f5555`. A command has no time limit: with simulated time, one that had been quiet for 70 minutes still passed on 4 MiB of input and output.
 
 ## Prevention
 

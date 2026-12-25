@@ -58,7 +58,7 @@ Some programs in the background keep running:
 - A program that starts with `setsid` gets none of these signals.
 - Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
-If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, or until a second signal. `COMMAND` can still run afterward if the workload doesn't answer.
+If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, and a second signal ends it at once. `COMMAND` can still run afterward if the workload doesn't answer in that second, if both signals arrive at the same moment, or if your Mac is so busy that the request to start `COMMAND` arrives more than 0.1 seconds late.
 
 If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
 
