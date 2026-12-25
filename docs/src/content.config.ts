@@ -28,9 +28,9 @@ const extend = fields.superRefine((data, ctx) => {
       })
     }
   }
-  // Every docs page shows its last-updated date, and CI checks that a changed page bumps it.
+  // Every docs page shows a date. A new page sets it, and an edit leaves it alone.
   if (!("updated" in data) || !data.updated) {
-    ctx.addIssue({ code: "custom", path: ["updated"], message: 'Set updated: "YYYY-MM-DD" to the date of this change.' })
+    ctx.addIssue({ code: "custom", path: ["updated"], message: 'Set updated: "YYYY-MM-DD" to the date when you write the page.' })
   }
 })
 
