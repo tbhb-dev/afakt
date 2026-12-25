@@ -40,7 +40,7 @@ jobs:
       matrix:
         include:
           - site: storybook
-            target: //design:storybook
+            target: //design:storybook_dist
           - site: docs
             target: //docs:dist
     steps:
