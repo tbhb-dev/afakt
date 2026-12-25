@@ -78,7 +78,7 @@ These commands talk to `afakt server` through its socket, so the server has to b
 : The command failed, or an option was wrong. Standard error has a line `error: CODE: MESSAGE`, and the next step.
 
 `2`
-: You pressed Ctrl-C, and the server didn't change anything.
+: You pressed Ctrl-C. It ends a check, but the server finishes a save that has started.
 
 `4`
 : The server needs you to sign in to afakt first.

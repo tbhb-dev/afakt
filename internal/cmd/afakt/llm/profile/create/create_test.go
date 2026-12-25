@@ -179,7 +179,8 @@ func TestAfterCreate(t *testing.T) {
 
 	//nolint:gosec // The keys are error codes.
 	for reason, advice := range map[string]string{
-		"secret-store-locked":      "Unlock your keychain, or choose Always Allow ",
+		"secret-store-locked":      "Its secret is saved, but your keychain is locked. ",
+		"secret-store-unanswered":  "Its secret is saved, but the keychain didn't answer in time. ",
 		"secret-store-denied":      "macOS refused access to its secret. Restart the server, ",
 		"secret-needs-rotation":    "Its secret no longer works. Use another name ",
 		"secret-store-unavailable": "The server's log can say why\n",

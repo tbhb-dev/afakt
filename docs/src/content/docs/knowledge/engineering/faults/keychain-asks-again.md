@@ -54,7 +54,7 @@ Somebody tried that on December 25, 2026, on a Mac with its real login keychain 
 
 ## Detection
 
-The Mac shows a window about `afakt` and an item whose name starts with `afakt/deployment_`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-locked`, with the message `the secret store is locked`, although the keychain is open. The server's log then has `secret store locked: nobody answered`. If someone refuses, or macOS can't show the window, the status is 503 too, with `secret-store-denied` and `the secret store refused access`.
+The Mac shows a window about `afakt` and an item whose name starts with `afakt/deployment_`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-unanswered`, with the message `the keychain didn't answer in time`, which goes on to say that a person has to choose **Always Allow** in the Mac's window. In the server's log, you then find `secret store didn't answer in time`. If someone refuses, or macOS can't show the window, the status is 503 too, with `secret-store-denied` and `the secret store refused access`.
 
 A `GET` request for the LLM profile succeeds in both cases, with status 200. Its answer has the same code as the `state_reason`.
 
@@ -62,7 +62,7 @@ A `GET` request for the LLM profile succeeds in both cases, with status 200. Its
 
 ### What afakt does
 
-It stops waiting after 30 seconds. The window may still be there. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret. It also drops the value if it can't check for other profiles after a deletion.
+It stops waiting after 30 seconds. The window may still be there. A save without an answer can still write its value later, although the server didn't create the secret. At its next start, the server deletes that value. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret. It also drops the value if it can't check for other profiles after a deletion.
 
 ### What to do
 

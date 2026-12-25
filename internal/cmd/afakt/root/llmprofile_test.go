@@ -97,7 +97,7 @@ func TestLLMProfileStates(t *testing.T) {
 		"", "not-loaded", "unavailable, secret-store-locked", "unavailable, secret-store-denied",
 		"unavailable, secret-store-unavailable", "unavailable, audit-unavailable",
 		"needs-rotation, secret-needs-rotation", "needs-rotation, secret-missing",
-		"secret-deleted, secret-deleted",
+		"secret-deleted, secret-deleted", "unavailable, secret-store-unanswered",
 	} {
 		body := fmt.Sprintf(`{"state":%q}`, state)
 		if name, reason, ok := strings.Cut(state, ", "); ok {

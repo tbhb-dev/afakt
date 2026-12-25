@@ -75,7 +75,7 @@ The prompt needs a terminal for standard input and standard error. The command n
 : The command failed. If the message says that the profile exists now, don't create it again.
 
 `2`
-: You pressed Ctrl+C, or Ctrl+D without a token. The message says if the server has already saved something, or may have.
+: You pressed Ctrl+C, or Ctrl+D without a token. Ctrl+C ends a check of a token, but the server finishes a save that has started. The message says if the server has already saved something, or may have.
 
 ## Failures
 
@@ -105,8 +105,8 @@ These happen before the command creates a profile:
 `check-failed`, `timeout`
 : The server couldn't check the token. Run the command again later. The same token still works.
 
-`secret-store-locked`, `secret-store-denied`
-: The server can't use your keychain. Log in at the Mac, or run `security unlock-keychain`. If macOS asks a question on the Mac's screen, choose **Always Allow**. Then run the command again.
+`secret-store-locked`, `secret-store-unanswered`, `secret-store-denied`
+: The server can't use your keychain, so it didn't create the secret. Log in at the Mac, or run `security unlock-keychain`. If macOS asks a question on the Mac's screen, choose **Always Allow**. Then run the command again. The same token still works.
 
 `server-unreachable`
 : Start the server with `afakt server start`.
@@ -127,7 +127,10 @@ This can happen at any time too:
 In these cases, the profile exists, but the server can't use its secret:
 
 `secret-store-locked`
-: macOS has locked the keychain, or nobody answered its question within 30 seconds. Log in at the Mac, or run `security unlock-keychain`. If macOS asks again, choose **Always Allow**. The profile then works by itself.
+: macOS has locked the keychain. You don't have to save the secret again. Log in at the Mac, or run `security unlock-keychain`. The profile then works by itself.
+
+`secret-store-unanswered`
+: The keychain didn't answer within 30 seconds. You don't have to save the secret again. If the Mac shows a window about `afakt`, choose **Always Allow** there, or when it asks again. The profile then works by itself.
 
 `secret-store-denied`
 : You or macOS refused access to the secret. Restart the server. The next time something uses the profile, choose **Always Allow**.

@@ -355,7 +355,7 @@ deps:
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore:
     mayDependOn: [domain, driver_secret, out_secretstore, out_secretstoretest, s_safego]
-    canUse: [cgo]
+    canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_githubapp:
     mayDependOn: [domain, out_secretprovider_githubapp]
     canUse: [jwt]
