@@ -200,7 +200,9 @@ func TestGrantImagePullExpiry(t *testing.T) {
 		check := func(name, want string, recs ...secret.Secret) {
 			fix, values := newImageFixture(recs...)
 			log := slog.New(slog.NewTextHandler(fix.output, nil))
-			svc := secrets.New(rawListStore{fix.database}, values, fix.database, fix.lock, log, "d1")
+			svc := secrets.New(
+				rawListStore{fix.database}, values, fix.database, fix.lock, log, "d1",
+			)
 			grant, err := svc.GrantImagePull(t.Context(), "p1")
 
 			if want == "" && (!errors.Is(err, secrets.ErrNoImageToken) ||
