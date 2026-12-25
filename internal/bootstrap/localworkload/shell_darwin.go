@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/signal"
+	"sync"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -36,32 +38,33 @@ shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`
 
+func shellCommand(terminalType string, size workload.TerminalSize) workload.Command {
+	return workload.Command{
+		TTY:  true,
+		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
+		Env:  nil,
+		Dir:  "",
+		Size: &size,
+	}
+}
+
 func interact(caller context.Context, guest port.Guest, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
 
-	width, height, err := term.GetSize(terminalFD)
+	size, err := windowSize(terminalFD)
 	if err != nil {
-		return 0, errors.Join(err)
+		return 0, err
 	}
 
 	ctx, cancel := context.WithCancel(caller)
 	defer cancel()
 
-	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
-	command := workload.Command{
-		TTY:  true,
-		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
-		Env:  nil,
-		Dir:  "",
-		Size: &workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)},
-	}
-
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.
 	proc, err := await(ctx, nil, maybeStarted, func() (port.Process, error) {
-		return guest.Start(ctx, command, stdout, stderr)
+		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
 	})
 	if err != nil {
 		return 0, errors.Join(err)
@@ -89,12 +92,17 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 		input <- inputErr
 	}()
 
+	var resizing sync.WaitGroup
+
+	resizing.Go(func() { followSize(ctx, terminalFD, proc) })
+
 	exit, err := proc.Wait()
 	if err != nil && ctx.Err() != nil {
 		err = killUnreachable(caller, proc, err)
 	}
 
 	cancel()
+	resizing.Wait()
 
 	// A write of local input can fail because the shell has just ended. Its
 	// status stands, so an input error only explains a failed wait.
@@ -104,6 +112,37 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 	}
 
 	return exit.Code, err
+}
+
+func windowSize(terminalFD int) (workload.TerminalSize, error) {
+	width, height, err := term.GetSize(terminalFD)
+
+	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
+	return workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)}, errors.Join(err)
+}
+
+// followSize sends the window's size to proc, now and after each change, until ctx
+// ends. The window can already have changed while the shell started. A size that's out
+// of date when its turn comes is never sent.
+func followSize(ctx context.Context, terminalFD int, proc port.Process) {
+	changed := make(chan os.Signal, 1)
+
+	signal.Notify(changed, unix.SIGWINCH)
+	defer signal.Stop(changed)
+
+	for {
+		// The guest would end the shell's input after a zero.
+		size, err := windowSize(terminalFD)
+		if err == nil && size.Rows > 0 && size.Columns > 0 {
+			_ = proc.Resize(size) // The shell also works with the old size.
+		}
+
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 // killUnreachable kills a shell that nobody can get back to. If the caller ended the
