@@ -77,6 +77,7 @@ The error depends on how far the client got:
 - **`server-unreachable`:** it never connected, so the secret doesn't exist. The message starts with `No afakt server answers on this computer`.
 - **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as`, with the name of the new secret and the command that uses it.
 - **`server-timeout`:** no answer came within three and a half minutes. The message has the same words.
+- **`server-error` or [`version-mismatch`](server-older-than-afakt.md):** the client couldn't read the answer. The message has the same words.
 - **After Ctrl+C:** the message has them too, and the exit status is 2.
 
 The server logs nothing about a request whose client left.
