@@ -9,19 +9,23 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
 var (
-	errNoCommit  = errors.New("there's no commit yet: make one first")
-	errLineBreak = errors.New("the folder with its objects has a line break in its name")
-	errAnswer    = errors.New("unexpected answer from Git")
+	errNoCommit = errors.New("there's no commit yet: make one first")
+	errAnswer   = errors.New("can't use this answer from Git")
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
 
-// The length of an object's name in each format.
-const sha1Digits, sha256Digits = 40, 64
+// The two answers that head accepts. A folder with a line break in its name,
+// which Git prints as it is, doesn't match.
+var (
+	commitAnswer = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64})\n$")
+	folderAnswer = regexp.MustCompile("^(sha1|sha256)\n([^\r\n]+)\n$")
+)
 
 // Head is the checked-out commit of a repository.
 type Head struct {
@@ -47,11 +51,17 @@ func ReadHead(ctx context.Context, folder string) (Head, error) {
 	return head, nil
 }
 
-// head runs only rev-parse in folder, here and in commit. Other commands, such
-// as status, start the programs that the repository's settings name.
+// head runs only rev-parse in folder. Other commands, such as status, start the
+// programs that the repository's settings name.
 func (g git) head(ctx context.Context, folder string) (Head, error) {
 	// Once, so that a checkout meanwhile can't give two answers.
-	commit, err := g.commit(ctx, folder)
+	commit, text, err := g.run(ctx, folder, "rev-parse", "--verify", "-q", "HEAD")
+
+	exit, exited := errors.AsType[*exec.ExitError](err)
+	if exited && exit.ExitCode() == 1 && text == "" {
+		err = errNoCommit
+	}
+
 	if err != nil {
 		return Head{}, err
 	}
@@ -62,30 +72,14 @@ func (g git) head(ctx context.Context, folder string) (Head, error) {
 		return Head{}, err
 	}
 
-	format, objects, _ := strings.Cut(strings.TrimSuffix(out, "\n"), "\n")
-	if strings.ContainsAny(objects, "\r\n") {
-		return Head{}, fmt.Errorf("%q: %w", objects, errLineBreak)
+	answer := folderAnswer.FindStringSubmatch(out)
+	if !commitAnswer.MatchString(commit) || answer == nil || !filepath.IsAbs(answer[2]) {
+		return Head{}, fmt.Errorf("%q and %q: %w", commit, out, errAnswer)
 	}
 
-	digits := map[string]int{"sha1": sha1Digits, "sha256": sha256Digits}[format]
-	if digits == 0 || len(commit) != digits || strings.Trim(commit, "0123456789abcdef") != "" ||
-		!filepath.IsAbs(objects) {
-		return Head{}, fmt.Errorf(
-			"commit %q, format %q, folder %q: %w", commit, format, objects, errAnswer,
-		)
-	}
-
-	return Head{Commit: commit, Format: format, Objects: objects}, nil
-}
-
-// commit returns the name of the commit that HEAD stands for.
-func (g git) commit(ctx context.Context, folder string) (string, error) {
-	out, text, err := g.run(ctx, folder, "rev-parse", "--verify", "-q", "HEAD")
-
-	exit, exited := errors.AsType[*exec.ExitError](err)
-	if exited && exit.ExitCode() == 1 && text == "" {
-		return "", errNoCommit
-	}
-
-	return strings.TrimSuffix(out, "\n"), err
+	return Head{
+		Commit:  strings.TrimSuffix(commit, "\n"),
+		Format:  answer[1],
+		Objects: answer[2],
+	}, nil
 }

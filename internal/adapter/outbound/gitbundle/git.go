@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -52,11 +51,10 @@ func find(ctx context.Context) (git, error) {
 	found := git{path: path, env: nil}
 
 	out, _, err := found.run(ctx, "/", "version")
-	if err != nil {
-		return git{}, err
+	if err == nil {
+		err = checkVersion(out)
 	}
 
-	err = checkVersion(out)
 	if err != nil {
 		return git{}, fmt.Errorf("%s: %w", path, err)
 	}
@@ -70,18 +68,8 @@ func checkVersion(out string) error {
 	var major, minor int
 
 	_, err := fmt.Sscanf(out, "git version %d.%d", &major, &minor)
-	if err != nil {
-		return fmt.Errorf(
-			"can't read a version from %s: %w",
-			strconv.QuoteToASCII(out[:min(len(out), errorBytes)]),
-			errVersion,
-		)
-	}
-
-	if major < minMajor || major == minMajor && minor < minMinor {
-		version := strings.TrimSpace(strings.TrimPrefix(out, "git version "))
-
-		return fmt.Errorf("this is Git %s: %w", strconv.QuoteToASCII(version), errVersion)
+	if err != nil || major < minMajor || major == minMajor && minor < minMinor {
+		return fmt.Errorf("found %+.256q: %w", strings.TrimSpace(out), errVersion)
 	}
 
 	return nil
@@ -121,11 +109,8 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 	}
 
 	text := string(stderr.Next(errorBytes))
-	if text == "" {
-		return "", "", fmt.Errorf("git %s: %w", name, err)
-	}
 
-	return "", text, fmt.Errorf("git %s: %s: %w", name, strconv.QuoteToASCII(text), err)
+	return "", text, fmt.Errorf("git %s: %+q: %w", name, text, err)
 }
 
 // isGitVariable says whether an entry of an environment is for Git. Windows
