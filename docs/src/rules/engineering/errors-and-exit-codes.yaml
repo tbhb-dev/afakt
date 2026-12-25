@@ -8,12 +8,15 @@ x-afakt-scope: This standard applies to command-line programs in any language in
 x-afakt-rules:
   errors-and-exit-codes-001:
     level: must
-    rule: Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`).
-    reason: Callers can tell interruption, authentication, and an available update from other failures.
+    rule: Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`). From `afakt workload run` and `afakt-launch`, return `125` for a failure of their own, `126` for a program that can't run, and `127` for a missing program or working folder.
+    reason: Callers can tell interruption, authentication, and an available update from other failures, and a failure of afakt from one of the program that it ran.
     verification:
       - method: test
         program: //internal/cmdutil:cmdutil_test
         shows: "`cmdutil.Exit` turns each class of error into the number that this list has for it, and writes nothing to `stderr` for an update."
+      - method: test
+        program: //internal/guest/launch:launch_test
+        shows: The launcher ends with `125` for a request that it can't carry out, `126` for a program that can't run, and `127` for a missing program or working folder.
       - method: inspection
         shows: Each failure in a changed command returns the error whose class says what happened, and a program that doesn't end through `cmdutil.Exit` exits with the number that this list has for the case.
       - method: inspection

@@ -68,7 +68,7 @@ x-afakt-rules:
     reason: Code that nothing calls today can get a caller.
     verification:
       - method: inspection
-        shows: An entry that turns off an alert covers one advisory, and beside it are the reason and the date on which it ends.
+        shows: An entry that turns off an alert covers one advisory in one component, and beside it are the reason and the date on which it ends.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/vulnerabilities.md

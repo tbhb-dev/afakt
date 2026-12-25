@@ -36,7 +36,7 @@ for _, number := range numbers {
 
 To fix it:
 
-- Make one `gh pr list` call before the loop, and pass its result on.
+- Make one `gh pr list` call before the loop, through the one function that starts `gh`, and pass its result on.
 - Wait for an event instead of sleeping.
 - Loop over `handle` and pass `values` to `sum` directly. In Go, read with a `bufio.Scanner` instead of reading the whole file.
 

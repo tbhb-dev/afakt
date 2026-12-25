@@ -15,11 +15,11 @@ x-afakt-rules:
         shows: Someone who knows only the package's name can say what its exported names are about.
   naming-002:
     level: must
-    rule: Don't call a package, module, library, or Bazel target `core`, `shell`, `common`, `util`, `utils`, `helpers`, `misc`, or `shared`.
+    rule: Don't call a package, module, library, or Bazel target `core`, `common`, `util`, `utils`, `helpers`, `misc`, or `shared`. Call one `shell` only if it's about a shell, such as the package of the command `afakt workload shell`.
     reason: A catch-all name collects unrelated code because it never says what doesn't belong.
     verification:
       - method: inspection
-        shows: The name of a new Bazel target, and the last part of the path of a new package, module, or library, is none of `core`, `shell`, `common`, `util`, `utils`, `helpers`, `misc`, and `shared`.
+        shows: The name of a new Bazel target, and the last part of the path of a new package, module, or library, is none of `core`, `common`, `util`, `utils`, `helpers`, `misc`, and `shared`, and one with the name `shell` starts, checks, or describes a shell or its scripts.
   naming-003:
     level: must
     rule: Spell a package name in lowercase letters and digits, with the separator its language allows and no other punctuation.
@@ -29,14 +29,14 @@ x-afakt-rules:
         shows: The package's name has no capital letter, and no punctuation apart from the hyphen or underscore that packages in its language use.
   naming-004:
     level: must
-    rule: Name a field in lowercase `snake_case`, as in `schema_version` and `enforced_by`.
+    rule: Name a field in lowercase `snake_case`, as in `schema_version` and `exit_code`. Only the `x-afakt-` fields of the docs, and the fields inside them, have hyphens.
     reason: One case lets a reader guess a field name without looking it up.
     verification:
       - method: test
         program: bazel build
         shows: Each field in the schemas under `api/` matches `^_?[a-z][a-z0-9_]*$`, or Bazel can't build the documents that it makes from them.
       - method: inspection
-        shows: Outside `api/`, each key that a change defines for afakt's own files, logs, and output has only lowercase letters, digits, and the character `_`.
+        shows: Outside `api/`, each key that a change defines for afakt's own files, logs, and output has only lowercase letters, digits, and the character `_`, unless it's one of the `x-afakt-` fields in `docs/cue/` or inside one.
   naming-005:
     level: should
     rule: Keep one field name for one concept across formats, changing only the case convention, as in `run_id` for a field and `AFAKT_RUN_ID` for an environment variable.
@@ -70,11 +70,11 @@ x-afakt-rules:
         shows: Each new name for a concept is in the Terms index or a dictionary, and if it takes the place of a coined one, the change adds the old one to the swap list.
   naming-009:
     level: should
-    rule: Don't put a lifecycle word such as `new`, `old`, `temp`, `final`, or a version suffix in the name of a package, a field, a run, or a ref.
+    rule: Don't put a lifecycle word such as `new`, `old`, `temp`, `final`, or a version suffix in the name of a package, a field, a run, or a ref. The version of an API, as in `api/guest/v1`, is fine.
     reason: The name remains accurate after the thing it describes changes state.
     verification:
       - method: inspection
-        shows: The name has no word for an age or a stage, such as `new` or `final`, and no number of a version, so it still fits after the next change.
+        shows: The name has no word for an age or a stage, such as `new` or `final`, and no number of a version other than an API's, so it still fits after the next change.
 x-afakt-relations:
   see-also:
     - standards.yaml
