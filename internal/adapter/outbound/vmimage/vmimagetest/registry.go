@@ -7,8 +7,11 @@ package vmimagetest
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -203,6 +206,90 @@ func (r *Registry) referrers(writer http.ResponseWriter, req *http.Request, subj
 	data, err := json.Marshal(index)
 	if err == nil {
 		_, _ = writer.Write(data)
+	}
+}
+
+// Storage is the host that a Private registry redirects the download of a blob to.
+const Storage = "storage.example"
+
+// Private is a registry that wants a sign-in, as GitHub's does. Used as a
+// transport, it stands for every host, so nothing leaves the test.
+type Private struct {
+	Registry *Registry
+	Host     string                  // Its public name.
+	SignIn   string                  // The one user and password that it takes, with a colon between.
+	Realm    string                  // Where it sends a client for the sign-in.
+	Fail     func(*http.Request) int // The status to answer with instead, or 0. It can be nil.
+
+	mu    sync.Mutex
+	asked map[string]bool
+}
+
+// Asked returns the hosts that got a request, and whether one had credentials.
+func (p *Private) Asked() map[string]bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return maps.Clone(p.asked)
+}
+
+// RoundTrip answers for the registry, its storage, and any other host.
+func (p *Private) RoundTrip(req *http.Request) (*http.Response, error) {
+	err := req.Context().Err()
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	credentials := req.Header.Get("Authorization")
+
+	p.mu.Lock()
+	if p.asked == nil {
+		p.asked = map[string]bool{}
+	}
+
+	p.asked[req.URL.Host] = p.asked[req.URL.Host] || credentials != ""
+	p.mu.Unlock()
+
+	answer := httptest.NewRecorder()
+
+	status := 0
+	if p.Fail != nil {
+		status = p.Fail(req)
+	}
+
+	switch {
+	case status != 0:
+		answer.Code = status
+		// As careless as a registry can be.
+		fmt.Fprintf(answer.Body, `{"errors":[{"code":"DENIED","message":%q}]}`,
+			credentials+" at "+req.URL.String())
+	case strings.TrimSuffix(req.URL.Host, ":443") == p.Host:
+		p.home(answer, req, credentials)
+	default:
+		p.Registry.ServeHTTP(answer, req)
+	}
+
+	result := answer.Result()
+	result.Request = req
+
+	return result, nil
+}
+
+// home answers at the registry's own address.
+func (p *Private) home(answer *httptest.ResponseRecorder, req *http.Request, credentials string) {
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte(p.SignIn))
+
+	switch {
+	case req.URL.Path == "/token" && credentials == basic:
+		_, _ = answer.WriteString(`{"token":"session"}`)
+	case credentials != "Bearer session":
+		answer.Header().Set("WWW-Authenticate", `Bearer realm="`+p.Realm+`",service="registry"`)
+		answer.WriteHeader(http.StatusUnauthorized)
+	case strings.Contains(req.URL.Path, "/blobs/"):
+		answer.Header().Set("Location", "https://"+Storage+req.URL.Path+"?signature=hunter2")
+		answer.WriteHeader(http.StatusTemporaryRedirect)
+	default:
+		p.Registry.ServeHTTP(answer, req)
 	}
 }
 

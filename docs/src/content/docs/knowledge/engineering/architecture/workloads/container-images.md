@@ -166,11 +166,14 @@ The code that fetches images can check this before any part of the image arrives
 | Part | What has to be true |
 | --- | --- |
 | Digest | The signature covers the digest from step 1 |
+| Kind | The signed statement is `https://sigstore.dev/cosign/sign/v1`, which `cosign sign` writes. Other statements about the same digest, such as a list of its software, don't count |
 | Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
 | Certificate | The authority of `sigstore` issued it, and a public log of certificates has it |
 | Time | The transparency log of `sigstore` has the signature, and a trusted time shows that the certificate was valid then |
 
-If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature.
+If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature. A signature that the registry lists and no longer has gets an error of its own, because the image itself isn't missing.
+
+**The signature shows who published an image, and not that it's the newest one.** Somebody with write access to the package can still move a tag back to an older image, whose signature stays good.
 
 ### Sign-in to a private registry
 
@@ -187,6 +190,11 @@ The worker pulls every image. Neither the supervisor nor the guest ever sees a t
 - **Public images don't need a sign-in,** and the worker doesn't send a token for them.
 
 **Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
+
+Today, the code that fetches images can sign in, but no command does that yet:
+
+- **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
+- **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 
 ## A project's own image
 
@@ -316,7 +324,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. No command signs in to a registry yet, so they all only get public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |

@@ -13,6 +13,7 @@ go_library(
         "lease.go",
         "local.go",
         "machine.go",
+        "privateimage.go",
         "spec_decode.go",
         "spec_document.go",
         "spec_resolve.go",
@@ -30,6 +31,7 @@ go_test(
     srcs = [
         "id_test.go",
         "lease_test.go",
+        "privateimage_test.go",
         "spec_document_test.go",
         "state_internal_test.go",
         "violations_test.go",
