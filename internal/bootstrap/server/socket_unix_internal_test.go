@@ -69,7 +69,7 @@ func TestSocketInUse(t *testing.T) {
 		t.Fatalf("new socket: %v, %v", before, err)
 	}
 
-	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil)
+	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil, newOwnFiles(nil))
 	if !errors.Is(err, errSocketInUse) || !strings.Contains(err.Error(), path) {
 		t.Errorf("second server: %v", err)
 	}
@@ -140,8 +140,8 @@ func TestServerStatus(t *testing.T) {
 	if socket := os.Getenv(statusSocket); socket != "" {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
-		requireOK(t, serve(t.Context(), log, cfg, nil, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests)))
+		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil)))
 
 		return
 	}
