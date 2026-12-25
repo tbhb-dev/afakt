@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [socket-left-behind.md, migration-interrupted.md, restart-during-create.md, server-away-during-request.md]
+  can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
     names: [runServer]
