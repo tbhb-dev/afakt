@@ -85,8 +85,9 @@ func (g *guest) answers(
 	}
 }
 
-// Start starts a command. The end of ctx gives up its streams, and the command goes
-// on.
+// Start starts a command. If ctx ends before Start has returned, Start kills the
+// command, which takes up to a second. Later, the end of ctx only gives up the
+// command's streams, and the command goes on.
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
@@ -110,11 +111,27 @@ func (g *guest) Start(
 	proc.tty, proc.target.TaskId = cmd.TTY, &params.Id
 
 	err := proc.open(ctx, "exec", params, out, stderr)
+
+	if ctx.Err() != nil {
+		if !unsent(err) {
+			proc.abandon(ctx)
+		}
+
+		return nil, errors.Join(ctx.Err())
+	}
+
 	if err != nil {
 		return nil, err
 	}
 
 	return proc, nil
+}
+
+// unsent reports whether an error of [guest.send] says that no request has left,
+// or that the workload has ended.
+func unsent(err error) bool {
+	return errors.Is(err, control.ErrNotSent) || errors.Is(err, errRefused) ||
+		errors.Is(err, workload.ErrStopped)
 }
 
 func (g *guest) Exec(
@@ -195,15 +212,7 @@ func (t *task) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
-	params := t.target
-	params.Signal = guestv1.SignalName(sig)
-
-	conn, err := t.g.send(ctx, "signal", params)
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(conn.Close())
+	return t.signal(ctx, sig)
 }
 
 // Resize goes between the parts of a long write to the task's input.
@@ -213,6 +222,38 @@ func (t *task) Resize(size workload.TerminalSize) error {
 	}
 
 	return errors.Join(t.stream.Resize(ttySize(size)))
+}
+
+// abandon kills a command that may be starting, within a second. The guest's signal
+// waits for the start. It can also overtake the request, and then finds no task. The
+// supervisor gives up a request in less than askAgain after its client has gone, so
+// the second signal finds the command, or there's none. ctx can have ended.
+func (t *task) abandon(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+
+	err := t.signal(ctx, workload.Kill)
+
+	answer, ok := errors.AsType[*control.Error](err)
+	if ok && answer.Data.Reason == "no_such_task" {
+		select {
+		case <-ctx.Done():
+		case <-time.After(askAgain):
+			_ = t.signal(ctx, workload.Kill)
+		}
+	}
+}
+
+func (t *task) signal(ctx context.Context, sig workload.Signal) error {
+	params := t.target
+	params.Signal = guestv1.SignalName(sig)
+
+	conn, err := t.g.send(ctx, "signal", params)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(conn.Close())
 }
 
 func ttySize(size workload.TerminalSize) guestv1.TtySize {
