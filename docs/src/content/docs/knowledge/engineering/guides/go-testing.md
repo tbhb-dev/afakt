@@ -88,7 +88,7 @@ In a `synctest` bubble, time moves only when every goroutine waits. Check that n
 
 ## Look for data races
 
-A job on `main` runs the Go tests with the race detector after each merge. No pull request does, so run it yourself when you change code with goroutines:
+A job runs the Go tests with the race detector on `main`. No pull request does, so run it yourself when you change code with goroutines:
 
 ```sh
 bazelisk test --config=race //internal/guest/rpc:all

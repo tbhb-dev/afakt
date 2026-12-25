@@ -36,7 +36,7 @@ x-afakt-rules:
         shows: A state model in the repository checks the property and states its fairness and fault assumptions, and a failed check leaves a counterexample.
   go-testing-005:
     level: must
-    rule: Keep the Go tests free of data races. A job on `main` runs them with the race detector after each merge.
+    rule: Keep the Go tests free of data races. A job runs them with the race detector on `main`.
     reason: Concurrent accesses that reach the same state can expose data races.
     verification:
       - method: inspection
