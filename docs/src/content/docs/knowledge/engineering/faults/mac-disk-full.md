@@ -67,11 +67,11 @@ Other parts of afakt meet a full disk too:
 
 ## Cause
 
-Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB, which nothing deletes. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB. The logs of deleted workloads take up to 1 GB together. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
 
 ## Prevention
 
-`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. Running workloads, and anything else on the Mac, can still fill the rest.
+`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. They warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
 
 ## Detection
 
