@@ -29,11 +29,11 @@ x-afakt-rules:
         shows: Each `CREATE TABLE` declares one column as `PRIMARY KEY`, and its name is `id`.
   database-004:
     level: must
-    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`, with a word for the row's role in front if the table alone leaves the row unclear, as in `cache_worker_id`.
+    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`. If the table alone leaves the row unclear, put the row's role in front, in one or more words, as in `cache_worker_id` for a key to `workers`.
     reason: A reader can tell the referenced table from the column name.
     verification:
       - method: inspection
-        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it and at most a word for the row's role in front.
+        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it and nothing but the row's role in front.
   database-005:
     level: must
     rule: End the name of a `timestamptz` column with `_at` or, for an instant that ends a period, `_until` (as in `blocked_until`). Reserve both suffixes for `timestamptz`.
@@ -50,11 +50,13 @@ x-afakt-rules:
         shows: Every column of the type `boolean` begins with `is_` or `has_`.
   database-007:
     level: must
-    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with the suffix `key` for unique, `fkey`, `check`, `excl`, or `idx`. For a second object on the same columns, or a check or partial index that depends on more than one column, a word for its purpose can follow or replace the columns, as in `outbox_messages_event_document_size_check`.
+    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with every column that the key, the check, or the index lists. The suffix is `key` for a unique constraint or a unique index, `fkey`, `check`, `excl`, or `idx` for any other index. Only three kinds of names differ. For a check on more than one column, one of them or a word for its purpose is enough, and a name can have both, as in `workload_execs_state_ended_check`. A partial index can have a word for its purpose instead of the columns, as in `outbox_messages_pending_idx`. If another constraint or index already has the name, a word for the purpose follows the columns, as in `outbox_messages_event_document_size_check`.
     reason: A constraint error then states the table and what the constraint guards. For most of them, Postgres picks the same name by default. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
     verification:
       - method: inspection
-        shows: Each name after `CONSTRAINT` or `CREATE INDEX` is the table, then in full each column that the key, the check, or the index lists, then the suffix for its kind, a word for the purpose follows or replaces the columns only in the two cases that the rule allows, and the name of a primary key has no column in it.
+        shows: Each name after `CONSTRAINT`, `CREATE INDEX`, or `CREATE UNIQUE INDEX` starts with the name that the table has at the end of the migration, and ends in the suffix for its kind, with nothing between the two for a primary key.
+      - method: inspection
+        shows: Any other name has each listed column in full after the table, except for one that only the `WHERE` of an index uses, unless the name is of one of the three kinds that the rule lets differ.
   database-008:
     level: should
     rule: Write each constraint and index name in the migration instead of leaving Postgres to choose it.
@@ -314,7 +316,7 @@ x-afakt-rules:
   database-050:
     level: must
     rule: List each extension a database uses in ops provisioning, which creates it as the superuser with `CREATE EXTENSION <name> VERSION '<version>'`.
-    reason: "`pgvector`, `pgvectorscale`, `pg_textsearch` and Apache Graph Extension (AGE) all need a superuser to create, and migrations run as the owner role without one. [`CREATE EXTENSION`](https://www.postgresql.org/docs/19/sql-createextension.html)"
+    reason: "`pgvector`, `pgvectorscale`, `pg_textsearch` and Apache Graph Extension (AGE) all need a superuser to create, and migrations run as the owner role without one. [`CREATE EXTENSION`](https://www.postgresql.org/docs/18/sql-createextension.html)"
     verification:
       - method: inspection
         shows: Provisioning has an entry for each extension that a migration names, and creates it as the superuser with `CREATE EXTENSION` and a `VERSION`.
@@ -328,7 +330,7 @@ x-afakt-rules:
   database-052:
     level: must
     rule: Change an extension's version in one change that bumps the image's pin and runs `ALTER EXTENSION <name> UPDATE TO '<version>'` in provisioning.
-    reason: Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/19/sql-alterextension.html)
+    reason: Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/18/sql-alterextension.html)
     verification:
       - method: inspection
         shows: One pull request has both the new pin in the build of the image and an `ALTER EXTENSION` with the same version in provisioning.

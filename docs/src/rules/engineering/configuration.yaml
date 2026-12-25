@@ -351,7 +351,7 @@ x-afakt-rules:
         shows: From the first command that saves a context, the code writes it to the folder that has the user file.
   configuration-042:
     level: must
-    rule: On Windows, make `afakt-server` listen on a Unix domain socket at `server.socket`, whose path may have at most 107 bytes.
+    rule: On Windows, make `afakt-server` listen on a Unix domain socket at `server.socket`, whose path may have at most 107 bytes. The control socket that a workload's supervisor opens is a separate one, and this rule says nothing about it.
     reason: A client connects to the server's socket in the same way on every system. Windows has 108 bytes for the path, and one ends it.
     verification:
       - method: inspection
