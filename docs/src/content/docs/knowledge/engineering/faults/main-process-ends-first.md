@@ -66,7 +66,14 @@ It refuses new commands with that message, and keeps the disks until someone run
 
 **Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
 
-**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself, so use a Linux computer.
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. Copy that file to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+
+```sh
+mkdir files
+debugfs -R 'rdump /workspace files' work
+```
+
+Don't mount the image on a computer that you need. Programs in the workload wrote it, and a crafted file system [can attack the kernel that mounts it](../architecture/workloads/vm-hardening.md#virtual-machine). `debugfs` doesn't mount anything, and works without root. If you have to mount it, use a virtual machine that you can throw away.
 
 ### Not built yet
 

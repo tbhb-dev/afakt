@@ -181,6 +181,7 @@ components:
   s_errs: {in: internal/support/errs}
   s_faults: {in: internal/support/faults/**}
   s_safego: {in: internal/support/safego}
+  s_telemetry: {in: internal/support/telemetry}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
@@ -212,8 +213,10 @@ vendors:
   temporal_client: {in: go.temporal.io/sdk/client}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
-  grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
+  grpc: {in: [google.golang.org/grpc, google.golang.org/grpc/**, google.golang.org/protobuf/**]}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  otel_proto: {in: go.opentelemetry.io/proto/otlp/**}
+  logr: {in: github.com/go-logr/logr}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
@@ -357,6 +360,7 @@ deps:
     canUse: [jwt]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
+    canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
     canUse: [rapid]  # As in domain.
@@ -423,19 +427,23 @@ deps:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [out_cloudhypervisor, out_vmimage, out_imagedisk, domain, guest]
+    mayDependOn:
+      [out_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [oci_registry, xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot:
     mayDependOn: [out_vz, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [xsys]
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
-  out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
+  out_hcs_boot:
+    mayDependOn: [out_hcs, out_cow, out_imagedisk, supervisor, control, domain, s_guestconn, api]
+    canUse: [xsys]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_safego: {mayDependOn: [s_safego]}
+  s_telemetry: {mayDependOn: [s_faults, s_telemetry], canUse: [grpc, logr, otel, otel_proto]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
@@ -469,7 +477,8 @@ deps:
   api: {mayDependOn: [api]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
-                  out_serverapi, s_cliprompt, s_program, s_testkit, service]
+                  out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
+                  service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
@@ -530,7 +539,7 @@ deps:
                   boot_watchdog, driver_service,  # Only a test runs the watchdog.
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, drv_files_host, out_serverapi, in_supervisorlink,
-                  out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy]
+                  out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
     mayDependOn: [app, driver_programs, driver_programs_host, drv_files_host, out_bundlefetch, out_installation,

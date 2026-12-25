@@ -76,7 +76,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 
 ## Today
 
-`GET /readyz` checks Temporal, NATS, and PostgreSQL if they run outside the server. No part of afakt collects faults or links them. afakt doesn't raise alarms either. Each subsystem has its own way to try again, and some never report that they gave up. [Losing NATS](../../faults/nats-down.md) is an example.
+`GET /readyz` checks Temporal, NATS, and PostgreSQL if they run outside the server. It also checks that [the server's own files](../../faults/server-folder-deleted.md) are still there, but not whether the built-in services still work. No part of afakt collects faults or links them. afakt doesn't raise alarms either. Each subsystem has its own way to try again, and some never report that they gave up. [Losing NATS](../../faults/nats-down.md) is an example.
 
 ## Without a server
 

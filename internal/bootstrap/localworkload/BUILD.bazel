@@ -61,20 +61,19 @@ go_test(
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
+        "//vendor/pgregory.net/rapid",
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
-            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
-            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),

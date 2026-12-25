@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -158,10 +157,10 @@ func TestImageRefusesUnfitSettings(t *testing.T) {
 
 		_, err := open(t, dir).Image(t.Context(), string(source), "amd64", "")
 
-		left, readErr := os.ReadDir(dir)
+		got := left(t, dir)
 		if err == nil || !strings.Contains(err.Error(), "can't be applied") ||
-			!strings.Contains(err.Error(), test.want) || readErr != nil || len(left) != 0 {
-			t.Errorf("%s: %v, %d files, %v", name, err, len(left), readErr)
+			!strings.Contains(err.Error(), test.want) || got != onlyLock {
+			t.Errorf("%s: %v, and the folder has %q", name, err, got)
 		}
 	}
 }
