@@ -20,6 +20,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
 type disks = []guestv1.SavedDisk // what a guest says that it saved
@@ -445,5 +446,73 @@ func TestWatchSyncsClockAfterSleep(t *testing.T) {
 
 			watchClock(t, trace, run.Errorf)
 		})
+	})
+}
+
+// TestWatchLogsClockRefusal checks that Watch logs one line per refusal episode
+// when the guest refuses syncClock, and nothing for transient errors.
+func TestWatchLogsClockRefusal(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			log        strings.Builder
+			wallOffset atomic.Int64
+			call       atomic.Int32
+		)
+
+		machine := newMachine(t)
+		machine.config.WallClock = func() time.Time {
+			return time.Now().Round(0).Add(time.Duration(wallOffset.Load()))
+		}
+		//nolint:exhaustruct_v5 // no containerd
+		machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 1})
+		machine.calls.SyncClock = func(
+			context.Context, guestv1.SyncClockParams,
+		) (guestv1.SyncClockResult, error) {
+			switch call.Add(1) {
+			case 1, 6: // boot, and recovery after first refusal episode
+				return guestv1.SyncClockResult{}, nil
+			case 2: // transient timeout
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "deadline_exceeded",
+					Err: errClockBusy,
+				}
+			case 3: // transient saturation
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeResourceExhausted, Reason: "too_many_calls",
+					Err: errClockBusy,
+				}
+			case 4, 5: // first refusal episode (2 tries -> 1 log line)
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeInternal, Reason: "settimeofday_failed",
+					Err: errClockBusy,
+				}
+			default: // second refusal episode (2 tries -> 1 log line)
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeMethodNotFound, Reason: "unknown_method",
+					Err: errClockBusy,
+				}
+			}
+		}
+
+		guest, _ := machine.connect(t)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		go guest.Watch(ctx, 5*time.Second, &log)
+
+		wallOffset.Add(int64(10 * time.Minute))
+		time.Sleep(26 * time.Second) // calls 2..6
+
+		wallOffset.Add(int64(10 * time.Minute))
+		time.Sleep(11 * time.Second) // calls 7..8
+
+		want := "the guest refused its clock: settimeofday_failed\n" +
+			"the guest refused its clock: unknown_method\n"
+		if got := log.String(); got != want {
+			t.Errorf("log = %q, want %q", got, want)
+		}
 	})
 }

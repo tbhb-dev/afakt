@@ -35,6 +35,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestRefusedCertificates"
     shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestSlowClock"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -43,7 +45,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/supervisor/guest.go
-    names: [signInLimit, containerLimit, attempted]
+    names: [signInLimit, containerLimit, clockCallLimit, attempted]
   - file: internal/adapter/outbound/vmprovider/launch.go
     names: [failed, keepLog]
 ---
@@ -66,7 +68,7 @@ A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-dam
 
 After a panic, the kernel restarts within a second, in the same virtual machine. Before the sign-in, the boot files are still there, and the guest boots again. A panic at each boot repeats until the time for the sign-in is over. Reproduced on a Mac at `f1d15148e`, where the first process of the guest ended at each boot: `run` failed after 61 seconds. `images/vm-base/supervisor-test.sh` repeats it.
 
-A guest can also be late with its clock. That alone doesn't fail the start: the supervisor sends it the newer time.
+A guest can also be late with its clock. At startup, each `syncClock` call asks for 5 seconds and the host waits up to 6 seconds, within the shared 20-second boot budget. If a call runs out of time, the supervisor sends the newer time again until the budget ends.
 
 ## Prevention
 
@@ -79,7 +81,7 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | Reason | What happened |
 | --- | --- |
 | `container did not start`, and the guest's own reason | The guest refused the container, or took too long |
-| `the guest's clock isn't set` | The guest signed in, and then failed, took too long, or lost its connection |
+| `the guest's clock isn't set` | The guest signed in, and then failed, took too long, or lost its connection. If the boot budget ran out on a late clock, the error adds `the computer may be busy` |
 | `no sign-in from the guest within a minute` | The guest hangs while it starts, or its VM image doesn't belong to this afakt. A kernel that panics at each boot looks the same. The error says that the kernel may have crashed, and has the reason of the last attempt |
 | `the guest and its supervisor refused each other's certificates` | The guest's certificates are from another boot, or its program doesn't belong to this afakt. A wrong clock [isn't the reason](guest-clock-wrong.md) |
 | `the VM ended before its guest signed in` | The guest switched the virtual machine off |
