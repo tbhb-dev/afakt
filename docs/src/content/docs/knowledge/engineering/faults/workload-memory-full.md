@@ -11,8 +11,8 @@ x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
 x-afakt-fault-severity: 4
-x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 8
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
@@ -35,9 +35,11 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | None | 4 | 2 | 8, critical | Reproduced | Real guest |
+| [Workload](../../../../../systems/workload.yaml) | None | 4 | 3 | 12, critical | Reproduced | Real guest |
 
 Every workload has 6 GiB of memory and no swap space. When its programs need more, the kernel in the guest kills one of them. That's a different limit from [the Mac's own memory](mac-memory-short.md).
+
+On this page, the guest still answers afterward. If a large number of programs need the memory together, the guest itself can run short and [stop answering](guest-stops-answering.md). The same `make -j` can lead to either one.
 
 ## Effect
 
@@ -45,19 +47,19 @@ The kernel kills the largest program, and that can be the build or the agent tha
 
 ## Cause
 
-A large build, a test run in parallel, or more than one command at once. No command has a limit of its own. They all share the limit of the container with its main process. The limit is 384 MiB below the memory of the guest, which needs the rest for its own programs.
+A large build, a test run in parallel, or more than one command at once. No command has a limit of its own. They all share the limit of the container with its main process. That's 384 MiB below the memory of the guest, which needs the rest for its own programs. Today's VM image [doesn't have that limit yet](guest-stops-answering.md#not-built-yet), so programs can use up all the memory of the guest.
 
-Reproduced at `00763aa28` with real workloads. A command from `exec` kept taking memory, and ended after two minutes with status 137. The main process and another command went on. When the main process of `run` did the same, `run` returned 137, and the workload was `exited`. Probability is 2, a guess, because nobody has seen it in use.
+Reproduced at `00763aa28` with real workloads. A command from `exec` kept taking memory, and ended after two minutes with status 137. Another command went on, and so did the main process. When the main process of `run` did the same, `run` returned 137, and the workload was `exited`. Probability is 3, a guess, as for [a guest that stops answering](guest-stops-answering.md#cause), because the cause is the same.
 
 ## Prevention
 
-None. There's no option for more memory. The limit of the container only [keeps the guest answering](guest-stops-answering.md#prevention).
+None. There's no option for more memory. The limit of the container, once an image has it, only [keeps the guest answering](guest-stops-answering.md#prevention).
 
 ## Detection
 
 Status 137, without an error from afakt. If a command started the program that the kernel killed, as a build starts a compiler, the command can return any status. Look for 137 or `Killed` in its output, because shells print that. A new command can be the largest program before it even runs. It then returns 137, or fails with `possibly OOM-killed`.
 
-The same status means that [the main process ended](main-process-ends-first.md), or that someone killed the command. The supervisor's log says nothing either. Some programs notice first and print `out of memory` themselves.
+The same status means that [the main process ended](main-process-ends-first.md), or that someone killed the command. If the main process ended, `afakt workload view --local ID` shows the workload as `exited` with its status, such as 137, and the file `work` in the workload's folder keeps the files from `/workspace` until someone runs `delete`. The supervisor's log says nothing either. Some programs notice first and print `out of memory` themselves.
 
 ## Handling
 

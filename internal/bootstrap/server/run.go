@@ -64,7 +64,6 @@ func run(
 	}
 
 	defer func() { _ = lock.Release() }()
-
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
 	store, err := connectStore(ctx, cfg)
@@ -79,6 +78,11 @@ func run(
 
 	defer func() { _ = store.Close() }()
 
+	files, err := databaseFiles(log, cfg, lock)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
 	service, err := startSecrets(ctx, log, store, lock, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
@@ -90,7 +94,7 @@ func run(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil)
+		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -100,7 +104,7 @@ func run(
 	defer stopWatch()
 
 	gateway := newGateway(log, profiles, dial, roots)
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway)
+	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files)
 
 	return errors.Join(err, lockErr())
 }
@@ -189,6 +193,7 @@ func runServer(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
+	files *ownFiles,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
@@ -210,7 +215,7 @@ func runServer(
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -238,6 +243,7 @@ func serve(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	requests *httpapi.Requests,
+	files *ownFiles,
 ) error {
 	mux := http.NewServeMux()
 
@@ -245,6 +251,7 @@ func serve(
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
+	addFileChecks(ctx, checks, cfg, files)
 	httpapi.RegisterAPI(ctx, mux, checks)
 	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
@@ -279,7 +286,21 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, routes})
 	}
 
-	return serveAll(ctx, log, endpoints, checks)
+	return serveAll(ctx, log, endpoints, checks, files)
+}
+
+// addFileChecks adds the checks of the server's own files. They use the context of the
+// service, because a server that stops deletes its socket, and that's no loss.
+func addFileChecks(
+	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownFiles,
+) {
+	for name, needed := range map[string]bool{
+		databaseCheck: onDisk(cfg), socketCheck: cfg.Server.Socket != "",
+	} {
+		if needed {
+			checks[name] = func(context.Context) bool { return files.present(service, name) }
+		}
+	}
 }
 
 func serviceChecks(

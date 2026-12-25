@@ -75,7 +75,9 @@ make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data
   afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
 ```
 
-After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+Run this in `bash` or `zsh`, because a plain `sh` may refuse `set -o pipefail`. After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+
+Before a second try, look for the old `cat` with `afakt workload exec --local "$id" -- ps`. If something killed `afakt`, it's still there and keeps `data.new` open. End it with `kill`, or use another name.
 
 ### Not built yet
 
