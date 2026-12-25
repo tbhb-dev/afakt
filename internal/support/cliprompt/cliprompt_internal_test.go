@@ -209,13 +209,27 @@ func (c *console) reads(t *testing.T, want string) {
 // asking asks something in a session.
 type asking func(context.Context, *Session) error
 
+// asks runs ask in a session of its own, until the end of the session.
+func (c *console) asks(ask asking, stderr *os.File) <-chan error {
+	done := make(chan error, 1)
+
+	c.running.Go(func() {
+		session := New(c.terminal, stderr, func() { c.cancel(errGone) })
+		err := ask(c.ctx, session)
+
+		session.Close()
+
+		done <- err
+	})
+
+	return done
+}
+
 // start runs ask, and returns once the prompt is on the screen.
 func (c *console) start(t *testing.T, prompt string, ask asking) <-chan error {
 	t.Helper()
 
-	done := make(chan error, 1)
-
-	c.running.Go(func() { done <- ask(c.ctx, New(c.terminal, c.terminal, true)) })
+	done := c.asks(ask, c.terminal)
 	c.sees(t, "\x1b[?2004h"+prompt)
 
 	return done
@@ -248,7 +262,7 @@ func trial(t *testing.T, prompt, shown string, parts []string, ask asking) (time
 	person.restored(t)
 	check(t, await(t, person, person.types("next\n")))
 	person.reads(t, "next\n")
-	person.sees(t, "\x1b[?2004h"+prompt+shown+"\x1b[?2004l\r\nnext\r\n")
+	person.sees(t, "\x1b[?2004h"+prompt+shown+"\r\n\x1b[?2004lnext\r\n")
 
 	return took, err
 }
@@ -345,7 +359,7 @@ func TestLimit(t *testing.T) {
 	}
 
 	person.restored(t)
-	person.sees(t, "\x1b[?2004h"+prompt+"\x1b[?2004l\r\n"+warning)
+	person.sees(t, "\x1b[?2004h"+prompt+"\r\n\x1b[?2004l"+warning)
 
 	<-time.After(2*time.Second - time.Since(began))
 
@@ -359,7 +373,10 @@ func TestPanic(t *testing.T) {
 	var recovered any
 
 	_, err := trial(t, question, "", []string{"x"}, func(ctx context.Context, s *Session) error {
-		defer func() { recovered = recover() }()
+		defer func() {
+			recovered = recover()
+			_, _ = io.WriteString(s.stderr, "\n") // As the message of a panic would.
+		}()
 
 		return s.run(ctx, question, func(key) (bool, error) { panic("handler") })
 	})
@@ -387,17 +404,15 @@ func TestRefuses(t *testing.T) {
 		ctx         context.Context //nolint:containedctx // Each trial has its own.
 		in          io.Reader
 		stderr      io.Writer
-		interactive bool
 		want        error
 	}{
-		"not interactive": {t.Context(), person.terminal, person.terminal, false, ErrInteractiveRequired},
-		"input pipe":      {t.Context(), input, person.terminal, true, ErrInteractiveRequired},
-		"input no file":   {t.Context(), text, person.terminal, true, ErrInteractiveRequired},
-		"error pipe":      {t.Context(), person.terminal, typed, true, ErrInteractiveRequired},
-		"error no file":   {t.Context(), person.terminal, io.Discard, true, ErrInteractiveRequired},
-		"context ended":   {person.ctx, person.terminal, person.terminal, true, errGone},
+		"input pipe":      {t.Context(), input, person.terminal, ErrInteractiveRequired},
+		"input no file":   {t.Context(), text, person.terminal, ErrInteractiveRequired},
+		"error pipe":      {t.Context(), person.terminal, typed, ErrInteractiveRequired},
+		"error no file":   {t.Context(), person.terminal, io.Discard, ErrInteractiveRequired},
+		"context ended":   {person.ctx, person.terminal, person.terminal, errGone},
 	} {
-		yes, err := New(test.in, test.stderr, test.interactive).Confirm(test.ctx, question, true)
+		yes, err := New(test.in, test.stderr, nil).Confirm(test.ctx, question, true)
 		if yes || !errors.Is(err, test.want) {
 			t.Errorf("%s: got %t, %v", name, yes, err)
 		}

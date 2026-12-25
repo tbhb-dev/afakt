@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -31,8 +30,7 @@ type Options struct {
 	Ref         llmprofile.Ref
 	Secret      string // Its name or its ID, or empty if the person gave none.
 	Out, ErrOut io.Writer
-	Prompter    factory.Prompter
-	Interactive bool
+	Prompter    factory.Prompter // It's nil if the command may ask no questions.
 }
 
 // Runner creates an LLM profile and reports whether it's ready.
@@ -44,7 +42,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "create LLM-PROVIDER NAME [--secret SECRET]", "Create an LLM profile"
 	cmd.Long = "Create an LLM profile, which is a name for one saved secret of an LLM provider. " +
 		"The server then loads the secret once, so macOS can ask.\n\nWithout a secret for " +
-		"claude-code, the command offers to sign in to Claude, and saves the token.\n\n" +
+		"claude-code, the command asks a person for a new Claude token, and saves it.\n\n" +
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
@@ -57,10 +55,8 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		opts := Options{ref, *given, command.OutOrStdout(), command.ErrOrStderr(), nil, false}
-		opts.Prompter, opts.Interactive = deps.Prompter, deps.Interactive
-
-		return run(command.Context(), deps.Server, opts)
+		return run(command.Context(), deps.Server,
+			Options{ref, *given, command.OutOrStdout(), command.ErrOrStderr(), deps.Prompter})
 	}
 
 	return cmd
@@ -102,70 +98,52 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 		used[one.Provider+":"+one.Name] = one.SecretName
 	}
 
-	found, unfit := pick(secrets, opts)
+	found, usable, unfit := pick(secrets, opts)
 	if secretName, taken := used[opts.Ref.String()]; taken {
-		return failure("profile-exists", "The LLM profile %s exists already, with the secret "+
-			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName),
-			line(next(opts.Ref, used), found.Name))
-	}
-
-	if opts.Secret == "" && opts.Ref.Provider == llmprofile.ClaudeCode &&
-		!slices.ContainsFunc(secrets, opts.canUse) {
-		for _, one := range secrets {
-			used[one.Name] = "" // The new secret's name has to be free too.
+		next := opts.Ref
+		for number := 2; taken; number++ {
+			next.Name = fmt.Sprint(opts.Ref.Name, "-", number)
+			_, taken = used[next.String()]
 		}
 
-		attempt := signIn{opts, server, false, false, false}
+		return failure("profile-exists", "The LLM profile %s exists already, with the secret "+
+			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), line(next, found.Name))
+	}
+
+	if opts.Secret == "" && usable == 0 && opts.Ref.Provider == llmprofile.ClaudeCode {
+		attempt := signIn{opts, server, false, false}
 		defer attempt.remind()
 
-		found, unfit = attempt.run(ctx, used)
+		found, unfit = attempt.run(ctx)
 	}
 
 	if unfit != nil {
 		return unfit
 	}
 
-	return save(ctx, server, opts, found)
-}
-
-// next returns ref with the first of the names NAME-2, NAME-3, and so on that's free.
-func next(ref llmprofile.Ref, used map[string]string) llmprofile.Ref {
-	free, taken := ref, true
-	for number := 2; taken; number++ {
-		free.Name = fmt.Sprint(ref.Name, "-", number)
-		_, profile := used[free.String()]
-		_, secret := used[secretName(free)]
-		taken = profile || secret
-	}
-
-	return free
-}
-
-// save creates the profile. Its secret is saved, so each error names it: nobody has to
-// sign in again.
-func save(ctx context.Context, server factory.Server, opts Options, found factory.Secret) error {
 	created, err := server.CreateLLMProfile(ctx, string(opts.Ref.Provider), opts.Ref.Name, found.Id)
-	if err == nil {
-		return load(ctx, server, created.Id, opts)
+	if err != nil {
+		// If the server saved it without an answer, the next run says that it exists.
+		return whole(fmt.Errorf("the server has the secret %s, and may have saved the LLM profile "+
+			"%s. Once the server runs, try%s (%w)", cmdutil.Escape(found.Name), opts.Ref,
+			line(opts.Ref, found.Name), err))
 	}
 
-	name := cmdutil.Escape(found.Name)
-
-	code, coded := cmdutil.ErrorCode(err)
-	if !coded {
-		// This text is for an interrupt. Exit leaves it out for a coded error, which has its own.
-		return fmt.Errorf("the server has the secret %s, and may have saved the LLM profile %s: %w",
-			name, opts.Ref, err)
-	}
-
-	// The next run looks for the profile first, in case the server saved it without an answer.
-	return failure(code, "The server has the secret %s, but maybe not the LLM profile %s. If the "+
-		"server has stopped, start it: afakt server start. Then look for the profile, and create it "+
-		"if it's missing%s", name, opts.Ref, line(opts.Ref, found.Name))
+	return load(ctx, server, created.Id, opts)
 }
 
 func failure(code, format string, args ...any) error {
 	return errors.Join(cmdutil.NewCodeError(code, fmt.Sprintf(format, args...)))
+}
+
+// whole keeps the text around a coded error, which Exit leaves out. So the text must never
+// have a value in it.
+func whole(err error) error {
+	if code, coded := cmdutil.ErrorCode(err); coded {
+		return failure(code, "%v", err)
+	}
+
+	return err
 }
 
 // line is a colon and this command for another request, or nothing if the name is too long.
@@ -174,26 +152,15 @@ func line(ref llmprofile.Ref, secretName string) string {
 		return ""
 	}
 
-	return ": " + command(ref) + " --secret " + cmdutil.Escape(cmp.Or(secretName, "SECRET"))
+	return fmt.Sprintf(": afakt llm profile create %s %s --secret %s", ref.Provider, ref.Name,
+		cmdutil.Escape(cmp.Or(secretName, "SECRET")))
 }
 
-func command(ref llmprofile.Ref) string {
-	return fmt.Sprintf("afakt llm profile create %s %s", ref.Provider, ref.Name)
-}
-
-// canUse reports whether the new profile can use a secret.
-func (opts Options) canUse(one factory.Secret) bool {
-	state := secret.State(one.State)
-
-	return one.Type == string(opts.Ref.Provider.SecretType()) &&
-		(state == secret.Ready || state == secret.Unchecked)
-}
-
-// pick returns the secret that the person named, and an error if it doesn't fit. They can
-// have pasted a token as its name, so a message only has names from the server's answer.
-func pick(secrets []factory.Secret, opts Options) (factory.Secret, error) {
+// pick returns the secret that the person named, the number of secrets that would fit, and
+// an error if the named one doesn't. They can have pasted a token as its name, so a message only has names from the server's answer.
+func pick(secrets []factory.Secret, opts Options) (factory.Secret, int, error) {
 	provider, want := string(opts.Ref.Provider), string(opts.Ref.Provider.SecretType())
-	hint := "The server has no secret for " + provider + " yet. Only claude-code has a sign-in so far"
+	hint := "The server has no usable secret for " + provider + " yet"
 
 	var names []string
 
@@ -204,7 +171,8 @@ func pick(secrets []factory.Secret, opts Options) (factory.Secret, error) {
 			chosen = one
 		}
 
-		if opts.canUse(one) {
+		state := secret.State(one.State)
+		if one.Type == want && (state == secret.Ready || state == secret.Unchecked) {
 			names = append(names, cmdutil.Escape(one.Name))
 			hint = "Secrets for " + provider + ": " + strings.Join(names, ", ")
 		}
@@ -223,7 +191,7 @@ func pick(secrets []factory.Secret, opts Options) (factory.Secret, error) {
 			cmdutil.Escape(chosen.Name), cmdutil.Escape(chosen.Type), provider, want, hint)
 	}
 
-	return chosen, err
+	return chosen, len(names), err
 }
 
 // load has the server load the new profile's secret, which can wait for a person. The

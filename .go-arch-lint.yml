@@ -307,7 +307,7 @@ deps:
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  afakt_e2e: {mayDependOn: [s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   bundle_e2e: {mayDependOn: [s_files, s_program, s_testkit]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}

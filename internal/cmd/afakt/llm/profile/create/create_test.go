@@ -4,6 +4,7 @@
 package create_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,9 +13,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/llm/profile/create"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
 const (
@@ -32,6 +36,14 @@ const (
 		{"id":"secret_2","name":"old","type":"claude-code-oauth-token","state":"needs-rotation"},
 		{"id":"secret_3","name":"new","type":"claude-code-oauth-token","state":"unchecked"},
 		{"id":"secret_4","name":"work","type":"claude-code-oauth-token","state":"ready"}]`
+
+	pasted = " sk-ant-oat01-made-\r\n up " // claude can show a token on two lines.
+	works  = "Got the token, so don't paste it again. Checking it with one very short request to " +
+		"Claude, which can take 2 minutes.\n" +
+		"✓ Claude accepts the token.\n✓ Saved in your keychain as \"claude-code-primary\".\n" + done +
+		"A copied token is still in your clipboard, and in the window where claude showed it. " +
+		"Copy something else, and close that window, when you're done.\n"
+	recovery = "try: afakt llm profile create claude-code primary --secret claude-code-primary ("
 )
 
 type profile = factory.LLMProfile
@@ -82,21 +94,11 @@ func (f *fake) ViewLLMProfile(_ context.Context, ref string) (profile, error) {
 func check(t *testing.T, server *fake, args string, status int, want string, created ...string) {
 	t.Helper()
 
+	var stdout, stderr strings.Builder
+
 	var deps factory.Factory
 
 	deps.Server = server
-
-	got, output := execute(t.Context(), deps, args)
-	if got != status || !strings.HasPrefix(output, want) || (got == 0 && output != want) ||
-		server.created != strings.Join(created, "") {
-		t.Errorf("%s: %d, %q, want %q, created %q", args, got, output, want, server.created)
-	}
-}
-
-// execute runs the command. It returns standard output and then standard error.
-func execute(ctx context.Context, deps factory.Factory, args string) (int, string) {
-	var stdout, stderr strings.Builder
-
 	cmd := create.NewCmdCreate(deps, create.Run)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs(strings.Fields(args))
@@ -104,9 +106,13 @@ func execute(ctx context.Context, deps factory.Factory, args string) (int, strin
 	cmd.SetErr(&stderr)
 
 	//nolint:exhaustruct_v5 // Plain text is the default.
-	status := cmdutil.Exit(cmd.ExecuteContext(ctx), &stderr, cmdutil.OutputMode{})
+	got := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, cmdutil.OutputMode{})
 
-	return status, stdout.String() + stderr.String()
+	output := stdout.String() + stderr.String()
+	if got != status || !strings.HasPrefix(output, want) || (got == 0 && output != want) ||
+		server.created != strings.Join(created, "") {
+		t.Errorf("%s: %d, %q, want %q, created %q", args, got, output, want, server.created)
+	}
 }
 
 // Nothing here asks for a sign-in, also for the second profile with a secret.
@@ -152,7 +158,7 @@ func TestRefusals(t *testing.T) {
 		"error: secret-not-found: The server has no secret with that name or ID. "+names)
 	check(t, &fake{}, "agy primary --secret chat", 1, "error: secret-type-mismatch: "+
 		"The secret chat has the type codex-login, and agy needs agy-login. "+
-		"The server has no secret for agy yet. Only claude-code has a sign-in so far\n")
+		"The server has no usable secret for agy yet\n")
 }
 
 // Once the profile exists, or may exist, each failure says so.
@@ -161,7 +167,7 @@ func TestAfterCreate(t *testing.T) {
 
 	stopped := cmdutil.NewCodeError("server-stopped", "It may have saved it.")
 	check(t, &fake{failing: "create", err: stopped}, work, 1,
-		"error: server-stopped: The server has the secret work, but maybe not the LLM ", saved)
+		"error: server-stopped: the server has the secret work, and may have saved the LLM ", saved)
 	check(t, &fake{failing: "create", err: context.Canceled}, work, 2,
 		"error: interrupted: the server has the secret work, and may have saved the LLM ", saved)
 	check(t, &fake{failing: "view of llm_profile_1", err: stopped}, work, 1,
@@ -194,4 +200,76 @@ func TestSlowView(t *testing.T) {
 			check(t, &fake{view: ready, delay: delay}, work, 0, want, saved)
 		})
 	}
+}
+
+// person signs in at a terminal, to a server without a sign-in, and is that server too.
+type person struct {
+	fake
+
+	typed []byte // The memory of the hidden prompt.
+	sent  string // The new secret.
+}
+
+func (*person) Secrets(context.Context) ([]factory.Secret, error) { return nil, nil }
+
+func (p *person) PrepareSecret(context.Context, string, string, bool) (string, error) {
+	return answer[string](&p.fake, "prepare", `""`)
+}
+
+func (p *person) CreateSecret(
+	_ context.Context, name, kind string, value []byte, _ bool,
+) (factory.Secret, error) {
+	p.sent += name + " " + kind + " " + string(value)
+
+	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
+}
+
+func (p *person) Secret(context.Context, string) ([]byte, error) {
+	p.typed = []byte(pasted)
+	_, err := answer[string](&p.fake, "prompt", `""`)
+
+	return p.typed, err
+}
+
+// Whatever fails, nobody sees the token, and the person learns what's left to do.
+func TestSignIn(t *testing.T) {
+	t.Parallel()
+
+	failed := func(code string) error { return cmdutil.NewCodeError(code, "It failed.") }
+
+	rapid.Check(t, func(run *rapid.T) {
+		step := rapid.SampledFrom([]string{"prepare", "prompt", "check", "create"}).Draw(run, "step")
+		cause := rapid.SampledFrom([]error{
+			nil, context.Canceled, failed("server-stopped"), failed("value-refused"),
+		}).Draw(run, "cause")
+
+		var out strings.Builder
+
+		//nolint:exhaustruct_v5 // The command fills the rest.
+		person := &person{fake: fake{view: ready, failing: step, err: cause}}
+		err := create.Run(context.Background(), person, create.Options{
+			Ref:    llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"},
+			Secret: "", Out: &out, ErrOut: &out, Prompter: person,
+		})
+		//nolint:exhaustruct_v5 // Plain text is the default.
+		status, output := cmdutil.Exit(err, &out, cmdutil.OutputMode{}), out.String()
+		has := func(text string) bool { return strings.Contains(output, text) }
+		unsure := step == "check" && !has("value-refused") // The server may have the token.
+		saved := unsure || step == "create"
+
+		for wrong, found := range map[string]bool{
+			"showed the token": has("oat01"),
+			"kept the token":   len(bytes.Trim(person.typed, "\x00")) > 0,
+			"sent something else": person.sent != "" &&
+				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
+			"wrong status":          (status == 0) != (output == works) || (status == 2) != has("error: interrupted: "),
+			"wrong about clipboard": (person.typed != nil) != has("in your clipboard"),
+			"wrong about the list":  has("Claude may still list") != (status != 0 && person.typed != nil && !saved),
+			"wrong about recovery":  has(recovery) != (status != 0 && saved),
+		} {
+			if found {
+				run.Errorf("%s: %d, %q", wrong, status, output)
+			}
+		}
+	})
 }

@@ -50,15 +50,15 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(mask), nil }
 // characters, so a wrapped token is one value. The caller owns the value, and has
 // to clear it after use.
 //
-// Ctrl+D ends the input, but not in a paste that the terminal put marks around. There,
-// it's dropped. Enter ends the input only after such a paste, because without marks it
-// can be a line break of the paste. So the prompt should name Ctrl+D.
+// Ctrl+D ends the input. Enter ends it only after a paste that the terminal put
+// marks around, because without marks it can be a line break of the paste. So the
+// prompt should name Ctrl+D.
 //
 // Ctrl+C, and Ctrl+D without any text, return [ErrCanceled]. Longer input returns
 // [ErrTooLong], and the end of ctx returns its cause. The value is nil on any error.
 //
-// The limits in the comment of [New] apply here too: the rest of a token that
-// arrives too late goes to the shell and shows on the screen.
+// The limits in the comment of [Session.Close] apply here too: the rest of a token
+// that arrives after the end goes to the shell and shows on the screen.
 func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error) {
 	typed := newEntry()
 
@@ -79,7 +79,7 @@ func (e *entry) take(pressed key) (bool, error) {
 	char := pressed.char
 
 	switch {
-	case char == ctrlD && !pressed.inPaste, ends(pressed):
+	case char == ctrlD, ends(pressed):
 		return true, e.check()
 	case !pressed.inPaste && (char == backspace || char == del):
 		e.erase()

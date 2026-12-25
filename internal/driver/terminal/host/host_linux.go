@@ -20,3 +20,8 @@ func Check(fd int) error {
 func Read(fd int, wait time.Duration, buf []byte) (int, error) {
 	return terminal.Read(fd, wait, buf) //nolint:wrapcheck // It says what failed.
 }
+
+// KeepLines makes a line feed return to the left edge again after raw mode.
+func KeepLines(fd int) error {
+	return terminal.KeepLines(fd) //nolint:wrapcheck // The caller says what it's for.
+}

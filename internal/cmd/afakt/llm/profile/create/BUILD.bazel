@@ -25,15 +25,13 @@ go_library(
 
 go_test(
     name = "create_test",
-    srcs = [
-        "create_test.go",
-        "signin_test.go",
-    ],
+    srcs = ["create_test.go"],
     visibility = ["//:__pkg__"],
     deps = [
         ":create",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
+        "//internal/domain/llmprofile",
         "//vendor/pgregory.net/rapid",
     ],
 )

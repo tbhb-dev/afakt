@@ -13,9 +13,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,7 +25,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
 	"github.com/rogpeppe/go-internal/testscript"
+	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -98,6 +102,76 @@ func TestScripts(t *testing.T) {
 	}
 
 	testscript.Run(t, params)
+}
+
+// A person pastes their token again during the check, and presses Ctrl+C. A made-up server
+// types for them, because a real one checks tokens only on a Mac. Only a real terminal shows
+// what's left at the end, on the screen and for the next program.
+func TestSignInHidesInput(t *testing.T) {
+	t.Parallel()
+
+	keyboard, terminal, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip(err)
+	}
+
+	folder := shortFolder(t)
+	before, stateErr := term.GetState(int(terminal.Fd()))
+	listener, listenErr := net.Listen("unix", folder+"/s")
+	config := []byte("[server]\nsocket = '" + folder + "/s'\n")
+
+	err = errors.Join(err, stateErr, listenErr, os.WriteFile(folder+"/toml", config, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec,exhaustruct_v5 // Only the command connects.
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method+r.RequestURI == "POST/api/v1/secrets" {
+			_, _ = io.Copy(io.Discard, r.Body)
+			_, _ = keyboard.WriteString("twice\r\x03twice\r")
+			<-r.Context().Done()
+		}
+
+		_, _ = io.WriteString(w, "{}")
+	})}
+	defer func() { _ = server.Close() }()
+
+	go func() { _ = server.Serve(listener) }()
+
+	binary := testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY"))
+	cmd := exec.CommandContext(t.Context(), binary, "llm", "profile", "create", "claude-code", "primary")
+	cmd.Env = []string{"AFAKT_CONFIG=" + folder + "/toml", "HOME=" + folder}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
+
+	// If something never comes, the terminal closes, and that ends each read below.
+	timer := time.AfterFunc(time.Minute, func() { _, _, _ = cmd.Process.Kill(), terminal.Close(), keyboard.Close() })
+	defer timer.Stop()
+
+	err = cmd.Start()
+	screen := readUntil(keyboard, "when done): ")
+	_, _ = keyboard.WriteString("\x1b[200~token\x1b[201~\r")
+	_ = cmd.Wait() // The state has its status.
+	after, stateErr := term.GetState(int(terminal.Fd()))
+	_, _ = keyboard.WriteString("next\n")
+	screen += readUntil(keyboard, "next\r\n")
+
+	if left := readUntil(terminal, "next\n"); left != "next\n" || strings.Contains(screen, "twice") ||
+		cmd.ProcessState.ExitCode() != 2 || !reflect.DeepEqual(after, before) {
+		t.Errorf("%s, screen %q, then the next program read %q: %v",
+			cmd.ProcessState, screen, left, errors.Join(err, stateErr))
+	}
+}
+
+// readUntil returns what comes from a terminal, up to end.
+func readUntil(terminal io.Reader, end string) string {
+	var seen strings.Builder
+
+	for err := error(nil); err == nil && !strings.HasSuffix(seen.String(), end); {
+		_, err = io.CopyN(&seen, terminal, 1)
+	}
+
+	return seen.String()
 }
 
 // install copies the program at path into folder, and returns its new path.
