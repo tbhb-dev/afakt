@@ -57,10 +57,12 @@ func (g guest) run(t *testing.T, input string, args ...string) (string, int) {
 	near, far := net.Pipe()
 	go g.router.Serve(t.Context(), far)
 
-	err := control.Call(t.Context(), near, "exec", guestv1.ExecParams{ //nolint:exhaustruct_v5 // the required ones
+	params := guestv1.ExecParams{ //nolint:exhaustruct_v5 // the required ones
 		Id: rand.Text(), Tunnel: control.TunnelIDs(),
 		Command: guestv1.Command{Args: args}, //nolint:exhaustruct_v5 // the command alone
-	}, nil)
+	}
+
+	err := control.Call(t.Context(), near, "exec", params, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
