@@ -1,9 +1,0 @@
-load("//:vendor.bzl", "vendored_library")
-
-vendored_library(
-    name = "url",
-    srcs = ["url.go"],
-    importmap = "go.tbhb.dev/afakt/vendor/github.com/golang-migrate/migrate/v4/internal/url",
-    importpath = "github.com/golang-migrate/migrate/v4/internal/url",
-    visibility = ["//vendor/github.com/golang-migrate/migrate/v4:__subpackages__"],
-)

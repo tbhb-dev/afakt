@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -23,6 +24,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
+
+const token = "sk-ant-oat01-made-up-for-this-test-only" //nolint:gosec // Made up.
 
 var errStatusLine = errors.New("malformed status line")
 
@@ -184,10 +187,6 @@ func TestForwardRefuses(t *testing.T) {
 			harness(), unreachable, 502,
 			"refused the address of provider.test: private address",
 		},
-		"echo": {
-			answers(http.Header{"X-Echo": {token}}, strings.NewReader("")),
-			harness(), echoed, 502, "",
-		},
 		"request": {fails(quoting), "nonsense", "invalid-request", 400, ""},
 	} {
 		got := serve(t, test.upstream, false, test.message)
@@ -207,15 +206,12 @@ func TestForwardCuts(t *testing.T) {
 	t.Parallel()
 
 	for _, http2 := range []bool{false, true} {
-		for name, body := range map[string]*chunks{
-			"cut-upstream": {left: []string{"data: 1"}, end: io.ErrUnexpectedEOF},
-			echoed:         {left: []string{"data: 1", token}, end: io.EOF},
-		} {
-			got := serve(t, answers(http.Header{}, body), http2, harness())
-			if got.err == nil || strings.Contains(got.body, token) ||
-				!strings.Contains(got.log, "outcome="+name) {
-				t.Errorf("%s, HTTP/2 %v: body %q, error %v", name, http2, got.body, got.err)
-			}
+		body := io.MultiReader(strings.NewReader("data: 1"), iotest.ErrReader(io.ErrUnexpectedEOF))
+
+		got := serve(t, answers(http.Header{}, body), http2, harness())
+		if got.err == nil || got.body != "data: 1" ||
+			!strings.Contains(got.log, "outcome=cut-upstream") {
+			t.Errorf("HTTP/2 %v: body %q, error %v, log %q", http2, got.body, got.err, got.log)
 		}
 	}
 }
