@@ -485,7 +485,7 @@ func TestTaskFails(t *testing.T) {
 			_ = os.WriteFile(handle.logPath, nil, privateFile)
 
 			end()
-		}, 0, errEnded, "the workload ended, and its log doesn't say why: workload stopped"},
+		}, 0, control.ErrLost, "the connection to the guest was lost, and the command may still be running"},
 		"canceled while it writes": {stalls, func(_ *guest, proc *task, _, cancel func()) {
 			time.AfterFunc(askAgain, cancel)
 
@@ -598,8 +598,17 @@ func TestMayHaveRun(t *testing.T) {
 	t.Parallel()
 
 	//nolint:exhaustruct_v5 // test fixture
-	if mayHaveRun(errRefused) || !mayHaveRun(&control.Error{Code: -32099}) {
-		t.Fatal("refused or unknown code misclassified")
+	if mayHaveRun(errRefused) || !mayHaveRun(&control.Error{Code: -32099}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "not_sent"},
+		}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "shutting_down"},
+		}) ||
+		!mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "unavailable"},
+		}) {
+		t.Fatal("refused, unsent, shutting down, or unknown code misclassified")
 	}
 
 	codes := []guestv1.ErrorCode{

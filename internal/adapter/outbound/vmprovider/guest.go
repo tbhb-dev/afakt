@@ -145,6 +145,11 @@ func (g *guest) Start(
 // didn't.
 func mayHaveRun(err error) bool {
 	if answer, ok := errors.AsType[*control.Error](err); ok {
+		if answer.Code == guestv1.ErrorCodeUnavailable &&
+			(answer.Data.Reason == "not_sent" || answer.Data.Reason == "shutting_down") {
+			return false
+		}
+
 		switch answer.Code {
 		case guestv1.ErrorCodeInvalidRequest, guestv1.ErrorCodeMethodNotFound,
 			guestv1.ErrorCodeInvalidParams, guestv1.ErrorCodeNotFound,

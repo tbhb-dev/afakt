@@ -198,6 +198,8 @@ func toError(err error) guestv1.Error {
 	code, reason, msg := guestv1.ErrorCodeInternal, "internal", "internal error"
 
 	switch {
+	case errors.Is(err, guestconn.ErrNotSent):
+		code, reason, msg = guestv1.ErrorCodeUnavailable, "not_sent", "call not sent to the guest"
 	case errors.Is(err, guestconn.ErrSessionEnded), errors.Is(err, guestconn.ErrLost):
 		code, reason, msg = guestv1.ErrorCodeUnavailable, unavailable, "guest connection lost"
 	case errors.Is(err, context.DeadlineExceeded):

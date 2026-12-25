@@ -321,6 +321,10 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 		if err != nil {
 			send(ExecFrame{err: err}) //nolint:exhaustruct_v5 // error only
 
+			if errors.Is(err, ErrOutputLost) {
+				exec.stop(err)
+			}
+
 			return false
 		}
 

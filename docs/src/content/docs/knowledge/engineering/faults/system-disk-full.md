@@ -38,7 +38,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | None | 3 | 3 | 9, critical | Observed | No |
+| [Workload](../../../../../systems/workload.yaml) | None | 3 | 3 | 9, critical | Observed | Stand in |
 
 The container's files, `/tmp` and the output of running commands share one system disk. When it's full, commands lose their output or fail.
 

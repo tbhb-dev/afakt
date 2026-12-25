@@ -302,7 +302,7 @@ func TestCommands(t *testing.T) {
 		_ = box.conn.Close()
 
 		box.expect(read(stream), `"" 0 ""`+cutOff)
-		refused(params("cat-late"), `-32006 unavailable: "guest connection lost"`)
+		refused(params("cat-late"), `-32006 not_sent: "call not sent to the guest"`)
 	})
 }
 

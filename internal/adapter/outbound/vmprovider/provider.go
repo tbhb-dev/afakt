@@ -646,8 +646,9 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment. If it goes on without
-// an answer, only its deletion helps. An answer from its guest stays as it is.
+// reason, if the workload has ended or does so in a moment. A lost running
+// command keeps its error when the log has no reason. An answer from its guest
+// stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
 	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
@@ -658,6 +659,10 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 	if handle.exited(answerLimit) {
 		if handle.failure != nil {
 			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
+
+		if errors.Is(err, control.ErrLost) {
+			return errors.Join(err)
 		}
 
 		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
