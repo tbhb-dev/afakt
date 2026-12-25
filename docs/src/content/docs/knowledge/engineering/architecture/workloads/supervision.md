@@ -128,12 +128,12 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 
 1. The proxy reports that the last main container has ended permanently. A `stop`, a `delete`, or an expired time limit also triggers the end.
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
-3. The proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
-4. The supervisor waits up to 5 seconds for power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
+3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
+4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
 5. The supervisor writes the **record of the end**. It has the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
-That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. The workload has no supervisor then.
+That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. By then, the workload has no supervisor.
 
 ## Files
 

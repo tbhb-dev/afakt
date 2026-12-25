@@ -176,6 +176,8 @@ change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
 change rules/go/BUILD.bazel binary mac agents gazelle gazelle_js
 change rules/go/defs.bzl binary mac agents gazelle gazelle_js
+change rules/go/go.mod binary mac agents vendor gazelle
+change rules/go/go.sum binary mac agents gazelle
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md

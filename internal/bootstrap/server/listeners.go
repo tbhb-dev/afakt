@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"sync"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/config"
@@ -23,9 +24,20 @@ type endpoint struct {
 	handler          http.Handler
 }
 
-func (e endpoint) listen(ctx context.Context) (net.Listener, error) {
+// listen adds a socket to files, because someone can delete it while the server runs.
+func (e endpoint) listen(ctx context.Context, files *ownFiles) (net.Listener, error) {
 	if e.network == unixNetwork {
-		return listenSocket(ctx, e.address)
+		listener, err := listenSocket(ctx, e.address)
+		if err != nil {
+			return nil, err
+		}
+
+		err = files.add(socketCheck, e.address)
+		if err != nil {
+			return nil, errors.Join(err, listener.Close())
+		}
+
+		return listener, nil
 	}
 
 	var lc net.ListenConfig
@@ -48,10 +60,11 @@ func serveAll(
 	log *slog.Logger,
 	endpoints []endpoint,
 	checks httpapi.Checks,
+	files *ownFiles,
 ) error {
 	listeners := make([]net.Listener, 0, len(endpoints))
 	for _, target := range endpoints {
-		listener, err := target.listen(ctx)
+		listener, err := target.listen(ctx, files)
 		if err != nil {
 			for _, opened := range listeners {
 				_ = opened.Close()
@@ -63,8 +76,13 @@ func serveAll(
 		listeners = append(listeners, listener)
 	}
 
+	var watching sync.WaitGroup
+	defer watching.Wait() // After cancel, so that it logs nothing after the server's end.
+
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	watching.Go(func() { files.watch(ctx, lockCheckInterval) })
 
 	done := make(chan error, len(listeners))
 	for i, listener := range listeners {

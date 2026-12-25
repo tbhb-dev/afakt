@@ -1135,7 +1135,7 @@ Local workloads on a Mac use this connection. [The path of a command](command-pa
 
 At the host's end are sessions, calls on the control stream, and the two streams of a task. On its side, the guest opens a session, and returns results for the host's calls, at most 16 at once. Network tunnels exist at both ends, but the supervisor refuses each one for now. In the hello, the guest sends only `session_seq` so far, and the host's answer is empty.
 
-The boot test on Linux and the one on Windows still use an older protocol from `internal/guest/rpc`. No workload does.
+The boot test on Windows still uses an older protocol from `internal/guest/rpc`. No workload does.
 
 - **The guest signs in within a minute.** The supervisor waits up to one minute for that, and then closes the port of the virtual machine. The session goes on without the port. The guest may try more than once, but the first refused certificate or broken rule ends the wait. The guest gives up after a minute too. Once its session is over, it never signs in again. If the port closes before the sign-in, the virtual machine counts as ended.
 - **The container starts right after the sign-in.** The host sends `syncClock` first. If the guest is late, the host waits for 100 ms and repeats the call with the current time. Then come `container.create` and `container.start`, unless the main process waits for a client. The clock and the container share a limit of 20 seconds. After an error, the host ends the session.
