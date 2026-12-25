@@ -31,7 +31,9 @@ go_library(
         "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/nats",
+        "//internal/adapter/outbound/secretprovider/agylogin",
         "//internal/adapter/outbound/secretprovider/claudecode",
+        "//internal/adapter/outbound/secretprovider/codexlogin",
         "//internal/adapter/outbound/secretprovider/githubpackages",
         "//internal/adapter/outbound/secretstore",
         "//internal/adapter/outbound/serverapi",
@@ -56,6 +58,7 @@ go_library(
 go_test(
     name = "server_test",
     srcs = [
+        "agysignin_internal_test.go",
         "codex_internal_test.go",
         "handover_internal_test.go",
         "harness_internal_test.go",

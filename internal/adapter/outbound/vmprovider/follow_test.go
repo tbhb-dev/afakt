@@ -86,6 +86,47 @@ func TestCommandGetsReason(t *testing.T) {
 	}
 }
 
+// Safety: only an attach that certainly never reached the guest says that the main
+// process didn't start.
+func TestFollowNotStarted(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, end := followed(t)
+	defer end()
+
+	go func() { // A supervisor that takes the request's start and hangs up.
+		conn, err := listener.Accept()
+		if err == nil {
+			_, _ = io.ReadFull(conn, make([]byte, control.KeySize+1))
+			_ = conn.Close()
+		}
+	}()
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for unstarted, ctx := range map[bool]context.Context{true: ended, false: t.Context()} {
+		life, lifeEnd, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		attached := handle.attach(lifeEnd, false)
+		followed := attached.Follow(ctx, nil, io.Discard, io.Discard)
+		_, waited := attached.Wait()
+		closed := attached.Close()
+		_, after := life.Read(make([]byte, 1)) // What a supervisor sees.
+		same := fmt.Sprint(followed) == fmt.Sprint(waited)
+
+		if errors.Is(followed, workload.ErrNotStarted) != unstarted ||
+			!same || closed != nil || !errors.Is(after, io.EOF) {
+			t.Error(unstarted, followed, waited, closed, after)
+		}
+
+		_ = life.Close()
+	}
+}
+
 // reply is what a question gets after a time, unless the wait ends first.
 type reply struct {
 	after time.Duration

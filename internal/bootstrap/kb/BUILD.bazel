@@ -33,12 +33,13 @@ go_test(
     srcs = [
         "bench_test.go",
         "changed_test.go",
+        "examples_test.go",
         "load_test.go",
         "query_test.go",
         "schema_internal_test.go",
         "schema_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
     embed = [":kb"],
     embedsrcs = [
         "testdata/schemas/docs/cue/schema.cue",

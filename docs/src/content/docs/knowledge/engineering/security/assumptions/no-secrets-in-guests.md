@@ -17,4 +17,4 @@ The user doesn't put secrets into a guest, by hand or in a commit that they copy
 
 ## If it's wrong
 
-Hostile code in that guest can read them. Without an LLM profile, it has no network to send them over. With one, it can [send them to the model provider](../threats/data-sent-to-the-model-provider.md).
+Hostile code in that guest can read them. It can then [send them to any public address](../threats/data-sent-out-by-a-guest.md).

@@ -4,8 +4,21 @@
 """Run the tests discovered by Gazelle with their source dependency closure."""
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
+
+# Packages tested in Chromium before all story tests move off jsdom.
+_CHROMIUM = [
+    "AppShell",
+    "AppShellAndNavigation",
+    "ContextMenu",
+    "DataTable",
+    "DropdownMenu",
+    "FileTree",
+    "NavigationAndAudiences",
+    "Select",
+]
 
 def _sources(dep):
     if dep.endswith(":styles") or dep.startswith("//design:"):
@@ -51,6 +64,19 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
                 ],
                 entry_point = "//design:runner",
             )
+            if kind == "stories" and package.split("/")[-1] in _CHROMIUM:
+                storybook_test(
+                    name = name + "_chromium",
+                    srcs = [
+                        ":" + name + "_sources",
+                        "//design:package.json",
+                        "//design/storybook:storybook_sources",
+                    ],
+                    config_dir = "storybook",
+                    framework = "react",
+                    node_modules = "//design:node_modules",
+                    package = "design",
+                )
 
 def site_files():
     """Stage source files in their owning package for the Storybook build."""

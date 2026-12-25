@@ -32,6 +32,14 @@
   font: var(--afakt-text-label-medium);
 }
 .linked-record code { font: var(--afakt-text-data-small); font-variant-numeric: tabular-nums; }
+.linked-record-kind, .status-tile-check {
+  font: var(--afakt-text-label-small);
+  letter-spacing: var(--afakt-letter-spacing-16);
+}
+.status-tile-value {
+  font: var(--afakt-text-data-large);
+  letter-spacing: var(--afakt-letter-spacing-0);
+}
 .ground + .ground { margin-block-start: var(--afakt-space-12); }
 .ground {
   display: grid;

@@ -15,6 +15,9 @@ exports_files(["package.json"])
 
 npm_package(
     name = "pkg",
-    srcs = glob(["*.mjs"]) + ["package.json"],
+    srcs = glob([
+        "*.d.mts",
+        "*.mjs",
+    ]) + ["package.json"],
     visibility = ["//visibility:public"],
 )

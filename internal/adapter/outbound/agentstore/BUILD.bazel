@@ -20,7 +20,10 @@ go_library(
 
 go_test(
     name = "agentstore_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "store_test.go",
+        "transcript_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     deps = [

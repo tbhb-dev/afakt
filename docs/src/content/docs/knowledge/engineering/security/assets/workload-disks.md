@@ -35,4 +35,4 @@ With the workload. After a crash, they stay until the user runs `delete`, or unt
 
 ## Controls
 
-Each workload has its own copies, which the host doesn't mount ([C3](../controls/separate-disks.md)).
+Each workload has its own copies, which the host doesn't mount ([C3](../controls/separate-disks.md)). A program in the workload can [send out](../threats/data-sent-out-by-a-guest.md) the files on them.

@@ -1,5 +1,4 @@
-import { floatingGap } from '@afakt/tokens'
-import { tokens } from '@afakt/tokens'
+import { floatingGap, light } from '@afakt/tokens'
 import React from 'react'
 import { Tooltip as T } from 'radix-ui'
 import './Tooltip.css'
@@ -16,7 +15,7 @@ export function Tooltip({
   defaultOpen?: boolean
 }) {
   return (
-    <T.Provider delayDuration={parseFloat(tokens.base.duration[240].$value)}>
+    <T.Provider delayDuration={parseFloat(String(light['duration.240']))}>
       <T.Root defaultOpen={defaultOpen}>
         <T.Trigger asChild>{children}</T.Trigger>
         <T.Portal>

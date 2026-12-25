@@ -50,7 +50,7 @@ x-afakt-rules:
     reason: A slow or hostile client can't hold a connection or a handler open without bound.
     verification:
       - method: inspection
-        shows: Each `http.Server` in the code sets all four timeouts, and no code uses `http.ListenAndServe` or `http.DefaultServeMux`.
+        shows: Apart from the exception, each `http.Server` in the code sets all four timeouts, and no code uses `http.ListenAndServe` or `http.DefaultServeMux`.
   go-service-007:
     level: must
     rule: Match each route on both method and exact path, answer an unknown route with 404 and a known route with another method with 405, and cap the request body size.
@@ -74,6 +74,7 @@ x-afakt-rules:
         shows: The setting for a secret is the path of a file, and no log call or error gets that file's content.
 x-afakt-exceptions:
   - "`go-service-002`: in `afakt server`, `GET /healthz` may also fail if the [fault manager](../../../content/docs/knowledge/engineering/architecture/fdir/watchdog.md#what-it-checks) itself hangs, even though the process runs and can handle a request. This exception is for a plan: `afakt server` doesn't have a fault manager yet. Nothing in the process could react to such a hang. The fault manager is a part of the process there, and not a dependency."
+  - "`go-service-006`: `ReadHeaderTimeout` is enough for a server with long sessions, such as the one for the guest connection. Its peers have to authenticate first, and it limits the number of streams and the size of its buffers."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

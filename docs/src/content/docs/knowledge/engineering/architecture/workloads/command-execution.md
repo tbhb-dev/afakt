@@ -375,9 +375,10 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 ## In the first iteration
 
-Only `exec`, `shell`, and `run` (with `-i`, without `-t` yet) exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
+Only `exec`, `shell`, and `run` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
+- **`run -it` gives the main process a terminal.** `afakt` turns raw mode on once the process has started, so Ctrl-C is a signal until then. After that, the terminal of the guest turns it into `INT`. The [launcher](container-init.md#the-launcher) continues a main process that stops. When `afakt` goes, the supervisor sends `HUP`.
 - **The command `attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and nobody gets the rest of its output.
 - **Ctrl-P and then Ctrl-Q end a `shell`** for now, and its login shell too if the workload answers. They can't leave a command running before [issue 628](https://github.com/tbhb-dev/afakt/issues/628) adds a way back to it. `exec` and `run` have no keys to leave them, and `--detach-keys` doesn't exist.
 - **Logs don't exist yet.** The guest holds up to 16 MiB of output for a slow reader, and then the command waits.

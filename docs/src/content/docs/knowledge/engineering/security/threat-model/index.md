@@ -16,7 +16,9 @@ updated: "2026-12-25"
 
 The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from. It also covers the copy of a Git repository that `create --repo` makes. For a workload with an LLM profile, it also covers the way of a model request through `afakt-server` to the model provider.
 
-Out of scope are the rest of the server, such as how it gets and stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
+The server's download of afakt's private image is in scope too.
+
+Out of scope are the rest of the server, such as how it stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
 
 ## Method
 
@@ -26,7 +28,7 @@ The model follows the Open Worldwide Application Security Project (OWASP) [MAEST
 | --- | --- |
 | Is it business-critical or related to safety? | No. A person starts a local workload by hand, and nothing depends on it |
 | Does it process Confidential or Restricted data? | No. The guest gets the commands and input that the user types. **Yes with `--repo`:** the files of a commit go into the guest. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads |
-| Is it externally facing? | No. A local workload doesn't listen on a network. With an LLM profile, the server sends requests to the model provider |
+| Is it externally facing? | No. A local workload doesn't listen on a network. Its programs can connect to public addresses, and an agent there reads what others wrote |
 | Does it run with full autonomy? | No. The user starts each command, also an agent |
 | Is it multi-agent? | No. afakt doesn't start agents in a local workload or connect them |
 

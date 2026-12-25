@@ -12,7 +12,7 @@ x-afakt-label: C18
 x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
-    - ../threats/data-sent-to-the-model-provider.md
+    - ../threats/data-sent-out-by-a-guest.md
 x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/bundle.go
     names: [New, bundle]
@@ -50,7 +50,7 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R8](../threats/data-sent-to-the-model-provider.md) | In part |
+| None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
 
 ## How it works
 
@@ -71,6 +71,8 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 ## Limits
 
 - Every file of the commit goes in. `afakt` doesn't search them for secrets ([A2](../assumptions/no-secrets-in-guests.md)).
+- A file of the commit can still have the author's name or address in it, such as `AUTHORS`.
+- Deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the Mac.
 - After a `kill -9` of `create`, the workload can keep running, with a part of the copy or the whole copy.
 
 ## Source files

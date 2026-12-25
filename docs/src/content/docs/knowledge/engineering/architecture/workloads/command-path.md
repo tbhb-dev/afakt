@@ -125,6 +125,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
 - **Ctrl-P and then Ctrl-Q leave a `shell`,** which then ends the login shell too. `afakt` looks for them in what it reads from the terminal, in the plain form and in the extended forms of `kitty` and `xterm` (`keyWatch`). The input goes to the workload beside that, so a shell that takes none doesn't keep `afakt` from seeing the keys. Up to 1,024 reads of the terminal can wait for the shell. `shell` waits at most 0.5 seconds for the workload to take that signal, and returns 2.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
+- **`run -it` shares the terminal code of `shell`** (`console`). It turns raw mode on once the main process has started, and has no leave keys. If the read of the terminal fails, `run` stops waiting, and the supervisor sends the process `HUP`. It ignores a failed write, because the status says how the process ended.
 - **The terminal size** goes with the start of the command. `shell` sends the size of the window again right after the start and on each change, one at a time, and skips a size that's out of date when its turn comes (`followSize`). If that fails, the shell keeps its old size.
 
 ## Limits
@@ -138,7 +139,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
 | Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
 | Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
-| Reads of the terminal that wait for a shell | 1,024 | `copyInput` in `localworkload` |
+| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `localworkload` |
 | Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `localworkload` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |

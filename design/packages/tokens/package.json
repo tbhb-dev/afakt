@@ -7,7 +7,6 @@
     "./tokens.css": "./tokens.css",
     "./extension/*.json": "./extension/*.json",
     "./values": { "types": "./values.d.mts", "default": "./values.mjs" },
-    "./luminance": { "types": "./luminance.d.mts", "default": "./luminance.mjs" },
     "./values.json": "./values.json",
     "./fonts/*": "./fonts/*",
     "./fonts.css": "./fonts.css"

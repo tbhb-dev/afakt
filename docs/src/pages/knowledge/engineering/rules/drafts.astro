@@ -1,0 +1,15 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import RuleDrafts from "../../../../components/RuleDrafts.astro"
+import { draftsNote } from "../../../../records/count"
+import { description, siteDrafts, title } from "../../../../records/rule-drafts"
+
+const content = siteDrafts()
+const header = content.count === undefined ? {} : { note: draftsNote(content.count) }
+---
+<StarlightPage frontmatter={{ type: "Rule List", title, description, header, tableOfContents: false }}>
+  <RuleDrafts {...content} />
+</StarlightPage>

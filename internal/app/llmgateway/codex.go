@@ -4,13 +4,13 @@
 package llmgateway
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // accountField names the ChatGPT account of a Codex request.
@@ -30,20 +30,12 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 		return Credential{Token: value, AccountID: ""}, nil
 	}
 
-	var file struct {
-		Tokens struct {
-			AccessToken string `json:"access_token"` //nolint:tagliatelle // Codex's names.
-			AccountID   string `json:"account_id"`   //nolint:tagliatelle // Codex's names.
-		} `json:"tokens"`
-	}
-
-	// The parser's error can quote the file, so it goes nowhere.
-	if json.Unmarshal([]byte(value), &file) != nil ||
-		file.Tokens.AccessToken == "" || file.Tokens.AccountID == "" {
+	token, account, _, err := secret.ParseCodexLogin([]byte(value))
+	if err != nil {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
 
-	return Credential{Token: file.Tokens.AccessToken, AccountID: file.Tokens.AccountID}, nil
+	return Credential{Token: token, AccountID: account}, nil
 }
 
 // credential returns what reads the request's credential from its secret value.
