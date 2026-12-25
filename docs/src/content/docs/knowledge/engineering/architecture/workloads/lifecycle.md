@@ -327,7 +327,7 @@ A lease limits the life of a workload. When the first of these runs out, afakt t
 
 ## Termination
 
-Use `delete` to terminate a workload. It doesn't ask for a confirmation, because it deletes only the workload that you name. A running workload also needs `-f`, which stops it first. In order:
+Use `delete` to terminate a workload. It also stops a running workload, along with everything in it. It doesn't ask for a confirmation, because it deletes only the workload that you name. In order:
 
 1. The server sets the state to `terminating`. From here on, launches and commands can't get in.
 2. The worker passes the request to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
