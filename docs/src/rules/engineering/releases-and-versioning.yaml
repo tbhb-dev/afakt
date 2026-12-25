@@ -39,11 +39,14 @@ x-afakt-rules:
         shows: For each new module tag, `git cat-file -t` prints `tag`, the name is the path of the module with three numbers, and `git branch --contains` lists `main`.
   releases-and-versioning-005:
     level: must
-    rule: Never move or delete a published tag.
-    reason: A published version is immutable.
+    rule: Never move a published tag, and delete one only through the cleanup of old development releases, `.github/release/prune.py`.
+    reason: A published version never stands for another commit, and old development releases don't pile up.
     verification:
+      - method: test
+        program: //:release_prune_test
+        shows: "`prune.py` deletes the tags of old development releases, and leaves the newest ten and a tag such as `v0.1.0` alone."
       - method: inspection
-        shows: No script or workflow deletes a version tag, or pushes one with `--force`.
+        shows: No script or workflow pushes a version tag with `--force`, and none but `prune.py` deletes one.
   releases-and-versioning-009:
     level: must
     rule: Never run Git at startup to find the version.

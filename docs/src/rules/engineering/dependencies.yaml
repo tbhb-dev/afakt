@@ -158,7 +158,9 @@ x-afakt-rules:
     reason: An advisory can appear while the locked version stays the same, and a cached test would hide it.
     verification:
       - method: inspection
-        shows: Once a workflow runs `vulnscan` on a schedule, the output of its last run has a line for each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` in the repository, unless `left-out.json` gives a reason to skip the file.
+        shows: Once a workflow runs `vulnscan`, that workflow has a `schedule`, and its last scheduled run finished with a line for each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` in the repository, unless `left-out.json` gives a reason to skip the file.
+      - method: inspection
+        shows: Another scheduled scan covers the packages in `images/base-alpine/apk.lock.json`, which `vulnscan` doesn't read.
   dependencies-008:
     level: must
     rule: Give each held update a comment that states the planned migration and when to lift the hold.

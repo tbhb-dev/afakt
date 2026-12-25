@@ -55,7 +55,9 @@ x-afakt-rules:
         program: //:hooks_test
         shows: The `C901` check of Ruff, with its limit of 15, accepts every function in the changed Python files, `rules/` included.
       - method: inspection
-        shows: With a limit of 15, `noExcessiveCognitiveComplexity` of Biome accepts the changed TypeScript and JavaScript, and `gocognit` accepts the changed Go code in `rules/go`.
+        shows: Each project with TypeScript or JavaScript has an `eslint_test`, which always checks cognitive complexity with a limit of 15, or turns on `noExcessiveCognitiveComplexity` in its `biome.json` with that limit.
+      - method: inspection
+        shows: In `rules/go`, where `//:golangci_lint_test` doesn't look, `gocognit` with a limit of 15 accepts the changed code.
       - method: inspection
         shows: A changed function in shell or Starlark has at most 14 conditions and loops.
   bazel-009:

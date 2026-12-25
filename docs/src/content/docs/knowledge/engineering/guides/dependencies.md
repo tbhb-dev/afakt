@@ -6,7 +6,7 @@ x-afakt-id: 01mamewh7ben3vyg8jt1k9ga52
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:47:38Z"
+  at: "2026-12-25T03:25:52Z"
 ---
 
 # Dependencies
@@ -53,4 +53,4 @@ These read afakt's own files:
 - `//:zizmor_test` fails on an action without a full commit hash.
 - `go_mod_tidy_test` and `go_mod_scan_test` read `rules/go` alone. The first fails when `go.mod` or `go.sum` is stale. The other fails on a retracted, deprecated, or malicious module, and doesn't look for known vulnerabilities.
 
-For `dependencies-007`, `vulnscan` looks up the packages in each `go.mod` and lock file of the repository. It doesn't run on a schedule yet. That's planned in tbhb-dev/afakt#948. `govulncheck_test`, `pip_audit_test`, and `pnpm_audit_test` find known vulnerabilities too, but CI runs none of them on afakt's own lock files. `lock_cooldown_test` checks that `uv` keeps a lock file with a wait of 5 days, and it uses a sample.
+For `dependencies-007`, `vulnscan` looks up the packages in each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` of the repository, apart from the files in its `left-out.json`. It doesn't read `images/base-alpine/apk.lock.json`, so the Alpine packages there need another scan, which doesn't exist yet. No workflow runs `vulnscan` yet, either. A schedule for it is planned in tbhb-dev/afakt#948. `govulncheck_test`, `pip_audit_test`, and `pnpm_audit_test` find known vulnerabilities too, but CI runs none of them on afakt's own lock files. `lock_cooldown_test` checks that `uv` keeps a lock file with a wait of 5 days, and it uses a sample.

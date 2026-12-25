@@ -16,14 +16,14 @@ x-afakt-rules:
         shows: The prefix of each ID in a rules file is the file's path below its area, and no two rules share an ID.
   standards-003:
     level: must
-    rule: Reserve a rule ID for the same rule throughout the standard's history.
+    rule: Reserve a rule ID for one question throughout the standard's history, so that a changed demand keeps its ID if it still answers that question, and gets a new ID if it answers another one.
     reason: An existing reference keeps its meaning when a rule changes or retires.
     verification:
       - method: test
         program: //docs:records_test
         shows: No rule in a rules file has an ID from an `x-afakt-retired-rules` list.
       - method: inspection
-        shows: Each ID that a change keeps is still about the same subject, the pull request lists each demand that changed, and each ID that it removes is in the file's list of retired IDs.
+        shows: Each ID that a change keeps answers the same question as before, such as where a file goes, the pull request lists each demand that changed, and each ID that it removes is in the file's list of retired IDs.
   standards-004:
     level: must
     rule: Write each rule as one checkable statement.
