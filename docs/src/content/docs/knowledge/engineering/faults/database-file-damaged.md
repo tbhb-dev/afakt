@@ -6,7 +6,7 @@ x-afakt-id: 01mafp2750edhvab9xs3zqt4a5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -57,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away and start the server, which makes an empty one. Once afakt keeps secrets, the empty one [doesn't know them](secrets-database-mismatch.md).
+Move the file away and start the server. It makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
 
 ### Not built yet
 

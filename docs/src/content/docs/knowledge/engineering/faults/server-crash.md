@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:02:38Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md]
+  can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md, secret-create-interrupted.md]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
     names: [runServer]
@@ -41,7 +41,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no jobs until the server starts again. Once agents run, their [model requests fail](server-away-during-request.md) too. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. It stores the records of secrets from [`POST /api/v1/secrets`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), and what [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) makes. A secret needs a Mac and a database on disk for now, and a profile needs a secret, so a crash doesn't lose either. Severity is 2.
+No API and no jobs until the server starts again. Once agents run, their [model requests fail](server-away-during-request.md) too. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. It stores the records of secrets from [`POST /api/v1/secrets`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), and what [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) makes. A secret needs a Mac and a database on disk for now, and a profile needs a secret, so a crash doesn't lose either. It can [interrupt the creation of a secret](secret-create-interrupted.md). Severity is 2.
 
 ## Cause
 
