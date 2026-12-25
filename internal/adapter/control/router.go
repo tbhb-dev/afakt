@@ -225,9 +225,14 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 				return
 			}
 
+			err = tunnel.WriteFrame(frame)
+			if errors.Is(err, guestconn.ErrNotOpened) {
+				return // The command never gets its input, and could wait for it forever.
+			}
+
 			// A command that takes no more input still has output, so only the
 			// end of its reader ends it.
-			if tunnel.WriteFrame(frame) != nil {
+			if err != nil {
 				_, _ = io.Copy(io.Discard, conn)
 
 				return

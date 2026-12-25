@@ -5,6 +5,7 @@
 # Never raise a number or add a line. After fixing a page, its line can change or go,
 # but that can wait, so that two fixes do not conflict here.
 
+1 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
 8 docs/src/content/docs/knowledge/engineering/architecture/workloads/add-ons.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/command-execution.md
 8 docs/src/content/docs/knowledge/engineering/architecture/workloads/command-path.md

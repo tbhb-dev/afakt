@@ -39,6 +39,8 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 The worker only answers health checks. It doesn't run workloads yet. Because it doesn't connect to Temporal, PostgreSQL, or NATS either, it accepts their options and variables but ignores them.
 
+Each release also has the worker as a program of its own, `afakt-worker`. It takes the same options, and does the same.
+
 The worker writes its log to standard error, one JSON object per line.
 
 ## Options
