@@ -53,7 +53,7 @@ utils:
     kind: call_expression
     has:
       field: function
-      regex: '(^|\.)(slog|log|logger|Log)\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
+      regex: '(^|\.)(slog|[Ll]og(ger)?)(\.Default\(\))?\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
   # Such as beat(). A loop that only logs and waits still tries again.
   works:
     kind: expression_statement
@@ -76,7 +76,12 @@ utils:
               - any:
                   - precedes: {stopBy: {matches: goes-on-after-a-success}, matches: leaves}
                   - precedes:
-                      stopBy: {any: [{matches: goes-on-after-a-success}, {matches: works}]}
+                      # A heartbeat may keep its error for a later look, as in err = beat().
+                      stopBy:
+                        any:
+                          - {matches: goes-on-after-a-success}
+                          - {matches: works}
+                          - {kind: assignment_statement, regex: '^\w*[eE]rr = [\w.]+\('}
                       matches: leaves-in-an-if
   takes-the-error:
     has:
