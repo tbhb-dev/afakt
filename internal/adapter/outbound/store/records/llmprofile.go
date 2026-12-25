@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Reads join the secret, so that one query answers a model request.
@@ -123,7 +124,7 @@ func (s Store) scanLLMProfile(
 	}
 
 	if err != nil {
-		return record, fmt.Errorf("read LLM profile: %w", err)
+		return record, fmt.Errorf("read LLM profile: %w: %w", port.ErrDatabaseUnavailable, err)
 	}
 
 	profile.ID, keyErr = s.publicID("llm_profile", key)

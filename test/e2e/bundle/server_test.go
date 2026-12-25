@@ -15,9 +15,9 @@ import (
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-// The server of an unpacked release answers and stops cleanly. Services start it
-// directly, and people through afakt.
-func TestServerOfArchive(t *testing.T) {
+// The server and the worker of an unpacked release answer and stop cleanly. Services
+// start them directly, and people start the server through afakt.
+func TestServicesOfArchive(t *testing.T) {
 	t.Parallel()
 
 	if host == macOS {
@@ -39,36 +39,37 @@ func TestServerOfArchive(t *testing.T) {
 	archive := filepath.Join(pack(t, source, license), "afakt-"+host+".tar.gz")
 	run(t, "tar", "-xzf", archive, "-C", folder)
 
-	checkServer(t, filepath.Join(folder, "afakt-server"))
-	checkServer(t, filepath.Join(folder, "afakt"), "server", "start")
+	checkService(t, filepath.Join(folder, "afakt-server"))
+	checkService(t, filepath.Join(folder, "afakt"), "server", "start")
+	checkService(t, filepath.Join(folder, "afakt-worker"))
 }
 
-func checkServer(t *testing.T, path string, args ...string) {
+func checkService(t *testing.T, path string, args ...string) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
 	//nolint:gosec // A program of the archive.
-	server := exec.CommandContext(ctx, path, append(args, "--port=0", "--no-user-config")...)
-	server.Env = []string{"HOME=" + t.TempDir()}
+	service := exec.CommandContext(ctx, path, append(args, "--port=0", "--no-user-config")...)
+	service.Env = []string{"HOME=" + t.TempDir()}
 
-	logs, logsErr := server.StderrPipe()
+	logs, logsErr := service.StderrPipe()
 
-	err := errors.Join(logsErr, server.Start())
+	err := errors.Join(logsErr, service.Start())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	entry, ended, startErr := testkit.AwaitTCP(logs)
 	if startErr != nil {
-		t.Fatal(errors.Join(startErr, server.Wait()))
+		t.Fatal(errors.Join(startErr, service.Wait()))
 	}
 
 	_, readyErr := testkit.Get(ctx, entry.Address, "/readyz")
-	signalErr := server.Process.Signal(syscall.SIGTERM)
+	signalErr := service.Process.Signal(syscall.SIGTERM)
 
-	err = errors.Join(readyErr, signalErr, <-ended, server.Wait())
+	err = errors.Join(readyErr, signalErr, <-ended, service.Wait())
 	if err != nil {
 		t.Errorf("%s: %v", path, err)
 	}
