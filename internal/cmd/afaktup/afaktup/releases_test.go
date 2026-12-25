@@ -125,6 +125,7 @@ func TestCheckShowsBothTimesOfAnExpiredList(t *testing.T) {
 
 	for _, mode := range []string{"--plain", "--json"} {
 		got := run(t, site, 1, "the release list has expired", "check", mode)
+		t.Logf("afaktup check %s: %s", mode, got)
 
 		times := form.FindStringSubmatch(got)
 		if times == nil {
