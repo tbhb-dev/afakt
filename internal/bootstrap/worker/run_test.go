@@ -26,11 +26,8 @@ import (
 )
 
 const (
-	testWorker   = "alpha"
-	caseUnnamed  = "unnamed"
-	caseUnusable = "unsupported"
-	caseDialFail = "dial-fail"
-	fullSeq      = "checksum dial wf act start serve stop close"
+	testWorker, caseUnnamed, caseUnusable = "alpha", "unnamed", "unsupported"
+	caseDialFail, fullSeq                 = "dial-fail", "checksum dial wf act start serve stop close"
 )
 
 var (
@@ -51,28 +48,33 @@ func (w *fakePoller) Close()                  { w.events <- "close" }
 func (w *fakePoller) RegisterWorkflow(wf any) { w.wf = wf; w.events <- "wf" }
 func (w *fakePoller) RegisterActivity(a any)  { w.act = a; w.events <- "act" }
 func (w *fakePoller) Stop()                   { w.events <- "stop" }
-func (w *fakePoller) Start() error            { w.events <- "start"; return w.startErr } //nolint:nlreturn // Stub.
+func (w *fakePoller) Start() error {
+	w.events <- "start"
+
+	return w.startErr
+}
 
 //nolint:gochecknoglobals // Shared rapid case table.
 var stopCases = []struct {
-	name   string
-	err    error
-	events string
+	name, events string
+	err          error
 }{
-	{caseUnnamed, nil, "serve"}, {caseUnusable, errFakeUnsupported, ""},
-	{caseDialFail, errFakeDial, "checksum dial"},
-	{"start-fail", errFakeStart, "checksum dial wf act start close"},
-	{"idle-cancel", nil, fullSeq}, {"active-cancel", nil, fullSeq},
-	{"fatal-sdk", errFakeFatal, fullSeq}, {"serve-fail", errFakeServe, fullSeq},
+	{caseUnnamed, "serve", nil},
+	{caseUnusable, "", errFakeUnsupported},
+	{caseDialFail, "checksum dial", errFakeDial},
+	{"start-fail", "checksum dial wf act start close", errFakeStart},
+	{"idle-cancel", fullSeq, nil},
+	{"active-cancel", fullSeq, nil},
+	{"fatal-sdk", fullSeq, errFakeFatal},
+	{"serve-fail", fullSeq, errFakeServe},
 }
 
 type stopProbe struct {
-	events  chan string
-	gotOpts worker.Options
-	queue   string
-	dial    client.Options
-	sum     string
-	poller  *fakePoller
+	events     chan string
+	gotOpts    worker.Options
+	queue, sum string
+	dial       client.Options
+	poller     *fakePoller
 }
 
 func (p *stopProbe) deps(ctx context.Context, name string, cancel context.CancelFunc) workerDeps {
@@ -88,6 +90,7 @@ func (p *stopProbe) deps(ctx context.Context, name string, cancel context.Cancel
 		dial: func(_ context.Context, opts client.Options) (client.Client, error) {
 			p.dial = opts
 			p.events <- "dial"
+
 			p.poller = &fakePoller{Client: nil, events: p.events, startErr: nil, wf: nil, act: nil}
 
 			if name == caseDialFail {
@@ -108,7 +111,9 @@ func (p *stopProbe) deps(ctx context.Context, name string, cancel context.Cancel
 		serve: func(serveCtx context.Context, _ *slog.Logger, _ uint16) error {
 			return p.serve(ctx, serveCtx, name, cancel)
 		},
-		runner: func(rc context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer) (string, int, error) { //nolint:golines // Stub.
+		runner: func(
+			rc context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer,
+		) (string, int, error) {
 			<-rc.Done()
 
 			return "", -1, rc.Err()
@@ -164,6 +169,7 @@ func TestWorkerStop(t *testing.T) {
 
 		probe := stopProbe{events: make(chan string, 16)} //nolint:exhaustruct_v5 // Test.
 		cfg.Version, cfg.TemporalAddress, cfg.TemporalNamespace = ver, "127.0.0.1:7233", "ns"
+
 		if scenario.name != caseUnnamed {
 			cfg.WorkerName = testWorker
 		}
