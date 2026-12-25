@@ -567,8 +567,7 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 	response := out.Result()
 	response.Request = req
 
-	if answer == cut || answer == short {
-		end := map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF}[answer]
+	if end := (map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF})[answer]; end != nil {
 		some := io.LimitReader(response.Body, someBytes)
 		response.Body = io.NopCloser(io.MultiReader(some, iotest.ErrReader(end)))
 	}
@@ -639,12 +638,13 @@ func (l *layerScript) next(req *http.Request) string {
 
 	asked, answer := req.Header.Get("Range"), l.answers[0]
 	l.answers = l.answers[1:]
+	partway := slices.Contains([]string{cut, short}, answer)
 	l.check(asked)
 
 	switch {
-	case (answer == cut || answer == short) && asked == "" && l.came > 0:
+	case partway && asked == "" && l.came > 0:
 		answer = good // It only shows that there are ranges.
-	case answer == cut || answer == short:
+	case partway:
 		l.came += someBytes
 	case asked != "" && (answer == denied || answer == busy):
 		answer = broken // After a status, the download may start again.
