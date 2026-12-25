@@ -88,7 +88,7 @@ First, the client connects to `control` and sends 33 bytes: the 32-byte key, the
 
 For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec`, input and output use the same connection.
 
-Every 50 milliseconds, the supervisor looks whether the client still has its connection open, and if something killed the client, its request ends too, wherever it waits.
+Every 50 milliseconds, the supervisor looks whether the client still has its connection open, and gives up the client's request if something killed the client, wherever the request waits.
 
 ## Cross into the guest
 
