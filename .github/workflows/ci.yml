@@ -149,7 +149,12 @@ jobs:
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
-        run: bash .github/choose-jobs.sh hostile boot
+        run: bash .github/choose-jobs.sh hostile boot agents
+      - name: Test building the Alpine layer on tmpfs
+        if: steps.choose.outputs.agents == 'true'
+        run: >-
+          timeout -k 30s 10m bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results
+          --test_output=all //images/base-alpine:tmpfs_amd64_test
       # The hostile program and the guest's boot need what the launcher needs on
       # a real host. Their tests fail when anything is missing, so they never
       # pass by skipping.
