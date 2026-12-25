@@ -459,7 +459,7 @@ deps:
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
-    canUse: [cobra]
+    canUse: [cobra, rapid]  # As in domain.
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}

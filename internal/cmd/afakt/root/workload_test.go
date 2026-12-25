@@ -25,17 +25,19 @@ const (
 )
 
 type localWorkloads struct {
-	id    string
-	image string
-	args  []string
-	input bool
-	err   error
+	id      string
+	image   string
+	profile string
+	args    []string
+	input   bool
+	err     error
 }
 
 func (local *localWorkloads) Create(
 	_ context.Context, opts workload.LocalOptions, command []string,
 ) (string, error) {
 	local.id, local.image, local.args = exampleID, opts.Image, command
+	local.profile = opts.LLMProfile
 
 	return local.id, nil
 }
@@ -44,6 +46,7 @@ func (local *localWorkloads) Run(
 	_ context.Context, opts workload.LocalOptions, command []string, _ bool, _, _ io.Writer,
 ) (int, error) {
 	local.id, local.image, local.args = exampleID, opts.Image, command
+	local.profile = opts.LLMProfile
 
 	return 0, local.err
 }
@@ -229,6 +232,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 	}
 
 	if !slices.Equal(local.args, test.command) || local.image != test.image ||
+		local.profile != "" ||
 		local.input != slices.Contains(test.args, "-i") {
 		t.Fatalf("args %v, image %q, input %t", local.args, local.image, local.input)
 	}

@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -61,6 +61,9 @@ A workload that's busy with 16 commands refuses these signals. The supervisor se
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
+
+`--llm-profile NAME`
+: Let the command use a model through the afakt server, with the same rules and errors as [`create`](afakt-workload-create.1.md#options).
 
 `--local`
 : Run the workload on this Mac, without a server. Required.

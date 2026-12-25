@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "dial.go",
         "doc.go",
+        "log.go",
         "models.go",
         "system_linux.go",
         "system_none.go",
@@ -42,6 +43,7 @@ go_test(
     name = "workload_test",
     srcs = [
         "dial_internal_test.go",
+        "log_internal_test.go",
         "models_internal_test.go",
         "system_linux_test.go",
         "workload_test.go",
