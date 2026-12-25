@@ -16,19 +16,34 @@ import (
 
 const textsFile = "docs/src/records/texts.json"
 
-// Query finds the files on disk that match every filter. A filter that can't be
-// used is a *kbquery.UsageError, and fails before any file loads.
+// Query finds the files on disk that match every filter. Paths in filters may be
+// absolute or relative to dir. A filter that can't be used is a
+// *kbquery.UsageError, and fails before any file loads unless that takes the files.
 func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error) {
 	var none kbquery.Answer
 
-	_, err := kbquery.Run(kbquery.Input{Corpus: new(kb.Corpus), Filters: filters, Texts: nil})
+	root, rootErr := sourceRoot(ctx, dir, tree)
+	resolve := func(argument string) (string, error) {
+		if root == "" {
+			return argument, nil // The root is what's wrong, and not the argument.
+		}
+
+		names, err := relativePages(root, dir, []string{argument})
+		if err != nil {
+			return "", err
+		}
+
+		return names[0], nil
+	}
+	input := kbquery.Input{Corpus: nil, Filters: filters, Path: resolve, Texts: nil}
+
+	_, err := kbquery.Run(input)
 	if err != nil {
 		return none, errors.Join(err)
 	}
 
-	root, err := sourceRoot(ctx, dir, tree)
-	if err != nil {
-		return none, fmt.Errorf("load repository: %w", err)
+	if rootErr != nil {
+		return none, fmt.Errorf("load repository: %w", rootErr)
 	}
 
 	loaded, err := loadViews(ctx, root, tree, "", false)
@@ -41,7 +56,8 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 		return none, err
 	}
 
-	answer, err := kbquery.Run(kbquery.Input{Corpus: loaded.now, Filters: filters, Texts: texts})
+	input.Corpus, input.Texts = loaded.now, texts
+	answer, err := kbquery.Run(input)
 
 	return answer, errors.Join(err)
 }
