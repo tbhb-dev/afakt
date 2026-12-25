@@ -20,7 +20,9 @@ func TestLoadRecord(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "last-run.json")
 	state := stateFile{path}
+
 	var empty update.Record
+
 	for _, unreadable := range []stateFile{state, {dir}} {
 		if got := unreadable.Load(); got != empty {
 			t.Fatalf("load %s: %+v", unreadable.path, got)
@@ -32,12 +34,15 @@ func TestLoadRecord(t *testing.T) {
 		`{"failures":-1}`:                   0,
 		`{"failures":2,"extra":{"x":true}}`: 2,
 	} {
-		if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		err := os.WriteFile(path, []byte(input), 0o600)
+		if err != nil {
 			t.Fatal(err)
 		}
 
 		var want update.Record
+
 		want.Failures = failures
+
 		if got := state.Load(); got != want {
 			t.Errorf("load %q: %+v, want %+v", input, got, want)
 		}
@@ -52,24 +57,16 @@ func TestSaveRecord(t *testing.T) {
 	state := stateFile{path}
 	now := time.Now().UTC().Round(0)
 
-	// No directory is created when JSON encoding fails.
-	var invalid update.Record
-	invalid.LastRun = now.AddDate(10000, 0, 0)
-
-	if err := state.Save(invalid); err == nil {
-		t.Fatal("saved a time outside the JSON range")
-	}
-	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("state directory after failed encoding: %v", err)
-	}
-
 	want := update.Record{
 		LastRun: now, Error: "failed trial", Release: "v1", Failures: 1,
 		RetryAt: now.Add(10 * time.Minute),
 	}
-	if err := state.Save(want); err != nil {
+
+	err := state.Save(want)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	if got := state.Load(); got != want {
 		t.Errorf("round trip: %+v, want %+v", got, want)
 	}
@@ -87,18 +84,51 @@ func TestSaveRecord(t *testing.T) {
 		}
 	}
 
-	// A regular file can't stand in for the parent, and a directory can't be replaced.
-	if err := (stateFile{filepath.Join(path, "last-run.json")}).Save(want); err == nil {
-		t.Error("saved with a file as the parent")
-	}
-	if err := (stateFile{dir}).Save(want); err == nil {
-		t.Error("replaced a directory")
+	checkEntry(t, dir, filepath.Base(path))
+}
+
+func TestSaveRecordFailure(t *testing.T) {
+	t.Parallel()
+
+	parent := t.TempDir()
+	dir := filepath.Join(parent, "state")
+	state := stateFile{filepath.Join(dir, "last-run.json")}
+
+	var invalid, empty update.Record
+
+	invalid.LastRun = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	err := state.Save(invalid)
+	if err == nil {
+		t.Fatal("saved a time outside the JSON range")
 	}
 
-	for folder, only := range map[string]string{filepath.Dir(dir): "state", dir: "last-run.json"} {
-		entries, err := os.ReadDir(folder)
-		if err != nil || len(entries) != 1 || entries[0].Name() != only {
-			t.Errorf("%s after save: %v, %v", folder, entries, err)
+	_, err = os.Stat(dir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("state directory after failed encoding: %v", err)
+	}
+
+	err = state.Save(empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{dir, filepath.Join(state.path, "child")} {
+		err = (stateFile{path}).Save(empty)
+		if err == nil {
+			t.Errorf("saved a record to %s", path)
 		}
+	}
+
+	checkEntry(t, parent, "state")
+	checkEntry(t, dir, filepath.Base(state.path))
+}
+
+func checkEntry(t *testing.T, folder, only string) {
+	t.Helper()
+
+	entries, err := os.ReadDir(folder)
+	if err != nil || len(entries) != 1 || entries[0].Name() != only {
+		t.Errorf("%s after save: %v, %v", folder, entries, err)
 	}
 }

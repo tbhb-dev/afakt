@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
     shows: stand-in
-  - test: "internal/bootstrap/afaktup/state_test.go#TestLoadRecord"
+  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestLoadRecord"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]

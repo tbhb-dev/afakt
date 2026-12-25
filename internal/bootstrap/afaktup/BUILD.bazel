@@ -28,7 +28,7 @@ go_library(
 
 go_test(
     name = "afaktup_test",
-    srcs = ["state_test.go"],
+    srcs = ["state_internal_test.go"],
     embed = [":afaktup"],
     deps = [
         "//internal/app/update",

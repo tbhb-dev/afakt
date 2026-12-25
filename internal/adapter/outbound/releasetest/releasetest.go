@@ -78,7 +78,9 @@ func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) rele
 	tb.Helper()
 
 	release := releaselist.Release{
-		Version: cmp.Or(s.Version, s.Next()), Sequence: s.last + 1, Commit: fmt.Sprintf("%040x", s.last+1),
+		Version:  cmp.Or(s.Version, s.Next()),
+		Sequence: s.last + 1,
+		Commit:   fmt.Sprintf("%040x", s.last+1),
 		Identity: "x", Platforms: map[string]releaselist.Platform{},
 	}
 	s.last++

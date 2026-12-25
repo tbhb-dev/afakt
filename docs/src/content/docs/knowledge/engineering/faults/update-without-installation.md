@@ -1,6 +1,6 @@
 ---
 type: Fault
-title: afaktup update starts before afakt is installed
+title: afaktup update needs an existing installation
 description: afaktup needs an existing installation before it can update it.
 x-afakt-id: 01maqqvqwyfp3bfw7xwe4d5ysm
 x-afakt-fault-status: draft
@@ -24,7 +24,7 @@ x-afakt-code:
     names: [Update]
 ---
 
-# afaktup update starts before afakt is installed
+# afaktup update needs an existing installation
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |

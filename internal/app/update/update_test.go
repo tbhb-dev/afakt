@@ -91,12 +91,11 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	hit := slices.Contains(host.calls, host.failAt)
 	worked := slices.Contains(host.calls, clean)
-	repair := want.Release == host.listed && want.Failures == 1
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
 		len(host.wrong) > 0 ||
-		worked && slices.Contains(host.calls, verify) != (!before.Has(host.listed) || repair):
+		worked && slices.Contains(host.calls, verify) != downloads(&before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
@@ -127,6 +126,10 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 	}
 
 	return want
+}
+
+func downloads(before *host, record update.Record) bool {
+	return !before.Has(before.listed) || record.Release == before.listed && record.Failures == 1
 }
 
 func TestUpdateWaitsLongerEachTime(t *testing.T) {
@@ -255,7 +258,9 @@ func TestUpdateAfterAStop(t *testing.T) {
 
 		// Only the wrong clock case still needs work. Its second try repairs the version.
 		version, err := on(host).Update(t.Context())
-		if err != nil || version != newest || slices.Contains(host.calls, download) != (current != newest) ||
+
+		downloaded := slices.Contains(host.calls, download)
+		if err != nil || version != newest || downloaded != (current != newest) ||
 			host.saved != succeeded(host.now) {
 			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
 		}

@@ -49,11 +49,14 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 		written, empty = empty, written
 	}
 
-	versionOnly := code == 0 && (slices.Contains(args, "install") || slices.Contains(args, "update"))
+	versionOnly := code == 0 &&
+		(slices.Contains(args, "install") || slices.Contains(args, "update"))
 	matches := strings.Contains(written.String(), want)
+
 	if versionOnly {
 		matches = stdout.String() == want
 	}
+
 	if got != code || !matches || empty.Len() != 0 && !versionOnly {
 		t.Fatalf("%q: exit %d, %q, %q; want %d, %q", args, got, &stdout, &stderr, code, want)
 	}
@@ -177,11 +180,15 @@ func commandEndsAtLimit(t *testing.T) {
 	t.Helper()
 
 	var options afaktup.Options
-	options.Source.List, options.Source.Root, options.Source.Transport = "https://example.test", afaktup.Root(), silentList{}
+
+	options.Source.List = "https://example.test"
+	options.Source.Root = afaktup.Root()
+	options.Source.Transport = silentList{}
 	options.Limit = time.Second
 	start := time.Now()
 
 	var stderr strings.Builder
+
 	code := afaktup.Main(t.Context(), options, []string{"check"}, io.Discard, &stderr)
 	if elapsed := time.Since(start); elapsed != options.Limit || code != 1 ||
 		!strings.Contains(stderr.String(), "context deadline exceeded") {
@@ -227,6 +234,7 @@ func updates(t *testing.T, site *releasetest.Site, folder string) {
 	root, err := os.OpenRoot(filepath.Dir(filepath.Dir(folder)))
 	must(t, err)
 	t.Cleanup(func() { must(t, root.Close()) })
+
 	record := filepath.Join("state", "last-run.json")
 	broken := site.Publish(t, bundle("another version"), false).Version
 
@@ -250,8 +258,10 @@ func updates(t *testing.T, site *releasetest.Site, folder string) {
 	damaged := site.Publish(t, bundle(site.Next()), false).Version
 	must(t, root.Mkdir(filepath.Join("versions", damaged), 0o700))
 	run(t, site, 1, "afakt of "+damaged+": it's missing or can't run", "update")
-	data, err := root.ReadFile(record)
+
 	var saved update.Record
+
+	data, err := root.ReadFile(record)
 	must(t, err, json.Unmarshal(data, &saved))
 	saved.RetryAt = saved.LastRun
 	data, err = json.Marshal(saved)

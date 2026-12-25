@@ -75,7 +75,7 @@ func TestTryPrograms(t *testing.T) {
 		},
 		"broken afakt": {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
-			"afakt of v1: try FOLDER/afakt: exit status 3: no memory",
+			`afakt of v1: try FOLDER/afakt: exit status 3: "no memory"`,
 		},
 		"no afakt": {
 			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
