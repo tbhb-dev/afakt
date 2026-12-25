@@ -21,7 +21,7 @@ const (
 	acceptDelay = 100 * time.Millisecond
 	dialTimeout = 30 * time.Second
 	// halfCloseTimeout is how long a connection waits with no bytes from the
-	// other side once one side has closed.
+	// server once the program has closed its sending side.
 	halfCloseTimeout = 30 * time.Second
 	// maxCaptured limits what guest programs can make one listener hold. A
 	// connection over it gets a reset.
@@ -121,9 +121,9 @@ func forward(ctx context.Context, conn net.Conn, names Names, dial DialFunc) {
 
 // relay copies both ways until each side has ended. A failure in either
 // direction resets the client, so a cut answer doesn't look like a whole one.
-// Once one side has closed, the other has halfCloseTimeout between writes
-// before the connection is aborted, so a program that gave up on a silent
-// server frees its slot.
+// Once the program has closed its sending side, the server has halfCloseTimeout
+// between writes before the connection is aborted, so a program that gave up on
+// a silent server frees its slot.
 func relay(ctx context.Context, client *net.TCPConn, upstream Conn) {
 	relayWith(ctx, client, upstream, func() { reset(client) })
 }
@@ -163,7 +163,7 @@ func relayWith(ctx context.Context, client, upstream Conn, resetClient func()) {
 		pipe(upstream, client, arm, touch, abort)
 	}()
 
-	pipe(client, upstream, arm, touch, abort)
+	pipe(client, upstream, func() {}, touch, abort)
 	<-sent
 
 	_ = client.Close()

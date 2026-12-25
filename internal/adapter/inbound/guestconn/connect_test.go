@@ -412,8 +412,7 @@ func TestAbandonedTunnels(t *testing.T) {
 		}
 
 		for _, tun := range tunnels {
-			_, err := io.Copy(io.Discard, tun.down)
-			if err == nil {
+			if _, err := io.Copy(io.Discard, tun.down); err == nil {
 				t.Error("abandoned tunnel ended without an error")
 			}
 		}
@@ -456,8 +455,7 @@ func TestHalfClosedTunnelWaitsForAnswer(t *testing.T) {
 			_ = other.out.Close()
 		}()
 
-		got, err := io.ReadAll(tun.down)
-		if err != nil || string(got) != "ok!" {
+		if got, err := io.ReadAll(tun.down); err != nil || string(got) != "ok!" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})(t)
@@ -479,15 +477,12 @@ func TestTunnelSlotsProperty(t *testing.T) {
 	taken := func(entries []slotEntry) int {
 		synctest.Wait()
 
-		count := 0
-
-		for _, entry := range entries {
-			if !gone(entry.other) {
-				count++
-			}
+		others := make([]*upstream, len(entries))
+		for i, entry := range entries {
+			others[i] = entry.other
 		}
 
-		return count
+		return len(entries) - countGone(others)
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
@@ -508,16 +503,13 @@ func TestTunnelSlotsProperty(t *testing.T) {
 					ctx, cancel := context.WithCancel(t.Context())
 					tun := open(ctx, t, conn, "a:1")
 
-					if full || tun.status != http.StatusOK {
+					if full && tun.status != http.StatusServiceUnavailable ||
+						!full && tun.status != http.StatusOK {
+						t.Fatalf("full %t: got %d", full, tun.status)
+					}
+
+					if full {
 						cancel()
-
-						if full && tun.status != http.StatusServiceUnavailable {
-							t.Fatalf("at 64: got %d", tun.status)
-						}
-
-						if !full {
-							t.Fatalf("below 64: got %d", tun.status)
-						}
 					} else {
 						go func() { _, _ = io.Copy(io.Discard, tun.down) }()
 

@@ -45,6 +45,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestHalfCloseAndIdle"
     shows: stand-in
+  - test: "internal/guest/capture/abandoned_test.go#TestServerCloseWhileReaderPauses"
+    shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestAbandonedSlotsProperty"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestAbandonedTunnels"
@@ -116,7 +118,7 @@ Each of these lines has `refused a connection of the guest`. Its reason has `egr
 
 ### What afakt does
 
-The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection while both sides remain open. Once one side closes, the guest resets the connection and frees its place if no bytes arrive for 30 seconds, and the host does the same after the tunnel's write limit (2 minutes by default, up to 5 minutes for the model) if the guest ended its sending side without canceling. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
+The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection while both sides remain open. Once the program closes its sending side, the guest resets the connection and frees its place if no bytes arrive for 30 seconds. The host does the same after the tunnel's write limit (2 minutes by default, up to 5 minutes for the model) if the guest ended its sending side without canceling. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
 
 For a refused address or internal name, the supervisor records the first refusal of each target under each rule in its log, before returning the refusal to the guest. Each rule keeps at most 1,000 targets. Target 1,001 logs one line saying that the rule's list is full.
 
