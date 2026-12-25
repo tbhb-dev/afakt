@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
+    shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestDump"
@@ -79,10 +81,13 @@ Requests have time limits of about 5 seconds, so a slow client can't hold the se
 
 None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
 
-The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead.
+
+On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with `afakt.server.state` set to `silent` and the same `process.pid`, the server hangs. If the log is a file on the same full disk, those entries are missing too.
+
+These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
-- **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
 Agents don't notice for a long time. At `00763aa28`, a test paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the code of the supervisor's proxy. Stand-ins took the place of the provider, the keychain, and the guest connection:
@@ -101,6 +106,8 @@ Nothing by itself. Docker doesn't restart an unhealthy container either. The scr
 If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code, or if `--folder` isn't the folder of the server's database. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
+
+Restart the server by hand if it hangs on a full disk.
 
 These steps are for a Mac or Linux:
 
