@@ -148,6 +148,7 @@ pages: Fault: {
 	}
 }
 records: requirements: #Record
+relations: {}
 -- rules/docs/schemas/docs.cue --
 package docs
 -- rules/docs/schemas/frontmatter.schema.json --

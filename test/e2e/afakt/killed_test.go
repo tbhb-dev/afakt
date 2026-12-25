@@ -5,6 +5,7 @@ package afakt_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -102,9 +103,23 @@ func startServer(t *testing.T, binary, folder string) serverRun {
 		t.Fatal(err)
 	}
 
-	// #nosec G204 G702 -- Test binary.
-	cmd := exec.CommandContext(t.Context(), binary, "--port=0", "--no-user-config")
+	return runServer(t, serverCommand(t.Context(), binary, folder, "0"), folder)
+}
+
+// serverCommand returns the command that starts the server with its files in folder.
+// The end of ctx also ends the server that afakt runs beside itself on Windows.
+func serverCommand(ctx context.Context, binary, folder, port string, args ...string) *exec.Cmd {
+	args = append(args, "--port="+port, "--no-user-config")
+	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
 	cmd.Env = []string{"AFAKT_STORAGE_ASSETS=" + folder, "HOME=" + folder}
+	//nolint:contextcheck // The context has ended by then.
+	cmd.Cancel = func() error { return killTree(cmd) }
+
+	return cmd
+}
+
+func runServer(t *testing.T, cmd *exec.Cmd, folder string) serverRun {
+	t.Helper()
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {

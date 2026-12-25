@@ -62,17 +62,17 @@ func TestOutput(t *testing.T) {
 	}{
 		"results": {
 			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
-				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Title: "A\x1bpple", Description: long},
-				{ID: "", Path: "b.md", Type: "", Title: "b.md", Description: ""},
+				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long},
+				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: ""},
 			}},
 			"2 results. Read 3 files.\n" +
 				"Can't read 1 file. Run `af kb check` to see why.\n  bad\\x1b.md\n" +
-				"A\\x1bpple\n  Fruit, id\\x1b1\n  a.md\n  " + long + "\n" +
-				"b.md\n  no type, no ID\n  b.md\n",
+				"A\\x1bpple\n  Fruit, ri\\x1bpe, id\\x1b1\n  a.md\n  " + long + "\n" +
+				"b.md\n  no type, no status, no ID\n  b.md\n",
 			`{"schema_version":"v1","files_read":3,"results_total":2,"results_shown":2,` +
 				`"unmatched_filters":[],"unreadable_total":1,"unreadable":["bad\u001b.md"],"results":[` +
-				`{"id":"id\u001b1","path":"a.md","type":"Fruit","title":"A\u001bpple","description":"` +
-				long + `"},{"id":"","path":"b.md","type":"","title":"b.md","description":""}]}` + "\n",
+				`{"id":"id\u001b1","path":"a.md","type":"Fruit","status":"ri\u001bpe","title":"A\u001bpple","description":"` +
+				long + `"},{"id":"","path":"b.md","type":"","status":"","title":"b.md","description":""}]}` + "\n",
 		},
 		"nothing": {
 			kbquery.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
@@ -100,9 +100,13 @@ func numbered(unreadable, results int) kbquery.Answer {
 		answer.Unreadable = append(answer.Unreadable, fmt.Sprintf("bad-%04d.md", unreadable-i))
 	}
 
-	for i := range results {
+	for index := range results {
 		answer.Results = append(answer.Results, kbquery.Result{
-			ID: "", Path: "page.md", Type: "Fruit", Title: fmt.Sprintf("title-%04d", results-i),
+			ID:          "",
+			Path:        "page.md",
+			Type:        "Fruit",
+			Status:      "",
+			Title:       fmt.Sprintf("title-%04d", results-index),
 			Description: strings.Repeat("x", 100),
 		})
 	}

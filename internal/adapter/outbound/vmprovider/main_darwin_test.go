@@ -380,6 +380,51 @@ func TestKeepExit(t *testing.T) {
 	}
 }
 
+// A guest that needs more than a second to set its clock gets the newer time, and
+// the start goes on. This one then refuses the next step, which ends the test.
+func TestLateClock(t *testing.T) {
+	t.Chdir(t.TempDir()) // prepare writes to the workload's folder.
+
+	times := make(chan int64, 3)
+	host := guestSession(t, func(_ net.Conn, operation string, req rpc.Request) error {
+		if operation != "SyncClock" {
+			return workload.ErrUnsupported
+		}
+
+		times <- req.Unix
+
+		if len(times) == 1 {
+			// ast-grep-ignore: go-testing-024 -- yamux's timers can't be in a synctest bubble.
+			time.Sleep(lateClock + lateClock/2)
+		}
+
+		return nil
+	})
+
+	var plan boot
+
+	ended := make(chan error, 1)
+
+	go func() { ended <- plan.prepare(host, attachment{}) }()
+
+	select {
+	case err := <-ended:
+		if err == nil || !strings.HasPrefix(err.Error(), errContainer.Error()) {
+			t.Fatalf("the start ended at the clock: %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the start hangs")
+	}
+
+	if len(times) != 2 {
+		t.Fatalf("the guest got the time %d times", len(times))
+	}
+
+	if first, second := <-times, <-times; second <= first {
+		t.Fatalf("the guest got %d after %d", second, first)
+	}
+}
+
 // The guest's reason is in the error, and can't fill or command a terminal.
 func TestPrepareGivesReason(t *testing.T) {
 	t.Chdir(t.TempDir()) // prepare writes to the workload's folder.

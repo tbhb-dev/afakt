@@ -10,10 +10,11 @@ import (
 
 // Piece is the part of a page's text that comes from one field.
 type Piece struct {
-	Key    string `json:"key"`    // The name of the field, with a dot before each nested one.
-	Before string `json:"before"` // Comes before the value.
-	After  string `json:"after"`  // Comes after the value.
-	Bare   string `json:"bare"`   // The value that gets no Before.
+	Key     string `json:"key"`     // The name of the field, with a dot before each nested one.
+	Before  string `json:"before"`  // Comes before the value.
+	Between string `json:"between"` // Joins the values of a list.
+	After   string `json:"after"`   // Comes after the value.
+	Bare    string `json:"bare"`    // The value that gets no Before.
 }
 
 // Text joins the pieces whose fields have a value. It starts with a capital
@@ -23,7 +24,7 @@ func (p *Page) Text(pieces []Piece) string {
 	var text strings.Builder
 
 	for _, piece := range pieces {
-		value := p.words(piece.Key)
+		value := p.words(piece.Key, piece.Between)
 		if value == "" {
 			continue
 		}
@@ -43,8 +44,8 @@ func (p *Page) Text(pieces []Piece) string {
 	return text.String()
 }
 
-// words reads a string, or joins the strings of a list.
-func (p *Page) words(key string) string {
+// words reads a string, or joins the strings of a list with between.
+func (p *Page) words(key, between string) string {
 	var value any = p.Data
 
 	for name := range strings.SplitSeq(key, ".") {
@@ -58,7 +59,7 @@ func (p *Page) words(key string) string {
 
 	values, _ := value.([]any)
 
-	return strings.Join(stringsIn(values), " and ")
+	return strings.Join(stringsIn(values), between)
 }
 
 func capital(text string) string {
