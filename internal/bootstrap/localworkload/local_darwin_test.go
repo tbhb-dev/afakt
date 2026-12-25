@@ -423,6 +423,89 @@ func TestLocalControlKey(t *testing.T) {
 	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
 }
 
+// A command that can't be launched never started, and nobody knows a status.
+func TestRunMainNotStarted(t *testing.T) {
+	t.Parallel()
+
+	var opts workload.LocalOptions
+
+	_, code, err := (Workloads{}).
+		RunMain(t.Context(), opts, []string{"\xff"}, io.Discard, io.Discard)
+	if code != unknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+		!errors.Is(err, os.ErrInvalid) {
+		t.Fatal(code, err)
+	}
+}
+
+// writes calls a function at each write, and keeps what was written.
+type writes struct {
+	bytes.Buffer
+
+	seen func()
+}
+
+func (w *writes) Write(data []byte) (int, error) {
+	defer w.seen()
+
+	return w.Buffer.Write(data) //nolint:wrapcheck // A buffer doesn't fail.
+}
+
+// TestRunMain runs main processes in real guests. The guest gets nothing from the
+// caller's environment, and a canceled run stops and removes its workload.
+func TestRunMain(t *testing.T) {
+	assets := os.Getenv("AFAKT_VZ_TEST")
+	if assets == "" {
+		t.Skip("requires prepared VM assets")
+	}
+
+	const sentinel = "synthetic-credential-sentinel"
+
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", sentinel)
+	installSupervisor(t, assets)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+
+	for _, test := range []struct {
+		script   string
+		canceled bool
+		code     int
+	}{
+		{"env; echo err >&2; exit 7", false, 7},
+		{"echo err >&2; echo up; sleep 300", true, unknownStatus},
+	} {
+		run, stop := context.WithCancel(ctx)
+		defer stop()
+
+		var (
+			workloads Workloads
+			opts      workload.LocalOptions
+			stderr    bytes.Buffer
+		)
+
+		stdout := &writes{Buffer: bytes.Buffer{}, seen: func() {
+			if test.canceled {
+				stop()
+			}
+		}}
+		began := time.Now()
+		workloadID, code, err := workloads.RunMain(
+			run, opts, []string{"sh", "-c", test.script}, stdout, &stderr)
+		_, gone := workloads.View(ctx, workloadID)
+
+		if code != test.code || errors.Is(err, context.Canceled) != test.canceled ||
+			(err == nil) == test.canceled || !errors.Is(gone, os.ErrNotExist) ||
+			strings.Contains(stdout.String(), sentinel) || stderr.String() != "err\n" {
+			t.Fatalf("%q: %d, %v, %v, %q, %q",
+				test.script, code, err, gone, stdout.String(), stderr.String())
+		}
+
+		t.Logf("%q: workload %s, status %d, removed, %s", test.script, workloadID, code,
+			time.Since(began).Round(time.Millisecond))
+	}
+}
+
 // TestPinnedImage boots the VM image that this build is pinned to, from an empty
 // home folder like that of a new user.
 func TestPinnedImage(t *testing.T) {

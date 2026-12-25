@@ -241,6 +241,37 @@ func (w Workloads) Run(
 	})
 }
 
+// RunMain runs command as the main process of a new workload, without a terminal
+// or input, copies its output, and removes the workload. The end of ctx stops the
+// workload. The exit status is -1 if nobody knows it. With a known status, an error
+// means that the removal isn't confirmed. Without one, [workload.ErrNotStarted]
+// says that the process certainly didn't run.
+func (w Workloads) RunMain(
+	ctx context.Context, opts workload.LocalOptions, command []string, stdout, stderr io.Writer,
+) (string, int, error) {
+	var (
+		attached   *vmprovider.Attached
+		workloadID string
+	)
+
+	_, err := create(ctx, opts, command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+			local.Telemetry = w.Telemetry
+			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: true})
+			attached = launched
+
+			return errors.Join(err)
+		})
+	if err != nil || attached == nil {
+		return workloadID, unknownStatus, errors.Join(workload.ErrNotStarted, err)
+	}
+
+	code, err := attend(ctx, attached, stdout, stderr)
+
+	return workloadID, code, err
+}
+
 // finishRun applies the cleanup result before adding any advice about the
 // main process's exit status.
 func finishRun(code int, err error, remove, killed bool, cleanup func() error) (int, error) {

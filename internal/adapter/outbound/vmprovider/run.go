@@ -61,7 +61,8 @@ func (g *guest) attach(life *os.File, tty bool) *Attached {
 }
 
 // Follow starts the main process, once, and returns once it has started or with
-// the reason why not. Copying its output goes on until it ends.
+// the reason why not. Copying its output goes on until it ends, or ctx does. An
+// error is a [workload.ErrNotStarted] if the process certainly didn't run.
 func (a *Attached) Follow(
 	ctx context.Context, size *workload.TerminalSize, out, stderr io.Writer,
 ) error {
@@ -78,10 +79,23 @@ func (a *Attached) Follow(
 	if err != nil { // Otherwise, the copy of the output sets both.
 		a.err = err
 		close(a.done)
+
+		if !errors.Is(err, errMayHaveRun) {
+			err = unstarted{err}
+		}
 	}
 
 	return err
 }
+
+// unstarted reads as its cause, and is a [workload.ErrNotStarted] too.
+type unstarted struct{ error }
+
+func (u unstarted) Unwrap() []error { return []error{u.error, workload.ErrNotStarted} }
+
+// Close closes the pipe that tells the supervisor that its command is there. A
+// process that goes on after its wait has to call it.
+func (a *Attached) Close() error { return errors.Join(a.life.Close()) }
 
 // Signal gives a main process that still starts a moment for that.
 func (a *Attached) Signal(sig workload.Signal) error {
