@@ -19,7 +19,7 @@ import (
 )
 
 // Shell opens a terminal in a live local workload.
-func (w Workloads) Shell(ctx context.Context, id, terminalType string,
+func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
@@ -29,7 +29,7 @@ func (w Workloads) Shell(ctx context.Context, id, terminalType string,
 
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := await(ctx, nil, func() (port.Guest, error) {
-		return enter(ctx, id, w.answerWait)
+		return enter(ctx, workloadID, w.answerWait)
 	})
 	if err != nil {
 		return 0, err

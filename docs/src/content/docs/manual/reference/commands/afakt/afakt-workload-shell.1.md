@@ -42,7 +42,7 @@ If you close the terminal, the shell and what runs in it stay in the workload. T
 
 A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
 
-Ctrl-C or a `SIGTERM` before the shell has opened kills it too. This can take 1 second, and a second signal ends it at once. The shell can still run afterward if the workload doesn't answer in that second, if both signals arrive at the same moment, or if your Mac is so busy that the request to open the shell arrives more than 0.1 seconds late.
+Ctrl-C or a `SIGTERM` before the shell has opened also kills it, [as for a command of `exec`](afakt-workload-exec.1.md#interrupts-and-disconnects).
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
