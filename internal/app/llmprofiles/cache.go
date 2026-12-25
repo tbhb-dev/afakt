@@ -47,13 +47,38 @@ type load struct {
 // cache keeps the newest version of each secret in memory. A grant holds its
 // value behind a function, so that printing the cache shows no value.
 type cache struct {
-	mu     sync.Mutex
-	grants map[string]secrets.Grant // By secret ID.
-	loads  map[loadKey]*load
+	mu      sync.Mutex
+	grants  map[string]secrets.Grant // By secret ID.
+	loads   map[loadKey]*load
+	refused map[string]uint64 // The version that the provider refused, by secret ID.
 }
 
 func newCache() *cache {
-	return &cache{sync.Mutex{}, map[string]secrets.Grant{}, map[loadKey]*load{}}
+	return &cache{
+		sync.Mutex{}, map[string]secrets.Grant{}, map[loadKey]*load{}, map[string]uint64{},
+	}
+}
+
+// noteAnswer keeps the newest version that the provider refused, until it accepts
+// that one. A late answer to an older version changes nothing.
+func (c *cache) noteAnswer(key loadKey, refused bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	switch noted := c.refused[key.secretID]; {
+	case refused:
+		c.refused[key.secretID] = max(noted, key.version)
+	case noted == key.version:
+		delete(c.refused, key.secretID)
+	}
+}
+
+// wasRefused reports whether the provider refused this version last.
+func (c *cache) wasRefused(key loadKey) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.refused[key.secretID] == key.version
 }
 
 // has reports whether memory holds this version of the secret or a newer one.
@@ -119,6 +144,7 @@ func (c *cache) drop(secretID string) {
 	defer c.mu.Unlock()
 
 	delete(c.grants, secretID)
+	delete(c.refused, secretID)
 	maps.DeleteFunc(c.loads, func(key loadKey, _ *load) bool { return key.secretID == secretID })
 }
 

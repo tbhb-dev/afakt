@@ -14,7 +14,6 @@ go_library(
         "memory.go",
         "relay.go",
         "request.go",
-        "routes.go",
         "stream.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/llmgateway",

@@ -158,7 +158,8 @@ func TestCheckRun(t *testing.T) {
 	}
 
 	args, env := read(home, "args"), read(home, "env")
-	noLeak(t, args+env, token, "CLAUDE_CODE_OAUTH_TOKEN")
+	// Nothing changes how Claude talks to its provider either.
+	noLeak(t, args+env, token, "CLAUDE_CODE_OAUTH_TOKEN", "TRAFFIC", "RETRIES", "TIMEOUT")
 
 	if args != strings.Join([]string{
 		"-p", "Say OK.", "--model", "haiku", "--tools", "", "--strict-mcp-config",
@@ -170,8 +171,7 @@ func TestCheckRun(t *testing.T) {
 
 	for _, want := range []string{
 		"CLAUDE_CONFIG_DIR=" + home + "/config\n", "CLAUDE_CODE_TMPDIR=" + home + "/tmp\n",
-		"DISABLE_UPDATES=1\n", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n",
-		"CLAUDE_CODE_MAX_RETRIES=2\n", "API_TIMEOUT_MS=30000\n",
+		"DISABLE_UPDATES=1\n",
 	} {
 		if !strings.Contains(env, want) {
 			t.Fatalf("missing in the environment: %q", want)

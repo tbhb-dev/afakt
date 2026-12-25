@@ -7,7 +7,7 @@ x-afakt-id: 01majv3f9rf99bnhdn0sf6j6tz
 x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Windows
-  fact: doesn't provide a connection to the guest that lasts through a pause by default
+  fact: doesn't provide a Hyper-V socket to the guest that stays connected through a pause by default
 x-afakt-consequence: The guest has to connect again after each pause, which it did in 5 of 5 tries on Windows 11 Pro. The documented option to keep the connection had no effect there.
 x-afakt-platforms:
   - Windows

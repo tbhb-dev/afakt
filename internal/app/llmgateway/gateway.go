@@ -22,6 +22,9 @@ type ProfileResolver interface {
 	Resolve(
 		ctx context.Context, projectID string, ref llmprofile.Ref,
 	) (llmprofiles.Resolved, error)
+	// NoteAnswer keeps for the profile's state whether the provider refused this
+	// version of the secret.
+	NoteAnswer(secretID string, version uint64, refused bool)
 }
 
 // Gateway answers the model requests of workloads through the LLM profiles of one
@@ -38,8 +41,9 @@ func NewGateway(profiles ProfileResolver, forwarder *Forwarder, projectID string
 }
 
 // Serve reads the harness's request from message, and answers writer as
-// [Forwarder.Forward] does, with the secret that the profile names right now. The
-// caller vouches for the workload's ID. The profile can be any text.
+// [Forwarder.Forward] does, with the secret that the profile names right now. It
+// gets the secret only for a request with the placeholder. The caller vouches for the
+// workload's ID. The profile can be any text.
 func (g *Gateway) Serve(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader, workloadID, profile string,
 ) {
@@ -56,21 +60,25 @@ func (g *Gateway) Serve(
 
 		out.binding.Profile = ref
 
-		// Before Resolve, which could open a prompt for a secret that's of no use.
 		reply := checkProvider(ref)
 		if reply != nil {
 			return reply
 		}
 
-		resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
-		if err != nil {
-			return unresolved(ref, err)
-		}
+		return g.forwarder.forward(ctx, out, message, func() (string, error) {
+			resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
+			if err != nil {
+				return "", unresolved(ref, err)
+			}
 
-		out.binding.Scope.SecretID = resolved.SecretID
-		out.binding.Scope.SecretVersion = resolved.SecretVersion
+			out.binding.Scope.SecretID = resolved.SecretID
+			out.binding.Scope.SecretVersion = resolved.SecretVersion
+			out.note = func(refused bool) {
+				g.profiles.NoteAnswer(resolved.SecretID, resolved.SecretVersion, refused)
+			}
 
-		return g.forwarder.forward(ctx, out, message, string(resolved.Value()))
+			return string(resolved.Value()), nil
+		})
 	})
 }
 

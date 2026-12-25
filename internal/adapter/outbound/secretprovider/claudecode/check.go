@@ -35,7 +35,8 @@ type checkLine struct {
 }
 
 // Check asks Claude to accept the token with one very small request. The token
-// is only in a private settings file, which is gone when Check returns.
+// is only in a private settings file, which is gone when Check returns. Claude has
+// its own time limits and retries, so ctx has to end, which stops the process.
 func (p *Provider) Check(
 	ctx context.Context, home string, value port.SecretValue,
 ) (port.SecretAccount, error) {
@@ -72,8 +73,7 @@ func (p *Provider) Check(
 
 	out, status, err := tool.Output(ctx, home, []string{
 		"CLAUDE_CONFIG_DIR=" + config, "CLAUDE_CODE_TMPDIR=" + filepath.Join(home, "tmp"),
-		"DISABLE_UPDATES=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-		"CLAUDE_CODE_MAX_RETRIES=2", "API_TIMEOUT_MS=30000",
+		"DISABLE_UPDATES=1",
 	}, "-p", "Say OK.", "--model", "haiku", "--tools", "", "--strict-mcp-config",
 		"--setting-sources", "user", "--no-session-persistence",
 		"--system-prompt", "Answer with OK.", "--output-format", "stream-json", "--verbose")

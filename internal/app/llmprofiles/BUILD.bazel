@@ -41,5 +41,6 @@ go_test(
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/support/safego",
+        "//vendor/pgregory.net/rapid",
     ],
 )
