@@ -83,7 +83,11 @@ func TestExtendedKeys(t *testing.T) {
 			input.WriteString(extended(run, int(code), withCtrl(run), event))
 
 			want = ErrCanceled
-			if last == "dD" && text.Len() > 0 {
+
+			switch {
+			case last == "dD" && strings.HasPrefix(input.String(), start):
+				want = io.EOF // It belongs to the paste.
+			case last == "dD" && text.Len() > 0:
 				want = nil
 			}
 		}

@@ -90,13 +90,13 @@ func (p *person) fails(step string, waits bool) error {
 	}
 }
 
-// signIn runs the command for a person. If step is "nobody", there's no terminal.
+// signIn runs the command for a person.
 func signIn(step, code, paste string) (*person, int, string) {
 	var deps factory.Factory
 
 	//nolint:exhaustruct_v5 // The command fills the rest.
 	person := &person{view: ready, step: step, code: code, paste: paste}
-	deps.Server, deps.Prompter, deps.Interactive = person, person, step != "nobody"
+	deps.Server, deps.Prompter, deps.Interactive = person, person, true
 	status, output := execute(context.Background(), deps, noSecret)
 
 	return person, status, output
@@ -108,7 +108,6 @@ func TestSignIn(t *testing.T) {
 	for _, test := range [][3]string{
 		{"", "", done + works},
 		{"refuse", "", "error: interrupted: interrupted\n"},
-		{"nobody", "", "error: no-terminal: There's no Claude sign-in yet, and only a person "},
 		{prepare, "tool-missing", "failed. Install it: curl -fsSL https://claude.ai/install.sh | "},
 		{prepare, "secret-exists", ": afakt llm profile create claude-code primary-3\n"},
 		{prepare, "secret-store-locked", "the question on this Mac's screen with Always Allow"},

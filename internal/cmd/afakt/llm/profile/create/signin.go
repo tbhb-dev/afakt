@@ -170,11 +170,10 @@ func explain(err error) error {
 		return err
 	}
 
-	const (
-		wrong    = ". Copy the whole token, and run this command again"
-		keychain = ". Unlock your keychain, or answer the question on this Mac's screen with " +
-			"Always Allow, and run this command again"
-	)
+	const wrong = ". Copy the whole token, and run this command again"
+
+	const keychain = ". Unlock your keychain, or answer the question on this Mac's screen with " +
+		"Always Allow, and run this command again"
 
 	return failure(code, "%s%s", strings.TrimSuffix(err.Error(), "."), map[string]string{
 		"value-invalid":       wrong,

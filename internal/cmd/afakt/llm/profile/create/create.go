@@ -47,8 +47,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		"claude-code, the command offers to sign in to Claude, and saves the token.\n\n" +
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
-	cmd.Example = "  afakt llm profile create claude-code primary\n" +
-		"  afakt llm profile create claude-code second --secret claude-code-primary"
+	cmd.Example = "  afakt llm profile create claude-code primary"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(2)) //nolint:mnd // The provider and the name.
 	given := cmd.Flags().String("secret", "", "Use the saved secret with this name or ID")
 
