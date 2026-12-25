@@ -143,6 +143,16 @@ workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
 workload 'exit 137' 137 '' \
   'error: child-exit: child exited with status 137: if nobody killed the command, the workload may have run out of memory'
+# Standard input passes through -i when it closes before the VM finishes booting.
+got=0
+echo hi | AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload run --local -i --rm -- cat \
+  >"$dir/out" 2>"$dir/err" || got=$?
+if [[ $got != 0 || $(<"$dir/out") != hi || -s $dir/err ]]; then
+  printf 'afakt workload run -i cat: status %s, output "%s", errors "%s"\n' \
+    "$got" "$(<"$dir/out")" "$(<"$dir/err")" >&2
+  status=1
+fi
+echo 'afakt workload run -i cat: status 0'
 cleaned
 
 # Keep the main process alive until the exec command has started.
