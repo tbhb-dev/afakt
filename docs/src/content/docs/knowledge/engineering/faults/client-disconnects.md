@@ -68,7 +68,7 @@ Probability is 4 because people close terminals all the time. Reproduced with th
 
 ## Detection
 
-Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so, with `the command may still be running in the workload`. If something killed `afakt`, there's no message.
+Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so, with `the command may still be running in the workload`. If `exec` can't write the output and can still report it, it returns 1 with `write the command's output` and the reason. The command can then continue. With the same message, [`run`](run-client-disconnects.md) returns 125 and its supervisor stops the main process. If something killed `afakt`, there's no message.
 
 ## Handling
 

@@ -49,7 +49,7 @@ None.
 
 ## Detection
 
-None. Someone notices only that a command took longer, or that the time in the workload is behind. In the exception under Cause, `exec` fails with `the connection to the guest was lost, and the command may still be running`.
+In most cases, there's no message. Someone notices only that a command took longer, or that the time in the workload is behind. In the exception under Cause, where the guest pauses after it starts the command and before it opens the command's streams, `exec` fails with `the connection to the guest was lost, and the command may still be running`.
 
 ## Handling
 

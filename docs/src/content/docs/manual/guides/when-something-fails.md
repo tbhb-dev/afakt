@@ -15,7 +15,7 @@ generated:
 
 # When something fails
 
-To troubleshoot a problem, look for the error or the behavior that you see. Each link goes to a page with the cause and what to do.
+To troubleshoot a problem, look for the error or the behavior that you see. Each link goes to a page with the cause and what to do. You can also paste a whole line from the terminal into the search of the [list of all faults](/knowledge/engineering/faults/).
 
 ## The server doesn't start
 
