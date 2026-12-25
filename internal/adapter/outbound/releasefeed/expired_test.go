@@ -27,7 +27,9 @@ import (
 
 // The five files of a list, in the order in which go-tuf checks them, and the
 // name that each has on the server and in the state directory.
-func files() []string { return []string{"root", "timestamp", "snapshot", "targets", "dev"} }
+func files() []string {
+	return []string{metadata.ROOT, metadata.TIMESTAMP, metadata.SNAPSHOT, metadata.TARGETS, "dev"}
+}
 
 // slow takes 10 seconds for each request. So in a bubble, the time after a
 // download isn't the time that the library compares with.
@@ -46,11 +48,11 @@ func epoch() time.Time { return time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC) }
 func (f *fixture) served(role string) string {
 	f.t.Helper()
 
-	if role == "root" {
+	if role == metadata.ROOT {
 		return f.rootFile
 	}
 
-	if role != "timestamp" {
+	if role != metadata.TIMESTAMP {
 		role = "*." + role
 	}
 
@@ -134,6 +136,7 @@ func (f *fixture) late(version string) (releaselist.Release, error) {
 	)
 
 	synctest.Test(f.t, func(t *testing.T) {
+		//nolint:exhaustruct_v5 // Defaults.
 		client := &http.Client{Transport: slow{http.NewFileTransport(http.Dir(f.dir))}}
 
 		reader, newErr := releasefeed.New(f.state, f.address, f.root, client)
@@ -146,7 +149,7 @@ func (f *fixture) late(version string) (releaselist.Release, error) {
 		}
 	})
 
-	return got, err
+	return got, err //nolint:wrapcheck // The test compares the whole error.
 }
 
 // message is the whole error for a list with these expired files.
@@ -172,8 +175,8 @@ type failer interface {
 }
 
 // refused reads a list with these expired files, and checks what comes back.
-func (f *fixture) refused(t failer, expired []bool, version string, cached bool) {
-	t.Helper()
+func (f *fixture) refused(test failer, expired []bool, version string, cached bool) {
+	test.Helper()
 
 	until := f.expire(expired)
 	f.cache(cached)
@@ -181,7 +184,7 @@ func (f *fixture) refused(t failer, expired []bool, version string, cached bool)
 
 	if !slices.Contains(expired, true) {
 		if err != nil || got.Sequence != 1 {
-			t.Fatalf("got release %d and %v from a current list", got.Sequence, err)
+			test.Fatalf("got release %d and %v from a current list", got.Sequence, err)
 		}
 
 		return
@@ -191,7 +194,7 @@ func (f *fixture) refused(t failer, expired []bool, version string, cached bool)
 
 	if got.Sequence != 0 || !errors.Is(err, releasefeed.ErrExpired) || !errors.As(err, &library) ||
 		err.Error() != message(expired, until) {
-		t.Fatalf("got release %d and %q, want %q",
+		test.Fatalf("got release %d and %q, want %q",
 			got.Sequence, err, message(expired, until))
 	}
 }
