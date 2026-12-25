@@ -6,7 +6,7 @@ sidebar:
 description: "The user doesn't paste or pipe secrets into a guest."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gswex6tkkdhypqjh0ep
 x-afakt-label: A2
 ---
@@ -17,4 +17,4 @@ The user doesn't paste or pipe secrets into a guest.
 
 ## If it's wrong
 
-Hostile code in that guest can read them, though it has no network to send them over.
+Hostile code in that guest can read them. Without an LLM profile, it has no network to send them over. With one, it can [send them to the model provider](../threats/data-sent-to-the-model-provider.md).

@@ -1,9 +1,9 @@
 ---
 type: Security Control
-title: "No requests from the guest (C4)"
+title: "One kind of request from the guest (C4)"
 sidebar:
   order: 4
-description: "The supervisor refuses every request from the guest."
+description: "The supervisor connects a guest to its model at most, and refuses every other request."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
@@ -15,42 +15,85 @@ x-afakt-relations:
     - ../guarantees/no-network.md
   mitigates:
     - ../threats/host-process-takeover.md
+    - ../threats/data-sent-to-the-model-provider.md
 x-afakt-code:
   - file: internal/adapter/supervisor/guest.go
     names: [Start, errNoTunnel]
+  - file: internal/bootstrap/workload/dial.go
+    names: [Dial, maxNewModel]
+  - file: internal/adapter/inbound/llmproxy/proxy.go
+    names: [Connect, maxConnections]
+x-afakt-values:
+  - text: 64 new connections
+    file: internal/bootstrap/workload/dial.go
+    code: "maxNewModel = 64"
+  - text: 16 at a time
+    file: internal/adapter/inbound/llmproxy/proxy.go
+    code: "maxConnections = 16"
 x-afakt-requirements:
-  - id: no-guest-requests
-    text: The supervisor refuses each request from the guest.
+  - id: nothing-without-a-profile
+    text: Without an LLM profile, the supervisor refuses each connection that the guest requests.
     evidence:
       - test: internal/adapter/supervisor/guesttest/guest_test.go#TestTunnelsRefused
         shows: stand-in
+  - id: only-the-model
+    text: With an LLM profile, the guest can connect only to `llm.afakt.internal` on port 443.
+    evidence:
+      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialTargets
+        shows: stand-in
+      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+        shows: stand-in
+  - id: fixed-profile
+    text: The guest can't choose the workload or the LLM profile of its requests.
+    evidence:
+      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+        shows: stand-in
+  - id: limited-connections
+    text: The guest can't go over the limits on connections to the model.
+    evidence:
+      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialLimits
+        shows: stand-in
+      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialPlaces
+        shows: stand-in
+  - id: no-other-message
+    text: Any other request ends the session.
+    evidence:
       - test: internal/adapter/inbound/guestconn/control_test.go#TestBadMessages
         shows: stand-in
 ---
 
-# No requests from the guest (C4)
+# One kind of request from the guest (C4)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| [G1](../guarantees/no-network.md) | [R1](../threats/host-process-takeover.md) | Yes |
+| [G1](../guarantees/no-network.md) | [R1](../threats/host-process-takeover.md), [R8](../threats/data-sent-to-the-model-provider.md) | Yes |
 
 ## How it works
 
-The supervisor refuses every request from the guest. It doesn't need to serve any, because the guest gets its container image as a read-only disk that the Mac makes before the boot.
+A guest can request a connection to a name and a port. Any other request ends the session, even one for a container image, because the guest gets that image as a read-only disk.
 
-The guest can request a connection to a name and a port. The supervisor opens none, and gives the same answer to each request, without a reason. Any other request ends the session.
+**Without an LLM profile,** the supervisor doesn't open any connection.
+
+**With an LLM profile,** it accepts `llm.afakt.internal` on port 443, and no other target. It looks up no name. The connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. The supervisor accepts at most 64 new connections for each second, and 16 at a time.
+
+Each refusal has the same answer, without a reason.
 
 ## Requirements
 
 | What must be true | Tests |
 | --- | --- |
-| The supervisor refuses each request from the guest. | `TestTunnelsRefused`, `TestBadMessages` |
+| Without an LLM profile, the supervisor refuses each connection that the guest requests. | `TestTunnelsRefused` |
+| With an LLM profile, the guest can connect only to `llm.afakt.internal` on port 443. | `TestDialTargets`, `TestModelOnly` |
+| The guest can't choose the workload or the LLM profile of its requests. | `TestModelOnly` |
+| The guest can't go over the limits on connections to the model. | `TestDialLimits`, `TestDialPlaces` |
+| Any other request ends the session. | `TestBadMessages` |
 
 ## Limits
 
-- The supervisor still reads the name and the port of each request before it refuses it ([C6](guest-message-limits.md)).
+- The supervisor reads the name and the port of each request before it refuses it ([C6](guest-message-limits.md)).
+- What a program sends to the model isn't limited ([R8](../threats/data-sent-to-the-model-provider.md)).
 - The guest also sends a message when its container has ended. The supervisor accepts that one, for the container that it started.
 
 ## Source files
 
-`Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) refuses the connections, because the supervisor of a workload gives it no way to open one. `TestTunnelsRefused` in [`guest_test.go`](../../../../../../../../internal/adapter/supervisor/guesttest/guest_test.go) and `TestBadMessages` in [`control_test.go`](../../../../../../../../internal/adapter/inbound/guestconn/control_test.go) check it.
+`Dial` in [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) compares the target, and `Connect` in [`proxy.go`](../../../../../../../../internal/adapter/inbound/llmproxy/proxy.go) limits the open connections. Without an LLM profile, `Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) refuses every connection.

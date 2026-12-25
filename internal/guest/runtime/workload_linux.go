@@ -72,8 +72,7 @@ type Workload struct {
 	main *running // process 1 too, from its reservation on, also after its end
 	// tasks has each process, from its reservation until containerd has deleted it.
 	// Process 1 can be without an ID.
-	tasks    map[string]*running
-	signaled *sync.Cond // on mu, for each end of a running.signals
+	tasks map[string]*running
 }
 
 func refused(code guestv1.ErrorCode, reason string) error {
@@ -139,7 +138,6 @@ func (w *Workload) ContainerCreate(
 	}
 
 	w.container, w.create, w.tasks = container, params, map[string]*running{}
-	w.signaled = sync.NewCond(&w.mu)
 
 	return result, nil
 }
@@ -314,7 +312,7 @@ func (w *Workload) launchMain(
 		process, err = w.container.NewTask(context.WithoutCancel(ctx), creator)
 		if err == nil {
 			main.Process = process
-			main.exited, err = begin(ctx, process)
+			err = begin(ctx, main)
 		}
 
 		if err != nil {

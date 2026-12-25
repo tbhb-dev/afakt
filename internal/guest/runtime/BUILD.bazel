@@ -62,10 +62,13 @@ go_test(
         "memory_linux_test.go",
         "process_linux_test.go",
         "settings_linux_test.go",
+        "signals_linux_test.go",
         "stop_linux_test.go",
         "tasks_linux_test.go",
         "workload_linux_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     embed = [":runtime"],
     visibility = ["//:__pkg__"],
     deps = select({
@@ -81,6 +84,8 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/pkg/oci",
             "//vendor/github.com/containerd/errdefs",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
             "//api/guest/v1",
@@ -94,6 +99,8 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/pkg/oci",
             "//vendor/github.com/containerd/errdefs",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),
