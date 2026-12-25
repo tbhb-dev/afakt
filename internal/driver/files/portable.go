@@ -33,6 +33,7 @@ const (
 // ends. It calls try at least once. The drivers wait for a lock this way, because
 // nothing can cancel a wait inside the kernel.
 func Poll(ctx context.Context, try func() error) error {
+	// ast-grep-ignore: fault-handling-003 -- Waits for a held lock, until the caller's context ends.
 	for {
 		err := try()
 		if !errors.Is(err, ErrLocked) {
