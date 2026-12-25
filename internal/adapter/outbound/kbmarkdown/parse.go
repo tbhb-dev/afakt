@@ -194,7 +194,7 @@ func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
 			return ast.WalkContinue, nil
 		}
 
-		for citation := range nodeCitations(element, body, false) {
+		for citation := range nodeCitations(element, body, page.Path, false) {
 			citation.At.Start += offset
 			citation.At.End += offset
 			page.Citations = append(page.Citations, citation)
