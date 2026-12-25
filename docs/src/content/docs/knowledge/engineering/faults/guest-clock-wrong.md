@@ -32,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-afakt sets a guest's clock right after the guest has signed in. If the guest doesn't answer within a second, afakt sends the new time, and goes on like that for up to 20 seconds. After that, only the guest's kernel counts the time.
+afakt sets a guest's clock right after the guest has signed in. If the guest answers too late, afakt sends the new time, until the guest takes it. The clock and the start of the container have 20 seconds together, or the workload doesn't start. After that, only the guest's kernel counts the time.
 
 ## Effect
 
