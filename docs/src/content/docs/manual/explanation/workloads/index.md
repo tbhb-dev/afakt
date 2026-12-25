@@ -45,7 +45,7 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 1. From the ID, `afakt` finds the workload's folder name. It uses that name to find the [control socket](../../reference/commands/afakt/afakt-workload.1.md#files) under the user's temporary directory and connect to the supervisor.
 2. The supervisor checks the request, and passes it on to the guest init over the connection that the guest made when it started.
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
-4. The output and the exit status come back the same way, and the supervisor checks them too. `afakt` prints the output and exits with that status.
+4. On the way back, the supervisor also checks the output and the exit status. `afakt` prints the output and exits with that status.
 
 Between commands, the container stays up. Unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command, its main process only waits. A process that you leave in the background keeps running after `exec` returns.
 

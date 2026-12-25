@@ -346,14 +346,18 @@ func TestTaskAttach(t *testing.T) {
 
 	proc := handle.attach(nil)
 	proc.Follow(t.Context(), &out, &stderr)
-	<-proc.done
+
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != 3 {
+		t.Fatalf("status %d: %v", exit.Code, err)
+	}
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	proc.end(gone, 3, nil)
+	proc.end(gone, 4, nil)
 
-	exit, err := proc.Wait()
-	if err != nil || exit.Code != 3 || out.String() != "out" || stderr.String() != "err" {
+	exit, err = proc.Wait()
+	if err != nil || exit.Code != 4 || out.String() != "out" || stderr.String() != "err" {
 		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
 	}
 
