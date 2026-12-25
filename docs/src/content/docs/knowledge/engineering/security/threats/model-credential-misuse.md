@@ -41,6 +41,6 @@ Hostile code or another account on the Mac can also try to get the credential, t
 
 ## Residual
 
-afakt doesn't limit the number of requests or what they cost. Only the provider's own limits do. The likelihood is high for that reason, because an agent in a loop is enough.
+afakt doesn't limit the number of requests or what they cost. Only the provider's own limits do. Each request also adds a line to the server's log, which has no limit on its size if you save it to a file. The likelihood is high for that reason, because an agent in a loop is enough.
 
 The server has the credential in its memory and runs without a sandbox. Whoever takes over the server gets the credential too ([R1](host-process-takeover.md)).
