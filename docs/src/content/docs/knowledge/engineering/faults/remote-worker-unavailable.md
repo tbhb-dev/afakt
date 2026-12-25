@@ -56,6 +56,8 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
 
+After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
+
 ## Handling
 
 ### What afakt does
