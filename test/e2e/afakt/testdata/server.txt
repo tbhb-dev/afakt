@@ -23,7 +23,21 @@ stderr '^error: usage: unknown command "start" for "afakt-server"$'
 ! stdout .
 stderr '^error: usage:'
 
+# afakt checks the options, and only then looks for the server's program.
+! afakt server start --unknown
+! stdout .
+stderr '^error: usage: unknown flag: --unknown$'
+
+! afakt server start
+! stdout .
+stderr '^error: failure: afakt-server is missing from .+: install the release again$'
+
 env AFAKT_CONFIG=
+# The server refuses a value in its own words, and afakt adds none.
+! installed server start --port=65536
+! stdout .
+stderr '\Aerror: usage: --port must be [^\n]+\n\z'
+
 healthy afakt-server
 afakt server healthcheck
 ! stdout .

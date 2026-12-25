@@ -130,6 +130,7 @@ func containerSpec(root string, docker bool) []oci.SpecOpts {
 		oci.WithDefaultPathEnv, // For an image that sets no PATH.
 		oci.WithHostNamespace(specs.NetworkNamespace),
 		oci.WithHostHostsFile, oci.WithHostResolvconf, oci.WithMounts(mounts),
+		limitMemory,
 	}
 }
 
