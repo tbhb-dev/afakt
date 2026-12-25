@@ -11,12 +11,15 @@ go_library(
     srcs = [
         "agent_linux.go",
         "doc.go",
+        "network_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/agent",
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
             "//api/guest/v1",
+            "//internal/guest/capture",
+            "//internal/guest/dns",
             "//internal/guest/hostconn",
             "//internal/guest/runtime",
             "//internal/support/guestconn",
@@ -24,6 +27,8 @@ go_library(
         ],
         "@rules_go//go/platform:linux": [
             "//api/guest/v1",
+            "//internal/guest/capture",
+            "//internal/guest/dns",
             "//internal/guest/hostconn",
             "//internal/guest/runtime",
             "//internal/support/guestconn",

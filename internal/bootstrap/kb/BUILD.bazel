@@ -12,11 +12,13 @@ go_library(
         "changed.go",
         "load.go",
         "query.go",
+        "schema.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/kb",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/gitsnapshot",
+        "//internal/adapter/outbound/kbcue",
         "//internal/adapter/outbound/kbmarkdown",
         "//internal/app/kbcheck",
         "//internal/domain/kb",
@@ -33,6 +35,13 @@ go_test(
         "changed_test.go",
         "load_test.go",
         "query_test.go",
+        "schema_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embedsrcs = [
+        "testdata/schemas/docs/cue/schema.cue",
+        "testdata/schemas/rules/docs/schemas/docs.cue",
+        "testdata/schemas/rules/docs/schemas/frontmatter.schema.json",
     ],
     deps = [
         ":kb",
