@@ -12,7 +12,7 @@ updated: "2026-12-25"
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac. Two of them, [C14](private-image-signature.md) and [C15](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).
@@ -47,8 +47,8 @@ updated: "2026-12-25"
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C10](image-digests.md) | Digests on each image | None | [R4](../threats/unpublished-image.md) | In part |
-| [C14](private-image-signature.md) | Signature on the private image | None | [R4](../threats/unpublished-image.md) | Yes |
-| [C15](packages-token-stays-with-github.md) | Packages token goes only to GitHub | None | [R10](../threats/packages-token-misuse.md) | Yes |
+| [C15](private-image-signature.md) | Signature on the private image | None | [R4](../threats/unpublished-image.md) | Yes |
+| [C16](packages-token-stays-with-github.md) | Packages token goes only to GitHub | None | [R11](../threats/packages-token-misuse.md) | Yes |
 
 ## Limits
 

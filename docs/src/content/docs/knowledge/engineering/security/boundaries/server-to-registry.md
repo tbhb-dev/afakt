@@ -1,14 +1,14 @@
 ---
 type: Trust Boundary
-title: "Server to the registry (TB8)"
+title: "Server to the registry (TB9)"
 sidebar:
-  order: 8
+  order: 9
 description: "The private image with its signatures, and the GitHub packages token."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01maq2x1hqegq8a5cphvrjpt04
-x-afakt-label: TB8
+x-afakt-label: TB9
 x-afakt-relations:
   goes-from:
     - ../zones/user-account.md
@@ -19,7 +19,7 @@ x-afakt-relations:
     - ../controls/packages-token-stays-with-github.md
 ---
 
-# Server to the registry (TB8)
+# Server to the registry (TB9)
 
 From [Z3](../zones/user-account.md) to [Z4](../zones/image-registry.md).
 
@@ -31,6 +31,6 @@ This happens when a program of the user sends `POST /api/v1/image-pulls` to the 
 
 ## What protects it
 
-HTTPS, and a check of who signed the image ([C14](../controls/private-image-signature.md)). The token goes only to the registry's own address ([C15](../controls/packages-token-stays-with-github.md)).
+HTTPS, and a check of who signed the image ([C15](../controls/private-image-signature.md)). The token goes only to the registry's own address ([C16](../controls/packages-token-stays-with-github.md)).
 
 The server reads the registry's answers in the same process that has the model credential. That process has no sandbox. A bug in the code that reads them could give the credential to whoever controls the answers.

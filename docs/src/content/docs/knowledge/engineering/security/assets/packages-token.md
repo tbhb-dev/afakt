@@ -28,7 +28,7 @@ A classic token of the account `tbhb-agent`. The server uses it to download [afa
 
 | Class | Crosses |
 | --- | --- |
-| Restricted | [TB8](../boundaries/server-to-registry.md), [TB9](../boundaries/server-to-signature-services.md) |
+| Restricted | [TB9](../boundaries/server-to-registry.md), [TB10](../boundaries/server-to-signature-services.md) |
 
 ## Location
 
@@ -40,4 +40,4 @@ It ends at its own date, at most 366 days after the server checked it. afakt has
 
 ## Controls
 
-The server sends it only to GitHub, and refuses a token that can do more than read packages ([C15](../controls/packages-token-stays-with-github.md)).
+The server sends it only to GitHub, and refuses a token that can do more than read packages ([C16](../controls/packages-token-stays-with-github.md)).

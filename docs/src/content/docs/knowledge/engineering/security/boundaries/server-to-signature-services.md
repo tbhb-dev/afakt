@@ -1,14 +1,14 @@
 ---
 type: Trust Boundary
-title: "Server to the token and signature services (TB9)"
+title: "Server to the token and signature services (TB10)"
 sidebar:
-  order: 9
+  order: 10
 description: "The check of the GitHub packages token, and the keys for checking signatures."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01maq2x1hvfbtseqq9z7x458re
-x-afakt-label: TB9
+x-afakt-label: TB10
 x-afakt-relations:
   goes-from:
     - ../zones/user-account.md
@@ -19,9 +19,9 @@ x-afakt-relations:
     - ../controls/packages-token-stays-with-github.md
 ---
 
-# Server to the token and signature services (TB9)
+# Server to the token and signature services (TB10)
 
-From [Z3](../zones/user-account.md) to [Z6](../zones/signature-services.md).
+From [Z3](../zones/user-account.md) to [Z7](../zones/signature-services.md).
 
 ## What crosses
 
@@ -31,4 +31,4 @@ During a download of the private image, the server fetches the list of trusted k
 
 ## What protects it
 
-HTTPS for both. The server doesn't follow a redirect from `api.github.com` ([C15](../controls/packages-token-stays-with-github.md)). The list of keys has signatures too, which the server checks against a list that's built into afakt ([C14](../controls/private-image-signature.md)).
+HTTPS for both. The server doesn't follow a redirect from `api.github.com` ([C16](../controls/packages-token-stays-with-github.md)). The list of keys has signatures too, which the server checks against a list that's built into afakt ([C15](../controls/private-image-signature.md)).

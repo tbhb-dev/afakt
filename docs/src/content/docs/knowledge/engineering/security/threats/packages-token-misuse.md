@@ -1,14 +1,14 @@
 ---
 type: Threat
-title: "GitHub packages token misused (R10)"
+title: "GitHub packages token misused (R11)"
 sidebar:
-  order: 10
+  order: 11
 description: "Someone gets the GitHub packages token and reads private packages with it."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01maq2x1j8exhajbmeada0106s
-x-afakt-label: R10
+x-afakt-label: R11
 x-afakt-threat-severity: medium
 x-afakt-threat-likelihood: unlikely
 x-afakt-threat-risk: low
@@ -20,7 +20,7 @@ x-afakt-relations:
     - ../actors/another-mac-account.md
 ---
 
-# GitHub packages token misused (R10)
+# GitHub packages token misused (R11)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ With the token, they can download each private package that `tbhb-agent` can rea
 
 ## Controls
 
-The server sends the token only to GitHub, and answers only the user's own programs ([C15](../controls/packages-token-stays-with-github.md)). A workload can't start a download.
+The server sends the token only to GitHub, and answers only the user's own programs ([C16](../controls/packages-token-stays-with-github.md)). A workload can't start a download.
 
 ## Residual
 

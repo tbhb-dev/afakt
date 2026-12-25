@@ -1,14 +1,14 @@
 ---
 type: Security Control
-title: "Signature on the private image (C14)"
+title: "Signature on the private image (C15)"
 sidebar:
-  order: 14
+  order: 15
 description: "The server downloads the private image only with a signature of afakt's publishing workflow."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01maq2x1j1fmtaabn9bffhmv92
-x-afakt-label: C14
+x-afakt-label: C15
 x-afakt-tested: automated
 x-afakt-relations:
   mitigates:
@@ -40,7 +40,7 @@ x-afakt-requirements:
         shows: stand-in
 ---
 
-# Signature on the private image (C14)
+# Signature on the private image (C15)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |

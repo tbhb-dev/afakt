@@ -35,7 +35,7 @@ The VM image is harder to replace. An installed `afakt` ignores its tag, so thei
 
 `afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy again before each boot ([C10](../controls/image-digests.md)).
 
-The private image needs a signature too. Before the server downloads any part of that image, it checks that the signature is there and that the image's publishing workflow made it ([C14](../controls/private-image-signature.md)).
+The private image needs a signature too. Before the server downloads any part of that image, it checks that the signature is there and that the image's publishing workflow made it ([C15](../controls/private-image-signature.md)).
 
 Before a change to the VM image's pins merges, CI checks the signature of both pinned images with `cosign`. Each has to come from afakt's publishing workflow on `main`, at the commit that the pins name.
 

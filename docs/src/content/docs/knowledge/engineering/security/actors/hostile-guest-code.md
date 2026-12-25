@@ -37,4 +37,4 @@ The user's files and credentials on the Mac, what's in the workload, or another 
 - Stop delayed by a guest ([R7](../threats/delayed-stop.md))
 - Data sent to the model provider by a guest ([R8](../threats/data-sent-to-the-model-provider.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
-- GitHub packages token misused ([R10](../threats/packages-token-misuse.md))
+- GitHub packages token misused ([R11](../threats/packages-token-misuse.md))

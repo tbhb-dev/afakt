@@ -24,4 +24,4 @@ The guest runs the content that it serves.
 ## Boundaries
 
 - `afakt` to the registry ([TB5](../boundaries/command-to-registry.md))
-- Server to the registry ([TB8](../boundaries/server-to-registry.md))
+- Server to the registry ([TB9](../boundaries/server-to-registry.md))

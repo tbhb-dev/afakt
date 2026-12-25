@@ -43,4 +43,4 @@ Hostile code or another account on the Mac can also try to get the credential, t
 
 afakt doesn't limit the number of requests or what they cost. Only the provider's own limits do. Each request also adds a line to the server's log, which has no limit on its size if you save it to a file. The likelihood is high for that reason, because an agent in a loop is enough.
 
-The server has the credential in its memory and runs without a sandbox. Whoever takes over the server gets the credential too ([R1](host-process-takeover.md)). One way there is a bug in the code that reads the registry's answers, when the server downloads the private image ([TB8](../boundaries/server-to-registry.md)).
+The server has the credential in its memory and runs without a sandbox. Whoever takes over the server gets the credential too ([R1](host-process-takeover.md)). One way there is a bug in the code that reads the registry's answers, when the server downloads the private image ([TB9](../boundaries/server-to-registry.md)).

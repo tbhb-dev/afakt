@@ -1,14 +1,14 @@
 ---
 type: Security Control
-title: "Packages token goes only to GitHub (C15)"
+title: "Packages token goes only to GitHub (C16)"
 sidebar:
-  order: 15
+  order: 16
 description: "The server sends the GitHub packages token only to GitHub, and refuses one that can do more than read packages."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01maq2x1j5f7jaacjxbj4jkata
-x-afakt-label: C15
+x-afakt-label: C16
 x-afakt-tested: automated
 x-afakt-values:
   - text: 366 days
@@ -52,11 +52,11 @@ x-afakt-requirements:
         shows: stand-in
 ---
 
-# Packages token goes only to GitHub (C15)
+# Packages token goes only to GitHub (C16)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R10](../threats/packages-token-misuse.md) | Yes |
+| None | [R11](../threats/packages-token-misuse.md) | Yes |
 
 ## How it works
 
