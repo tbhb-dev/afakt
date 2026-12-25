@@ -31,11 +31,19 @@ stderr '^error: usage:'
 ! stdout .
 stderr '^error: usage:'
 
+! afaktup install v1.2.3
+! stdout .
+stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
+
 # Windows names the folder itself, so there the check would read the real list.
 [windows] stop
 
 # Without a home folder, a command stops before it reads the list.
 env HOME= XDG_DATA_HOME=
 ! afaktup check
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup install
 ! stdout .
 stderr '\Aerror: failure: no absolute home folder\n\z'
