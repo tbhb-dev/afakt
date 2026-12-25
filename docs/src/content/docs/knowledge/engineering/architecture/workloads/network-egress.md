@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:59:17Z"
+  at: "2026-12-25T06:27:55Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -336,9 +336,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 - **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-This describes the commands of today, because they run an [older guest](vm-images.md#in-the-first-iteration). On the main branch, the guest and the supervisor's code already have the first step. The commands get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
-
-**The new code works like this:**
+**The guest already has the first step,** and the supervisor refuses each connection that it asks for:
 
 - **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
 - **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.

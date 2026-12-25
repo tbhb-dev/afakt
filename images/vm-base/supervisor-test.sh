@@ -215,10 +215,8 @@ run() {
 
 names=()
 df -k "$dir"
-# TestFullMemory needs a guest that limits its container's memory. Add it together
-# with a pin that has one.
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
+  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.

@@ -105,7 +105,7 @@ try {
   await page.getByRole("button", { name: "Clear filters" }).click()
 
   // What people see finds a fault: words of its sections "Effect" and "Detection", an error's name, and a cell of a table.
-  for (const [words, name] of [["disk full", "mac-disk-full"], ["mac-disk-full", "mac-disk-full"], ["the VM ended by itself", "guest-boot-fails"]]) {
+  for (const [words, name] of [["disk full", "mac-disk-full"], ["mac-disk-full", "mac-disk-full"], ["the VM ended before its guest signed in", "guest-boot-fails"]]) {
     await search.fill(words)
     await page.waitForURL(url => url.searchParams.get("q") === words)
     assert.ok((await shown()).includes(`/knowledge/engineering/faults/${name}/`), words)

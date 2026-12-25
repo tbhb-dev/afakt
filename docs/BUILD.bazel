@@ -4,6 +4,7 @@
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
+# gazelle:exclude src/page-dates.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
 # gazelle:exclude src/start.ts
@@ -76,6 +77,10 @@ sidebar_configs()
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
+) + glob(
+    # The jobs that publish the site write this file with page-dates.mjs.
+    ["page-dates.json"],
+    allow_empty = True,
 ) + [
     "astro.config.mjs",
     "package.json",
@@ -406,13 +411,16 @@ js_test(
 CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/inbound/guestconn:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
+    "//internal/adapter/supervisor:repo_files",
+    "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
     "//internal/bootstrap/worker/boottest:repo_files",
-    "//internal/guest/rpc:repo_files",
+    "//internal/support/guestconn:repo_files",
 ]
 
 js_test(
@@ -514,33 +522,20 @@ js_test(
 )
 
 js_test(
-    name = "updated_test",
+    name = "vale_alerts_test",
+    size = "small",
     data = [
-        "updated.mjs",
-        "updated_check.mjs",
         "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
+        "vale_alerts_check.mjs",
     ],
-    entry_point = "updated.test.mjs",
+    entry_point = "vale_alerts.test.mjs",
 )
 
 # CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, beside //:hooks_test.
 js_test(
-    name = "updated_check",
-    data = [
-        "updated.mjs",
-        "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
-    ],
-    entry_point = "updated_check.mjs",
+    name = "vale_alerts_check",
+    data = ["vale_alerts.mjs"],
+    entry_point = "vale_alerts_check.mjs",
     tags = [
         "manual",
         "no-sandbox",
@@ -556,6 +551,26 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "marks.test.mjs",
+)
+
+js_test(
+    name = "page_dates_test",
+    size = "small",
+    data = ["page-dates.mjs"],
+    entry_point = "page-dates.test.mjs",
+)
+
+js_test(
+    name = "page_title_test",
+    size = "small",
+    data = [
+        "src/page-dates.ts",
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/@astrojs/starlight",
+        ":node_modules/astro",
+        ":node_modules/vite",
+    ],
+    entry_point = "page-title.test.mjs",
 )
 
 js_test(

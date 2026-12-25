@@ -3,18 +3,17 @@
 
 //go:build darwin || linux
 
-package vmprovider //nolint:testpackage // Exercise the private redial and the wait for a guest.
+package vmprovider //nolint:testpackage // Exercise the private wait for a guest.
 
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,47 +23,8 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
-
-// printStep answers one RunContainer call on listener as a supervisor and its
-// guest do. The stream ends early after the first step, and the second one is
-// the process's last.
-func printStep(listener *net.UnixListener) error {
-	conn, err := listener.Accept()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	defer func() { _ = conn.Close() }()
-
-	_, err = io.CopyN(io.Discard, conn, control.KeySize+1)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	var req rpc.Request
-
-	call, err := rpc.Read(conn)
-	if err == nil {
-		err = json.Unmarshal(call.Data, &req) //nolint:musttag // Shared Command fields.
-	}
-
-	frames := []rpc.Frame{{Kind: "stdout", Data: []byte("step 1\n"), Offset: 0}}
-	if req.Offset > 0 {
-		frames = []rpc.Frame{
-			{Kind: "stderr", Data: []byte("step 2\n"), Offset: 1},
-			{Kind: "exit", Data: []byte("3"), Offset: 2},
-		}
-	}
-
-	for _, frame := range frames {
-		err = errors.Join(err, rpc.Send(conn, frame))
-	}
-
-	return err
-}
 
 // followed is a running workload whose supervisor the test plays on listener.
 // end ends that supervisor.
@@ -90,146 +50,34 @@ func followed(t *testing.T) (*guest, *net.UnixListener, func()) {
 	return handle, listener, end
 }
 
-// startFollow returns the main process of handle's workload, and all it prints.
-// Only read the output after the process has ended.
-func startFollow(t *testing.T, handle *guest) (*Attached, *bytes.Buffer) {
-	t.Helper()
-
-	proc := new(guestProcess)
-	proc.g, proc.done = handle, make(chan struct{})
-
-	out, attached := new(bytes.Buffer), &Attached{guestProcess: proc, life: nil}
-	attached.Follow(t.Context(), out, out)
-
-	return attached, out
-}
-
-// A run that can't reach its supervisor for a moment dials again, and prints the
-// rest of the output.
-func TestFollowRedials(t *testing.T) {
-	t.Parallel()
-
-	// Each one runs before the first dial, and returns a wait for the interruption
-	// that the second dial meets.
-	for name, interrupt := range map[string]func(*guest, *net.UnixListener) func(){
-		"the socket is away": func(handle *guest, _ *net.UnixListener) func() {
-			return func() {
-				path := filepath.Join(handle.dir, "control")
-				_ = os.Rename(path, path+".away")
-
-				time.Sleep(followDelay + followDelay/2)
-
-				_ = os.Rename(path+".away", path)
-			}
-		},
-		"the connection is dropped": func(handle *guest, listener *net.UnixListener) func() {
-			beforeWrite(handle, listener)
-
-			drop, dropped, dials := handle.dialed, make(chan struct{}), 0
-			handle.dialed = func() {
-				dials++
-				if dials == 2 {
-					drop()
-					close(dropped)
-				}
-			}
-
-			return func() { <-dropped }
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			handle, listener, _ := followed(t)
-			wait := interrupt(handle, listener)
-			attached, out := startFollow(t, handle)
-
-			err := printStep(listener)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			wait()
-
-			// Accept fails after this if the run has given up.
-			_ = listener.SetDeadline(time.Now().Add(stopLimit))
-			stepErr := printStep(listener)
-
-			exit, err := attached.Wait()
-			if out.String() != "step 1\nstep 2\n" || exit.Code != 3 || err != nil {
-				t.Fatalf("printed %q, exit %d: %v, %v", out, exit.Code, err, stepErr)
-			}
-		})
-	}
-}
-
-// A run sees its workload as stopped once the supervisor is gone.
-func TestFollowEndsWithSupervisor(t *testing.T) {
-	t.Parallel()
-
-	handle, listener, end := followed(t)
-	attached, out := startFollow(t, handle)
-
-	err := printStep(listener)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_ = listener.Close()
-	err = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
-
-	end()
-
-	_, waitErr := attached.Wait()
-	if out.String() != "step 1\n" || !gaveReason(waitErr) || err != nil {
-		t.Fatalf("printed %q: %v, %v", out, waitErr, err)
-	}
-}
-
 const endedLine = "serve: the workload ended: the VM failed\n"
 
 func gaveReason(err error) bool {
 	return errors.Is(err, workload.ErrStopped) &&
-		err.Error() == "the workload ended: the VM failed: workload stopped"
+		fmt.Sprint(err) == "the workload ended: the VM failed: workload stopped"
 }
 
-// A command whose supervisor ends gets the reason, and so do a later one and the
-// wait before it. The connection breaks first. A killed supervisor gives no reason.
+// A command after its supervisor's end gets the reason, and so does the wait before
+// it. A killed supervisor gives no reason.
 func TestCommandGetsReason(t *testing.T) {
 	t.Parallel()
 
-	for name, log := range map[string]string{"reason": endedLine, "kill": ""} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	for _, log := range []string{endedLine, ""} {
+		handle, _, end := followed(t)
+		err := os.WriteFile(handle.logPath, []byte(log), privateFile)
 
-			handle, listener, end := followed(t)
+		end()
+		<-handle.done
 
-			var command workload.Command
+		var command workload.Command
 
-			proc, startErr := handle.Start(t.Context(), command, io.Discard, io.Discard)
-			conn, err := listener.Accept()
+		_, later := handle.Start(t.Context(), command, io.Discard, io.Discard)
+		awaited := Await(t.Context(), handle, stopLimit)
 
-			if errors.Join(startErr, err) != nil {
-				t.Fatal(startErr, err)
-			}
-
-			err = errors.Join(
-				os.WriteFile(handle.logPath, []byte(log), privateFile), conn.Close(),
-			)
-
-			time.Sleep(answerLimit / 10)
-			end()
-
-			_, running := proc.Wait()
-			_, later := handle.Start(t.Context(), command, io.Discard, io.Discard)
-			awaited := Await(t.Context(), handle, stopLimit)
-
-			if err != nil || gaveReason(running) != (log != "") ||
-				gaveReason(later) != (log != "") || errors.Is(running, errCut) != (log == "") ||
-				gaveReason(awaited) != (log != "") || !errors.Is(awaited, workload.ErrStopped) {
-				t.Fatalf("running: %v, later: %v, awaited: %v, %v", running, later, awaited, err)
-			}
-		})
+		if err != nil || gaveReason(later) != (log != "") || gaveReason(awaited) != (log != "") ||
+			!errors.Is(awaited, workload.ErrStopped) {
+			t.Errorf("later: %v, awaited: %v, %v", later, awaited, err)
+		}
 	}
 }
 
@@ -250,19 +98,15 @@ type awaitCase struct {
 func TestAwait(t *testing.T) {
 	t.Parallel()
 
-	const (
-		limit = time.Minute
-		drop  = 10 * time.Second // A supervisor's limit for a guest that's silent.
-	)
+	const limit = time.Minute
 
 	unheard := errors.Join(workload.ErrStopped, errUnheard)
 
 	for name, test := range map[string]awaitCase{
 		"no answer":         {[]reply{{2 * limit, nil}}, false, 0, errUnanswered, limit + askAgain},
 		"just inside":       {[]reply{{limit - 1, nil}}, false, 0, nil, limit - 1},
-		"busy":              {[]reply{{0, errCut}}, false, 0, nil, askAgain},
-		"dropped":           {[]reply{{drop, errCut}}, false, 0, errUnanswered, limit + askAgain},
-		"dropped, answers":  {[]reply{{drop, errCut}, {0, nil}}, false, 0, nil, drop + askAgain},
+		"error":             {[]reply{{0, new(control.Error)}}, false, 0, nil, askAgain},
+		"no reply":          {[]reply{{0, control.ErrNoReply}}, false, 0, control.ErrNoReply, askAgain + answerLimit},
 		"no socket":         {[]reply{{0, unheard}}, false, 0, errUnanswered, limit + askAgain},
 		"socket comes back": {[]reply{{0, unheard}, {0, nil}}, false, 0, nil, askAgain},
 		"supervisor gone":   {[]reply{{0, unheard}}, true, 0, workload.ErrStopped, 0},
@@ -307,7 +151,7 @@ func (test awaitCase) check(t *testing.T, limit time.Duration) {
 		case <-time.After(next.after):
 			return next.err
 		case <-wait.Done():
-			return errCut // The end of the wait closes the connection.
+			return wait.Err() // The end of the wait closes the connection.
 		}
 	})
 
@@ -330,18 +174,7 @@ func TestAwaitAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	go func() {
-		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
-			_, _ = io.CopyN(io.Discard, conn, control.KeySize+1)
-
-			call, _ := rpc.Read(conn)
-			if call.Kind == "v1/Health" {
-				_ = rpc.Send(conn, rpc.Frame{Offset: 0, Kind: doneFrame, Data: nil})
-			}
-
-			_ = conn.Close()
-		}
-	}()
+	route(t, handle, listener)
 
 	err = errors.Join(Await(t.Context(), handle, stopLimit), handle.Health(t.Context()))
 	if err != nil || !errors.Is(Await(t.Context(), nil, stopLimit), workload.ErrUnsupported) {
@@ -421,6 +254,12 @@ func (*playedGuest) Attach(
 	return guestv1.AttachResult{NextOffset: 0, Exited: false}, started("print 3"), nil
 }
 
+func (*playedGuest) Health(
+	context.Context, guestv1.HealthParams,
+) (guestv1.HealthResult, error) {
+	return guestv1.HealthResult{}, nil //nolint:exhaustruct_v5 // Nobody reads it.
+}
+
 func (p *playedGuest) Signal(
 	_ context.Context, params guestv1.SignalParams,
 ) (guestv1.SignalResult, error) {
@@ -434,19 +273,36 @@ func routed(t *testing.T) (*guest, *playedGuest, func()) {
 	t.Helper()
 
 	handle, listener, end := followed(t)
+
+	return handle, route(t, handle, listener), end
+}
+
+func route(t *testing.T, handle *guest, listener net.Listener) *playedGuest {
+	t.Helper()
+
 	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
 
 	router, err := control.NewRouter(played, slog.New(slog.DiscardHandler))
 	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return handle, played, end
+		panic(fmt.Sprint("router: ", err))
 	}
 
 	go control.Accept(t.Context(), listener, handle.key, io.Discard,
 		func(conn net.Conn, _ byte) { router.Serve(t.Context(), conn) })
 
-	return handle, played, end
+	return played
+}
+
+// begin starts a command that has to start.
+func (g *guest) begin(ctx context.Context, command workload.Command, out io.Writer) *task {
+	started, err := g.Start(ctx, command, out, io.Discard)
+	proc, ok := started.(*task)
+
+	if err != nil || !ok || proc == nil {
+		panic(fmt.Sprint("start: ", err)) // nilaway doesn't see that t.Fatal ends the test
+	}
+
+	return proc
 }
 
 // Each of 20 commands at once gets its own input, output, and exit code.
@@ -462,12 +318,7 @@ func TestTasksTogether(t *testing.T) {
 
 		command.Args = []string{"copy", strconv.Itoa(codes[number%len(codes)])}
 
-		proc, err := handle.exec(t.Context(), command, &outputs[number], io.Discard)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		tasks[number] = proc
+		tasks[number] = handle.begin(t.Context(), command, &outputs[number])
 	}
 
 	for number, proc := range tasks {
@@ -493,19 +344,20 @@ func TestTaskAttach(t *testing.T) {
 
 	var out, stderr bytes.Buffer
 
-	proc, err := handle.attach(t.Context(), &out, &stderr)
-	if err != nil {
-		t.Fatal(err)
-	}
+	proc := handle.attach(nil)
+	proc.Follow(t.Context(), &out, &stderr)
 
-	<-proc.done
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != 3 {
+		t.Fatalf("status %d: %v", exit.Code, err)
+	}
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
-	proc.end(gone, 3, nil)
+	proc.end(gone, 4, nil)
 
-	exit, err := proc.Wait()
-	if err != nil || exit.Code != 3 || out.String() != "out" || stderr.String() != "err" {
+	exit, err = proc.Wait()
+	if err != nil || exit.Code != 4 || out.String() != "out" || stderr.String() != "err" {
 		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
 	}
 
@@ -526,12 +378,8 @@ func TestTaskTerminal(t *testing.T) {
 		Size: &workload.TerminalSize{Rows: 24, Columns: 80},
 	}
 
-	proc, err := handle.exec(t.Context(), command, io.Discard, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
+	proc := handle.begin(t.Context(), command, io.Discard)
+	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
 	got := <-played.signals
 
 	select {
@@ -585,12 +433,7 @@ func TestTaskFails(t *testing.T) {
 
 			command.Args = []string{test.does}
 
-			proc, err := handle.exec(ctx, command, io.Discard, io.Discard)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			start := time.Now()
+			proc, start := handle.begin(ctx, command, io.Discard), time.Now()
 
 			test.act(handle, proc, end, cancel)
 
@@ -604,15 +447,46 @@ func TestTaskFails(t *testing.T) {
 }
 
 // A supervisor that closes the connection without an answer isn't asked again,
-// because the command may have started.
+// because the command may have started. The error says how to delete the workload.
 func TestTaskWithoutAnswer(t *testing.T) {
 	t.Parallel()
 
 	handle, listener, _ := followed(t)
 	closeAfter(listener, control.KeySize+1)
 
-	_, err := handle.attach(t.Context(), io.Discard, io.Discard)
-	if !errors.Is(err, control.ErrNoReply) {
+	proc := handle.attach(nil)
+	proc.Follow(t.Context(), io.Discard, io.Discard)
+
+	_, err := proc.Wait()
+	if !errors.Is(err, control.ErrNoReply) ||
+		!strings.Contains(err.Error(), "run 'afakt workload delete --local one'") {
 		t.Fatal(err)
+	}
+}
+
+// The supervisor refuses a command that the guest can't take, before it gets one.
+func TestExecChecksCommand(t *testing.T) {
+	t.Parallel()
+
+	handle, _, _ := routed(t)
+
+	for name, test := range map[string]struct {
+		args []string
+		want string
+	}{
+		"4096 words": {append([]string{"print 0"}, make([]string, 4095)...), ""},
+		"4097 words": {append([]string{"print 0"}, make([]string, 4096)...), "maxItems"},
+		"zero":       {[]string{"a\x00"}, "a NUL in"},
+		"not UTF-8":  {[]string{"\xff"}, "UTF-8"},
+		"too large":  {[]string{strings.Repeat("a", shared.MaxMessage)}, "the command is too large"},
+	} {
+		var command workload.Command
+
+		command.Args = test.args
+
+		_, err := handle.Start(t.Context(), command, io.Discard, io.Discard)
+		if (err == nil) != (test.want == "") || !strings.Contains(fmt.Sprint(err), test.want) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

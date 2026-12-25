@@ -247,7 +247,7 @@ jobs:
       - name: Check hooks and commit messages
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:vale_alerts_check
       # In this job, it doesn't delay the long tests. The log is redacted.
       - name: Scan the new commits for secrets
         run: >-
@@ -425,7 +425,7 @@ jobs:
           //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
-          //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
           //test/e2e/bundle:bundle_test
@@ -440,7 +440,7 @@ jobs:
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
-          //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
