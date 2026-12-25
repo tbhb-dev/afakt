@@ -91,6 +91,7 @@ func (c *Client) Send(
 	var used atomic.Pointer[socket]
 
 	attempt, cancel := context.WithCancel(ctx)
+	//nolint:exhaustruct_v5 // Only connection assignment and retries matter here.
 	trace := &httptrace.ClientTrace{
 		GetConn: func(string) {
 			if used.Load().stalled() {
@@ -104,8 +105,9 @@ func (c *Client) Send(
 		},
 	}
 
+	request = request.WithContext(httptrace.WithClientTrace(attempt, trace))
 	//nolint:bodyclose // The caller closes it.
-	response, err := c.transport.RoundTrip(request.WithContext(httptrace.WithClientTrace(attempt, trace)))
+	response, err := c.transport.RoundTrip(request)
 	if err != nil {
 		cancel()
 
@@ -114,12 +116,16 @@ func (c *Client) Send(
 
 	return port.ModelResponse{
 		Status: response.StatusCode, Header: response.Header,
-		Body: &answerBody{ReadCloser: response.Body, ctx: ctx, conn: used.Load(), cancel: cancel, hung: c.hung},
+		Body: &answerBody{
+			ReadCloser: response.Body, ctx: ctx, conn: used.Load(),
+			cancel: cancel, hung: c.hung,
+		},
 	}, nil
 }
 
 func (c *Client) sendError(ctx context.Context, conn *socket, err error) error {
-	if ended := ctx.Err(); ended != nil {
+	ended := ctx.Err()
+	if ended != nil {
 		return fmt.Errorf("request ended: %w", ended)
 	}
 
@@ -136,39 +142,39 @@ func (c *Client) sendError(ctx context.Context, conn *socket, err error) error {
 // its streams. A ping error alone could also mean the peer closed the socket.
 type socket struct {
 	net.Conn
+
 	timedOut atomic.Bool //exhaustruct:optional
 }
-
-func (s *socket) stalled() bool { return s != nil && s.timedOut.Load() }
 
 // Read gives the peer time to answer an idle ping while detecting silence even
 // if the ping can't be written. The socket times out before Go's ping timer.
 //
 //nolint:wrapcheck // Pass through the socket's errors.
 func (s *socket) Read(p []byte) (int, error) {
-	if err := s.SetReadDeadline(time.Now().Add(linkTimeout)); err != nil {
+	err := s.SetReadDeadline(time.Now().Add(linkTimeout))
+	if err != nil {
 		return 0, err
 	}
 
-	n, err := s.Conn.Read(p)
-	if errors.Is(err, os.ErrDeadlineExceeded) {
-		s.timedOut.Store(true)
-	}
-
-	return n, err
+	return s.result(s.Conn.Read(p))
 }
 
-//nolint:wrapcheck // Pass through write errors other than a stalled socket.
 func (s *socket) Write(p []byte) (int, error) {
-	n, err := s.Conn.Write(p)
-	if n == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
+	return s.result(s.Conn.Write(p))
+}
+
+func (s *socket) stalled() bool { return s != nil && s.timedOut.Load() }
+
+//nolint:wrapcheck // Pass through errors other than a stalled socket.
+func (s *socket) result(moved int, err error) (int, error) {
+	if moved == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
 		s.timedOut.Store(true)
 
 		// A write of the preface can fail before GotConn is called.
-		return n, fmt.Errorf("%w: %w", port.ErrModelServerHung, err)
+		return 0, fmt.Errorf("%w: %w", port.ErrModelServerHung, err)
 	}
 
-	return n, err
+	return moved, err
 }
 
 type answerBody struct {
@@ -188,7 +194,8 @@ func (b *answerBody) Read(p []byte) (int, error) {
 		return read, err
 	}
 
-	if ended := b.ctx.Err(); ended != nil {
+	ended := b.ctx.Err()
+	if ended != nil {
 		return read, ended
 	}
 
