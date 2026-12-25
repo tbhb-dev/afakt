@@ -229,7 +229,7 @@ x-afakt-rules:
   database-034:
     level: must
     rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
-    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast. The server's next start tries it again.
+    reason: While a migration waits for a lock on a table, later queries that conflict with it wait too, so it must give up fast. The next start of the server tries it again.
     verification:
       - method: inspection
         shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.
@@ -261,7 +261,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
-        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file, but without `AFAKT_TEST_POSTGRES` the parts that need a database skip and the test still passes.
   database-039:
     level: must
     rule: Run the migration test on the Postgres major version that production runs, connected as a role without superuser.
