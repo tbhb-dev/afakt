@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 

@@ -34,7 +34,7 @@ Ctrl-C cleans up after itself, and so does a `create` that fails before the supe
 
 ## Effect
 
-The workload's folder stays on the disk until someone deletes it. A partial download stays in the cache until the next `create` or `run`, which continues it or deletes it. Severity is 1.
+The workload's folder stays on the disk until someone deletes it. A partial download stays in the cache until the next `create` or `run`, which continues it or deletes it. With `create --repo`, ending the command during bundling or image download can also leave an `afakt-bundle-*` or `afakt-image-*` folder in the temporary folder. If `create` ends during the copy, the workload keeps running and its repository has no commit. Severity is 1.
 
 ## Cause
 
@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. afakt doesn't report partial downloads. This comes from reading the code.
+`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. For `create --repo` killed during the copy, the workload is `running` and `git log` in `/workspace` has no commit. afakt doesn't report partial downloads or leftover temporary folders. This comes from reading the code.
 
 ## Handling
 

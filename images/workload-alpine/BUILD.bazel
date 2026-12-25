@@ -66,16 +66,85 @@ pkg_tar(
     tags = PRIVATE,
 )
 
+# agy needs glibc's loader and six core libraries beside Alpine's musl. Take
+# them from the pinned Ubuntu image without touching Alpine's /lib folder.
+[
+    genrule(
+        name = "glibc_" + arch,
+        srcs = [
+            "@ubuntu_linux_" + arch,
+        ],
+        outs = ["glibc_%s.tar.gz" % arch],
+        cmd = "$(location glibc.sh) $(JQ_BIN) $(location //images/base-alpine:rootfs.sh) $@ " +
+              arch + " $(location @ubuntu_linux_%s)" % arch,
+        tags = PRIVATE,
+        target_compatible_with = ["@platforms//os:linux"],
+        toolchains = ["@jq_toolchains//:resolved_toolchain"],
+        tools = [
+            "glibc.sh",
+            "//images/base-alpine:rootfs.sh",
+        ],
+    )
+    for arch in ARCHES
+]
+
+[
+    pkg_tar(
+        name = "agy_" + arch,
+        extension = "tar.gz",
+        files = {"@agy_glibc_%s//:antigravity" % arch: "opt/agy/agy"},
+        mode = "0755",
+        owner = "0.0",
+        symlinks = {"usr/local/bin/agy": "/opt/agy/agy"},
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+]
+
+# With these settings, agy skips its first screens and holds only a placeholder
+# sign-in with a far-future expiry. It rewrites these files, so the run user
+# owns them and their folders. Leave /home/agent out so it keeps its owner and
+# mode from the base image.
+pkg_tar(
+    name = "agy_settings",
+    create_parents = False,
+    empty_dirs = [
+        "home/agent/.gemini",
+        "home/agent/.gemini/antigravity-cli",
+        "home/agent/.gemini/antigravity-cli/cache",
+    ],
+    extension = "tar.gz",
+    files = {
+        "agy-oauth-token.json": "home/agent/.gemini/antigravity-cli/antigravity-oauth-token",
+        "agy-onboarding.json": "home/agent/.gemini/antigravity-cli/cache/onboarding.json",
+        "agy-settings.json": "home/agent/.gemini/antigravity-cli/settings.json",
+    },
+    mode = "0600",
+    modes = {
+        "home/agent/.gemini": "0700",
+        "home/agent/.gemini/antigravity-cli": "0700",
+        "home/agent/.gemini/antigravity-cli/cache": "0700",
+    },
+    owner = "1000.1000",
+    tags = PRIVATE,
+)
+
 [
     oci_image(
         name = arch,
         base = "//images/base-alpine:unlinked_" + arch,
-        env = {"DISABLE_AUTOUPDATER": "1"},
+        env = {
+            "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
+            "DISABLE_AUTOUPDATER": "1",
+        },
         tags = PRIVATE,
         tars = [
             ":claude_" + arch,
             ":claude_settings",
             ":codex_" + arch,
+            ":glibc_" + arch,
+            ":agy_" + arch,
+            ":agy_settings",
         ],
         workdir = "/workspace",
     )

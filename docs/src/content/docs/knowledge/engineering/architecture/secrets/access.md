@@ -30,7 +30,7 @@ This page is for people and agents who build the API, the audit log, or a part o
 | --- | --- | --- | --- |
 | The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
-| `afakt` with `--local` | No | No, but it can get an [image token](#tokens-for-private-images) (proposed) | No |
+| `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
 
@@ -60,14 +60,16 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
-| Image registry | One pull of afakt's private image (`image-pull`), once the server has a route for it | With the pull |
+| Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Secrets service | One refresh or one check | With the run |
 
 **Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
 
 ## Tokens for private images
 
-The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. afakt plans to use it to pull the private image.
+Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`.
+
+Each request must come from the server's own local user on its Unix socket. Callers send only a tag or a SHA-256 digest while the server fixes the package's name and checks the publishing workflow's signature before any part of the image arrives. A caller can have any version that the workflow ever signed downloaded into its own user's cache, and gets neither the token nor a link. That signature shows who published an image, and not that it's the newest one. The server leaves cleanup of the cache to your next `create`.
 
 For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
@@ -100,6 +102,7 @@ The routes start with `/api/v1` (proposed).
 | `POST /secret-runs/{id}/answer`, `POST /secret-runs/{id}/cancel` | One answer, or the end of the run |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
+| `POST /image-pulls` | Downloads afakt's private image into the server user's cache for a given `reference` (tag or SHA-256 digest), after checking its signature. Returns the signed `digest`, and never the token or a link |
 | `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
 | `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
 | `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision. An old one gets status 412, also when a new profile has the same name. The server doesn't load a secret for these requests |
@@ -144,4 +147,4 @@ A program that already controls the person's account can also wait for a real `r
 
 ## Open questions
 
-1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.
+1. **How does the server pull the private image after GitHub refused an App installation token?** Settled: in a trial, GitHub's registry refused a GitHub App token. Pulls go through the server's `POST /api/v1/image-pulls` route, which keeps a classic `github-packages-token` inside the server and never hands the token or a signed link to a caller.

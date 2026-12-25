@@ -4,7 +4,7 @@
 // Loads tokens_css's output in the pinned Chromium headless shell and reads
 // the computed --color-surface for each theme, data-mode and preferred
 // color scheme, and in a nested subtree. The expected color is step 1 of
-// the theme's neutral scale in the effective mode, built from the
+// the theme's neutral scale in the effective mode, by its hex in the
 // committed palette files, so the check doesn't share Terrazzo's output
 // format.
 
@@ -26,8 +26,8 @@ const palettes = new Map(
 );
 function expected(theme, mode) {
   const scale = NEUTRAL[theme];
-  const [l, c, h] = palettes.get(`${scale}.${mode}`)["1"].$value.components;
-  return { css: `oklch(${l} ${c} ${h})`, name: `${scale} 1 ${mode}` };
+  const { hex } = palettes.get(`${scale}.${mode}`)["1"].$value;
+  return { css: hex, name: `${scale} 1 ${mode}` };
 }
 
 // playwright-core must be the release the pinned browsers belong to.

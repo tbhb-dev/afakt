@@ -45,6 +45,14 @@ stderr '^error: usage:'
 ! stdout .
 stderr '^error: usage: --llm-profile needs the name of a Claude Code profile, such as primary'
 
+! afakt workload create --local --repo ''
+! stdout .
+stderr '^error: usage: --repo needs a path'
+
+! afakt workload create --local --repo . -- true
+! stdout .
+stderr '^error: usage: --repo can''t be used with a command after --; leave out the command and use exec or shell'
+
 # No server answers there, so nothing starts.
 ! afakt workload create --local --llm-profile primary
 ! stdout .
@@ -206,6 +214,15 @@ stderr '^error: usage: --local is required; server workloads are not available y
 ! afakt workload shell --local ID
 ! stdout .
 stderr 'shell requires a terminal on stdin; use workload exec'
+
+# run -t refuses to start without -i, or without a terminal on standard input.
+[!windows] exec sh -c '"$PROGRAM" workload run --local -t -- id </dev/null; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: -t needs -i too: give -it\n\z'
+
+[!windows] exec sh -c '"$PROGRAM" workload run --local -it -- id </dev/null; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: -t needs a terminal on standard input: in a script, leave -t out\n\z'
 
 -- hostile --
 {"Spec":{"ImageRef":"a\u001b]0;x\u202e\u009bb","Labels":{"afakt.workload":"id\nnext"}}}

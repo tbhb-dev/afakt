@@ -43,6 +43,7 @@ SOURCES = [
     "//design/packages/tokens:editor_extension",
     ":site_files",
     "//design/packages/tokens:tokens.css",
+    "//design/packages/tokens:values.mjs",
     "//design/packages/ui/line-overview:layout.json",
     ":node_modules",
 ]
@@ -133,7 +134,7 @@ js_test(
         "raw-values.fixtures.mjs",
         ":node_modules",
         ":site_files",
-        "//design/packages/tokens:tokens.css",
+        "//design/packages/tokens:values.json",
     ],
     entry_point = "raw-values.mjs",
 )

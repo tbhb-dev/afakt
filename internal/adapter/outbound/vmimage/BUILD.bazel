@@ -43,6 +43,7 @@ go_library(
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//internal/driver/files",
             "//internal/support/faults",
             "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
@@ -54,6 +55,7 @@ go_library(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//internal/driver/files",
             "//internal/support/faults",
             "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
@@ -65,6 +67,7 @@ go_library(
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//internal/driver/files",
             "//internal/support/faults",
             "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
@@ -76,6 +79,7 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/registryhttp",
+            "//internal/driver/files",
             "//internal/support/faults",
             "//vendor/github.com/opencontainers/go-digest",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",

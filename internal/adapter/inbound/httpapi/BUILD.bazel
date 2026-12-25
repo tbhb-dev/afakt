@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "doc.go",
         "health.go",
+        "imagepulls.go",
         "llmprofiles.go",
         "newsecret.go",
         "requests.go",
@@ -35,6 +36,7 @@ go_test(
     name = "httpapi_test",
     srcs = [
         "health_test.go",
+        "imagepulls_test.go",
         "llmprofiles_internal_test.go",
         "llmprofiles_test.go",
         "newsecret_test.go",

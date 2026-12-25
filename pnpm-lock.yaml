@@ -95,6 +95,9 @@ importers:
       axe-core:
         specifier: 4.14.1
         version: 4.14.1
+      colorjs.io:
+        specifier: 0.7.1
+        version: 0.7.1
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@napi-rs/canvas@1.2.1)
@@ -357,6 +360,9 @@ importers:
       astro-expressive-code:
         specifier: 0.44.4
         version: 0.44.4(astro@7.5.2(@astrojs/markdown-remark@7.4.0)(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+      colorjs.io:
+        specifier: 0.7.1
+        version: 0.7.1
       pagefind:
         specifier: 1.5.2
         version: 1.5.2
@@ -2980,6 +2986,9 @@ packages:
 
   collapse-white-space@2.1.0:
     resolution: {integrity: sha512-loKTxY1zCOuG4j9f6EPnuyyYkf58RnhhWTvRoZEokgB+WbdXehfjFviyOVYkqzEWz1Q5kRiZdBYS5SwxbQYwzw==}
+
+  colorjs.io@0.7.1:
+    resolution: {integrity: sha512-LY7OHnJZxHwT5UlzNa9bbhHHDbzB6yE5+3MIPwJEQKRvSCt/T4G7epsj+9j2BExUIIfXFIJGsIXUKdfrK9Q5tA==}
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
@@ -7034,6 +7043,8 @@ snapshots:
   clsx@2.1.1: {}
 
   collapse-white-space@2.1.0: {}
+
+  colorjs.io@0.7.1: {}
 
   comma-separated-tokens@2.0.3: {}
 
