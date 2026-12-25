@@ -299,6 +299,7 @@ func requestDump(
 		err = services.Signal(ctx, service, now.PID, syscall.SIGQUIT)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The restart has to come, with or without a stack dump.
 	if err != nil {
 		log.WarnContext(ctx, "couldn't ask the server for a stack dump",
 			"event", "dump-request-failed", "process.pid", now.PID, "error", err)

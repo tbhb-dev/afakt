@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+    shows: stand-in
   - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
@@ -45,6 +47,8 @@ x-afakt-code:
     names: [Await]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [live, answerWait]
+  - file: internal/bootstrap/localworkload/shell_darwin.go
+    names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]
   - file: internal/guest/runtime/memory_linux.go
@@ -124,7 +128,7 @@ In `TestCancelNotices`, the guest stopped reading until the stream window filled
 
 ### What to do
 
-Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so close that terminal window instead.
+Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so press Ctrl-P and then Ctrl-Q instead. That leaves the shell within a second, and its programs may still run in the workload. A test with a stand-in shows that, and nobody has tried it with a real guest that hangs.
 
 A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path. The files are in the disk image `work`, which [macOS can't open by itself](main-process-ends-first.md#what-to-do). If the workload still runs while you copy it, the copy is like a disk after a power cut. Files that a program was writing can be incomplete, and the newest ones can be missing.
 

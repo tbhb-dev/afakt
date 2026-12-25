@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "gitbundle",
     srcs = [
+        "bundle.go",
         "git.go",
         "head.go",
     ],
@@ -20,6 +21,7 @@ go_library(
 go_test(
     name = "gitbundle_test",
     srcs = [
+        "bundle_internal_test.go",
         "git_internal_test.go",
         "head_internal_test.go",
     ],
