@@ -6,11 +6,12 @@ import json
 import os
 import shlex
 import sys
+from itertools import accumulate
 from typing import TYPE_CHECKING
 
 import pytest
 
-from agent_use.run import main
+from agent_use.run import CHECKS, main
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -113,7 +114,7 @@ import json, os, signal, sys, time
 from pathlib import Path
 
 assert "PYTHONPATH" not in os.environ
-calls = Path(os.environ["TEST_CALLS"])
+calls = Path(__file__).with_name("calls")
 
 def note(*words):
     with calls.open("a") as stream:
@@ -171,6 +172,8 @@ posix = pytest.mark.skipif(sys.platform == "win32", reason="The fakes need POSIX
     "scenario",
     [
         ({}, 0, "expected failure"),
+        # tbhb-dev/afakt#1765: result.json keeps every status.
+        ({"example-1": "imports=FAILED raw_values=FLAKY use=TIMEOUT"}, 3, "FLAKY"),
         ({"example-1": "types=FAILED lost=1"}, 1, "example-1 | full | fail | types"),
         ({"example-noprops-1": ""}, 1, "the task doesn't need the props"),
         ({"build": ""}, 2, "analysis failed"),
@@ -214,58 +217,53 @@ def test_saved_answers(
     assert main([*ARGS, "--check"]) == code
     captured = capsys.readouterr()
     assert expected in captured.out + captured.err
+    if code == 2:
+        return
+    for run in json.loads((answers / "result.json").read_bytes())["runs"]:
+        text = contents.get(run["name"], good[run["name"]])
+        words = dict(word.split("=") for word in text.split())
+        assert run["checks"] == {check: words.get(check, "PASSED") for check in CHECKS}
 
 
-@posix
-def test_result_keeps_every_status(
-    answers: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    (answers / "example-1").mkdir(parents=True)
-    text = "imports=FAILED raw_values=FLAKY use=TIMEOUT"
-    (answers / "example-1/answer.tsx").write_text(text, encoding="utf-8")
-    fake_program(tmp_path, "bazelisk", FAKE_BAZEL)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    assert main([*ARGS, "--check"]) == 3
-    result = json.loads((answers / "result.json").read_text(encoding="utf-8"))
-    assert result["runs"][0]["passed"] is None
-    assert result["runs"][0]["checks"] == {
-        "types": "PASSED",
-        "imports": "FAILED",
-        "raw_values": "FLAKY",
-        "use": "TIMEOUT",
-    }
+type Trial = Callable[..., tuple[int, str, str, list[list[str]]]]
 
 
 @pytest.fixture
-def calls(
-    answers: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Callable[[], list[list[str]]]:
+def trial(
+    answers: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> Trial:
     for name in ["instructions.md", "task.md", *PAGES]:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text("## Props\n", encoding="utf-8")
     fake_program(tmp_path, "bazelisk", FAKE_BAZEL)
     fake_program(tmp_path, "tbhbdev", FAKE_TBHBDEV)
-    log = tmp_path / "calls"
-    log.touch()
     monkeypatch.setenv("PATH", str(tmp_path))
-    monkeypatch.setenv("TEST_CALLS", str(log))
     monkeypatch.setenv("TEST_PID", str(os.getpid()))
-    monkeypatch.setenv("TEST_CASE", "{}")
     monkeypatch.setenv("PYTHONPATH", "launcher-value")
     (answers / "stale").mkdir(parents=True)
     (answers / "stale/answer.tsx").touch()
-    return lambda: [json.loads(line) for line in log.read_text().splitlines()]
 
+    def run(
+        case: object = None, required: int = 3, **more: str
+    ) -> tuple[int, str, str, list[list[str]]]:
+        harnesses = {"claudia": "claude", "codey": "codex"} | more
+        models = [
+            {"name": name, "harness": harness, "model": f"{name}-model"}
+            | {"effort": "high", "stage": 2 if name == "big" else 1}
+            for name, harness in harnesses.items()
+        ]
+        config = {"runs": 3, "required": required, "without_props": 1}
+        text = json.dumps(config | {"models": models})
+        (tmp_path / "models.json").write_text(text, encoding="utf-8")
+        monkeypatch.setenv("TEST_CASE", json.dumps(case or {}))
+        code = main(ARGS)
+        log = (tmp_path / "calls").read_text().splitlines()
+        return code, *capsys.readouterr(), [json.loads(line) for line in log]
 
-def write_models(folder: Path, required: int = 3, **harnesses: str) -> None:
-    harnesses = {"claudia": "claude", "codey": "codex"} | harnesses
-    models = [
-        {"name": name, "harness": harness, "model": f"{name}-model", "effort": "high"}
-        | {"stage": 2 if name == "big" else 1}
-        for name, harness in harnesses.items()
-    ]
-    config = {"runs": 3, "required": required, "without_props": 1, "models": models}
-    (folder / "models.json").write_text(json.dumps(config), encoding="utf-8")
+    return run
 
 
 def cleaned(calls: list[list[str]]) -> set[str]:
@@ -273,21 +271,14 @@ def cleaned(calls: list[list[str]]) -> set[str]:
 
 
 @posix
-def test_launches_every_run(
-    answers: Path,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    calls: Callable[[], list[list[str]]],
-) -> None:
-    write_models(tmp_path)
-    assert main(ARGS) == 0
-    output = capsys.readouterr()
-    assert "claudia | 3 of 3 | pass" in output.out
-    assert "Not a full pass" not in output.out
-    assert "secret-host" not in output.out + output.err
+def test_launches_every_run(answers: Path, trial: Trial) -> None:
+    code, out, err, log = trial()
+    assert code == 0
+    assert "claudia | 3 of 3 | pass" in out
+    assert "Not a full pass" not in out
+    assert "secret-host" not in out + err
     assert "secret-host" not in (answers / "result.json").read_text(encoding="utf-8")
     assert not (answers / "stale").exists()
-    log = calls()
     launches = {call[1]: call[2:] for call in log if call[0] == "launch"}
     assert len(launches) == 8
     assert cleaned(log) == set(launches)
@@ -298,20 +289,14 @@ def test_launches_every_run(
         *("--reason", "agent use test widget", name),
         str(answers / "brief-noprops.md"),
     ]
-    running = most = 0
-    for call in log:
-        running += {"launch": 1, "clean": -1}.get(call[0], 0)
-        most = max(most, running)
-    assert most <= 5
+    running = accumulate({"launch": 1, "clean": -1}.get(call[0], 0) for call in log)
+    assert max(running) <= 5
     for agent in launches:
         steps = [call for call in log if call[1] == agent and call[0] != "launched"]
         assert [call[0] for call in steps] == ["launch", "wait", "log", "clean"]
         assert steps[-1][2:] == ["--force", agent]
-    assert main(ARGS) == 0
-    assert len({call[1] for call in calls() if call[0] == "launch"}) == 16
-
-
-BLOCK = "```tsx\n\n```\n"
+    log = trial()[3]
+    assert len({call[1] for call in log if call[0] == "launch"}) == 16
 
 
 @posix
@@ -323,48 +308,34 @@ BLOCK = "```tsx\n\n```\n"
         ({"claudia-2": {"code": "use=FAILED"}}, 2, 0, "claudia | 2 of 3 | pass"),
         ({"claudia-2": {"code": "use=TIMEOUT"}}, 3, 3, "2 of 3 | inconclusive"),
         ({"claudia-2": {"reply": "none"}}, 3, 1, "fail | no single tsx block"),
-        ({"claudia-2": {"reply": BLOCK * 2}}, 3, 1, "fail | no single tsx block"),
+        ({"claudia-2": {"reply": "```tsx\n```\n" * 2}}, 3, 1, "fail | no single tsx"),
     ],
 )
 def test_model_verdicts(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    calls: Callable[[], list[list[str]]],
-    scenario: tuple[dict[str, object], int, int, str],
+    trial: Trial, scenario: tuple[dict[str, object], int, int, str]
 ) -> None:
-    case, required, code, expected = scenario
-    write_models(tmp_path, required)
-    monkeypatch.setenv("TEST_CASE", json.dumps(case))
-    assert main(ARGS) == code
-    assert expected in capsys.readouterr().out
-    assert len(cleaned(calls())) == 8
+    case, required, expected_code, expected = scenario
+    code, out, _, log = trial(case, required)
+    assert code == expected_code
+    assert expected in out
+    assert len(cleaned(log)) == 8
 
 
 @posix
-def test_skipped_models(
-    answers: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    calls: Callable[[], list[list[str]]],
-) -> None:
-    write_models(tmp_path, gemma="agy", big="claude")
-    assert main(ARGS) == 1
-    output = capsys.readouterr().out
-    assert "gemma | | not run: no tool-free launch for agy yet" in output
-    assert "Not a full pass: 2 of 4 models didn't run." in output
+def test_skipped_models(answers: Path, trial: Trial) -> None:
+    code, out, _, log = trial(gemma="agy", big="claude")
+    assert code == 1
+    assert "gemma | | not run: no tool-free launch for agy yet" in out
+    assert "Not a full pass: 2 of 4 models didn't run." in out
     result = json.loads((answers / "result.json").read_text(encoding="utf-8"))
-    assert result["skipped"] == [
-        {"model": "gemma", "reason": "no tool-free launch for agy yet"},
-        {"model": "big", "reason": "stage 2"},
-    ]
-    assert len(cleaned(calls())) == 8
+    reasons = {"gemma": "no tool-free launch for agy yet", "big": "stage 2"}
+    assert result["skipped"] == reasons
+    assert len(cleaned(log)) == 8
     # A run without any tsx block leaves Bazel nothing to check.
-    every = {call[1].rsplit("-", 1)[0][17:]: {"reply": "no"} for call in calls()}
-    monkeypatch.setenv("TEST_CASE", json.dumps(every))
-    assert main(ARGS) == 1
-    assert "claudia | 0 of 3 | fail" in capsys.readouterr().out
+    every = {call[1].rsplit("-", 1)[0][17:]: {"reply": "no"} for call in log}
+    code, out, _, _ = trial(every)
+    assert code == 1
+    assert "claudia | 0 of 3 | fail" in out
 
 
 @posix
@@ -378,28 +349,21 @@ def test_skipped_models(
     ],
 )
 def test_stops_every_run(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    calls: Callable[[], list[list[str]]],
-    scenario: tuple[dict[str, object], str],
+    answers: Path, trial: Trial, scenario: tuple[dict[str, object], str]
 ) -> None:
     case, reason = scenario
-    write_models(tmp_path)
     # codey-1 ends the test once codey-3 waits. Then claudia-3 is still in its
     # launch, three runs are in their waits, and codey-noprops-1 is queued.
     case["codey-1"]["launch_until"] = ["wait", "codey-3"]
     case["claudia-3"] = {"launch_until": ["kill", "claudia-3"], "clean": 1}
     for folder in ("claudia-2", "codey-2", "codey-3"):
         case[folder] = {"wait_until": ["kill", folder]}
-    monkeypatch.setenv("TEST_CASE", json.dumps(case))
-    assert main(ARGS) == 2
-    output = capsys.readouterr()
-    assert reason in output.err
-    assert "couldn't clean up agent-use-widget-claudia-3-" in output.err
-    assert "secret-host" not in output.out + output.err
-    assert (tmp_path / "workspace/answers/widget/claudia-1/answer.tsx").exists()
-    log = calls()
+    code, out, err, log = trial(case)
+    assert code == 2
+    assert reason in err
+    assert "couldn't clean up agent-use-widget-claudia-3-" in err
+    assert "secret-host" not in out + err
+    assert (answers / "claudia-1/answer.tsx").exists()
     launched = {call[1] for call in log if call[0] == "launch"}
     assert cleaned(log) == launched
     assert len(launched) == 7  # Nothing starts after the failure.

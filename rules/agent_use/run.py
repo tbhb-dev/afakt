@@ -16,7 +16,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import NamedTuple, TypedDict, cast
+from typing import Any, TypedDict, cast
 
 CHECKS = ("types", "imports", "raw_values", "use")
 VERDICTS = {"PASSED", "FAILED", "FLAKY", "TIMEOUT"}
@@ -46,27 +46,6 @@ class Options(argparse.Namespace):
     pages: list[Path]
     brief: bool
     check: bool
-
-
-class Model(TypedDict):
-    name: str
-    harness: str
-    model: str
-    effort: str
-    stage: int
-
-
-class Config(TypedDict):
-    runs: int
-    required: int
-    without_props: int
-    models: list[Model]
-
-
-class Launch(NamedTuple):
-    folder: str
-    model: Model
-    brief: str
 
 
 class Run(TypedDict):
@@ -205,13 +184,7 @@ def check_answers(
         )
         print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
         runs.append(
-            {
-                "name": name,
-                "props": props,
-                "passed": passed,
-                "checks": checks,
-                "reason": reason,
-            }
+            Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
         )
     for run in runs:
         for check, status in run["checks"].items():
@@ -220,14 +193,19 @@ def check_answers(
     return runs
 
 
-def write_result(answers: Path, result: dict[str, object]) -> None:
-    (answers / "result.json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8"
-    )
+def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
+    result = {"component": options.component, "runs": runs} | more
+    (answers / "result.json").write_text(json.dumps(result, indent=2) + "\n", "utf-8")
+
+
+def exit_code(runs: list[Run], *, failed: bool) -> int:
+    if failed:
+        return 1
+    return INCONCLUSIVE_EXIT if any(run["passed"] is None for run in runs) else 0
 
 
 def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
-    """Run `tbhbdev agent`. Its lines name machines, so callers never print them."""
+    # The launcher's lines name machines, so callers never print them.
     result = subprocess.run(  # nosec B603 B607
         ["tbhbdev", "agent", *args],
         cwd=workspace,
@@ -242,10 +220,10 @@ def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
     return result.returncode, result.stdout
 
 
+# Returns the reason for each reply that can't be saved.
 def launch_runs(
-    component: str, workspace: Path, answers: Path, plan: list[Launch]
+    component: str, workspace: Path, answers: Path, plan: dict[str, dict[str, str]]
 ) -> dict[str, str]:
-    """Have an agent answer each launch. Return the replies that can't be saved."""
     suffix = secrets.token_hex(3)
     stop = threading.Event()
     live: set[str] = set()
@@ -256,41 +234,41 @@ def launch_runs(
             print(f"Agent use: couldn't clean up {agent}", file=sys.stderr)
         live.discard(agent)
 
-    def call(run: Launch, *args: str) -> str:
+    def call(folder: str, *args: str) -> str:
         code, output = tbhbdev(workspace, *args)
         if code:
             stop.set()  # Before this thread can take the next run.
-            message = f"{run.folder}: {args[0]} exited {code}"
+            message = f"{folder}: {args[0]} exited {code}"
             raise ValueError(message)
         return output
 
-    def exercise(run: Launch) -> None:
+    def exercise(folder: str, model: dict[str, str]) -> None:
         if stop.is_set():
             return
-        agent = f"agent-use-{component}-{run.folder}-{suffix}"
+        agent = f"agent-use-{component}-{folder}-{suffix}"
         live.add(agent)
+        brief = "brief-noprops.md" if "noprops" in folder else "brief.md"
         call(
-            run,
+            folder,
             *("launch", "--profile", "scratch", "--no-tools"),
-            *("--harness", run.model["harness"], "--model", run.model["model"]),
-            *("--effort", run.model["effort"], "--timeout", "600"),
+            *("--harness", model["harness"], "--model", model["model"]),
+            *("--effort", model["effort"], "--timeout", "600"),
             *("--reason", f"agent use test {component}"),
-            *(agent, str(answers / run.brief)),
+            *(agent, str(answers / brief)),
         )
         if stop.is_set():
             return
-        call(run, "wait", agent)
-        blocks = TSX.findall(call(run, "log", agent))
+        call(folder, "wait", agent)
+        blocks = TSX.findall(call(folder, "log", agent))
         if len(blocks) == 1:
-            folder = answers / run.folder
-            folder.mkdir()
-            (folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
+            (answers / folder).mkdir()
+            (answers / folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
         else:
-            failures[run.folder] = "no single tsx block"
+            failures[folder] = "no single tsx block"
         end(agent)
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        futures = [pool.submit(exercise, run) for run in plan]
+        futures = [pool.submit(exercise, *run) for run in plan.items()]
         try:
             for future in as_completed(futures):
                 future.result()
@@ -309,38 +287,27 @@ def launch_runs(
 
 
 def run_agents(options: Options, workspace: Path, answers: Path) -> int:
-    config = cast("Config", json.loads(options.models.read_text(encoding="utf-8")))
-    plan: list[Launch] = []
+    config = cast("dict[str, Any]", json.loads(options.models.read_bytes()))
+    plan: dict[str, dict[str, str]] = {}
     full: dict[str, list[str]] = {}
     skipped: dict[str, str] = {}
-    unsupported = False
     for model in config["models"]:
         name = model["name"]
         if model["stage"] != 1:
             skipped[name] = f"stage {model['stage']}"
         elif model["harness"] not in HARNESSES:
             skipped[name] = f"no tool-free launch for {model['harness']} yet"
-            unsupported = True
         else:
             full[name] = [f"{name}-{n + 1}" for n in range(config["runs"])]
-            plan += [Launch(folder, model, "brief.md") for folder in full[name]]
-            plan += [
-                Launch(f"{name}-noprops-{n + 1}", model, "brief-noprops.md")
-                for n in range(config["without_props"])
-            ]
+            noprops = range(1, config["without_props"] + 1)
+            folders = full[name] + [f"{name}-noprops-{n}" for n in noprops]
+            plan |= dict.fromkeys(folders, model)
     answers.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(answers)
     write_briefs(options, answers)
     failures = launch_runs(options.component, workspace, answers, plan)
     runs = check_answers(options, workspace, answers, failures)
-    write_result(
-        answers,
-        {
-            "component": options.component,
-            "runs": runs,
-            "skipped": [{"model": m, "reason": why} for m, why in skipped.items()],
-        },
-    )
+    finish(options, answers, runs, skipped=skipped)
     passed = {run["name"]: run["passed"] for run in runs}
     failed = any(run["passed"] for run in runs if not run["props"])
     print("\nModel | Passed | Result")
@@ -358,17 +325,15 @@ def run_agents(options: Options, workspace: Path, answers: Path) -> int:
     if skipped:
         count = f"{len(skipped)} of {len(config['models'])}"
         print(f"Not a full pass: {count} models didn't run.")
-    if failed:
-        return 1
-    return INCONCLUSIVE_EXIT if None in passed.values() else int(unsupported)
+    unsupported = any(why.startswith("no ") for why in skipped.values())
+    return exit_code(runs, failed=failed) or int(unsupported)
 
 
 def check_saved(options: Options, workspace: Path, answers: Path) -> int:
     runs = check_answers(options, workspace, answers, {})
-    write_result(answers, {"component": options.component, "runs": runs})
-    if any(run["passed"] not in (run["props"], None) for run in runs):
-        return 1
-    return INCONCLUSIVE_EXIT if any(run["passed"] is None for run in runs) else 0
+    finish(options, answers, runs)
+    wrong = any(run["passed"] not in (run["props"], None) for run in runs)
+    return exit_code(runs, failed=wrong)
 
 
 def main(argv: list[str]) -> int:
@@ -391,10 +356,8 @@ def main(argv: list[str]) -> int:
         if options.check:
             return check_saved(options, workspace, answers)
         return run_agents(options, workspace, answers)
-    except KeyboardInterrupt:
-        print("Agent use: interrupted", file=sys.stderr)
-    except (OSError, KeyError, ValueError) as error:
-        print(f"Agent use: {error}", file=sys.stderr)
+    except (KeyboardInterrupt, OSError, KeyError, ValueError) as error:
+        print(f"Agent use: {str(error) or 'interrupted'}", file=sys.stderr)
     return 2
 
 
