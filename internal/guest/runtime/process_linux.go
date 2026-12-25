@@ -37,6 +37,7 @@ type running struct {
 	client.Process
 
 	id       string              // empty for a process 1 without one
+	request  guestv1.RequestId   // of the exec, and empty for process 1
 	tunnel   *guestv1.ExecTunnel // nil if nobody reads the output
 	terminal bool
 	cancel   context.CancelFunc // ends the start

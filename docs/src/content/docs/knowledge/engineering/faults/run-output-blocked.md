@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-The caller stops printing output and doesn't return, even if the command has ended.
+None. The caller stops printing output and doesn't return, even if the command has ended.
 
 ## Handling
 

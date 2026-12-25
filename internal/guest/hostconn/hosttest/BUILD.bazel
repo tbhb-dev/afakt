@@ -17,6 +17,7 @@ go_test(
     name = "hosttest_test",
     srcs = [
         "agent_linux_test.go",
+        "cancel_linux_test.go",
         "create_test.go",
         "exec_test.go",
         "flood_test.go",

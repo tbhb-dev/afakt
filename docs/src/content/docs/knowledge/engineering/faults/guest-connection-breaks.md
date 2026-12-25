@@ -66,13 +66,13 @@ All tunnels and output streams end together. The guest's agent stops without sav
 
 ## Cause
 
-- **The guest's own program crashes.**
+- **The guest's own program crashes.** On a Mac, it's the first process of the guest, so the kernel panics, and the workload ends [in another way](#detection).
 - **The guest breaks a rule of the protocol,** such as the limit on new streams.
 - **The guest recovers from a long pause,** although silence alone [doesn't end the connection](guest-stops-answering.md). It then answers everything that has arrived meanwhile. The supervisor has stopped waiting for a health check after 2 seconds, and takes at most 200 late answers at once, and then 100 a second. More than that counts as a broken rule.
 
 All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. The supervisor's code has regular checks now, and [waits longer each time](#prevention) while the guest is silent. Late answers to calls of other kinds still count.
 
-That the guest doesn't save its disks comes from reading the code at `857270600`. In a real virtual machine, only the end of the session has a test: the guest powers itself off within a second. Nobody has seen the causes there, so probability is 2, a guess.
+That the guest doesn't save its disks comes from reading the code at `857270600`. In a real virtual machine, the end of the session has a test: the guest powers itself off within a second. Another one ends the guest's program. Nobody has seen a cause happen by itself there, so probability is 2, a guess.
 
 ## Prevention
 
@@ -80,7 +80,9 @@ A session has no time limit for silence. When a guest doesn't answer a health ch
 
 ## Detection
 
-A call that was waiting returns `no answer from the guest: guest session ended`. Nobody knows then whether the guest did what it asked. With `call not sent to the guest`, it did nothing. The supervisor writes the reason to its log, such as `guest connection lost`. `exec` and `run` [take it from there](workload-ends-during-command.md).
+A call that was waiting returns `no answer from the guest: guest session ended`. Nobody knows then whether the guest did what it asked. With `call not sent to the guest`, it did nothing. The supervisor writes the reason to its log, such as `guest connection lost`. `exec` and `run` [take it from there](workload-ends-during-command.md). After `guest connection lost`, the reason says that the guest's kernel or its own program may have crashed.
+
+On a Mac, a panic of the guest's kernel doesn't get that far. The kernel restarts after a second, but the supervisor emptied the guest's boot files at the sign-in. macOS then reports that the virtual machine failed, before the connection breaks. `run` prints `the workload ended: the VM failed`, which says nothing of a crash. Reproduced on a Mac at `f1d15148e` with real workloads, where the guest's program ended with `SIGQUIT`: `run` returned about a second later, in each of 7 runs. `images/vm-base/supervisor-test.sh` repeats it. In one run with a changed supervisor that kept the boot files, the guest restarted, the connection broke, and the error said that the kernel may have crashed.
 
 ## Handling
 

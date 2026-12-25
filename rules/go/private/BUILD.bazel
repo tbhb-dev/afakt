@@ -8,10 +8,10 @@ load(":golangci_fmt.bzl", "golangci_fmt_tool")
 
 repo_files()
 
-# The tool behind //:golangci_fmt.
+# The tool behind //:golangci_fmt, and in the root module's test of its config.
 golangci_fmt_tool(
     name = "golangci_fmt_tool",
-    visibility = ["//:__pkg__"],
+    visibility = ["//visibility:public"],
 )
 
 # The aspects' build actions run these scripts; sh_binary gives each a
