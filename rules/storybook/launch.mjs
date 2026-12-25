@@ -20,7 +20,9 @@
 // `parameters.a11y` and `globals.a11y`. Its manager config imports the
 // consumer's, if there is one. In build and test the directory is
 // .afakt-storybook in the scratch copy of the project; in dev it's a
-// temporary directory of the run's own, outside the workspace.
+// temporary directory of the run's own, outside the workspace. Dev also gives
+// vite_layer.mjs the generated files (AFAKT_GENERATED), which the workspace
+// doesn't hold.
 //
 // The generated directory's node_modules links this module's packages, so
 // the generated config resolves them. In build and test, the project's own
@@ -481,6 +483,25 @@ function linkWorkspaceNodeModules(workspace) {
   }
 }
 
+// Each generated file of `dev` as [its path in the workspace, its real path in
+// Bazel's output tree].
+function generatedFiles(workspace) {
+  const runfiles = process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES;
+  return (process.env.AFAKT_GENERATED ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((rlocation) => {
+      const path = relative("_main", rlocation);
+      const file = join(runfiles, rlocation);
+      if (!existsSync(file)) {
+        fail(
+          `generated file ${path} is missing; run bazel build on its target`,
+        );
+      }
+      return [join(realpathSync(workspace), path), realpathSync(file)];
+    });
+}
+
 function devOptions(args) {
   const options = {
     port: process.env.STORYBOOK_PORT ?? "6006",
@@ -632,6 +653,7 @@ async function dev(args) {
   if (!workspace) {
     fail("dev runs under `bazel run`, which sets BUILD_WORKSPACE_DIRECTORY");
   }
+  const generated = generatedFiles(workspace);
   linkWorkspaceNodeModules(workspace);
   const root = join(workspace, process.env.AFAKT_PACKAGE ?? "");
   requireRenderers(root);
@@ -648,6 +670,7 @@ async function dev(args) {
   await fallBackFrom(root, gen);
   writeConfig(root, gen, {
     allow: [workspace],
+    generated,
     base: options.base,
     clientPort: Number(options.port),
   });
