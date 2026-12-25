@@ -255,6 +255,7 @@ func (w Workloads) RunMain(
 	)
 
 	_, err := create(ctx, opts, command,
+		//coverage:ignore Only a real hypervisor runs a VM, as TestRunMain does.
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 			local.Telemetry = w.Telemetry
