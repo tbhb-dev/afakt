@@ -9,7 +9,10 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/app/kbcheck"
@@ -128,6 +131,40 @@ func selectionRules(t *testing.T) *kblint.Set {
 	}, guide)
 }
 
+// recorder counts the schemas of the workers, and keeps the pages that they saw.
+type recorder struct {
+	lock  sync.Mutex
+	made  int
+	pages []string
+}
+
+//nolint:ireturn // Input.Schema returns this interface.
+func (r *recorder) schema() (kbcheck.Schema, error) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	r.made++
+
+	return schemaFunc(func(page *kb.Page) []kblint.Failure {
+		r.lock.Lock()
+		defer r.lock.Unlock()
+
+		r.pages = append(r.pages, page.Path)
+
+		//nolint:exhaustruct_v5 // The fake reports a problem without evidence.
+		return []kblint.Failure{{Rule: "schema.check"}}
+	}), nil
+}
+
+func (r *recorder) expect(t *testing.T, pages string) {
+	t.Helper()
+	slices.Sort(r.pages)
+
+	if strings.Join(r.pages, "") != pages || r.made > len(r.pages) {
+		t.Errorf("%d schemas checked %v, want %s", r.made, r.pages, pages)
+	}
+}
+
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSelectionAndTypes(t *testing.T) {
 	t.Parallel()
@@ -137,25 +174,27 @@ func TestSelectionAndTypes(t *testing.T) {
 	}
 	request := input(typed("a", guide), typed("b", guide), typed("c", "Other"))
 	request.Pages, request.Files = []string{"a"}, files{}
-	request.Schema = func() (kbcheck.Schema, error) {
-		return schemaFunc(func(*kb.Page) []kblint.Failure {
-			return []kblint.Failure{{Rule: "schema.check"}}
-		}), nil
-	}
+	seen := new(recorder)
+	request.Schema = seen.schema
 	set := selectionRules(t)
+	changed := func(page string) bool { return page == "b" }
 
 	base := &kb.Corpus{Pages: []*kb.Page{typed("d", guide), typed("e", "Other")}}
 	for _, row := range []struct {
 		base    *kb.Corpus
 		pages   []string
+		changed func(string) bool
 		want    string
+		asked   string
 		skipped []kblint.Scope
 	}{
-		{nil, []string{"a"}, "aaaab", []kblint.Scope{kblint.BaseScope}},
-		{base, []string{"a"}, "aaaaabbd", nil},
-		{base, nil, "aaaaabbbbbd", nil},
+		{nil, []string{"a"}, nil, "aaaab", "a", []kblint.Scope{kblint.BaseScope}},
+		{base, []string{"a"}, nil, "aaaaabbd", "a", nil},
+		{base, nil, nil, "aaaaabbbbbd", "abc", nil},
+		{nil, nil, changed, "aaabbbb", "b", []kblint.Scope{kblint.BaseScope}},
 	} {
-		request.Base, request.Pages = row.base, row.pages
+		request.Base, request.Pages, request.Changed = row.base, row.pages, row.changed
+		seen.made, seen.pages = 0, nil
 
 		report := run(t, set, request)
 
@@ -168,7 +207,48 @@ func TestSelectionAndTypes(t *testing.T) {
 			!slices.Equal(report.Skipped, row.skipped) {
 			t.Fatalf("report = %+v", report)
 		}
+
+		seen.expect(t, row.asked)
 	}
+}
+
+// All workers check a page at the same moment.
+//
+//nolint:paralleltest,exhaustruct_v5 // GOMAXPROCS is process-wide; tests set only relevant fields.
+func TestEachWorkerHasItsOwnSchema(t *testing.T) {
+	const workers = 8
+
+	old := runtime.GOMAXPROCS(workers)
+
+	t.Cleanup(func() { runtime.GOMAXPROCS(old) })
+
+	var together sync.WaitGroup
+
+	together.Add(workers)
+
+	pages := make([]*kb.Page, workers)
+	for index := range pages {
+		pages[index] = &kb.Page{Path: strconv.Itoa(index)}
+	}
+
+	request := input(pages...)
+	request.Schema = func() (kbcheck.Schema, error) {
+		busy := new(atomic.Bool)
+
+		return schemaFunc(func(page *kb.Page) []kblint.Failure {
+			if !busy.CompareAndSwap(false, true) {
+				t.Errorf("page %s got a schema that another worker uses", page.Path)
+			}
+
+			together.Done()
+			together.Wait()
+			busy.Store(false)
+
+			return nil
+		}), nil
+	}
+
+	run(t, rules(t, nil), request)
 }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.

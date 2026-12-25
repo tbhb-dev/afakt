@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A Mac and a Linux computer have one free slot each. Of two waiting launches, the first runs on either and the second needs macOS. Both start at once.
+  only-the-mac-is-free:
+    method: test
+    level: part
+    shows: Only the Mac has a free slot. An urgent launch that runs anywhere starts before a normal one that needs macOS.

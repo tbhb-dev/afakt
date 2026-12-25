@@ -309,7 +309,7 @@ deps:
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
-  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
+  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest], canUse: [rapid]}  # As in the domain.
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config, drv_folders, drv_folders_host], canUse: [toml, xsys]}
@@ -351,7 +351,9 @@ deps:
     canUse: [jwt]
   out_secretprovider_claudecode:
     mayDependOn: [domain, out_vendortool, out_secretprovider_claudecode, s_safego]
-  out_serverapi: {mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]}
+  out_serverapi:
+    mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
+    canUse: [rapid]  # As in domain.
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [drv_macos, driver_secret]}
@@ -404,7 +406,7 @@ deps:
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
                   domain, guest, s_files, s_process]
-    canUse: [oci_registry, winio, vsock, xsys]
+    canUse: [oci_registry, winio, vsock, xsys, rapid]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}
   out_cloudhypervisor:
@@ -454,14 +456,14 @@ deps:
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api: {mayDependOn: [api]}
   afakt:
-    mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, s_program,
-                  s_testkit, service]
+    mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
+                  out_serverapi, s_program, s_testkit, service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [service, cmdutil, domain], canUse: [cobra, term]}
+  afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
@@ -508,7 +510,7 @@ deps:
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
-                  out_llmupstream, out_egress, out_llmlink]
+                  out_llmupstream, out_egress, out_llmlink, in_llmproxy]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_afaktup:
     mayDependOn: [app, driver_programs, driver_programs_host, out_bundlefetch, out_installation, out_releasebundle,
