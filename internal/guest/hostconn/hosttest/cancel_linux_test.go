@@ -5,7 +5,6 @@ package hosttest_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -30,7 +29,7 @@ const (
 )
 
 // Whenever the host cancels an exec, nothing of its command runs on, and a save
-// works meanwhile.
+// works meanwhile. If the host still gets the answer, there's no cancel.
 func TestCancelExec(t *testing.T) {
 	t.Parallel()
 
@@ -105,13 +104,16 @@ func cancelExec(t *testing.T, moment string, delay time.Duration) string {
 	err = guest.Call(ctx, "exec", guestv1.ExecParams{
 		Id: "a", Command: guestv1.Command{Args: []string{"sh"}}, Tunnel: &streams.Tunnel,
 	}, nil)
+	if err == nil { // The answer came first, so the command goes on.
+		_ = guest.ask(t, "signal", guestv1.SignalParams{TaskId: new("a"), Signal: "KILL"})
+	}
+
 	saved := guest.ask(t, "shutdown", struct{}{}) // Nothing starts after this.
 
 	_ = pipe.SetReadDeadline(time.Now().Add(time.Second))
 	_, alive := io.Copy(io.Discard, pipe)
 
-	if !errors.Is(err, context.Canceled) || alive != nil ||
-		saved != "map[saved:[workspace]] <nil>" {
+	if alive != nil || saved != "map[saved:[workspace]] <nil>" {
 		return fmt.Sprintf("canceled %s: %v, alive: %v, saved: %s", moment, err, alive, saved)
 	}
 

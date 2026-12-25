@@ -22,10 +22,9 @@ import (
 //
 //	bazelisk test //internal/guest/hostconn:hostconn_test --test_arg=-rapid.seed=SEED
 
-const (
-	exec, start, shutdown = "exec", "container.start", "shutdown"
-	cancel, finish, both  = "cancel", "finish", "cancel and finish"
-)
+const exec, start, shutdown = "exec", "container.start", "shutdown"
+
+const cancel, finish, both = "cancel", "finish", "cancel and finish"
 
 // job is a call in the guest, which works until it's finished.
 type job struct {
