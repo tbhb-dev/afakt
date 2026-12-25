@@ -114,6 +114,7 @@ astro_build(
     name = "dist",
     srcs = SITE,
     node_modules = ":node_modules",
+    visibility = ["//design/agent-use:__pkg__"],
 )
 
 astro_check_test(
