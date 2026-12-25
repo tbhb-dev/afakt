@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	guidePath = "guide.md"
+	guidePath = "docs/src/content/docs/guide.md"
 	guideHead = "---\ntitle: Guide\n---\n"
 	rulesHead = "type: Rules\n"
 	rulesPath = "docs/src/rules/engineering/topic.yaml"
@@ -32,11 +32,16 @@ func TestCitationContexts(t *testing.T) {
 			"<!-- `ID` -->", "[external](https://example.org/rule.yaml#ID)",
 			"[external](//example.org/knowledge/design/rules/topic/#ID)", "[heading](#ID)",
 			"`ID-py AID _ID ID_ 1ID CVE-2026-135844 C7 01mamewh9veqk8s1prfkcg48b9`",
+			"`foo.ID ID.go ID/bar foo/ID`",
+			"[other](../../systems/item.yaml#ID)",
+			"[other](../../rules/../requirements/item.yaml#ID)",
+			"[other](../../rules-extra/item.yaml#ID)",
 		}).Draw(run, "hidden")
 		fence := rapid.SampledFrom([]string{"`", "``", "```"}).Draw(run, "delimiter")
+		punctuation := rapid.SampledFrom([]string{", here", ".", "!"}).Draw(run, "punctuation")
 		src := "---\ntitle: Topic\n---\n\n" + strings.ReplaceAll(hidden, "ID", ruleID) +
-			"\n\n" + fence + "ignore " + ruleID + ", here" + fence
-		page := kbmarkdown.Parse("guide.mdx", []byte(src))
+			"\n\n" + fence + "ignore " + ruleID + punctuation + fence
+		page := kbmarkdown.Parse(strings.TrimSuffix(guidePath, ".md")+".mdx", []byte(src))
 		start := strings.LastIndex(src, ruleID)
 		want := []kb.Citation{
 			{ID: ruleID, At: kb.Span{Start: start, End: start + len(ruleID)}, Key: ""},
@@ -54,11 +59,12 @@ func TestCitationSpans(t *testing.T) {
 		ending := rapid.SampledFrom([]string{"\n", "\r\n"}).Draw(run, "line ending")
 		example := rapid.SampledFrom([]struct{ key, src string }{
 			{"", "> PREFIX ID\n> ``begin\n> @ and @``\n"},
-			{"", "PREFIX [link](../missing.yaml#@)\n"},
+			{"", "PREFIX [link](../../rules/engineering/missing.yaml#@)\n"},
+			{"", "PREFIX [link](/docs/src/rules/design/missing.yaml#@)\n"},
 			{"", "PREFIX [link](/knowledge/design/rules/missing/#@)\n"},
 			{"", "PREFIX [link](/knowledge/engineering/rules/sub/topic/index.md#@)\n"},
-			{"", "PREFIX [**@**](missing.yaml#ID)\n"},
-			{"", "PREFIX [`@`](missing.yaml#ID)\n"},
+			{"", "PREFIX [**@**](../../rules/missing.yaml#ID)\n"},
+			{"", "PREFIX [`@`](../../rules/missing.yaml#ID)\n"},
 			{"title", "title: PREFIX ID `@`\n"},
 			{"description", "description: |-\n  PREFIX ID\n  `@` and `@`\n"},
 			{
@@ -108,7 +114,8 @@ func markedCitations(marked, ruleID, key string) (string, []kb.Citation) {
 func TestCitationUseAndFallback(t *testing.T) {
 	t.Parallel()
 
-	src := guideHead + "[ref][rule] [`go-002`](topic.yaml#go-003)\n\n[rule]: ../topic.yaml#go-001\n"
+	src := guideHead + "[ref][rule] [`go-002`](../../rules/topic.yaml#go-003)\n\n" +
+		"[rule]: ../../rules/topic.yaml#go-001\n"
 	page := kbmarkdown.Parse(guidePath, []byte(src))
 	wantRef := kb.Span{Start: len(guideHead), End: len(guideHead) + len("[ref][rule]")}
 	want := make([]kb.Citation, 1, 3)
