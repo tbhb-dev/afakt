@@ -4,13 +4,16 @@
 package kb_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/kb"
 	model "go.tbhb.dev/afakt/internal/domain/kb"
+	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
 const (
@@ -66,7 +69,7 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	statusIn(t, root, `"x-afakt-disk-status"`)
 
 	for staged, want := range map[bool]string{false: "disk", true: "staged"} {
-		_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", staged, nil)
+		_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", staged, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,14 +97,14 @@ func TestUnusableBaseSchemas(t *testing.T) {
 			row.prepare(root)
 			commit(t, root)
 
-			_, _, _, err := kb.Load(t.Context(), root, "", "HEAD", false, nil)
+			_, _, _, err := kb.Load(t.Context(), root, "", "HEAD", false, nil, nil)
 			if err == nil {
 				t.Fatal("accepted these schemas on disk")
 			}
 
 			row.repair(root)
 
-			_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", false, nil)
+			_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", false, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +142,7 @@ func TestSchemaPlaces(t *testing.T) {
 		write(t, root, source, guide)
 		arrange(root)
 
-		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil)
+		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -157,27 +160,43 @@ func TestUnusableSchemas(t *testing.T) {
 	}{
 		"one missing": {
 			func(root string) { move(t, root, checkoutJSON, "elsewhere.json") },
-			`"` + checkoutJSON + `"] or ["` + treeCUE + `" "` + treeJSON + `"], and found ["` + checkoutCUE + `"]`,
+			"invalid schema: missing " + checkoutJSON,
 		},
 		"mixed places": {
 			func(root string) { move(t, root, checkoutCUE, treeCUE) },
-			`found ["` + checkoutJSON + `" "` + treeCUE + `"]`,
+			"invalid schema: missing " + checkoutCUE,
 		},
 		"both places": {
 			func(root string) {
 				write(t, root, treeCUE, "package docs\n")
 				write(t, root, treeJSON, "{}")
 			},
-			`found ["` + strings.Join([]string{checkoutCUE, checkoutJSON, treeCUE, treeJSON}, `" "`) + `"]`,
+			`["` + strings.Join([]string{checkoutCUE, checkoutJSON, treeCUE, treeJSON}, `" "`) + `"]`,
 		},
-		"invalid CUE": {func(root string) { write(t, root, schema, broken) }, "parse " + schema},
+		"copies without CUE": {
+			func(root string) {
+				move(t, root, checkoutJSON, treeJSON)
+				move(t, root, checkoutCUE, "elsewhere.cue")
+			},
+			"invalid schema: missing " + treeCUE,
+		},
+		"invalid CUE":        {func(root string) { write(t, root, schema, broken) }, schema + ":2:5: "},
+		"invalid shared CUE": {func(root string) { write(t, root, checkoutCUE, broken) }, checkoutCUE + ":2:5: "},
+		"invalid copies": {
+			func(root string) {
+				move(t, root, checkoutCUE, treeCUE)
+				move(t, root, checkoutJSON, treeJSON)
+				write(t, root, treeJSON, "{")
+			},
+			"parse " + checkoutJSON,
+		},
 	} {
 		root := t.TempDir()
 		writeSchemas(t, root)
 		write(t, root, source, guide)
 		row.arrange(root)
 
-		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil)
+		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil, nil)
 		if now != nil || err == nil || !strings.Contains(err.Error(), row.want) {
 			t.Errorf("%s: got %v, want %s", name, err, row.want)
 		}
@@ -188,8 +207,50 @@ func TestUnusableSchemas(t *testing.T) {
 func TestNothingToCheckNeedsNoSchemas(t *testing.T) {
 	root := repository(t)
 
-	report, _, _, err := kb.Load(t.Context(), root, "", "", false, nil)
+	report, _, _, err := kb.Load(t.Context(), root, "", "", false, nil, nil)
 	if err != nil || report.Pages != 0 {
 		t.Fatalf("%d pages, %v", report.Pages, err)
+	}
+}
+
+// Each page has one mistake for its schema and one for another rule.
+func TestSchemaSelection(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeSchemas(t, root)
+
+	all := make([]string, 20)
+	for index := range all {
+		all[index] = fmt.Sprintf("%sp%02d.md", docs, index)
+		write(t, root, all[index], "---\ntype: Guide\norder: first\n---\n[broken](missing.md)\n")
+	}
+
+	one := all[7:8]
+
+	for name, row := range map[string]struct {
+		pages         []string
+		changed       func(string) bool
+		schema, links []string // The pages with each mistake.
+	}{
+		"all pages":    {nil, nil, all, all},
+		"one page":     {one, nil, one, one},
+		"changed page": {nil, func(page string) bool { return page == one[0] }, one, all},
+		"no page":      {nil, func(string) bool { return false }, nil, all},
+	} {
+		report, _, _, err := kb.Load(t.Context(), root, root, "", false, row.pages, row.changed)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		found := make(map[kblint.Name][]string)
+		for _, finding := range report.Findings {
+			found[finding.Rule] = append(found[finding.Rule], finding.Page)
+		}
+
+		if !slices.Equal(found["page.bad-value"], row.schema) ||
+			!slices.Equal(found[brokenLink], row.links) || report.Pages != len(all) {
+			t.Errorf("%s: %d pages, %v", name, report.Pages, found)
+		}
 	}
 }

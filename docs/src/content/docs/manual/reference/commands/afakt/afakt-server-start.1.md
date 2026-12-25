@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -52,9 +52,9 @@ The routes for secrets, LLM profiles, and the server's status answer only on tha
 
 `POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
 
-An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you.
+An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. A `ready` profile can have the `state_reason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. After that, model requests use the loaded secret without asking you.
 
-On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It adds the secret of the LLM profile that a request names, and sends the request to the model provider. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
+On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
 Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues. The database has an ID, which is part of the name of each secret value. If the server can't read that ID, it logs an error and continues without secrets.
 

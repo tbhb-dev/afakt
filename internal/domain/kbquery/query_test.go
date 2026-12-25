@@ -19,6 +19,7 @@ const (
 	carrot = "c/carrot.yaml"
 	broken = "a/broken.md"
 
+	idKey  = "x-afakt-id"
 	fruit  = "Fruit"
 	sweet  = "sweet"
 	fruits = "type:Fruit"
@@ -30,7 +31,7 @@ const (
 //nolint:exhaustruct_v5 // The query reads only these fields.
 func file(name, kind, id, title, description string, tags ...any) *kb.Page {
 	return &kb.Page{Path: name, Data: map[string]any{
-		"type": kind, "x-afakt-id": id, "title": title, "description": description, "tags": tags,
+		"type": kind, idKey: id, "title": title, "description": description, "tags": tags,
 	}}
 }
 
@@ -50,7 +51,9 @@ func corpus() *kb.Corpus {
 func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
-	answer, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: filters, Texts: nil})
+	answer, err := kbquery.Run(
+		kbquery.Input{Corpus: corpus(), Filters: filters, Path: nil, Texts: nil},
+	)
 	if err != nil {
 		t.Fatalf("%q: %v", filters, err)
 	}
@@ -109,7 +112,7 @@ func TestResultTexts(t *testing.T) {
 	const name, summary, text = "Pear", "Green.", "pear!"
 
 	//nolint:exhaustruct_v5 // A piece needs only a key.
-	texts := map[string][]kb.Piece{fruit: {{Key: "x-afakt-id", After: "!"}}}
+	texts := map[string][]kb.Piece{fruit: {{Key: idKey, After: "!"}}}
 
 	for _, row := range []struct{ kind, title, description, wantTitle, wantDescription string }{
 		{fruit, "", "", text, ""},
@@ -123,7 +126,7 @@ func TestResultTexts(t *testing.T) {
 
 		answer, err := kbquery.Run(kbquery.Input{
 			Corpus:  &kb.Corpus{SitePages: nil, Pages: []*kb.Page{page}},
-			Filters: nil, Texts: texts,
+			Filters: nil, Path: nil, Texts: texts,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -145,14 +148,16 @@ func TestUsageErrors(t *testing.T) {
 		filters []string
 		want    string
 	}{
-		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: id, tag, type`},
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: folder, id, tag, type, without`},
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{fruits, reds, "type:Root"}, "type" + once},
 		{[]string{oneID, oneID}, "id" + once},
 	} {
-		_, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: row.filters, Texts: nil})
+		_, err := kbquery.Run(
+			kbquery.Input{Corpus: corpus(), Filters: row.filters, Path: nil, Texts: nil},
+		)
 
 		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {

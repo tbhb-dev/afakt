@@ -42,8 +42,18 @@ go_test(
         "store_test.go",
     ],
     embed = [":secretstore"],
-    # The Mac's test starts a sandbox of its own, and sandboxes can't nest.
-    tags = ["no-sandbox"],
+    # keep
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "auto",
+    }),
+    # no-go-lint-macos: the linter can't type-check the calls of the Keychain.
+    # no-sandbox: the Mac's test starts a sandbox of its own, and sandboxes can't
+    # nest.
+    tags = [
+        "no-go-lint-macos",
+        "no-sandbox",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/outbound/secretstore/secretstoretest",

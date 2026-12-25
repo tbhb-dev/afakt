@@ -22,3 +22,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The only registered Mac is off. The server accepts the request, and the launch waits.
+  never-enough-memory:
+    method: test
+    level: part
+    shows: The largest registered worker has 32 GB. The server refuses a launch that needs 64 GB, and lets one that needs 32 GB wait while the memory is in use.
