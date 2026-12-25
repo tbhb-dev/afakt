@@ -6,7 +6,7 @@ x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:02:38Z"
+  at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -53,7 +53,7 @@ Writes inside the guest fail, and that may damage its file system. Severity is 4
 
 Other parts of afakt meet a full disk too:
 
-- **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space.
+- **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working.
 
 ## Cause

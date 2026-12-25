@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3zwekbrw4x3ghfw1day
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -70,7 +70,7 @@ Claude Code tries 10 more times, and waits longer before each try. With a server
 | 20 seconds | Went on by itself, 15 seconds after the server was back |
 | More than three minutes | Ended its turn with the error |
 
-The new server has to read the secret from the keychain again. If [macOS has locked that](keychain-locked.md), the next request ends the agent's turn at once.
+The new server has to read the secret from the keychain again. If [macOS has locked that](keychain-locked.md), the agent goes on trying, but somebody has to open the keychain.
 
 ### What to do
 
