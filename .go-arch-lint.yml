@@ -150,6 +150,7 @@ components:
   driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_macos_programs: {in: internal/driver/macos/programs}
+  driver_macos_service: {in: internal/driver/macos/service}
   driver_windows_programs: {in: internal/driver/windows/programs}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
@@ -317,7 +318,7 @@ deps:
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, guest, s_guestconn, api]
+    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, guest, s_guestconn, api]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
@@ -362,7 +363,7 @@ deps:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
-  driver_service_host: {mayDependOn: [driver_service]}
+  driver_service_host: {mayDependOn: [driver_service, driver_macos_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -374,6 +375,7 @@ deps:
   driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
+  driver_macos_service: {mayDependOn: [driver_macos_service, driver_service, s_files], canUse: [rapid]}
   driver_windows_programs:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
@@ -433,7 +435,7 @@ deps:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd, rapid]}
 
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
@@ -505,7 +507,9 @@ deps:
                   out_llmupstream, out_egress, out_llmlink]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload:
-    mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
+    mayDependOn: [api, in_guestconn, in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_guestconn,
+                  s_process]
+    canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, out_vmprovider, s_faults, s_files, s_program, boot_localworkload]
