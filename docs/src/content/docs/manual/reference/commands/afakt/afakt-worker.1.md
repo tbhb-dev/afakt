@@ -43,7 +43,7 @@ afakt worker start [OPTION...]
 
 ## Options
 
-`--port`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--nats-url`, `--no-user-config`
+`--port`, `--name`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--nats-url`, `--no-user-config`
 : Described in [afakt-worker-start(1)](afakt-worker-start.1.md#options).
 
 ## See also

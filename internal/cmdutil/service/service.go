@@ -28,7 +28,10 @@ const (
 	WorkerPort = 8081
 )
 
-const tryOption = "try" // Only the server has it.
+const (
+	tryOption  = "try"  // Only the server has it.
+	nameOption = "name" // Only the worker has it.
+)
 
 // Runner runs a service with its configuration until ctx ends.
 type Runner func(context.Context, *slog.Logger, config.Config) error
@@ -62,11 +65,15 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 		flags.Bool(tryOption, false, "Start on a copy of the database, and stop once ready")
 	}
 
+	if name == Worker {
+		flags.String(nameOption, "", "Worker name for Temporal agent launches")
+	}
+
 	for _, option := range names {
 		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(option, "-", "_"))
 		usage := "--" + option + " (" + env + ")"
 
-		if name == Worker {
+		if name == Worker && !strings.HasPrefix(option, "temporal-") {
 			usage += ", ignored by the worker"
 		}
 
@@ -78,7 +85,7 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		for _, option := range []string{"port", "no-user-config", tryOption} {
+		for _, option := range []string{"port", "no-user-config", tryOption, nameOption} {
 			if flags.Changed(option) {
 				options[option] = flags.Lookup(option).Value.String()
 			}

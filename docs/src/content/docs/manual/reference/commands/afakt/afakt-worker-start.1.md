@@ -19,16 +19,12 @@ generated:
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# afakt-worker-start(1)
-
-## Name
-
-afakt-worker-start - start the afakt worker
+# afakt-worker-start - start the afakt worker
 
 ## Synopsis
 
 ```text
-afakt worker start [--port PORT] [--temporal-address ADDRESS]
+afakt worker start [--port PORT] [--name NAME] [--temporal-address ADDRESS]
                    [--temporal-namespace NAMESPACE] [--postgres-url URL]
                    [--nats-url URL] [--no-user-config]
 ```
@@ -37,7 +33,7 @@ afakt worker start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-The worker only answers health checks. It doesn't run workloads yet. Because it doesn't connect to Temporal, PostgreSQL, or NATS either, it accepts their options and variables but ignores them.
+Without `--name`, the worker only answers health checks. With `--name`, it expects both `--temporal-address` and `--temporal-namespace` and validates them for the Temporal task queue `agents/NAME` (`AgentLauncher` workflows and `RunHarness` activities). Until the follow-up change wires Temporal polling and the workload runner into `afakt-worker`, starting with `--name` returns an error. The worker still accepts and ignores PostgreSQL and NATS options.
 
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
@@ -48,11 +44,14 @@ Each log entry is a JSON object on standard error.
 `--port PORT`
 : Listen on this port, from 0 to 65535. With 0, the system picks a free port, and the log shows it.
 
+`--name NAME`
+: Worker name for Temporal agent launches. Must match `^[a-z][a-z0-9-]{0,62}$` and requires `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs.
+
 `--temporal-address ADDRESS`
-: Accepted and ignored.
+: Address of the Temporal frontend. Required with `--name`.
 
 `--temporal-namespace NAMESPACE`
-: Accepted and ignored.
+: Temporal namespace to poll. Required with `--name`.
 
 `--postgres-url URL`
 : Accepted and ignored. `afakt` still rejects a URL that contains a password.
@@ -71,6 +70,43 @@ Each log entry is a JSON object on standard error.
 `1`
 : The worker couldn't start, or it failed. If `afakt-worker` is missing, install the full release again.
 
+## Connecting a remote Mac worker
+
+A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
+
+1. Read the server's log for `temporal` (the frontend address) and `namespace`. Both change at each start of a server with the built-in Temporal, so the forwards and workers have to restart after the server does.
+2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. On a worker without its own server, create it first with mode `0700`, and delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
+3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes \
+  -R "127.0.0.1:17233:$TEMPORAL_FRONTEND" \
+  -R "$WORKER_LINK:$SERVER_LINK" \
+  "$WORKER"
+```
+
+4. Ensure the agents image is in the worker's cache under `$HOME/Library/Caches/dev.afakt/blobs`, named by the hexadecimal digest of each file's content. It takes the index, if there is one, and the manifest, configuration, and layers for `arm64`. Check it and download the VM image ahead of the run time limit with:
+
+```sh
+afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@DIGEST -- claude --version
+```
+
+5. Start the worker with its unique name:
+
+```sh
+afakt worker start --name alpha --temporal-address 127.0.0.1:17233 --temporal-namespace NAMESPACE
+```
+
+6. Start a run from the server's computer with the Temporal command-line tool, where `JSON` is a `workload.AgentLaunch`:
+
+```sh
+temporal workflow execute --address ADDRESS --namespace NAMESPACE \
+  --task-queue agents/alpha --type AgentLauncher \
+  --workflow-id agent-launch/LAUNCH_ID --input JSON
+```
+
+The worker's account can use every LLM profile of the server. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
+
 ## Examples
 
 Start a worker that serves its health checks on a port that the system picks:
@@ -87,7 +123,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
-: Accepted and ignored, like `--temporal-address` and `--temporal-namespace`.
+: The Temporal frontend address and namespace, like `--temporal-address` and `--temporal-namespace`. Required with `--name`.
 
 `AFAKT_POSTGRES_URL`
 : Accepted and ignored, like `--postgres-url`.

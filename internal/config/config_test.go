@@ -538,6 +538,27 @@ func TestServerLongSocket(t *testing.T) {
 	}
 }
 
+func TestWorkerNameConfig(t *testing.T) {
+	t.Parallel()
+
+	lookup := func(k string) (string, bool) { v, ok := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}[k]; return v, ok }
+	for _, bad := range []map[string]string{
+		{"name": ""}, {"name": "Alpha"}, {"name": "alpha"},
+		{"name": "alpha", "temporal-address": "127.0.0.1:7233"},
+		{"name": "alpha", "temporal-namespace": "ns"},
+	} {
+		if _, err := config.LoadFlags(bad, lookup, 8081, io.Discard); err == nil {
+			t.Errorf("LoadFlags(%v): expected error", bad)
+		}
+	}
+	got, err := config.LoadFlags(map[string]string{
+		"name": "alpha", "temporal-address": "127.0.0.1:7233", "temporal-namespace": "ns",
+	}, lookup, 8081, io.Discard)
+	if err != nil || got.WorkerName != "alpha" {
+		t.Fatalf("valid worker config: %+v, %v", got, err)
+	}
+}
+
 func checkListeners(t *testing.T, defaults config.Server) {
 	t.Helper()
 

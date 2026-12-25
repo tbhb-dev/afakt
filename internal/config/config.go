@@ -18,6 +18,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
@@ -29,9 +30,10 @@ type Config struct {
 
 	Folders Folders
 
-	Port   uint16
-	Source string
-	Server Server
+	Port       uint16
+	Source     string
+	WorkerName string
+	Server     Server
 
 	Version string
 
@@ -40,7 +42,11 @@ type Config struct {
 
 var _ error = (*fs.PathError)(nil)
 
-var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
+var (
+	errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
+	errWorkerName      = errors.New("--name must match ^[a-z][a-z0-9-]{0,62}$")
+	errWorkerTemporal  = errors.New("--name requires --temporal-address and --temporal-namespace")
+)
 
 func defaults(defaultPort uint16) Config {
 	var paths Folders
@@ -53,8 +59,9 @@ func defaults(defaultPort uint16) Config {
 		WebhookSecretFile: "",
 		Version:           "",
 
-		Port:   defaultPort,
-		Source: "default",
+		Port:       defaultPort,
+		Source:     "default",
+		WorkerName: "",
 		Server: Server{
 			Socket:               "",
 			API:                  "127.0.0.1",
@@ -136,6 +143,18 @@ func (c *Config) load(
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
 	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
 	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
+
+	if name, ok := changed["name"]; ok {
+		if !workload.ValidWorkerName(name) {
+			invalid = errors.Join(invalid, errWorkerName)
+		} else {
+			c.WorkerName = name
+		}
+	}
+
+	if c.WorkerName != "" && (c.TemporalAddress == "" || c.TemporalNamespace == "") {
+		invalid = errors.Join(invalid, errWorkerTemporal)
+	}
 
 	if invalid != nil {
 		return Config{}, invalid

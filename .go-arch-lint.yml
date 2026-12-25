@@ -566,6 +566,6 @@ deps:
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}
   boot_worker_boot:
-    mayDependOn: [domain, app, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
-                  out_temporalserver, s_faults]
+    mayDependOn: [domain, app, config, workflow, activities, boot_worker, out_vmprovider, out_vmprovidertest,
+                  out_sqlite, out_temporalserver, s_faults]
     canUse: [temporal_sdk, rapid]
