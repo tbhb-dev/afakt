@@ -144,7 +144,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
  "error": {"code": -32003, "message": "The workspace isn't ready.", "data": {"reason": "workspace_not_ready"}}}
 ```
 
-In an error, the host acts on `code` and `data.reason`. The host never acts on `message`, which has up to 2,048 characters for people. `reason` is always there, in `snake_case`, with up to 64 characters. The server and `afakt` show the same names with hyphens, such as `container-paused` for `container_paused`.
+In an error, the host acts on `code` and `data.reason`, and never on `message`, which has up to 2,048 characters for people. `reason` is always there, in `snake_case`, with up to 64 characters. The server and `afakt` show the same names with hyphens, such as `container-paused` for `container_paused`.
 
 | Code | Meaning | Code | Meaning |
 | --- | --- | --- | --- |
@@ -415,7 +415,7 @@ The host works out everything that depends on policy or on the image's configura
 | `hold` | Boolean | Runs without a command. `catatonit` is process 1 and holds the container open |
 | `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
 | `working_dir` | Absolute path | For the main process |
-| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins. If a list has a name twice, the last value wins |
+| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins. If a list has a name twice, the last value counts |
 | `user` | Up to 128, `USER` or `USER:GROUP` | Names or numbers, and only digits mean a number. The guest looks names up in the image |
 | `tty`, `stdin` | Boolean | A terminal, and open input, for the main process. Without `stdin`, it reads from `/dev/null` |
 | `shm_bytes` | From 1 MiB | The size of `/dev/shm`. The limit for all numbers of bytes is 2^53 - 1 |
@@ -424,7 +424,7 @@ The host works out everything that depends on policy or on the image's configura
 | `security` | Object | See below |
 | `addons` | Up to 16 names | The [add-ons](add-ons.md) that this container may use |
 | `names` | Up to 64 DNS names in lower case, up to 253 characters each, without a final dot | The names that programs can look up. The guest makes up an address for each, and every other name doesn't exist. The host still decides about each connection |
-| `ca_certificate` | PEM, up to 8,192 characters | The certificate of the workload's own authority, and nothing else. The container has it as `/.afakt/ca/afakt.pem`. The host checks it before sending, and the guest checks it again |
+| `ca_certificate` | Privacy-Enhanced Mail (PEM) format, up to 8,192 characters | Only the certificate of the workload's own authority. The container has it as `/.afakt/ca/afakt.pem`. The host checks it before sending, and the guest checks it again |
 
 **The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The other fields join with the code that applies them.
 
@@ -621,7 +621,7 @@ The program that controls an agent's session speaks the [Agent Client Protocol](
 
 ### Files and repository operations
 
-Commands for workspace files use these calls (proposed). The guest agent runs the calls as the run user, never as root.
+Commands for workspace files use these calls (proposed). As the run user, and never as root, the guest agent handles them.
 
 | Method | Parameters | Result | Time |
 | --- | --- | --- | --- |
@@ -733,7 +733,7 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 | Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
 | Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
 
-The time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. That also ends the input. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
+This time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. That also ends the input. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
 
 | Status | Meaning |
 | --- | --- |

@@ -56,7 +56,7 @@ The guest has a loopback interface and a second one with the name `afakt0`, of t
 
 **Rules in `nftables` send all traffic for `afakt0` to the guest agent,** both for TCP and for the User Datagram Protocol (UDP). They use [TPROXY](https://docs.kernel.org/networking/tproxy.html), which delivers a packet to a local socket and doesn't change its destination. The guest agent has one TCP and one UDP socket for that, both on port 15001 and with the option `IP_TRANSPARENT`. From the socket, it reads the original destination.
 
-**TPROXY only works in the `prerouting` hook,** and packets that programs in the guest send don't pass that hook. So a rule in the `output` hook marks them first. A routing rule sends marked packets to a table whose only route is `local`, on `lo`. They then arrive on `lo` like packets from outside, and pass `prerouting`. The mark leaves out the guest agent's own connections. Packets from a Docker network pass `prerouting` anyway.
+**TPROXY only works in the `prerouting` hook,** and packets that programs in the guest send don't pass that hook. For that reason, a rule in the `output` hook marks them first. A routing rule sends marked packets to a table whose only route is `local`, on `lo`. They then arrive on `lo` like packets from outside, and pass `prerouting`. The mark leaves out the guest agent's own connections. Packets from a Docker network pass `prerouting` anyway.
 
 **They aren't a security boundary.** If root in the guest deletes them, that guest is without a network, because they're only the wiring to the one way out.
 
@@ -80,7 +80,7 @@ A port on the list isn't a permission to connect. The host still checks each con
 
 The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, because Landlock needs a rule for each of them. The price is a limit of **1,024 open connections to the same name and port**. This follows from how TCP works, and nobody has measured it here. A workload reaches its [limit of 64 open connections](#limits) long before that. Each process also has a limit of its own: 1,024 open files, sockets included.
 
-A wider range would make each start of a task slower. With Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
+A wider range would make each start of a task slower: with Linux's usual range of 28,000 ports, a start took about 55 milliseconds longer in a test.
 
 ## Name lookups
 
@@ -206,7 +206,9 @@ The built-in deny list has the addresses that afakt refuses to every workload. B
 | Shared addresses of providers, which VPNs use as well | `100.64.0.0/10` | |
 | Link-local, with the metadata services of clouds | `169.254.0.0/16` | `fe80::/10` |
 
-**afakt also refuses every range in the registries of special addresses for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml).** This covers public ranges that serve the operation of the network, such as `192.31.196.0/24` for AS112. The list also has multicast, `168.63.129.16`, where Azure has a metadata service, and every IPv6 address outside `2000::/3`, the block with the public addresses. No address with a zone ID gets through.
+**afakt also refuses every range in the registries of special addresses for [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml).** This covers public ranges that serve the operation of the network, such as `192.31.196.0/24` for AS112.
+
+The list also has multicast, `168.63.129.16`, where Azure has a metadata service, and every IPv6 address outside `2000::/3`, the block with the public addresses. No address with a zone ID gets through.
 
 Some IPv6 addresses contain an IPv4 address:
 
@@ -216,7 +218,9 @@ Some IPv6 addresses contain an IPv4 address:
 | [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
 | Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
 
-The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses.
+
+A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
 
 Some cases aren't covered:
 
@@ -228,7 +232,7 @@ Everything else is open by default.
 
 ### Internal names
 
-Names under `afakt.internal` belong to afakt. The guest gets a virtual IP address for them too. The supervisor compares the whole name, never resolves it, and passes the connection on without a network connection of its own.
+Names under `afakt.internal` belong to afakt. For these too, the guest gets a virtual IP address. The supervisor compares the whole name, never resolves it, and passes the connection on without a network connection of its own.
 
 | Name | Goes to |
 | --- | --- |
@@ -254,7 +258,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 
 **All containers of a workload share one network,** so everything on this page applies to each of them. A launch never gets a network of its own.
 
-**Containers that Docker starts inside a workload** can have networks of their own. Traffic between them stays on a bridge in the guest. A test with [`testcontainers`](https://testcontainers.com/) and PostgreSQL worked that way. For traffic to the outside, two details matter:
+**Containers that Docker starts inside a workload** can have networks of their own, and traffic between them stays on a bridge in the guest. A test with [`testcontainers`](https://testcontainers.com/) and PostgreSQL worked that way. For traffic to the outside, two details matter:
 
 - **The capture rules run before Docker's.** Docker rewrites the source of outgoing packets. The capture rules are in an earlier chain, and see the original packet.
 - **The kernel needs modules for bridges.** They're part of the [VM image](vm-images.md).
@@ -334,7 +338,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **Without an LLM profile, a workload has no network at all.** With one, it gets to `llm.afakt.internal`, and the host opens no other connection for it. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+- **Without an LLM profile, a workload has no network at all.** With one, it gets to `llm.afakt.internal`, and the host doesn't open any other connection for it. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 **The guest already has the first step:**
 
