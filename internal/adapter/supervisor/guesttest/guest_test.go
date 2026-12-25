@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -134,10 +136,25 @@ func (m *testVM) dial(context.Context) (net.Conn, error) {
 			_ = near.Close()
 		}
 
-		return pausing{near, m}, nil
+		arrived := make(queue, 200_000)
+
+		go func() { _, _ = io.Copy(arrived, near); close(arrived) }()
+
+		return pausing{near, m, arrived}, nil
 	case <-m.gone:
 		return nil, net.ErrClosed
 	}
+}
+
+// queue is a VM's buffer for what the guest hasn't read.
+type queue chan byte
+
+func (q queue) Write(data []byte) (int, error) {
+	for _, next := range data {
+		q <- next
+	}
+
+	return len(data), nil
 }
 
 // pausing is the guest's end of a connection, which reads nothing while the guest
@@ -146,13 +163,18 @@ type pausing struct {
 	net.Conn
 
 	machine *testVM
+	arrived queue
 }
 
 func (p pausing) Read(data []byte) (int, error) {
-	count, err := p.Conn.Read(data)
+	next, ok := <-p.arrived
 	time.Sleep(time.Until(*p.machine.until.Load()))
 
-	return count, err //nolint:wrapcheck // as it is
+	if !ok {
+		return 0, io.EOF
+	}
+
+	return copy(data, []byte{next}), nil
 }
 
 // raw connects as the guest does, and then sends data and nothing else.
@@ -253,6 +275,81 @@ func TestOneSession(t *testing.T) {
 		_, err := session.Dial(t.Context(), "model.test", 443)
 		if err == nil || err.Error() != "CONNECT refused: 502" {
 			t.Errorf("tunnel: %v", err)
+		}
+	})
+}
+
+// upstream is the other side of a tunnel.
+type upstream struct{ net.Conn }
+
+func (u upstream) CloseWrite() error { return u.Close() } //nolint:wrapcheck // as it is
+
+// Without a Dial, and with one that refuses, the guest gets the same status and
+// no reason, however often it asks. The session goes on.
+func TestTunnelsRefused(t *testing.T) {
+	t.Parallel()
+
+	for name, dial := range map[string]guestconn.Dial{
+		"no Dial": nil,
+		"denied": func(context.Context, string, uint16) (guestconn.Conn, error) {
+			return nil, new(egress.Policy).Check(netip.MustParseAddr("10.0.0.1"))
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			machine := newMachine(t)
+			machine.config.Dial = dial
+			guest, session := machine.connect(t)
+
+			for range 2 {
+				_, err := session.Dial(t.Context(), "intranet.test", 443)
+				if err == nil || err.Error() != "CONNECT refused: 502" || isOver(guest) {
+					t.Errorf("%s: tunnel: %v, session: %v", name, err, guest.Err())
+				}
+			}
+		})
+	}
+}
+
+func TestTunnel(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		near, far := net.Pipe()
+		machine, asked := newMachine(t), make(chan string, 1)
+		machine.config.Dial = func(
+			_ context.Context, name string, port uint16,
+		) (guestconn.Conn, error) {
+			asked <- fmt.Sprint(name, " ", port)
+
+			return upstream{near}, nil
+		}
+		guest, session := machine.connect(t)
+
+		tunnel, err := session.Dial(t.Context(), "LLM.Test.", 8443)
+		if err != nil || tunnel == nil {
+			panic(err) // nilaway doesn't see that t.Fatal ends the test
+		}
+
+		sent, answered := make([]byte, 2), make([]byte, 2)
+		_, up := tunnel.Write([]byte("up"))
+		_, received := io.ReadFull(far, sent)
+		_, down := far.Write([]byte("ok"))
+		_, read := io.ReadFull(tunnel, answered)
+
+		err = errors.Join(up, received, down, read)
+		got := <-asked + " " + string(sent) + " " + string(answered)
+
+		if err != nil || got != "LLM.Test. 8443 up ok" {
+			t.Errorf("got %q: %v", got, err)
+		}
+
+		guest.Close()
+
+		_, outside := far.Read(sent)
+		_, inside := tunnel.Read(sent)
+
+		if !errors.Is(outside, io.EOF) || inside == nil {
+			t.Errorf("after Close: %v outside, %v in the guest", outside, inside)
 		}
 	})
 }
@@ -427,6 +524,30 @@ func TestFailedContainer(t *testing.T) {
 				machine.boot(ctx)
 			}, test.after, test.want)
 		})
+	}
+}
+
+// A person reads which part of the guest's network failed, and nothing that the
+// guest wrote.
+func TestFailedNetwork(t *testing.T) {
+	t.Parallel()
+
+	for reason, want := range map[string]string{
+		"network_names":    "the guest refused the names that programs may look up",
+		"network_dns":      "the guest's name server did not start",
+		"network_resolver": "the guest couldn't write its resolv.conf",
+		"network_capture":  "the guest can't capture the connections of programs",
+		"network_setup":    "the guest gave no known reason",
+	} {
+		failed(t, func(ctx context.Context, machine *testVM) {
+			machine.create(func() error {
+				return &hostconn.CallError{
+					Code: guestv1.ErrorCodeInternal, Reason: reason,
+					Err: errors.New("nft: /private/path"), //nolint:err113 // any error
+				}
+			})
+			machine.boot(ctx)
+		}, 0, notStarted+"set up the network: "+want)
 	}
 }
 

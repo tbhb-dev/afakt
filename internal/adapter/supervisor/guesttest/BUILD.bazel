@@ -18,15 +18,23 @@ go_test(
     srcs = [
         "commands_test.go",
         "guest_test.go",
+        "save_test.go",
+    ],
+    # Each check signs a guest in, so there are few. A failure prints its seed.
+    args = [
+        "-rapid.checks=25",
+        "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
         "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
+        "//internal/adapter/outbound/egress",
         "//internal/adapter/supervisor",
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

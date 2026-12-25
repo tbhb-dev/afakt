@@ -171,7 +171,7 @@ func (d *diagnosis) add(rule kblint.Name, key, got, message string, allowed ...s
 	span := d.page.Place(key)
 
 	for index, heading := range d.page.Outline.Headings {
-		if key == headingKey(index) || key == "outline."+strings.ToLower(heading.Title)+"Blocks" {
+		if key == headingKey(index) {
 			span = heading.At
 		}
 	}

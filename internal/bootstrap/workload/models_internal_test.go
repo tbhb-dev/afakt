@@ -12,13 +12,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 )
@@ -26,6 +30,7 @@ import (
 const (
 	refused    = "503 server-unavailable"
 	socketName = "link.sock"
+	network    = "unix"
 )
 
 var errUnknown = errors.New("the system can't say")
@@ -48,11 +53,21 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 	requireOK(t, err)
 
 	path := filepath.Join(dir, socketName)
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	listener, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
 	requireOK(t, err)
 	t.Cleanup(func() { _ = errors.Join(listener.Close(), os.RemoveAll(dir)) })
 
 	return listener, path
+}
+
+// leaveSocket makes a socket at path that nobody listens on.
+func leaveSocket(t *testing.T, path string) {
+	t.Helper()
+
+	left, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
+	requireOK(t, err)
+	left.SetUnlinkOnClose(false)
+	requireOK(t, left.Close())
 }
 
 // serve runs a fake server that answers with the workload, the profile and the
@@ -115,12 +130,9 @@ func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target 
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			conn, err := proxy.Connect(ctx, llmproxy.Name, 443)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // The test prints it.
-			}
+			dialer := newModelDialer(slog.New(slog.DiscardHandler), proxy)
 
-			return conn, nil
+			return dialer.Dial(ctx, llmproxy.Name, 443)
 		},
 	}
 
@@ -218,10 +230,8 @@ func TestRefusedSockets(t *testing.T) {
 			listener, link := listen(t)
 			folder := filepath.Dir(link)
 
-			left, err := net.ListenUnix("unix", &net.UnixAddr{Name: folder + "/left", Net: "unix"})
-			requireOK(t, err)
-			left.SetUnlinkOnClose(false)
-			requireOK(t, errors.Join(left.Close(), os.Symlink(folder, folder+"/folder"),
+			leaveSocket(t, folder+"/left")
+			requireOK(t, errors.Join(os.Symlink(folder, folder+"/folder"),
 				os.Symlink(link, folder+"/link"), os.WriteFile(folder+"/file", nil, 0o600)))
 
 			var logs bytes.Buffer
@@ -241,6 +251,77 @@ func TestRefusedSockets(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A dial that the guest cancels says nothing about the server. The log then still
+// has each new reason of the other dials, and none twice in a row.
+func TestCanceledDials(t *testing.T) {
+	t.Parallel()
+
+	path := serve(t)
+	leaveSocket(t, path+".left")
+
+	reasons := map[string]error{path: nil, path + ".none": errNoSocket, path + ".left": errNoAnswer}
+
+	rapid.Check(t, func(run *rapid.T) {
+		var (
+			logs bytes.Buffer
+			last error
+		)
+
+		socket := newServerSocket(slog.New(slog.NewTextHandler(&logs, nil)), path)
+
+		for range rapid.IntRange(1, 8).Draw(run, "dials") {
+			socket.path = rapid.SampledFrom(slices.Sorted(maps.Keys(reasons))).Draw(run, "path")
+			canceled := rapid.Bool().Draw(run, "canceled")
+			want, line := reasons[socket.path], ""
+
+			switch {
+			case canceled:
+				want = context.Canceled
+			case want != nil && !errors.Is(want, last):
+				line = want.Error()
+
+				fallthrough
+			default:
+				last = want
+			}
+
+			logs.Reset()
+
+			err := dialOnce(t.Context(), socket, canceled)
+			if !errors.Is(err, want) || !strings.Contains(logs.String(), line) ||
+				(line == "") != (logs.Len() == 0) {
+				run.Fatalf("got %v and the log %q, want %v and %q", err, &logs, want, line)
+			}
+		}
+	})
+}
+
+// dialOnce dials with a context that may have ended, and returns the error. If it
+// connects, it waits until the server has taken the connection. Otherwise a slow
+// server's queue fills up, and the system refuses the next dial.
+func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	if canceled {
+		cancel()
+	}
+
+	conn, err := socket.dial(ctx)
+	if err != nil {
+		return err
+	}
+
+	// The server closes its end after this one, and only once it has accepted it.
+	if half, ok := conn.(*net.UnixConn); ok {
+		_ = half.CloseWrite() // Fails only if the server has closed already.
+	}
+
+	_, err = io.Copy(io.Discard, conn)
+
+	return errors.Join(err, conn.Close())
 }
 
 // requireRefusal wants the proxy to refuse a request without a byte to the server
@@ -276,7 +357,7 @@ func requireRefusal(t *testing.T, socket *serverSocket, listener net.Listener) {
 	}
 
 	// This connection comes after any that the proxy made, and sends one byte.
-	conn, err := new(net.Dialer).DialContext(t.Context(), "unix", listener.Addr().String())
+	conn, err := new(net.Dialer).DialContext(t.Context(), network, listener.Addr().String())
 	if conn == nil {
 		t.Fatal(err)
 
