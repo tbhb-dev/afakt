@@ -91,26 +91,26 @@ A scratch volume starts in the same way, with the files that the image has at it
 
 ## Sizes
 
-A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, and so are the default sizes, the flag, the rounding, and the limit of 10 GiB for the host. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons and the alternatives. Everything else here is a proposal.
+A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, as are the system disk, the default sizes, `resources.disks` with its flag, the rounding, and the limit of 10 GiB for the host. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons and the alternatives. Everything else here is a proposal.
 
 | Disk | Size | Who can change it |
 | --- | --- | --- |
 | System | 2 GiB | Nobody |
 | Workspace | 32 GiB by default | The spec |
 | Home | 16 GiB by default | The spec |
-| Scratch | 16 GiB by default | The spec |
+| Scratch | 64 GiB by default | The spec |
 
 The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults).
 
 ```json
 {
   "resources": {
-    "disks": {"workspace": "64GiB", "scratch": "32GiB", "home": "16GiB"}
+    "disks": {"workspace": "64GiB", "scratch": "128GiB", "home": "16GiB"}
   }
 }
 ```
 
-- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=32GiB`.
+- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=128GiB`.
 - **The order is** the flag, the spec, the configuration, and the default of afakt. Use the first source with a value.
 - **The worker's configuration has an upper limit** for each disk. A larger request fails, and the message gives the limit.
 - **Sizes are powers of two, from 2 GiB.** Another value rounds up, and `view` shows the result. Each size needs a template, as the next section explains.

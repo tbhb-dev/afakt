@@ -82,12 +82,12 @@ Probably, an overlay writes to its upper folder with the rights of root, who mou
   "resources": {
     "vcpus": 4,
     "memory": "8GiB",
-    "disks": {"workspace": "64GiB", "scratch": "32GiB", "home": "16GiB"}
+    "disks": {"workspace": "64GiB", "scratch": "128GiB", "home": "16GiB"}
   }
 }
 ```
 
-- **On the command line:** `afakt workload create --disk workspace=64GiB --disk scratch=32GiB`.
+- **On the command line:** `afakt workload create --disk workspace=64GiB --disk scratch=128GiB`.
 - **The flag comes first.** Without one, afakt uses the spec, then the configuration, and then its own default.
 - **The worker's configuration has an upper limit** for each disk. A larger request fails, and the message gives the limit.
 - **`create` fixes the sizes.** This page leaves out growing a disk later, because nobody has tried it on all three hypervisors.
@@ -97,7 +97,7 @@ Probably, an overlay writes to its upper folder with the rights of root, who mou
 | --- | --- | --- |
 | Workspace | 32 GiB | A guess, until somebody measures |
 | Home | 16 GiB | A guess, until somebody measures |
-| Scratch | 16 GiB | A guess, until somebody measures |
+| Scratch | 64 GiB | In a test, an unfinished build of afakt had used 16.8 GiB |
 
 ### Space on the host
 
@@ -145,5 +145,5 @@ A warm virtual machine boots before anyone asks for a size.
 | 2026-12-25 | The operator | The guest gets a disk of its own |
 | 2026-12-25 | The operator | All sizes go in `resources.disks`, with `--disk NAME=SIZE` |
 | 2026-12-25 | The operator | Sizes round up to powers of two |
-| 2026-12-25 | The operator | The first defaults are 32 GiB for the workspace and 16 GiB each for home and scratch, until somebody measures |
+| 2026-12-25 | The operator | The first defaults are 32 GiB for the workspace, 16 GiB for home, and 64 GiB for scratch |
 | 2026-12-25 | The operator | `create` refuses when the host has less than 10 GiB free. The number is a guess |
