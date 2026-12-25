@@ -53,13 +53,13 @@ func generate(t *testing.T, run *rapid.T, milliseconds int64) string {
 
 	out, err := execute(t, cmdutil.ModePlain, milliseconds)
 
-	id, found := strings.CutSuffix(out, "\n")
-	if err != nil || !found || strings.Contains(id, "\n") {
+	line, found := strings.CutSuffix(out, "\n")
+	if err != nil || !found || strings.Contains(line, "\n") {
 		run.Logf("output %q, %v", out, err)
 		run.Fatal("no single line with an ID")
 	}
 
-	return id
+	return line
 }
 
 // recordID returns the pattern that the knowledge base has for x-afakt-id.

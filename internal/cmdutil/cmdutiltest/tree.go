@@ -73,11 +73,9 @@ func checkShape(full string, hasSubcommands, runnable bool, report func(string, 
 	case "af", "afakt", "afakt-server", "afakt-worker", "afaktup",
 		"af version", "afakt version", "afaktup version":
 		return
-	case "afaktup check", "afaktup install":
-		// go-cli-007 exception: afaktup acts on one thing, the installation.
-		return
-	case "af kb generate-id":
-		// go-cli-007 exception: the command names what it prints.
+	case "afaktup check", "afaktup install", "af kb generate-id":
+		// go-cli-007 exceptions: afaktup acts on one thing, the installation,
+		// and generate-id ends with what it prints.
 		return
 	case "afakt server", "afakt worker":
 		// go-cli-007 exception: installed units and images use these start aliases.
