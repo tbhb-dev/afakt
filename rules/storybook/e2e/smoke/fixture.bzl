@@ -11,7 +11,7 @@ NOT_WINDOWS = select({
     "//conditions:default": [],
 })
 
-def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False, stories = [], brand = "", generated = []):
+def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False, stories = [], brand = "", generated = [], addons = False):
     """This package's Storybook for `framework`, built, tested and served.
 
     Args:
@@ -23,6 +23,8 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
         stories: Targets of subpackages with more stories to build and test.
         brand: The title the manager config gives the sidebar, if there is one.
         generated: Targets whose files the stories import.
+        addons: Whether the config adds addon-docs, for an MDX page, and the
+            add-on in .storybook/addon, both of which the dev test asks for.
     """
     srcs = native.glob([".storybook/**", "src/**", "package.json"])
 
@@ -100,6 +102,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
         ] + files + generated,
         entry_point = "//:dev_test",
         env = {
+            "AFAKT_SMOKE_ADDONS": "1" if addons else "0",
             "AFAKT_SMOKE_EMPTY_TREE": "1" if empty_tree else "0",
             "AFAKT_SMOKE_GENERATED": " ".join(["$(rlocationpaths {})".format(label) for label in generated]),
             "AFAKT_SMOKE_NODE_MODULES": "/".join([p for p in [node_modules[2:].split(":")[0] if node_modules.startswith("//") else native.package_name(), "node_modules"] if p]),

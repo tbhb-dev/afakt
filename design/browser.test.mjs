@@ -8,8 +8,8 @@ const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
 const { chromium } = await import('playwright')
-const entries = Object.values(JSON.parse(readFileSync('storybook-static/index.json')).entries)
-const server = await preview({ build: { outDir: 'storybook-static' }, preview: { host: '127.0.0.1' } })
+const entries = Object.values(JSON.parse(readFileSync('storybook_dist/index.json')).entries)
+const server = await preview({ build: { outDir: 'storybook_dist' }, preview: { host: '127.0.0.1' } })
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
