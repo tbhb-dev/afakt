@@ -181,6 +181,7 @@ components:
   s_errs: {in: internal/support/errs}
   s_faults: {in: internal/support/faults/**}
   s_safego: {in: internal/support/safego}
+  s_telemetry: {in: internal/support/telemetry}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
@@ -212,8 +213,10 @@ vendors:
   temporal_client: {in: go.temporal.io/sdk/client}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
-  grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
+  grpc: {in: [google.golang.org/grpc, google.golang.org/grpc/**, google.golang.org/protobuf/**]}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  otel_proto: {in: go.opentelemetry.io/proto/otlp/**}
+  logr: {in: github.com/go-logr/logr}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
@@ -436,6 +439,7 @@ deps:
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_safego: {mayDependOn: [s_safego]}
+  s_telemetry: {mayDependOn: [s_faults, s_telemetry], canUse: [grpc, logr, otel, otel_proto]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
@@ -469,7 +473,8 @@ deps:
   api: {mayDependOn: [api]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
-                  out_serverapi, s_cliprompt, s_program, s_testkit, service]
+                  out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
+                  service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,

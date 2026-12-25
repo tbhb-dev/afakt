@@ -92,7 +92,7 @@ func encoded(set attribute.Set) string { return set.Encoded(attribute.DefaultEnc
 // recording is what a call has to leave behind.
 type recording struct {
 	limit   time.Duration
-	results []error // The last one repeats, and errCancel cancels.
+	results []error // The last one repeats, errCancel cancels, and errPanic panics.
 	outcome string
 	tries   int
 	kind    string // Only a failure has one.
@@ -154,6 +154,7 @@ func TestTelemetry(t *testing.T) {
 		"the caller cancels": {limit, []error{errUnreachable, errCancel}, "canceled", 2, ""},
 		// Something inside the try canceled, and the caller still waits.
 		"a try cancels itself": {limit, []error{context.Canceled}, outcomeFailed, 1, unnamed},
+		"a try panics":         {limit, []error{errUnreachable, errPanic}, outcomeFailed, 2, unnamed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -174,7 +175,10 @@ func TestTelemetry(t *testing.T) {
 
 const outcomeFailed = "failed"
 
-var errCancel = errors.New("cancel the call")
+var (
+	errCancel = errors.New("cancel the call")
+	errPanic  = errors.New("panic in the try")
+)
 
 // retry makes a call whose tries take a second each, and checks that they run inside its span.
 func (c collected) retry(t *testing.T, limit time.Duration, try func(context.Context) error) {
@@ -182,6 +186,14 @@ func (c collected) retry(t *testing.T, limit time.Duration, try func(context.Con
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+
+	panics := false
+
+	defer func() {
+		if (recover() != nil) != panics {
+			t.Error("the call changed whether there's a panic")
+		}
+	}()
 
 	opts := options(nil, 3, limit)
 	opts.Telemetry = c.telemetry
@@ -197,6 +209,12 @@ func (c collected) retry(t *testing.T, limit time.Duration, try func(context.Con
 		err := try(ctx)
 		if errors.Is(err, errCancel) {
 			cancel()
+		}
+
+		if errors.Is(err, errPanic) {
+			panics = true
+
+			panic(err)
 		}
 
 		return err
