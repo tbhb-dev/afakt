@@ -6,6 +6,7 @@ package root_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -25,10 +26,10 @@ import (
 //	bazelisk test //internal/cmd/afakt/root:root_test --test_arg=-rapid.seed=SEED
 
 // launchers are the commands that start a workload, and their status when afakt fails.
-func launchers() map[string]int { return map[string]int{createCommand: 1, "run": 125} }
+func launchers() map[string]int { return map[string]int{"create --local": 1, "run --local": 125} }
 
-// profiles is a server that answers a request for a profile with JSON and an error, or never if it
-// has neither. It keeps the references that it was asked for.
+// profiles is a server that answers a request for a profile with JSON or an error, and
+// never if it has neither. It keeps the references that it was asked for.
 type profiles struct {
 	factory.Server //exhaustruct:optional
 
@@ -48,10 +49,10 @@ func (s *profiles) ViewLLMProfile(ctx context.Context, ref string) (factory.LLMP
 	case s.profile == "":
 		<-ctx.Done()
 
-		return profile, context.Cause(ctx)
+		return profile, errors.Join(context.Cause(ctx))
 	}
 
-	return profile, json.Unmarshal([]byte(s.profile), &profile)
+	return profile, errors.Join(json.Unmarshal([]byte(s.profile), &profile))
 }
 
 // launch returns the profile of the workload that the command started, or "" if it
@@ -65,7 +66,8 @@ func launch(ctx context.Context, verb, name string, server *profiles) (string, i
 
 	deps.LocalWorkloads, deps.Server = &local, server
 	deps.Stdout, deps.Stderr = &stdout, &stderr
-	args := append(strings.Fields("workload "+verb+" --local"), "--llm-profile="+name, "--", "id")
+
+	args := append(strings.Fields("workload "+verb), "--llm-profile="+name, "--", "id")
 	code := root.Execute(ctx, root.NewCmdRoot(deps), args)
 
 	return strings.TrimPrefix(local.id+local.profile, exampleID), code, stderr.String()
