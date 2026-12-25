@@ -3,7 +3,7 @@
 
 load("//design:project.bzl", "design_project")
 
-package(default_visibility = ["//design/storybook:__subpackages__"])
+package(default_visibility = ["//design:__subpackages__"])
 
 design_project(
     name = "storybook",

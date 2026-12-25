@@ -56,13 +56,13 @@ Between commands, the container stays up. Unless you gave [`create`](../../refer
 1. Claude Code connects to `llm.afakt.internal`. In the guest, `afakt-guest-init` catches that connection, and passes it to the supervisor over the connection that it already has.
 2. Only this name on port 443 gets past the supervisor, which refuses everything else without looking it up. It has a certificate for the name, made for this workload.
 3. Your afakt server gets the request from the supervisor, with the workload's ID and the LLM profile. A program in the workload can't change either.
-4. There, the credential takes the place of the program's placeholder, and the request goes to the model provider. An answer comes back the same way.
+4. There, the credential takes the place of the program's placeholder, and the request goes to the model provider of the LLM profile: `api.anthropic.com` for `claude-code`, and `chatgpt.com` for `codex`. For `codex`, the ID of the ChatGPT account goes with it. An answer comes back the same way.
 
-That way, afakt never gives the credential to the virtual machine or its supervisor. It doesn't check what a request contains, so a program can send the provider [everything that it can read](../../../knowledge/engineering/security/threats/data-sent-to-the-model-provider.md) in the workload. If the server stops, the workload keeps running, and its requests work again once the server is back.
+That way, afakt never gives the credential to the virtual machine or its supervisor. It doesn't check what a request contains, so a program can send the provider [everything that it can read](../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload. If the server stops, the workload keeps running, and its requests work again once the server is back.
 
 ## Why there's a supervisor for each workload
 
-`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command, and also deletes the workload if the command hasn't started yet.
+`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command, and also deletes the workload if the command hasn't started yet. With [`run -it`](../../reference/commands/afakt/afakt-workload-run.1.md#with-a-terminal), the command works in your terminal like a program on your Mac.
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload runs out of memory
-description: The guest's kernel kills the largest program, and afakt returns 137 without a reason.
+description: A command can return 137 when the workload runs out of memory.
 x-afakt-id: 01mamxm26gf4hr0ets4yb0xmnr
 x-afakt-fault-status: draft
 generated:
@@ -9,7 +9,7 @@ generated:
   at: "2026-12-25T08:31:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
@@ -17,10 +17,14 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
+  - test: "internal/bootstrap/localworkload/killed_test.go#TestWhyKilledFallback"
+    shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/workload.yaml]
+  handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [main-process-ends-first.md, container-service-stops.md]
 x-afakt-code:
+  - file: internal/bootstrap/localworkload/killed.go
+    names: [whyKilled, errMemory]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [machine, defaultMemory]
   - file: internal/guest/runtime/container_linux.go
@@ -35,7 +39,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | None | 4 | 3 | 12, critical | Reproduced | Real guest |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
 Every workload has 6 GiB of memory and no swap space, and its programs can use about 5.4 GiB of that. When they need more, the kernel in the guest kills one of them. That's a different limit from [the Mac's own memory](mac-memory-short.md).
 
@@ -59,7 +63,7 @@ None. There's no option for more memory. The limit of the container only [keeps 
 
 ## Detection
 
-Status 137, without an error from afakt. If a command started the program that the kernel killed, as a build starts a compiler, the command can return any status. Look for 137 or `Killed` in its output, because shells print that. A new command can be the largest program before it even runs. It then returns 137, or fails with `possibly OOM-killed`.
+`exec` and `run` return 137 and say `if nobody killed the command, the workload may have run out of memory`. If a command started the program that the kernel killed, as a build starts a compiler, the command can return any status. Look for 137 or `Killed` in its output, because shells print that. A new command can be the largest program before it even runs. It then returns 137, or fails with `possibly OOM-killed`.
 
 Ask the guest's kernel for the reason. If the workload is still `running`, `afakt workload exec --local ID -- dmesg` shows a line such as `Memory cgroup out of memory: Killed process 818 (awk)`. Look soon, because the kernel drops its oldest lines. This worked at `0b246bfdc` in the default image.
 
@@ -69,14 +73,14 @@ The same status means that [the main process ended](main-process-ends-first.md),
 
 ### What afakt does
 
-Nothing. The workload still takes commands if its main process still runs.
+`exec` reports possible memory exhaustion if it can't read the main process's exit record within one second. `run` reports the same possibility when the main process returns 137. `TestWhyKilledFallback` covers missing and unreadable records, and `TestFullMemory` observes status 137 with a real guest. The workload still takes commands while its main process runs.
 
 ### What to do
 
-After a status of 137, run `afakt workload view --local ID`. Is the workload still `running`? Then its main process didn't end, so suspect the memory. Run the command again with fewer parallel jobs, such as `make -j2`, and with nothing else beside it. `afakt workload exec --local ID -- free -m` shows how much memory is free. The guest keeps part of that for itself.
+Check the kernel log. If it shows that the workload ran out of memory, retry with fewer parallel jobs, such as `make -j2`, and with nothing else running beside it. To see how much memory the workload has free, run `afakt workload exec --local ID -- free -m`.
 
 For work that needs a lot of memory, start the workload without a main command, and run the work with `exec`. The files then stay within reach if the kernel kills it.
 
 ### Not built yet
 
-The plan is that the guest reports `oom_killed` when it happens to a main process, and has a setting for the memory of a workload. Nobody has decided how `exec` should report it.
+The plan is that the guest reports `oom_killed` when it happens to a main process, and has a setting for the memory of a workload.

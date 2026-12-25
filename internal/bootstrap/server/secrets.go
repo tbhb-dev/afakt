@@ -14,7 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -63,7 +65,7 @@ func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	}
 
 	//nolint:wrapcheck // Callers wrap with server context.
-	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
 }
 
 // lockVia takes the lock over the direct address, or else over the only one.
@@ -128,26 +130,42 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 
 	//nolint:exhaustive // The other types have no provider here yet.
 	return map[secret.Type]port.SecretProvider{
+		secret.AgyLogin:             agylogin.New(),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+		secret.CodexLogin:           codexlogin.Provider{},
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 	}
 }
 
+func newCreator(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+	service *secrets.Service, providers map[secret.Type]port.SecretProvider,
+) *secrets.Creator {
+	homes, refusal := signInHomes(ctx, log, cfg)
+
+	return secrets.NewCreator(service, providers, homes, refusal)
+}
+
 // signInHomes returns the folders for vendors' tools, after it has deleted what a crash
-// left there. It returns nil if this server can't create secrets: its database is in
-// memory or in PostgreSQL, or another user could reach the folders. The caller holds
-// the lock of the database.
-//
-//nolint:ireturn // A nil interface is what turns creation off.
-func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secrets.Homes {
-	if cfg.Folders.Store == "" {
-		return nil
-	}
+// left there. If this server can't create secrets, it returns the reason instead: its
+// database is in PostgreSQL or in memory, another user could reach the folders, or the
+// folder failed for another reason that the log names. The caller holds the lock of the
+// database.
+func signInHomes(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (vendortool.Homes, error) {
+	var none vendortool.Homes
 
 	if cfg.PostgresURL != "" {
-		warnLeft(ctx, log, cfg.Folders.Store)
+		if cfg.Folders.Store != "" {
+			warnLeft(ctx, log, cfg.Folders.Store)
+		}
 
-		return nil
+		return none, secrets.ErrPostgres
+	}
+
+	if cfg.Folders.Store == "" {
+		return none, secrets.ErrMemoryDatabase
 	}
 
 	store, err := trustedPath(cfg.Folders.Store)
@@ -162,7 +180,11 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
 		warnLeft(ctx, log, cfg.Folders.Store)
 
-		return nil
+		if errors.Is(err, secrets.ErrOpenFolder) {
+			return none, secrets.ErrOpenFolder
+		}
+
+		return none, port.ErrSecretStoreUnavailable
 	}
 
 	err = homes.Sweep()
@@ -170,7 +192,7 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}
 
-	return homes
+	return homes, nil
 }
 
 // warnLeft names the folder for vendors' tools if a crash left something there that this

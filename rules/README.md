@@ -8,6 +8,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 
 | Family | Load from | Contents |
 | --- | --- | --- |
+| Agent use | `@afakt_rules//agent_use:run.py` | Assemble design briefs and check saved answers with Bazel. |
 | docs | `@afakt_rules//docs:defs.bzl` | `arc42_docs` |
 | shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
@@ -23,7 +24,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | Playwright | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
-| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
+| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs and generate CSS, resolved values, and standalone resolvers. |
 | TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
@@ -205,6 +206,8 @@ d2_diagrams(name = "diagrams")
 ```
 
 By default `d2_diagrams` renders every `*.d2` file in the package and its subdirectories, and `srcs` narrows the set. List the files a diagram reads in `data`: imported `.d2` files (`...@shared`, `x: @x`) and local images, which d2 finds relative to the source. Renders run offline, so a remote image (`icon: https://...`) fails the render. Save the image beside the source and list it in `data` instead. The PNG step fails on any font family in the SVG that it has no font for. `bazel run //docs:diagrams` writes the renders beside their sources and deletes renders that have lost their source. `//docs:diagrams_test` fails when a render is missing, when a committed SVG differs from a fresh render, when a manifest doesn't hold the hashes of the committed files, or when a render has no source. The test doesn't draw the bitmap again, because its pixels can differ across platforms. The manifest vouches for it instead. `:diagrams.renders` builds the renders into the output tree. Keep the renders byte for byte in Git: mark `*.d2.svg` and `*.d2.sha256` `eol=lf` and `*.d2.png` `binary` in `.gitattributes`. Keep fixers away from them too: add `.*\.d2\.(svg|png|sha256)$` to the `exclude` of any pre-commit or prek config with whitespace, line-ending or byte-order-mark fixers. In `.editorconfig`, set `trim_trailing_whitespace = false` for `[*.d2.{svg,png,sha256}]`.
+
+To draw D2 code while a site builds instead of committing the renders, put `@afakt_rules_d2//:renderer` into the npm package of the site's plugin. `design/packages/starlight-d2` does this for the docs site.
 
 ### Windows
 

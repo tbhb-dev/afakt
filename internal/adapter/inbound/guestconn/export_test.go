@@ -3,7 +3,11 @@
 
 package guestconn
 
-import "time"
+import (
+	"maps"
+	"slices"
+	"time"
+)
 
 // Kept is how much c keeps of its calls and of their streams.
 func (c *Control) Kept() int {
@@ -14,6 +18,30 @@ func (c *Control) Kept() int {
 	defer c.execs.mu.Unlock()
 
 	return len(c.execs.tunnels) + len(c.pending) + len(c.starts) + len(c.slots) + len(c.checks)
+}
+
+// Abandoned reports how many sent-and-abandoned call IDs c keeps.
+func (c *Control) Abandoned() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.abandoned.len()
+}
+
+// PendingIDs returns the IDs of calls currently waiting in pending.
+func (c *Control) PendingIDs() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return slices.Collect(maps.Keys(c.pending))
+}
+
+// SetAbandonedLimit sets the maximum number of retained abandoned IDs.
+func (c *Control) SetAbandonedLimit(limit int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.abandoned.limit = limit
 }
 
 // Notices reports queued cancel notices and occupied call slots.

@@ -63,9 +63,10 @@ func (g *Guest) Save(ctx context.Context) error {
 // Watch logs when the guest stops or resumes answering, and corrects its clock
 // after a host clock jump. It returns when ctx or the session ends.
 //
-// A silent guest can answer all checks at once when it comes back, and too many
-// late answers end its session. So each check without an answer makes the next
-// wait a quarter longer, and even a year of silence takes fewer than 100 checks.
+// A silent guest can answer all queued checks at once when it comes back.
+// Each check without an answer makes the next wait a quarter longer, which
+// reduces unnecessary checks and the backlog after silence: even a year takes
+// fewer than 100 checks.
 func (g *Guest) Watch(ctx context.Context, every time.Duration, log io.Writer) {
 	wait := every
 	clock := clockCorrection{

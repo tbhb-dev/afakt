@@ -45,7 +45,6 @@ go_test(
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
         "//internal/cmdutil/cmdutiltest",
-        "//internal/config",
         "//internal/domain/llmprofile",
         "//internal/domain/workload",
         "//internal/support/faults",

@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Command-line UX for agents
-description: Specify agent output, exit status, result schemas, and write behavior.
+description: Specify agent output, result schemas, errors, and write behavior.
 x-afakt-id: 01mamj1drre31b7zgknm9ezee3
 x-afakt-rules-status: approved
 x-afakt-scope: These rules apply to public result commands in the afakt command-line tool. The compatibility rule also applies when porting a result command, hook, or wrapper with an existing protocol. The [command-line guide](../../content/docs/knowledge/design/cli/index.mdx) shows how commands look, sound, and behave.
@@ -32,30 +32,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: In a terminal with `AI_AGENT=1` and `--format=human`, neither stream gets an escape sequence or a carriage return, and the command ends without opening a pager or asking anything.
-  ux-cli-agent-004:
-    level: must
-    rule: Require terminal `stdin` for any prompt.
-    reason: A process with an open pipe can finish without input.
-    verification:
-      - method: inspection
-        shows: Each prompt comes after a check that standard input is a terminal, so a run with an open, silent pipe ends by itself.
-  ux-cli-agent-005:
-    level: must
-    rule: Route results to `stdout` and diagnostics and progress to `stderr`.
-    reason: Callers can parse the result without filtering other text.
-    verification:
-      - method: inspection
-        shows: With each stream in a file of its own, standard output has only the result, and diagnostics and progress are in the other file, both for a run that succeeds and for one that fails.
-  ux-cli-agent-006:
-    level: must
-    rule: Return `0` for success or help, `2` for user interruption, `4` for missing credentials or HTTP 401 on an authenticated read, and `1` for other failures.
-    reason: Callers can distinguish interruption and authentication from other failures.
-    verification:
-      - method: test
-        program: //internal/cmdutil:cmdutil_test
-        shows: "`TestExit` gets 0 without an error, 2 for an interruption, 4 for missing credentials, and 1 for a usage error and for an error that `Exit` doesn't know."
-      - method: inspection
-        shows: Each failure reaches `cmdutil.Exit` as the error of its class, so an HTTP 401 on a read arrives as `ErrMissingCredentials`, and no failure outside these classes ends with a status other than 1.
   ux-cli-agent-007:
     level: must
     rule: Match a ported command's existing protocol and exit status against compatibility fixtures.
@@ -89,18 +65,18 @@ x-afakt-rules:
         shows: A command whose result can grow stops at a default limit, and output that reaches the limit says which flag shows more rows or the full text.
   ux-cli-agent-011:
     level: must
-    rule: Allow a caller to replay a completed write with the same inputs without repeating its effects.
-    reason: Callers can retry when they lose the original acknowledgment.
+    rule: Send the same `Idempotency-Key` whenever a command sends a write request again.
+    reason: Callers can retry when they lose the original acknowledgment without repeating its effects.
     verification:
       - method: inspection
-        shows: For each write, a test runs the command twice with the same inputs against a fake backend, and finds the effects of one run and the documented answer of the second.
+        shows: For each write command that retries a request, a test captures both requests against a fake backend and confirms that they include the same `Idempotency-Key` header.
   ux-cli-agent-012:
     level: must
-    rule: Provide `--dry-run` for each write to preview the operations that the write would execute from the same starting state.
-    reason: Callers can inspect the proposed operations before applying them.
+    rule: Provide `--dry-run` for each write where `ux-cli-human-024` asks for confirmation, to preview the operations that the write would execute from the same starting state.
+    reason: Callers can inspect the proposed operations before applying a write that deletes or overwrites more than what it names.
     verification:
       - method: inspection
-        shows: Each command that writes takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
+        shows: Each write command where `ux-cli-human-024` asks for confirmation takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
   ux-cli-agent-013:
     level: must
     rule: Execute `--dry-run` with zero write effects.
@@ -122,6 +98,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `hint` of each JSON error is a command to run next, and it's empty only when no command helps.
+x-afakt-retired-rules:
+  - ux-cli-agent-004
+  - ux-cli-agent-005
+  - ux-cli-agent-006
 x-afakt-exceptions:
   - "`ux-cli-agent-007` takes precedence for the parts of a ported command covered by an existing protocol fixture. A port keeps those bytes and status codes so current callers can continue to use the command."
 x-afakt-relations:

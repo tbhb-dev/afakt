@@ -15,7 +15,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/files"],
+    deps = [
+        "//internal/driver/files",
+        "//internal/support/process",
+    ],
 )
 
 go_test(
@@ -24,10 +27,14 @@ go_test(
         "bundle_internal_test.go",
         "git_internal_test.go",
         "head_internal_test.go",
+        "outcomes_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":gitbundle"],
     visibility = ["//:__pkg__"],
-    deps = ["//vendor/pgregory.net/rapid"],
+    deps = [
+        "//internal/support/process",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

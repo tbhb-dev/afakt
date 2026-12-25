@@ -80,13 +80,6 @@ x-afakt-rules:
         shows: "`TestCommandLayout` finds neither call in the code under `internal/cmd/`, nor in a helper that a command calls directly."
       - method: inspection
         shows: Where a changed command calls a helper that calls another one, or calls through an interface, neither call is anywhere down that chain.
-  go-cli-009:
-    level: must
-    rule: Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status.
-    reason: A linked process shows the real arguments, streams, and status.
-    verification:
-      - method: inspection
-        shows: For each command that a change touches, a script under `test/e2e/` runs the built program and compares standard output, standard error, and the exit status with what it expects.
   go-cli-010:
     level: must
     rule: Put each binary's tree in `internal/cmd/<binary>/`. Its entry is in `<binary>/`, its root is in `root/`, and its factory type is in `factory/`. Below them, one directory per command mirrors the command path. Give each command directory the command word as typed.
@@ -116,6 +109,8 @@ x-afakt-rules:
       - method: test
         program: //internal/cmdutil:cmdutil_test
         shows: The package clause of each file under `internal/cmd/` is the name of its folder without the hyphens.
+x-afakt-retired-rules:
+  - go-cli-009
 x-afakt-exceptions:
   - "`go-cli-007`: each binary provides a root-level `version` command. Agents and release scripts read build metadata from `af version` and `afakt version`."
   - "`go-cli-007`: `afaktup check` and `afaktup install` have no noun, because `afaktup` acts on one thing, the installation."

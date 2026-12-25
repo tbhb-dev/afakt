@@ -1,14 +1,13 @@
 ---
 type: Fault
 title: afakt can't copy a repository
-description: afakt can't read a repository, because of the computer's Git or the repository itself.
+description: A failure while preparing or copying a repository into a workload.
 x-afakt-id: 01map6wnv2fkfawz8f2z6yvymk
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T08:58:29Z"
 x-afakt-fault-step: read-repository
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -28,6 +27,14 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/gitbundle/bundle_internal_test.go#TestMissingObject"
     shows: real-service
+  - test: "internal/adapter/outbound/gitbundle/outcomes_internal_test.go#TestBundleCleanup"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepository"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/repository_test.go#TestCreateRepository"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
 x-afakt-code:
@@ -36,7 +43,11 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/head.go
     names: [ReadHead, head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
-    names: [New, Close, bundle, copyCommit, pack]
+    names: [New, Close, bundle, pack]
+  - file: internal/bootstrap/localworkload/repository.go
+    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [Create, createWithRepository]
 ---
 
 # afakt can't copy a repository
@@ -45,7 +56,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. No command in afakt does this yet.
+To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. `afakt workload create --local --repo` uses this path.
 
 ## Effect
 
@@ -64,6 +75,8 @@ The caller gets an error, so there's nothing to copy, and afakt changes nothing 
 - Git hangs, such as on a network folder that doesn't answer. This one comes from reading the code.
 
 At commit `c884d8e1c`, the listed tests reproduced the other causes on Linux. Stand-ins played the old Git, the other owner, and the long answer. How often any of this happens is a guess.
+
+An image needs Git to unpack the bundle. Unpacking also fails when the bundle ends before Git has all its objects. Tests reproduce both failures with real Git and a simulated guest. They also cover a read error and a stopped shell. The code shows where unpacking fails when the disk fills.
 
 ## Prevention
 
@@ -85,11 +98,15 @@ Look for one of these texts in the error:
 
 afakt keeps at most 256 bytes of Git's text. With a long path, that can cut off the command that Git suggests.
 
+For an unpacking error, afakt reports the exit status and can show the end of Git's diagnostic as quoted text.
+
 ## Handling
 
 ### What afakt does
 
-It reports the error. It leaves Git's check of the owner on, and never sets `safe.directory`. A canceled call ends the Git that's running and removes its temporary folder. It runs only `git rev-parse` in the repository, also after an error, and that starts none of the programs that the repository's settings name. All bundling runs in an isolated bare repository with no remotes, refs, or settings from the source repository. A missing object fails without a fetch.
+afakt reports the error and keeps Git's ownership check. Canceling a call stops Git and the programs that it started, and removes the temporary folder. If something kills afakt without canceling the call, Git finishes its pack by itself and the temporary folder stays. In the source repository, afakt runs only `git rev-parse`, which starts none of the programs named by the repository's settings. Bundle creation takes place in a bare repository with no remotes, refs, or settings from the source repository. Missing objects cause a failure without a fetch.
+
+When reading the bundle fails, afakt tries to stop the command before closing its input. If the command won't stop, afakt drops the connection without sending the end of input. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After any failed or canceled copy, `create --repo` deletes the workload with an uncanceled context and doesn't print an ID. If deleting it leaves files behind or fails for another reason, `create` returns both errors with the workload's ID and `afakt workload delete --local ID`.
 
 ### What to do
 
@@ -99,6 +116,10 @@ It reports the error. It leaves Git's check of the owner on, and never sets `saf
 - For a line break, rename the folder.
 - For another owner, first make sure that you trust that user, because the repository's settings can then run programs as you. Then run `git config --global --add safe.directory FOLDER`.
 
+For an unpacking failure, choose an image with `sh` and `git` or address the cause in the diagnostic. Allow space for the bundle, Git objects, and checked-out files in the [workspace](workspace-full.md).
+
 ### Not built yet
 
 Nobody has decided on a time limit for Git. Only the caller's own limit ends a Git that hangs.
+
+The boot test on a Mac waits for a later change.

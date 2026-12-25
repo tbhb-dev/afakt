@@ -121,7 +121,7 @@ func newCFix() creatorFix {
 		time.Time{}, time.Time{}, nil, nil, false, false, nil, atomic.Int32{},
 	}
 
-	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes)}
+	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes, nil)}
 }
 
 func newReq(data []byte, skip bool) secrets.NewSecret {
@@ -244,8 +244,9 @@ func TestCreatorPreconditions(t *testing.T) {
 	assertCreate(t, newCFix(), req, secrets.ErrTypeUnavailable, 0)
 
 	fix = newCFix()
-	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil)
-	assertCreate(t, fix, newReq(val, false), port.ErrSecretStoreUnavailable, 0)
+	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
+	assertCreate(t, fix, newReq(val, false), secrets.ErrPostgres, 0)
+	assertCreate(t, fix, newReq(val, true), secrets.ErrPostgres, 0)
 
 	fix = newCFix()
 	fix.homes.makeErr = errDown
@@ -321,21 +322,71 @@ func TestCreatorPrepareStops(t *testing.T) {
 	stops(fix, rec, true, nil)
 
 	fix.cr = secrets.NewCreator(
-		fix.service, oneProv(struct{ port.SecretProvider }{fix.prov}), fix.homes,
+		fix.service, oneProv(struct{ port.SecretProvider }{fix.prov}), fix.homes, nil,
 	)
 	stops(fix, rec, false, nil)
 
-	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil)
-	stops(fix, rec, true, port.ErrSecretStoreUnavailable)
+	fix.cr = secrets.NewCreator(fix.service, oneProv(fix.prov), nil, secrets.ErrPostgres)
+	stops(fix, rec, true, secrets.ErrPostgres)
+	stops(fix, rec, false, secrets.ErrPostgres)
+	checkRefusalOrder(t, fix, rec)
 
 	other := rec
-	other.Type = secret.CodexLogin
+	other.Type = secret.AgyLogin
 	stops(newCFix(), other, true, secrets.ErrTypeUnavailable)
 
 	fix = newCFix()
 	rec.ID, rec.State = "o", secret.Ready
 	fix.database.records[rec.ID] = rec
 	stops(fix, rec, true, secret.ErrNameTaken)
+}
+
+func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
+	t.Helper()
+
+	fix.values.Fail(port.ErrSecretStoreLocked)
+
+	_, err := fix.cr.Prepare(t.Context(), rec, true)
+	if !errors.Is(err, secrets.ErrPostgres) {
+		t.Fatalf("refusal over locked = %v, want %v", err, secrets.ErrPostgres)
+	}
+
+	fix.values.Fail(port.ErrNoSecretStore)
+
+	_, err = fix.cr.Prepare(t.Context(), rec, true)
+	if !errors.Is(err, port.ErrNoSecretStore) {
+		t.Fatalf("no store over refusal = %v, want %v", err, port.ErrNoSecretStore)
+	}
+
+	fix.values.Fail(nil)
+
+	badType := rec
+	badType.Type = "unknown"
+
+	_, err = fix.cr.Prepare(t.Context(), badType, true)
+	if !errors.Is(err, secrets.ErrUnknownType) {
+		t.Fatalf("unknown type over refusal = %v, want %v", err, secrets.ErrUnknownType)
+	}
+
+	badName := rec
+	badName.Name = "BAD"
+
+	_, err = fix.cr.Prepare(t.Context(), badName, true)
+	if !errors.Is(err, secret.ErrInvalidName) {
+		t.Fatalf("invalid name over refusal = %v, want %v", err, secret.ErrInvalidName)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// A select between a free turn and an ended context picks one at random, so one try
+	// could pass by luck.
+	for range 100 {
+		_, err = fix.cr.Prepare(ctx, rec, true)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled over refusal = %v, want %v", err, context.Canceled)
+		}
+	}
 }
 
 type blockingValues struct {
@@ -381,7 +432,7 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 		fix.database, blocked, fix.database, fix.lock,
 		slog.New(slog.NewTextHandler(fix.output, nil)), "d1",
 	)
-	fix.cr = secrets.NewCreator(svc, oneProv(fix.prov), fix.homes)
+	fix.cr = secrets.NewCreator(svc, oneProv(fix.prov), fix.homes, nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	res := make(chan error, 1)

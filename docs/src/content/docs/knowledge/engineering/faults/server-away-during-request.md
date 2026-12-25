@@ -54,13 +54,15 @@ None.
 
 ## Detection
 
-The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. The program shows that only when it gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. If the server is running, [its socket for model requests is missing](model-socket-missing.md).
+An agent's program shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``. That message appears only when the program gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. With the server still running, [its socket for model requests is missing](model-socket-missing.md).
 
 ## Handling
 
 ### What afakt does
 
-A new request gets status 503 from the supervisor. It never makes a cut answer look complete, and never repeats a request. Once the server is back, the next request works without a restart of the workload.
+If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
+
+When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
 Claude Code tries 10 more times, and waits longer before each try:
 

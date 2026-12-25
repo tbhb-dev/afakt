@@ -31,8 +31,8 @@ var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of type
 // Types returns every secret type in lexical order.
 func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
 
-// NeedsCheck reports whether a new secret of this type requires a vendor check.
-func (t Type) NeedsCheck() bool { return t == GitHubPackagesToken }
+// NeedsCheck reports whether a new secret of this type requires a successful check.
+func (t Type) NeedsCheck() bool { return t == GitHubPackagesToken || t == CodexLogin }
 
 // ForGateway reports whether the LLM gateway may use a secret of the type.
 func (t Type) ForGateway() bool { return gatewayTypes[t] }

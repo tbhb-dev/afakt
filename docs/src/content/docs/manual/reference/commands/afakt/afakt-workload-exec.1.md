@@ -108,7 +108,10 @@ For an archive, unpack it into a new folder, and swap the folders with the secon
 
 `exec` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. If the error says that `the command may have run in the workload, at least in part`, only a refusal from the workload or a request that wasn't sent proves it didn't start: check what `COMMAND` did before you run it again. An error from the `health` check can also say that the workload is from another version of `afakt`, with the command that deletes it. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself. The error then gives the reason if the workload's log has one. If the error says that `the command may have run in the workload, at least in part`, check what `COMMAND` did before you run it again. Only a refusal from the workload or a request that wasn't sent proves it didn't start. An error from the `health` check can also say that the workload is from another version of `afakt`, with the command that deletes it. After an interrupt or `SIGTERM`, `exec` returns 2.
+
+`137`
+: The command ended with status 137. This happens if the main process ends and takes the command with it. `exec` checks for the main process's exit record for up to one second. It reports the main process's status if it finds the record. Otherwise, it warns that the workload may have run out of memory and shows how to check with `dmesg`.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 
@@ -119,7 +122,7 @@ If the command can't start in the workload, the status is one of these, with a l
 : The program exists, but can't run.
 
 `127`
-: The program doesn't exist.
+: The program or `/workspace` doesn't exist.
 
 ## Examples
 

@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Python security
-description: Start child processes from argument lists, check untrusted input, and keep secrets and file modes tight.
+description: Start child processes from argument lists, check untrusted input, and keep secrets out of logs.
 x-afakt-id: 01mamf04yaeygbdyd6pqtzzs09
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.yaml) sets the rules that apply to every language. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
@@ -39,18 +39,11 @@ x-afakt-rules:
         shows: Data that comes from a request, an API, or a user's file goes through a schema before the code looks at any part of it.
   python-security-005:
     level: must
-    rule: Read each secret from the secret store at the point of use, and keep it out of logs, spans, and error messages.
-    reason: A secret that never leaves the store can't leak from a log.
+    rule: Read each secret from the secret store at the point of use, and keep it out of logs, spans, and error messages. A CI job may receive a secret as an environment variable.
+    reason: A secret that stays out of logs, and stays in the store outside CI, can't leak from a log or a shared environment.
     verification:
       - method: inspection
-        shows: The function that needs a secret gets it from the secret store right there, and no log call, span attribute, or exception text gets the value.
-  python-security-006:
-    level: must
-    rule: Create a file for a secret with mode `0o600`, and a directory for it with mode `0o700`.
-    reason: Other users on the host can't read it.
-    verification:
-      - method: inspection
-        shows: The file for a secret has the mode `0o600` from the call that creates it, before the secret is in it, and its folder has `0o700` in the same way.
+        shows: Outside CI workflows, the function that needs a secret gets it from the secret store right there, whereas in CI workflows it may read an environment variable scoped to that job or step, and logs, spans, and exception text never include the value.
   python-security-007:
     level: must
     rule: Join a path from untrusted input to a base directory, and refuse a result outside the base.
@@ -82,6 +75,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A workflow in `.github/workflows/` runs `pip-audit` for each `uv.lock` every day or more often, and downloads the advisories in that run.
+x-afakt-retired-rules:
+  - python-security-006
 x-afakt-relations:
   see-also:
     - ../python.yaml

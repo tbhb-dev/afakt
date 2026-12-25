@@ -27,6 +27,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
     shows: stand-in
+  - test: "internal/adapter/outbound/agentstore/transcript_test.go#TestStoreLock"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
@@ -45,6 +47,8 @@ x-afakt-code:
     names: [Exec, Signal]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [watchHangup]
+  - file: internal/adapter/outbound/agentstore/store.go
+    names: [Lock]
 ---
 
 # A running command loses its connection
@@ -77,13 +81,15 @@ In a `shell`, Ctrl-P and then Ctrl-Q end it too. That needs an answer from the w
 
 ## Detection
 
-Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so, with `the command may still be running in the workload`, and so does `shell` after Ctrl-P and Ctrl-Q. If something killed `afakt`, there's no message.
+Little. When the Mac's disk is full, `exec` returns 1 with `no space left on device`. That error leaves out that the command still runs. After Ctrl-C, `exec` says so, with `the command may still be running in the workload`, and so does `shell` after Ctrl-P and Ctrl-Q. If `exec` can't write the output and can still report it, it returns 1 with `write the command's output` and the reason. The command can then continue. With the same message, [`run`](run-client-disconnects.md) returns 125 and its supervisor stops the main process. If something killed `afakt`, there's no message.
 
 ## Handling
 
 ### What afakt does
 
 The supervisor notices within a second that the client has gone, and gives up the command's streams. The command keeps running.
+
+For local agent run records, the operating system releases the run's lock when the process holding it ends. A test kills a child process while it holds the lock and then takes the lock again. No command uses this store yet.
 
 ### What to do
 

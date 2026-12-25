@@ -126,6 +126,8 @@ Canceling a sent `exec` before its answer arrives queues a notice. That call sti
 
 In `TestCancelNotices`, the guest stopped reading until the stream window filled. All 16 notices arrived when the guest resumed reading.
 
+Copying a repository with `create --repo` can stall while the guest starts the command or reads the bundle, or while afakt waits for the exit status. The [copy fails after five minutes](repository-copy-fails.md#handling), and `create` deletes the workload because a timeout doesn't end Git in the guest.
+
 ### What to do
 
 Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so press Ctrl-P and then Ctrl-Q instead. That leaves the shell within a second, and its programs may still run in the workload. A test with a stand-in shows that, and nobody has tried it with a real guest that hangs.
@@ -137,5 +139,3 @@ If memory was the reason, start fewer programs at once in the next workload, suc
 ### Not built yet
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. The plan is that they go on waiting, because [silence doesn't end a session](../architecture/workloads/supervision.md#unresponsive-guest). Nobody has decided whether they should say so.
-
-The guest in the VM image that afakt boots today ignores a cancel. The next image has the change.

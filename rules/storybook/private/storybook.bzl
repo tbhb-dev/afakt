@@ -5,6 +5,7 @@
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")
@@ -123,35 +124,78 @@ def _launcher(name, framework, config_dir, node_modules, node_modules_rel, testo
         visibility = ["//visibility:private"],
     )
 
-def tree_path(path, strip_prefix):
-    """A source's path in the copy of the project, and an error, if any.
+def tree_path(path, package):
+    """A file's path in the copy of the project, or None when it has none.
 
     Args:
         path: The file's short path.
-        strip_prefix: The package the project is in, or "" for the root.
+        package: The package the project is in, or "" for the root.
 
     Returns:
-        (path in the tree, None), or (None, error) for a file outside the
-        project's package.
+        The path relative to `package`, or None for a file outside it, in
+        another repository, or in a node_modules tree.
     """
-    if not strip_prefix:
-        return path, None
-    if not path.startswith(strip_prefix + "/"):
-        return None, "srcs: {} isn't under this package, {}".format(path, strip_prefix)
-    return path[len(strip_prefix) + 1:], None
+    prefix = package + "/" if package else ""
+    if path.startswith("../") or not path.startswith(prefix):
+        return None
+    path = path[len(prefix):]
+    return None if "node_modules" in path.split("/") else path
 
-def _tree_path(file, strip_prefix):
-    path, error = tree_path(file.short_path, strip_prefix)
-    if error:
-        fail(error)
-    return path
+def one_per_path(files, package):
+    """The files of the project in `package`, one per path.
+
+    Args:
+        files: Files, several of which can have the same short path.
+        package: The package the project is in, or "" for the root.
+
+    Returns:
+        A list of files. A generated file wins over a source file, so a
+        stale copy in the workspace is never used.
+    """
+    kept = {}
+    for file in files:
+        if tree_path(file.short_path, package) == None:
+            continue
+        if file.short_path not in kept or kept[file.short_path].is_source:
+            kept[file.short_path] = file
+    return kept.values()
+
+def _project_files_impl(ctx):
+    files = [target[DefaultInfo].files for target in ctx.attr.srcs]
+    files += [target[JsInfo].transitive_sources for target in ctx.attr.srcs if JsInfo in target]
+    files = depset(transitive = files).to_list()
+    return [DefaultInfo(files = depset(one_per_path(files, ctx.attr.package)))]
+
+project_files = rule(
+    implementation = _project_files_impl,
+    doc = """The files of the project in `package`, as `one_per_path` picks them.
+
+Each target gives its files and, for a JavaScript library, the sources of its
+dependencies. Such a library also copies its sources to the output tree, so a
+source file listed beside it has two files for one path.""",
+    attrs = {
+        "package": attr.string(),
+        "srcs": attr.label_list(allow_files = True),
+    },
+)
+
+def _project_files(name, srcs, package, testonly):
+    project_files(
+        name = name,
+        srcs = srcs,
+        package = package,
+        tags = ["manual"],
+        testonly = testonly,
+        visibility = ["//visibility:private"],
+    )
+    return [":" + name]
 
 def _storybook_build_impl(ctx):
     out = ctx.actions.declare_directory(ctx.label.name)
     manifest = ctx.actions.declare_file(ctx.label.name + ".manifest")
     ctx.actions.write(
         output = manifest,
-        content = "".join(["{}\t{}\n".format(f.path, _tree_path(f, ctx.attr.strip_prefix)) for f in ctx.files.srcs]),
+        content = "".join(["{}\t{}\n".format(f.path, tree_path(f.short_path, ctx.attr.package)) for f in ctx.files.srcs]),
     )
     ctx.actions.run(
         executable = ctx.executable.tool,
@@ -167,8 +211,8 @@ def _storybook_build_impl(ctx):
 _storybook_build = rule(
     implementation = _storybook_build_impl,
     attrs = {
+        "package": attr.string(),
         "srcs": attr.label_list(allow_files = True),
-        "strip_prefix": attr.string(),
         "tool": attr.label(executable = True, cfg = "exec", mandatory = True),
     },
 )
@@ -192,7 +236,9 @@ def storybook_build(name, srcs, framework, node_modules, config_dir = ".storyboo
     Args:
         name: Target name, and the output directory.
         srcs: The Storybook's files: its config directory, stories and the
-            sources they import, and `package.json`.
+            sources they import, and `package.json`. A `js_library` brings
+            the sources of its dependencies too. Files outside this package
+            and in `node_modules` are left out.
         framework: One of `astro`, `html`, `react` or `web-components`.
         node_modules: The consumer's `npm_link_all_packages` target.
         config_dir: The config directory, relative to this package.
@@ -200,17 +246,19 @@ def storybook_build(name, srcs, framework, node_modules, config_dir = ".storyboo
     """
     rel = _validated(framework, node_modules)
     tool = name + "_launcher"
-    _launcher(tool, framework, config_dir, node_modules, rel, testonly = kwargs.get("testonly", False))
+    package = native.package_name()
+    testonly = kwargs.get("testonly", False)
+    _launcher(tool, framework, config_dir, node_modules, rel, testonly = testonly)
     kwargs.setdefault("target_compatible_with", _NOT_WINDOWS)
     _storybook_build(
         name = name,
-        srcs = srcs,
-        strip_prefix = native.package_name(),
+        srcs = _project_files(name + "_files", srcs, package, testonly),
+        package = package,
         tool = ":" + tool,
         **kwargs
     )
 
-def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook", **kwargs):
+def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook", package = None, **kwargs):
     """Runs every story as a test in the pinned Chromium.
 
     Vitest's browser mode renders each story, runs its play function, and
@@ -222,17 +270,23 @@ def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook
     `parameters.a11y` or `globals.a11y` can relax the check. A run in which
     no story ran fails too.
 
-    The project is this package's, as for storybook_build.
+    The project is this package's, as for storybook_build, unless `package`
+    names another. A component's package can then test only its own stories,
+    under the config of the Storybook above it.
 
     Args:
         name: Target name.
         srcs: The Storybook's files, as for storybook_build.
         framework: One of `astro`, `html`, `react` or `web-components`.
         node_modules: The consumer's `npm_link_all_packages` target.
-        config_dir: The config directory, relative to this package.
+        config_dir: The config directory, relative to `package`.
+        package: The package that holds the Storybook, such as `design`; by
+            default, this one.
         **kwargs: Passed to `tree_check_test`.
     """
     rel = _validated(framework, node_modules)
+    if package == None:
+        package = native.package_name()
     launcher = name + "_launcher"
     _launcher(
         launcher,
@@ -261,15 +315,15 @@ def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook
     tree_check_test(
         name = name,
         env = env,
-        srcs = srcs,
-        strip_prefix = native.package_name(),
+        srcs = _project_files(name + "_files", srcs, package, testonly = True),
+        strip_prefix = package,
         tool = ":" + launcher,
         tool_args = ["test"],
         output_guard = "storybook test: ran [0-9]+ stories",
         **kwargs
     )
 
-def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kwargs):
+def storybook_dev(name, framework, node_modules, config_dir = ".storybook", generated = [], **kwargs):
     """A `bazel run` target that serves this package's Storybook with `storybook dev`.
 
     The server runs on the consumer's own sources in the workspace
@@ -288,6 +342,15 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
     remade each run, unless a directory or link of the consumer's own is
     there. Gitignore and bazelignore it, as for a local `pnpm install`.
 
+    The workspace holds no file that Bazel generates, so name those the
+    Storybook imports in `generated`. A relative import of one, such as
+    `./tokens.css` or `./tokens.json?url`, gets the file in Bazel's output
+    tree, even where the workspace has a file of the same name. Import it by
+    its whole name, extension included, from JavaScript or TypeScript: a CSS
+    `@import` or `url()` doesn't find it. Nothing is written into the
+    workspace for this. After `bazel build` of this target, the running
+    server reloads the files that changed.
+
     It listens on 127.0.0.1:6006 at `/` unless told otherwise, never opens
     a browser and never prompts, so it can run as a background job, and it
     stops the server and exits 0 on SIGINT or SIGTERM. Options come from
@@ -300,12 +363,15 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
         framework: One of `astro`, `html`, `react` or `web-components`.
         node_modules: The consumer's `npm_link_all_packages` target.
         config_dir: The config directory, relative to this package.
+        generated: Labels of the generated files the Storybook imports. `bazel
+            run` builds them.
         **kwargs: Passed to `js_binary`.
     """
     rel = _validated(framework, node_modules)
     env = dict(_ENV)
     env.update(_launcher_env(framework, config_dir, rel))
     env.update({
+        "AFAKT_GENERATED": " ".join(["$(rlocationpaths {})".format(label) for label in generated]),
         "AFAKT_PACKAGE": native.package_name(),
         "AFAKT_STORYBOOK_COMMAND": "dev",
     })
@@ -316,7 +382,7 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
             Label("//:launcher_data"),
             Label("//:node_modules"),
             node_modules,
-        ],
+        ] + generated,
         entry_point = Label("//:launcher"),
         env = env,
         patch_node_fs = False,

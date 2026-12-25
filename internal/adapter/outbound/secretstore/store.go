@@ -165,6 +165,7 @@ func translate(err error) error {
 		secret.ErrLocked:      port.ErrSecretStoreLocked,
 		secret.ErrDenied:      port.ErrSecretStoreDenied,
 		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     port.ErrNoSecretStore,
 		secret.ErrTooLarge:    port.ErrSecretTooLarge,
 	} {
 		if errors.Is(err, from) {

@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/support/program/program_internal_test.go#TestHoldRefusesDuringCleanup"
     shows: stand-in
+  - test: "internal/cmd/afakt/afakt/afakt_test.go#TestWorkerHandoff"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [command-name-taken.md]
@@ -65,6 +67,8 @@ Each program locks `in-use` in its version's folder before it does anything else
 A program that starts while its version changes says `afaktup is changing this version: run the command again`. That's wrong for a program that never belonged to `afaktup`, if its folder is in one called `versions`, such as `~/versions/mine`. It never starts there.
 
 If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afaktup install" to repair it`. That works only for the newest version. An older one gets the same warning at each install, until someone deletes its folder.
+
+If the release directory lacks `afakt-worker`, both worker commands report `afakt-worker is missing from`, with the directory and `install the release again`. `TestWorkerHandoff` and the end-to-end test exercise this with the worker program absent.
 
 ## Handling
 

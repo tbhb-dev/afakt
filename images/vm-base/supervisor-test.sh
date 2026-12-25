@@ -141,6 +141,35 @@ cleaned() {
 df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
+workload 'exit 137' 137 '' \
+  'error: child-exit: child exited with status 137: if nobody killed the command, the workload may have run out of memory'
+# Standard input passes through -i when it closes before the VM finishes booting.
+got=0
+echo hi | AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload run --local -i --rm -- cat \
+  >"$dir/out" 2>"$dir/err" || got=$?
+if [[ $got != 0 || $(<"$dir/out") != hi || -s $dir/err ]]; then
+  printf 'afakt workload run -i cat: status %s, output "%s", errors "%s"\n' \
+    "$got" "$(<"$dir/out")" "$(<"$dir/err")" >&2
+  status=1
+fi
+echo 'afakt workload run -i cat: status 0'
+cleaned
+
+# Keep the main process alive until the exec command has started.
+main_ends_first() (
+  export AFAKT_STORAGE_ASSETS=$assets
+  local id got=0 err
+  id=$("$dir/afakt" workload create --local -- sh -c \
+    'while [ ! -f /workspace/go ]; do sleep 0.1; done') || return
+  "$dir/afakt" workload exec --local "$id" -- sh -c 'touch /workspace/go && exec sleep 60' \
+    </dev/null >"$dir/out" 2>"$dir/err" || got=$?
+  err=$(<"$dir/err")
+  "$dir/afakt" workload delete --local "$id" || return
+
+  printf 'afakt workload exec after the main process ends: status %s, errors "%s"\n' "$got" "$err"
+  [[ $got == 137 && $err == "error: main-process-ends-first: the workload's main process ended with status 0, and that ends every command in the workload" ]]
+)
+main_ends_first || status=1
 cleaned
 
 # exec names its folder itself, because a workload without a main process has none.
@@ -306,15 +335,16 @@ df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage
-# The guest program confirms a save, so this one boots the image of this commit.
-# The first run's workload ends on TERM, and the second one's ignores it.
+  TestPinnedImage TestRunMain
+# Both tests need the guest program of this commit, which confirms a save and the
+# end of an input, so they boot its image. The two runs are for the first test:
+# one workload ends on TERM, and the other one ignores it.
 assets=$dir/built
 mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"

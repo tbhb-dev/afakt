@@ -42,7 +42,7 @@ None if the file is in a private folder, as the default one is. In any other fol
 
 ## Cause
 
-`kill -9`, a closed terminal, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9` and, at `00763aa28`, with the hangup signal of a closed terminal. How often it happens is a guess.
+`kill -9`, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9`. How often it happens is a guess.
 
 ## Prevention
 
@@ -50,7 +50,7 @@ None. A killed process can't clean up.
 
 ## Detection
 
-If the server keeps the file, the start fails within seconds. The error has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. A server that replaces the file doesn't log it.
+If the server keeps the file, the start fails within seconds. The error has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. If a program answers, the error is `server-already-running: a program answers on this socket`. For a normal file or a symbolic link at the path, it's `the file isn't a socket, so afakt keeps it`. A server that replaces the file doesn't log it.
 
 ## Handling
 
@@ -68,7 +68,11 @@ On Windows, the server doesn't check the file, and exits.
 
 ### What to do
 
-If the server exits, check that no other server is running. Then delete the file and start again.
+Don't remove a socket that a program answers on, or a file that isn't a socket. Use the server that answers, or give the new server a socket of its own.
+
+A failed check needs a look first: find out why it failed, and keep the file until you know.
+
+If nothing answers, the next step deletes the file. First confirm that no server or other program uses it. Then delete the stale socket and start again.
 
 ### Not built yet
 

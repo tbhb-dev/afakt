@@ -17,11 +17,13 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/releasefeed/releasefeed_test.go#TestReaderTellsTheFailuresApart"
     shows: stand-in
+  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestCheckShowsBothTimesOfAnExpiredList"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/releasefeed/releasefeed.go
-    names: [refresh, classify]
+    names: [refresh, classify, expired]
   - file: internal/adapter/outbound/releaselist/releaselist.go
     names: [Renew]
 ---
@@ -51,7 +53,7 @@ The publisher can renew the list without a new release.
 
 ## Detection
 
-The check fails with `the release list has expired`. It doesn't say when the list expired, or what time the computer has.
+The check fails with `the release list has expired`. The error then has the time on the computer, in UTC. In most cases it also has the time until which the list was valid. It leaves that time out when only a file that lists the releases has expired.
 
 ## Handling
 
@@ -61,7 +63,7 @@ The check fails with `the release list has expired`. It doesn't say when the lis
 
 ### What to do
 
-First check the date and time of the computer. If they're right, wait for the next list, or tell the maintainer of the releases.
+Compare the computer's time in the error with a clock that you trust. If they differ, correct the computer's clock, and run `afaktup check` again. Otherwise wait for a new list, or tell the maintainer of the releases.
 
 ### Not built yet
 

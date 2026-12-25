@@ -7,9 +7,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
@@ -19,8 +21,9 @@ import (
 // run checks a command of afaktup, with the releases of site and a home folder
 // that the caller has set. A failure writes want to standard error, and any other
 // exit status writes it to standard output. The other stream stays empty, apart from
-// what install tells a person, which run returns. If not, the test ends, because each
-// step builds on the ones before.
+// what install tells a person. If not, the test ends, because each step builds on
+// the ones before. It returns what install tells a person, or otherwise what the
+// command wrote to the stream with want.
 func run(t *testing.T, site *releasetest.Site, code int, want string, args ...string) string {
 	t.Helper()
 
@@ -46,7 +49,11 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 		t.Fatalf("%q: exit %d, %q, %q; want %d, %q", args, got, &stdout, &stderr, code, want)
 	}
 
-	return stderr.String()
+	if told {
+		return stderr.String()
+	}
+
+	return written.String()
 }
 
 // must ends a test that can't go on.
@@ -195,4 +202,37 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 
 	// Only afaktup has moved.
 	run(t, site, 100, "afakt    "+first+"\nafaktup  "+third+"\n", "check", "--plain")
+}
+
+// A list from 30 hours ago stands for a clock that is 30 hours fast.
+//
+//nolint:paralleltest // It sets HOME.
+func TestCheckShowsBothTimesOfAnExpiredList(t *testing.T) {
+	site := releasetest.New(t)
+	site.Age = 30 * time.Hour
+
+	setHome(t, t.TempDir())
+	site.Publish(t, nil, false)
+
+	form := regexp.MustCompile(`\(valid until (\S+Z), computer clock (\S+Z); check the clock`)
+
+	for _, mode := range []string{"--plain", "--json"} {
+		got := run(t, site, 1, "the release list has expired", "check", mode)
+		t.Logf("afaktup check %s: %s", mode, got)
+
+		times := form.FindStringSubmatch(got)
+		if times == nil {
+			t.Fatalf("%s: no two times in %q", mode, got)
+		}
+
+		until, untilErr := time.Parse(time.RFC3339, times[1])
+		clock, clockErr := time.Parse(time.RFC3339, times[2])
+
+		// A timestamp lasts one day, so this one ended 6 hours ago.
+		late := clock.Sub(until) - 6*time.Hour
+		if untilErr != nil || clockErr != nil || late < 0 || late > time.Minute ||
+			time.Since(clock).Abs() > time.Minute {
+			t.Fatalf("%s: wrong times in %q", mode, got)
+		}
+	}
 }
