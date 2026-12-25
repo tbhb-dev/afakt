@@ -36,7 +36,8 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | `the server may have saved the token` | [Something ends the creation of a secret partway](../../knowledge/engineering/faults/secret-create-interrupted.md) |
 | `version-mismatch` | [The server and afakt have different versions](../../knowledge/engineering/faults/server-older-than-afakt.md) |
 | `tool-missing` or `tool-untested` | [A vendor's tool is missing, too old, or too new](../../knowledge/engineering/faults/vendor-tool-unusable.md) |
-| `secret-store-locked` | [The Mac locks its keychain](../../knowledge/engineering/faults/keychain-locked.md), or [asks again](../../knowledge/engineering/faults/keychain-asks-again.md) for permission |
+| `secret-store-locked` | [The Mac locks its keychain](../../knowledge/engineering/faults/keychain-locked.md) |
+| `secret-store-unanswered` | [The keychain asks again](../../knowledge/engineering/faults/keychain-asks-again.md) for permission |
 | A window of macOS that asks about `afakt` and an item in the keychain | [The keychain asks again](../../knowledge/engineering/faults/keychain-asks-again.md) |
 
 ## A workload doesn't start

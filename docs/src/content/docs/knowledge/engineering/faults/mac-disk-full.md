@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [schedule-change-cut-short.md]
@@ -75,7 +77,7 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 `create` and `run` read the free space before they download anything. Below 10 GiB, their error is `mac-disk-full`. It says how much is free, and then `Free some space first. To see your workloads, run afakt workload list --local`. afakt counts only the space that's free right now, so Finder can show more. afakt doesn't watch the space while a workload runs. macOS warns when it runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
-The [watchdog](../architecture/fdir/watchdog.md) can't save its record on a full disk. Each check fails with `write the record`, which continues as `write the record: replace`, and none of them notices that the [server hangs](server-hangs.md). A server can't write its stack dump then either, and logs `stack-dump-failed`, as `"event":"stack-dump-failed"` in its log. Nobody has tried that on a full disk.
+The [watchdog](../architecture/fdir/watchdog.md) logs `record-not-saved` when a full disk keeps it from saving its record, as `"event":"record-not-saved"` in its log. The check then fails with `write the record: replace` and the reason. When that entry repeats with `afakt.server.state` set to `silent` and the same `process.pid`, the [server hangs](server-hangs.md). If the log is a file on the same full disk, those entries are missing too. A server can't write its stack dump then either, and logs `stack-dump-failed`, as `"event":"stack-dump-failed"` in its log. Nobody has tried writing the dump on a full disk.
 
 ## Handling
 
@@ -88,6 +90,8 @@ The supervisor saves the exit status of a main process in a new file, and then r
 `afaktup` deletes what it unpacked and fails with `no space left on device`. It doesn't check the free space first. Moving a link to a version that's already there still worked.
 
 ### What to do
+
+If the server hangs, restart it by hand. The watchdog can't restart it while it can't save its record.
 
 Free some space, or delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space. Once there's space, a workload whose main process has ended changes from `running` to `exited` within about a second. To keep its exit status, free the space before you delete the workload or restart the Mac. Without any workloads left, you can also delete the saved images in `~/Library/Caches/dev.afakt/`. The next `create` downloads what it needs.
 

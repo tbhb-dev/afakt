@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"reflect"
@@ -21,19 +22,26 @@ import (
 
 	"github.com/creack/pty"
 	"golang.org/x/term"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 )
 
 const (
-	childArg  = "terminaltool-child"
-	probeEnv  = "AFAKT_TERMINALTOOL_TEST"
-	interrupt = "interrupt"
-	terminate = "terminate"
-	ignore    = "ignore"
+	childArg        = "terminaltool-child"
+	probeEnv        = "AFAKT_TERMINALTOOL_TEST"
+	interrupt       = "interrupt"
+	terminate       = "terminate"
+	ignore          = "ignore"
+	dirtyDisplay    = "\x1b[>1u\x1b[?25l"
+	repairedDisplay = "\x1b[<u\x1b[>4m\x1b[?25h"
+	sameTTY         = "same tty"
 )
 
-var errStop = errors.New("terminal tool test cancelled")
+var (
+	_       error = syscall.Errno(0)
+	errStop       = errors.New("terminal tool test cancelled")
+)
 
 //coverage:ignore TestMain dispatches to the helper only in the child process.
 func TestMain(m *testing.M) {
@@ -48,6 +56,10 @@ func TestMain(m *testing.M) {
 func child(mode, group string) int {
 	if strconv.Itoa(syscall.Getpgrp()) != group {
 		return 98
+	}
+
+	if display, ok := strings.CutPrefix(mode, "display:"); ok {
+		return displayChild(display)
 	}
 
 	switch mode {
@@ -74,6 +86,47 @@ func child(mode, group string) int {
 	}
 
 	return 96
+}
+
+//coverage:ignore The stand-in runs in a re-executed test binary.
+func displayChild(mode string) int {
+	if mode == ignore {
+		signal.Ignore(syscall.SIGTERM)
+	}
+
+	_, err := term.MakeRaw(int(os.Stdin.Fd()))
+	if err != nil {
+		return 95
+	}
+
+	_, _ = os.Stdout.WriteString(dirtyDisplay + "!")
+
+	switch mode {
+	case "direct", ignore:
+		var input [1]byte
+
+		_, err := io.ReadFull(os.Stdin, input[:])
+		if err != nil {
+			return 94
+		}
+
+		_, _ = os.Stderr.Write(input[:])
+
+		if mode == ignore {
+			<-time.After(15 * time.Second)
+
+			return 93
+		}
+	case "kill":
+	default:
+		status, _ := strconv.Atoi(mode)
+
+		return status
+	}
+
+	_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+
+	return 92
 }
 
 //coverage:ignore The parent test must keep its own signal handling and terminal state.
@@ -159,25 +212,14 @@ func TestRunCancellation(t *testing.T) {
 			lines := bufio.NewReader(output)
 			assertLine(t, lines, "ready")
 
-			raw, err := term.GetState(terminalFD)
-			check(t, err)
-
-			if reflect.DeepEqual(raw, before) {
-				t.Fatal("child did not change the terminal mode")
-			}
+			assertTerminalMode(t, terminalFD, before, true)
 
 			started := time.Now()
 
 			cancel(errStop)
 			<-done
 			checkCancellation(t, mode, time.Since(started), runErr, lines)
-
-			after, err := term.GetState(terminalFD)
-			check(t, err)
-
-			if !reflect.DeepEqual(after, before) {
-				t.Fatal("terminal mode was not restored")
-			}
+			assertTerminalMode(t, terminalFD, before, false)
 		})
 	}
 }
@@ -185,7 +227,9 @@ func TestRunCancellation(t *testing.T) {
 func TestRunStartErrors(t *testing.T) {
 	t.Parallel()
 
-	_, terminal := openTerminal(t)
+	master, terminal := openTerminal(t)
+	screen := bufio.NewReader(master)
+
 	for path, want := range map[string]error{
 		"relative":                 os.ErrInvalid,
 		t.TempDir() + "/not-found": os.ErrNotExist,
@@ -194,6 +238,245 @@ func TestRunStartErrors(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("Run(%q) error = %v, want %v", path, err, want)
 		}
+
+		assertDisplayEnd(t, screen, terminal, "")
+	}
+}
+
+func TestRunKilledDisplay(t *testing.T) {
+	t.Parallel()
+
+	t.Run("direct", func(t *testing.T) {
+		t.Parallel()
+
+		rapid.Check(t, func(run *rapid.T) {
+			input := rapid.Byte().Draw(run, "input")
+			checkKilledDisplay(run, "direct", input, 2*time.Second)
+		})
+	})
+	t.Run("forced", func(t *testing.T) {
+		t.Parallel()
+
+		checkKilledDisplay(t, ignore, '\x03', 10*time.Second)
+	})
+}
+
+func checkKilledDisplay(test terminalTest, mode string, input byte, limit time.Duration) {
+	test.Helper()
+	master, terminal := openTerminal(test)
+	screen := bufio.NewReader(master)
+	terminalFD := int(terminal.Fd())
+	before, err := term.GetState(terminalFD)
+	check(test, err)
+
+	ctx, cancel := context.WithCancelCause(test.Context())
+	done := make(chan struct{})
+
+	var (
+		code   int
+		runErr error
+	)
+
+	test.Cleanup(func() { cancel(errStop); <-done })
+
+	go func() {
+		defer close(done)
+
+		code, runErr = runChild(ctx, terminal, terminal, "display:"+mode)
+	}()
+
+	assertDisplay(test, screen, terminal, dirtyDisplay+"!")
+	assertTerminalMode(test, terminalFD, before, true)
+
+	started := time.Now()
+	_, err = master.Write([]byte{input})
+	check(test, err)
+	assertDisplay(test, screen, terminal, string([]byte{input}))
+
+	if mode == ignore {
+		assertDisplayEnd(test, screen, terminal, "")
+
+		started = time.Now()
+
+		cancel(errStop)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(time.Until(started.Add(limit))):
+		test.Fatalf("Run did not return within %v", limit)
+	}
+
+	if mode == ignore {
+		if code != 0 || !errors.Is(runErr, errStop) || time.Since(started) < 5*time.Second {
+			test.Fatalf(
+				"forced cancellation returned (%d, %v) after %v",
+				code,
+				runErr,
+				time.Since(started),
+			)
+		}
+	} else if code != -1 || runErr != nil {
+		test.Fatalf("direct kill returned (%d, %v), want (-1, nil)", code, runErr)
+	}
+
+	assertDisplayEnd(test, screen, terminal, repairedDisplay)
+	assertTerminalMode(test, terminalFD, before, false)
+}
+
+func TestRunDisplayExit(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(run *rapid.T) {
+		status := rapid.OneOf(
+			rapid.SampledFrom([]int{0, 130, 137}), rapid.IntRange(1, 255),
+		).Draw(run, "status")
+		master, terminal := openTerminal(run)
+
+		code, err := runChild(run.Context(), terminal, terminal, "display:"+strconv.Itoa(status))
+		if code != status || err != nil {
+			run.Fatalf("Run returned (%d, %v), want (%d, nil)", code, err, status)
+		}
+
+		assertDisplayEnd(run, bufio.NewReader(master), terminal, dirtyDisplay+"!")
+	})
+}
+
+func TestRestoreDisplay(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	rapid.Check(t, func(run *rapid.T) {
+		destinations := rapid.SampledFrom([]string{sameTTY, "other tty", "nil", "file", "pipe"})
+		destination := destinations.Draw(run, "destination")
+		master, terminal := openTerminal(run)
+		out, checkOutput := displayDestination(run, dir, destination, terminal)
+
+		code, err := runChild(run.Context(), terminal, out, "display:kill")
+		if code != -1 || err != nil {
+			run.Fatalf("Run returned (%d, %v), want (-1, nil)", code, err)
+		}
+
+		want := ""
+		if destination == sameTTY {
+			want = dirtyDisplay + "!" + repairedDisplay
+		}
+
+		checkOutput()
+		assertDisplayEnd(run, bufio.NewReader(master), terminal, want)
+	})
+}
+
+func displayDestination(
+	run *rapid.T,
+	dir, destination string,
+	terminal *os.File,
+) (*os.File, func()) {
+	const childOutput = dirtyDisplay + "!"
+
+	switch destination {
+	case sameTTY:
+		out, err := os.OpenFile(terminal.Name(), os.O_WRONLY|syscall.O_NOCTTY, 0)
+		check(run, err)
+		run.Cleanup(func() { _ = out.Close() })
+
+		return out, func() {}
+	case "other tty":
+		master, out := openTerminal(run)
+
+		return out, func() { assertDisplayEnd(run, bufio.NewReader(master), out, childOutput) }
+	case "nil":
+		return nil, func() {}
+	case "file":
+		out, err := os.CreateTemp(dir, "output-")
+		check(run, err)
+		run.Cleanup(func() { _ = out.Close() })
+
+		return out, func() {
+			_, err := out.Seek(0, io.SeekStart)
+			check(run, err)
+			assertOutput(run, out, childOutput)
+		}
+	default:
+		reader, out, err := os.Pipe()
+		check(run, err)
+		run.Cleanup(func() { _ = reader.Close(); _ = out.Close() })
+
+		return out, func() {
+			check(run, out.Close())
+			assertOutput(run, reader, childOutput)
+		}
+	}
+}
+
+func TestRestoreDisplayError(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, func(run *rapid.T) {
+		_, terminal := openTerminal(run)
+		status := rapid.SampledFrom([]int{130, -1}).Draw(run, "signal status")
+		mode := interrupt
+
+		if status == -1 {
+			mode = "display:kill"
+		}
+
+		readOnly, err := os.OpenFile(terminal.Name(), os.O_RDONLY|syscall.O_NOCTTY, 0)
+		check(run, err)
+		run.Cleanup(func() { _ = readOnly.Close() })
+
+		terminalFD := int(terminal.Fd())
+		before, err := term.GetState(terminalFD)
+		check(run, err)
+
+		code, err := runChild(run.Context(), terminal, readOnly, mode)
+		if code != status || !errors.Is(err, syscall.EBADF) ||
+			!strings.Contains(err.Error(), "restore terminal display") {
+			run.Fatalf("Run = (%d, %v), want status %d and display write error", code, err, status)
+		}
+
+		assertTerminalMode(run, terminalFD, before, false)
+	})
+}
+
+func assertTerminalMode(test terminalTest, terminalFD int, before *term.State, wantChanged bool) {
+	test.Helper()
+
+	state, err := term.GetState(terminalFD)
+	check(test, err)
+
+	if changed := !reflect.DeepEqual(state, before); changed != wantChanged {
+		test.Fatalf("terminal settings changed = %t, want %t", changed, wantChanged)
+	}
+}
+
+func assertOutput(test terminalTest, reader io.Reader, want string) {
+	test.Helper()
+
+	got, err := io.ReadAll(reader)
+	check(test, err)
+
+	if string(got) != want {
+		test.Fatalf("output %q, want %q", got, want)
+	}
+}
+
+func assertDisplayEnd(test terminalTest, screen *bufio.Reader, terminal *os.File, want string) {
+	test.Helper()
+	// Keep the slave open until the read. The marker exposes any extra output.
+	const end = "\x00"
+
+	_, err := terminal.WriteString(end)
+	check(test, err)
+	assertDisplay(test, screen, terminal, want+end)
+}
+
+func assertDisplay(test terminalTest, screen *bufio.Reader, terminal *os.File, want string) {
+	test.Helper()
+	// macOS PTY masters do not support Go read deadlines.
+	timeout := time.AfterFunc(2*time.Second, func() { _ = terminal.Close() })
+	defer timeout.Stop()
+
+	got, err := screen.ReadString(want[len(want)-1])
+	if err != nil || got != want {
+		test.Fatalf("terminal output (%q, %v), want %q", got, err, want)
 	}
 }
 
@@ -239,7 +522,14 @@ func runChild(ctx context.Context, terminal, out *os.File, mode string) (int, er
 	return status, nil
 }
 
-func openTerminal(t *testing.T) (*os.File, *os.File) {
+type terminalTest interface {
+	rapid.TB
+
+	Cleanup(cleanup func())
+	Context() context.Context
+}
+
+func openTerminal(t terminalTest) (*os.File, *os.File) {
 	t.Helper()
 
 	master, slave, err := pty.Open()
@@ -258,7 +548,7 @@ func assertLine(t *testing.T, lines *bufio.Reader, want string) {
 	}
 }
 
-func check(t *testing.T, err error) {
+func check(t terminalTest, err error) {
 	t.Helper()
 
 	if err != nil {
