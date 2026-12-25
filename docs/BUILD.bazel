@@ -193,26 +193,22 @@ filegroup(
         ":schema",
         ":shared_cue_schema",
     ],
-    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
+    visibility = [
+        "//internal/adapter/outbound/kbcue:__pkg__",
+        "//internal/bootstrap/kb:__pkg__",
+    ],
 )
 
+# Runs `af kb check` on example pages. //docs:kb_check_test checks the site's own.
 js_test(
-    name = "cue_test",
-    size = "medium",
-    data = PAGES + glob(["cue/*.cue"]) + [
-        "src/records/exceptions.ts",
-        ":node_modules/mdast-util-to-string",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
-        ":schema",
-        ":shared_cue_schema",
-        "@afakt_rules//pins:cue",
+    name = "kb_examples_test",
+    size = "small",
+    data = [
+        ":cue_schemas",
+        "//cmd/af",
     ],
-    entry_point = "cue.test.ts",
-    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+    entry_point = "kb-examples.test.ts",
+    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
 )
 
 js_test(
@@ -221,6 +217,7 @@ js_test(
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
         "src/records/exceptions.ts",
         "src/records/target.ts",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",

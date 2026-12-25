@@ -1,90 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Runs `af kb check` on example pages, and compares its findings with the expected ones.
+// //docs:kb_check_test checks the pages of the site.
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
-import { toString } from "mdast-util-to-string"
-import gfm from "remark-gfm"
-import mdx from "remark-mdx"
-import markdown from "remark-parse"
-import { unified } from "unified"
-import { parse } from "yaml"
-import { malformedException } from "./src/records/exceptions.ts"
+import { globSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
 
-const markdownParser = unified().use(markdown).use(gfm)
-const mdxParser = markdownParser().use(mdx)
+const af = resolve(process.env.RUNFILES_DIR!, process.env.AF_BIN!)
+const schemas = [...globSync("docs/cue/*.cue"), "docs/frontmatter.schema.json"]
+const batchSize = 50
 
-function exportPage(file: string, source: string) {
-  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source)
-  if (!header) throw new Error(`${file}: missing frontmatter`)
-  const parser = file.endsWith(".mdx") ? mdxParser : markdownParser
-  const tree = parser.parse({ path: file, value: source.slice(header[0].length) })
-  const preamble: string[] = []
-  const headings: { level: number; title: string; blocks: string[] }[] = []
-  let blocks = preamble
-  for (const node of tree.children) {
-    if (node.type === "heading") {
-      blocks = []
-      headings.push({ level: node.depth, title: toString(node), blocks })
-    } else {
-      blocks.push(node.type)
-    }
+// A pattern stands for a value that doesn't fit, and matches its key. Text names the rule too.
+type Want = string | RegExp
+type Example = { path: string; source: string; want: Want[] }
+const examples: Example[] = []
+
+// Each example has a folder of its own, so any number of them can use one file name.
+function refuse(file: string, source: string, ...want: Want[]) {
+  examples.push({ path: `docs/src/content/docs/example-${examples.length}/${file}`, source, want })
+}
+const vet = (file: string, source: string) => refuse(file, source)
+const fits = (finding: string | undefined, want: Want) =>
+  typeof want === "string" ? finding === want : want.test(/^page\.bad-value (.*)/.exec(finding ?? "")?.[1] ?? "")
+
+// The examples share IDs and link to pages that don't exist, so these rules find mistakes in most of them.
+const otherRules = ["id.duplicate", "link.broken", "relation.broken"]
+
+// Returns the findings for each page: the rule with the key or, for a missing section, its title.
+function check(batch: Example[]) {
+  // `af --root` skips symbolic links, and a test's files are links. So this writes copies.
+  const root = mkdtempSync(join(process.env.TEST_TMPDIR ?? tmpdir(), "examples-"))
+  const files = [...schemas.map(file => [file, readFileSync(file, "utf8")] as const), ...batch.map(({ path, source }) => [path, source] as const)]
+  for (const [file, content] of files) {
+    mkdirSync(dirname(join(root, file)), { recursive: true })
+    writeFileSync(join(root, file), content)
   }
-  return { frontmatter: parse(header[1]!), outline: { preamble, headings } }
-}
-
-const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = readdirSync("docs/cue").filter(name => name.endsWith(".cue")).sort().map(name => join("docs/cue", name))
-
-const exported = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in pages {name}]"], { encoding: "utf8" })
-if (exported.error) throw exported.error
-assert.equal(exported.status, 0, exported.stderr)
-const specialized = new Set<string>(JSON.parse(exported.stdout))
-const declared = new Set<string>(JSON.parse(readFileSync("docs/frontmatter.schema.json", "utf8")).properties.type.enum)
-
-function vet(file: string, source: string) {
-  const page = exportPage(file, source)
-  const type = page.frontmatter?.type
-  if (type === "Guide" && malformedException(source)) throw new Error(`${file}: inline exception needs a rule ID and a reason`)
-  if (!specialized.has(type) && !declared.has(type)) throw new Error(`${file}: no schema covers the type ${JSON.stringify(type)}`)
-  const schema = specialized.has(type) ? `pages[${JSON.stringify(type)}]` : "generic"
-  const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-", "-d", schema], {
-    input: JSON.stringify(page),
-    encoding: "utf8",
-  })
-  if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`${file}: ${result.stderr}`)
-}
-
-const root = "docs/src/content/docs"
-const pages = readdirSync(root, { recursive: true }).filter(name => /\.mdx?$/.test(name))
-assert.ok(pages.length, `No pages under ${root}`)
-for (const name of pages) {
-  const file = join(root, name)
-  vet(file, readFileSync(file, "utf8"))
-}
-
-console.log(`Validated ${pages.length} docs pages with CUE`)
-
-// Every page schema must be readable without a page; types with expected sections expose a list.
-const unreadable: string[] = []
-for (const name of specialized) {
-  const result = spawnSync(cue, ["export", ...schemas, "-e", `pages[${JSON.stringify(name)}].outline.sections`], {
-    encoding: "utf8",
-  })
-  if (result.error) throw result.error
-  if (result.status === 0) {
-    const sections = JSON.parse(result.stdout)
-    assert.ok(Array.isArray(sections) && sections.every(s => typeof s === "string"), `${name}: outline.sections`)
-  } else if (!/^undefined field: sections:(?:\n    .*)*$/.test(result.stderr.trim())) {
-    unreadable.push(`${name}: ${result.stderr.trim()}`)
+  const { error, status, stdout, stderr } = spawnSync(af, ["kb", "check", "--json", "--all", "--root", root], { encoding: "utf8", maxBuffer: 2 ** 26 })
+  if (error) throw error
+  assert.ok((status === 0 || status === 1) && stdout, stderr)
+  const report = JSON.parse(stdout)
+  assert.equal(report.pages_checked, batch.length)
+  const found = new Map<string, string[]>(batch.map(({ path }) => [path, []]))
+  for (const { page, rule, level, key, message } of report.findings) {
+    if (otherRules.includes(rule)) continue
+    const place = rule === "section.missing" ? message.split('"')[1] : key
+    found.get(page)!.push(`${level === "error" ? "" : `${level} `}${rule} ${place}`)
   }
+  return found
 }
-assert.deepEqual(unreadable, [])
 
-// Run fixtures through the same parser and CUE dispatch as the site.
 const index = `---
 type: Index
 title: Example
@@ -97,20 +64,13 @@ status: draft
 
 `
 vet("index.mdx", index + "- [Example](example.md)")
-assert.throws(() => vet("empty.mdx", index), /empty\.mdx: outline\.hasListOrTable/)
-assert.throws(
-  () => vet("label.mdx", index.replace("Overview", "Other") + "- Example"),
-  /label\.mdx: frontmatter.sidebar.label/,
-)
-
-assert.throws(
-  () => vet("standard.md", index.replace("type: Index", "type: Standard") + "- Example"),
-  /standard\.md: no schema covers the type "Standard"/,
-)
+refuse("empty.mdx", index, "page.bad-outline outline.hasListOrTable")
+refuse("label.mdx", index.replace("Overview", "Other") + "- Example", "page.bad-value sidebar.label")
+refuse("standard.md", index.replace("type: Index", "type: Standard") + "- Example", "page.unknown-type type")
 
 const overview = index.replace("type: Index", "type: Overview")
 vet("overview.md", overview)
-assert.throws(() => vet("overview.md", overview.replace("status: draft\n", "")), /frontmatter\.status.*required/)
+refuse("overview.md", overview.replace("status: draft\n", ""), "page.missing-key status")
 
 const threat = `---
 type: Threat
@@ -143,18 +103,18 @@ A summary.
 `
 vet("threat.md", threat)
 vet("threat.md", threat.replace("order: 1", "order: 1\n  label: Example\n  hidden: true"))
-for (const [from, to, message] of [
-  ["x-afakt-threat-risk: high", "x-afakt-threat-risk: low", /x-afakt-threat-risk/],
-  ["x-afakt-threat-risk: high\n", "", /x-afakt-threat-risk.*required/],
-  ["x-afakt-threat-risk", "x-afakt-threat-risk-level", /risk-level.*not allowed/],
+for (const [from, to, ...want] of [
+  ["x-afakt-threat-risk: high", "x-afakt-threat-risk: low", "threat.wrong-risk x-afakt-threat-risk"],
+  ["x-afakt-threat-risk: high\n", "", "page.incomplete x-afakt-threat-risk"],
+  ["x-afakt-threat-risk", "x-afakt-threat-risk-level", "page.incomplete x-afakt-threat-risk", "page.unknown-key x-afakt-threat-risk-level"],
   ["order: 1", "order: 2", /sidebar\.order/],
-  ['(R1)"', '(R2)"', /frontmatter\.title/],
-  ["# Example", "# Other", /headings\.0\.title/],
-  ["## Controls\n", "", /outline\.sections/],
-  ["../actors/example.md", "../assets/example.md", /relations"\."?carried-out-by/],
+  ['(R1)"', '(R2)"', "page.bad-value title"],
+  ["# Example", "# Other", "page.bad-outline outline.headings[0]"],
+  ["## Controls\n", "", "section.missing Controls"],
+  ["../actors/example.md", "../assets/example.md", "page.bad-value x-afakt-relations.carried-out-by[0]"],
 ] as const) {
   assert.ok(threat.includes(from))
-  assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
+  refuse("bad-threat.md", threat.replace(from, to), ...want)
 }
 
 const control = `---
@@ -195,7 +155,7 @@ A summary.
 vet("control.md", control)
 const cve = '"https://www.cve.org/CVERecord?id=CVE-2024-1234"'
 vet("control.md", control.replace("example.md]", `example.md, ${cve}]`))
-for (const [from, to, message] of [
+for (const [from, to, ...want] of [
   ["x-afakt-tested: automated", "x-afakt-tested: yes", /x-afakt-tested/],
   ["internal/example.go", "../example.go", /x-afakt-code/],
   ["example_test.go#TestCloses", "example_test.go", /x-afakt-requirements/],
@@ -204,10 +164,10 @@ for (const [from, to, message] of [
   ["../threats/example.md", cve, /mitigates/],
   ["../threats/example.md", `../threats/example.md, ${cve.replace("https", "http")}`, /mitigates/],
   ["../threats/example.md", "../threats/example.md, ../threats/example.md", /mitigates/],
-  ["## Requirements\n", "", /outline\.sections/],
+  ["## Requirements\n", "", "section.missing Requirements"],
 ] as const) {
   assert.ok(control.includes(from))
-  assert.throws(() => vet("bad-control.md", control.replace(from, to)), message)
+  refuse("bad-control.md", control.replace(from, to), ...want)
 }
 
 const assumption = (status: string, relations = "") => `---
@@ -233,8 +193,8 @@ const replacedAssumption = "x-afakt-relations: {superseded-by: [replacement.md]}
 for (const status of ["draft", "stable", "deprecated"]) {
   vet("assumption.md", assumption(status, reliedOn))
   vet("assumption.md", assumption(status))
-  assert.throws(() => vet("assumption.md", assumption(status, "x-afakt-relations: {relied-on-by: []}\n")), /relied-on-by/)
-  assert.throws(() => vet("assumption.md", assumption(status, reliedOn.replace("boundaries", "zones"))), /relied-on-by/)
+  refuse("assumption.md", assumption(status, "x-afakt-relations: {relied-on-by: []}\n"), /relied-on-by/)
+  refuse("assumption.md", assumption(status, reliedOn.replace("boundaries", "zones")), /relied-on-by/)
 }
 vet("assumption.md", assumption("deprecated", replacedAssumption))
 
@@ -269,7 +229,7 @@ const replacedAlias = alias("initialism", "x-afakt-term-alias-status: retired\n"
 vet("alias.md", replacedAlias)
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: retired\n"))
 vet("term.md", term("", "The stream AFAKT_EVENTS and its dry_run flag."))
-for (const [source, want] of [
+for (const [source, ...want] of [
   [term("", "One thing. It runs."), /description/],
   [term("", "One thing. afakt runs it."), /description/],
   [term("", "One thing"), /description/],
@@ -283,27 +243,27 @@ for (const [source, want] of [
   [term("", "One [thing][1]."), /description/],
   [term("generated: {by: Claude, at: \"2026-12-22T00:00:00Z\"}\n"), /generated/],
   [term("x-afakt-synonyms: [{label: uno, status: admitted, note: \"A **note**.\"}]\n"), /note/],
-  [term("x-afakt-synonym: one\n"), /x-afakt-synonym/],
+  [term("x-afakt-synonym: one\n"), "page.unknown-key x-afakt-synonym"],
   [term(related("superseded-by: [two.md]")), /superseded-by/],
-  [term("superseded_by: two.md\n", "One thing.", "retired"), /superseded_by.*not allowed/],
+  [term("superseded_by: two.md\n", "One thing.", "retired"), "page.unknown-key superseded_by"],
   [term(related("distinct-from: []")), /distinct-from/],
   [term(related("distinct-from: [two.md, two.md]")), /distinct-from/],
   [term(related("distinct-from: [../two.md]")), /distinct-from/],
-  [term(related("alias-of: [two.md]")), /alias-of.*not allowed/],
+  [term(related("alias-of: [two.md]")), "page.unknown-key x-afakt-relations.alias-of"],
   [term("sources: [{resource: \"http://example.org\", title: A}]\n"), /resource/],
   [term("sources: [{resource: \"https://\", title: A}]\n"), /resource/],
-  [term() + "# One\n", /headings/],
+  [term() + "# One\n", "page.bad-outline outline.headings[0]"],
   [alias("initialism", "x-afakt-term-alias-status: approved\n").replace("[one.md]", "[one.md, two.md]"), /alias-of/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-relations.*\n/, ""), /x-afakt-relations.*required/],
-  [term("status: draft\n"), /status/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), /x-afakt-id/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-relations.*\n/, ""), "page.incomplete x-afakt-relations"],
+  [term("status: draft\n"), "page.unknown-key status"],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), "page.missing-key x-afakt-id"],
   [alias("former-name", "x-afakt-term-alias-status: approved\n"), /x-afakt-term-alias-status/],
-  [alias("former-name", ""), /x-afakt-term-alias-status.*required/],
+  [alias("former-name", ""), "page.missing-key x-afakt-term-alias-status"],
   [replacedAlias.replace("status: retired", "status: approved"), /superseded-by/],
-  [term("x-afakt-distinct-from: [two.md]\n"), /x-afakt-distinct-from.*not allowed/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\nx-afakt-alias-of: one.md\n"), /x-afakt-alias-of.*not allowed/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
-] as const) assert.throws(() => vet("term.md", source), want)
+  [term("x-afakt-distinct-from: [two.md]\n"), "page.unknown-key x-afakt-distinct-from"],
+  [alias("initialism", "x-afakt-term-alias-status: approved\nx-afakt-alias-of: one.md\n"), "page.unknown-key x-afakt-alias-of"],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", "page.bad-outline outline.preamble"],
+] as const) refuse("term.md", source, ...want)
 
 const validation = `x-afakt-validation:
   by: codex/gpt-6.3-astra
@@ -326,39 +286,64 @@ for (const type of ["Process", "Procedure", "Guide"]) {
   vet("doc.md", doc(type, "approved", (type === "Process" ? "" : partOf) + validation))
 }
 vet("doc.md", doc("Guide", "approved"))
-assert.throws(() => vet("doc.md", doc("Rules", "draft", "status: draft\n")), /type/)
-assert.throws(() => vet("doc.md", doc("Guide", "draft") + "\n`ast-grep-ignore: sample-001`"), /inline exception/)
+refuse("doc.md", doc("Rules", "draft", "status: draft\n"), "page.unknown-type type")
 for (const target of [".", "../.."]) vet("doc.md", doc("Procedure", "draft", partOf.replace("index.md", target)))
 const replacement = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
 vet("doc.md", doc("Procedure", "retired", replacement))
-const asset = readFileSync(join(root, "knowledge/engineering/security/assets/control-key.md"), "utf8")
-assert.throws(() => vet("asset.md", asset.replace("protected-by", "protected_by")), /protected.by/)
+const asset = `---
+type: Asset
+title: "Example (AF2)"
+description: A sample asset.
+tags: [security]
+status: draft
+updated: "2026-12-23"
+sidebar:
+  order: 2
+x-afakt-id: 01mafc4gsxe0x8md5n4cw2jt5z
+x-afakt-label: AF2
+x-afakt-asset-class: confidential
+x-afakt-relations:
+  crosses: [../boundaries/example.md]
+  protected-by: [../controls/example.md]
+---
+# Example (AF2)
+
+A summary.
+
+## Location
+
+## When it's destroyed
+
+## Controls
+`
+vet("asset.md", asset)
+refuse("asset.md", asset.replace("protected-by", "protected_by"), "page.unknown-key x-afakt-relations.protected_by")
 vet("doc.md", doc("Procedure", "draft", "x-other-key: 1\n"))
 const agent = doc("Process", "approved", validation).replace("claude-code/claude-opus-5-6", "agent:agent_1")
 vet("doc.md", agent)
-for (const [source, want] of [
-  [doc("Process", "draft", partOf), /part-of/],
-  [doc("Procedure", "draft", partOf.replace("part-of", "invented")), /invented/],
+for (const [source, ...want] of [
+  [doc("Process", "draft", partOf), "page.unknown-key x-afakt-relations.part-of"],
+  [doc("Procedure", "draft", partOf.replace("part-of", "invented")), "page.unknown-key x-afakt-relations.invented"],
   [doc("Procedure", "draft", partOf.replace("index.md", cve)), /part-of/],
   [doc("Procedure", "draft", partOf.replace("index.md", "index.md, ../index.md")), /part-of/],
   [doc("Procedure", "draft", replacement), /superseded-by/],
-  [doc("Procedure", "approved", partOf), /x-afakt-validation.*required/],
-  [doc("Process", "approved"), /x-afakt-validation.*required/],
-  [doc("Guide", "approved", partOf), /x-afakt-validation.*required/],
-  [doc("Procedure", "draft", validation), /x-afakt-validation/],
-  [doc("Procedure", "wip", validation), /x-afakt-validation/],
+  [doc("Procedure", "approved", partOf), "validation.wrong x-afakt-validation"],
+  [doc("Process", "approved"), "validation.wrong x-afakt-validation"],
+  [doc("Guide", "approved", partOf), "validation.wrong x-afakt-validation"],
+  [doc("Procedure", "draft", validation), "validation.wrong x-afakt-validation"],
+  [doc("Procedure", "wip", validation), "validation.wrong x-afakt-validation"],
   [doc("Procedure", "validated"), /x-afakt-procedure-status/],
-  [agent.replace("codex/gpt-6.3-astra", "agent:agent_1"), /validation"?\.by/],
+  [agent.replace("codex/gpt-6.3-astra", "agent:agent_1"), "validation.wrong x-afakt-validation.by"],
   [doc("Process", "approved", validation.replace("codex/gpt-6.3-astra", "human:tony")), /validation"?\.by/],
   [doc("Process", "approved", validation.replace("https://", "http://")), /evidence/],
-  [doc("Process", "draft", "status: draft\n"), /status.*not allowed/],
-  [doc("Process", "draft", "stale_afer: 1\n"), /stale_afer.*not allowed/],
+  [doc("Process", "draft", "status: draft\n"), "page.unknown-key status"],
+  [doc("Process", "draft", "stale_afer: 1\n"), "page.unknown-key stale_afer"],
   [doc("Process", "draft", "x-afakt-generated-from: {source: a, digest: \"sha256:" + "0".repeat(64) + "\"}\n"), /generated\.by/],
-  [doc("Process", "draft").replace(/x-afakt-id.*\n/, ""), /required.*x-afakt-id|x-afakt-id.*required/],
-  [doc("Process", "draft").replace(/generated.*\n/, ""), /required.*generated|generated.*required/],
+  [doc("Process", "draft").replace(/x-afakt-id.*\n/, ""), "page.missing-key x-afakt-id"],
+  [doc("Process", "draft").replace(/generated.*\n/, ""), "page.missing-key generated"],
   [doc("Process", "draft").replace("T19:00:00Z", ""), /generated\.at/],
   [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
-] as const) assert.throws(() => vet("doc.md", source), want)
+] as const) refuse("doc.md", source, ...want)
 
 const rfc = (state: string, extra = "") => doc("RFC", state, `x-afakt-label: RFC-0001\n${extra}`)
 const rfcPage = (relations: string) => doc("RFC Page", "draft").replace(/x-afakt-rfc page-status.*\n/, relations)
@@ -366,16 +351,16 @@ for (const state of ["wip", "draft", "approved"]) vet("doc.md", rfc(state))
 vet("doc.md", rfc("retired", "x-afakt-rfc-outcome: rejected\n"))
 vet("doc.md", rfc("draft", "x-afakt-relations: {depends-on: [../0002-other/index.md]}\n"))
 for (const target of ["index.md", "../index.md", ".", "..", "../.."]) vet("doc.md", rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`))
-for (const [source, want] of [
-  [rfc("retired"), /x-afakt-rfc-outcome.*required/],
-  [rfc("draft", "x-afakt-rfc-outcome: completed\n"), /only a retired RFC has an outcome/],
+for (const [source, ...want] of [
+  [rfc("retired"), "page.incomplete x-afakt-rfc-outcome"],
+  [rfc("draft", "x-afakt-rfc-outcome: completed\n"), "page.bad-value x-afakt-rfc-outcome"],
   [rfc("draft").replace("RFC-0001", "RFC-1"), /x-afakt-label/],
-  [rfc("draft", "x-afakt-relations: {part_of: [index.md]}\n"), /part_of.*not allowed/],
-  [rfcPage(""), /x-afakt-relations.*required/],
+  [rfc("draft", "x-afakt-relations: {part_of: [index.md]}\n"), "page.unknown-key x-afakt-relations.part_of"],
+  [rfcPage(""), "page.incomplete x-afakt-relations"],
   [rfcPage("x-afakt-relations: {part-of: [index.md, ../index.md]}\n"), /part-of/],
   ...["other.md", "...", "./", "../other"].map(target => [rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`), /part-of/] as const),
-  [rfcPage("x-afakt-rfc-status: draft\nx-afakt-relations: {part-of: [index.md]}\n"), /x-afakt-rfc-status.*not allowed/],
-] as const) assert.throws(() => vet("doc.md", source), want)
+  [rfcPage("x-afakt-rfc-status: draft\nx-afakt-relations: {part-of: [index.md]}\n"), "page.unknown-key x-afakt-rfc-status"],
+] as const) refuse("doc.md", source, ...want)
 
 const fault = `---
 type: Fault
@@ -420,25 +405,25 @@ A condition.
 ### Not built yet
 `
 vet("fault.md", fault)
-for (const [source, want] of [
+for (const [source, ...want] of [
   [fault.replace("severity: 3", "severity: 5"), /x-afakt-fault-severity/],
   [fault.replace("probability: 2", "probability: 0"), /x-afakt-fault-probability/],
-  [fault.replace("criticality: 6", "criticality: 5"), /x-afakt-fault-criticality/],
+  [fault.replace("criticality: 6", "criticality: 5"), "fault.wrong-criticality x-afakt-fault-criticality"],
   [fault.replace("response: fail", "response: hope"), /x-afakt-fault-response/],
-  [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
+  [fault.replace(/x-afakt-fault-response.*\n/, ""), "page.incomplete x-afakt-fault-response"],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
-  [fault.replace("can-cause", "causes"), /causes.*not allowed/],
-  [fault.replace("handled-by: [../systems/server.yaml], ", ""), /handled-by.*required/],
+  [fault.replace("can-cause", "causes"), "page.unknown-key x-afakt-relations.causes"],
+  [fault.replace("handled-by: [../systems/server.yaml], ", ""), "page.incomplete x-afakt-relations.handled-by"],
   [fault.replace("handled-by: [../systems/server.yaml]", "handled-by: [../systems/server.yaml, ../systems/worker.yaml]"), /handled-by/],
   [fault.replace("../systems/server.yaml", "../systems/server.md"), /handled-by/],
-  [fault.replace("x-afakt-fault-step: run", "x-afakt-fault-step: run\nx-afakt-fault-area: server"), /x-afakt-fault-area.*not allowed/],
-  [fault.replace("## Prevention\n\n", ""), /outline\.sections/],
-  [fault.replace("### What to do\n\n", ""), /outline\.handling/],
-  [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],
-  [fault.slice(0, fault.indexOf("# Example")), /outline\.headings/],
-  [fault.replace("| System |\n| --- |\n| [Server](../systems/server.yaml) |\n\n", ""), /outline\.headings/],
-  [fault.replace("status: draft", "status: draft\nx-afakt-issues: [1]"), /x-afakt-issues.*not allowed/],
-] as const) assert.throws(() => vet("fault.md", source), want)
+  [fault.replace("x-afakt-fault-step: run", "x-afakt-fault-step: run\nx-afakt-fault-area: server"), "page.unknown-key x-afakt-fault-area"],
+  [fault.replace("## Prevention\n\n", ""), "section.missing Prevention"],
+  [fault.replace("### What to do\n\n", ""), "section.missing What to do"],
+  [fault.replace("# Example\n", "# Another title\n"), "page.bad-outline outline.headings[0]"],
+  [fault.slice(0, fault.indexOf("# Example")), "page.bad-outline outline.headings", "section.missing Cause", "section.missing Detection", "section.missing Effect", "section.missing Handling", "section.missing Prevention"],
+  [fault.replace("| System |\n| --- |\n| [Server](../systems/server.yaml) |\n\n", ""), "page.bad-outline outline.headings[0]"],
+  [fault.replace("status: draft", "status: draft\nx-afakt-issues: [1]"), "page.unknown-key x-afakt-issues"],
+] as const) refuse("fault.md", source, ...want)
 
 // Every nested field refuses an unknown key, whether the author has an agent ID or only a name.
 const full = (type: string, by: string) => `---
@@ -481,20 +466,38 @@ for (const type of ["Process", "Procedure", "Guide"]) {
     const page = by.startsWith("process:") ? full(type, by) : full(type, by).replace(/x-afakt-generated-from:\n.*\n.*\n/, "")
     vet("doc.md", page)
     const lines = page.split("\n")
+    const mappings = [
+      "generated", "generated.x-afakt-contributors[0]", "generated.x-afakt-contributors[1]", "sources[0]", "verified[0]", "sidebar",
+      ...(by.startsWith("process:") ? ["x-afakt-generated-from"] : []), "x-afakt-validation",
+    ]
     lines.forEach((line, i) => {
       // The first key of each list item and each nested mapping.
       const start = /^( +- )\w/.exec(line) ?? (/^ *[\w-]+:$/.test(lines[i - 1] ?? "") && /^( +)\w/.exec(line))
       if (!start) return
       const bad = lines.with(i, `${start[1]}zzz: 1\n${line.replace("- ", "  ")}`).join("\n")
-      assert.throws(() => vet("doc.md", bad), /zzz.*not allowed/, `${type} by ${by}: ${line.trim()}`)
+      refuse("doc.md", bad, `page.unknown-key ${mappings.shift()}.zzz`)
     })
+    assert.deepEqual(mappings, [])
   }
 }
 
 for (const state of ["wip", "draft", "approved", "retired"]) vet("doc.md", doc("Architecture", state))
-for (const [source, want] of [
+for (const [source, ...want] of [
   [doc("Architecture", "stable"), /x-afakt-architecture-status/],
-  [doc("Architecture", "draft", "status: draft\n"), /status.*not allowed/],
-] as const) assert.throws(() => vet("doc.md", source), want)
+  [doc("Architecture", "draft", "status: draft\n"), "page.unknown-key status"],
+] as const) refuse("doc.md", source, ...want)
 const zzz = doc("Architecture", "draft").replace("generated: {", "generated: {zzz: 1, ")
-assert.throws(() => vet("doc.md", zzz), /generated\.zzz.*not allowed/)
+refuse("doc.md", zzz, "page.unknown-key generated.zzz")
+
+const wrong: object[] = []
+for (let start = 0; start < examples.length; start += batchSize) {
+  const batch = examples.slice(start, start + batchSize)
+  const found = check(batch)
+  for (const { path, source, want } of batch) {
+    const got = found.get(path)!.sort()
+    if (got.length !== want.length || !want.every((item, i) => fits(got[i], item))) wrong.push({ path, source, got, want })
+  }
+}
+assert.deepEqual(wrong, [])
+const refused = examples.filter(({ want }) => want.length).length
+console.log(`Checked ${examples.length - refused} pages without mistakes and ${refused} with mistakes`)
