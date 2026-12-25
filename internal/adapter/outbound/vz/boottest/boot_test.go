@@ -234,10 +234,8 @@ func TestBootAndShutdown(t *testing.T) {
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestAttach(t *testing.T) {
-	const size = 3 << 20
-
 	running, connected, spec := start(t, "", "sh", "-c",
-		fmt.Sprintf("touch started; head -c %d /dev/zero | tr '\\0' x; exit 5", size))
+		"touch started; head -c 3000000 /dev/zero | tr '\\0' x; exit 5")
 
 	time.Sleep(time.Second)
 
@@ -246,7 +244,7 @@ func TestAttach(t *testing.T) {
 		t.Errorf("a command before the main process: %v", err)
 	}
 
-	connected.expectMain(fmt.Sprintf(`%q "" 5 <nil>`, strings.Repeat("x", size)))
+	connected.expectMain(fmt.Sprintf(`%q "" 5 <nil>`, strings.Repeat("x", 3_000_000)))
 
 	if code := <-connected.exits; code != 5 {
 		t.Errorf("the main process ended with %d", code)
@@ -268,11 +266,9 @@ func TestWrongCertificate(t *testing.T) {
 	running, began := boot(t, spec), time.Now()
 
 	_, err := connect(t, running.Guest(), other)
-
-	took := time.Since(began)
 	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") ||
-		took > refusalLimit {
-		t.Errorf("got %v after %v", err, took)
+		time.Since(began) > refusalLimit {
+		t.Errorf("got %v after %v", err, time.Since(began))
 	}
 }
 
