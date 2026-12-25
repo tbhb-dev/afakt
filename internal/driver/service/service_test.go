@@ -31,7 +31,7 @@ func TestUnsupported(t *testing.T) {
 	_, process := driver.Process(t.Context(), "it")
 	restart, disable := driver.Restart(t.Context(), "it"), driver.Disable(t.Context(), "it")
 
-	signal := driver.Signal(t.Context(), "it", "SIGQUIT")
+	signal := driver.Signal(t.Context(), "it", 1, os.Interrupt)
 
 	for _, err := range []error{enable, enabled, process, restart, disable, signal} {
 		if !errors.Is(err, errors.ErrUnsupported) {
