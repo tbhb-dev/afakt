@@ -119,7 +119,7 @@ If the command can't start in the workload, the status is one of these, with a l
 : The program exists, but can't run.
 
 `127`
-: The program doesn't exist.
+: The program or `/workspace` doesn't exist.
 
 ## Examples
 
