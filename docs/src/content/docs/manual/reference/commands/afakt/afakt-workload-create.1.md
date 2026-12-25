@@ -27,7 +27,7 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -50,7 +50,7 @@ A `COMMAND` becomes the workload's main process. `create` prints the workload's 
 
 The command doesn't get any input, and you can't see what it prints. Use [`run`](afakt-workload-run.1.md) for that.
 
-If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID.
+If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID. With `--repo`, closing the terminal stops the launch or the copy and deletes the workload.
 
 ## Arguments
 
@@ -71,6 +71,17 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 
 `--local`
 : Run the workload on this Mac, without a server. Required.
+
+`--repo PATH`
+: Copy the checked-out commit of the Git repository at `PATH` into `/workspace`. You can't combine this option with a `COMMAND` after `--`. Leave out the command and use [`exec`](afakt-workload-exec.1.md) or [`shell`](afakt-workload-shell.1.md) instead.
+
+  Everything in the checked-out commit goes into the workload, including any secret in it. The copy keeps the commit's ID in its message and its timestamp, on a new branch named `copy`. It leaves out the author's name and email address, the commit message, and the branch's name. Uncommitted, untracked, and ignored files, older commits, other branches, and the repository's settings stay on this Mac. Submodules are empty folders, and Git Large File Storage (LFS) files are only pointers.
+
+  With `--llm-profile`, any program in the workload can send everything in the copy to the model provider, even to somebody else's account. Programs in the workload can follow the repository's own settings. In the agent image, Claude Code starts its hooks and Model Context Protocol (MCP) servers without a question.
+
+  Requires Git 2.45.0 or newer on this Mac, and `sh` and `git` in the container image. Standard error shows the copied commit ID, the bundle size, and up to 10 quoted submodule paths that it left out. If the copy fails or a signal interrupts it, `create` deletes the workload and doesn't print an ID. If deleting it also fails, the error includes the workload's ID and the `delete` command.
+
+  With `--repo`, closing the terminal stops the launch or copy and deletes the workload, unlike `create` without `--repo`.
 
 ## Exit status
 
@@ -103,6 +114,12 @@ Create a workload from Debian:
 
 ```sh
 id=$(afakt workload create --local --image debian:stable)
+```
+
+Create a workload with a copy of the current repository's checked-out commit in `/workspace`:
+
+```sh
+id=$(afakt workload create --local --repo .)
 ```
 
 ## See also

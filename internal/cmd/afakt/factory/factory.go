@@ -21,7 +21,10 @@ import (
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
+	// Repository copy messages go to stderr.
+	Create(
+		ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+	) (string, error)
 	// Run is Create, then waits for the main process. remove deletes the
 	// workload afterwards.
 	Run(

@@ -219,7 +219,7 @@ func TestCreateRefusesCommand(t *testing.T) {
 
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg}, io.Discard)
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -236,7 +236,7 @@ func TestCreateRefusesLink(t *testing.T) {
 
 		opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
 
-		_, err := (Workloads{}).Create(t.Context(), opts, nil)
+		_, err := (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("%s: %v", assets, err)
 		}
@@ -271,7 +271,7 @@ func TestLocalControlKey(t *testing.T) {
 		opts      workload.LocalOptions
 	)
 
-	workloadID, err := workloads.Create(ctx, opts, nil)
+	workloadID, err := workloads.Create(ctx, opts, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

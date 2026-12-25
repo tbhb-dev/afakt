@@ -24,7 +24,7 @@ func TestUnsupported(t *testing.T) {
 		opts  workload.LocalOptions
 	)
 
-	_, createErr := local.Create(t.Context(), opts, nil)
+	_, createErr := local.Create(t.Context(), opts, nil, io.Discard)
 	_, runErr := local.Run(t.Context(), opts, nil, false, io.Discard, io.Discard)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)

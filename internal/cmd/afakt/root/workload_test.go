@@ -27,6 +27,7 @@ const (
 type localWorkloads struct {
 	id    string
 	image string
+	repo  string
 	args  []string
 	input bool
 	err   error
@@ -35,10 +36,14 @@ type localWorkloads struct {
 }
 
 func (local *localWorkloads) Create(
-	_ context.Context, opts workload.LocalOptions, command []string,
+	_ context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
-	local.id, local.image, local.args = exampleID, opts.Image, command
+	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
 	local.profile = opts.LLMProfile
+
+	if opts.Repository != "" {
+		_, _ = fmt.Fprintln(stderr, "copying")
+	}
 
 	return local.id, nil
 }
@@ -95,7 +100,7 @@ func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalV
 type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string
-	image                  string //exhaustruct:optional
+	image, repo            string //exhaustruct:optional
 	code                   int
 }
 
@@ -214,6 +219,33 @@ func TestCreateCommand(t *testing.T) {
 	}
 }
 
+func TestCreateRepoCommand(t *testing.T) {
+	t.Parallel()
+
+	const (
+		repoFlag = "--repo"
+		cmdErr   = "error: usage: --repo can't be used with a command after --; " +
+			"leave out the command and use exec or shell\n"
+	)
+
+	for _, test := range []localWorkloadCase{
+		{
+			[]string{createCommand, localFlag, repoFlag, "."},
+			nil, exampleID, exampleID + "\n", "copying\n", "", ".", 0,
+		},
+		{
+			[]string{createCommand, localFlag, repoFlag, "   "},
+			nil, "", "", "error: usage: --repo needs a path\n", "", "", 1,
+		},
+		{
+			[]string{createCommand, localFlag, repoFlag, ".", "--", "ls"},
+			nil, "", "", cmdErr, "", "", 1,
+		},
+	} {
+		test.check(t)
+	}
+}
+
 func (test localWorkloadCase) check(t *testing.T) {
 	t.Helper()
 
@@ -233,8 +265,14 @@ func (test localWorkloadCase) check(t *testing.T) {
 	}
 
 	if !slices.Equal(local.args, test.command) || local.image != test.image ||
-		local.input != slices.Contains(test.args, "-i") {
-		t.Fatalf("args %v, image %q, input %t", local.args, local.image, local.input)
+		local.repo != test.repo || local.input != slices.Contains(test.args, "-i") {
+		t.Fatalf(
+			"args %v, image %q, repo %q, input %t",
+			local.args,
+			local.image,
+			local.repo,
+			local.input,
+		)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {
