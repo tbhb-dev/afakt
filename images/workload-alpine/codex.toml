@@ -3,3 +3,6 @@
 
 # A new version of Codex comes with a new image.
 check_for_update_on_startup = false
+openai_base_url = "https://llm.afakt.internal/backend-api/codex"
+chatgpt_base_url = "https://llm.afakt.internal/backend-api"
+cli_auth_credentials_store = "file"

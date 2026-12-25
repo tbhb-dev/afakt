@@ -130,31 +130,70 @@ func TestLLMProfileStates(t *testing.T) {
 	}
 }
 
-// Whatever a person types, the server and the workload get claude-code:NAME with a
-// valid name, or neither gets anything.
+// Whatever a person types, the server and the workload get claude-code:NAME for a
+// plain valid name, codex:NAME for a valid Codex reference, or neither gets anything.
 func TestLLMProfileNames(t *testing.T) {
 	t.Parallel()
 
 	names := rapid.OneOf(
-		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`), rapid.StringMatching(`[a-z0-9:-]{0,65}`),
-		rapid.SampledFrom([]string{"", " ", ":primary", "primary\n", "../a"}), rapid.String(),
+		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(`codex:[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(`[a-z0-9:-]{0,65}`),
+		rapid.SampledFrom([]string{
+			"", " ", ":primary", "codex:", "codex:Primary", "claude-code:primary",
+			"agy:primary", "codex:a:b", "primary\n", "../a",
+		}),
+		rapid.String(),
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
 		name := names.Draw(run, "name")
+		wantRef := ""
+
+		switch {
+		case strings.HasPrefix(name, "codex:") &&
+			llmprofile.CheckName(strings.TrimPrefix(name, "codex:")) == nil:
+			wantRef = name
+		case llmprofile.CheckName(name) == nil:
+			wantRef = "claude-code:" + name
+		}
 
 		for verb, status := range launchers() {
 			server := &profiles{profile: `{"state":"ready"}`}
 			started, code, _ := launch(t.Context(), verb, name, server)
 
-			want := fmt.Sprintf("%q, %q, 0", "claude-code:"+name, []string{"claude-code:" + name})
-			if llmprofile.CheckName(name) != nil {
-				want = fmt.Sprintf(`"", [], %d`, status)
+			want := fmt.Sprintf(`"", [], %d`, status)
+			if wantRef != "" {
+				want = fmt.Sprintf("%q, %q, 0", wantRef, []string{wantRef})
 			}
 
 			if got := fmt.Sprintf("%q, %q, %d", started, server.asked, code); got != want {
-				run.Fatalf("%s: got %s, want %s", verb, got, want)
+				run.Fatalf("%s (%q): got %s, want %s", verb, name, got, want)
 			}
 		}
 	})
+}
+
+// ReadyLLMProfile refuses unsupported references directly, and a missing Codex
+// profile directs the person to create a codex profile.
+func TestCodexLLMProfile(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{"agy:primary", "claude-code:primary", "codex:Bad"} {
+		server := &profiles{profile: `{"state":"ready"}`}
+
+		_, err := factory.ReadyLLMProfile(t.Context(), server, bad)
+		if err == nil {
+			t.Errorf("ReadyLLMProfile(%q): got nil, want error", bad)
+		}
+	}
+
+	server := &profiles{err: cmdutil.NewCodeError("profile-not-found", "none. Name another one")}
+	started, code, diag := launch(t.Context(), "create --local", "codex:primary", server)
+	want := "error: profile-not-found: The afakt server has no LLM profile codex:primary. " +
+		"Create it: afakt llm profile create codex primary\n"
+
+	if started != "" || code != 1 || diag != want {
+		t.Errorf("missing codex profile: started %q, status %d, %q", started, code, diag)
+	}
 }

@@ -60,7 +60,7 @@ Network
 : There's no network access, so a command can't download anything. With an LLM profile, programs can connect to `llm.afakt.internal` on port 443, and the afakt server passes their requests to the model. A lookup of any other name fails, and so does a connection to any other address.
 
 Model
-: With `--llm-profile`, each command has three variables more. `ANTHROPIC_BASE_URL` is the address above, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. If the image has Claude Code, that works without other settings. The credential stays on the Mac.
+: With `--llm-profile`, each command gets the variables for its provider. For Claude Code (`NAME`), `ANTHROPIC_BASE_URL` is `https://llm.afakt.internal`, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. For Codex (`codex:NAME`), `CODEX_CA_CERTIFICATE` names that certificate, and the agents' image supplies Codex's settings and inert sign-in file. The credential stays on the Mac.
 
   A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB. [Files](#files) says how long it stays.
 

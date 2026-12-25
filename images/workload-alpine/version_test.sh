@@ -25,15 +25,20 @@ run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch"
 
 run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
 "$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
-run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json; touch new' >"$TEST_TMPDIR/home"
+run cat /home/agent/.codex/auth.json >"$TEST_TMPDIR/codex-auth.json"
+"$jq" -e '.auth_mode == "chatgpt" and .tokens.access_token == "placeholder" and .last_refresh == "2099-01-01T00:00:00Z"' "$TEST_TMPDIR/codex-auth.json"
+run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json .codex .codex/auth.json; touch new .codex/new' >"$TEST_TMPDIR/home"
 diff - "$TEST_TMPDIR/home" <<'EOF'
 /workspace
 /home/agent 1000:1000 755
 .claude.json 1000:1000 600
+.codex 1000:1000 700
+.codex/auth.json 1000:1000 600
 EOF
 
-run bash -c 'set -e; id -un; claude --version; codex --version' >"$TEST_TMPDIR/versions"
+run bash -c 'set -e; id -un; claude --version; codex --version; codex login status 2>&1' >"$TEST_TMPDIR/versions"
 cat "$TEST_TMPDIR/versions"
 grep -qx agent "$TEST_TMPDIR/versions"
 grep -qxE '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)' "$TEST_TMPDIR/versions"
 grep -qxE 'codex-cli [0-9]+\.[0-9]+\.[0-9]+' "$TEST_TMPDIR/versions"
+grep -qx 'Logged in using ChatGPT' "$TEST_TMPDIR/versions"

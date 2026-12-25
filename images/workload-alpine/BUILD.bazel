@@ -66,6 +66,20 @@ pkg_tar(
     tags = PRIVATE,
 )
 
+# An inert ChatGPT auth file keeps Codex from asking for a sign-in or refresh.
+# The gateway replaces the placeholder outside the workload.
+pkg_tar(
+    name = "codex_auth",
+    create_parents = False,
+    empty_dirs = ["home/agent/.codex"],
+    extension = "tar.gz",
+    files = {"codex-auth.json": "home/agent/.codex/auth.json"},
+    mode = "0700",
+    modes = {"home/agent/.codex/auth.json": "0600"},
+    owner = "1000.1000",
+    tags = PRIVATE,
+)
+
 [
     oci_image(
         name = arch,
@@ -76,6 +90,7 @@ pkg_tar(
             ":claude_" + arch,
             ":claude_settings",
             ":codex_" + arch,
+            ":codex_auth",
         ],
         workdir = "/workspace",
     )

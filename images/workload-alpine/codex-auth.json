@@ -1,0 +1,10 @@
+{
+  "auth_mode": "chatgpt",
+  "tokens": {
+    "id_token": "e30.e30.fake",
+    "access_token": "placeholder",
+    "refresh_token": "placeholder",
+    "account_id": "placeholder"
+  },
+  "last_refresh": "2099-01-01T00:00:00Z"
+}

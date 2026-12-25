@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -153,13 +154,18 @@ func (w *window) pass(now time.Time) (int, bool) {
 // allowModel lets the programs of a new container use the model proxy that has
 // this CA certificate. The main process and each command of exec get the
 // variables. Those that params has already come later, so they win.
-func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
+func allowModel(params *guestv1.ContainerCreateParams, profile string, certificate []byte) {
 	env := []string{
 		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
 		// Claude Code needs one to start. The gateway puts the real one there.
 		"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
 		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
 	}
+	if strings.HasPrefix(profile, "codex:") {
+		// Codex reads its base URLs and inert auth file from the agents' image.
+		env = []string{"CODEX_CA_CERTIFICATE=" + shared.CACertificatePath}
+	}
+
 	if params.Env != nil {
 		env = slices.Concat(env, *params.Env)
 	}
