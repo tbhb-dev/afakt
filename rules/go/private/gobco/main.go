@@ -50,30 +50,48 @@ type runConfig struct {
 
 func runMain(args []string, stderr *os.File) int {
 	var c runConfig
+
 	fs := flag.NewFlagSet("gobco", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&c.gobco, "gobco", "", "the gobco binary")
 	fs.StringVar(&c.goBin, "go", "", "the go command of the SDK to test with")
 	fs.StringVar(&c.manifest, "manifest", "", "the unit's manifest")
-	fs.StringVar(&c.proxy, "proxy", "", "GOPROXY directory with the module's dependencies; none when empty")
-	fs.StringVar(&c.prefix, "prefix", "", "the module directory, prefixed to the file names reported")
+	fs.StringVar(
+		&c.proxy,
+		"proxy",
+		"",
+		"GOPROXY directory with the module's dependencies; none when empty",
+	)
+	fs.StringVar(
+		&c.prefix,
+		"prefix",
+		"",
+		"the module directory, prefixed to the file names reported",
+	)
 	fs.StringVar(&c.pkg, "pkg", "", "the unit's package directory, relative to the module")
 	fs.StringVar(&c.report, "report", "", "the report to write")
+
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+
 	if c.gobco == "" || c.goBin == "" || c.manifest == "" || c.pkg == "" || c.report == "" {
 		_, _ = fmt.Fprintln(stderr, "gobco: -gobco, -go, -manifest, -pkg and -report are required")
+
 		return 2
 	}
+
 	r, log, err := run(c)
 	if err == nil {
 		err = os.WriteFile(c.report, []byte(r.format()), 0o644)
 	}
+
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gobco: %v\n%s", err, log)
+
 		return 1
 	}
+
 	return 0
 }
 
@@ -95,9 +113,11 @@ type result struct {
 func (r result) format() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "covered=%d\ntotal=%d\n", r.covered, r.total)
+
 	for _, u := range r.uncovered {
 		b.WriteString("uncovered=" + u + "\n")
 	}
+
 	return b.String()
 }
 
@@ -110,14 +130,27 @@ func read(conds []condition, prefix string) result {
 		if c.TrueCount > 0 {
 			r.covered++
 		}
+
 		if c.FalseCount > 0 {
 			r.covered++
 		}
+
 		if c.TrueCount > 0 && c.FalseCount > 0 {
 			continue
 		}
-		r.uncovered = append(r.uncovered, fmt.Sprintf("%s%s: condition %q %s", prefix, filepath.ToSlash(c.Start), c.Code, describe(c)))
+
+		r.uncovered = append(
+			r.uncovered,
+			fmt.Sprintf(
+				"%s%s: condition %q %s",
+				prefix,
+				filepath.ToSlash(c.Start),
+				c.Code,
+				describe(c),
+			),
+		)
 	}
+
 	return r
 }
 
@@ -137,6 +170,7 @@ func times(n int) string {
 	if n == 1 {
 		return "once"
 	}
+
 	return fmt.Sprintf("%d times", n)
 }
 
@@ -147,12 +181,15 @@ func run(c runConfig) (result, []byte, error) {
 	if err != nil {
 		return result{}, nil, err
 	}
+
 	if entries, err = buildable(entries); err != nil {
 		return result{}, nil, err
 	}
+
 	if c.gobco, err = filepath.Abs(c.gobco); err != nil {
 		return result{}, nil, err
 	}
+
 	w, err := scratch.New("gobco-", entries, c.goBin, c.proxy)
 	if err != nil {
 		return result{}, nil, err
@@ -161,22 +198,34 @@ func run(c runConfig) (result, []byte, error) {
 
 	// gobco merges into a statistics file that exists, so it names a new one.
 	stats := filepath.Join(w.Dir, "gobco-stats.json")
+
 	var out bytes.Buffer
-	cmd := scratch.Command(c.gobco, []string{"-stats", stats, filepath.FromSlash(c.pkg)}, w.Mod, w.Env, &out)
+
+	cmd := scratch.Command(
+		c.gobco,
+		[]string{"-stats", stats, filepath.FromSlash(c.pkg)},
+		w.Mod,
+		w.Env,
+		&out,
+	)
 	if err := cmd.Run(); err != nil {
 		return result{}, out.Bytes(), fmt.Errorf("gobco %s: %w", c.pkg, err)
 	}
+
 	data, err := os.ReadFile(stats)
 	if errors.Is(err, fs.ErrNotExist) {
 		return result{}, out.Bytes(), fmt.Errorf("gobco found nothing to instrument in %s", c.pkg)
 	}
+
 	if err != nil {
 		return result{}, out.Bytes(), err
 	}
+
 	var conds []condition
 	if err := json.Unmarshal(data, &conds); err != nil {
 		return result{}, out.Bytes(), fmt.Errorf("unreadable statistics: %w", err)
 	}
+
 	return read(conds, c.prefix), out.Bytes(), nil
 }
 
@@ -194,18 +243,23 @@ func buildable(entries []scratch.Entry) ([]scratch.Entry, error) {
 	ctx.GOOS = runtime.GOOS
 	ctx.GOARCH = runtime.GOARCH
 	ctx.CgoEnabled = false
+
 	var kept []scratch.Entry
+
 	for _, e := range entries {
 		if e.Role == scratch.RoleMut || e.Role == scratch.RoleTest {
 			match, err := ctx.MatchFile(filepath.Split(e.Src))
 			if err != nil {
 				return nil, err
 			}
+
 			if !match {
 				continue
 			}
 		}
+
 		kept = append(kept, e)
 	}
+
 	return kept, nil
 }

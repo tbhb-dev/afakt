@@ -41,14 +41,18 @@ func ReadManifest(name string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	var entries []Entry
+
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 3 {
 			return nil, fmt.Errorf("manifest line %q is not <role>\\t<source>\\t<path>", line)
 		}
+
 		entries = append(entries, Entry{fields[0], fields[1], fields[2]})
 	}
+
 	return entries, nil
 }
 
@@ -73,11 +77,13 @@ func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if proxy != "" {
 		if proxy, err = filepath.Abs(proxy); err != nil {
 			return nil, err
 		}
 	}
+
 	dir, err := os.MkdirTemp("", prefix)
 	if err != nil {
 		return nil, err
@@ -87,25 +93,35 @@ func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		_ = os.RemoveAll(dir)
+
 		return nil, err
 	}
+
 	w := &Work{Dir: resolved}
+
 	w.Mod = filepath.Join(w.Dir, "mod")
 	if err := copyTree(entries, w.Mod); err != nil {
 		w.Close()
+
 		return nil, err
 	}
+
 	if err := pointSiblings(entries, w.Mod); err != nil {
 		w.Close()
+
 		return nil, err
 	}
+
 	for _, sub := range []string{"home", "tmp"} {
 		if err := os.Mkdir(filepath.Join(w.Dir, sub), 0o755); err != nil {
 			w.Close()
+
 			return nil, err
 		}
 	}
+
 	w.Env = Environ(os.Environ(), goBin, w.Dir, proxy)
+
 	return w, nil
 }
 
@@ -122,14 +138,17 @@ func copyTree(entries []Entry, root string) error {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
 		}
+
 		data, err := os.ReadFile(e.Src)
 		if err != nil {
 			return err
 		}
+
 		if err := os.WriteFile(dest, data, 0o644); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -142,16 +161,25 @@ func pointSiblings(entries []Entry, mod string) error {
 	for _, e := range entries {
 		sibling = sibling || strings.HasPrefix(e.Rel, "../")
 	}
+
 	if !sibling {
 		return nil
 	}
+
 	name := filepath.Join(mod, "go.mod")
+
 	data, err := os.ReadFile(name)
 	if err != nil {
 		return err
 	}
+
 	parent := filepath.ToSlash(filepath.Dir(mod)) + "/"
-	return os.WriteFile(name, []byte(strings.ReplaceAll(string(data), "=> ../", "=> "+parent)), 0o644)
+
+	return os.WriteFile(
+		name,
+		[]byte(strings.ReplaceAll(string(data), "=> ../", "=> "+parent)),
+		0o644,
+	)
 }
 
 // Command is name run in dir with env, its output appended to out.
@@ -161,6 +189,7 @@ func Command(name string, args []string, dir string, env []string, out *bytes.Bu
 	cmd.Env = env
 	cmd.Stdout = out
 	cmd.Stderr = out
+
 	return cmd
 }
 
@@ -168,9 +197,12 @@ func Command(name string, args []string, dir string, env []string, out *bytes.Bu
 // first on PATH, caches and HOME under work, modules only from proxy.
 func Environ(base []string, goBin, work, proxy string) []string {
 	var env []string
+
 	path := ""
+
 	for _, kv := range base {
 		key, value, _ := strings.Cut(kv, "=")
+
 		upper := strings.ToUpper(key)
 		switch {
 		case upper == "PATH":
@@ -182,17 +214,22 @@ func Environ(base []string, goBin, work, proxy string) []string {
 			env = append(env, kv)
 		}
 	}
+
 	goroot := filepath.Dir(filepath.Dir(goBin))
+
 	bin := filepath.Join(goroot, "bin")
 	if path != "" {
 		bin += string(os.PathListSeparator) + path
 	}
+
 	goproxy := "off"
 	if proxy != "" {
 		goproxy = FileURL(proxy)
 	}
+
 	home := filepath.Join(work, "home")
 	tmp := filepath.Join(work, "tmp")
+
 	return append(env,
 		"PATH="+bin,
 		"GOROOT="+goroot,
@@ -222,11 +259,13 @@ func Environ(base []string, goBin, work, proxy string) []string {
 // PathOf returns the last PATH in env.
 func PathOf(env []string) string {
 	value := ""
+
 	for _, kv := range env {
 		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "PATH") {
 			value = v
 		}
 	}
+
 	return value
 }
 
@@ -236,5 +275,6 @@ func FileURL(dir string) string {
 	if !strings.HasPrefix(slashed, "/") {
 		slashed = "/" + slashed // C:/x becomes file:///C:/x
 	}
+
 	return "file://" + slashed
 }
