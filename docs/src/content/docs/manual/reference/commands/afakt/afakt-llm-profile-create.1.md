@@ -93,8 +93,14 @@ These happen before the command creates a profile:
 `secret-exists`, `invalid-name`
 : The new secret can't have the name `claude-code-NAME`, because another one has it or it's too long. No command replaces the token of a secret yet. Choose another name for the profile, with at most 51 characters.
 
-`value-invalid`, `value-refused`, `secret-too-large`
-: That isn't a whole Claude token, or Claude refuses it. Run the command again, and copy the whole token.
+`value-invalid`
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else.
+
+`value-refused`
+: Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.
+
+`secret-too-large`
+: What you pasted is much longer than a token. Run the command again, and copy only the token.
 
 `check-failed`, `timeout`
 : The server couldn't check the token. Run the command again later. The same token still works.
