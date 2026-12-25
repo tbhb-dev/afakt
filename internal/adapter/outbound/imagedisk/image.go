@@ -221,7 +221,7 @@ func runs(config ocispec.ImageConfig, sum digest.Digest) (Image, error) {
 		command = []string{"sh"}
 	}
 
-	err := checkContainer(image.Container(command))
+	err := checkSettings(image.Container(command))
 
 	switch {
 	case err != nil:

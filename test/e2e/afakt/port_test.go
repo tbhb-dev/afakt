@@ -26,7 +26,7 @@ func TestPortTaken(t *testing.T) {
 
 	release := t.TempDir()
 	program := install(t, release, testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY")), "afakt")
-	install(t, release, testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY")), serverProgram)
+	install(t, release, testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY")), "afakt-server")
 
 	other, port := otherProgram(t)
 	address := other.Listener.Addr().String()

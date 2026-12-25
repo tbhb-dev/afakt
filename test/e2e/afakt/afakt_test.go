@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -35,24 +36,19 @@ var scripts embed.FS
 
 const isWindows = runtime.GOOS == "windows"
 
-// serverProgram is a program of its own, which takes the options of "afakt server start".
-const serverProgram = "afakt-server"
-
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
 	params, binary := testkit.CommandScripts(t, "afakt", os.Getenv("AFAKT_TEST_BINARY"), scripts)
-
-	serverBinary := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
-	params.Cmds[serverProgram] = testkit.Command(serverProgram, serverBinary)
 
 	// A release has its programs in one folder. Bazel builds each in its own, and
 	// afakt looks beside itself, whatever link led to it. The scripts' own afakt
 	// has no other program beside it.
 	release := t.TempDir()
 	binary = install(t, release, binary, "afakt")
-	serverBinary = install(t, release, serverBinary, serverProgram)
 	params.Cmds["installed"] = testkit.Command("installed", binary)
+
+	services := installServices(t, release, params.Cmds)
 
 	if !isWindows {
 		// A socket's path has a limit, and Bazel's own folder is too long for it.
@@ -80,12 +76,12 @@ func TestScripts(t *testing.T) {
 
 	params.Cmds["healthy"] = func(script *testscript.TestScript, neg bool, args []string) {
 		if neg || len(args) == 0 {
-			script.Fatalf("usage: healthy service [start] [flags], or healthy afakt-server [flags]")
+			script.Fatalf("usage: healthy SERVICE [start] [flags], or healthy afakt-SERVICE")
 		}
 
 		program, name := binary, args[0]
-		if name == serverProgram {
-			program, name, args = serverBinary, "server", args[1:]
+		if path, ok := services[name]; ok {
+			program, name, args = path, strings.TrimPrefix(name, "afakt-"), args[1:]
 		}
 
 		service := scriptService(script)
@@ -118,6 +114,28 @@ func install(t *testing.T, folder, path, name string) string {
 	}
 
 	return target
+}
+
+// installServices copies the program of each service into folder, and makes it a
+// command of the scripts. It returns the new paths by the programs' names.
+func installServices(
+	t *testing.T,
+	folder string,
+	cmds map[string]func(*testscript.TestScript, bool, []string),
+) map[string]string {
+	t.Helper()
+
+	paths := make(map[string]string)
+
+	for name, variable := range map[string]string{
+		"afakt-server": "AFAKT_SERVER_TEST_BINARY",
+		"afakt-worker": "AFAKT_WORKER_TEST_BINARY",
+	} {
+		paths[name] = install(t, folder, testkit.Binary(t, os.Getenv(variable)), name)
+		cmds[name] = testkit.Command(name, paths[name])
+	}
+
+	return paths
 }
 
 func scriptService(script *testscript.TestScript) *serviceProcess {
