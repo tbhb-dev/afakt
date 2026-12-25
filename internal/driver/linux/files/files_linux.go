@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package files asks about files on Linux hosts.
+// Package files handles files on Linux hosts.
 package files
 
 import (

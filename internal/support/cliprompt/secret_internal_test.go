@@ -50,6 +50,12 @@ func TestSecret(t *testing.T) {
 		"Ctrl+C":               {[]string{"J\x03"}, "", ErrCanceled},
 		"Ctrl+C in paste":      {[]string{start + "K\r\x03", "L\r" + end}, "", ErrCanceled},
 		"Ctrl+D alone":         {[]string{"\x04"}, "", ErrCanceled},
+		"Ctrl+C, kitty":        {[]string{"O\x1b[99;5u"}, "", ErrCanceled},
+		"Ctrl+C, xterm":        {[]string{"P\x1b[27;5;99~"}, "", ErrCanceled},
+		"Ctrl+D, kitty":        {[]string{"Q\x1b[100;5u"}, "Q", nil},
+		"Ctrl+D, xterm":        {[]string{"R\x1b[27;5;100~"}, "R", nil},
+		"Ctrl+D alone, kitty":  {[]string{"\x1b[100;5u"}, "", ErrCanceled},
+		"Ctrl+D alone, xterm":  {[]string{"\x1b[27;5;100~"}, "", ErrCanceled},
 		"server gone":          {[]string{start + "M\r", endContext, "N\r" + end}, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {

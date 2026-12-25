@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -44,6 +45,9 @@ var (
 	errNoSession = errors.New("you aren't signed in at the screen, so your jobs don't run")
 	errStillRuns = fmt.Errorf("its last run hasn't ended after %s: try again later", unloading)
 )
+
+// runs finds the process in what launchctl prints about a job, one tab deep.
+var runs = regexp.MustCompile(`(?m)^\tpid = (\d+)$`)
 
 // Driver implements [service.Driver].
 type Driver struct {
@@ -118,6 +122,25 @@ func (d Driver) Enabled(ctx context.Context, name string) (bool, error) {
 	default:
 		return err == nil, err
 	}
+}
+
+// Process implements [service.Driver].
+func (d Driver) Process(ctx context.Context, name string) (int, error) {
+	about, err := d.Run(ctx, launchctl, "print", d.target(name))
+
+	found := runs.FindStringSubmatch(about)
+	if err != nil || found == nil {
+		return 0, err
+	}
+
+	return strconv.Atoi(found[1]) //nolint:wrapcheck // Only digits.
+}
+
+// Restart implements [service.Driver].
+func (d Driver) Restart(ctx context.Context, name string) error {
+	_, err := d.Run(ctx, launchctl, "kickstart", "-k", d.target(name))
+
+	return err
 }
 
 // unload ends the job, and waits until launchd has forgotten it: launchd refuses to

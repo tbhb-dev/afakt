@@ -6,10 +6,10 @@
 
 export const word = (value: string) => (value[0]!.toUpperCase() + value.slice(1)).replaceAll("-", " ")
 
-export function criticality(data: { "x-afakt-fault-severity": number; "x-afakt-fault-criticality": number }) {
-  const score = data["x-afakt-fault-criticality"]
-  return `${score}${data["x-afakt-fault-severity"] === 4 || score >= 6 ? ", critical" : ""}`
-}
+type Scores = { "x-afakt-fault-severity": number; "x-afakt-fault-criticality": number }
+
+export const critical = (data: Scores) => data["x-afakt-fault-severity"] === 4 || data["x-afakt-fault-criticality"] >= 6
+export const criticality = (data: Scores) => `${data["x-afakt-fault-criticality"]}${critical(data) ? ", critical" : ""}`
 
 export const tested = (data: { "x-afakt-tests": { shows: string }[] }) =>
   [...new Set(data["x-afakt-tests"].map(({ shows }) => word(shows)))].sort().join(", ") || "No"
