@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -39,6 +40,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -53,7 +55,14 @@ const (
 	imageAccount = "tbhb-agent" // Whose token reads the private image.
 )
 
-var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+var (
+	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
+	errModelSocket = errors.New(
+		"the server's socket for model requests is missing, or not private to you. " +
+			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
+			"If that doesn't help, the server's log has the reason",
+	)
+)
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
@@ -107,13 +116,44 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The
 // supervisor could only log it.
-func checkLink(path string) error {
+//
+//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
+func checkLink(ctx context.Context, path string) error {
 	if path == "" {
 		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
 			os.ErrInvalid)
 	}
 
-	return errors.Join(config.CheckSocket(path))
+	err := config.CheckSocket(path)
+	if err != nil {
+		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
+	}
+
+	err = host.New().CheckOwnedDir(filepath.Dir(path))
+	if err != nil {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	owner, err := files.SocketOwner(path)
+	if err != nil || owner != os.Geteuid() {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
+
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err == nil {
+		_ = conn.Close()
+
+		return nil
+	}
+
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	return nil
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
@@ -246,7 +286,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	if opts.LLMProfile != "" {
-		err = checkLink(local.Link)
+		err = checkLink(ctx, local.Link)
 		if err != nil {
 			return "", err
 		}
