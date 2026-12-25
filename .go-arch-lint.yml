@@ -216,7 +216,6 @@ vendors:
   winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
-  migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
@@ -335,9 +334,9 @@ deps:
     canUse: [erofs, compress, oci_registry]
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
-    canUse: [sqlite, migrate]
-  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
-  out_records: {mayDependOn: [domain], canUse: [migrate]}
+    canUse: [sqlite]
+  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx]}
+  out_records: {mayDependOn: [domain]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit], canUse: [rapid]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
