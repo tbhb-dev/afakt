@@ -8,11 +8,11 @@ x-afakt-scope: This standard applies to the layout and build inputs of any TypeS
 x-afakt-rules:
   typescript-layout-001:
     level: must
-    rule: Put `package.json`, `tsconfig.json`, `BUILD.bazel`, `README.md` and `OWNERS` at the project root.
+    rule: Put `package.json`, `tsconfig.json`, `BUILD.bazel`, and `README.md` at the project root.
     reason: Authors and reviewers can find the entry points and checks. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
     verification:
       - method: inspection
-        shows: The folder with a project's `package.json` has the other four files, too.
+        shows: The folder with a project's `package.json` has the other three files, too.
   typescript-layout-002:
     level: must
     rule: Keep the source of a site or app under `src/`, the source of a shared package in that package's own folder or a folder below it, and the settings and pages of afakt's Storybook in `design/storybook/` and `design/docs/`.

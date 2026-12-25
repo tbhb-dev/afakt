@@ -65,18 +65,18 @@ x-afakt-rules:
         shows: A command whose result can grow stops at a default limit, and output that reaches the limit says which flag shows more rows or the full text.
   ux-cli-agent-011:
     level: must
-    rule: Allow a caller to replay a completed write with the same inputs without repeating its effects.
-    reason: Callers can retry when they lose the original acknowledgment.
+    rule: Send the same `Idempotency-Key` whenever a command sends a write request again.
+    reason: Callers can retry when they lose the original acknowledgment without repeating its effects.
     verification:
       - method: inspection
-        shows: For each write, a test runs the command twice with the same inputs against a fake backend, and finds the effects of one run and the documented answer of the second.
+        shows: For each write command that retries a request, a test captures both requests against a fake backend and confirms that they include the same `Idempotency-Key` header.
   ux-cli-agent-012:
     level: must
-    rule: Provide `--dry-run` for each write to preview the operations that the write would execute from the same starting state.
-    reason: Callers can inspect the proposed operations before applying them.
+    rule: Provide `--dry-run` for each write where `ux-cli-human-024` asks for confirmation, to preview the operations that the write would execute from the same starting state.
+    reason: Callers can inspect the proposed operations before applying a write that deletes or overwrites more than what it names.
     verification:
       - method: inspection
-        shows: Each command that writes takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
+        shows: Each write command where `ux-cli-human-024` asks for confirmation takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
   ux-cli-agent-013:
     level: must
     rule: Execute `--dry-run` with zero write effects.

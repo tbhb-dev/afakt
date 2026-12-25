@@ -6,15 +6,15 @@ sidebar:
 description: Find mistakes in knowledge base pages.
 tags: [af, cli, docs]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
-    harness: codex:0.177.1
-    model: openai:gpt-6.2-sol
-    effort: medium
-    surface: exec
-    session: sha-256-64:0433827744f245b7
-    at: "2026-12-23T11:47:04Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:209d5a61924cb24f
+    at: "2026-12-25T02:01:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -39,7 +39,7 @@ af kb check --format hook <INPUT
 
 Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appear in the test log.
 
-Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
+Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk. In `.mdx` pages, it skips comments.
 
 Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 

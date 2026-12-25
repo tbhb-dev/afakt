@@ -25,7 +25,7 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
           <dl>
             {entry.fields.map(({ label, note, before, now }) => (<>
               <dt>{label}</dt>
-              <dd class="draft-values">
+              <dd class:list={["draft-values", { "draft-both": entry.both }]}>
                 {note && <p class="draft-note">{note}</p>}
                 {(entry.both ? [["Before", before], ["Now", now]] as const : [["", now ?? before]] as const).map(([side, value]) => (
                   <div>
@@ -57,7 +57,9 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
   .rule-drafts section, .rule-drafts article { margin-block-start: var(--afakt-docs-content-heading-gap); }
   .draft-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }
   /* Side by side where there's room, and one above the other on a narrow screen. */
-  .draft-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
+  .draft-values { display: grid; gap: var(--afakt-docs-content-title-gap); }
+  /* token-check: allow Matches Starlight's 50rem breakpoint. */
+  @media (width >= 50rem) { .draft-both { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* The grid spaces these, not the margin between the blocks of a page. */
   .draft-values > div { min-width: 0; margin-block-start: 0; }
   .draft-note { grid-column: 1 / -1; margin-block: 0; }
