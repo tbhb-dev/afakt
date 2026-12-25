@@ -29,11 +29,11 @@ x-afakt-rules:
         shows: Each language has one function that turns a time into stored text, and every place that stores a time calls it.
   time-004:
     level: must
-    rule: Measure a duration, timeout, or deadline with a monotonic clock, and never by subtracting wall-clock readings.
-    reason: A wall clock that steps backward leaves elapsed times and timeouts correct.
+    rule: Measure a timer, timeout, or deadline with a monotonic clock, and never by subtracting wall-clock readings. An age that's only shown to a person may come from a stored time.
+    reason: A wall clock that steps backward leaves timers, timeouts, and deadlines correct, while a displayed age compares a stored timestamp from an earlier process with the current time.
     verification:
       - method: inspection
-        shows: Both ends of each measured time, and each limit, come from a clock that never steps back, such as `time.Since` in Go, `time.monotonic` in Python, or `performance.now` in a browser.
+        shows: Both ends of each timer, timeout, and deadline come from a clock that never steps back, such as `time.Since` in Go, `time.monotonic` in Python, or `performance.now` in a browser, and any subtraction of a stored wall-clock time is only for an age that the program displays.
   time-005:
     level: should
     rule: Take the current time as a parameter or an injected clock in domain code.
