@@ -15,7 +15,10 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-const macUserDir = "Library/Application Support/dev.afakt"
+const (
+	macUserDir  = "Library/Application Support/dev.afakt"
+	relativeDir = "relative"
+)
 
 func environment(home, override string) folders.Lookup {
 	env := map[string]string{"HOME": home, folders.AssetsEnv: override}
@@ -36,8 +39,8 @@ func TestResolve(t *testing.T) {
 	for _, test := range []struct{ home, file, override, store, socket string }{
 		{home, "", "", home + run, home + run},
 		{home, "/file", "", home + run, home + run},
-		{home, "relative", moved, moved + "/run", home + run},
-		{home, "", "relative", "relative/run", home + run},
+		{home, relativeDir, moved, moved + "/run", home + run},
+		{home, "", relativeDir, relativeDir + "/run", home + run},
 		{fits, "", "", fits + run, fits + run},
 		{fits + "h", "", "", fits + "h" + run, ""},
 		{"", "", "", "", ""},
@@ -73,16 +76,28 @@ func TestLocal(t *testing.T) {
 		{"own", "", own, own + "/local", "", support},
 	} {
 		got, err := Resolver{}.Local(t.Context(), environment(home, test.override), test.file)
-		if err != nil || got.Assets != test.assets || got.State != test.state ||
-			got.Logs != test.logs || got.Link != test.link+"/run/link.sock" ||
-			got.Cache != home+"/Library/Caches/dev.afakt" ||
-			!filepath.IsAbs(got.Runtime) || got.Runtime == support+"/run" {
+		paths := [...]string{got.Assets, got.State, got.Logs, got.Link, got.Cache}
+		want := [...]string{
+			test.assets, test.state, test.logs, test.link + "/run/link.sock",
+			home + "/Library/Caches/dev.afakt",
+		}
+
+		if err != nil || paths != want {
 			t.Errorf("%+v: got %+v, %v", test, got, err)
 		}
-	}
 
-	for _, home := range []string{"", "relative"} {
-		_, err := Resolver{}.Local(t.Context(), environment(home, own), "")
+		if !filepath.IsAbs(got.Runtime) || got.Runtime == support+"/run" {
+			t.Errorf("%+v: runtime folder %q", test, got.Runtime)
+		}
+	}
+}
+
+// Even with a folder of the operator's own, local workloads need a home.
+func TestLocalNeedsAbsoluteHome(t *testing.T) {
+	t.Parallel()
+
+	for _, home := range []string{"", relativeDir} {
+		_, err := Resolver{}.Local(t.Context(), environment(home, "/own"), "")
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("home %q: %v", home, err)
 		}
