@@ -106,7 +106,7 @@ func brokenCheckout(t *testing.T) string {
 
 	for name, data := range map[string]string{
 		"docs/cue/schema.cue": "package docs\n\n#Common: {}\n#Record: {}\ngeneric: {}\n" +
-			"pages: Index: {}\nrecords: {}\n",
+			"pages: Index: {}\nrecords: {}\nrelations: {}\n",
 		"rules/docs/schemas/docs.cue":                "package docs\n",
 		"rules/docs/schemas/frontmatter.schema.json": `{"properties": {"type": {"enum": ["Guide"]}}}`,
 		"docs/src/content/docs/page.md":              "---\ntitle: Page\n---\n[broken](missing.md)\n",
