@@ -32,6 +32,26 @@ bzl_library(
     deps = ["//private:d2_diagrams"],
 )
 
+# The renderer finds d2 beside its own file, here and in an npm package that
+# takes this target.
+genrule(
+    name = "renderer_d2",
+    outs = ["renderer/d2"],
+    cmd = "cp $(execpath @afakt_rules_d2_cli//:d2) $@ && chmod +x $@",
+    executable = True,
+    tools = ["@afakt_rules_d2_cli//:d2"],
+)
+
+filegroup(
+    name = "renderer",
+    srcs = [
+        "renderer/rasterize.mjs",
+        "renderer/render.mjs",
+        ":renderer_d2",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # This module is released on its own (strip_prefix diagrams/d2/), so it
 # carries its own copies of the parent module's lint configs. Each copy must
 # match the parent's byte for byte; a change goes to both. .gitignore and
