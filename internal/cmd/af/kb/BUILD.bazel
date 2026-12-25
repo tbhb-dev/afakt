@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/cmd/af/factory",
         "//internal/cmd/af/kb/check",
+        "//internal/cmd/af/kb/generate-id",
         "//internal/cmd/af/kb/query",
         "//internal/cmdutil",
         "//internal/domain/kblint",

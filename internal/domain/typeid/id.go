@@ -24,9 +24,12 @@ const (
 // ErrID indicates an invalid ID or a mismatched prefix.
 var ErrID = errors.New("invalid resource ID")
 
-// New encodes UUIDv7 at the supplied time as 26 lowercase Crockford digits.
+// New returns Suffix with a prefix.
+func New(prefix string, now time.Time) string { return prefix + "_" + Suffix(now) }
+
+// Suffix encodes UUIDv7 at the supplied time as 26 lowercase Crockford digits.
 // Four leading zero bytes align the UUID with the base32 digit boundaries.
-func New(prefix string, now time.Time) string {
+func Suffix(now time.Time) string {
 	const (
 		version7, variant        = 0x70, 0x80
 		versionMask, variantMask = 0x0f, 0x3f
@@ -39,7 +42,7 @@ func New(prefix string, now time.Time) string {
 	data[10] = version7 | data[10]&versionMask
 	data[12] = variant | data[12]&variantMask
 
-	return prefix + "_" + base32.NewEncoding(alphabet).EncodeToString(data[:])[len(padding):]
+	return base32.NewEncoding(alphabet).EncodeToString(data[:])[len(padding):]
 }
 
 // Parse accepts a canonical TypeID or a bare suffix and returns the prefixed form.
