@@ -153,10 +153,12 @@ A command has no time limit. In a test with simulated time, one that had been qu
 | The workload hasn't finished its boot | `still booting`, or no message: once the socket exists, `exec` waits up to 60 seconds |
 | The guest or its supervisor doesn't answer for 60 seconds | `it's running and doesn't answer, so no command was started` |
 | The main process has ended | `its main process has ended with status`, and the status |
-| The workload ends by itself while the command runs | `the workload ended`, with the reason. `exec` waits up to 1 second for it |
+| The workload ends by itself while the command runs | `the workload ended`, with the reason (or `and its log doesn't say why` if its log has none). `exec` waits up to 1 second for it. For a VM failure, it adds `the guest's kernel may have crashed` |
 | Someone deletes the workload, or kills its supervisor, while the command runs | `the connection to the guest was lost, and the command may still be running` |
+| The guest closes the output stream without an exit status | `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running` |
+| The guest returns an internal error, or closes the connection without an answer | `the command may have run in the workload, at least in part, so check what it did before you repeat it`, with the system disk hint for an internal error |
 | 64 commands are open already | `too many commands are open: at most 64 can be at once` |
-| The workload is from a version of afakt with another protocol | `it may be from another version of afakt`, and the command that deletes the workload |
+| The workload is from a version of afakt with another protocol | During the `health` check, `it may be from another version of afakt`, and the command that deletes the workload |
 | The program doesn't exist, or can't run | The launcher's message, and 127 or 126 |
 | The scratch disk is full | An error, also when only some of the output is missing. [A workload's system disk fills up](../../faults/system-disk-full.md) has the details |
 

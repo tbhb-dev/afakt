@@ -32,7 +32,9 @@ var (
 	ErrExecClosed = errors.New("command tunnel closed")
 	// ErrNotOpened is a stream of a command that the guest didn't open in time.
 	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
-	errAfterExit = errors.New("data after exit status")
+	// ErrOutputLost is a stream the guest closed cleanly without an exit status.
+	ErrOutputLost = errors.New("the guest gave up the command's output")
+	errAfterExit  = errors.New("data after exit status")
 )
 
 // tunnelEntry is a stream that the guest may still open.
@@ -354,6 +356,9 @@ func (s *session) keep(frame ExecFrame, body io.Reader) func() (ExecFrame, error
 			frame = ExecFrame{err: end} //nolint:exhaustruct_v5 // error only
 		default:
 			frame, _, frame.err = s.nextExec(rest)
+			if err != nil && errors.Is(frame.err, ErrOutputLost) {
+				frame.err = end
+			}
 		}
 
 		return next, next.err
@@ -380,7 +385,7 @@ func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
 	case broken:
 		err = fmt.Errorf("%w: %w", ErrViolation, cut{err})
 	case errors.Is(err, io.EOF):
-		err = fmt.Errorf("%w: missing exit status", ErrLost)
+		err = fmt.Errorf("%w: missing exit status", ErrOutputLost)
 	}
 
 	return frame, exited, err

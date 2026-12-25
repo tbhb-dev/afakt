@@ -52,7 +52,7 @@ var (
 	// without being asked to.
 	errEnded    = errors.New("the workload ended")
 	errVMEnded  = errors.New("the VM ended by itself")
-	errVMFailed = errors.New("the VM failed")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -655,16 +655,12 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 		return errors.Join(err)
 	}
 
-	ended := handle.exited(answerLimit)
+	if handle.exited(answerLimit) {
+		if handle.failure != nil {
+			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
 
-	switch {
-	case ended && handle.failure != nil:
-		return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
-	case !ended && errors.Is(err, control.ErrNoReply):
-		record, _ := readBoot(handle.dir)
-
-		return fmt.Errorf("%w: run 'afakt workload delete --local %s' to delete it and its data",
-			err, record.Spec.Labels[idLabel])
+		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
 	}
 
 	return errors.Join(err)

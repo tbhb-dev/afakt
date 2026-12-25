@@ -83,7 +83,7 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | `no sign-in from the guest within a minute` | The guest hangs while it starts, or its VM image doesn't belong to this afakt. A kernel that panics at each boot looks the same. The error says that the kernel may have crashed, and has the reason of the last attempt |
 | `the guest and its supervisor refused each other's certificates` | The guest's certificates are from another boot, or its program doesn't belong to this afakt. A wrong clock [isn't the reason](guest-clock-wrong.md) |
 | `the VM ended before its guest signed in` | The guest switched the virtual machine off |
-| `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process, or when the guest's kernel [panics after the sign-in](guest-connection-breaks.md) |
+| `the VM failed: the guest's kernel may have crashed` | macOS reported an error, as it does when something kills the virtual machine's process, or when the guest's kernel [panics after the sign-in](guest-connection-breaks.md) |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.

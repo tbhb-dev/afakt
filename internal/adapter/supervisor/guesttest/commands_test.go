@@ -243,13 +243,15 @@ func echo(stream *control.Stream) string {
 }
 
 const (
-	sleep  = "sleep"
-	nosuch = "nosuch"
-	termed = `"TERM" 4 "" 7 <nil>`
-	catted = `"abc" 3 "80x24" 7 <nil>`
-	zeros  = `"\x00\x00\x00\x00\x00\x00\x00\x00\x00" 1048576 "" 7 <nil>`
-	full   = `control error -32004 too_many_tasks: "too many commands are open: at most 64 can be at once"`
-	cutOff = ` 0 the connection to the guest was lost, and the command may still be running`
+	sleep      = "sleep"
+	nosuch     = "nosuch"
+	termed     = `"TERM" 4 "" 7 <nil>`
+	catted     = `"abc" 3 "80x24" 7 <nil>`
+	zeros      = `"\x00\x00\x00\x00\x00\x00\x00\x00\x00" 1048576 "" 7 <nil>`
+	full       = `control error -32004 too_many_tasks: "too many commands are open: at most 64 can be at once"`
+	cutOff     = ` 0 the connection to the guest was lost, and the command may still be running`
+	statusLost = ` 0 the workload lost the command's exit status, and maybe some of its output: ` +
+		`its system disk may be full, and the command may still be running`
 )
 
 func (b *box) expect(got, want string) {
@@ -286,7 +288,7 @@ func TestCommands(t *testing.T) {
 
 		box.expect(read(stream), termed)
 		box.expect(fmt.Sprint(healthy.UptimeMs, err, healthErr), "42 <nil> <nil>")
-		box.expect(read(box.start("full")), `"kept" 4 ""`+cutOff)
+		box.expect(read(box.start("full")), `"kept" 4 ""`+statusLost)
 
 		box.expect(read(first)+read(second), zeros+zeros)
 

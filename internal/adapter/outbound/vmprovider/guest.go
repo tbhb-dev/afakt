@@ -21,8 +21,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-var errUnanswered = errors.New("it's running and doesn't answer, " +
-	"so no command was started: try again later")
+var (
+	errUnanswered = errors.New("it's running and doesn't answer, " +
+		"so no command was started: try again later")
+	errMayHaveRun = errors.New("the command may have run in the workload, " +
+		"at least in part, so check what it did before you repeat it")
+)
 
 const askAgain = 100 * time.Millisecond // Between two questions to a silent guest.
 
@@ -80,7 +84,16 @@ func (g *guest) answers(
 		case answered:
 			return nil
 		case errors.Is(err, control.ErrNoReply):
-			return g.explain(ctx, err)
+			err = g.explain(ctx, err)
+			if errors.Is(err, workload.ErrStopped) {
+				return err
+			}
+
+			record, _ := readBoot(g.dir)
+
+			return fmt.Errorf("%w: it may be from another version of afakt: "+
+				"run 'afakt workload delete --local %s' to delete it and its data",
+				err, record.Spec.Labels[idLabel])
 		}
 	}
 }
@@ -113,7 +126,7 @@ func (g *guest) Start(
 	err := proc.open(ctx, "exec", params, out, stderr)
 
 	if ctx.Err() != nil {
-		if !unsent(err) {
+		if err == nil || errors.Is(err, errMayHaveRun) {
 			proc.abandon(ctx)
 		}
 
@@ -127,11 +140,29 @@ func (g *guest) Start(
 	return proc, nil
 }
 
-// unsent reports whether an error of [guest.send] says that no request has left,
-// or that the workload has ended.
-func unsent(err error) bool {
-	return errors.Is(err, control.ErrNotSent) || errors.Is(err, errRefused) ||
-		errors.Is(err, workload.ErrStopped)
+// mayHaveRun reports whether an error of [guest.send] leaves open whether the
+// guest ran the request. Only a refusal or a request that never left proves it
+// didn't.
+func mayHaveRun(err error) bool {
+	if answer, ok := errors.AsType[*control.Error](err); ok {
+		switch answer.Code {
+		case guestv1.ErrorCodeInvalidRequest, guestv1.ErrorCodeMethodNotFound,
+			guestv1.ErrorCodeInvalidParams, guestv1.ErrorCodeNotFound,
+			guestv1.ErrorCodeAlreadyExists, guestv1.ErrorCodeFailedPrecondition,
+			guestv1.ErrorCodeResourceExhausted:
+			return false
+		case guestv1.ErrorCodeParseError, guestv1.ErrorCodeInternal,
+			guestv1.ErrorCodeCancelled, guestv1.ErrorCodeDeadlineExceeded,
+			guestv1.ErrorCodeUnavailable:
+			return true
+		default:
+			return true
+		}
+	}
+
+	return !errors.Is(err, control.ErrNotSent) &&
+		!errors.Is(err, errRefused) &&
+		!errors.Is(err, workload.ErrStopped)
 }
 
 func (g *guest) Exec(
@@ -267,7 +298,19 @@ func (t *task) open(
 ) error {
 	conn, err := t.g.send(ctx, method, params)
 	if err != nil {
-		return t.g.explain(ctx, err)
+		if !mayHaveRun(err) {
+			return t.g.explain(ctx, err)
+		}
+
+		explained := t.g.explain(ctx, err)
+
+		answer, ok := errors.AsType[*control.Error](err)
+		if ok && answer.Code == guestv1.ErrorCodeInternal {
+			return fmt.Errorf("%w: the workload's system disk may be full: %w",
+				errMayHaveRun, explained)
+		}
+
+		return fmt.Errorf("%w: %w", errMayHaveRun, explained)
 	}
 
 	t.stream = control.NewStream(conn)

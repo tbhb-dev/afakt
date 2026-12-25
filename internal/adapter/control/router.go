@@ -240,15 +240,33 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 		}
 	})
 
-	for {
-		frame, err := tunnel.ReadFrame()
-		if err != nil || shared.WriteFrame(conn, frame) != nil {
-			break
-		}
-	}
+	forwardOutput(conn, tunnel)
 
 	_ = tunnel.Close()
 	_ = conn.Close()
 
 	done.Wait()
+}
+
+func forwardOutput(conn net.Conn, tunnel Tunnel) {
+	for {
+		frame, err := tunnel.ReadFrame()
+		if err != nil {
+			writeLost(conn, err)
+
+			return
+		}
+
+		if shared.WriteFrame(conn, frame) != nil {
+			return
+		}
+	}
+}
+
+func writeLost(conn net.Conn, err error) {
+	if errors.Is(err, guestconn.ErrOutputLost) {
+		_ = shared.WriteFrame(conn, shared.Frame{
+			Channel: shared.Status, Payload: []byte(`{"type":"exit","lost":true}`),
+		})
+	}
 }
