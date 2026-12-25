@@ -16,6 +16,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -92,6 +96,168 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("retry started no supervisor with images: %v", err)
 	}
+}
+
+// Safety: after failed launches, the next one starts a supervisor of its own, also
+// while a process that was forked meanwhile still has the owner lock's file open.
+// That supervisor finds its boot files, however late it runs and whoever looks at
+// the folder before. The real child and the real lock rule out a synctest bubble.
+func TestLateSupervisorFindsBootFiles(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		late := newLateStart(t)
+
+		for range rapid.IntRange(1, 3).Draw(draw, "failed launches") {
+			late.fail(draw, rapid.IntRange(0, 200).Draw(draw, "copy closes after ms"))
+		}
+
+		ended := make(chan error, 1)
+
+		go func() {
+			_, err := late.provider.Launch(t.Context(), late.spec)
+			ended <- err
+		}()
+
+		var gate *os.File
+
+		select {
+		case err := <-ended:
+			draw.Fatalf("the launch ended and started no supervisor: %v", err)
+		case gate = <-late.arrival():
+		}
+
+		defer func() { _ = gate.Close() }() // A failed check lets the supervisor go, too.
+
+		adopted := late.disturb(draw)
+
+		err := gate.Close() // Now the supervisor goes on.
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		err = <-ended
+		_, statErr := os.Stat(late.found)
+
+		if !errors.Is(err, workload.ErrStopped) || statErr != nil {
+			draw.Fatalf("the late supervisor found no boot files: %v, %v", err, statErr)
+		}
+
+		for _, handle := range adopted {
+			<-handle.done
+		}
+	})
+}
+
+// lateStart is a managed workload whose stand-in supervisor waits at a named pipe
+// before it looks for its boot files.
+type lateStart struct {
+	provider    Provider
+	spec        workload.WorkloadSpec
+	reg         *fixtureRegistry
+	gate, found string
+}
+
+func newLateStart(t *testing.T) lateStart {
+	t.Helper()
+
+	var late lateStart
+
+	dir := t.TempDir()
+	late.gate, late.found = filepath.Join(dir, "gate"), filepath.Join(dir, "found")
+	late.reg = newFixtureRegistry(t)
+	late.provider = standInProvider(t, late.reg,
+		"read -r _ <'"+late.gate+"'; test -f boot/image && touch '"+late.found+"'")
+	late.spec.ImageRef = fixtureImage
+	late.spec.Labels = map[string]string{idLabel: "late"}
+	late.spec.Owner = workload.Owner{WorkloadID: "late", Generation: 1}
+
+	err := unix.Mkfifo(late.gate, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return late
+}
+
+// fail launches from wrong content. During the fetch, it copies the owner lock's
+// open file, as a fork does, and closes the copy later, as a late exec does.
+func (late lateStart) fail(draw *rapid.T, closes int) {
+	copied := make(chan int, 1)
+	late.reg.Intercept = func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
+		var want unix.Stat_t
+
+		_ = unix.Stat(filepath.Join(late.provider.Folder("late"), ownerLock), &want)
+
+		for number := 0; number < 1024 && len(copied) == 0; number++ {
+			held, ok := copyOf(number, &want)
+			if ok {
+				copied <- held
+			}
+		}
+
+		return wrongContent(writer, request, content)
+	}
+
+	_, err := late.provider.Launch(draw.Context(), late.spec)
+	late.reg.Intercept = nil
+
+	if err == nil || errors.Is(err, workload.ErrStopped) || len(copied) == 0 {
+		draw.Fatalf("a launch from wrong content: %v, copies: %d", err, len(copied))
+	}
+
+	held := <-copied
+
+	time.AfterFunc(time.Duration(closes)*time.Millisecond, func() { _ = unix.Close(held) })
+}
+
+// arrival opens the pipe, which waits until the stand-in supervisor opens it too.
+func (late lateStart) arrival() <-chan *os.File {
+	arrived := make(chan *os.File, 1)
+
+	go func() {
+		gate, _ := os.OpenFile(late.gate, os.O_WRONLY, 0)
+		arrived <- gate
+	}()
+
+	return arrived
+}
+
+// disturb does what else can happen to the folder of a supervisor that's late: a
+// look for a live one, and another launch, which adopts it.
+func (late lateStart) disturb(draw *rapid.T) []*guest {
+	dir := late.provider.Folder("late")
+
+	var adopted []*guest
+
+	events := rapid.SliceOfN(rapid.SampledFrom([]string{"look", "launch"}), 0, 4)
+	for _, event := range events.Draw(draw, "while late") {
+		if event == "look" {
+			live, err := liveSupervisor(dir)
+			if !live || err != nil {
+				draw.Fatalf("a late supervisor isn't live: %v", err)
+			}
+
+			continue
+		}
+
+		handle := new(guest)
+		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
+		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
+
+		err := late.provider.start(draw.Context(), handle, late.spec)
+		if handle.child != nil { // Nothing else would end it.
+			_ = handle.child.Kill()
+		}
+
+		if err != nil || handle.child != nil {
+			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
+		}
+
+		adopted = append(adopted, handle)
+	}
+
+	return adopted
 }
 
 // The caller gets the reason from the log, also after run --rm deleted that with

@@ -16,7 +16,10 @@ go_library(
 
 go_test(
     name = "kbquery_test",
-    srcs = ["query_test.go"],
+    srcs = [
+        "query_test.go",
+        "relation_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
@@ -24,5 +27,6 @@ go_test(
     deps = [
         ":kbquery",
         "//internal/domain/kb",
+        "//vendor/pgregory.net/rapid",
     ],
 )
