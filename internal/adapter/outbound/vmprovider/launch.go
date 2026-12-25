@@ -233,6 +233,8 @@ func cleanModelLogs(logs, state string, limit int64) error {
 
 	var failed []error
 
+	// The log directory is private. Other afakt commands can remove selected
+	// names, but no new launch reuses them.
 	for _, log := range old {
 		err = folder.Remove(log.Name())
 		if err != nil && !errors.Is(err, fs.ErrNotExist) { // Another command can be faster.
@@ -272,6 +274,8 @@ func oldModelLogs(folder, workloads *os.Root, limit int64) ([]fs.FileInfo, error
 		_, err = workloads.Lstat(strings.TrimSuffix(entry.Name(), modelLogEnd))
 		if errors.Is(err, fs.ErrNotExist) {
 			deleted = append(deleted, info)
+		} else if err != nil {
+			return nil, fmt.Errorf("check workload for %s: %w", entry.Name(), err)
 		}
 	}
 

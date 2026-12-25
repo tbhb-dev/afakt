@@ -133,7 +133,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs. If a download of an image needed more than one try, the workload's log starts with the reason. `delete` removes a workload's log too. After a failed start, the log stays as `ID.failed.log`, where `ID` is the name that the workload's folder had. afakt keeps the last 5 of these, and `delete` doesn't remove them. They can hold what the virtual machine said about the failure. If you select a workload folder, they're in its `local/` subfolder.
 
 `~/Library/Logs/dev.afakt/ID.model.log`
-: The log of a workload's connections, if it has an LLM profile. Here `ID` is the name that the workload's folder had. `delete` keeps the log. `create` and `run` with an LLM profile remove the oldest logs of deleted workloads once those take more than 1 GB in total, so copy a log that you need for longer.
+: The log of a workload's connections, if it has an LLM profile. Here `ID` is the name that the workload's folder had. `delete` keeps the log. `create` and `run` with an LLM profile remove the oldest logs of deleted workloads once those take more than 1 GB in total. Each file counts at least 4 KiB. A workload that still exists keeps its log. Copy a log that you need for longer.
 
 `~/Library/Caches/dev.afakt/`
 : Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.

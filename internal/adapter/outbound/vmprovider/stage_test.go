@@ -8,6 +8,7 @@ package vmprovider //nolint:testpackage // Share the cached archive fixture.
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -566,6 +567,33 @@ func TestCleanModelLogsLeavesOthers(t *testing.T) {
 	}
 }
 
+// Safety: a failed lookup leaves the logs in place and reports why.
+func TestCleanModelLogsCannotCheckWorkload(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can search the state folder")
+	}
+
+	logs, state := t.TempDir(), t.TempDir()
+	provider := Provider{Logs: logs, State: state}
+	log := provider.modelLog(provider.Folder("gone"))
+	err := errors.Join(
+		os.WriteFile(log, nil, privateFile),
+		os.Chmod(state, 0o400), //nolint:gosec // Readable, but entries cannot be looked up.
+	)
+	t.Cleanup(func() { _ = os.Chmod(state, privateDir) })
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cleanModelLogs(logs, state, 0)
+	if _, statErr := os.Stat(log); !errors.Is(err, os.ErrPermission) || statErr != nil {
+		t.Fatalf("cleanup: %v, log: %v", err, statErr)
+	}
+}
+
 // Safety: a workload that starts while cleanups run keeps its log. A log that another
 // cleanup removed first is no error.
 func TestCleanModelLogsBesideOthers(t *testing.T) {
@@ -612,30 +640,34 @@ func TestCleanModelLogsBesideOthers(t *testing.T) {
 // Safety: a launch with a profile removes only the oldest logs of deleted workloads.
 // Liveness: it starts its supervisor also if it can't remove them.
 func TestLaunchCleansModelLogs(t *testing.T) {
-	t.Parallel()
-
 	t.Run("removes the oldest", func(t *testing.T) {
-		t.Parallel()
-
 		provider, spec := modelLogLaunch(t, "exit 0")
 		logs := bigModelLogs(t, provider, "exists", "1", "2", "3", "4")
-		madeErr := os.MkdirAll(provider.Folder("exists"), privateDir)
 
-		_, err := provider.Launch(t.Context(), spec)
+		// The two newest logs fit exactly. One more would fit with a 1 GiB limit.
+		err := errors.Join(os.MkdirAll(provider.Folder("exists"), privateDir),
+			sparse(logs[2], 1, time.Unix(0, 0).Add(2*time.Hour)))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = provider.Launch(t.Context(), spec)
 		want := slices.Sorted(slices.Values([]string{logs[0], logs[3], logs[4]}))
 		got, globErr := filepath.Glob(filepath.Join(provider.Logs, "*"+modelLogEnd))
 
-		if !errors.Is(err, workload.ErrStopped) || !slices.Equal(got, want) {
-			t.Fatalf("got %v, want %v: %v, %v", got, want, err, errors.Join(madeErr, globErr))
+		if !errors.Is(err, workload.ErrStopped) || globErr != nil || !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v: %v, %v", got, want, err, globErr)
 		}
 	})
 
 	t.Run("goes on if it can't", func(t *testing.T) {
-		t.Parallel()
-
 		if os.Geteuid() == 0 {
 			t.Skip("root removes files from a read-only folder")
 		}
+
+		var warnings bytes.Buffer
+		defer slog.SetDefault(slog.Default())
+		slog.SetDefault(slog.New(slog.NewTextHandler(&warnings, nil)))
 
 		started := filepath.Join(t.TempDir(), "started")
 		provider, spec := modelLogLaunch(t, "touch '"+started+"'")
@@ -664,6 +696,10 @@ func TestLaunchCleansModelLogs(t *testing.T) {
 		if !errors.Is(err, workload.ErrStopped) || statErr != nil || !slices.Equal(left, logs) {
 			t.Fatalf("launch: %v, %v, logs %v", err, statErr, left)
 		}
+
+		if !strings.Contains(warnings.String(), `level=WARN msg="connection logs not cleaned"`) {
+			t.Fatalf("missing cleanup warning: %s", &warnings)
+		}
 	})
 }
 
@@ -681,7 +717,7 @@ func modelLogLaunch(t *testing.T, script string) (Provider, workload.WorkloadSpe
 	return provider, spec
 }
 
-// bigModelLogs makes a sparse log of 400 MB for each workload, each an hour newer than
+// bigModelLogs makes a sparse log of 500 MB for each workload, each an hour newer than
 // the one before, and returns their paths.
 func bigModelLogs(t *testing.T, provider Provider, workloadIDs ...string) []string {
 	t.Helper()
@@ -691,7 +727,7 @@ func bigModelLogs(t *testing.T, provider Provider, workloadIDs ...string) []stri
 	for hour, workloadID := range workloadIDs {
 		paths[hour] = provider.modelLog(provider.Folder(workloadID))
 
-		err := sparse(paths[hour], 400_000_000, time.Unix(0, 0).Add(time.Duration(hour)*time.Hour))
+		err := sparse(paths[hour], 500_000_000, time.Unix(0, 0).Add(time.Duration(hour)*time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
