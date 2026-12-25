@@ -50,6 +50,7 @@ func TestMain(m *testing.M) {
 
 func fakeGomutants(rc string) int {
 	args := os.Args[1:]
+	recordCall(args)
 	has := func(flag string) bool {
 		return slices.Contains(args, flag)
 	}
@@ -409,7 +410,7 @@ func runFake(t *testing.T, changes, rc string, js *string) (int, string) {
 	if changes != "" {
 		args = append(args, "-changes", write(t, dir, "changes.json", changes))
 	}
-	code := runMain(args)
+	code := runMain(t.Context(), args)
 	data, err := os.ReadFile(report)
 	if err != nil {
 		t.Fatalf("no report (exit %d): %v", code, err)
@@ -658,7 +659,7 @@ func TestRunMainNeedsTheTimeoutCap(t *testing.T) {
 	for _, value := range []string{"", "ten", "-1", "101", "1.5"} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv(maxTimeoutEnv, value)
-			code, diagnostic := captureStderr(t, func() int { return runMain(runnerArgs(runnerConfig(t))) })
+			code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), runnerArgs(runnerConfig(t))) })
 			want := "gomutants: MUTATION_MAX_TIMEOUT_PERCENT must be an integer from 0 to 100\n"
 			if code != 2 || diagnostic != want {
 				t.Fatalf("exit %d, stderr %q", code, diagnostic)
@@ -888,13 +889,13 @@ func TestRunMainArguments(t *testing.T) {
 		args := runnerArgs(c)
 		t.Run(args[i], func(t *testing.T) {
 			args[i+1] = ""
-			code, diagnostic := captureStderr(t, func() int { return runMain(args) })
+			code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), args) })
 			if code != 2 || diagnostic != "gomutants: -gomutants, -go, -manifest, -pkg, -report and -log are required\n" {
 				t.Fatalf("exit %d, stderr %q", code, diagnostic)
 			}
 		})
 	}
-	code, diagnostic := captureStderr(t, func() int { return runMain([]string{"-workers=invalid"}) })
+	code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), []string{"-workers=invalid"}) })
 	want := "invalid value \"invalid\" for flag -workers: parse error\n" +
 		"Usage of gomutants:\n" +
 		"  -changes string\n" +
@@ -939,7 +940,7 @@ func TestRunMainErrors(t *testing.T) {
 				c.report = filepath.Join(blocked, "report")
 				want = os.WriteFile(c.report, nil, 0o644)
 			}
-			code, diagnostic := captureStderr(t, func() int { return runMain(runnerArgs(c)) })
+			code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), runnerArgs(c)) })
 			if code != 1 || diagnostic != fmt.Sprintf("gomutants: %v\n", want) {
 				t.Fatalf("exit %d, stderr %q; want %v", code, diagnostic, want)
 			}
@@ -999,7 +1000,7 @@ func TestRunSetupErrors(t *testing.T) {
 				t.Setenv("FAKE_GOMUTANTS_DIRECTORY", "report.json")
 				suffix = "report.json"
 			}
-			r, log, err := run(c)
+			r, log, err := run(t.Context(), c)
 			if want != nil {
 				if err == nil || err.Error() != want.Error() {
 					t.Fatalf("error = %v, want %v", err, want)
@@ -1064,7 +1065,7 @@ func TestRunExecutionFailures(t *testing.T) {
 				t.Setenv("FAKE_GOMUTANTS_JSON", `{"mutants_suppressed":4,"files":[{"mutations":[{"status":"KILLED"},{"status":"UNKNOWN"}]}]}`)
 				want = "gomutants: unreadable report: unknown mutant status \"UNKNOWN\"\n"
 			}
-			r, log, err := run(c)
+			r, log, err := run(t.Context(), c)
 			_, diagnostic, ok := strings.Cut(string(log), "\n")
 			if err != nil || !reflect.DeepEqual(r, result{scope: scope, interrupted: 1}) || !ok || diagnostic != want {
 				t.Fatalf("result %+v, log %q, error %v; want %q", r, log, err, want)
@@ -1104,7 +1105,7 @@ func TestRunnerOptionsAndWrites(t *testing.T) {
 				return oldMkdir(name, mode)
 			}
 			t.Cleanup(func() { runnerWriteFile, runnerMkdir = oldWrite, oldMkdir })
-			code, diagnostic := captureStderr(t, func() int { return runMain(args) })
+			code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), args) })
 			if code != 0 || diagnostic != "" || !made || !reflect.DeepEqual(written, []string{"gomutants.yml", "log", "report"}) {
 				t.Fatalf("exit %d, stderr %q, mkdir %v, writes %v", code, diagnostic, made, written)
 			}
@@ -1135,7 +1136,7 @@ func TestRunNoChangeLog(t *testing.T) {
 	c := runnerConfig(t)
 	c.changes = write(t, t.TempDir(), "changes", `{"version":1,"files":{}}`)
 	c.gomutants = filepath.Join(t.TempDir(), "missing")
-	r, log, err := run(c)
+	r, log, err := run(t.Context(), c)
 	if err != nil || !reflect.DeepEqual(r, result{scope: "diff"}) || string(log) != "gomutants: no change reaches this package; nothing to mutate\n" {
 		t.Fatalf("result %+v, log %q, error %v", r, log, err)
 	}
@@ -1147,7 +1148,7 @@ func TestRunDiffInvocation(t *testing.T) {
 	listing := "Discovering mutants... 1 found\n[PENDING] p.go:7:15 >= -> > (CONDITIONALS_BOUNDARY)\n"
 	t.Setenv("FAKE_GOMUTANTS_DRY", listing)
 	t.Setenv("FAKE_GOMUTANTS_JSON", oneLived)
-	r, log, err := run(c)
+	r, log, err := run(t.Context(), c)
 	want := result{
 		scope: "diff", total: 1, lived: 1, selected: 1, changedUnits: 1,
 		mutants: []string{"mutant.lived=p/p.go:7:15 CONDITIONALS_BOUNDARY (p/p.go:Pass:CONDITIONALS_BOUNDARY#1)"},
