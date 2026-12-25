@@ -168,6 +168,12 @@ sh_test(
     data = ["init"],
 )
 
+sh_test(
+    name = "run_tests_test",
+    srcs = ["run-tests_test.sh"],
+    data = ["run-tests.sh"],
+)
+
 # The builds of containerd's programs that this machine can run.
 [
     alias(

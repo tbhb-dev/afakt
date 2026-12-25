@@ -29,7 +29,9 @@ x-afakt-requirements:
     evidence: []
   - id: no-programs
     text: The supervisor doesn't start other programs.
-    evidence: []
+    evidence:
+      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSandboxedSupervisor
+        shows: real-guest
 ---
 
 # Minimal supervisor environment (C8)
@@ -50,12 +52,11 @@ The supervisor doesn't download anything or start other programs. `afakt` fetche
 | --- | --- |
 | A registry token in the user's environment doesn't get to the supervisor. | `TestSupervisorEnvironment` |
 | The supervisor gets the home folder and the temporary folder, and no other variable. | None |
-| The supervisor doesn't start other programs. | None |
+| The supervisor doesn't start other programs. | `TestSandboxedSupervisor` |
 
 ## Limits
 
 - The supervisor runs with the user's rights, so it can still read the user's files.
-- `TestSandboxedSupervisor` runs a supervisor that can't start other programs. CI doesn't run that test.
 
 ## Source files
 

@@ -126,8 +126,8 @@ func TestTrial(t *testing.T) {
 	check(t, err)
 	t.Logf("guest virtio device types:\n%s", devices.String())
 
-	// Three block devices (base, scratch, workspace), entropy, and socket.
-	if exit.Code != 0 || devices.String() != "0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" {
+	// Four block devices (base, scratch, workspace, image), entropy, and socket.
+	if exit.Code != 0 || devices.String() != "0x0002\n0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" {
 		t.Fatal("expected only block, entropy, and socket devices", exit, devices.String())
 	}
 
@@ -135,7 +135,7 @@ func TestTrial(t *testing.T) {
 
 	exit, err = guest.Exec(
 		ctx,
-		shell("echo ok >/workspace/test && cp /workspace/test /result/test"),
+		shell("echo ok >/workspace/test && grep -qx ok /workspace/test"),
 		nil,
 		io.Discard,
 		&buf,
