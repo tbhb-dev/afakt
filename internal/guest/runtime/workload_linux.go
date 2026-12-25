@@ -24,13 +24,18 @@ import (
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
+	passwd "github.com/moby/sys/user"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
 
-// catatonit is process 1 of a container that's held open without a command.
-const catatonit = "/.afakt/bin/catatonit"
+const (
+	launcher = "/.afakt/bin/afakt-launch"
+	// catatonit is process 1 of a container that's held open without a command.
+	catatonit = "/.afakt/bin/catatonit"
+)
 
 // Daemon is what a workload needs of containerd's client.
 type Daemon interface {
@@ -120,7 +125,7 @@ func (w *Workload) ContainerCreate(
 	}
 
 	spec := append(
-		containerSpec(w.Root, false),
+		containerSpec(w.Root),
 		oci.WithEnv(value(params.ImageEnv)), account, mainProcess(params),
 	)
 
@@ -188,6 +193,17 @@ func landlock(security *guestv1.TaskSecurity, home string) *launch.Landlock {
 	return &launch.Landlock{
 		Rules: string(security.Landlock), Home: home, WritePaths: []string{"/result"},
 	}
+}
+
+// homeFolder is the home of a user in the image at root, or "/". HOME is always
+// set, because runc reads the image's passwd file without it, however big that
+// is.
+func homeFolder(root string, account uint32) string {
+	own := func(entry passwd.User) bool { return entry.Uid == int(account) }
+
+	entry, _ := oci.UserFromPath(root, own) // empty without one
+
+	return cmp.Or(entry.Home, "/")
 }
 
 // ContainerStart starts process 1. A missing program is no error here: the

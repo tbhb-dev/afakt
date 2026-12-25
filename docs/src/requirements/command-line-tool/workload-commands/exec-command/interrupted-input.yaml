@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01manpwtn2ey8vcdzyf568p5j3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person interrupts `exec` with Ctrl-C while its input is still open
+  system: exec command
+  shall: pass the interrupt to the command without an end of the input
+x-afakt-reason: A command that sees the end of its input first can finish its work with half a file before it gets the interrupt.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/trust-finished-work.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  open-pipe:
+    method: test
+    level: whole
+    shows: "`exec -i` reads from a pipe whose writer goes on, and runs `cat > new && mv new save`. After Ctrl-C, the file `save` still has its old content."

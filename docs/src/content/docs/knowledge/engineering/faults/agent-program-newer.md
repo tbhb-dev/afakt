@@ -1,71 +1,64 @@
 ---
 type: Fault
 title: A new version of the agent's program sends other requests
-description: The LLM gateway refuses requests that it doesn't know, so an updated agent can't work.
+description: An updated agent can't work, because it signs in another way or needs a WebSocket.
 x-afakt-id: 01mam1k3z9f01rdp4pjezrra8e
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T01:20:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
-x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 6
-x-afakt-fault-evidence: reproduced
+x-afakt-fault-probability: 1
+x-afakt-fault-criticality: 2
+x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/app/llmgateway/request_test.go#TestRebuildRefuses"
+  - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/app/llmgateway/routes.go
-    names: [claudeRoutes, allowed]
   - file: internal/app/llmgateway/claudecode.go
-    names: [swapCredential, oauthBeta]
+    names: [swapPlaceholder]
 ---
 
 # A new version of the agent's program sends other requests
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Read in code | Stand in |
 
-The LLM gateway accepts only the requests that Claude Code sends today. It compares the exact address, and looks for one entry in a header. A new version of the program can change either.
+The LLM gateway passes on requests with any method and any address. That leaves two changes in a new version of the program that can break it. The program could sign in another way, or it could need a WebSocket.
 
 ## Effect
 
-The agent gets a refusal in place of an answer. If only a less important request changed, the agent may go on without it. Severity is 2, because work stops until someone goes back to the older version or updates afakt.
+The agent gets an error in place of an answer. If only a less important request changed, the agent may go on without it. Severity is 2, because work stops until someone goes back to the older version or updates afakt.
 
 ## Cause
 
-The program's maker releases a version with a new address, another query, or another way to sign in. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with made-up requests. Claude Code 2.1.330 still worked at `00763aa28`, with a stand-in for the provider. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+The program's maker releases a version that sends the placeholder in another field than `Authorization: Bearer`, or that asks for a WebSocket. New versions come out often, but these two seldom change, so probability is 1, a guess. This comes from reading the code. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
 
 ## Prevention
 
-None. afakt doesn't check the version of the agent's program in a workload.
+A new address, method, or header doesn't matter to the gateway. `TestHarnessUnaltered` compares a recorded request of Claude Code 2.1.346 before and after the gateway. afakt doesn't check the version of the agent's program in a workload.
 
 ## Detection
 
-The agent's program shows one of these errors, and the server's log has its code as the reason:
-
-- `route-not-allowed: this route isn't allowed`
-- `oauth-capability-missing: anthropic-beta doesn't have oauth-2025-04-20`
-- `ambiguous-credential`, with a sentence about the `Authorization` field
-
-The errors don't say that the version could be the reason, and the log leaves out the address of a refused request.
+- **Another way to sign in:** the agent's program shows the provider's own error, such as a 401. In the server's log, the line `model request` has that status, but no reason and no `secret_id`, because the request didn't get the secret.
+- **A WebSocket:** the program gets a 426 with `upgrade-refused: upgrades aren't supported`. The server's log has nothing.
 
 ## Handling
 
 ### What afakt does
 
-It refuses the request and doesn't send anything to the provider.
+It passes the request on without the secret, and the provider's answer back. It refuses a WebSocket.
 
 ### What to do
 
-Use an image with the version of the program that worked before. Otherwise update afakt, if a newer one knows the request.
+Use an image with the version of the program that worked before. Otherwise update afakt, if a newer one knows the new way.
 
 ### Not built yet
 

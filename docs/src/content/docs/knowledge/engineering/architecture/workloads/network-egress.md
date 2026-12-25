@@ -335,7 +335,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 - **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-This describes the commands of today, because the programs in the published VM image don't use the new code yet. On the main branch, the guest agent's code and the supervisor's code already have the first step. The virtual machines get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
+This describes the commands of today, because they run an [older guest](vm-images.md#in-the-first-iteration). On the main branch, the guest and the supervisor's code already have the first step. The commands get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
 
 **The new code works like this:**
 

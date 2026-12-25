@@ -56,6 +56,8 @@ type first struct {
 	fails *sync.Map
 	// killed is what else happens before containerd has answered a Kill.
 	killed func()
+	// deletes is what else happens before a Delete.
+	deletes func()
 }
 
 // errGone is containerd's answer for a process that has ended.
@@ -136,7 +138,7 @@ func (f *first) Exec(
 	command := &first{
 		exited: make(chan struct{}), pipes: pipes, records: f.records, killed: f.killed,
 		program: "cd " + request.Dir + "; " + request.Command[0], env: described.Env,
-		starting: f.starting, sent: f.sent, fails: f.fails,
+		starting: f.starting, sent: f.sent, fails: f.fails, deletes: f.deletes,
 	}
 	f.described = described
 	f.records.Store(command, name)
@@ -212,6 +214,10 @@ func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillO
 
 // Delete refuses a process that hasn't ended.
 func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
+	if f.deletes != nil {
+		f.deletes()
+	}
+
 	if f.kill != nil && !f.over() {
 		return nil, io.ErrNoProgress
 	}

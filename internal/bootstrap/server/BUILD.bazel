@@ -51,6 +51,7 @@ go_test(
     name = "server_test",
     srcs = [
         "handover_internal_test.go",
+        "harness_internal_test.go",
         "listeners_internal_test.go",
         "llmprofiles_internal_test.go",
         "models_internal_test.go",
@@ -64,6 +65,7 @@ go_test(
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
     embed = [":server"],
     tags = [
         "no-remote-cache-upload",

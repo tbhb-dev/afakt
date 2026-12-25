@@ -23,10 +23,8 @@ x-afakt-code:
     names: [Exec]
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
-  - file: internal/guest/runtime/container_linux.go
-    names: [Run, Signal]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [Exec]
+  - file: internal/guest/runtime/tasks_linux.go
+    names: [Exec, Signal]
   - file: internal/guest/rpc/session.go
     names: [callLimit, operationTimeout, serveStream]
 ---
@@ -79,3 +77,5 @@ Before you start a command again, check with `ps` that the first one has ended.
 ### Not built yet
 
 The plan has a way to list the commands in a workload and to stop one.
+
+The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration), and this page describes that one. In the guest on `main`, a command that nobody reads from keeps running too. Its output takes at most 16 MiB of the system disk, and goes away when it ends.

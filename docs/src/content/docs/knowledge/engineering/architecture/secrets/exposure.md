@@ -40,7 +40,7 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 ## Protections
 
 - **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
-- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway replaces a provider's `401` with an answer of its own, and doesn't search other answers for a value.
+- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway passes a provider's answers on unchanged, and doesn't search them for a value.
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.
 - **Tests:** each type has a made-up value that a test looks for afterward in logs, the database, traces, and the output of every command.

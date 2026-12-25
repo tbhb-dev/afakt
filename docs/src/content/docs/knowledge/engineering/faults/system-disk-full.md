@@ -6,7 +6,7 @@ x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T22:25:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -18,8 +18,10 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/workload.yaml]
 x-afakt-code:
-  - file: internal/guest/runtime/container_linux.go
-    names: [execute, Write, logExit, nextEvent, replay]
+  - file: internal/guest/runtime/process_linux.go
+    names: [record, ReadFrom]
+  - file: internal/guest/tasklog/log.go
+    names: [Create, Fail]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
 ---
@@ -76,3 +78,5 @@ If nothing helps, `delete` still works. It deletes `/workspace` too.
 ### Not built yet
 
 The plan is that a command that runs out of space or loses its output or exit status gets an error, and that the workload still runs the next one. The guest should limit how much space a command's output takes and delete it when nobody can read it anymore.
+
+On `main`, the guest does this for output already. It keeps at most 16 MiB for each running command, and only until the command ends. Lost output is an error there. In two tests with a real virtual machine at `a637f8b83`, a command that filled `/tmp` got that error in less than 2 seconds, and the save of the workspace worked. The next commands failed in both. In one test, an `rm` of the large file got an error and had deleted the file all the same. In the other one, six commands in a row failed, and the fifth of them was such an `rm`. This page describes [the older guest](../architecture/workloads/vm-images.md#in-the-first-iteration) that the commands still run.

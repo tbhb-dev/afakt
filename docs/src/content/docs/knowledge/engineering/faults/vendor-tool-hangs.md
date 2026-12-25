@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4sfejagyw3t637vmmw
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -55,7 +55,7 @@ A program in the terminal can also react to Ctrl+Z by stopping without afakt. Th
 
 ## Prevention
 
-`claude` gets a limit of 30 seconds for each try and may repeat a request twice.
+None. afakt doesn't change how `claude` talks to the provider, so the time limits and retries are the ones that its maker chose.
 
 ## Detection
 

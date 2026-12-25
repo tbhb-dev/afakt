@@ -7,8 +7,8 @@ x-afakt-id: 01majwd6c9f3v91p84wjeje3qn
 x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
-  fact: allows 20 bytes for the identifier of a virtual machine's disk
-x-afakt-consequence: A longer identifier ends the program that starts the virtual machine.
+  fact: allows 20 bytes for the name of a virtual machine's disk, if it's a virtio disk
+x-afakt-consequence: A name that's longer, or that has characters other than plain English letters, digits, and signs, ends the program that starts the virtual machine.
 x-afakt-platforms:
   - macOS
 x-afakt-look-again: A new major version of macOS
