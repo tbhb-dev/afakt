@@ -63,15 +63,16 @@ Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working.
+- **[`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version)** fails if two copies of the database don't fit. It deletes what it copied, and changes neither the database nor an earlier copy.
 - **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
 
 ## Cause
 
-Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB, which nothing deletes. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB. The logs of deleted workloads take up to 1 GB together. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
 
 ## Prevention
 
-`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. Running workloads, and anything else on the Mac, can still fill the rest.
+`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. If they can't tell whether a workload still exists, all logs stay. In either case they warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
 
 ## Detection
 

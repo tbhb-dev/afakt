@@ -54,7 +54,7 @@ None.
 
 ## Detection
 
-The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. The program shows that only when it gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. If the server is running, [its socket for model requests is missing](model-socket-missing.md).
+An agent's program shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``. That message appears only when the program gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. With the server still running, [its socket for model requests is missing](model-socket-missing.md).
 
 ## Handling
 

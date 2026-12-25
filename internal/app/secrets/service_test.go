@@ -604,7 +604,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 			fix.database, prompt, fix.database, fix.lock, slog.New(slog.DiscardHandler), "d1",
 		)
 		fix.service = service
-		first, ended := make(chan error, 1), make(chan error, 4)
+		first, ended := make(chan error, 1), make(chan error, 5)
 
 		go func() { _, err := fix.add(t, secret.ClaudeCodeOAuthToken); first <- err }()
 
@@ -616,6 +616,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 		go func() { end("check", service.CheckNew(ctx, record)) }()
 		go func() { _, err := service.Create(ctx, "", record, []byte("a")); end("create", err) }()
 		go func() { _, err := service.GrantForProfile(ctx, record.ID); end("grant", err) }()
+		go func() { _, err := service.GrantImagePull(ctx, "p1"); end("image grant", err) }()
 		go func() { end("recover", service.Recover(ctx)) }()
 
 		synctest.Wait()

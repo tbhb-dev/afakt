@@ -299,7 +299,7 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 
 	handle := new(guest)
 	handle.dir, handle.done = dir, make(chan struct{})
-	attached := handle.attach(nil)
+	attached := handle.attach(nil, false)
 	attached.g.reap(cmd, dir, lock, nil)
 
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)

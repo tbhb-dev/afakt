@@ -86,7 +86,7 @@ First, the client connects to `control` and sends 33 bytes: the 32-byte key, the
 - **A client has 1 second** to send the 33 bytes. At most 64 connections can be in that state, and others wait in the socket's backlog.
 - **`R` waits until the guest is ready,** because the socket exists before the guest has booted. `S` and `K` work during the boot too.
 
-For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec`, input and output use the same connection.
+For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec` or `attach`, input and output use the same connection. For a main process that starts with `attach`, the provider sets `stdin`, `tty`, and `TERM` in `container.create` from `WorkloadSpec.Streams` (refusing `tty` without `stdin` before boot), and `attach` forwards an optional `tty_size` to `container.start` when the container has a terminal.
 
 Every 50 milliseconds, the supervisor looks whether the client still has its connection open, and gives up the client's request if something killed the client, wherever the request waits.
 

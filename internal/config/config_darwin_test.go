@@ -139,7 +139,7 @@ func TestMacSocket(t *testing.T) {
 	}
 
 	server := config.Server{
-		API: "127.0.0.1", Socket: "/" + strings.Repeat("s", 103),
+		API: loopbackIP, Socket: "/" + strings.Repeat("s", 103),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
 	}
 
