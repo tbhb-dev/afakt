@@ -42,7 +42,7 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 
 After a `stop` and a `start`, all these disks are as before (proposed).
 
-**A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** The rest is still a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md). By default, the workspace has 32 GiB, and home and scratch have 16 GiB each. The system disk always has 2 GiB. A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
+**A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons. By default, the workspace has 32 GiB, and home and scratch have 16 GiB each. The system disk always has 2 GiB. A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
 
 ## Paths
 

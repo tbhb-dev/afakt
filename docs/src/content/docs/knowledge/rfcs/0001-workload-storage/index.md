@@ -136,19 +136,14 @@ A warm virtual machine boots before anyone asks for a size.
 | One disk with quotas | No extra disk | Quotas may not hold through an overlay |
 | `/tmp` in memory | Fast | A large build can use up the memory. An earlier decision put `/tmp` on scratch |
 
-## Questions
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Does the guest get its own disk? | Yes |
-| 2 | Do all sizes go in `resources.disks`, with `--disk NAME=SIZE`? | Yes |
-| 3 | Do sizes round up to powers of two? | Yes |
-| 4 | Are 32, 16, and 16 GiB fine as first defaults for workspace, home, and scratch? | Yes, until somebody measures |
-| 5 | Does `create` refuse when the host has less than 10 GiB free? | Yes. The number is a guess |
-
 ## Decisions
 
 | Date | Who | Decision |
 | --- | --- | --- |
 | 2026-12-21 | The operator | A container's `/tmp` is on the scratch disk, not in memory |
 | 2026-12-22 | The operator | `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set disk sizes |
+| 2026-12-25 | The operator | The guest gets a disk of its own |
+| 2026-12-25 | The operator | All sizes go in `resources.disks`, with `--disk NAME=SIZE` |
+| 2026-12-25 | The operator | Sizes round up to powers of two |
+| 2026-12-25 | The operator | The first defaults are 32 GiB for the workspace and 16 GiB each for home and scratch, until somebody measures |
+| 2026-12-25 | The operator | `create` refuses when the host has less than 10 GiB free. The number is a guess |
