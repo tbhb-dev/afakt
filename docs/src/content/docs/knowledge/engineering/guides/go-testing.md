@@ -95,11 +95,13 @@ bazelisk test --config=cover --build_tests_only //internal/cmd/af/pr/...
 bazelisk build --remote_download_outputs=toplevel //cmd/af
 base=$(git merge-base origin/main HEAD)
 profile=$(mktemp)
-find -L "$(bazelisk info --config=cover output_path)"/*/testlogs -name go.cover -exec cat {} + >"$profile"
+find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec cat {} + >"$profile"
 .bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
 ```
 
 Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
+
+On a Mac, these commands leave out the tests that use cgo. `bazelisk run //cmd/af -- pr check` counts them too.
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
 
