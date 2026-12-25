@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package update_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/app/update"
+)
+
+// succeeded is what a run at now remembers, when nothing went wrong.
+func succeeded(now time.Time) update.Record {
+	return update.Record{LastRun: now} //nolint:exhaustruct_v5 // Nothing went wrong.
+}
+
+// Whatever releases come, however runs fail, get interrupted or killed, and however
+// the clock jumps: a release that failed isn't tried again before its time, no other
+// one waits, no wait is longer than an hour, no link moves back, and only a missing
+// version is downloaded. With a run every 5 minutes that nothing stops, the work is
+// done within an hour.
+func TestUpdateRuns(t *testing.T) {
+	t.Parallel()
+
+	steps := rapid.SampledFrom([]string{"", list, verify, download, useCurrent, useUpdater})
+	links := rapid.SampledFrom([]string{"v1", newest, "v3"})
+	jumps := rapid.SampledFrom([]time.Duration{
+		0, time.Second, 10 * time.Minute, time.Hour, -2 * time.Hour, -time.Minute,
+	})
+
+	rapid.Check(t, func(run *rapid.T) {
+		host := newHost(links.Draw(run, current), links.Draw(run, updater))
+
+		var want update.Record // What has to wait.
+
+		for range rapid.IntRange(1, 12).Draw(run, "runs") {
+			host.now = host.now.Add(jumps.Draw(run, "clock"))
+			if host.listed < "v9" && rapid.Bool().Draw(run, "publish") {
+				host.listed, host.installed = "v"+string(host.listed[1]+1), false
+			}
+
+			host.failAt = steps.Draw(run, "step")
+			how := rapid.SampledFrom([]string{fail, interrupt, "kill"}).Draw(run, "how")
+			want = step(run, host, want, how)
+		}
+
+		host.failAt = ""
+
+		_, err := on(host).Update(run.Context())
+		for i := 0; err != nil && i < 12; i++ {
+			host.now = host.now.Add(5 * time.Minute)
+			_, err = on(host).Update(run.Context())
+		}
+
+		if err != nil || host.current < host.listed || host.updater < host.listed {
+			run.Fatalf("after an hour: %v, %+v", err, host)
+		}
+	})
+}
+
+// step makes one run, checks what holds for it, and returns what waits afterwards.
+//
+//nolint:cyclop,gocognit // One case for each way that a run can end.
+func step(run *rapid.T, host *host, want update.Record, how string) update.Record {
+	ctx, cancel := context.WithCancel(run.Context())
+	defer cancel()
+
+	host.stop = map[string]func(){
+		fail: func() {}, interrupt: cancel, "kill": func() { panic(how) },
+	}[how]
+	before := *host
+	host.calls = nil
+	moves := host.listed > host.current || host.listed > host.updater
+	wait := want.RetryAt.Sub(host.now)
+	due := wait <= 0 || wait > time.Hour // A longer one comes from a wrong clock.
+	waiting := moves && want.Release == host.listed && !due
+
+	var err error
+
+	func() {
+		defer func() { _ = recover() }() // The record stays as the killed run left it.
+
+		_, err = on(host).Update(ctx)
+	}()
+
+	hit := slices.Contains(host.calls, host.failAt)
+	worked := slices.Contains(host.calls, clean)
+
+	switch {
+	case host.current < before.current || host.updater < before.updater || host.busy ||
+		len(host.wrong) > 0 ||
+		before.Has(host.listed) && slices.Contains(host.calls, download):
+		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
+	case waiting || hit && how == interrupt:
+		if host.saved != before.saved ||
+			waiting && (worked || !hit && !errors.Is(err, update.ErrWaiting)) {
+			run.Fatalf("waiting %t: %v, %q, saved %+v", waiting, err, host.calls, host.saved)
+		}
+	case hit && host.failAt == list: // What has to wait stays as it was.
+	case worked != moves || !hit && (err != nil || host.saved != succeeded(host.now)):
+		run.Fatalf("%v: calls %q, saved %+v", err, host.calls, host.saved)
+	case !hit:
+		return succeeded(time.Time{})
+	default:
+		if want.Release != host.listed {
+			want.Release, want.Failures = host.listed, 0
+		}
+
+		want.RetryAt = host.now.Add([]time.Duration{
+			10 * time.Minute, 20 * time.Minute, 40 * time.Minute, time.Hour,
+		}[min(want.Failures, 3)])
+		want.Failures++
+
+		got := host.saved
+		got.LastRun, got.Error = time.Time{}, ""
+
+		if got != want || host.saved.Error == "" {
+			run.Fatalf("saved %+v, want %+v", host.saved, want)
+		}
+	}
+
+	return want
+}
+
+func TestUpdateWaitsLongerEachTime(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v1", "v1")
+	host.failAt = download
+
+	for _, minutes := range []int{10, 20, 40, 60, 60} {
+		_, failed := on(host).Update(t.Context())
+		host.now, host.calls = host.now.Add(time.Duration(minutes)*time.Minute-time.Second), nil
+
+		// Only the list says whether there's a newer one.
+		_, early := on(host).Update(t.Context())
+		if !errors.Is(failed, errFake) || !errors.Is(early, update.ErrWaiting) ||
+			slices.Contains(host.calls, verify) {
+			t.Fatalf("before %d minutes: %v, then %v, %q", minutes, failed, early, host.calls)
+		}
+
+		host.now = host.now.Add(time.Second)
+	}
+}
+
+// Only the release that failed waits.
+func TestNewerReleaseDoesNotWait(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v1", "v1")
+	host.saved = update.Record{
+		LastRun: host.now, Error: broken, Release: newest, Failures: 7,
+		RetryAt: host.now.Add(time.Hour),
+	}
+	host.listed, host.failAt = "v3", useUpdater
+
+	_, err := on(host).Update(t.Context())
+	if !errors.Is(err, errFake) || host.saved.Release != "v3" || host.saved.Failures != 1 ||
+		!host.saved.RetryAt.Equal(host.now.Add(10*time.Minute)) {
+		t.Errorf("a broken one: %v, saved %+v", err, host.saved)
+	}
+
+	host.listed, host.failAt, host.installed = "v4", "", false
+
+	version, err := on(host).Update(t.Context())
+	if err != nil || version != "v4" || host.saved != succeeded(host.now) {
+		t.Errorf("a good one: %q, %v, saved %+v", version, err, host.saved)
+	}
+}
+
+// An install doesn't wait. It ends the wait, and doesn't claim that an update ran.
+func TestInstallEndsTheWait(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v1", "v1")
+	host.failAt = download
+	_, _ = on(host).Update(t.Context())
+	host.failAt = ""
+
+	version, err := on(host).Install(t.Context())
+	if err != nil || version != newest || host.saved != succeeded(time.Time{}) {
+		t.Errorf("after the failures: %q, %v, saved %+v", version, err, host.saved)
+	}
+
+	before := succeeded(host.now)
+	host.saved, host.now = before, host.now.Add(time.Hour)
+
+	_, err = on(host).Install(t.Context())
+	if err != nil || host.saved != before {
+		t.Errorf("a repair: %v, saved %+v", err, host.saved)
+	}
+}
+
+func TestUpdateRemembers(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		failAt string
+		// Whether to interrupt, and whether an earlier try of the release failed.
+		stop, waiting bool
+		message       string
+		wait          bool // Now it waits.
+	}{
+		"no network":             {list, false, false, "fake", false},
+		"no network in a wait":   {list, false, true, broken, true},
+		"interrupted at first":   {list, true, false, "", false},
+		"interrupted in a trial": {useUpdater, true, false, "", false},
+		"a broken afaktup":       {useUpdater, false, false, "update to v2: fake", true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		host := newHost("v1", "v1")
+		host.failAt = test.failAt
+
+		if test.stop {
+			host.stop = cancel
+		}
+
+		if test.waiting {
+			host.saved.Error, host.saved.Release = broken, newest
+			host.saved.RetryAt = host.now.Add(time.Minute)
+		}
+
+		_, err := on(host).Update(ctx)
+		// Only an interrupted try says so, whatever its trial reports.
+		if err == nil || errors.Is(err, context.Canceled) != (name == "interrupted in a trial") ||
+			host.saved.Error != test.message || host.saved.RetryAt.IsZero() == test.wait {
+			t.Errorf("%s: %v, saved %+v", name, err, host.saved)
+		}
+
+		cancel()
+	}
+}
+
+// The run before got killed after its work, and before it could say so. A time that
+// a wrong clock left holds nothing up either.
+func TestUpdateAfterAStop(t *testing.T) {
+	t.Parallel()
+
+	for current, ahead := range map[string]time.Duration{
+		newest: 10 * time.Minute, // Killed after its work.
+		"v1":   9000 * time.Hour, // A wrong clock.
+	} {
+		host := newHost(current, newest)
+		host.saved = update.Record{
+			LastRun: host.now, Error: "stopped", Release: newest, Failures: 1,
+			RetryAt: host.now.Add(ahead),
+		}
+
+		// The version is there, so nothing gets verified or downloaded.
+		version, err := on(host).Update(t.Context())
+		if err != nil || version != newest || slices.Contains(host.calls, verify) ||
+			host.saved != succeeded(host.now) {
+			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
+		}
+	}
+}
+
+// Each link moves only forwards. Afterwards there's nothing left to update. Before
+// the first install, an update moves none.
+func TestUpdateMovesEachLink(t *testing.T) {
+	t.Parallel()
+
+	_, early := on(newHost("", "")).Update(t.Context())
+	if !errors.Is(early, update.ErrNotInstalled) {
+		t.Errorf("before an install: %v", early)
+	}
+
+	for _, test := range [][4]string{
+		{"v3", "v3", "v3", "v3"}, {"v1", "v3", newest, "v3"}, {"v3", "v1", "v3", newest},
+	} {
+		host := newHost(test[0], test[1])
+		version, err := on(host).Update(t.Context())
+
+		status, checkErr := on(host).Check(t.Context())
+		if err != nil || version != test[2] || host.current != test[2] ||
+			host.updater != test[3] || checkErr != nil || status.Update {
+			t.Errorf("%q: %q, %v, then %+v, %v", test, version, err, status, checkErr)
+		}
+	}
+}

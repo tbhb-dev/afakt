@@ -26,6 +26,7 @@ The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) 
 | [TB8](supervisor-to-internet.md) | Supervisor to the internet | [Z3](../zones/user-account.md) | [Z6](../zones/internet.md) | [C14](../controls/public-addresses-only.md) |
 | [TB9](server-to-registry.md) | Server to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
 | [TB10](server-to-signature-services.md) | Server to the token and signature services | [Z3](../zones/user-account.md) | [Z7](../zones/signature-services.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
+| [TB11](command-to-telemetry-collector.md) | `afakt` to the telemetry collector | [Z3](../zones/user-account.md) | [Z8](../zones/telemetry-collector.md) | [C19](../controls/telemetry-off-by-default.md) |
 
 ---
 

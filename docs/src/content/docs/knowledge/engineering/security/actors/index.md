@@ -20,8 +20,9 @@ This part follows MAESTRO's threat actor analysis (playbook 06, phase 3).
 | [TA2](image-publisher.md) | Image publisher | Medium |
 | [TA3](runaway-program.md) | Runaway program | Medium |
 | [TA4](another-mac-account.md) | Another account on the Mac | Low |
+| [TA5](repository-author.md) | Author of a repository | Medium |
 
-An attacker on the internet can't connect to a local workload, because it doesn't listen on a network. A program in the workload has to connect to the attacker's server or download their code. That makes the attacker [TA1](hostile-guest-code.md). The other way in is [TA2](image-publisher.md).
+An attacker on the internet can't connect to a local workload, because it doesn't listen on a network. A program in the workload has to connect to the attacker's server or download their code. That makes the attacker [TA1](hostile-guest-code.md). The other ways in are [TA2](image-publisher.md) and [TA5](repository-author.md).
 
 Hostile code in a guest gets out through the host processes that read what it sends. It can also [send data to any public address](../threats/data-sent-out-by-a-guest.md).
 
