@@ -57,7 +57,7 @@ New connections from agents fail as if [the server were away](server-away-during
 ## Cause
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
-- **The path is too long.** Go refuses a socket's path of more than 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **The path is too long.** Go refuses a socket's path of more than 103 bytes, and the name of the home folder counts too. Reproduced in the same way. The log and command error name the path, its byte length, and the limit, along with `AFAKT_STORAGE_ASSETS` and `HOME` as the settings to shorten.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. `create --llm-profile` and `run --llm-profile` now catch a missing or unsafe local socket before booting, but they can't tell two different live sockets apart.
 - **The server has no lock on its database,** as with PgBouncer. It then takes no model requests. This comes from reading the code too.
@@ -90,7 +90,7 @@ Look for the socket:
 ls -l ~/Library/Application\ Support/dev.afakt/run/link.sock
 ```
 
-If you moved the socket aside and the server is still listening, move the original file back. A copy doesn't help, because the server checks which file is at the path. If it's deleted or failed to open at startup, fix the reason in the server's log and restart the server with the same `AFAKT_STORAGE_ASSETS` as your workload commands. After restart, a fresh model request works without restarting the workload. A restart breaks off running requests and ends the jobs in the built-in Temporal. Workloads keep running.
+If you moved the socket aside and the server is still listening, move the original file back. A copy doesn't help, because the server checks which file is at the path. If a plain file sits where `link.sock` belongs, move it aside before restarting. If it's deleted or failed to open at startup, fix the reason in the server's log and restart the server with the same `AFAKT_STORAGE_ASSETS` as your workload commands. After restart, a fresh model request works without restarting the workload. A restart breaks off running requests and ends the jobs in the built-in Temporal. Workloads keep running.
 
 ### Not built yet
 

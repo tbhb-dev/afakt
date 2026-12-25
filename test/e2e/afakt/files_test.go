@@ -37,25 +37,7 @@ func TestServerMissesFiles(t *testing.T) {
 	t.Cleanup(func() { cancel(); _ = cmd.Wait(); _ = log.Close() }) // Wait reports the kill.
 
 	address := awaitLog(ctx, t, log.Name(), `"address":"(127\.0\.0\.1:\d+)"`)
-
-	if !isWindows {
-		link := filepath.Join(folder, "run", "link.sock")
-
-		_, err := os.Stat(link)
-		if err == nil {
-			healthy = `{"database":true,"model_socket":true,"socket":true}`
-
-			for i := range lost {
-				lost[i][1] = strings.Replace(
-					lost[i][1], `"socket":`, `"model_socket":true,"socket":`, 1,
-				)
-			}
-
-			lost = append(lost, [2]string{
-				link, `{"database":true,"model_socket":false,"socket":true}`,
-			})
-		}
-	}
+	healthy, lost = addModelSocket(t, folder, healthy, lost)
 
 	expect := func(when, want string) {
 		t.Helper()
@@ -127,6 +109,39 @@ func serverFiles(t *testing.T, cmd *exec.Cmd, folder string) (string, [][2]strin
 		{database, noDatabase},
 		{socket, `{"database":true,"socket":false}`},
 	}
+}
+
+func addModelSocket(
+	t *testing.T, folder, healthy string, lost [][2]string,
+) (string, [][2]string) {
+	t.Helper()
+
+	if isWindows {
+		return healthy, lost
+	}
+
+	link := filepath.Join(folder, "run", "link.sock")
+
+	_, err := os.Stat(link)
+	if isDarwin {
+		requireOK(t, err)
+	}
+
+	if err != nil {
+		return healthy, lost
+	}
+
+	healthy = `{"database":true,"model_socket":true,"socket":true}`
+
+	for i := range lost {
+		lost[i][1] = strings.Replace(
+			lost[i][1], `"socket":`, `"model_socket":true,"socket":`, 1,
+		)
+	}
+
+	return healthy, append(lost, [2]string{
+		link, `{"database":true,"model_socket":false,"socket":true}`,
+	})
 }
 
 func requireOK(t *testing.T, err error) {

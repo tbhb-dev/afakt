@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -690,6 +691,10 @@ func TestNoModels(t *testing.T) {
 			t.Errorf("%s: socket %v, log %q, want %q", name, err, &logs, test.warning)
 		}
 
+		if name == "long path" {
+			checkLongPathLog(t, logs.String(), test.link)
+		}
+
 		check, hasCheck := checks[modelCheck]
 		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
 			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
@@ -698,6 +703,18 @@ func TestNoModels(t *testing.T) {
 
 		checkListeners(t, cfg, 1+min(len(test.api), 1))
 		stop()
+	}
+}
+
+func checkLongPathLog(t *testing.T, logged, link string) {
+	t.Helper()
+
+	for _, want := range []string{
+		link, strconv.Itoa(len(link)) + " bytes", "-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("long path: log %q missing %q", logged, want)
+		}
 	}
 }
 

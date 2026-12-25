@@ -135,10 +135,12 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 	}
 
 	err := config.CheckSocket(path)
-	if err == nil {
-		err = config.PrepareDirectory(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
 	}
 
+	err = config.PrepareDirectory(filepath.Dir(path))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // Has the path.
 	}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -42,6 +43,9 @@ const (
 	stoppedWaiting = "stopped waiting, so the workload stops its command"
 	termGrace      = 10 * time.Second
 )
+
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
 
 var (
 	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
@@ -104,7 +108,9 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The
 // supervisor could only log it.
-func checkLink(path string) error {
+//
+//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
+func checkLink(ctx context.Context, path string) error {
 	if path == "" {
 		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
 			os.ErrInvalid)
@@ -112,7 +118,8 @@ func checkLink(path string) error {
 
 	err := config.CheckSocket(path)
 	if err != nil {
-		return errors.Join(err)
+		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
 	}
 
 	err = host.New().CheckOwnedDir(filepath.Dir(path))
@@ -122,6 +129,19 @@ func checkLink(path string) error {
 
 	owner, err := files.SocketOwner(path)
 	if err != nil || owner != os.Geteuid() {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
+
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err == nil {
+		_ = conn.Close()
+
+		return nil
+	}
+
+	if errors.Is(err, syscall.ECONNREFUSED) {
 		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
 	}
 
@@ -242,7 +262,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	if opts.LLMProfile != "" {
-		err = checkLink(local.Link)
+		err = checkLink(ctx, local.Link)
 		if err != nil {
 			return "", err
 		}

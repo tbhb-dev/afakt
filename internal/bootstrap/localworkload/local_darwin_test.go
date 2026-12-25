@@ -223,9 +223,7 @@ func TestCreateRefusesLink(t *testing.T) {
 		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
 		_, err := (Workloads{}).Create(t.Context(), opts, nil)
-		if !errors.Is(err, os.ErrInvalid) {
-			t.Errorf("%s: %v", assets, err)
-		}
+		checkBadAssetsLink(t, assets, err)
 	}
 
 	for name, setup := range map[string]func(t *testing.T, run string) error{
@@ -239,6 +237,7 @@ func TestCreateRefusesLink(t *testing.T) {
 			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
 				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
 		},
+		"stale socket": staleLinkSocket,
 	} {
 		t.Run(name, func(t *testing.T) {
 			assets := shortFolder(t)
@@ -272,10 +271,51 @@ func TestCreateRefusesLink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = checkLink(filepath.Join(run, "link.sock"))
+	err = checkLink(t.Context(), filepath.Join(run, "link.sock"))
 	if err != nil {
 		t.Errorf("valid socket: %v", err)
 	}
+}
+
+func checkBadAssetsLink(t *testing.T, assets string, err error) {
+	t.Helper()
+
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("%s: %v", assets, err)
+
+		return
+	}
+
+	if !strings.HasPrefix(assets, "/") {
+		return
+	}
+
+	path := filepath.Join(assets, "run", "link.sock")
+	for _, want := range []string{
+		path, "105 bytes", "103-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %q missing %q", assets, err, want)
+		}
+	}
+}
+
+func staleLinkSocket(_ *testing.T, run string) error {
+	err := os.Mkdir(run, 0o700)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(run, "link.sock"), Net: "unix",
+	})
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener.SetUnlinkOnClose(false)
+
+	return errors.Join(listener.Close())
 }
 
 func listenLink(t *testing.T, run string) error {

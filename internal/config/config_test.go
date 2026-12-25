@@ -510,6 +510,31 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 }
 
+func TestServerLongSocket(t *testing.T) {
+	t.Parallel()
+
+	server := config.Server{
+		API:                  "127.0.0.1",
+		Socket:               "/" + strings.Repeat("s", 108),
+		UnauthenticatedBinds: []string{"loopback", "unix"},
+	}
+
+	err := server.Validate()
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
+
+		return
+	}
+
+	for _, want := range []string{
+		server.Socket, "109 bytes", "-byte limit", "server.socket",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("long socket error %q missing %q", err, want)
+		}
+	}
+}
+
 func checkListeners(t *testing.T, defaults config.Server) {
 	t.Helper()
 
