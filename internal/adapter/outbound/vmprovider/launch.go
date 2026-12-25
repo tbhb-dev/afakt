@@ -88,7 +88,7 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 // the workload's folder says what it uses.
 func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	if plan.Cache != "" {
-		held, err := imagecache.Use(plan.Cache)
+		held, err := imagecache.Use(ctx, plan.Cache)
 		if err != nil {
 			return fmt.Errorf("image cache: %w", err)
 		}

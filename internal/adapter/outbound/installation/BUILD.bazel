@@ -19,9 +19,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/driver/programs",
-        "//internal/support/files",
         "//internal/support/program",
     ],
 )
@@ -37,9 +37,10 @@ go_test(
     data = glob(["testdata/**"]),
     deps = [
         ":installation",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/driver/programs",
         "//internal/driver/programs/host",
-        "//internal/support/files",
         "//internal/support/program",
     ],
 )
