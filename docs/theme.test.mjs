@@ -137,7 +137,16 @@ try {
     }), `Breadcrumbs fit above the title at ${width}px`)
     await checkAccessibility()
     // Site search sits in the header at every width.
-    const search = page.locator("header site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    const searchButton = page.locator("header site-search button[data-open-modal]")
+    assert.equal(await searchButton.count(), 1, `Search button exists at ${width}px`)
+    const searchNames = new Map([
+      ["Control+K", "Search, Ctrl K"],
+      ["Meta+K", "Search, ⌘ K"],
+    ])
+    const shortcut = await searchButton.getAttribute("aria-keyshortcuts")
+    const expectedName = searchNames.get(shortcut)
+    assert.ok(expectedName, `Unexpected search aria-keyshortcuts at ${width}px: ${shortcut}`)
+    const search = page.locator("header site-search").getByRole("button", { name: expectedName, exact: true })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
     assert.ok(await search.isVisible(), `Search button is visible at ${width}px`)
     assert.equal(await page.locator(".sidebar-content site-search").count(), 0, `No search in the sidebar at ${width}px`)

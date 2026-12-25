@@ -38,6 +38,12 @@ Creates a workload with `COMMAND` as its main process, as `create` does. If the 
 
 With `--rm`, `run` deletes the workload once the command has ended, for whatever reason. A crash or a power loss can still leave it behind as `lost`. The next `run` deletes such a workload, with its files and its log, before it starts its own.
 
+`COMMAND` has the [network of a workload](afakt-workload.1.md#description), with or without an LLM profile:
+
+- It can connect to any public address on the internet over TCP, and send there everything that it can read in the workload.
+- It can't connect to your Mac or to private networks.
+- The image has to bring the programs and the CA roots that it needs.
+
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
 
 ### With a terminal
@@ -126,6 +132,12 @@ Run a command and don't keep anything:
 
 ```sh
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
+```
+
+Clone a public repository into a new workload, with the Git of the Alpine image:
+
+```sh
+afakt workload run --local --rm -- sh -c 'git clone --depth 1 https://github.com/octocat/Hello-World.git /workspace/Hello-World && git -C /workspace/Hello-World log --oneline'
 ```
 
 Pass standard input to a command:

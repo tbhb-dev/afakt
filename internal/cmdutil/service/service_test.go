@@ -223,6 +223,26 @@ func TestTree(t *testing.T) {
 	cmdutiltest.CheckTree(t, service.NewCmdStart("afakt-server", service.Server, nil))
 }
 
+func TestWorkerNameFlag(t *testing.T) {
+	t.Parallel()
+
+	got := startService(t, service.Worker, nil, nil,
+		"--name=alpha", "--temporal-address=127.0.0.1:7233", "--temporal-namespace=ns")
+	if got.status != 0 || got.cfg.WorkerName != "alpha" {
+		t.Fatalf("named worker: %+v", got)
+	}
+
+	help := startService(t, service.Worker, nil, nil, "--help")
+	if help.status != 0 || strings.Contains(help.stdout, "AFAKT_TEMPORAL_ADDRESS), ignored") ||
+		!strings.Contains(help.stdout, "--name") {
+		t.Fatalf("worker help: %s", help.stdout)
+	}
+
+	if bad := startService(t, service.Server, nil, nil, "--name=alpha"); bad.status != 1 {
+		t.Fatalf("server accepted --name: %+v", bad)
+	}
+}
+
 func TestArgs(t *testing.T) {
 	t.Parallel()
 
