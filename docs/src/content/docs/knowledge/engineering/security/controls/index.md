@@ -69,8 +69,8 @@ These apply to `create --repo`.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C14](no-programs-from-a-repository.md) | No programs from a repository | None | [R10](../threats/repository-code-on-the-mac.md) | Yes |
-| [C15](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-to-the-model-provider.md) | In part |
+| [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-mac.md) | Yes |
+| [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-to-the-model-provider.md) | In part |
 
 ## Inside the guest
 

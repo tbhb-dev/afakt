@@ -1,14 +1,14 @@
 ---
 type: Asset
-title: "Copy of a repository (AF11)"
+title: "Copy of a repository (AF12)"
 sidebar:
-  order: 11
+  order: 12
 description: "The files of a commit that the user has copied into a workload."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01mapsahj9fer871w5nbmjh60d
-x-afakt-label: AF11
+x-afakt-label: AF12
 x-afakt-asset-class: confidential
 x-afakt-relations:
   crosses:
@@ -18,7 +18,7 @@ x-afakt-relations:
     - ../controls/separate-disks.md
 ---
 
-# Copy of a repository (AF11)
+# Copy of a repository (AF12)
 
 The files of the commit that `create --repo` copies into a workload.
 
@@ -38,4 +38,4 @@ With the workload. If the copy fails, `create` deletes the workload. After a `ki
 
 ## Controls
 
-The copy contains only the files of the checked-out commit ([C15](../controls/only-the-checked-out-commit.md)). Once they're in the guest, they're on a disk that the host doesn't mount ([C3](../controls/separate-disks.md)).
+The copy contains only the files of the checked-out commit ([C18](../controls/only-the-checked-out-commit.md)). Once they're in the guest, they're on a disk that the host doesn't mount ([C3](../controls/separate-disks.md)).

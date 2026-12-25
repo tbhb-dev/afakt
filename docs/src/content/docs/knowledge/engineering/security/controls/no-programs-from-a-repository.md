@@ -1,14 +1,14 @@
 ---
 type: Security Control
-title: "No programs from a repository (C14)"
+title: "No programs from a repository (C17)"
 sidebar:
-  order: 14
+  order: 17
 description: "While afakt copies a repository, Git doesn't start the programs that it names, or connect to a remote."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01mapsahjmf4694pt25nt8msm0
-x-afakt-label: C14
+x-afakt-label: C17
 x-afakt-tested: automated
 x-afakt-relations:
   mitigates:
@@ -40,11 +40,11 @@ x-afakt-requirements:
         shows: stand-in
 ---
 
-# No programs from a repository (C14)
+# No programs from a repository (C17)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R10](../threats/repository-code-on-the-mac.md) | Yes |
+| None | [R12](../threats/repository-code-on-the-mac.md) | Yes |
 
 ## How it works
 
@@ -64,7 +64,7 @@ In the repository itself, `afakt` runs only `git rev-parse`, which reads the com
 
 - `TestNothingRuns` tries a fixed list of settings. A newer Git can have others.
 - `git rev-parse` still reads the settings in the user's own `~/.gitconfig`. No test covers programs that those name.
-- Git itself has no sandbox ([R10](../threats/repository-code-on-the-mac.md)).
+- Git itself has no sandbox ([R12](../threats/repository-code-on-the-mac.md)).
 
 ## Source files
 

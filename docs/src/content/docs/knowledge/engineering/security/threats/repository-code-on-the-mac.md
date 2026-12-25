@@ -1,14 +1,14 @@
 ---
 type: Threat
-title: "Code from a repository run on the Mac (R10)"
+title: "Code from a repository run on the Mac (R12)"
 sidebar:
-  order: 10
+  order: 12
 description: "A repository gets its own code to run on the Mac while afakt copies it."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01mapsahjgf2jaddnn3deys0z7
-x-afakt-label: R10
+x-afakt-label: R12
 x-afakt-threat-severity: critical
 x-afakt-threat-likelihood: unlikely
 x-afakt-threat-risk: high
@@ -19,7 +19,7 @@ x-afakt-relations:
     - ../actors/repository-author.md
 ---
 
-# Code from a repository run on the Mac (R10)
+# Code from a repository run on the Mac (R12)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ The user runs `create --repo` on a repository that they don't trust. `afakt` sta
 
 ## Controls
 
-`afakt` only uses Git commands that start none of these programs, and allows Git no connection ([C14](../controls/no-programs-from-a-repository.md)).
+`afakt` only uses Git commands that start none of these programs, and allows Git no connection ([C17](../controls/no-programs-from-a-repository.md)).
 
 ## Residual
 

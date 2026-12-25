@@ -1,14 +1,14 @@
 ---
 type: Security Control
-title: "Only the checked-out commit (C15)"
+title: "Only the checked-out commit (C18)"
 sidebar:
-  order: 15
+  order: 18
 description: "A copied repository contains the files of one commit, without its history or settings."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
 x-afakt-id: 01mapsahjqfqetnxwz7raf0seb
-x-afakt-label: C15
+x-afakt-label: C18
 x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
@@ -46,7 +46,7 @@ x-afakt-requirements:
     evidence: []
 ---
 
-# Only the checked-out commit (C15)
+# Only the checked-out commit (C18)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |

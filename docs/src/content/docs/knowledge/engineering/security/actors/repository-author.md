@@ -30,4 +30,4 @@ To run code on the Mac, or in the workload. An author whose code runs in the wor
 
 ## Threats
 
-- Code from a repository run on the Mac ([R10](../threats/repository-code-on-the-mac.md))
+- Code from a repository run on the Mac ([R12](../threats/repository-code-on-the-mac.md))

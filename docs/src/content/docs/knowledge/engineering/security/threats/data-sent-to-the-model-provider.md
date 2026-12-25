@@ -36,7 +36,7 @@ An agent sends what it reads to the provider in any case, because that's how it 
 
 ## Controls
 
-The guest can reach only the model provider ([C4](../controls/one-kind-of-guest-request.md)). A copied repository has the files of one commit and no history ([C15](../controls/only-the-checked-out-commit.md)).
+The guest can reach only the model provider ([C4](../controls/one-kind-of-guest-request.md)). A copied repository has the files of one commit and no history ([C18](../controls/only-the-checked-out-commit.md)).
 
 ## Residual
 
