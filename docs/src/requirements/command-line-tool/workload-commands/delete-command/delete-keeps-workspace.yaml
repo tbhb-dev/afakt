@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mapypagye3xrfps544hb7atn
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: a person deletes a workload through a server without `--discard`
+  when: a person deletes a workload through a server without `--discard`
   system: delete command
   shall: keep the workspace, and say so with the command that deletes it
 x-afakt-reason: The next launch of the agent can go on with these files, and nobody can bring back deleted ones.
