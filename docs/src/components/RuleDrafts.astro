@@ -1,0 +1,62 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Prose from "./Prose.astro"
+import { draftTopics, unchanged, unknown, unpublished, type Drafts } from "../records/rule-drafts"
+
+const { count, end, topics, unapproved } = Astro.props as Drafts
+---
+<div class="rule-drafts" data-pagefind-ignore>
+  {end ? <p>Confirm up to commit <a href={end.href}><code>{end.hash}</code></a>.</p> : <p><Prose text={unknown} /></p>}
+  {count === 0 && <p>{unchanged}</p>}
+  {topics.map(({ title, href, entries }) => (
+    <section>
+      <h2>{href ? <a {href}>{title}</a> : title}</h2>
+      {entries.map(entry => (
+        <article data-draft={entry.id}>
+          <h3 id={entry.id}>{entry.href ? <a href={entry.href}>{entry.id}</a> : entry.id}</h3>
+          <p class="draft-meta">
+            <span class="page-status-badge">{entry.badge}</span>
+            {entry.day && <time datetime={entry.day}>{entry.day}</time>}
+            {entry.links.map(one => <a href={one.href}>{one.label}</a>)}
+            {entry.unpublished && <span><Prose text={unpublished} /></span>}
+          </p>
+          <dl>
+            {entry.fields.map(({ label, before, now }) => (<>
+              <dt>{label}</dt>
+              <dd class="draft-values">
+                {(entry.both ? [["Before", before], ["Now", now]] as const : [["", now ?? before]] as const).map(([side, value]) => (
+                  <div>
+                    {side && <strong>{side}</strong>}
+                    {value ? (
+                      <ul class:list={{ "draft-single": value.length === 1 }}>
+                        {value.map(item => <li>{item.map((parts, i) => <>{i > 0 && <br />}<Prose {parts} /></>)}</li>)}
+                      </ul>
+                    ) : <p>Not there</p>}
+                  </div>
+                ))}
+              </dd>
+            </>))}
+          </dl>
+        </article>
+      ))}
+    </section>
+  ))}
+  {unapproved.length > 0 && (
+    <section>
+      <h2 id="draft-topics">Draft topics</h2>
+      <p>{draftTopics}</p>
+      <ul>{unapproved.map(({ title, href }) => <li><a {href}>{title}</a></li>)}</ul>
+    </section>
+  )}
+</div>
+<style>
+  .rule-drafts { overflow-wrap: anywhere; }
+  .rule-drafts section, .rule-drafts article { margin-block-start: var(--afakt-docs-content-heading-gap); }
+  .draft-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }
+  /* Side by side where there's room, and one above the other on a narrow screen. */
+  .draft-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
+  .draft-values > div { min-width: 0; }
+  .draft-single { list-style: none; padding: 0; }
+</style>

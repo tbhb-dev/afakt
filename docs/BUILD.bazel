@@ -78,14 +78,20 @@ SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
 ) + glob(
-    # The jobs that publish the site write this file with page-dates.mjs.
-    ["page-dates.json"],
+    # The jobs that publish the site write these files with page-dates.mjs and rule-changes.mjs.
+    [
+        "page-dates.json",
+        "rule-changes.json",
+    ],
     allow_empty = True,
 ) + [
     "astro.config.mjs",
     "package.json",
     "public/_headers",
     "public/favicon.svg",
+    # previews-build.yml builds the site for a change to these, and so checks a confirmation.
+    "rule-changes.mjs",
+    "rules-confirmed.json",
     "tsconfig.json",
     ":schema",
     ":sidebar_configs",
@@ -571,6 +577,29 @@ js_test(
     size = "small",
     data = ["page-dates.mjs"],
     entry_point = "page-dates.test.mjs",
+)
+
+js_test(
+    name = "rule_changes_test",
+    size = "small",
+    data = ["rule-changes.mjs"],
+    entry_point = "rule-changes.test.mjs",
+)
+
+js_test(
+    name = "rule_drafts_test",
+    data = glob(["src/records/*.ts"]) + [
+        "rule-changes.mjs",
+        "src/components/Prose.astro",
+        "src/components/RuleDrafts.astro",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/astro",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+    ],
+    entry_point = "rule-drafts.test.mjs",
 )
 
 js_test(
