@@ -12,7 +12,7 @@ go_test(
     name = "afakt_test",
     srcs = ["afakt_test.go"],
     data = [
-        "//cmd/afakt:afakt_pure",  # keep: scripts are embedded
+        "//cmd/afakt",  # keep: scripts are embedded
         "//cmd/afakt-server:afakt-server_pure",  # keep
     ],
     embedsrcs = [
@@ -26,7 +26,7 @@ go_test(
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
-        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt:afakt_pure)",
+        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)",
     },
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},

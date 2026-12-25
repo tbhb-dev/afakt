@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans the programs `afakt-server` and `afakt-worker`, and joining with a grant. Today, `afakt server start` and `afakt worker start` run inside `afakt`, and workers don't join a server.
+afakt plans the program `afakt-worker`, and joining with a grant. Today, `afakt worker start` runs inside `afakt`, and workers don't join a server.
 
 ## Embedded mode
 

@@ -120,7 +120,7 @@ x-afakt-exceptions:
   - "`go-cli-007`: each binary provides a root-level `version` command. Agents and release scripts read build metadata from `af version` and `afakt version`."
   - "`go-cli-007`: `afaktup check` has no noun, because `afaktup` acts on one thing, the installation."
   - "`go-cli-007`: `release-list publish`, `release-list renew`, `release-root create`, and `release-root renew` name their noun in the program's name."
-  - "`go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units and the release images call these forms, so they stay as aliases."
+  - "`go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units call `afakt worker`, so both forms stay as aliases."
   - "`go-cli-007`: `afakt-server` is one service. Its root command starts the server without a verb. It prints its version with `--version` and has no `version` command."
   - "`go-cli-010`: `afakt-server` has only its entry package, `internal/cmd/afakt-server/afakt-server/`. One constructor in `internal/cmdutil/service` builds its root command and `afakt server start`, so both have the same options and help."
   - "`go-cli-001` to `go-cli-008` and `go-cli-010` don't apply to `faultgen` and `vulnscan`. Both are tools for Bazel with one job each and without subcommands, so a Cobra tree would have only its root. The entry point calls one package below `internal/cmd/<binary>/` instead."
