@@ -766,6 +766,21 @@ golangci_lint_test(
     packages = LINT_PACKAGES,
 )
 
+# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
+sh_test(
+    name = "golangci_config_test",
+    srcs = ["golangci_config_test.sh"],
+    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
+    data = [
+        ".golangci.yml",
+        "@afakt_rules_go//private:golangci_fmt_tool",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 VALE_PACKAGES = {
     "Google": "@vale_google//file",
     "ai-tells": "@vale_ai_tells//file",

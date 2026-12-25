@@ -84,6 +84,8 @@ linters:
           deny:
             - pkg: go.tbhb.dev/tbhbdev
             - pkg: github.com/tbhb-dev/tbhbdev
+            - pkg: oras.land/oras-go/v2/registry/remote/retry
+              desc: "use faults.Retry (fault-handling-005)"
         "non-test files":
           files:
             - "!$test"
@@ -150,7 +152,7 @@ linters:
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
+      - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.
