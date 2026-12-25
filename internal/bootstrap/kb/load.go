@@ -21,20 +21,21 @@ import (
 	"go.tbhb.dev/afakt/internal/app/kbcheck"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
-	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
 var (
 	errEmptyTree         = errors.New("no knowledge base pages or records in root")
 	errMissingPage       = errors.New("no knowledge base page in either view")
-	errOutsideRepository = errors.New("page outside the repository")
+	errOutsideRepository = errors.New("path outside the repository")
 )
 
 // Load checks the current repository view against the merge base, if supplied.
-// Selected paths may be absolute or relative to dir.
-func Load(ctx context.Context, dir, tree, base string, staged bool, pages []string) (
-	kblint.Report, *kb.Corpus, *kb.Corpus, error,
-) {
+// Selected paths may be absolute or relative to dir. With changed, the report covers
+// all pages, but only the changed ones are checked against the schemas.
+func Load(
+	ctx context.Context, dir, tree, base string, staged bool, pages []string,
+	changed func(page string) bool,
+) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 	root, err := sourceRoot(ctx, dir, tree)
 	if err != nil {
 		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
@@ -45,29 +46,26 @@ func Load(ctx context.Context, dir, tree, base string, staged bool, pages []stri
 		return kblint.Report{}, nil, nil, err
 	}
 
-	snapshot, now, before, err := loadViews(ctx, root, tree, base, staged)
+	loaded, err := loadViews(ctx, root, tree, base, staged)
 	if err != nil {
 		return kblint.Report{}, nil, nil, err
 	}
+
+	now, before := loaded.now, loaded.before
 
 	err = validateSelection(now, before, pages)
 	if err != nil {
 		return kblint.Report{}, nil, nil, err
 	}
 
-	set, err := kblint.NewSet(rules.All()...)
-	if err != nil {
-		return kblint.Report{}, nil, nil, fmt.Errorf("initialize rules: %w", err)
-	}
-
-	report, err := kbcheck.Run(set, kbcheck.Input{
-		Now: now, Base: before, Pages: pages,
+	report, err := kbcheck.Run(loaded.schemas.set, kbcheck.Input{
+		Now: now, Base: before, Pages: pages, Changed: changed,
 		Files: files(func(name string) bool {
-			ok, _ := snapshot.Has(ctx, name)
+			ok, _ := loaded.snapshot.Has(ctx, name)
 
 			return ok
 		}),
-		Schema: func() (kbcheck.Schema, error) { return emptySchema{}, nil },
+		Schema: func() (kbcheck.Schema, error) { return loaded.schemas.next() },
 	})
 
 	// Evaluating the rules takes no context, so report a cancellation during it here.
@@ -107,11 +105,14 @@ type rawCorpus struct {
 	err        error
 }
 
-func loadViews(
-	ctx context.Context,
-	root, tree, base string,
-	staged bool,
-) (*gitsnapshot.Snapshot, *kb.Corpus, *kb.Corpus, error) {
+// views has the current view, and the base view if there is one.
+type views struct {
+	snapshot    *gitsnapshot.Snapshot // The current view's files.
+	now, before *kb.Corpus
+	schemas     *schemas // The current view's schemas.
+}
+
+func loadViews(ctx context.Context, root, tree, base string, staged bool) (*views, error) {
 	var baseRaw *rawCorpus
 
 	baseCtx, cancel := context.WithCancel(ctx)
@@ -134,16 +135,21 @@ func loadViews(
 
 	nowRaw := loadCurrentRaw(ctx, root, tree, staged)
 	if nowRaw.err != nil {
-		return nil, nil, nil, nowRaw.err
+		return nil, nowRaw.err
 	}
 
 	now, err := buildCorpus(ctx, nowRaw, nil)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	if tree != "" && len(now.Pages) == 0 {
-		return nil, nil, nil, fmt.Errorf("%w: %q", errEmptyTree, root)
+		return nil, fmt.Errorf("%w: %q", errEmptyTree, root)
+	}
+
+	compiled, err := loadSchemas(ctx, nowRaw.snapshot, now)
+	if err != nil {
+		return nil, err
 	}
 
 	<-done
@@ -152,11 +158,11 @@ func loadViews(
 	if baseRaw != nil {
 		before, err = finishBase(ctx, baseRaw, now)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 	}
 
-	return nowRaw.snapshot, now, before, nil
+	return &views{snapshot: nowRaw.snapshot, now: now, before: before, schemas: compiled}, nil
 }
 
 func finishBase(ctx context.Context, baseRaw *rawCorpus, now *kb.Corpus) (*kb.Corpus, error) {
@@ -169,7 +175,15 @@ func finishBase(ctx context.Context, baseRaw *rawCorpus, now *kb.Corpus) (*kb.Co
 		reuse[page.Path] = page
 	}
 
-	return buildCorpus(ctx, baseRaw, reuse)
+	before, err := buildCorpus(ctx, baseRaw, reuse)
+	if err != nil {
+		return nil, err
+	}
+
+	// Nobody can repair a commit, so its pages have no kind if its schemas are unusable.
+	_, _ = loadSchemas(ctx, baseRaw.snapshot, before)
+
+	return before, errors.Join(ctx.Err())
 }
 
 func failedRaw(err error) *rawCorpus {
@@ -264,10 +278,6 @@ func validateSelection(now, before *kb.Corpus, names []string) error {
 
 	return nil
 }
-
-type emptySchema struct{}
-
-func (emptySchema) Check(*kb.Page) []kblint.Failure { return nil }
 
 type files func(string) bool
 
@@ -389,7 +399,10 @@ func readPage(
 ) *kb.Page {
 	switch {
 	case err == nil && prev != nil && prev.Source != nil && bytes.Equal(data, prev.Source):
-		return prev
+		page := *prev
+		page.Kind = kb.Kind{StatusKey: ""} // Each view has its own schemas.
+
+		return &page
 	case err != nil:
 		return unreadablePage(name, err.Error())
 	case data == nil:

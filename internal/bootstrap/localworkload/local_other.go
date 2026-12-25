@@ -11,25 +11,31 @@ import (
 	"io"
 	"os"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errUnsupported = errors.New("local workloads require macOS")
 
 // Workloads reports unsupported operations outside macOS.
-type Workloads struct{}
+type Workloads struct {
+	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
+}
 
 // Create reports that local workloads are unavailable.
 func (Workloads) Create(
 	context.Context,
-	string,
+	workload.LocalOptions,
 	[]string,
 ) (string, error) {
 	return "", errUnsupported
 }
 
 // Run reports that local workloads are unavailable.
-func (Workloads) Run(context.Context, string, []string, bool, io.Writer, io.Writer) (int, error) {
+func (Workloads) Run(
+	context.Context, workload.LocalRun, io.Reader, io.Writer, io.Writer,
+) (int, error) {
 	return 0, errUnsupported
 }
 
@@ -66,4 +72,9 @@ func (Workloads) Shell(
 	io.Writer,
 ) (int, error) {
 	return 0, errUnsupported
+}
+
+// PullImage reports that local workloads are unavailable.
+func PullImage(context.Context, port.SecretValue, string, string) (string, error) {
+	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: errUnsupported.Error()}
 }

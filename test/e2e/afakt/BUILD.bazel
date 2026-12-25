@@ -10,28 +10,39 @@ repo_files()
 
 go_test(
     name = "afakt_test",
-    srcs = ["afakt_test.go"],
+    srcs = [
+        "afakt_test.go",
+        "files_test.go",
+        "killed_test.go",
+        "port_test.go",
+    ],
     data = [
-        "//cmd/afakt:afakt_pure",  # keep: scripts are embedded
+        "//cmd/afakt",  # keep: scripts are embedded
         "//cmd/afakt-server:afakt-server_pure",  # keep
+        "//cmd/afakt-worker",  # keep
     ],
     embedsrcs = [
         "testdata/errors.txt",
         "testdata/healthcheck.txt",
         "testdata/help.txt",
+        "testdata/llm.txt",
         "testdata/server.txt",
         "testdata/services.txt",
         "testdata/version.txt",
+        "testdata/worker.txt",
         "testdata/config.txt",
     ],
     env = {
         "AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)",
-        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt:afakt_pure)",
+        "AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)",
+        "AFAKT_WORKER_TEST_BINARY": "$(rootpath //cmd/afakt-worker)",
     },
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
         "//internal/support/testkit",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
+        "//vendor/golang.org/x/term",
     ],
 )

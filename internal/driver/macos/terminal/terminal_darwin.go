@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package terminal waits for input at a terminal on macOS.
+// Package terminal waits for input at a terminal, and sets up its lines, on macOS.
 package terminal
 
 import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"golang.org/x/sys/unix"
+)
+
+// Process states from <sys/proc.h>; x/sys/unix doesn't export them.
+const (
+	procStopped = 4 // SSTOP.
+	procZombie  = 5 // SZOMB.
 )
 
 // Tells the errortype analyzer that unix.Errno is compared by value.
@@ -55,4 +62,52 @@ func Read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	}
 
 	return count, nil
+}
+
+// KeepLines makes a line feed return to the left edge again, which raw mode turns off.
+// So a program can write its lines as usual while the terminal hides what someone types.
+func KeepLines(terminal int) error {
+	state, err := unix.IoctlGetTermios(terminal, unix.TIOCGETA)
+	if err == nil {
+		state.Oflag |= unix.OPOST
+		err = unix.IoctlSetTermios(terminal, unix.TIOCSETA, state)
+	}
+
+	return errors.Join(err)
+}
+
+// ChildSignal returns the signal delivered when a child process stops or exits.
+func ChildSignal() os.Signal {
+	return unix.SIGCHLD
+}
+
+// CheckChild checks child without collecting an exit. It sends SIGCONT only to a
+// confirmed stopped child, and returns ended=true once the child has finished.
+func CheckChild(child *os.Process) (bool, error) {
+	if child == nil || child.Pid <= 0 {
+		return false, fmt.Errorf("check child: %w", unix.EINVAL)
+	}
+
+	// Rejecting Pid <= 0 above avoids querying kernel_task (PID 0).
+	found, err := unix.SysctlKinfoProcSlice("kern.proc.pid", child.Pid)
+	if err != nil {
+		return false, fmt.Errorf("process %d: %w", child.Pid, err)
+	}
+
+	if len(found) == 0 || found[0].Proc.P_stat == procZombie {
+		return true, nil
+	}
+
+	if found[0].Proc.P_stat == procStopped {
+		err = child.Signal(unix.SIGCONT)
+		if errors.Is(err, os.ErrProcessDone) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("continue child %d: %w", child.Pid, err)
+		}
+	}
+
+	return false, nil
 }

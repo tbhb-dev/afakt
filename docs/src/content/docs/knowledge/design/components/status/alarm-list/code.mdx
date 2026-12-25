@@ -1,0 +1,36 @@
+---
+type: Component Reference
+title: Alarm list
+description: Import Alarm list from @afakt/ui.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-24"
+---
+
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import alarmListSource from "@afakt/ui/AlarmList/AlarmList.tsx?raw"
+
+## Props
+
+### AlarmList
+
+<PropsTable source={alarmListSource} of="AlarmList" />
+
+### Fields of an alarm
+
+The type `Alarm` has what the list shows. It isn't the [record of an alarm](/knowledge/engineering/architecture/alarms/definitions/#the-record), and no server sends it yet.
+
+| Field | Says |
+| --- | --- |
+| `number` | The short number that people use for the alarm, such as `A-17`. It's different for each alarm in the list. |
+| `title` | What's wrong |
+| `level` | How soon somebody has to act: `now` or `today` |
+| `state` | What has happened to the alarm so far: `open`, `acknowledged`, `shelved`, `ended`, or `closed` |
+| `shelved_until` | When the shelving ends. Only a shelved alarm has it, and always needs it. |
+| `consequence` | What happens if nobody acts, in one sentence. The [procedure](/knowledge/engineering/architecture/alarms/definitions/#the-procedure) of an alarm says this. |
+| `responders` | Who has the alarm now: `agent`, `operator`, both, or nobody |
+| `agent_until` | When the agent's time is up. The list shows it only if an agent has the alarm. Without a deadline, leave it out, because a blank one shows “Unknown time”. |
+| `tried` | What somebody has tried so far, oldest first |
+| `raised_at` | When the alarm began. It only affects the order. |
+
+Pass each time with its offset from UTC, such as `2026-12-21T07:30:00Z`. If the list can't read a time, it shows “Unknown time”. The list never shows `raised_at`, so if that one is unreadable, the alarm comes first in its group without a warning. Each level has two groups: the alarms that wait for the operator, and the others.

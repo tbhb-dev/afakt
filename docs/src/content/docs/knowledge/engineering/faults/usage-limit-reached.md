@@ -6,9 +6,8 @@ x-afakt-id: 01mam1k3z6e979c4h73t5zeh7m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T03:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -35,11 +34,11 @@ Each account has a limit for a period of time, such as 5 hours or a week. Once a
 
 ## Effect
 
-Every agent with that account waits, sometimes for hours. Severity is 2, because work stops without a loss.
+Every agent with that account stops, and nothing starts it again when the limit starts over. Its files and its conversation stay. Severity is 2, because work stops until a person acts, without a loss.
 
 ## Cause
 
-Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. A stand-in for the provider reproduced the answer at `8b067635d`. How agents react comes from the design of the secrets, which describes tests with their programs. No afakt command starts the LLM gateway yet. It needs a server that answers model requests.
+Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider. Nobody has compared the stand-in's answer with a real one from Anthropic.
 
 ## Prevention
 
@@ -47,7 +46,10 @@ None. afakt doesn't count what's left of a limit.
 
 ## Detection
 
-The server's log has a line `model request` with the status 429 and the outcome `upstream-error`. The agent's program may try again for minutes without telling anyone.
+The server's log has a line `model request` with the status 429 and the outcome `upstream-error`. Claude Code reacted to two kinds of answers:
+
+- **With the time when the limit starts over,** Claude Code ended its turn at once, with `You've hit your 5-hour limit` and that time.
+- **Without it,** as when the provider only slows an account down, the program tried 10 more times in three minutes. Then it ended with `Server is temporarily limiting requests (not your usage limit)`.
 
 ## Handling
 
@@ -57,7 +59,9 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 
 ### What to do
 
-Wait until the limit starts over. After that, run fewer agents at once.
+Wait until the limit starts over. Then start each agent again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish. Run fewer agents at once after that.
+
+If you can't explain the usage, or don't want to pay for more, [stop all model use](../../../manual/guides/workloads/stop-model-use.md).
 
 ### Not built yet
 

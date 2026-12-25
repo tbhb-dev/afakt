@@ -6,8 +6,6 @@ package afakt_test
 import (
 	"context"
 	"io"
-	"net"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +30,7 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func startService(ctx context.Context, t *testing.T, service string) testkit.ServiceLog {
+func startWorker(ctx context.Context, t *testing.T) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -42,7 +40,7 @@ func startService(ctx context.Context, t *testing.T, service string) testkit.Ser
 	go func() {
 		defer func() { _ = writer.Close() }()
 
-		args := []string{service, "start", "--port=0", "--no-user-config"}
+		args := []string{"worker", "start", "--port=0", "--no-user-config"}
 		done <- afakt.Main(ctx, afakt.BuildInfo{Version: "dev"}, args, io.Discard, writer)
 	}()
 
@@ -52,7 +50,7 @@ func startService(ctx context.Context, t *testing.T, service string) testkit.Ser
 		_ = reader.Close()
 
 		if code := <-done; code != 0 {
-			t.Errorf("%s exit %d", service, code)
+			t.Errorf("exit %d", code)
 		}
 	})
 
@@ -61,82 +59,61 @@ func startService(ctx context.Context, t *testing.T, service string) testkit.Ser
 		t.Fatal(err)
 	}
 
-	if entry.Service != service || entry.Source != "--port" {
+	if entry.Service != "worker" || entry.Source != "--port" {
 		t.Fatalf("unexpected startup: %+v", entry)
 	}
 
-	checkEndpoint(ctx, t, entry.Address+"/healthz", "")
-
-	return entry
+	_, err = testkit.Get(ctx, entry.Address, "/healthz")
+	if err != nil {
+		t.Error(err)
+	}
 }
 
-func TestServices(t *testing.T) {
+func TestWorker(t *testing.T) {
 	for _, key := range []string{
 		"CONFIG", "POSTGRES_URL", "NATS_URL", "TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE",
-		"STORAGE_ASSETS",
 	} {
 		t.Setenv("AFAKT_"+key, "")
 	}
 
 	t.Setenv("AFAKT_NO_USER_CONFIG", "true")
-	// On a Mac, the server keeps its database and socket under HOME. A socket's
-	// path has a limit, and Bazel's own folder is too long for it.
-	t.Setenv("TMPDIR", "/tmp")
-	t.Setenv("HOME", t.TempDir())
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 
-	entry := startService(ctx, t, "server")
-	checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
-
-	_, port, err := net.SplitHostPort(entry.Address)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("AFAKT_SERVER_PORT", port)
-
-	args := []string{"server", "healthcheck"}
-	code := afakt.Main(ctx, afakt.BuildInfo{Version: "dev"}, args, io.Discard, io.Discard)
-
-	if code != 0 {
-		t.Fatalf("healthcheck exit %d", code)
-	}
-
-	startService(ctx, t, "worker")
+	startWorker(ctx, t)
 }
 
-func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {
-	t.Helper()
+// No program is beside this test. With one, the test would become the server.
+func TestMissingServer(t *testing.T) {
+	t.Parallel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+endpoint, nil)
-	if err != nil {
-		t.Fatal(err)
+	var stdout, stderr strings.Builder
+
+	build := afakt.BuildInfo{Version: "dev"}
+
+	code := afakt.Main(t.Context(), build, []string{"server", "start"}, &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 ||
+		!strings.HasPrefix(stderr.String(), "error: failure: afakt-server is missing from ") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
+}
 
-	var client http.Client
+// Main gives its version to the client, which compares it with the server's after an
+// answer that it can't read.
+func TestOlderServer(t *testing.T) {
+	t.Setenv("AFAKT_CONFIG", testkit.OldServer(t, "v0.1.0-dev.9+abc"))
 
-	client.Timeout = 5 * time.Second
+	var stdout, stderr strings.Builder
 
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Error(err)
+	build := afakt.BuildInfo{Version: "v0.1.0-dev.10+def"}
+	args := []string{"llm", "profile", "create", "claude-code", "primary"}
+	code := afakt.Main(t.Context(), build, args, &stdout, &stderr)
 
-		return
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s: %s", endpoint, resp.Status)
-	}
-
-	if want == "" {
-		return
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil || string(body) != want || resp.Header.Get("Content-Type") != "application/json" {
-		t.Fatalf("%s: %s %q, %v", endpoint, resp.Header.Get("Content-Type"), body, err)
+	const want = "error: version-mismatch: The running afakt server (v0.1.0-dev.9+abc) is older " +
+		"than this afakt (v0.1.0-dev.10+def). Stop the server, which is process 4711, and start " +
+		"it again: afakt server start\n"
+	if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, &stdout, &stderr, want)
 	}
 }

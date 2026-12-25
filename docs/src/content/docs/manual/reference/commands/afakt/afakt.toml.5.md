@@ -7,7 +7,7 @@ sidebar:
 description: The configuration files that the afakt server and worker read.
 tags: [afakt, cli, configuration]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -94,7 +94,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 ## The storage table
 
 `assets`
-: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. On macOS, this key doesn't move that database, which is in `~/Library/Application Support/dev.afakt/run/server.db`. Only `AFAKT_STORAGE_ASSETS` moves it. [afakt-server-start(1)](afakt-server-start.1.md#files) says how to delete it. `AFAKT_STORAGE_ASSETS` takes precedence over this key. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services don't need a default folder for workload data, and Windows workload commands don't use the one you set yet.
+: The workload data folder. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`, and local workloads require an absolute `HOME` even when you set this folder. On Linux, set an absolute path. Set this key only in a private file. The server on Linux stores its built-in database in `run/server.db` under the folder you set. A Mac keeps that database in `~/Library/Application Support/dev.afakt/run/server.db`, and only `AFAKT_STORAGE_ASSETS` moves it, not this key. [afakt-server-start(1)](afakt-server-start.1.md#files) says how to delete it. `AFAKT_STORAGE_ASSETS` takes precedence over this key. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services don't need a default folder for workload data, and Windows workload commands don't use the one you set yet.
 
 ## The server table
 
@@ -104,7 +104,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API, and the [routes for secrets](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and 103 on a Mac. On both, only your user can open the socket.
+: An absolute path to a Unix socket that serves the same API, and the [routes for secrets and the server's status](afakt-server-start.1.md#description). On a Mac, the default is `~/Library/Application Support/dev.afakt/run/server.sock`, and [afakt-server-start(1)](afakt-server-start.1.md#files) says when there's none. On Linux and Windows, there's no socket without this key. The path can take at most 107 bytes on Linux and Windows, and 103 on a Mac. On Linux and a Mac, only your user can open the socket.
 
 `unauthenticated_binds`
 : The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address.

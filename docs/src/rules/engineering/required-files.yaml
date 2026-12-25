@@ -1,0 +1,22 @@
+---
+type: Rules
+title: Required files
+description: The files that a repository needs for its kind and visibility.
+x-afakt-id: 01mamewh9veqk8s1prfkcg48b9
+x-afakt-rules-status: approved
+x-afakt-scope: Repositories using the baseline manifest.
+x-afakt-rules:
+  required-files-001:
+    level: must
+    rule: Provide the files for the declared kind and visibility.
+    reason: Consumers receive the correct baseline.
+    verification:
+      - method: inspection
+        shows: Every path that `manifest.toml` requires for the kind and visibility in `.afakt-repo.toml` is there, or an `[[exception]]` in that file gives a reason.
+x-afakt-exceptions:
+  - An `[[exception]]` entry in `.afakt-repo.toml` allows a missing path. It has the path and a reason.
+x-afakt-relations:
+  explained-by:
+    - ../../content/docs/knowledge/engineering/guides/required-files.md
+  see-also:
+    - standards.yaml

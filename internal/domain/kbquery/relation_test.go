@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package kbquery_test
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"testing"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/domain/kb"
+	"go.tbhb.dev/afakt/internal/domain/kbquery"
+)
+
+const (
+	orchard  = "orchard/index.md"
+	tree     = "orchard/tree.md"
+	plum     = "orchard/deep/plum.md"
+	neighbor = "orchard-old/tree.md"
+	seed     = "seed.yaml"
+
+	address   = "https://example.invalid/soil"
+	unusedKey = "x-unused"
+	hidden    = "broken.md"
+	unused    = "eaten-by" // Only the schemas have this relation.
+)
+
+var errOutside = errors.New("path outside the repository")
+
+//nolint:exhaustruct_v5 // The query reads only these fields.
+func garden() *kb.Corpus {
+	relations := func(name, id string, grows ...any) *kb.Page {
+		return &kb.Page{Path: name, Data: map[string]any{
+			// A relation can have the name of a fixed filter.
+			idKey: id, "x-afakt-relations": map[string]any{"grows-on": grows, "tag": grows},
+		}}
+	}
+
+	corpus := &kb.Corpus{Pages: []*kb.Page{
+		relations(orchard, "farm"),
+		relations(tree, "twin", "."),
+		relations(neighbor, "twin", address),
+		relations(plum, "", "../tree.md", ".."),
+		relations(seed, "", neighbor, hidden),
+		{Path: hidden, Unreadable: "Page is empty.", Data: map[string]any{
+			unusedKey:           "",
+			idKey:               "hidden",
+			"x-afakt-relations": map[string]any{"hidden-by": []any{seed}},
+		}},
+	}}
+
+	for index, value := range []any{nil, "", []any{}, map[string]any{}, false} {
+		corpus.Pages[index].Data["x-note"] = value
+	}
+
+	corpus.Pages[0].Data["x-full"] = "a"
+	corpus.Pages[1].Data["x-full"] = []any{"a"}
+	corpus.Pages[2].Data["x-full"] = map[string]any{"a": nil}
+
+	return corpus
+}
+
+// inOrchard resolves arguments as if someone had typed them in orchard.
+func inOrchard(argument string) (string, error) {
+	name := path.Join("orchard", argument)
+	if strings.HasPrefix(name, "..") {
+		return "", fmt.Errorf("%w: %q", errOutside, argument)
+	}
+
+	return name, nil
+}
+
+// search has the relations of the schemas only with files, like the command.
+func search(
+	corpus *kb.Corpus, filters []string, relations ...string,
+) (kbquery.Answer, error) {
+	if corpus == nil {
+		relations = nil
+	}
+
+	answer, err := kbquery.Run(kbquery.Input{
+		Corpus: corpus, Filters: filters, Relations: relations, Path: inOrchard, Texts: nil,
+		HasFolder: func(name string) bool { return name != "orchard/typo" },
+	})
+
+	return answer, errors.Join(err)
+}
+
+func TestPlaces(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct{ filters, paths, unmatched []string }{
+		{[]string{"folder:."}, []string{plum, orchard, tree}, nil},
+		{[]string{"folder:.", "folder:deep"}, []string{plum}, nil},
+		{[]string{"folder:.."}, []string{neighbor, plum, orchard, tree, seed}, nil},
+		{[]string{"folder:none"}, nil, []string{"folder:none"}},
+		{[]string{"grows-on:index.md"}, []string{plum, tree}, nil},
+		{[]string{"grows-on:."}, []string{plum, tree}, nil},
+		{[]string{"grows-on:farm"}, []string{plum, tree}, nil},
+		{[]string{"grows-on:farm", "grows-on:tree.md"}, []string{plum}, nil},
+		{[]string{"grows-on:twin"}, []string{plum, seed}, nil},
+		{[]string{"grows-on:" + address}, []string{neighbor}, nil},
+		{[]string{"grows-on:" + address + "/"}, nil, []string{"grows-on:" + address + "/"}},
+		{[]string{"grows-on:../seed.yaml"}, nil, []string{"grows-on:../seed.yaml"}},
+		{[]string{unused + ":index.md"}, nil, []string{unused + ":index.md"}},
+		{[]string{"tag:index.md"}, nil, []string{"tag:index.md"}},
+		{[]string{"without:x-note"}, []string{neighbor, plum, orchard, tree}, nil},
+		{[]string{"without:x-full"}, []string{plum, seed}, nil},
+		{[]string{"without:x-afakt-relations"}, nil, nil},
+		{[]string{"without:x-afakt-id", "without:x-note"}, []string{plum}, nil},
+	} {
+		answer, err := search(garden(), row.filters, "grows-on", unused)
+
+		paths := make([]string, 0, len(answer.Results))
+		for _, result := range answer.Results {
+			paths = append(paths, result.Path)
+		}
+
+		if err != nil || !slices.Equal(paths, row.paths) ||
+			!slices.Equal(answer.Unmatched, row.unmatched) {
+			t.Errorf("%q: got %q, unmatched %q, %v", row.filters, paths, answer.Unmatched, err)
+		}
+	}
+}
+
+func TestPlaceErrors(t *testing.T) {
+	t.Parallel()
+
+	const noTarget = ": no readable page or record has the ID "
+
+	for _, row := range []struct {
+		filter, want string
+		early        bool // The error doesn't need the files.
+	}{
+		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`, true},
+		{"folder:../../x", `folder: path outside the repository: "../../x"`, true},
+		{"folder:typo", "folder: no folder has the path orchard/typo", true},
+		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`, false},
+		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`, false},
+		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`, false},
+		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`, false},
+		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`, false},
+		{"without:" + unusedKey, `no file has the key "x-unused"`, false},
+		{"hidden-by:x", `unknown filter "hidden-by". ` +
+			`Filters: eaten-by, folder, grows-on, id, status, tag, type, without`, false},
+	} {
+		for _, corpus := range []*kb.Corpus{nil, garden()} {
+			_, err := search(corpus, []string{row.filter}, unused)
+			if corpus == nil && !row.early {
+				if err != nil {
+					t.Errorf("%s without files: got %v", row.filter, err)
+				}
+
+				continue
+			}
+
+			usage, ok := errors.AsType[*kbquery.UsageError](err)
+			if !ok || usage.Error() != row.want {
+				t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
+			}
+		}
+	}
+}
+
+// Someone has to correct the schemas, and not the filters.
+func TestRelationNamedLikeFilter(t *testing.T) {
+	t.Parallel()
+
+	_, err := search(garden(), nil, unused, "tag")
+	if _, usage := errors.AsType[*kbquery.UsageError](err); err == nil || usage ||
+		!strings.HasSuffix(err.Error(), " with the name of a filter: tag") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// A folder has a file exactly if the file's path starts with all of its parts.
+func TestFolderParts(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		parts := rapid.SliceOfN(rapid.SampledFrom([]string{"a", "ab", "b"}), 1, 4)
+		folder, file := parts.Draw(run, "folder"), parts.Draw(run, "file")
+		want := len(file) > len(folder) && slices.Equal(file[:len(folder)], folder)
+
+		//nolint:exhaustruct_v5 // The query reads only the path.
+		answer, err := kbquery.Run(kbquery.Input{
+			Corpus:    &kb.Corpus{Pages: []*kb.Page{{Path: path.Join(file...)}}},
+			Filters:   []string{"folder:" + path.Join(folder...)},
+			Path:      func(argument string) (string, error) { return argument, nil },
+			HasFolder: func(string) bool { return true },
+		})
+		if err != nil || (len(answer.Results) == 1) != want {
+			run.Errorf("got %+v, %v", answer, err)
+		}
+	})
+}

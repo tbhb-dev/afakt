@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26mgedxt70p6g6pys75d
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: connect-services
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -50,7 +50,13 @@ None. Services that aren't named in the settings run inside the server.
 
 ## Detection
 
-With a closed port, the command fails within a few seconds and names the service. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
+With a closed port, the command fails within seconds and names the service:
+
+- **PostgreSQL:** `AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: cannot open PostgreSQL database`
+- **NATS:** `cannot connect to NATS, check URL and AFAKT_NATS_CREDENTIALS_FILE`
+- **Temporal:** `dial Temporal: failed reaching server`, with the reason
+
+If the port is open but nothing answers, it takes about 2 seconds for NATS and 5 seconds for Temporal. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
 
 ## Handling
 

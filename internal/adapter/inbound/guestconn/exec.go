@@ -32,7 +32,9 @@ var (
 	ErrExecClosed = errors.New("command tunnel closed")
 	// ErrNotOpened is a stream of a command that the guest didn't open in time.
 	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
-	errAfterExit = errors.New("data after exit status")
+	// ErrOutputLost is a stream the guest closed cleanly without an exit status.
+	ErrOutputLost = errors.New("the guest gave up the command's output")
+	errAfterExit  = errors.New("data after exit status")
 )
 
 // tunnelEntry is a stream that the guest may still open.
@@ -71,7 +73,12 @@ func (r *execRegistry) take(tunnelID, path string) *tunnelEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.remove(tunnelID, path)
+	entry := r.remove(tunnelID, path)
+	if entry != nil {
+		entry.exec.release()
+	}
+
+	return entry
 }
 
 // remove is take for a caller that holds mu.
@@ -143,6 +150,8 @@ type Exec struct {
 	stopped chan struct{}
 	stopDo  sync.Once
 	stopErr atomic.Pointer[error]
+	held    atomic.Int32 // the streams that are open or can still open
+	freed   chan struct{}
 
 	input       chan inputFrame // to the input stream
 	inputDone   chan struct{}
@@ -160,7 +169,9 @@ func (c *Control) OpenExec(taskID string) *Exec {
 		Tunnel: tunnel, path: execPrefix + taskID, execs: c.execs, session: c.done,
 		frames: make(chan ExecFrame), kept: make(chan func() (ExecFrame, error), 1),
 		stopped: make(chan struct{}), input: make(chan inputFrame), inputDone: make(chan struct{}),
+		freed: make(chan struct{}),
 	}
+	exec.held.Store(2) //nolint:mnd // the output and the input
 
 	c.execs.mu.Lock()
 	//nolint:exhaustruct_v5 // no time limit before the answer
@@ -211,6 +222,18 @@ func (e *Exec) Close() error {
 	return nil
 }
 
+// Freed returns a channel that closes once neither stream takes one of the
+// session's places anymore. That needs Close or the end of the output. If the guest
+// has stopped reading, it takes until the guest reads again or the session ends.
+func (e *Exec) Freed() <-chan struct{} { return e.freed }
+
+// release gives back the place of one stream.
+func (e *Exec) release() {
+	if e.held.Add(-1) == 0 {
+		close(e.freed)
+	}
+}
+
 // expire gives up on one stream if the guest hasn't opened it. A command goes on
 // without its input.
 func (e *Exec) expire(id string) {
@@ -241,6 +264,8 @@ func (s *session) execStream(writer http.ResponseWriter, request *http.Request) 
 
 		return
 	}
+
+	defer entry.exec.release()
 
 	if entry.input {
 		inputStream(writer, request, entry.exec)
@@ -296,6 +321,10 @@ func (s *session) readExec(body io.ReadCloser, exec *Exec) bool {
 		if err != nil {
 			send(ExecFrame{err: err}) //nolint:exhaustruct_v5 // error only
 
+			if errors.Is(err, ErrOutputLost) {
+				exec.stop(err)
+			}
+
 			return false
 		}
 
@@ -331,6 +360,9 @@ func (s *session) keep(frame ExecFrame, body io.Reader) func() (ExecFrame, error
 			frame = ExecFrame{err: end} //nolint:exhaustruct_v5 // error only
 		default:
 			frame, _, frame.err = s.nextExec(rest)
+			if err != nil && errors.Is(frame.err, ErrOutputLost) {
+				frame.err = end
+			}
 		}
 
 		return next, next.err
@@ -357,7 +389,7 @@ func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
 	case broken:
 		err = fmt.Errorf("%w: %w", ErrViolation, cut{err})
 	case errors.Is(err, io.EOF):
-		err = fmt.Errorf("%w: missing exit status", ErrLost)
+		err = fmt.Errorf("%w: missing exit status", ErrOutputLost)
 	}
 
 	return frame, exited, err

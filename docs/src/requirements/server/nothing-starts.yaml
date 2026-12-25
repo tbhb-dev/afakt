@@ -25,4 +25,4 @@ x-afakt-verification:
   account-limit:
     method: test
     level: part
-    shows: A slot is free, and the only waiting launch needs an account at its usage limit. The server doesn't raise an alarm.
+    shows: A slot is free, and the only waiting launch needs an account whose usage limit lasts another hour. The server doesn't raise an alarm.

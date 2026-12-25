@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -22,10 +23,8 @@ import (
 const (
 	answerLimit = time.Second            // A supervisor accepts a stop within this.
 	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.
-	// saveLimit is the longest a guest that answers has to save its disks.
-	saveLimit = 10 * time.Second
 	// An accepted shutdown has this long to report: the save, then power-off.
-	resultLimit   = saveLimit + stopLimit
+	resultLimit   = supervisor.SaveLimit + stopLimit
 	processRecord = "process" // The supervisor's ID and start time.
 	fenceRecord   = "fence"   // The managed guest's current owner.
 	savedResult   = 's'

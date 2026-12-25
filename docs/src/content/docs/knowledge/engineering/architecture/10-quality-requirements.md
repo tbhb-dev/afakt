@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Quality requirements
 type: Architecture Overview
@@ -39,7 +39,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Stimulus | Response | Measure |
 | --- | --- | --- |
 | A guest tries another way onto the network. | Its one path out is the hop. The hop refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
-| A provider echoes a credential back. | The gateway cuts the stream before the harness gets a byte of it, and raises the alarm. | Tested with every secret split across reads at every offset, plain and compressed, in bodies, streams, and headers. |
+| An answer comes back from a provider. | The harness gets the same bytes, compressed or not, and each piece before the provider sends the next one. An answer that breaks off never looks complete. | Tested with random bytes, headers, and splits into reads, and with `gzip`, `br`, and `zstd` from the harness to the provider. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
 | A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
@@ -84,7 +84,7 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 | A server in hosted mode dies. | Another server takes its owner leases. | Recommended: a lease Time To Live (TTL) of 15 s with renewal every 5 s and a 3 s margin. |
 | A worker stops sending heartbeats. | Proposed: the launch ends `lost` with `worker-lost`. | Proposed: 10 minutes without a heartbeat. `launch-stuck` at 20 minutes. |
 | The server goes down. | A probe outside the server raises the alarm. | Proposed: the probe fails for 5 minutes, and the operator acknowledges within 5 minutes. |
-| A detector raises an alarm. | The first responder in its chain takes a turn within its priority's window. | Proposed windows. Target: every active alarm has a detector. |
+| A detector raises an alarm. | The first responder in its chain takes a turn within the window of the alarm's level. | Proposed windows. Target: every active alarm has a detector. |
 
 ### Start fast
 

@@ -6,7 +6,7 @@ x-afakt-id: 01maj9n74kf5f9trazmtd03kgv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:53:37Z"
+  at: "2026-12-24T16:52:21Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Examples, order: 9}
 ---
@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../rules/fault-handling.md). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
+These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Today, only `//:fault_handling_test` and `workflowcheck` exist among the lint rules and shared tests below. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
@@ -38,7 +38,7 @@ return faults.Retry(ctx, faults.Options{
 }, connect)
 ```
 
-**Rules:** 002 to 004, 007, and 008. A lint rule refuses a loop that sleeps.
+**Rules:** 002 to 004, 007, and 008. `//:fault_handling_test` refuses common loops that wait and try again after an error.
 
 ## In a call to another service
 
@@ -117,7 +117,7 @@ if err := prepare(ctx, folder); err != nil {
 }
 ```
 
-**Rules:** 001 and 011. A lint rule refuses `os.RemoveAll` outside the code that deletes workloads.
+**Rules:** 001 and 011. The shared test looks for a marker file after each response. Only a reviewer sees whose files a path holds.
 
 ## In a workload supervisor
 

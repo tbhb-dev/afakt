@@ -14,8 +14,12 @@ import (
 	"path/filepath"
 
 	"github.com/opencontainers/go-digest"
+	"oras.land/oras-go/v2/content"
+	"oras.land/oras-go/v2/errdef"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -26,6 +30,20 @@ const (
 	dockerManifest = "application/vnd.docker.distribution.manifest.v2+json"
 	dockerList     = "application/vnd.docker.distribution.manifest.list.v2+json"
 	linux          = "linux"
+
+	// What cosign calls a signature, its manifest and its one layer alike.
+	bundleType     = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	bundleLimit    = 1 << 20
+	signatureCount = 16
+)
+
+var (
+	// ErrTooManySignatures means that nobody checked an image, because it has more
+	// signatures than afakt reads.
+	ErrTooManySignatures = fmt.Errorf("the image has more than %d signatures", signatureCount)
+	// ErrSignatureGone means that the image is there, and a signature listed for it
+	// isn't.
+	ErrSignatureGone = errors.New("the registry lists a signature of the image and doesn't have it")
 )
 
 // Image fetches the linux image for arch that reference names, and puts its
@@ -54,12 +72,9 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	desc, ok := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
-	if !ok {
-		desc, err = p.resolve(ctx)
-		if err != nil {
-			return "", err
-		}
+	desc, err := p.find(ctx)
+	if err != nil {
+		return "", err
 	}
 
 	if desc.MediaType == ocispec.MediaTypeImageIndex || desc.MediaType == dockerList {
@@ -79,6 +94,133 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 	}
 
 	return desc.Digest.String(), writeIndex(layout, desc)
+}
+
+// find returns what the reference names, after the check of who signed it.
+func (p *pull) find(ctx context.Context) (ocispec.Descriptor, error) {
+	desc, cached := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
+	if !cached {
+		var err error
+
+		desc, err = p.resolve(ctx)
+		if err != nil {
+			return desc, err
+		}
+	}
+
+	return desc, p.checkSigner(ctx, desc)
+}
+
+// checkSigner hands the signatures of image to Verify. It asks the registry for
+// them each time, because the cache knows only that content is whole.
+func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error {
+	if p.Verify == nil {
+		return nil
+	}
+
+	var bundles [][]byte
+
+	limits := p.limits("vmimage.signatures", resolveLimit, faults.ImageRegistryUnreachable)
+
+	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
+		var err error
+
+		bundles, err = p.bundles(ctx, image)
+
+		return err
+	})
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return p.Verify(ctx, image.Digest.String(), bundles)
+}
+
+// bundles asks the registry once for the signatures of image.
+func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte, error) {
+	failed := func(what string, err error) error {
+		return p.unanswered(ctx, err, fmt.Errorf("%s: %w", what, classify(ctx, err)))
+	}
+
+	var listed []ocispec.Descriptor
+
+	err := p.repo.Referrers(ctx, image, bundleType, func(page []ocispec.Descriptor) error {
+		listed = append(listed, page...)
+		if len(listed) > signatureCount {
+			return ErrTooManySignatures
+		}
+
+		return nil
+	})
+	if errors.Is(err, ErrTooManySignatures) {
+		return nil, ErrTooManySignatures
+	}
+
+	if err != nil {
+		return nil, failed("list the signatures", err)
+	}
+
+	var bundles [][]byte
+
+	for _, desc := range listed {
+		bundle, found, err := p.bundle(ctx, desc, image.Digest)
+		if ctx.Err() == nil && errors.Is(err, errdef.ErrNotFound) {
+			return nil, ErrSignatureGone
+		}
+
+		if err != nil {
+			return nil, failed("read a signature", err)
+		}
+
+		if found {
+			bundles = append(bundles, bundle)
+		}
+	}
+
+	return bundles, nil
+}
+
+// bundle reads the Sigstore bundle of one listed signature. It finds none in a
+// manifest that's malformed or too large.
+func (p *pull) bundle(
+	ctx context.Context, desc ocispec.Descriptor, image digest.Digest,
+) ([]byte, bool, error) {
+	small := check(desc, manifestLimit) == nil
+	if !small || desc.MediaType != ocispec.MediaTypeImageManifest {
+		return nil, false, nil
+	}
+
+	data, err := content.FetchAll(ctx, p.repo.Manifests(), desc)
+	if err != nil {
+		return nil, false, errors.Join(err)
+	}
+
+	layer, found := bundleLayer(data, image)
+	if !found {
+		return nil, false, nil
+	}
+
+	data, err = content.FetchAll(ctx, p.repo.Blobs(), layer)
+
+	return data, err == nil, errors.Join(err)
+}
+
+// bundleLayer returns the one layer of a signature's manifest, if it's a
+// signature of image.
+func bundleLayer(data []byte, image digest.Digest) (ocispec.Descriptor, bool) {
+	var (
+		manifest ocispec.Manifest
+		none     ocispec.Descriptor
+	)
+
+	if json.Unmarshal(data, &manifest) != nil || manifest.ArtifactType != bundleType ||
+		manifest.Subject == nil || manifest.Subject.Digest != image || len(manifest.Layers) != 1 {
+		return none, false
+	}
+
+	layer := manifest.Layers[0]
+
+	return layer, layer.MediaType == bundleType && check(layer, bundleLimit) == nil
 }
 
 // cachedDescriptor returns the verified descriptor of a cached manifest or

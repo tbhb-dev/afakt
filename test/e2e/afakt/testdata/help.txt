@@ -20,6 +20,16 @@ afakt --version
 cmp stdout label
 ! stderr .
 
+afakt llm profile --help
+stdout '^  create +Create '
+! stderr .
+
+afakt llm profile create --help
+stdout '^  afakt llm profile create LLM-PROVIDER NAME \[--secret SECRET\]'
+stdout 'LLM providers: agy, .*claude-code'
+stdout 'Exit status'
+! stderr .
+
 afakt workload --help
 stdout '^  create +Create '
 stdout '^  exec +Run '
@@ -44,5 +54,6 @@ stdout 'This deletes the data'
 ! stderr .
 
 afakt workload shell --help
-stdout 'Window resizing is not supported'
+stdout 'exit status'
+! stdout 'not supported'
 ! stderr .

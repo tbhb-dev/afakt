@@ -13,12 +13,23 @@ import (
 
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
+	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
 )
 
-var errNoInput = errors.New("the process takes no input")
+// outputWait is how long the rest of a command's output is read after its first
+// process has ended. What it left running can hold the output open.
+const outputWait = time.Second
+
+var (
+	errNoInput = errors.New("the process takes no input")
+	errLingers = errors.New("the process may still run")
+)
+
+// The errortype analyzer needs this to know how unix.Errno is used.
+var _ error = unix.Errno(0)
 
 // running is a started process with its streams, as a hostconn.Process. Its
 // Resize is containerd's, which ends with its context.
@@ -26,10 +37,17 @@ type running struct {
 	client.Process
 
 	id       string              // empty for a process 1 without one
+	request  guestv1.RequestId   // of the exec, and empty for process 1
 	tunnel   *guestv1.ExecTunnel // nil if nobody reads the output
 	terminal bool
 	cancel   context.CancelFunc // ends the start
+	settled  chan struct{}      // closes once the start has ended and failed is set
+	failed   error              // why the start failed
+	deleting chan struct{}      // full while a forget runs
 	exited   <-chan client.ExitStatus
+	// handle is a pidfd, so it never means a later process with the same number.
+	// It's nil if the process never ran, or had ended before it could be opened.
+	handle *os.File
 
 	input  *io.PipeWriter  // nil without input
 	log    *tasklog.Log    // nil if nobody reads the output
@@ -65,6 +83,78 @@ func (r *running) CloseWrite() error {
 	}
 
 	return r.input.Close() //nolint:wrapcheck // It's always nil.
+}
+
+// settle waits for the end of the start, and returns why that failed, or ctx's
+// error.
+func (r *running) settle(ctx context.Context) error {
+	select {
+	case <-r.settled:
+		return r.failed
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the start: %w", ctx.Err())
+	}
+}
+
+// open opens the handle of a process that has started.
+func (r *running) open() error {
+	pid := r.Pid()
+	if pid == 0 { // It never ran.
+		return nil
+	}
+
+	handle, err := unix.PidfdOpen(int(pid), 0)
+	if errors.Is(err, unix.ESRCH) { // It has ended already.
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("open a handle of the process: %w", err)
+	}
+
+	r.handle = os.NewFile(uintptr(handle), "pidfd")
+
+	return nil
+}
+
+// signal signals the process, or with PIDFD_SIGNAL_PROCESS_GROUP in flags its
+// whole group. Once the process has ended, it does nothing: what that left
+// running gets no signal.
+func (r *running) signal(signal unix.Signal, flags int) error {
+	if r.handle == nil {
+		return nil
+	}
+
+	raw, err := r.handle.SyscallConn()
+	if err != nil {
+		return err //nolint:wrapcheck // Signal says what failed.
+	}
+
+	// During this, forget can't close the descriptor. It fails once forget has.
+	_ = raw.Control(func(handle uintptr) { err = send(int(handle), signal, flags) })
+
+	return err
+}
+
+// send sends a signal through a pidfd whose process hasn't ended.
+func send(handle int, signal unix.Signal, flags int) error {
+	//nolint:gosec // A descriptor fits in 32 bits.
+	process := []unix.PollFd{{Fd: int32(handle), Events: unix.POLLIN, Revents: 0}}
+
+	ended, err := unix.Poll(process, 0)
+	for errors.Is(err, unix.EINTR) {
+		ended, err = unix.Poll(process, 0)
+	}
+
+	if err == nil && ended == 0 {
+		err = unix.PidfdSendSignal(handle, signal, nil, flags)
+	}
+
+	if errors.Is(err, unix.ESRCH) { // It has ended since then.
+		return nil
+	}
+
+	return err //nolint:wrapcheck // Signal says what failed.
 }
 
 // takeInput gives a process that's about to start an input, for record.

@@ -4,10 +4,17 @@
 // Package factory supplies dependencies for afaktup commands.
 package factory
 
-import "io"
+import (
+	"context"
+	"io"
+
+	"go.tbhb.dev/afakt/internal/app/update"
+)
 
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	Stdout, Stderr io.Writer
 	Version        string
+	Getenv         func(string) string
+	Check          func(context.Context) (update.Status, error)
 }

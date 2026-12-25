@@ -72,6 +72,7 @@
 
   --sl-content-width: var(--afakt-docs-content-width);
   --sl-content-pad-x: var(--afakt-docs-content-pad-x);
+  --page-pad-y: var(--afakt-docs-content-pad-y);
   --sl-content-gap-y: var(--afakt-docs-content-gap-y);
   --sl-content-margin-inline: 0;
   --sl-nav-height: var(--afakt-docs-nav-height);
@@ -242,7 +243,6 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
     /* token-check: allow The viewport height below the navigation bar, as in Starlight. */
     max-height: calc(100vh - var(--sl-nav-height));
     overflow-y: auto;
-    scrollbar-width: none;
   }
 
   .right-sidebar-panel {
@@ -295,7 +295,7 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
 }
 
 .content-panel {
-  padding: var(--afakt-docs-content-pad-y) var(--afakt-docs-content-pad-x);
+  padding: var(--page-pad-y) var(--sl-content-pad-x);
 }
 
 /* Trim the title's line box to cap height and baseline, so the padding shows
@@ -378,6 +378,47 @@ starlight-theme-select select {
   color: var(--afakt-docs-nav-item-current-fg);
 }
 
+/* The ring of an unfinished architecture page sits on the line of its group,
+   where it takes no room from the label. */
+.sidebar-content a:has(> .page-mark) {
+  position: relative;
+}
+
+/* Starlight adds space between a label and its badge, which would wrap more labels. */
+.sidebar-content a:has(> .page-mark) > span:first-child {
+  margin-inline-end: 0;
+}
+
+/* The words of the status stay in the page, cut off beside the ring, because
+   screen readers read them as a part of the link. */
+.sidebar-content a > .page-mark {
+  --ring: var(--afakt-space-8);
+  position: absolute;
+  inset-block-start: var(--afakt-docs-sidebar-item-pad-y);
+  inset-inline-start: calc(-1 * var(--afakt-docs-sidebar-item-pad-x) - (var(--ring) + var(--afakt-docs-stroke-rule)) / 2);
+  display: flex;
+  align-items: center;
+  inline-size: var(--ring);
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--afakt-docs-hairline);
+  font: var(--afakt-docs-text-body-small);
+  white-space: nowrap;
+}
+
+.page-mark::before {
+  content: "";
+  box-sizing: border-box;
+  flex: none;
+  inline-size: var(--ring);
+  block-size: var(--ring);
+  border: var(--afakt-docs-stroke-rule) solid;
+  border-radius: var(--afakt-docs-shape-pill);
+  background: var(--afakt-docs-sidebar-bg);
+}
+
 /* The header search box from Starlight's 50rem breakpoint up, sized like a
    standard input. The shortcut chip stretches to the block padding, so it sits
    the same distance from the top, bottom, and end of the border. */
@@ -399,6 +440,17 @@ starlight-theme-select select {
 
 /* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
 @media (width < 50rem) {
+  :root {
+    --page-pad-y: var(--afakt-space-24);
+    --sl-content-pad-x: var(--afakt-space-16);
+  }
+
+  /* The button gets a row of its own, because a narrow block has no room beside the code. */
+  .expressive-code .copy {
+    position: static;
+    justify-content: end;
+  }
+
   .search-sr-only {
     position: absolute;
     overflow: hidden;
@@ -482,6 +534,46 @@ mobile-starlight-toc .toggle {
   --pagefind-ui-border-width: var(--afakt-docs-stroke-rule);
 }
 
+/* Pagefind lists a page's fields as chips at the end of a result. Show only the section, as text below the title. */
+#starlight__search .pagefind-ui__result-inner > .pagefind-ui__result-title {
+  order: -2;
+}
+
+#starlight__search .pagefind-ui__result-tags {
+  order: -1;
+  /* Cover the line between the title and the section. */
+  margin-block-start: calc(-1 * var(--afakt-docs-stroke-rule));
+  padding-block-start: 0;
+  padding-inline-start: var(--sl-search-result-pad-inline-start);
+}
+
+#starlight__search .pagefind-ui__result-tag {
+  padding: 0;
+  color: var(--sl-color-gray-3);
+  background: none;
+}
+
+#starlight__search .pagefind-ui__result-tag:not([data-pagefind-ui-meta="section"]) {
+  display: none;
+}
+
+/* Starlight has no style for an excerpt that isn't below a heading of the page. */
+#starlight__search .pagefind-ui__result-inner > .pagefind-ui__result-excerpt {
+  margin: 0;
+  padding: 0 var(--sl-search-result-pad-inline-end) var(--sl-search-result-nested-pad-block);
+  padding-inline-start: var(--sl-search-result-pad-inline-start);
+  background-color: var(--sl-color-black);
+}
+
+/* The list is still last in the document, so Starlight rounds its bottom corners. Round the block that shows last instead. */
+#starlight__search .pagefind-ui__result-inner > :not(.pagefind-ui__result-title) ~ .pagefind-ui__result-tags {
+  border-radius: 0;
+}
+
+#starlight__search .pagefind-ui__result-inner > :not(.pagefind-ui__result-title):has(+ .pagefind-ui__result-tags) {
+  border-radius: 0 0 var(--sl-search-corners) var(--sl-search-corners);
+}
+
 .sl-markdown-content :is(pre, th, td, hr):not(:where(.not-content *)),
 .sl-markdown-content blockquote:not(:where(.not-content *)),
 starlight-file-tree ul,
@@ -520,6 +612,12 @@ starlight-tabs .tab > [role="tab"] {
 /* Running text keeps to the prose measure; tables, code and figures use the full content width. */
 .sl-markdown-content > :is(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6, .sl-heading-wrapper, .starlight-aside, details) {
   max-width: var(--afakt-docs-content-prose);
+}
+
+/* A diagram on its own line isn't running text, so it may fill the content width. It's
+   never larger than it was drawn, which keeps its labels near the size of the text. */
+.sl-markdown-content > p:has(> a[data-lightbox]:only-child) {
+  max-width: none;
 }
 
 /* Starlight's padding centers the icon only in a button of its own size.

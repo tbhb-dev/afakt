@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01man9fhsae6fvf2dss5ncjwbp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the system ends a command because the workload has no memory left
+  system: workload commands
+  shall: say so in an error that has the workload's memory size
+x-afakt-reason: The exit status 137 alone doesn't say whether a person ended the command or the memory ran out.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/easy-to-run.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  exec-and-run:
+    method: test
+    level: whole
+    shows: A command takes memory until the system ends it. With `exec` and with `run`, the error says that the memory ran out, and how much the workload has.
+  another-kill:
+    method: test
+    level: whole
+    shows: When somebody ends a command with `KILL` in a workload with free memory, the error says nothing about the memory.

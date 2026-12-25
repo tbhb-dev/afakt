@@ -6,7 +6,7 @@ x-afakt-id: 01majd78yaezbay4hgw8v2fds3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T11:09:09Z"
+  at: "2026-12-25T04:36:00Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Watchdog, order: 7}
 ---
@@ -18,7 +18,9 @@ sidebar: {label: Watchdog, order: 7}
 
 <!-- cspell:words WATCHDOG SIGQUIT launchd -->
 
-The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet.
+The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer.
+
+**Not built yet: nothing installs or starts it.** It isn't in a release, and the server isn't a service that launchd could restart. A person has to start each check. The program [looks at the server once](#one-check), writes down what it saw, and ends. On a Mac, it asks a server that hangs for [a stack dump](#the-stack-dump), and then has launchd [restart it](#restart-steps). Everything else on this page is a plan, such as the alarm and the agent.
 
 Decisions exist for these points, and the rest of this page is a proposal:
 
@@ -51,17 +53,52 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 **Computers with a worker need a watchdog too (proposed).** `afakt-worker` is a program of its own, also next to a server. The server notices when a worker on another computer hangs, but it can't restart that worker. Running workloads go on during the restart, because each one has its own supervisor.
 
+## One check
+
+```sh
+afakt-watchdog --service=server --address=127.0.0.1:8080 --folder=FOLDER
+```
+
+On a Mac, the service `server` is the job `dev.afakt.server` of the user who runs the check. `FOLDER` is the folder of the server's database, because the server puts its stack dumps there.
+
+According to the plan, the service manager starts this command 15 seconds after its last run ended. A check asks `/healthz` and waits up to 5 seconds for the answer. Then it looks at the process that answered last:
+
+| State | Meaning |
+| --- | --- |
+| `answers` | `/healthz` answered with status 200 and a process ID |
+| `silent` | No answer, but the process runs. This is the first or second miss in a row. |
+| `restarted` | The third miss in a row. The service manager restarts the server. |
+| `hangs` | The third miss in a row, or a later one, but less than an hour after a restart, or without a service to restart |
+| `paused` | No answer, because a signal or a debugger has stopped the process |
+| `down` | The process is gone or has closed its port, or no server has ever answered. A new one may be starting. |
+
+**Only a process that runs can miss a check.** A server that crashed, or never started, is `down` and never `hangs`. Any other result than a miss starts the count again. After a gap of more than 45 seconds, the computer probably slept, and earlier misses don't count either. Nor do they if somebody set the clock back.
+
+**A slow start isn't a hang.** After an update, the server may change its database for a long time before it answers. Its new process can't miss a check until it has answered once.
+
+**An orderly end isn't a hang either.** The server closes its port first, and can then save secrets for up to a minute. The system refuses a connection to a closed port at once, so the state is `down`. A server that hangs still has its port open. The system then takes the connection, or resets it when its queue is full, and nobody answers.
+
+**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record, or one without a state, counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process. It also no longer knows the last restart, so the next one has to wait for an hour.
+
+If a check can't save what it saw, it logs `record-not-saved` with the state, the process ID, and the reason. It does this for each such check, even if it sees the same state again. A check that would restart the server reports `hangs`. With a failed write, the watchdog leaves the saved miss count in place and skips the stack dump and restart for that check.
+
+**Only one check runs at a time.** Each one holds a lock on `watchdog.json.lock`, and a second one ends at once. If something ends a check halfway, it can leave a file whose name starts with `.new-`. After an hour, the next check deletes it.
+
+**A check ends after about a minute at the latest,** with an error, even if a disk doesn't answer. The service manager doesn't start another check while one runs.
+
+**A check never waits for the reader of its log before a restart.** Only at its end does it give a slow reader a second. After that, it drops the lines that nobody took.
+
 ## What it checks
 
 | Question | Asks | If the answer is no |
 | --- | --- | --- |
-| Is the server alive? | `/healthz`, every 10 seconds | After a minute, it restarts the server |
+| Is the server alive? | `/healthz`, 15 seconds after the last check | After three misses in a row, it has the service manager restart the server |
 | Can the server work? | `/readyz`, every 10 seconds | After 5 minutes, it raises an alarm. It doesn't restart anything, and doesn't start an agent. |
-| Is the worker alive? | The worker's own `/healthz` | After a minute, it restarts the worker, and tells the server |
+| Is the worker alive? | The worker's own `/healthz` | After a minute, it has the service manager restart the worker, and tells the server |
 
 **Not ready isn't a reason for a restart.** The database may be down, and a restart wouldn't change that. The fault manager is alive then, and handles it. Its alarm goes [only to the operator](../alarms/index.md#while-the-server-is-down) for now. Later, once a real outage has shown the need, the watchdog could also start an agent at the server's request, because the server can't do that itself without its database or Temporal.
 
-**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../../../../../rules/engineering/go/service.yaml) says. It also fails if the fault manager itself hangs, because nothing in the process could react then.
+**`/healthz` answers 200 while the server can handle a request,** as [`go-service-002`](../../../../../../rules/engineering/go/service.yaml) says. The plan has one exception. Once there's a fault manager, `/healthz` also fails if that hangs, because nothing in the process could react then.
 
 **The answer includes the process ID:** `{"status":"ok","pid":71234}`. The server gives it without asking any other service. With this ID, the watchdog can tell a server that hangs from one that has ended or is still starting.
 
@@ -69,16 +106,37 @@ Kubernetes splits the work in the same way. On each node, an agent [restarts con
 
 ## Restart steps
 
-1. **It saves the evidence.** On Linux and macOS it sends the signal `SIGQUIT`, and a Go program then [writes what each part is doing, and ends](https://pkg.go.dev/os/signal). Windows needs another way.
-2. **After 10 seconds, if the server is still there,** it ends it by force.
-3. **The service manager starts it again.** The watchdog never starts the server itself, so there's only one that does.
-4. **Once the server is ready, it hears why** from the watchdog. The fault then shows in the history, as `server-hangs`.
+The service manager does each restart at the watchdog's request. The watchdog itself never does. This works on a Mac. On other systems, the check fails with an error and the state stays `hangs`.
+
+1. **The watchdog writes the restart into its record first.** If that fails, it restarts nothing. A crash in the middle then can't lead to a second restart.
+2. **It asks the service manager for the service's process.** If that isn't the one that stopped answering, it restarts nothing, and the restart doesn't count. The server may have ended since, or somebody runs it in a terminal. If launchd's answer has a format that the watchdog doesn't know, it restarts nothing either, and the check's error says so.
+3. **The service manager restarts the service.** It asks the server to end, and ends it by force if it doesn't. For launchd, the job's definition says how long that takes, 5 seconds if it doesn't say so.
+
+The plan is that the server hears why from the watchdog, once it's ready again. The fault then shows in the history, as `server-hangs`.
 
 **This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
-**The watchdog restarts the server at most once in an hour.** If the server hangs again before that, the watchdog raises an alarm and starts the agent. The limit counts for that agent too. After it, a restart needs a person's yes. The count is in a file.
+**The watchdog restarts the server at most once in an hour.** After that hour, it restarts a server that still hangs again, without a person's yes. At night, nobody could give one. A restart that the service manager refuses counts too, because nobody knows how far it got. If somebody sets the clock back, the hour starts again.
 
-**It can start in observe mode,** as [each new action](recovery.md#trying-out-a-new-action) does.
+**After a second hang within the hour, the watchdog raises an alarm and starts the agent (planned).** The limit counts for that agent too.
+
+## The stack dump
+
+**The server writes down what each of its goroutines is doing when it gets the signal `SIGQUIT`,** and goes on running. A person can later use that to find out why it hung.
+
+1. **At the second miss in a row, the watchdog sends the signal to the process that stopped answering.** Right before, it asks the service manager whether that's still the service's process. A new server has another process number, so the signal can't end it. The server that hangs then has until the third miss to write the dump, about 15 seconds.
+2. **The log of the check has `dump-requested`,** or `dump-request-failed` with the reason. A request that fails doesn't hold up the restart. After 10 seconds, the watchdog gives up on it, so that the next check still counts as the third in a row.
+3. **At the third miss, the entry `server-hung` names the dump** in `afakt.server.dump`. It's `missing` if the server didn't write one after its last answer, or if it writes them to another folder. For that case, `afakt.server.dump_folder` says that the watchdog looked in the one that `--folder` names. Logs don't contain paths.
+
+**A dump has no values, because they can be secrets.** It has the names of functions and files with line numbers, and the number of goroutines with the same stack.
+
+Arguments, labels, and the texts of errors aren't in it. For that reason, the server doesn't use the dumps that Go can write by itself. Of each stack, Go keeps only the innermost 32 calls.
+
+**The file is `server-dump-TIME.txt`,** beside the server's database. The time is when that server started. The server opens the file at its start, because one that has run out of file descriptors couldn't do it later. A second dump of the same server replaces the first. Each start deletes the empty files, and all but the newest four others.
+
+**The signal doesn't end a server that has a folder for its database.** If the server can't open the file, it logs a warning at its start and goes on without dumps. A server ends from it if its database is in memory, or if it hasn't taken the lock on its database yet. The watchdog sends nothing to a server that hasn't answered before.
+
+A person can ask for a dump too, [with `kill -QUIT`](../../faults/server-hangs.md#what-to-do).
 
 ## The agent that it starts
 

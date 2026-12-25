@@ -2,57 +2,45 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
-# The binary and test binary exceed the bazel-r2-cache 64 MiB upload limit.
-# The layer and index hold the binary again, compressed, and don't upload
-# either. Keep remote reads enabled.
 go_binary(
     name = "afakt",
     embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    # The macOS keychain needs cgo.
+    # The provider of virtual machines on macOS needs cgo.
     pure = select({
         "@platforms//os:macos": "off",
         "//conditions:default": "on",
     }),
-    tags = ["no-remote-cache-upload"],
     visibility = [
         "//:__pkg__",
+        "//test/e2e/afakt:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
-# The tests that start a server run this one, on every system. Without cgo it
-# has no adapter for the Mac's keychain, so no test reaches the person's.
-go_binary(
-    name = "afakt_pure",
-    testonly = True,
-    embed = [":afakt_lib"],
-    importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    pure = "on",
-    tags = ["no-remote-cache-upload"],
-    visibility = ["//test/e2e/afakt:__pkg__"],
-    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
-)
-
-go_test(
-    name = "afakt_test",
-    srcs = ["main_test.go"],
-    data = [":afakt_pure"],  # keep: linked binary for TestBinary
-    env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt_pure)"},
-    pure = "on",
-    rundir = ".",
-    tags = ["no-remote-cache-upload"],
-    deps = ["//internal/support/testkit"],
+linked_test(
+    name = "deps_test",
+    binary = ":afakt",
+    # Each command would initialize what only afakt-server needs. gRPC isn't here,
+    # because afakt sends its telemetry with it.
+    forbidden_prefixes = [
+        "github.com/jackc/pgx",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/bootstrap/server",
+        "go.temporal.io/",
+        "modernc.org/",
+    ],
 )
 
 go_library(
@@ -65,9 +53,14 @@ go_library(
     deps = ["//internal/cmd/afakt/afakt"],
 )
 
+# afakt answers the health check. The layer and the index hold the server
+# compressed, and like it, they don't upload to the remote cache.
 pkg_tar(
     name = "server_layer",
-    srcs = [":afakt"],
+    srcs = [
+        ":afakt",
+        "//cmd/afakt-server",
+    ],
     empty_dirs = ["var/lib/afakt"],
     extension = "tar.gz",
     mode = "0700",
@@ -92,10 +85,7 @@ genrule(
 oci_image(
     name = "server",
     base = "@distroless",
-    entrypoint = [
-        "/afakt",
-        "server",
-    ],
+    entrypoint = ["/afakt-server"],
     labels = ":labels",
     target_compatible_with = ["@platforms//os:linux"],
     tars = [":server_layer"],

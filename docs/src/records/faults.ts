@@ -4,7 +4,11 @@
 // The faults, each joined with the system that handles it.
 
 import { getCollection } from "astro:content"
-import { criticality, tested, word } from "./fault-cells"
+import { toString } from "mdast-util-to-string"
+import gfm from "remark-gfm"
+import markdown from "remark-parse"
+import { unified } from "unified"
+import { critical, criticality, tested, word } from "./fault-cells"
 import { link } from "./markdown"
 import { capital, systems } from "./model"
 import { target } from "./target"
@@ -15,14 +19,11 @@ const PROCESS = "/knowledge/processes/fault-management/fault-pages/"
 
 /** The introduction of the index, one list for each paragraph. A pair is the text of a link and its address. */
 export const FAULTS_INTRODUCTION: (string | [string, string])[][] = [
-  ["A fault is a known failure condition, such as a full disk or a database that's down. It isn't necessarily a defect, and afakt may not handle it yet. Each fault has a page that says what harm it does, what afakt does about it today, and what to do when it happens."],
-  ["The response is ", ["what afakt does today", `${PROCESS}#responses`], ". The criticality is ", ["severity times probability", `${PROCESS}#scores`], ", from 1 to 16."],
-  ["The faults are grouped by the ", ["system", "/knowledge/engineering/systems/"], " that handles them, and the groups nest as the systems do. Each group has the most critical fault first. For a fault that's marked “not in use yet”, the code is in place, but no afakt command starts it yet."],
-  ["The original analysis at `4b23707b` covers the server and the workloads on a Mac, including those that a worker creates. A later analysis covers `workload run` at `dbb7db75`. Nobody has analyzed agent launches yet. For attacks, see the ", ["threat model", "/knowledge/engineering/security/threat-model/"], "."],
-  ["Nobody has used most of afakt for real work yet, which makes most of the probabilities a guess."],
+  ["A fault is a known failure condition, such as a full disk or a database that's down. To troubleshoot a problem, look here for what you see. Each fault has a page that says what harm it does, what afakt does about it today, and what to do when it happens."],
+  ["The guide for fault pages says what the ", ["responses", `${PROCESS}#responses`], " and the ", ["criticality", `${PROCESS}#scores`], " mean."],
 ]
 
-const LEADS_TO = {
+export const LEADS_TO = {
   "work-lost": "Someone loses work",
   exposed: "Someone gets data that they shouldn't have",
   "service-down": "The server or a worker is down",
@@ -34,12 +35,38 @@ const LEADS_TO = {
   "computer-affected": "The rest of the computer suffers",
 }
 
+const parser = unified().use(markdown).use(gfm)
+type Block = ReturnType<typeof parser.parse>["children"][number]
+
+// A space between the blocks and cells keeps their words apart.
+const words = (block: Block): string =>
+  "children" in block && !["paragraph", "heading", "tableCell"].includes(block.type) ? block.children.map(child => words(child as Block)).join(" ") : toString(block, { includeHtml: false })
+
+// A message has a space, a colon, or a hyphen, or is one of two words. Names of tools, and commands with an option, aren't messages.
+const message = (code: string) => (/[ :-]/.test(code) || ["Killed", "timeout"].includes(code)) && !/^(?:afakt-|(?:\w+ )*-)/.test(code)
+const quoted = (node: Block): string[] => node.type === "inlineCode" ? [node.value.trim()] : "children" in node ? node.children.flatMap(child => quoted(child as Block)) : []
+
+/** What people see of a fault: the sections "Effect" and "Detection" of its page, as plain text, and the messages under "Detection". */
+function seen(body: string) {
+  let section = ""
+  const text: string[] = []
+  const messages: string[] = []
+  for (const block of parser.parse(body).children) {
+    if (block.type === "heading" && block.depth <= 2) section = toString(block)
+    else if (["Effect", "Detection"].includes(section)) {
+      text.push(words(block))
+      if (section === "Detection") messages.push(...quoted(block).filter(message))
+    }
+  }
+  return { seen: text.join(" "), messages: [...new Set(messages)] }
+}
+
 type System = Awaited<ReturnType<typeof systems>>[number]
 
 /** Every fault, the most critical first. */
 export async function faults() {
   const all = await systems()
-  return (await getCollection("docs")).flatMap(({ id, data, filePath }) => {
+  return (await getCollection("docs")).flatMap(({ id, data, filePath, body }) => {
     if (data.type !== "Fault") return []
     const [to] = data["x-afakt-relations"]["handled-by"]
     const found = target(filePath!, to)
@@ -47,6 +74,8 @@ export async function faults() {
     if (!system) throw new Error(`${id}: handled-by names ${to}, which isn't a system`)
     return [{
       title: data.title,
+      description: data.description,
+      ...seen(body!),
       href: `/${id}/`,
       system,
       dormant: data["x-afakt-fault-dormant"],
@@ -56,6 +85,14 @@ export async function faults() {
       score: data["x-afakt-fault-criticality"],
       criticality: criticality(data),
       tested: tested(data),
+      /** What the filters of the catalog choose from. A fault is also in each system around its own. */
+      values: {
+        "leads-to": [data["x-afakt-fault-leads-to"]],
+        system: system.part.map(({ id }) => id),
+        response: [data["x-afakt-fault-response"]],
+        criticality: critical(data) ? ["critical"] : [],
+        tested: [data["x-afakt-tests"].length ? "yes" : "no"],
+      },
     }]
   }).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
 }

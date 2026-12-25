@@ -41,12 +41,12 @@ var (
 	errParams = errors.New("not the params of container.create")
 )
 
-// GuestError is the guest's answer to a call that failed. Its Message is text
-// from the guest, which Error quotes.
+// GuestError is the guest's answer to a call that failed. Its Reason and Message
+// are text from the guest, which Error quotes.
 type GuestError guestv1.Error
 
 func (e *GuestError) Error() string {
-	return fmt.Sprintf("guest error %d %s: %q", e.Code, e.Data.Reason, e.Message)
+	return fmt.Sprintf("guest error %d %q: %q", e.Code, e.Data.Reason, e.Message)
 }
 
 // method is what the host knows about one method: its time limit, and how to
@@ -59,8 +59,9 @@ type method struct {
 // The time limits of the methods, which are the guest's defaults. The other
 // methods wait for a paused guest.
 const (
-	quick = time.Second
-	save  = 10 * time.Second
+	quick    = time.Second
+	quickest = 5 * time.Second
+	save     = 10 * time.Second
 )
 
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
@@ -92,9 +93,10 @@ func newID(prefix string) string {
 
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. ctx, the end of the
-// session, or the time limit of health, syncClock, or shutdown ends the wait,
-// and the guest is then told to cancel the call. At most 16 calls run at once,
-// beside 16 of health and any shutdown, and the next one waits.
+// session, or the time limit of health, syncClock, or shutdown ends the wait.
+// If ctx ends while a sent exec still needs an answer, the host tells the guest
+// to cancel it. At most 16 calls run at once, beside 16 of health and any
+// shutdown. A canceled exec counts until its notice is written.
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
@@ -112,20 +114,21 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 
 	callID := newID("c")
 
-	request, err := encode(callID, name, params)
-	if err == nil && name == "container.create" {
-		err = c.checkCreate(params)
-	}
-
+	request, err := c.encode(callID, name, params)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 
 	slots := c.slotsFor(name)
+	noticeQueued := false
 
 	select {
 	case slots <- struct{}{}:
-		defer func() { <-slots }()
+		defer func() {
+			if !noticeQueued {
+				<-slots
+			}
+		}()
 	case <-ctx.Done():
 		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
@@ -137,18 +140,16 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	select {
 	case c.outbox <- request:
 	case <-ctx.Done():
-		c.forget(callID)
-
-		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
+		return c.forget(callID, ctx.Err())
 	case <-c.done:
-		return fmt.Errorf("%w: %w", ErrNotSent, ErrSessionEnded)
+		return c.forget(callID, ErrSessionEnded)
 	}
 
 	select {
 	case got := <-waiting.answer:
 		return c.finish(got, params, result)
 	case <-ctx.Done():
-		c.abandon(callID)
+		noticeQueued = c.abandon(callID, name)
 	case <-c.done:
 	}
 
@@ -181,12 +182,23 @@ func (m method) wait(params any) time.Duration {
 		return 0
 	}
 
-	limit := m.limit + answerSlack
-	if shutdown, ok := params.(guestv1.ShutdownParams); ok && shutdown.GraceMs != nil {
-		limit += time.Duration(*shutdown.GraceMs) * time.Millisecond
+	limit := m.limit
+
+	switch params := params.(type) {
+	case guestv1.ShutdownParams:
+		if params.GraceMs != nil {
+			limit += time.Duration(*params.GraceMs) * time.Millisecond
+		}
+	case guestv1.SyncClockParams:
+		if params.UnderscoreMeta != nil && params.UnderscoreMeta.TimeoutMs != nil {
+			if ms := *params.UnderscoreMeta.TimeoutMs; ms > 0 &&
+				ms <= int(quickest/time.Millisecond) {
+				limit = time.Duration(ms) * time.Millisecond
+			}
+		}
 	}
 
-	return limit
+	return limit + answerSlack
 }
 
 // expect makes the place for the answer, before the request leaves.
@@ -204,43 +216,37 @@ func (c *Control) expect(callID string, params any, known method) *call {
 	return waiting
 }
 
-// forget drops a call that the guest never got.
-func (c *Control) forget(callID string) {
+// forget drops a call that the guest never got, and returns the call's error.
+func (c *Control) forget(callID string, why error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	delete(c.pending, callID)
 	delete(c.starts, callID)
+
+	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
-// abandon drops a call that nobody waits for anymore, and tells the guest to
-// cancel it, unless its answer is here already.
-func (c *Control) abandon(callID string) {
+// abandon drops a call that nobody waits for anymore. It reports whether the
+// writer takes over its slot to cancel an exec that still needs an answer.
+func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if _, open := c.pending[callID]; !open {
-		return
-	}
-
+	_, open := c.pending[callID]
 	delete(c.pending, callID)
 
+	if !open || name != "exec" {
+		return false
+	}
+
+	// There is room because each notice holds the slot of its call.
 	// The id is the host's own, so it needs no escaping.
-	notice := []byte(
+	c.cancels <- []byte(
 		`{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`,
 	)
 
-	// The caller mustn't wait for a guest that doesn't read.
-	select {
-	case c.cancels <- notice:
-	default:
-		select {
-		case <-c.cancels: // the oldest
-		default:
-		}
-
-		c.cancels <- notice // there's room, because only the holder of mu sends
-	}
+	return true
 }
 
 // finish decodes an answer. A command's streams have to follow it.
@@ -266,8 +272,9 @@ func (a answer) into(result any) error {
 
 // checkCreate refuses what the guest would, and what doesn't fit the schema,
 // which the guest doesn't check. The rules come first: an empty certificate is
-// missing from the JSON, and the validator quotes one that's too long.
-func (c *Control) checkCreate(params any) error {
+// missing from the JSON, and the validator quotes one that's too long. body is
+// params as JSON.
+func (c *Control) checkCreate(params any, body []byte) error {
 	create, ok := params.(guestv1.ContainerCreateParams)
 	if !ok {
 		return errParams
@@ -278,21 +285,23 @@ func (c *Control) checkCreate(params any) error {
 		return err //nolint:wrapcheck // Call adds context
 	}
 
-	body, err := json.Marshal(create)
-	if err == nil {
-		_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
-			c.checker, "ContainerCreateParams", body,
-		)
-	}
+	_, err = wirecheck.Decode[guestv1.ContainerCreateParams](
+		c.checker, "ContainerCreateParams", body,
+	)
 
 	return err
 }
 
-// encode makes the request, within the size of one message.
-func encode(callID, name string, params any) ([]byte, error) {
+// encode makes the request, within the size of one message. It checks the params
+// of container.create.
+func (c *Control) encode(callID, name string, params any) ([]byte, error) {
 	var message []byte
 
 	body, err := json.Marshal(params)
+	if err == nil && name == "container.create" {
+		err = c.checkCreate(params, body)
+	}
+
 	if err == nil {
 		message, err = json.Marshal(guestv1.Request{
 			Jsonrpc: guestv1.VersionN20, Id: callID, Method: name, Params: body,

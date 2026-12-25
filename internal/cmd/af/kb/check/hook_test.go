@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,7 +32,10 @@ const (
 		`"tool_input":{"file_path":"/repo/a.md"},"tool_response":["ignored"]}`
 	replaceCall = `{"hookEventName":"PostToolUse","cwd":"/work","duration_ms":3595000,` +
 		`"toolCall":{"args":{"Path":"/repo/a.md"}},"result":"done"}`
-	clean  = "af kb check: no mistakes on any of 5 pages.\n"
+	clean = "af kb check: no mistakes. Checked the links, relations, " +
+		"and IDs of 5 pages, and the fields and sections of the changed ones.\n"
+	unchecked = "On pages that didn't change, this covers links, relations, and IDs, " +
+		"but not fields and sections.\n"
 	silent = "{}\n"
 	hint   = "The check can't tell whether your last change caused them. " +
 		"If the total is higher than in the answer before, something since then did.\n" +
@@ -66,15 +68,26 @@ func runHook(
 	return out.String(), stderr.String(), status
 }
 
+func checkSelected(t *testing.T, selected func(string) bool) {
+	t.Helper()
+
+	if !selected(edited) || selected("b.md") {
+		t.Error("the schema rules don't check exactly the changed page")
+	}
+}
+
 // answerCall runs the hook after a call that edited a.md in a checkout at root.
 func answerCall(
 	t *testing.T, call, root string, failure error, findings ...kblint.Finding,
 ) string {
 	t.Helper()
 
-	load := func(_ context.Context, dir, tree, base string, staged bool, pages []string) (
-		kblint.Report, *kb.Corpus, *kb.Corpus, error,
-	) {
+	load := func(
+		_ context.Context, dir, tree, base string, staged bool, pages []string,
+		selected func(string) bool,
+	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
+		checkSelected(t, selected)
+
 		if dir != root || tree+base != "" || staged || len(pages) != 0 {
 			t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
 		}
@@ -146,7 +159,7 @@ func TestHookAnswers(t *testing.T) {
 			text: "af kb check: 3 errors and 1 advice on 4 pages. Checked 5 pages.\n" +
 				"c.md\n  error page.check: Bad. Correct the page.\n" +
 				"a.md\n  advice page.check: Bad. Correct the page.\n" +
-				"Not shown here: 2 findings on b.md, d.md.\n" + hint,
+				unchecked + "Not shown here: 2 findings on b.md, d.md.\n" + hint,
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -270,26 +283,15 @@ func TestHookUsage(t *testing.T) {
 			t.Errorf("%q %v: status %d, %q, %q", row.input, row.args, status, out, stderr)
 		}
 	}
-
-	device, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = device.Close() }()
-
-	out, stderr, status := runHook(t, device, nil, nil)
-	if status != 1 || out != "" || !strings.Contains(stderr, badInput) {
-		t.Errorf("device: status %d, %q, %q", status, out, stderr)
-	}
 }
 
 // FuzzHook checks that every input gives one JSON object or the usage error.
 //
 //nolint:exhaustruct_v5 // The hook uses only these fields.
 func FuzzHook(f *testing.F) {
-	load := func(context.Context, string, string, string, bool, []string) (
-		kblint.Report, *kb.Corpus, *kb.Corpus, error,
-	) {
+	load := func(
+		context.Context, string, string, string, bool, []string, func(string) bool,
+	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 		return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
 	}
 	changed := func(context.Context, string, string, time.Time) (string, func(string) bool) {

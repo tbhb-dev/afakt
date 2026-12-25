@@ -7,26 +7,48 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk/imagedisktest"
 )
+
+// onlyLock is what a cache without a disk has in its folder.
+const onlyLock = "lock"
+
+// left names the files in dir.
+func left(t *testing.T, dir string) string {
+	t.Helper()
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+
+	return strings.Join(names, " ")
+}
 
 func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	path, desc, diffID := blob(t, gzipped, []entry{file("name", "data")})
+	entries := []imagedisktest.Entry{imagedisktest.File("name", "data")}
+	path, desc, diffID := blob(t, gzipped, entries)
 	good := imagedisk.Blob(t.Context(), path, desc, diffID)
 	desc.Size++
 	lying := imagedisk.Blob(t.Context(), path, desc, diffID)
 
 	err := imagedisk.Publish(filepath.Join(dir, "disk"), good, lying)
 
-	left, readErr := os.ReadDir(dir)
-	if err == nil || readErr != nil || len(left) != 0 {
-		t.Fatalf("%v, %d files left, %v", err, len(left), readErr)
+	if got := left(t, dir); err == nil || got != onlyLock {
+		t.Fatalf("%v, and the folder has %q", err, got)
 	}
 
 	var (
@@ -40,8 +62,7 @@ func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 
 	runs.Wait()
 
-	left, err = os.ReadDir(dir)
-	if errors.Join(errs[0], errs[1], err) != nil || len(left) != 1 || left[0].Name() != "disk" {
-		t.Errorf("%d files: %v %v %v", len(left), errs[0], errs[1], err)
+	if got := left(t, dir); errors.Join(errs[0], errs[1]) != nil || got != "disk lock" {
+		t.Errorf("the folder has %q: %v %v", got, errs[0], errs[1])
 	}
 }

@@ -13,7 +13,7 @@ The sign-in plan builds the first prompts for `afakt llm profile create` and `af
 
 ## What sign-in supplies
 
-Use the session from `internal/support/cliprompt` with its existing constructor and errors. The caller resolves [interaction rules](/knowledge/design/cli/plain-mode/) before passing `interactive`. The session refuses a prompt before reading when that flag is false or the input or error stream lacks a terminal.
+Use the session from `internal/support/cliprompt` with its existing constructor and errors. The caller resolves [interaction rules](/knowledge/design/cli/plain-mode/), and makes a session only when they allow questions. The session refuses a prompt before reading when the input or error stream lacks a terminal.
 
 ```go
 package cliprompt
@@ -30,13 +30,20 @@ var (
 	ErrTooLong             = errors.New("input too long")
 )
 
-func New(in io.Reader, stderr io.Writer, interactive bool) *Session
+// Ctrl+C outside a question calls interrupt.
+func New(in io.Reader, stderr io.Writer, interrupt func()) *Session
 
-func (s *Session) Secret(ctx context.Context, prompt string) ([]byte, error)
+// Close restores the terminal. Defer it where the program ends.
+func (s *Session) Close()
+
+// SecretValue shows a fixed mask in fmt, slog and JSON.
+type SecretValue []byte
+
+func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error)
 func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool) (bool, error)
 ```
 
-`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. It flushes input before restoring terminal settings on every exit. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
+`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. From the first question until `Close`, the terminal hides the input, and the session drops whatever answers no question. `Close` discards pending input, within [these limits](/knowledge/design/cli/prompts/#reading-a-wrapped-token), before restoring terminal settings. The value that `Secret` returns belongs to the caller, who must clear its backing storage after use. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
 
 For unattended runs, `afakt secret create claude-code-oauth-token primary --stdin` reads the token directly. A profile can select it with `--secret primary`. Replace the value with `afakt secret rotate primary`.
 
@@ -206,7 +213,7 @@ func (s *Session) Spin(
 ) error
 ```
 
-`WaitEnter` checks the same interaction flag as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), draw the spinner with the session's own reader on `golang.org/x/term`, as `Secret` does. The comparison of prompt libraries kept that reader, because Bubble Tea would save 35 of about 280 lines and add 13 modules with about 51,000 lines. Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
+`WaitEnter` needs the same terminals as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), draw the spinner with the session's own reader on `golang.org/x/term`, as `Secret` does. The comparison of prompt libraries kept that reader, because Bubble Tea would save 35 of about 280 lines and add 13 modules with about 51,000 lines. Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
 
 - Suppress progress in quiet and JSON modes by calling `fn(ctx)` directly.
 - After 200 ms, if work continues and `caps.Animate` is false, print one static line.

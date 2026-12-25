@@ -6,6 +6,7 @@
 package vmimage
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,24 +21,42 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 	"oras.land/oras-go/v2/registry/remote/auth"
-	"oras.land/oras-go/v2/registry/remote/retry"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	silenceLimit  = 30 * time.Second
+	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, and the waits between them.
+	downloadLimit = 6 * time.Hour   // A slow download that still moves may go on.
+	fetchTries    = 3
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
-// Fetcher fetches images from public registries. It signs in to none.
+var (
+	// ErrNoVerify means that a sign-in has no signature check: Credential was set
+	// without Verify, or for Archive.
+	ErrNoVerify = errors.New("a sign-in needs a signature check")
+	// ErrCredential means that Credential has a refresh or access token.
+	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+)
+
+// Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
 	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
+	Reporter  faults.Reporter   // Gets each fault. Fetches at the same time share it. Nil drops them.
+	Telemetry *faults.Telemetry // Records each call to the registry. Nil records nothing.
+	// Verify gets the digest that the reference stands for and the Sigstore bundles
+	// beside it, before any part of the image arrives. Nil checks no signature.
+	Verify func(ctx context.Context, digest string, bundles [][]byte) error
+	// Credential signs in to the registry of the reference, and nowhere else.
+	Credential auth.Credential
 }
 
 // pull fetches from one repository.
@@ -61,25 +80,29 @@ func (f Fetcher) open(reference string) (*pull, error) {
 		return nil, fmt.Errorf("invalid image reference: %w", os.ErrInvalid)
 	}
 
-	base := f.Transport
-	if base == nil {
-		transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:errcheck,forcetypeassert // The standard type.
-		// A resumed fetch asks for a range of the bytes as they're stored.
-		transport.DisableCompression = true
-		base = transport
-	}
-
-	limit := f.Silence
-	if limit == 0 {
-		limit = silenceLimit
-	}
-
 	var client auth.Client
 
-	var web http.Client
+	client.Client = faults.NewHTTPClient(f.Transport, cmp.Or(f.Silence, silenceLimit))
+	client.Cache = auth.NewCache()
 
-	web.Transport = retry.NewTransport(&registryhttp.Transport{Base: base, Limit: limit})
-	client.Client, client.Cache = &web, auth.NewCache()
+	// oras-go would also sign in at another public host, or on another port. Every
+	// request goes through here, also those of a later try or after a redirect.
+	if f.Credential != auth.EmptyCredential {
+		if f.Verify == nil {
+			return nil, ErrNoVerify
+		}
+
+		// A user and a password travel in a header, which SignIn guards. oras-go would
+		// send a refresh token in a body, and nothing looks there.
+		if f.Credential.RefreshToken != "" || f.Credential.AccessToken != "" {
+			return nil, ErrCredential
+		}
+
+		client.Credential = auth.StaticCredential(repo.Reference.Host(), f.Credential)
+		web := client.Client
+		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
+	}
+
 	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client = &client
 
@@ -103,34 +126,71 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	return &pull{Fetcher: f, name: reference, repo: repo, meter: progress}, nil
 }
 
+// limits are the limits of one operation. fault is what it means if they pass.
+func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
+	return faults.Options{
+		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
+		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
+	}
+}
+
 // resolve asks the registry which manifest the reference names now.
 func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 	record := sha256.Sum256([]byte(p.name))
 	path := filepath.Join(p.Cache, "refs", hex.EncodeToString(record[:]))
 
-	desc, err := p.repo.Resolve(ctx, p.repo.Reference.Reference)
-	if err != nil {
-		found := classify(ctx, err)
-		//nolint:gosec // A record in the private cache.
-		old, readErr := os.ReadFile(path)
-		if readErr == nil && validDigest.Match(old) && registryhttp.Unreachable(ctx, err) {
-			return desc, fmt.Errorf(
-				"the registry can't be reached (%w). The reference was resolved "+
-					"to %s before, but afakt doesn't work offline yet",
-				found,
-				old,
-			)
-		}
+	var desc ocispec.Descriptor
 
-		return desc, fmt.Errorf("resolve: %w", found)
+	limits := p.limits("vmimage.resolve", resolveLimit, faults.ImageRegistryUnreachable)
+
+	err := faults.Retry(ctx, limits, func(ctx context.Context) error {
+		var err error
+
+		desc, err = p.ask(ctx, path)
+
+		return err
+	})
+	if err == nil {
+		err = check(desc, manifestLimit)
 	}
 
-	err = check(desc, manifestLimit)
 	if err != nil {
-		return desc, err
+		return desc, errors.Join(err)
 	}
 
 	return desc, replace(path, []byte(desc.Digest.String()))
+}
+
+// ask resolves the reference once. The file at path has the last answer.
+func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error) {
+	desc, err := p.repo.Resolve(ctx, p.repo.Reference.Reference)
+	if err == nil {
+		return desc, nil
+	}
+
+	failure := classify(ctx, err)
+	//nolint:gosec // A record in the private cache.
+	old, readErr := os.ReadFile(path)
+
+	switch {
+	case !registryhttp.Unreachable(ctx, err):
+		failure = fmt.Errorf("resolve: %w", failure)
+	case readErr == nil && validDigest.Match(old):
+		failure = fmt.Errorf("the registry can't be reached (%w). The reference was resolved "+
+			"to %s before, but afakt doesn't work offline yet", failure, old)
+	}
+
+	return desc, p.unanswered(ctx, err, failure)
+}
+
+// unanswered names the fault in failure if no registry answered. Only raw, the
+// client's own error, shows that. A fault that failure already names stays.
+func (p *pull) unanswered(ctx context.Context, raw, failure error) error {
+	if registryhttp.Unreachable(ctx, raw) {
+		failure = faults.Wrap(faults.ImageRegistryUnreachable, p.repo.Reference.Registry, failure)
+	}
+
+	return errors.Join(failure)
 }
 
 // place puts the verified content of desc at dest, from the cache or else from
@@ -138,7 +198,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 func (p *pull) place(
 	ctx context.Context, desc ocispec.Descriptor, manifest bool, dest string,
 ) error {
-	before := p.done
+	before, registry := p.done, p.repo.Reference.Registry
 
 	var blob Blob
 
@@ -147,23 +207,76 @@ func (p *pull) place(
 	source := func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
 		body, start, err := p.body(ctx, desc, manifest, offset)
 		if err != nil {
-			return nil, 0, classify(ctx, err)
+			failure := classify(ctx, err)
+			if errors.Is(failure, faults.ErrSilent) {
+				failure = faults.Wrap(faults.ImageDownloadSlow, registry, failure)
+			}
+
+			return nil, 0, p.unanswered(ctx, err, failure)
 		}
 
 		p.move(before+start, false)
 
-		return &transfer{ctx: ctx, body: body, meter: &p.meter}, start, nil
+		return &transfer{ctx, body, registry, &p.meter}, start, nil
 	}
 
-	err := Cache{Dir: p.Cache}.Place(ctx, blob, dest, source)
-	if err != nil {
-		return errors.Join(err)
+	cache := Cache{Dir: p.Cache}
+	download := func() error {
+		limits := p.limits("vmimage.download", downloadLimit, faults.ImageDownloadSlow)
+
+		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
+			err := cache.Place(ctx, blob, dest, source)
+			if errors.Is(err, ErrShort) { // The connection can also end without an error.
+				err = faults.Wrap(faults.ImageDownloadSlow, registry, err)
+			}
+
+			return err
+		}))
 	}
+
+	// A part that the cache has needs no call.
+	entry := cache.entry(blob.Digest)
+
+	err := give(ctx, entry, dest, blob)
+	if err != nil {
+		err = p.fetch(ctx, blob.Digest, err, download)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	used(entry)
 
 	// A cached part counts too.
 	p.move(before+desc.Size, false)
 
 	return nil
+}
+
+// fetch downloads a part that the cache couldn't give. If the saved copy was
+// damaged, it reports that.
+func (p *pull) fetch(ctx context.Context, digest string, why error, download func() error) error {
+	if p.Reporter == nil || !errors.Is(why, ErrMismatch) || ctx.Err() != nil {
+		return download()
+	}
+
+	report := faults.Report{
+		Fault: faults.CachedImageDamaged, Subject: digest, State: faults.Handling,
+		Since: time.Now(), Tries: 1, LastError: why.Error(), Source: "vmimage.cache",
+	}
+	p.Reporter.Report(ctx, report)
+
+	err := download()
+
+	report.State = faults.Ended
+	if err != nil {
+		report.State = faults.Unresolved
+	}
+
+	p.Reporter.Report(ctx, report)
+
+	return err
 }
 
 // body opens the content of desc, from offset when the registry can do that.
@@ -184,6 +297,11 @@ func (p *pull) body(
 		_, err = seeker.Seek(offset, io.SeekStart)
 		if err == nil {
 			return body, offset, nil
+		}
+
+		// To start again here would lose the bytes that are there.
+		if registryhttp.Unreachable(ctx, err) {
+			return nil, 0, errors.Join(err, body.Close())
 		}
 	}
 

@@ -41,6 +41,15 @@ stderr '^error: usage:'
 [!darwin] ! stdout .
 [!darwin] stderr 'local workloads require macOS'
 
+! afakt workload create --local --llm-profile claude-code:primary
+! stdout .
+stderr '^error: usage: --llm-profile needs the name of a Claude Code profile, such as primary'
+
+# No server answers there, so nothing starts.
+! afakt workload create --local --llm-profile primary
+! stdout .
+stderr '^error: server-unreachable: No afakt server answers on this computer'
+
 [!darwin] ! afakt workload exec --local ID -- uname -a
 [!darwin] ! stdout .
 [!darwin] stderr 'local workloads require macOS'
@@ -86,8 +95,8 @@ stderr '^error: usage: --local is required'
 [darwin] cp hostile $WORK/assets/local/d9aa292fb86b1b3fbd3650b0/spec
 
 [darwin] afakt workload list --local
-[darwin] stdout '^ID +STATE +EXIT +IMAGE +AGE$'
-[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
+[darwin] stdout '^ID +STATE +EXIT +IMAGE +LLM PROFILE +AGE$'
+[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
 [darwin] ! stderr .
 
 [darwin] afakt workload list --local -q
@@ -111,11 +120,16 @@ stderr '^error: usage: --limit must be at least 1'
 [darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
 
 [darwin] afakt workload list --local
-[darwin] stdout '^second +exited +3 +alpine +\d+s$'
+[darwin] stdout '^second +exited +3 +alpine +claude-code:primary +\d+s$'
+[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
+[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload list --local --json
-[darwin] stdout '"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
+[darwin] stdout '^{"schema_version":"v1","workloads":\['
+[darwin] stdout '"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"[^"]+","llm_profile":"claude-code:primary"'
 [darwin] stdout '"id":"id\\nnext","state":"lost","image":'
+[darwin] ! stdout '"id":"id\\nnext"[^}]*"llm_profile"'
+[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload list --local -q --limit 1
 [darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
@@ -134,16 +148,18 @@ stderr '^error: usage: --local is required'
 [darwin] afakt workload view --local second
 [darwin] stdout '^State: +exited$'
 [darwin] stdout '^Exit status: +3$'
+[darwin] stdout '^LLM profile: +claude-code:primary$'
 [darwin] stdout '^Command: +hidden: add --show-command'
-[darwin] ! stdout 'hunter2'
+[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload view --local --show-command second
 [darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
 
 [darwin] afakt workload view --local --json second
 [darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
+[darwin] stdout '"llm_profile":"claude-code:primary"'
 [darwin] stdout '"has_command":true,"disks":\[\]'
-[darwin] ! stdout 'hunter2'
+[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload view --local --json --show-command second
 [darwin] stdout '"command":\["sh","-c","hunter2"\]'
@@ -155,15 +171,33 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^Why: +its supervisor is gone, so its main process has ended'
 [darwin] stdout 'only delete works: afakt workload delete --local second$'
 [darwin] stdout '^Exit status: +unknown$'
+[darwin] stdout '^LLM profile: +claude-code:primary$'
+
+# Replace the fixture with a readable record that has no profile.
+[darwin] cp unprofiled $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[darwin] afakt workload view --local second
+[darwin] stdout '^LLM profile: +none$'
+[darwin] afakt workload view --local --json second
+[darwin] stdout '"id":"second","state":"lost"'
+[darwin] ! stdout '"llm_profile"'
 
 # A damaged boot record is named, and the disk is still shown.
 [darwin] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
 [darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/work
 [darwin] afakt workload view --local second
 [darwin] stdout '^State: +lost$'
+[darwin] stdout '^LLM profile: +unknown$'
 [darwin] stdout '^Command: +unknown$'
 [darwin] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
 [darwin] stdout '^Damaged: +spec: boot record: '
+[darwin] afakt workload view --local --json second
+[darwin] stdout '"damaged":\[{"record":"spec","reason":"boot record: '
+[darwin] ! stdout '"llm_profile"'
+
+[darwin] afakt workload list --local
+[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
+[darwin] ! stdout '^second '
+[darwin] stderr 'local workload folder not listed'
 
 ! afakt workload shell ID
 ! stdout .
@@ -178,4 +212,6 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 -- damaged --
 {
 -- second --
-{"Spec":{"ImageRef":"alpine","Command":["sh","-c","hunter2"],"Labels":{"afakt.workload":"second"}}}
+{"Spec":{"ImageRef":"alpine","Command":["sh","-c","hunter2"],"Labels":{"afakt.workload":"second"}},"model":{"Profile":"claude-code:primary","Socket":"model-socket-sentinel","Log":"model-log-sentinel"},"Key":"AQID"}
+-- unprofiled --
+{"Spec":{"ImageRef":"alpine","Labels":{"afakt.workload":"second"}}}

@@ -28,8 +28,10 @@ go_library(
     srcs = [
         "catalog.gen.go",
         "faults.go",
+        "http.go",
         "report.go",
         "retry.go",
+        "telemetry.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/faults",
     visibility = ["//:__subpackages__"],
@@ -37,6 +39,12 @@ go_library(
         "//internal/support/errs",
         "//vendor/github.com/failsafe-go/failsafe-go",
         "//vendor/github.com/failsafe-go/failsafe-go/retrypolicy",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/codes",
+        "//vendor/go.opentelemetry.io/otel/metric",
+        "//vendor/go.opentelemetry.io/otel/metric/noop",
+        "//vendor/go.opentelemetry.io/otel/trace",
+        "//vendor/go.opentelemetry.io/otel/trace/noop",
     ],
 )
 
@@ -44,11 +52,28 @@ go_test(
     name = "faults_test",
     srcs = [
         "faults_test.go",
+        "http_test.go",
+        "property_test.go",
+        "report_test.go",
         "retry_test.go",
+        "telemetry_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=3000",
+        "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":faults",
         "//internal/support/errs",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/codes",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace/tracetest",
+        "//vendor/go.opentelemetry.io/otel/trace",
+        "//vendor/pgregory.net/rapid",
     ],
 )

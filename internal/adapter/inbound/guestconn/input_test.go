@@ -71,10 +71,14 @@ func exit(out *io.PipeWriter) {
 
 // Both directions of one command at once, which locks up on a single stream
 // (golang/go#82615).
-func TestExecBothDirections(t *testing.T) {
-	t.Parallel()
+//
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecBothDirections(t *testing.T) { bubble(execBothDirections)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execBothDirections(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "full")
 	input, output := random(8<<20), random(8<<20+1)
 
@@ -114,10 +118,13 @@ func TestExecBothDirections(t *testing.T) {
 	host.Wait()
 }
 
-func TestExecSlowReader(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecSlowReader(t *testing.T) { bubble(execSlowReader)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execSlowReader(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "slow")
 	input, start := random(2<<20), time.Now()
 	done := make(chan struct{})
@@ -145,10 +152,13 @@ func TestExecSlowReader(t *testing.T) {
 	<-done
 }
 
-func TestExecInputFrames(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecInputFrames(t *testing.T) { bubble(execInputFrames)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execInputFrames(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "tty")
 
 	err := cmd.exec.Resize(guestv1.TtySize{Width: 120, Height: 40})
@@ -175,10 +185,13 @@ func TestExecInputFrames(t *testing.T) {
 	}
 }
 
-func TestExecInputAfterExit(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecInputAfterExit(t *testing.T) { bubble(execInputAfterExit)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execInputAfterExit(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "ended")
 	blocked := make(chan error, 1)
 
@@ -208,10 +221,14 @@ func TestExecInputAfterExit(t *testing.T) {
 }
 
 // A guest that doesn't end the output stream after exit gets it reset.
-func TestExecExitGrace(t *testing.T) {
-	t.Parallel()
+//
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecExitGrace(t *testing.T) { bubble(execExitGrace)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execExitGrace(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	cmd := openTask(t, ctrl, client, "grace")
 
 	go func() { _, _ = cmd.out.Write(stFrame(`{"type":"exit","code":0}`)) }()
@@ -221,15 +238,18 @@ func TestExecExitGrace(t *testing.T) {
 	_, err := cmd.exec.ReadFrame()
 
 	if waited := time.Since(start); first != nil || !errors.Is(err, guestconn.ErrLost) ||
-		waited < 900*time.Millisecond || waited > 5*time.Second {
+		waited != time.Second {
 		t.Error("after exit:", waited, first, err)
 	}
 }
 
-func TestExecLostInput(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecLostInput(t *testing.T) { bubble(execLostInput)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execLostInput(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	dropped, cut := openTask(t, ctrl, client, "dropped"), openTask(t, ctrl, client, "cut")
 
 	_ = dropped.in.Close() // the guest resets the input stream
@@ -249,10 +269,13 @@ func TestExecLostInput(t *testing.T) {
 	}
 }
 
-func TestExecStuckInput(t *testing.T) {
-	t.Parallel()
+//nolint:paralleltest // bubble runs the test in parallel
+func TestExecStuckInput(t *testing.T) { bubble(execStuckInput)(t) }
 
-	ctrl, client, _ := tcpExec(t)
+//nolint:thelper // the body of the test above
+func execStuckInput(t *testing.T) {
+	machine := commanded(t)
+	ctrl, client := machine.control, machine.client
 	stuck := openTask(t, ctrl, client, "stuck")
 	blocked := make(chan error, 1)
 

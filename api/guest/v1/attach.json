@@ -4,13 +4,14 @@
   "title": "attach, a request from the host",
   "$defs": {
     "AttachParams": {
-      "description": "Opens new streams to a task, which replace the ones before.",
+      "description": "Opens new streams to a task, which replace the ones before. tty_size sets the initial size of a main process with a terminal that starts with this call.",
       "type": "object",
       "additionalProperties": false,
       "required": ["task_id", "tunnel"],
       "properties": {
         "_meta": {"$ref": "conventions.json#/$defs/Meta"},
         "task_id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "tty_size": {"$ref": "conventions.json#/$defs/TtySize"},
         "tunnel": {"$ref": "conventions.json#/$defs/ExecTunnel"}
       }
     },

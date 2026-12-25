@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -70,7 +71,7 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 	}
 
 	if err != nil {
-		return record, fmt.Errorf("read secret: %w", err)
+		return record, fmt.Errorf("read secret: %w: %w", port.ErrDatabaseUnavailable, err)
 	}
 
 	var parsedErr error
@@ -83,9 +84,12 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 	return record, errors.Join(err, parsedErr)
 }
 
-// ListSecrets returns the records that aren't deleted, sorted by name.
+// ListSecrets returns the records that aren't deleted, sorted by the bytes of their names.
 func (s Store) ListSecrets(ctx context.Context) ([]secret.Secret, error) {
-	const query = "SELECT " + secretColumns + " FROM secrets WHERE state<>'deleted' ORDER BY name, id"
+	// Without a collation, PostgreSQL sorts by the database's language.
+	bytewise := map[bool]string{true: `"C"`, false: "BINARY"}[s.postgres]
+	query := "SELECT " + secretColumns +
+		" FROM secrets WHERE state<>'deleted' ORDER BY name COLLATE " + bytewise + ", id"
 
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -24,7 +25,11 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
+const token = "sk-ant-oat01-made-up-for-this-test-only" //nolint:gosec // Made up.
+
 var errStatusLine = errors.New("malformed status line")
+
+func ignoreTimeout(context.Context) {}
 
 type provider func(context.Context, port.ModelRequest) (port.ModelResponse, error)
 
@@ -71,9 +76,10 @@ type received struct {
 func serve(t *testing.T, upstream provider, http2 bool, message string) received {
 	t.Helper()
 
-	var log bytes.Buffer
+	var logs bytes.Buffer
 
-	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.NewTextHandler(&log, nil)))
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
 	done := make(chan struct{})
 	handle := func(writer http.ResponseWriter, r *http.Request) {
 		defer close(done)
@@ -108,7 +114,7 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 
 	<-done
 
-	logged := log.String()
+	logged := logs.String()
 	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) ||
 		strings.Contains(logged, errStatusLine.Error()) ||
 		!strings.Contains(logged, "workload_id=workload profile=claude-code:test "+
@@ -119,29 +125,30 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 	return received{response.StatusCode, response.Header, string(body), readErr, logged}
 }
 
+// The provider gets a long path whole, but the log only its first 300 characters.
 func TestForwardAnswers(t *testing.T) {
 	t.Parallel()
+
+	logged := "/v1/" + strings.Repeat("x", 296)
+	target := logged + "/more?beta=true"
 
 	upstream := provider(func(
 		ctx context.Context, sent port.ModelRequest,
 	) (port.ModelResponse, error) {
-		if sent.Header[0].Value != "Bearer "+token || string(sent.Body) != `{"model":"haiku"}` {
+		if sent.Target != target || sent.Header[1].Value != "Bearer "+token ||
+			string(sent.Body) != `{"model":"haiku"}` {
 			t.Errorf("sent %+v", sent)
 		}
 
-		header := http.Header{
-			"Retry-After": {"3"}, "Afakt-Llm-Gateway-Error": {"forged"},
-		}
-
-		return answers(header, strings.NewReader("answer"))(ctx, sent)
+		return answers(http.Header{"Retry-After": {"3"}}, strings.NewReader("answer"))(ctx, sent)
 	})
 
-	got := serve(t, upstream, true, harness())
-	if got.err != nil || got.body != "answer" || got.header.Get("Afakt-Llm-Gateway-Error") != "" {
+	got := serve(t, upstream, true, strings.Replace(harness(), messages, target, 1))
+	if got.err != nil || got.body != "answer" {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
 	}
 
-	if !strings.Contains(got.log, "outcome=ok") ||
+	if !strings.Contains(got.log, " route="+logged+" status=200 reason=\"\" outcome=ok ") ||
 		!strings.Contains(got.log, "request_bytes=17 response_bytes=6") {
 		t.Errorf("log %q", got.log)
 	}
@@ -154,31 +161,40 @@ func TestForwardAnswers(t *testing.T) {
 func TestForwardRefuses(t *testing.T) {
 	t.Parallel()
 
+	const unreachable = "upstream-unreachable"
+
 	fails := func(err error) provider {
 		return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
 			return port.ModelResponse{}, err
 		}
 	}
+	wrapping := func(err error) provider { return fails(fmt.Errorf("%w: %w", errStatusLine, err)) }
 	quoting := fmt.Errorf("%w: %s: %w", errStatusLine, token, os.ErrDeadlineExceeded)
 
 	for name, test := range map[string]struct {
 		upstream      provider
 		message, code string
 		status        int
+		cause         string
 	}{
-		"no answer": {fails(quoting), harness(), "upstream-unreachable", 502},
-		"redirect":  {fails(port.ErrModelRedirect), harness(), "upstream-redirect", 502},
-		"echo": {
-			answers(http.Header{"X-Echo": {token}}, strings.NewReader("")),
-			harness(), echoed, 502,
+		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout"},
+		"certificate": {
+			wrapping(port.ErrModelCertificate), harness(), unreachable, 502,
+			"model provider's certificate isn't accepted",
 		},
-		"request": {fails(quoting), "nonsense", "invalid-request", 400},
+		"address": {
+			wrapping(&port.ModelAddressError{Name: "provider.test", Kind: "private address"}),
+			harness(), unreachable, 502,
+			"refused the address of provider.test: private address",
+		},
+		"request": {fails(quoting), "nonsense", "invalid-request", 400, ""},
 	} {
 		got := serve(t, test.upstream, false, test.message)
 		if got.err != nil || got.status != test.status ||
 			got.header.Get("Afakt-Llm-Gateway-Error") != test.code ||
 			!strings.Contains(got.log, "reason="+test.code) ||
-			strings.Contains(got.log, `error="i/o timeout"`) != (name == "no answer") ||
+			strings.Contains(got.log, " error=") != (test.cause != "") ||
+			!strings.Contains(got.log, test.cause) ||
 			!strings.HasPrefix(got.body, `{"type":"error",`) || strings.Contains(got.body, token) {
 			t.Errorf("%s: status %d, body %q, error %v", name, got.status, got.body, got.err)
 		}
@@ -190,15 +206,12 @@ func TestForwardCuts(t *testing.T) {
 	t.Parallel()
 
 	for _, http2 := range []bool{false, true} {
-		for name, body := range map[string]*chunks{
-			"cut-upstream": {left: []string{"data: 1"}, end: io.ErrUnexpectedEOF},
-			echoed:         {left: []string{"data: 1", token}, end: io.EOF},
-		} {
-			got := serve(t, answers(http.Header{}, body), http2, harness())
-			if got.err == nil || strings.Contains(got.body, token) ||
-				!strings.Contains(got.log, "outcome="+name) {
-				t.Errorf("%s, HTTP/2 %v: body %q, error %v", name, http2, got.body, got.err)
-			}
+		body := io.MultiReader(strings.NewReader("data: 1"), iotest.ErrReader(io.ErrUnexpectedEOF))
+
+		got := serve(t, answers(http.Header{}, body), http2, harness())
+		if got.err == nil || got.body != "data: 1" ||
+			!strings.Contains(got.log, "outcome=cut-upstream") {
+			t.Errorf("HTTP/2 %v: body %q, error %v, log %q", http2, got.body, got.err, got.log)
 		}
 	}
 }
@@ -268,9 +281,8 @@ func blockedStates() map[string]blocked {
 	})
 
 	return map[string]blocked{
-		// The client has its own limits on the provider.
 		"request": {full, false, 5 * time.Minute},
-		"sending": {waits, true, 0},
+		"sending": {waits, true, 4*time.Minute + 45*time.Second},
 		"answer":  {silent, true, 0},
 		"caller":  {full, true, 5 * time.Minute},
 	}
@@ -298,7 +310,8 @@ func forwardBlocked(t *testing.T, state blocked, cancelAfter time.Duration) (tim
 		time.AfterFunc(cancelAfter, cancel)
 	}
 
-	forwarder := llmgateway.NewForwarder(state.upstream, slog.New(slog.DiscardHandler))
+	log := slog.New(slog.DiscardHandler)
+	forwarder := llmgateway.NewForwarder(state.upstream, log, ignoreTimeout)
 	writer := &caller{ //nolint:exhaustruct_v5 // No timer has started.
 		ResponseRecorder: httptest.NewRecorder(), request: request, expired: make(chan struct{}),
 	}
@@ -327,7 +340,7 @@ func TestForwardUnblocks(t *testing.T) {
 			latest := want + time.Second
 			if cancelAfter == 0 {
 				// The answer to a slow request has the same time to leave.
-				latest += state.limit
+				latest += 5 * time.Minute
 			}
 
 			synctest.Test(t, func(t *testing.T) {
@@ -338,4 +351,38 @@ func TestForwardUnblocks(t *testing.T) {
 			})
 		}
 	}
+}
+
+type lateBody struct {
+	io.Reader
+
+	closed bool
+}
+
+func (b *lateBody) Close() error {
+	b.closed = true
+
+	return nil
+}
+
+func TestLateHeadCloses(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		body := &lateBody{strings.NewReader("late"), false}
+		waitForTimeout := func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
+			<-ctx.Done()
+
+			return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
+		}
+		calls, answer := 0, httptest.NewRecorder()
+		log := slog.New(slog.DiscardHandler)
+		report := func(context.Context) { calls++ }
+		gateway := llmgateway.NewForwarder(provider(waitForTimeout), log, report)
+		gateway.Forward(t.Context(), answer, strings.NewReader(harness()), token, binding())
+
+		if !body.closed || calls != 1 || answer.Code != http.StatusGatewayTimeout {
+			t.Errorf("body closed %v, reports %d, status %d", body.closed, calls, answer.Code)
+		}
+	})
 }

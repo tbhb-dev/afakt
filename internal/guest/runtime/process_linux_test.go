@@ -13,12 +13,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -27,9 +27,6 @@ import (
 )
 
 const streamed = `{"name":"main","task_id":"one","tunnel":{"id":"out","input_id":"in"}}`
-
-// The errortype analyzer needs this to know how syscall.Errno is used.
-var _ error = syscall.Errno(0)
 
 // collect reads all of the output. It returns the length of stdout, then stderr,
 // how the output ended, and the exit code.
@@ -170,24 +167,29 @@ func runCommand(t *testing.T, program string) *running {
 	//nolint:exhaustruct_v5 // The rest is set later.
 	command := &running{ended: make(chan struct{})}
 	//nolint:exhaustruct_v5 // It's only a process.
-	daemon := &first{exited: make(chan client.ExitStatus, 1), program: program}
+	daemon := &first{exited: make(chan struct{}), fails: new(sync.Map), program: program}
 
 	creator, err := command.record(t.TempDir(), "one", command.takeInput(t.Context()))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	process, exited, err := startTask(t.Context(), box{nil, daemon}, creator)
-	if err != nil {
-		t.Fatal(err)
+	process, err := box{nil, daemon}.NewTask(t.Context(), creator)
+	if err != nil || process == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test.
 	}
 
 	command.Process = process
 
+	err = begin(t.Context(), command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	t.Cleanup(command.discard)
 
 	go func() {
-		command.await(exited)
+		command.await(command.exited)
 		command.drain()
 		command.log.Close()
 	}()

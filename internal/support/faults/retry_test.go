@@ -218,11 +218,18 @@ func TestCall(t *testing.T) {
 	})
 }
 
-// After the limit, only an error that comes from it gets the caller's fault.
+// tardy has the method of a timeout, but isn't a net.Error.
+type tardy struct{ error }
+
+func (tardy) Timeout() bool { return true }
+
+// After the limit, only an error that comes from it gets the caller's fault. A silent connection doesn't.
 func TestLate(t *testing.T) {
 	t.Parallel()
 
-	for result, want := range map[error]bool{errDiskFull: false, os.ErrDeadlineExceeded: true, nil: false} {
+	for result, want := range map[error]bool{
+		errDiskFull: false, os.ErrDeadlineExceeded: true, tardy{errReset}: true, faults.ErrSilent: false, nil: false,
+	} {
 		synctest.Test(t, func(t *testing.T) {
 			err := faults.Call(t.Context(), options(nil, 1, limit), func(context.Context) error {
 				time.Sleep(limit) // It ignores its context.
@@ -236,21 +243,22 @@ func TestLate(t *testing.T) {
 	}
 }
 
-// The caller cancels while the first of two faults gets reported as unresolved. The subject comes from the errors.
+// The caller cancels while the first of two faults gets reported as unresolved. That's too late: the reports, the
+// error, and the span all say that the call failed. The subject comes from the errors.
 func TestCancelInReport(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		seen, tries := &recorder{t: t, lines: nil, giveUp: cancel}, 0
-		opts := options(seen, 2, limit)
-		opts.Subject = "another host"
+		opts, recorded := options(seen, 2, limit), collect(t)
+		opts.Subject, opts.Telemetry = "another host", recorded.telemetry
 
 		err := faults.Retry(ctx, opts, replay([]error{errUnreachable, errSlow}, &tries))
-		if _, named := faults.Of(
-			err,
-		); named || !errors.Is(err, context.Canceled) ||
-			len(seen.lines) != 2 {
-			t.Errorf("got %v and the reports %q", err, seen.lines)
+		span, _, spanErr := recorded.only(t.Context())
+
+		if !errors.Is(err, errSlow) || len(seen.lines) != 3 || spanErr != nil ||
+			span.Status.Description != faults.ImageDownloadSlow.String() {
+			t.Errorf("got %v, %+v, %v, and the reports %q", err, span.Status, spanErr, seen.lines)
 		}
 	})
 }

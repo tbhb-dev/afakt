@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -108,7 +107,7 @@ func (s *Stranded) mark() {
 	if s.Dead {
 		err := os.WriteFile(filepath.Join(s.Dir, lostRecord), nil, privateFile)
 		if err != nil {
-			slog.Error("lost file not written", "folder", s.Dir, "reason", err)
+			s.Reason = errors.Join(s.Reason, fmt.Errorf("mark the folder as lost: %w", err))
 		}
 	}
 }

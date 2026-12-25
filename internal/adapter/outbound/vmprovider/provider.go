@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -23,10 +24,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -37,19 +40,19 @@ const (
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
-	ownerLock   = "owner"
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
 	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
+	// Release this lock with Unlock. A close alone leaves it held while a process
+	// that was forked meanwhile still has the file.
+	ownerLock = "owner"
 )
 
 var (
 	// errEnded comes before the reason in a supervisor's log, if the workload ended
 	// without being asked to.
-	errEnded     = errors.New("the workload ended")
-	errContainer = errors.New("container did not start")
-	errNoGuest   = errors.New("the guest didn't connect")
-	errVMEnded   = errors.New("the VM ended by itself")
-	errVMFailed  = errors.New("the VM failed")
+	errEnded    = errors.New("the workload ended")
+	errVMEnded  = errors.New("the VM ended by itself")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -59,7 +62,14 @@ type Provider struct {
 
 	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
 	Progress io.Writer
-	images   source // Set only by tests.
+	// Telemetry records the calls of image fetches. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
+	images    source            // Set only by tests.
+
+	//exhaustruct:optional
+	Link string // The server's link.sock, for a workload with a profile.
+	//exhaustruct:optional
+	Profile string // The LLM profile of a new workload. Empty means none.
 
 	//exhaustruct:optional
 	client *Client // Set for a command that waits for the main process.
@@ -213,12 +223,12 @@ func liveSupervisor(dir string) (bool, error) {
 		return live, errors.Join(err)
 	}
 
-	defer func() { _ = lock.Close() }()
+	defer func() { _ = lock.Unlock() }()
 
 	// The owner lock proves no running guest still uses this base.
-	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	err = discardBoot(dir)
 	if err != nil {
-		return false, errors.Join(err)
+		return false, err
 	}
 
 	// A managed disk may be the only copy. So may one with an unreadable record.
@@ -311,6 +321,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	}
 }
 
+//nolint:forbidigo // A local socket. ctx ends the dial and control.Call, and ask has a limit. The first write has none.
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	if len(handle.key) != control.KeySize {
 		return nil, workload.ErrStopped
@@ -507,6 +518,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 	plan.Client = p.client
 
+	if p.Profile != "" {
+		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
+	}
+
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
@@ -548,19 +563,19 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
-// removeFiles removes the boot assets of a managed guest. Without a manager, it
-// removes the whole directory, unless that's to be kept and no kill asked for it.
+// removeFiles removes the boot assets, which a killed supervisor leaves. Without a
+// manager, it removes the whole directory, unless that's to be kept and no kill
+// asked for it.
 func (handle *guest) removeFiles(dir string) {
-	if handle.owner.Generation == 0 {
-		if !handle.keep.Load() || handle.kills.Load() > 0 {
-			handle.left = removeLocal(dir, handle.logPath, handle.socket)
-		}
+	if handle.owner.Generation != 0 {
+		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
+	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
+		handle.left = removeLocal(dir, handle.logPath, handle.socket)
 
 		return
 	}
 
-	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
-	_ = os.RemoveAll(filepath.Join(dir, bootDir))
+	removeBoot(dir)
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
@@ -569,7 +584,7 @@ func (handle *guest) monitor(dir string) {
 	if err == nil {
 		handle.removeFiles(dir)
 
-		_ = lock.Close()
+		_ = lock.Unlock()
 	}
 
 	close(handle.done)
@@ -589,20 +604,18 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 
 	handle.removeFiles(dir)
 
-	_ = lock.Close()
+	_ = lock.Unlock() // First, as in watch.
 
 	close(handle.done)
 }
 
 // unasked is the error of an end that nobody asked for. A VM that ended by itself
-// takes its guest's connection along, so it explains any other reason but the
-// guest's own and its silence.
+// takes its guest's connection along, so it explains any other reason.
 func unasked(why error, exit workload.VMExit) error {
-	switch {
-	case errors.Is(why, errContainer) || errors.Is(why, errNoGuest):
-	case exit.Reason == workload.VMFailed:
+	switch exit.Reason { //nolint:exhaustive // Any other end was asked for.
+	case workload.VMFailed:
 		why = errVMFailed
-	case exit.Reason == workload.VMStopped:
+	case workload.VMStopped:
 		why = errVMEnded
 	}
 
@@ -633,14 +646,29 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment.
+// reason, if the workload has ended or does so in a moment. A lost running
+// command keeps its error when the log has no reason. An answer from its guest
+// stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
+	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
-		!handle.exited(answerLimit) || handle.failure == nil {
+		answered && answer.Code != guestv1.ErrorCodeUnavailable {
 		return errors.Join(err)
 	}
 
-	return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+	if handle.exited(answerLimit) {
+		if handle.failure != nil {
+			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
+
+		if errors.Is(err, control.ErrLost) {
+			return errors.Join(err)
+		}
+
+		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
+	}
+
+	return errors.Join(err)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {
@@ -670,9 +698,9 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := discardBoot(dir)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	err = handle.stageBoot(ctx, dir, plan, p.imageSource())
@@ -734,11 +762,12 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 	}
 }
 
-// imageSource is where a boot gets its images, with progress for the caller.
+// imageSource is where a boot gets its images, with progress and telemetry for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
+	images.fetcher.Telemetry = p.Telemetry
 
 	return images
 }
@@ -772,7 +801,31 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 		return errors.Join(err)
 	}
 
+	images.fetcher.Reporter = launchLog{handle}
+
 	return provision(ctx, dir, plan, images)
+}
+
+// launchLog gets the faults of a launch, before there's a supervisor.
+type launchLog struct{ handle *guest }
+
+// Report writes to the log that the supervisor of a local workload goes on with.
+func (l launchLog) Report(ctx context.Context, report faults.Report) {
+	log := slog.Default()
+
+	if l.handle.owner.Generation == 0 {
+		// The supervisor needs the same file, so the launch fails if it doesn't open.
+		file, err := l.handle.openSupervisorLog()
+		if err != nil {
+			return
+		}
+
+		defer func() { _ = file.Close() }()
+
+		log = slog.New(slog.NewJSONHandler(file, nil))
+	}
+
+	faults.LogReporter{Log: log}.Report(ctx, report)
 }
 
 func writeBoot(dir string, plan boot) error {

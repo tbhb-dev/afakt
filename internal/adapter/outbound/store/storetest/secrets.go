@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,11 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 		// #nosec G202 -- The list of types is the only input.
 		execute(t, database, "UPDATE secrets SET type='"+string(kind)+"' WHERE state<>'deleted'")
 	}
+
+	_, err = database.ExecContext(ctx, "UPDATE secrets SET type='github-app-key'")
+	if err == nil || !strings.Contains(err.Error(), "secrets_type_check") {
+		t.Fatal("the store must reject the old GitHub secret type")
+	}
 }
 
 func checkSecret(t *testing.T, store port.SecretStore, want secret.Secret) secret.Secret {
@@ -78,14 +84,19 @@ func checkSecret(t *testing.T, store port.SecretStore, want secret.Secret) secre
 	got, err := store.ReadSecret(t.Context(), want.ID)
 	must(t, err)
 
-	want.CreatedAt, want.RotatedAt = got.CreatedAt, got.RotatedAt
-
-	rotated := !got.RotatedAt.IsZero() // Only a first version has no rotation.
-	if got.CreatedAt.IsZero() || rotated != (got.Version > 1) || !reflect.DeepEqual(got, want) {
+	if !sameSecret(got, want) {
 		t.Fatalf("secret: got %+v, want %+v", got, want)
 	}
 
 	return got
+}
+
+// sameSecret compares all but the times of writes, which only have to be there.
+func sameSecret(got, want secret.Secret) bool {
+	want.CreatedAt, want.RotatedAt = got.CreatedAt, got.RotatedAt
+	rotated := !got.RotatedAt.IsZero() // Only a first version has no rotation.
+
+	return !got.CreatedAt.IsZero() && rotated == (got.Version > 1) && reflect.DeepEqual(got, want)
 }
 
 func wantError(t *testing.T, err, want error) {

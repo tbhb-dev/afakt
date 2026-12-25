@@ -9,7 +9,10 @@ repo_files()
 go_library(
     name = "workload",
     srcs = [
+        "dial.go",
         "doc.go",
+        "log.go",
+        "models.go",
         "system_linux.go",
         "system_none.go",
         "workload.go",
@@ -17,7 +20,17 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/workload",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//api/guest/v1",
+        "//internal/adapter/inbound/guestconn",
+        "//internal/adapter/inbound/llmproxy",
+        "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/vmprovider",
+        "//internal/adapter/supervisor",
+        "//internal/driver/files/host",
+        "//internal/support/faults",
+        "//internal/support/files",
+        "//internal/support/guestconn",
+        "//internal/support/process",
     ] + select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/vmsandbox",
@@ -32,9 +45,24 @@ go_library(
 go_test(
     name = "workload_test",
     srcs = [
+        "dial_internal_test.go",
+        "log_internal_test.go",
+        "models_internal_test.go",
         "system_linux_test.go",
         "workload_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     embed = [":workload"],
     visibility = ["//:__pkg__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/adapter/inbound/llmproxy",
+        "//internal/adapter/outbound/llmlink",
+        "//internal/support/faults",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

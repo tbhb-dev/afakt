@@ -29,7 +29,7 @@ type Reporter interface {
 
 ## The `faults` package
 
-Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for them, so that the right way is also the shortest one. It has the first four of these parts today:
+Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for them, so that the right way is also the shortest one. It has the first seven of these parts today:
 
 | Name | What it does |
 | --- | --- |
@@ -37,6 +37,9 @@ Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for 
 | `Wrap` | Adds a fault and its subject to an error. An error that already has a fault keeps that one, because it's closer to the cause. |
 | `Call` | Tries something once, with a deadline, and reports a fault. Later, it also gets a [breaker and a bulkhead](resilience.md) (proposed). |
 | `Retry` | Does the same more than once, and reports each state. It doesn't repeat a try whose error has no fault. The caller gives the limits, until the catalog has them (proposed). |
+| `NewHTTPClient` | Makes the HTTP client for requests inside `Call` or `Retry`. It ends a request when no data arrives for a time that the caller gives, and refuses one outside them. |
+| `LogReporter` | A `Reporter` that writes each report as one line to a log. `unresolved` is an error, `handling` a warning, and `ended` is for information. |
+| `Telemetry` | Records [a span and a duration](../observability/instrumentation.md#calls-that-leave-the-process) for each `Call` and `Retry` that has it in its options |
 | `WaitFor` (proposed) | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
 | `Activity` (proposed) | Runs a [Temporal activity](workflows.md) with its limits |
 | `Permit` (proposed) | The fault manager's permission to start new work. With `--local`, there's always one. |
@@ -112,4 +115,4 @@ It runs inside the server's process, so it's gone only when the server is.
 - **After reconnecting, each sends a complete list of its current faults.** The list replaces only the earlier reports from that same source. A restriction that rests on another source's report, or that a person has to end, stays.
 - **The server starts it first,** before anything that accepts work. New work has to wait until it's ready.
 - **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history for people and agents. While it's down, the history has a gap, and the server's log has the reports.
-- **If it crashes, the server stops with it,** and the computer's service manager starts the server again. If it hangs, `/healthz` fails, and the [watchdog](watchdog.md) restarts the server.
+- **If it crashes, the server stops with it,** and the computer's service manager starts the server again. If it hangs, `/healthz` fails too (planned), and the [watchdog](watchdog.md) has the service manager restart the server.

@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -25,6 +24,8 @@ import (
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/containerd/errdefs"
+	"github.com/creack/pty"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -37,20 +38,36 @@ type first struct {
 	client.Task
 
 	spec    string
-	exited  chan client.ExitStatus
+	exited  chan struct{} // closes once the process has ended, and code is set
+	code    uint32
 	pipes   cio.IO
 	input   *os.File     // for the program
 	held    *os.File     // the same pipe, which containerd holds open until CloseIO
+	pty     *os.File     // master of the terminal, when pipes.Config().Terminal is true
+	tty     *os.File     // slave of the terminal, closed in parent once the child starts
+	created bool         // NewTask spawns a sleeping process to mimic a Created task
+	started bool         // Start ran, so pipes were opened by run
 	begin   func() error // what Start does without a program
 	program string       // for a shell. The exit code 255 gets lost
 
-	starting  func() error       // how Start ends once the program runs
-	kill      context.CancelFunc // ends the program
-	ended     atomic.Bool
-	env       []string       // of the program, or nil for the one of this process
-	described *specs.Process // what the last command was made with
-	records   *sync.Map      // the processes that aren't deleted
+	starting  func() error                                // how Start ends once the program runs
+	resize    func(context.Context, uint32, uint32) error // overrides Resize
+	kill      context.CancelFunc                          // ends the program, but not what it started
+	pid       int                                         // of the program
+	env       []string                                    // of the program, or nil for the one of this process
+	described *specs.Process                              // what the last command was made with
+	records   *sync.Map                                   // the processes that aren't deleted, with their names
+	// fails has what containerd answers to "kill" and "delete". With "wait", it
+	// hasn't noticed the end of a process, and loses the exit status.
+	fails *sync.Map
+	// killed is what else happens before containerd has answered a Kill.
+	killed func()
+	// deletes is what else happens before a Delete.
+	deletes func()
 }
+
+// errGone is containerd's answer for a process that has ended.
+var errGone = errdefs.ErrNotFound.WithMessage("process already finished")
 
 // waits is more than how often anything waits for one process.
 const waits = 9
@@ -81,22 +98,46 @@ func (f *first) NewContainer(
 
 //nolint:ireturn // The client's interface.
 func (b box) NewTask(
-	_ context.Context, create cio.Creator, _ ...client.NewTaskOpts,
+	ctx context.Context, create cio.Creator, _ ...client.NewTaskOpts,
 ) (client.Task, error) {
 	var err error
 
 	b.process.pipes, err = create("main")
+	if err == nil && b.process.pipes.Config().Terminal {
+		b.process.pty, b.process.tty, err = pty.Open()
+	}
+
+	if err == nil && b.process.created {
+		err = b.process.runCreated(context.WithoutCancel(ctx))
+	}
+
 	b.process.records = cmp.Or(b.process.records, new(sync.Map))
 	b.process.records.Store(b.process, "main")
 
 	return b.process, err
 }
 
-// Wait loses the exit code once ctx has ended, as containerd's client does.
+// Wait loses the exit code once ctx has ended, as containerd's client does. It's
+// lost for a deleted process too.
 func (f *first) Wait(ctx context.Context) (<-chan client.ExitStatus, error) {
-	context.AfterFunc(ctx, func() { f.exit(client.UnknownExitStatus) })
+	statuses := make(chan client.ExitStatus, 1)
 
-	return f.exited, nil
+	go func() {
+		status := client.NewExitStatus(client.UnknownExitStatus, time.Time{}, io.ErrUnexpectedEOF)
+
+		select {
+		case <-ctx.Done():
+		case <-f.exited:
+			_, known := f.records.Load(f)
+			if known && f.over() && f.code != client.UnknownExitStatus {
+				status = client.NewExitStatus(f.code, time.Time{}, nil)
+			}
+		}
+
+		statuses <- *status
+	}()
+
+	return statuses, nil
 }
 
 //nolint:ireturn // The client's interface.
@@ -109,9 +150,9 @@ func (f *first) Exec(
 	err = errors.Join(err, json.Unmarshal([]byte(described.Args[1]), &request))
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	command := &first{
-		exited: make(chan client.ExitStatus, waits), pipes: pipes, records: f.records,
+		exited: make(chan struct{}), pipes: pipes, records: f.records, killed: f.killed,
 		program: "cd " + request.Dir + "; " + request.Command[0], env: described.Env,
-		starting: f.starting,
+		starting: f.starting, fails: f.fails, deletes: f.deletes,
 	}
 	f.described = described
 	f.records.Store(command, name)
@@ -126,6 +167,8 @@ func (b box) Spec(context.Context) (*oci.Spec, error) {
 }
 
 func (f *first) Start(ctx context.Context) error {
+	f.started = true
+
 	if f.begin != nil {
 		return f.begin()
 	}
@@ -136,10 +179,10 @@ func (f *first) Start(ctx context.Context) error {
 	}
 
 	if f.program != "" {
-		lasting, kill := context.WithCancel(context.WithoutCancel(ctx))
-		f.kill = kill
-
-		go f.run(lasting)
+		err := f.run(context.WithoutCancel(ctx))
+		if err != nil {
+			return err
+		}
 	}
 
 	if f.starting != nil {
@@ -152,29 +195,60 @@ func (f *first) Start(ctx context.Context) error {
 func (f *first) IO() cio.IO { return f.pipes } //nolint:ireturn // The client's interface.
 
 // Pid is 0 for a process that didn't start, as in containerd's client.
-func (f *first) Pid() uint32 {
-	if f.kill == nil {
-		return 0
+func (f *first) Pid() uint32 { return uint32(f.pid) } //nolint:gosec // It fits.
+
+// Kill ends the program, whatever the signal.
+func (f *first) Kill(_ context.Context, _ syscall.Signal, _ ...client.KillOpts) error {
+	_, known := f.records.Load(f)
+	if !known || f.over() {
+		return errGone
 	}
 
-	return 1
-}
+	err := f.fail("kill")
+	if err == nil && f.kill != nil {
+		f.kill()
+	}
 
-func (f *first) Kill(context.Context, syscall.Signal, ...client.KillOpts) error {
-	f.kill()
+	if f.killed != nil {
+		f.killed()
+	}
 
-	return nil
+	return err
 }
 
 // Delete refuses a process that hasn't ended.
 func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
-	if !f.ended.Load() {
-		return nil, io.ErrNoProgress
+	if f.deletes != nil {
+		f.deletes()
 	}
 
-	f.records.Delete(f)
+	if (f.kill != nil || f.pid != 0) && !f.over() {
+		return nil, fmt.Errorf(
+			"task must be stopped before deletion: created: %w", errdefs.ErrFailedPrecondition,
+		)
+	}
+
+	err := f.fail("delete")
+	if err != nil {
+		return nil, err
+	}
+
+	if f.kill != nil {
+		if !f.started {
+			f.pipes.Cancel()
+		}
+
+		f.pipes.Wait() // As containerd's shim, but without its limit of 10 seconds.
+	}
+
+	for _, file := range []*os.File{f.tty, f.pty} {
+		if file != nil {
+			_ = file.Close()
+		}
+	}
+
 	f.pipes.Cancel()
-	f.pipes.Wait()
+	f.records.Delete(f)
 
 	return nil, f.pipes.Close() //nolint:wrapcheck // Nothing reads it.
 }
@@ -183,40 +257,137 @@ func (f *first) CloseIO(context.Context, ...client.IOCloserOpts) error {
 	return f.held.Close() //nolint:wrapcheck // Nothing reads it.
 }
 
-// Resize waits for a runtime that doesn't answer.
-func (*first) Resize(ctx context.Context, _, _ uint32) error {
+// Resize calls resize, sets the terminal's size, or waits for a silent runtime.
+func (f *first) Resize(ctx context.Context, width, height uint32) error {
+	if f.resize != nil {
+		return f.resize(ctx, width, height)
+	}
+
+	if f.pty != nil {
+		//nolint:gosec // The schema limits both to 65,535.
+		size := &pty.Winsize{Rows: uint16(height), Cols: uint16(width), X: 0, Y: 0}
+
+		return pty.Setsize(f.pty, size) //nolint:wrapcheck // As containerd's client does.
+	}
+
 	<-ctx.Done()
 
 	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
 }
 
-func (f *first) run(ctx context.Context) {
+// fail is containerd's error for a call.
+func (f *first) fail(name string) error {
+	value, _ := f.fails.Load(name)
+	err, _ := value.(error)
+
+	return err
+}
+
+// over reports whether containerd knows that the process has ended.
+func (f *first) over() bool {
+	select {
+	case <-f.exited:
+		return f.fail("wait") == nil
+	default:
+		return false
+	}
+}
+
+// runCreated starts a sleeping process in its own session to mimic a Created
+// task with a nonzero PID before Start runs.
+func (f *first) runCreated(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	child := exec.CommandContext(ctx, "/bin/sleep", "60")
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
+
+	err := child.Start()
+	if err != nil {
+		cancel()
+
+		return err //nolint:wrapcheck // As it is.
+	}
+
+	f.pid, f.kill = child.Process.Pid, cancel
+
+	go func() {
+		_ = child.Wait()
+		f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // -1 after a signal.
+	}()
+
+	return nil
+}
+
+// run starts the program as runc does, in a session and a process group of its
+// own. So a signal to that group never reaches the test.
+func (f *first) run(ctx context.Context) error {
+	ctx, f.kill = context.WithCancel(ctx)
+
+	// As containerd's shim, it has the pipes before the program starts.
 	out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
 	errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
+
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", f.program) //nolint:gosec // The test's own.
 	child.Stdout, child.Stderr = out, errs
 	child.Env = f.env
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
 
-	if f.input != nil {
+	if f.pty != nil {
+		child.Stdin, child.Stdout, child.Stderr = f.tty, f.tty, f.tty
+		child.SysProcAttr.Setctty = true
+	} else if f.input != nil {
 		child.Stdin = f.input
 	}
 
-	_ = child.Run()
-	_, _ = out.Close(), errs.Close()
-	_ = f.input.Close()
+	err := child.Start()
+	if err != nil {
+		return err //nolint:wrapcheck // As it is.
+	}
 
-	f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // Not negative.
+	f.pid = child.Process.Pid
+
+	copied := make(chan struct{})
+
+	if f.pty != nil {
+		_ = f.tty.Close()
+		f.tty = nil
+
+		go func() {
+			defer close(copied)
+
+			_, _ = io.Copy(out, f.pty)
+		}()
+
+		if f.input != nil {
+			go func() { _, _ = io.Copy(f.pty, f.input) }()
+		}
+	} else {
+		close(copied)
+	}
+
+	go func() {
+		_ = child.Wait()
+
+		if f.held != nil {
+			_ = f.held.Close()
+		}
+
+		<-copied
+
+		_, _ = out.Close(), errs.Close()
+
+		if f.input != nil {
+			_ = f.input.Close()
+		}
+
+		f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // -1 after a signal.
+	}()
+
+	return nil
 }
 
 func (f *first) exit(code uint32) {
-	var err error
-	if code == client.UnknownExitStatus {
-		err = io.ErrUnexpectedEOF
-	}
-
-	f.ended.Store(true)
-
-	f.exited <- *client.NewExitStatus(code, time.Time{}, err)
+	f.code = code
+	close(f.exited)
 }
 
 const (
@@ -232,7 +403,9 @@ func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedPara
 	t.Helper()
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	daemon := &first{exited: make(chan client.ExitStatus, waits), records: new(sync.Map)}
+	daemon := &first{
+		exited: make(chan struct{}), records: new(sync.Map), fails: new(sync.Map),
+	}
 	ended := make(chan guestv1.ContainerExitedParams, 1)
 
 	root := t.TempDir()
@@ -272,16 +445,12 @@ func call[P, R any](
 func TestContainer(t *testing.T) {
 	t.Parallel()
 
-	const streams = "streams_unsupported"
-
 	subject, daemon, ended := workload(t)
 	_, early := call(t, subject.ContainerStart, `{"name":"main"}`)
 	got := []string{early} //nolint:prealloc // It grows as the calls are made.
 
 	for _, params := range []string{
 		strings.Replace(command, `"run"`, `"nobody"`, 1),
-		strings.Replace(command, `"tty":false`, `"tty":true`, 1),
-		strings.Replace(command, `"stdin":false`, `"stdin":true`, 1),
 		command, command, held,
 	} {
 		_, refusal := call(t, subject.ContainerCreate, params)
@@ -298,7 +467,9 @@ func TestContainer(t *testing.T) {
 		}
 	}
 
-	_, unsupported := call(t, subject.ContainerStart, `{"name":"main","tty_size":{}}`)
+	_, noTerminal := call(
+		t, subject.ContainerStart, `{"name":"main","tty_size":{"width":80,"height":24}}`,
+	)
 	started, failed := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
 
 	daemon.exit(127) // A missing program.
@@ -306,14 +477,38 @@ func TestContainer(t *testing.T) {
 	exit := <-ended
 	again, repeated := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
 	_, changed := call(t, subject.ContainerStart, `{"name":"main"}`)
-	got = append(got, unsupported, failed, repeated, changed)
+	got = append(got, noTerminal, failed, repeated, changed)
 
 	if !slices.Equal(got, []string{
-		"no_such_container", "unknown_user", streams, streams,
+		"no_such_container", "unknown_user",
 		"<nil>", "<nil>", "container_exists", //nolint:goconst // What each call returned.
-		streams, "<nil>", "<nil>", "container_started",
+		"no_terminal", "<nil>", "<nil>", startedOnce,
 	}) || !started.Started || again.Started || exit.Code == nil || *exit.Code != 127 {
 		t.Fatal(got, started, again, exit)
+	}
+}
+
+func TestContainerStreams(t *testing.T) {
+	t.Parallel()
+
+	subject, daemon, _ := workload(t)
+	_, _ = call(t, subject.ContainerCreate, command)
+
+	if strings.Contains(daemon.spec, `"terminal":true`) || strings.Contains(daemon.spec, `"TERM=`) {
+		t.Errorf("unexpected terminal or TERM in %s", daemon.spec)
+	}
+
+	for _, field := range []string{`"tty":true`, `"stdin":true`} {
+		subject, daemon, _ := workload(t)
+		params := strings.Replace(command, field[:len(field)-5]+":false", field, 1)
+		_, created := call(t, subject.ContainerCreate, params)
+		_, refusal := call(t, subject.ContainerStart, `{"name":"main"}`)
+
+		hasTerm := strings.Contains(daemon.spec, `\"terminal\":true`) &&
+			strings.Contains(daemon.spec, `"terminal":true`)
+		if created != worked || refusal != "tunnel_required" || (field == `"tty":true`) != hasTerm {
+			t.Errorf("%s: created %s, start %s, spec %s", field, created, refusal, daemon.spec)
+		}
 	}
 }
 

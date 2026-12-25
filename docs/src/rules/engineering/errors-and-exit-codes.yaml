@@ -1,0 +1,104 @@
+---
+type: Rules
+title: Errors and exit codes
+description: Set the shared exit classes, one meaning per code, the field name for an exit status, and the error line format.
+x-afakt-id: 01mamhr503fmts2jefeycpsdpk
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to command-line programs in any language in the repository. It also applies to structured records that report a process exit status.
+x-afakt-rules:
+  errors-and-exit-codes-001:
+    level: must
+    rule: Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`).
+    reason: Callers can tell interruption, authentication, and an available update from other failures.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: "`cmdutil.Exit` turns each class of error into the number that this list has for it, and writes nothing to `stderr` for an update."
+      - method: inspection
+        shows: Each failure in a changed command returns the error whose class says what happened, and a program that doesn't end through `cmdutil.Exit` exits with the number that this list has for the case.
+      - method: inspection
+        shows: For each failure that a changed command documents, the process exits with the status in the fixture for that failure.
+  errors-and-exit-codes-002:
+    level: must
+    rule: Give each exit code one meaning across all commands and languages.
+    reason: A caller can act on a code without knowing which command returned it.
+    verification:
+      - method: inspection
+        shows: A search for the number in the other programs, in every language, finds only places where it means the same.
+  errors-and-exit-codes-003:
+    level: must
+    rule: Add a new exit code only by amending rule 001 in the same change.
+    reason: The set of classes is small and every code has a documented meaning.
+    verification:
+      - method: inspection
+        shows: Every number that a changed program can exit with is in `errors-and-exit-codes-001`, or comes from a child process as `errors-and-exit-codes-004` allows.
+  errors-and-exit-codes-004:
+    level: must
+    rule: Pass a child process's status through unchanged only when the command's help documents the pass-through.
+    reason: A caller can't mistake a child's code for one of the shared classes.
+    verification:
+      - method: inspection
+        shows: If a command exits with the number that a program it ran gave it, `--help` says so, and any other command turns that number into one of the classes.
+  errors-and-exit-codes-005:
+    level: must
+    rule: Call the field, variable, or key that holds a process exit status `exit_code`.
+    reason: One name lets a reader find the status in logs, results, and tests.
+    verification:
+      - method: inspection
+        shows: The name beside each exit status that the code stores or prints is `exit_code`, or the same two words in the spelling of the language, such as `ExitCode`.
+  errors-and-exit-codes-006:
+    level: must
+    rule: "Report each failure as one line on `stderr` in the form `error: <code>: <message>`, where `<code>` is a stable lowercase identifier with hyphens and `<message>` has no line break."
+    reason: A caller can match the code without parsing prose.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: For each kind of error, `cmdutil.Exit` writes one line with `error:`, a lowercase code with hyphens, and the message without its line breaks.
+      - method: inspection
+        shows: A program that doesn't end through `cmdutil.Exit` prints its failures in the same form, and a new code describes the problem in words that fit even if the message changes.
+      - method: inspection
+        shows: For each failure that a changed command documents, the error line on `stderr` is the one in the fixture for that failure.
+  errors-and-exit-codes-007:
+    level: must
+    rule: Let only `main` exit.
+    reason: Library code can't stop the process.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: No command under `internal/cmd/`, and no helper that it calls directly, ends the process with a call such as `os.Exit` or `log.Fatal`.
+      - method: inspection
+        shows: In other packages, modules, and languages, only the entry point ends the process, and any other function hands its error to the caller instead of a call such as `os.Exit`, `sys.exit`, or `process.exit`.
+  errors-and-exit-codes-008:
+    level: must
+    rule: Make the `exit_code` in a JSON error equal the process status and the `<code>` in the error line.
+    reason: A caller gets the same answer from the stream and from the status.
+    verification:
+      - method: test
+        program: //internal/cmdutil:cmdutil_test
+        shows: The JSON error from `cmdutil.Exit` has the status that the process gets and the code that the error line has.
+      - method: inspection
+        shows: Where a program builds a JSON error without `cmdutil.Exit`, the object gets the same two variables that the program exits with and prints.
+      - method: inspection
+        shows: For each failure that a changed command documents, the JSON error has the `exit_code` in the fixture for that failure.
+  errors-and-exit-codes-009:
+    level: must
+    rule: Write the error line once, at the process boundary.
+    reason: A failure isn't reported twice.
+    verification:
+      - method: inspection
+        shows: A function that returns an error prints nothing about it, and the code that ends the program writes the line.
+  errors-and-exit-codes-010:
+    level: must
+    rule: Cite in the pull request the fixture for each failure that a changed command documents.
+    reason: A reviewer can compare the command with the expected result without a search for it.
+    verification:
+      - method: inspection
+        shows: For each documented failure of a changed command, the pull request has the path of the file with the expected result, such as `test/e2e/afakt/testdata/errors.txt`.
+x-afakt-exceptions:
+  - "`errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification."
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - ../design/ux-cli-agent.yaml
+    - ../design/ux-cli-human.yaml

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "folders",
+    srcs = [
+        "config_linux.go",
+        "directory_linux.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/driver/linux/folders",
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/driver/folders",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/driver/folders",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "folders_test",
+    srcs = [
+        "config_internal_test.go",
+        "directory_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    embed = [":folders"],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/pgregory.net/rapid",
+        ],
+        "//conditions:default": [],
+    }),
+)

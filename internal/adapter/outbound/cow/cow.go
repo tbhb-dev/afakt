@@ -13,16 +13,14 @@ import (
 	"io"
 	"os"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
 	private = 0o600
 	block   = 1 << 20
 )
-
-// errNoClone asks for a copy of the data, because a clone isn't possible here.
-var errNoClone = errors.New("cloning isn't supported here")
 
 // Clone copies the file at source to the new file dest. It never replaces a file,
 // and a failed call creates none.
@@ -41,8 +39,8 @@ func Clone(ctx context.Context, source, dest string) error {
 // the file first and know that it copies the same one. A clone on macOS keeps the
 // mode of source. Every other copy is readable and writable by its owner only.
 func CloneFile(ctx context.Context, source *os.File, dest string) error {
-	err := clone(source, dest)
-	if errors.Is(err, errNoClone) {
+	err := host.New().CloneFile(source, dest)
+	if errors.Is(err, files.ErrNoClone) {
 		err = duplicate(ctx, source, dest)
 	}
 
@@ -73,7 +71,7 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 		return errors.Join(err)
 	}
 
-	err = sparse(target)
+	err = host.New().MarkSparse(target)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -90,7 +88,7 @@ func copyData(ctx context.Context, source, target *os.File) error {
 	buffer := make([]byte, block)
 
 	for offset := int64(0); ; {
-		next, err := files.NextData(source, offset)
+		next, err := host.New().NextData(source, offset)
 		if errors.Is(err, io.EOF) {
 			return nil
 		}

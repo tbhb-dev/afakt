@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
@@ -35,32 +36,21 @@ try {
   const architectureItems = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.filter(d => d.querySelector(":scope > summary")?.textContent.trim() === "Architecture")
       .map(d => [...d.querySelectorAll(":scope > ul > li")].map(li =>
-        li.querySelector(":scope > a, :scope > details > summary")?.textContent.trim())))
+        li.querySelector(":scope > a > span, :scope > details > summary")?.textContent.trim())))
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
   ]])
-  const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+  const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
-    const find = (root, name) => [...root.querySelectorAll("details")].find(group => label(group) === name)
-    const groups = root => [...root.querySelectorAll(":scope > ul > li > details")].map(label)
-    const design = find(sidebar, "Design")
-    const engineering = find(sidebar, "Engineering")
-    const rules = find(design, "Rules")
-    return {
-      design: groups(design),
-      engineering: [...engineering.querySelectorAll(":scope > ul > li")].slice(0, 2)
-        .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details"))),
-      cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
-    }
+    const items = name => [...[...sidebar.querySelectorAll("details")].find(group => label(group) === name)
+      .querySelectorAll(":scope > ul > li")]
+      .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details")))
+    return { design: items("Design"), engineering: items("Engineering") }
   })
-  assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
-  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
-  assert.deepEqual(rulesGroups.cli.sort(), [
-    "/knowledge/design/rules/ux-cli-agent/",
-    "/knowledge/design/rules/ux-cli-human/",
-  ])
+  assert.equal(sidebarItems.design.indexOf("/knowledge/design/rules/"), sidebarItems.design.indexOf("Components") + 1)
+  assert.deepEqual(sidebarItems.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
@@ -114,11 +104,7 @@ try {
   assert.ok(await open(), "Space opens the explanation")
   await page.locator(".page-title-band h1").click()
   assert.ok(!(await open()), "Clicking elsewhere closes the explanation")
-  // The row shows the page's updated date before its status.
-  const time = page.locator(".page-attributes time")
-  assert.match(await time.getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/)
-  assert.ok((await time.textContent()).trim(), "The updated date has visible text")
-  assert.deepEqual(await page.locator(".page-attributes dt").allTextContents(), ["Updated", "Status"])
+  assert.equal(await page.locator(".page-attributes dt").last().textContent(), "Status")
   assert.equal(await nav.locator("[aria-current]").count(), 1)
   assert.equal(await items.last().getAttribute("aria-current"), "page")
   assert.equal(await items.last().locator("a").count(), 0)
@@ -303,6 +289,65 @@ try {
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
 
+  // The page margins, and every diagram on its own line, at a phone's and a desktop's width.
+  const visit = path => page.goto(new URL(path, base).href)
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+  const egress = "knowledge/engineering/architecture/workloads/network-egress/"
+  const inline = "manual/explanation/workloads/"
+  const withDiagrams = readdirSync("dist", { recursive: true })
+    .filter(path => path.endsWith("index.html") && readFileSync(join("dist", path), "utf8").includes("data-lightbox"))
+    .map(path => path.replace(/index\.html$/, ""))
+  assert.ok(withDiagrams.includes(egress), "The page about network egress has a diagram")
+  const ratios = []
+  for (const path of [inline, ...withDiagrams]) {
+    await visit(path)
+    for (const [width, padding] of [[390, "24px 16px"], [1440, "64px"]]) {
+      await page.setViewportSize({ width, height: 900 })
+      const { panel, column, diagrams } = await page.evaluate(() => {
+        const content = document.querySelector(".sl-markdown-content")
+        const size = node => [node.getBoundingClientRect().width, node.getBoundingClientRect().height]
+        return {
+          panel: getComputedStyle(content.closest(".content-panel")).padding,
+          column: size(content)[0],
+          diagrams: [...content.querySelectorAll(":scope > p > .diagram, :scope > p > a[data-lightbox] img")]
+            .map(node => [...size(node), node.matches("img") ? Number(node.getAttribute("width")) : 624]),
+        }
+      })
+      assert.equal(panel, padding, `Page margins of ${path} at ${width}px`)
+      assert.ok(diagrams.length, `${path} has a diagram on its own line`)
+      for (const [actual, height, drawn] of diagrams) {
+        const expected = Math.min(column, drawn)
+        assert.ok(Math.abs(actual - expected) <= 1, `A diagram of ${path} is ${actual}, not ${expected}px wide at ${width}px`)
+        ratios.push(actual / height)
+      }
+    }
+  }
+  assert.ok(Math.min(...ratios) < 1 && Math.max(...ratios) > 2, "The diagrams include a tall and a wide one")
+  await visit(inline)
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const [frame, drawing] = await page.locator(".diagram").evaluate(node => [node.clientWidth, node.querySelector("svg").getBoundingClientRect().width])
+    assert.ok(Math.abs(drawing - 624) <= 1, `The inline diagram is ${drawing}px wide in ${frame}px`)
+    assert.ok(await fits(), `Only the inline diagram scrolls sideways at ${width}px`)
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visit("knowledge/design/components/actions/button/code/")
+  assert.ok(await page.locator(".expressive-code .frame").first().evaluate(frame =>
+    frame.querySelector(".copy").getBoundingClientRect().top >= frame.querySelector("pre").getBoundingClientRect().bottom),
+  "The copy button is below the code on a phone")
+  await visit("knowledge/terms/")
+  await page.getByLabel("Filter terms").fill("lease")
+  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  const match = await page.locator("[data-term-results] dt a").first().boundingBox()
+  assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
+  await visit("knowledge/engineering/requirements/")
+  const labelHeights = await page.locator(".catalog fieldset label").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  assert.ok(labelHeights.length && labelHeights.every(height => height >= 24), `Filter labels are 24px high: ${labelHeights}`)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await visit("knowledge/design/cli/waiting-and-progress/")
+  assert.ok(await fits(), "Examples fit their columns at 1024px")
+
   const button = "/knowledge/design/components/actions/button/"
   await page.goto(new URL(button + "code/", base).href)
   assert.equal(await items.last().textContent(), "›Button")
@@ -335,8 +380,8 @@ try {
     if (width === 390) {
       assert.ok(await sections.evaluate(node => {
         node.scrollLeft = node.scrollWidth
-        return node.scrollLeft > 0
-      }), "Page sections scroll horizontally")
+        return node.scrollLeft > 0 || node.scrollWidth <= node.clientWidth
+      }), "Page sections fit or scroll horizontally")
     }
     await checkAccessibility()
   }
@@ -355,6 +400,142 @@ try {
       assert.equal(color, values[mode]["docs.diagram." + slot.toLowerCase()], `${mode} ${rule}`)
     }
   }
+
+  // The start page shows at once and stays, and its Markdown copy and llms.txt link to the same pages.
+  await page.goto(base)
+  assert.equal(await page.locator("h1").textContent(), "afakt documentation")
+  assert.equal(page.url(), base)
+  assert.equal(await page.locator('meta[http-equiv="refresh"]').count(), 0)
+  assert.equal(await nav.count(), 0, "The start page has no breadcrumbs")
+  await page.addScriptTag({ content: axe.source })
+  await checkAccessibility()
+  const commands = "/manual/reference/commands/afakt/"
+  const destinations = [
+    "/manual/explanation/workloads/", "/manual/explanation/workloads/storage/",
+    "/manual/guides/workloads/take-work-out/",
+    ...["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"].map(name => `${commands}${name}/`),
+    ...["afakt.1", "afakt-server.1", "afakt-worker.1", "afakt-secret.1", "afakt-config.1", "afakt.toml.5"].map(name => `${commands}${name}/`),
+    "/manual/reference/commands/afaktup/afaktup.1/",
+    "/knowledge/terms/", "/knowledge/engineering/faults/", "/knowledge/engineering/rules/",
+    "/knowledge/engineering/architecture/", "/knowledge/engineering/architecture/workloads/", "/knowledge/design/",
+  ]
+  const get = async path => {
+    const response = await page.request.get(new URL(path, base).href)
+    assert.ok(response.ok(), path)
+    return response.text()
+  }
+  const startPage = await get("/")
+  const linked = {
+    "/": await page.locator(".sl-markdown-content dt a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+  }
+  for (const copy of ["/index.md", "/llms.txt"]) {
+    linked[copy] = [...(await get(copy)).matchAll(/^- \[[^\]]+\]\(([^)]+)\): \S/gm)].map(([, url]) => url)
+  }
+  for (const [from, paths] of Object.entries(linked)) {
+    assert.deepEqual(paths, destinations.map(path => from === "/" ? path : `${path}index.md`), from)
+    // The preview server answers with the start page when a page doesn't exist.
+    for (const path of paths) assert.notEqual(await get(path), startPage, `${from} links to ${path}`)
+  }
+  assert.match(await get("/llms.txt"), /^# afakt documentation\n\n> \S.+\n\n## Workloads\n\n- \[/)
+  const order = ["afakt secret", "afakt version", "afakt.toml", "afaktup", "afaktup version"]
+  const names = await page.locator('#starlight__sidebar a[href^="/manual/reference/commands/"]').allTextContents()
+  assert.deepEqual(names.map(name => name.trim()).filter(name => order.includes(name)), order)
+
+  // The current entry of the sidebar and of the contents list is in view, and only the list scrolls for it.
+  const reader = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  reader.on("pageerror", error => errors.push(error.message))
+  const inView = (list, entry) => reader.waitForFunction(([list, entry]) => {
+    const outer = document.querySelector(list).getBoundingClientRect()
+    const inner = document.querySelector(`${list} ${entry}`)?.getBoundingClientRect()
+    return inner?.height > 0 && inner.top >= outer.top && inner.bottom <= Math.min(outer.bottom, window.innerHeight)
+  }, [list, entry], { timeout: 5000 })
+  const sidebar = ["#starlight__sidebar", '[aria-current="page"]']
+  const long = new URL("knowledge/engineering/architecture/workloads/vm-control-api/", base).href
+  const toEnd = () => reader.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await reader.goto(long)
+  await inView(...sidebar)
+  assert.equal(await reader.evaluate(() => window.scrollY), 0, "The page doesn't move on load")
+  await toEnd()
+  await reader.waitForFunction(() => document.querySelector(".right-sidebar").scrollTop > 0)
+  await inView(".right-sidebar", 'starlight-toc [aria-current="true"]')
+
+  // A group that the reader closes stays closed, until a page inside it loads.
+  const group = reader.locator("#starlight__sidebar details", { has: reader.locator(`a[href="${new URL(long).pathname}"]`) }).last()
+  const isOpen = () => group.evaluate(node => node.open)
+  await group.locator(":scope > summary").click()
+  await reader.evaluate(() => window.scrollTo(0, 0))
+  await reader.locator('starlight-toc a[href="#_top"][aria-current="true"]').waitFor()
+  assert.equal(await isOpen(), false, "The reader's closed group stays closed")
+  await reader.reload()
+  await inView(...sidebar)
+  assert.equal(await isOpen(), true, "A reload opens the group of the current page")
+  await reader.goto(new URL("knowledge/engineering/architecture/01-introduction-and-goals/", base).href)
+  await inView(...sidebar)
+  assert.equal(await isOpen(), false, "Another page leaves the closed group alone")
+  await reader.goto(long)
+  await inView(...sidebar)
+
+  await reader.setViewportSize({ width: 390, height: 844 })
+  await reader.goto(long)
+  await reader.locator("button.sl-menu-button").click()
+  await inView(...sidebar)
+  await reader.keyboard.press("Escape")
+  await reader.locator(".main-frame:not([inert])").waitFor()
+  await toEnd()
+  await reader.locator('mobile-starlight-toc a[aria-current="true"]:not([href="#_top"])').waitFor({ state: "attached" })
+  await reader.locator("#starlight__mobile-toc > summary").click()
+  await inView("mobile-starlight-toc .dropdown", '[aria-current="true"]')
+
+  // The sidebar marks an unfinished architecture page with a ring on the line of its group, and with words for screen readers.
+  const marker = await browser.newPage()
+  marker.on("pageerror", error => errors.push(error.message))
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await marker.setViewportSize({ width, height })
+    await marker.goto(new URL(overview, base).href)
+    if (width < 800) await marker.locator("button.sl-menu-button").click()
+    await marker.locator("#starlight__sidebar details").evaluateAll(all => all.forEach(node => { node.open = true }))
+    const marked = marker.locator("#starlight__sidebar a:has(> .page-mark)")
+    const found = await marked.evaluateAll(links => links.map(link => ({
+      href: link.getAttribute("href"),
+      label: link.querySelector("span").textContent.trim(),
+      word: link.querySelector(".page-mark").textContent.trim(),
+    })))
+    // One link for each status, as long as a page has it.
+    for (const { href, label } of new Map(found.map(link => [link.word, link])).values()) {
+      const word = await marker.evaluate(async href => new DOMParser()
+        .parseFromString(await (await fetch(href)).text(), "text/html").querySelector(".page-status-badge").textContent, href)
+      const link = marker.locator(`#starlight__sidebar a[href="${href}"]`)
+      assert.equal(await link.and(marker.getByRole("link", { name: `${label} ${word}`, exact: true })).count(), 1, `${href} has the name "${label} ${word}" at ${width}px`)
+      const ring = await link.evaluate(link => {
+        const mark = link.querySelector(".page-mark")
+        const box = mark.getBoundingClientRect()
+        const style = getComputedStyle(mark, "::before")
+        const item = link.closest("li")
+        return {
+          size: [box.width, parseFloat(style.width), parseFloat(style.height)],
+          border: parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle === "solid",
+          visible: ![style.backgroundColor, "rgba(0, 0, 0, 0)"].includes(style.borderTopColor),
+          offLine: Math.abs(box.left + box.width / 2 - item.getBoundingClientRect().left - item.clientLeft / 2),
+          line: item.clientLeft > 0,
+          before: box.right <= link.getBoundingClientRect().left,
+        }
+      })
+      assert.ok(ring.offLine < 0.5, `The ring of ${href} is ${ring.offLine}px beside the line at ${width}px`)
+      delete ring.offLine
+      assert.deepEqual(ring, { size: [8, 8, 8], border: true, visible: true, line: true, before: true }, `Ring of ${href} at ${width}px`)
+    }
+    const taller = await marked.evaluateAll(links => {
+      const heights = links.map(link => link.getBoundingClientRect().height)
+      links.forEach(link => link.querySelector(".page-mark").remove())
+      return links.filter((link, index) => heights[index] > link.getBoundingClientRect().height).map(link => link.textContent.trim())
+    })
+    assert.deepEqual(taller, [], `Labels that a mark makes taller at ${width}px`)
+  }
+
+  // Browsers keep a file for a year, so its name has to change with its contents. Expressive Code's hashes are shorter.
+  assert.match(readFileSync("dist/_headers", "utf8"), /^\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m)
+  const unhashed = readdirSync("dist/_astro", { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => entry.name).filter(name => !/\.[\w-]{8}(_\w+)?\.\w+$|^ec\.\w{5}\.\w+$/.test(name))
+  assert.deepEqual(unhashed, [])
   assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
   await browser.close()

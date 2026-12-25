@@ -11,14 +11,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
-const allowRelativeAssets = true
-
-const (
-	defaultSocket = true
-	socketLimit   = 103
-)
+const defaultSocket = true
 
 // LocalFolders loads workload settings without applying server flags or addresses.
 func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
@@ -30,7 +27,7 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 			return Folders{}, err
 		}
 
-		err = cfg.files(lookup, skip)
+		err = Loader{Folders: host.New()}.files(&cfg, lookup, skip)
 		if err != nil {
 			return Folders{}, err
 		}
@@ -102,20 +99,4 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	f.Logs = library + "/Logs/dev.afakt"
 
 	return nil
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	home, _ := lookup("HOME")
-	if !filepath.IsAbs(home) {
-		return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-	}
-
-	const file = "Library/Application Support/dev.afakt/config.toml"
-
-	err := c.read("/"+file, "host", false)
-	if err != nil {
-		return err
-	}
-
-	return c.read(filepath.Join(home, file), "host", false)
 }

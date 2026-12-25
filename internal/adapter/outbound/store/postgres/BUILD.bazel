@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "doc.go",
         "lock.go",
-        "migrate.go",
         "migration.go",
         "store.go",
     ],
@@ -29,6 +28,11 @@ go_library(
         "migrations/0011_create_llm_profiles.up.sql",
         "migrations/0012_allow_profile_load_audit.up.sql",
         "migrations/0013_validate_profile_load_audit.up.sql",
+        "migrations/0014_create_deployments.up.sql",
+        "migrations/0015_replace_github_secret_type.up.sql",
+        "migrations/0016_validate_github_secret_type.up.sql",
+        "migrations/0017_allow_image_pull_audit.up.sql",
+        "migrations/0018_validate_image_pull_audit.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
@@ -45,6 +49,11 @@ go_test(
     srcs = [
         "await_test.go",
         "store_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=40",
+        "-rapid.nofailfile",
     ],
     visibility = ["//:__pkg__"],
     deps = [

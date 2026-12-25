@@ -22,6 +22,9 @@ type ProfileResolver interface {
 	Resolve(
 		ctx context.Context, projectID string, ref llmprofile.Ref,
 	) (llmprofiles.Resolved, error)
+	// NoteAnswer keeps for the profile's state whether the provider refused this
+	// version of the secret.
+	NoteAnswer(secretID string, version uint64, refused bool)
 }
 
 // Gateway answers the model requests of workloads through the LLM profiles of one
@@ -38,8 +41,9 @@ func NewGateway(profiles ProfileResolver, forwarder *Forwarder, projectID string
 }
 
 // Serve reads the harness's request from message, and answers writer as
-// [Forwarder.Forward] does, with the secret that the profile names right now. The
-// caller vouches for the workload's ID. The profile can be any text.
+// [Forwarder.Forward] does, with the secret that the profile names right now. It
+// gets the secret only for a request with the placeholder. The caller vouches for the
+// workload's ID. The profile can be any text.
 func (g *Gateway) Serve(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader, workloadID, profile string,
 ) {
@@ -56,21 +60,25 @@ func (g *Gateway) Serve(
 
 		out.binding.Profile = ref
 
-		// Before Resolve, which could open a prompt for a secret that's of no use.
 		reply := checkProvider(ref)
 		if reply != nil {
 			return reply
 		}
 
-		resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
-		if err != nil {
-			return unresolved(ref, err)
-		}
+		return g.forwarder.forward(ctx, out, message, func() (string, error) {
+			resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
+			if err != nil {
+				return "", unresolved(ref, err)
+			}
 
-		out.binding.Scope.SecretID = resolved.SecretID
-		out.binding.Scope.SecretVersion = resolved.SecretVersion
+			out.binding.Scope.SecretID = resolved.SecretID
+			out.binding.Scope.SecretVersion = resolved.SecretVersion
+			out.note = func(refused bool) {
+				g.profiles.NoteAnswer(resolved.SecretID, resolved.SecretVersion, refused)
+			}
 
-		return g.forwarder.forward(ctx, out, message, string(resolved.Value()))
+			return string(resolved.Value()), nil
+		})
 	})
 }
 
@@ -95,9 +103,9 @@ func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 		}
 	}
 
-	reply := finalRefusal(found.status, found.code,
-		"LLM profile "+ref.String()+": "+found.problem+". "+retry)
-	reply.cause = err
+	reply := refusal(found.status, found.code,
+		"LLM profile "+ref.String()+": "+found.problem+". "+retry, err)
+	reply.final = found.status != down // What's down can come back by itself.
 
 	return reply
 }
@@ -119,6 +127,12 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
+	{port.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
 	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{
+		port.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
+			"answer in time. If the Mac shows a window about afakt, a person has to choose " +
+			"Always Allow there",
+	},
 	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }

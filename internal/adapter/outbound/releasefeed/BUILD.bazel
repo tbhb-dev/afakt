@@ -26,11 +26,19 @@ go_library(
 
 go_test(
     name = "releasefeed_test",
-    srcs = ["releasefeed_test.go"],
+    srcs = [
+        "expired_test.go",
+        "releasefeed_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [
         ":releasefeed",
         "//internal/adapter/outbound/releaselist",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
+        "//vendor/pgregory.net/rapid",
     ],
 )

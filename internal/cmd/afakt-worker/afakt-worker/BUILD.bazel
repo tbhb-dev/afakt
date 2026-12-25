@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "afakt-worker",
+    srcs = ["afaktworker.go"],
+    importpath = "go.tbhb.dev/afakt/internal/cmd/afakt-worker/afakt-worker",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/bootstrap/worker",
+        "//internal/cmdutil",
+        "//internal/cmdutil/service",
+        "//internal/support/program",
+    ],
+)
+
+go_test(
+    name = "afakt-worker_test",
+    srcs = ["afaktworker_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":afakt-worker",
+        "//internal/cmdutil/service",
+        "//internal/support/testkit",
+    ],
+)

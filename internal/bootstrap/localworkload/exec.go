@@ -4,11 +4,13 @@
 package localworkload
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,13 +23,33 @@ const (
 	interruptGrace = 3 * time.Second
 	// killGrace is how long a killed command has to report that it ended.
 	killGrace = time.Second
+	// endDelay is how long the end of the input waits for a signal. Ctrl-C also
+	// ends the program before exec in a pipe, whose end can arrive first.
+	endDelay = 100 * time.Millisecond
 
 	notStarted   = "no command was started in the workload"
 	maybeStarted = "stopped waiting: the command may have run in the workload"
 	commandEnded = "the command in the workload ended"
 	commandKill  = "killed the command in the workload"
 	stillRunning = "the command may still be running in the workload"
+	partInput    = ", and it got only a part of its input"
+
+	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
 )
+
+// workspaceGuest starts a command in the workspace, unless the command names a folder.
+type workspaceGuest struct{ port.Guest }
+
+//nolint:ireturn // Guest.Start returns the process port.
+func (g workspaceGuest) Start(
+	ctx context.Context, command workload.Command, stdout, stderr io.Writer,
+) (port.Process, error) {
+	command.Dir = cmp.Or(command.Dir, workspaceDir)
+
+	proc, err := g.Guest.Start(ctx, command, stdout, stderr)
+
+	return proc, errors.Join(err)
+}
 
 // interruption reports a signal to the CLI. It counts as a canceled context,
 // which gives the exit status of an interrupted command.
@@ -50,7 +72,7 @@ func execute(
 	signals <-chan os.Signal,
 ) (int, error) {
 	// Canceling a launch would stop the workload itself.
-	guest, err := await(ctx, signals, notStarted, func() (port.Guest, error) {
+	guest, err := await(ctx, signals, func() (port.Guest, error) {
 		return connect(context.WithoutCancel(ctx))
 	})
 	if ctx.Err() != nil {
@@ -70,14 +92,24 @@ func execute(
 
 	command.Args = args
 
-	proc, err := await(ctx, signals, maybeStarted, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
 		return guest.Start(running, command, stdout, stderr)
 	})
 	if err != nil {
 		return 0, errors.Join(err)
 	}
 
-	var exit workload.Exit
+	return follow(proc, passInput(stdin, proc.Stdin()), signals)
+}
+
+// follow waits for a command, and passes on a signal. Only its loop decides that
+// the source's end reaches the command, so a signal comes either before or after it.
+func follow(proc port.Process, input *inputReader, signals <-chan os.Signal) (int, error) {
+	var (
+		exit   workload.Exit
+		err    error
+		endDue <-chan time.Time
+	)
 
 	done := make(chan struct{})
 
@@ -87,19 +119,35 @@ func execute(
 		exit, err = proc.Wait()
 	}()
 
-	unreadable := make(chan error, 1)
-	go feed(proc, stdin, unreadable)
+	for {
+		select {
+		case <-done:
+			if err != nil {
+				err = fmt.Errorf("%w%s", err, input.missing())
+			}
 
-	select {
-	case <-done:
-		return exit.Code, errors.Join(err)
-	case sig := <-signals:
-		return 0, interrupt(proc, sig, done, signals)
-	case inputErr := <-unreadable:
-		// The command must not take a part of the input for all of it.
-		killErr := proc.Signal(workload.Kill)
+			return exit.Code, err
+		case sig := <-signals:
+			input.stopped.Store(true)
 
-		return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), killErr)
+			return 0, interrupt(proc, sig, done, signals) + interruption(input.missing())
+		case inputErr := <-input.ended:
+			if inputErr != nil {
+				// The command must not take a part of the input for all of it.
+				killErr := proc.Signal(workload.Kill)
+
+				return 0, errors.Join(
+					fmt.Errorf("read standard input: %w%s", inputErr, input.missing()), killErr,
+				)
+			}
+
+			endDue = time.After(endDelay)
+		case <-endDue:
+			// A signal that's here too counts first, and the loop takes it next.
+			if len(signals) == 0 {
+				input.end()
+			}
+		}
 	}
 }
 
@@ -111,27 +159,55 @@ func guestSignal(sig os.Signal) workload.Signal {
 	return workload.Interrupt
 }
 
-// await returns the result of call. A signal or the end of ctx abandons the
-// call, which can go on, and returns abandoned.
+// begin returns the result of start. A signal or the end of ctx cancels the start,
+// and begin then waits for it to clean up. If the command has started all the same,
+// begin kills it. A second signal ends either wait.
+//
+//nolint:ireturn // Guest.Start returns the process port.
+func begin(
+	ctx context.Context, signals <-chan os.Signal, cancel func(),
+	start func() (port.Process, error),
+) (port.Process, error) {
+	started, ended, signaled := async(start), ctx.Done(), false
+
+	for canceled := false; ; canceled = true {
+		select {
+		case <-ended:
+			ended = nil // The signal that ended ctx can follow, and it's still the first.
+		case <-signals:
+			if signaled {
+				return nil, interruption(maybeStarted)
+			}
+
+			signaled = true
+		case found := <-started:
+			// The end of ctx can fail the start before it's seen here.
+			if !canceled && (found.err == nil || ctx.Err() == nil) {
+				return found.value, found.err
+			}
+
+			if found.err != nil {
+				return nil, interruption(maybeStarted)
+			}
+
+			started = async(func() (port.Process, error) {
+				return nil, errors.Join(context.Canceled, found.value.Signal(workload.Kill))
+			})
+		}
+
+		cancel()
+	}
+}
+
+// await returns the guest that call connects to. A signal or the end of ctx
+// abandons the call, which can go on.
 //
 //nolint:ireturn // It passes on the result of call.
-func await[T any](
-	ctx context.Context, signals <-chan os.Signal, abandoned interruption, call func() (T, error),
-) (T, error) {
-	type result struct {
-		value T
-		err   error
-	}
-
-	results := make(chan result, 1)
-
-	go func() {
-		value, err := call()
-		results <- result{value: value, err: err}
-	}()
-
+func await(
+	ctx context.Context, signals <-chan os.Signal, call func() (port.Guest, error),
+) (port.Guest, error) {
 	select {
-	case found := <-results:
+	case found := <-async(call):
 		// The end of ctx can fail the call before it's seen here.
 		if found.err == nil || ctx.Err() == nil {
 			return found.value, found.err
@@ -140,19 +216,58 @@ func await[T any](
 	case <-ctx.Done():
 	}
 
-	var none T
-
-	return none, abandoned
+	return nil, interruption(notStarted)
 }
 
-// inputReader keeps a failure to read apart from a failure to write.
+// result is what a call has returned.
+type result[T any] struct {
+	value T
+	err   error
+}
+
+// async runs call beside the caller, which doesn't have to wait for the result.
+func async[T any](call func() (T, error)) <-chan result[T] {
+	results := make(chan result[T], 1)
+
+	go func() {
+		value, err := call()
+		results <- result[T]{value: value, err: err}
+	}()
+
+	return results
+}
+
+// inputReader passes standard input on to a command, and keeps a failure to read
+// apart from a failure to write.
 type inputReader struct {
-	source io.Reader
-	err    error
+	source  io.Reader
+	dest    io.WriteCloser
+	err     error
+	stopped atomic.Bool // Set after a signal: the command gets nothing more.
+	ended   chan error  // Gets the end of source as nil, or a failure to read it.
+	endSent bool        // Only for the caller of end.
+}
+
+// passInput starts to copy source to dest. Without a source, it ends the input.
+func passInput(source io.Reader, dest io.WriteCloser) *inputReader {
+	input := new(inputReader)
+	input.source, input.dest, input.ended = source, dest, make(chan error, 1)
+
+	if source == nil {
+		input.end()
+	} else {
+		go input.copy()
+	}
+
+	return input
 }
 
 func (r *inputReader) Read(data []byte) (int, error) {
 	count, err := r.source.Read(data)
+	if r.stopped.Load() {
+		return 0, context.Canceled
+	}
+
 	if err != nil && !errors.Is(err, io.EOF) {
 		r.err = err
 	}
@@ -160,33 +275,39 @@ func (r *inputReader) Read(data []byte) (int, error) {
 	return count, err //nolint:wrapcheck // io.Copy compares io.EOF itself.
 }
 
-// feed copies source, if any, to a command and then closes its input. It can
-// outlive the command while it waits for more input.
-func feed(proc port.Process, source io.Reader, unreadable chan<- error) {
-	dest := proc.Stdin()
+// copy can outlive the command while it waits for more input.
+func (r *inputReader) copy() {
+	_, err := io.Copy(r.dest, r)
 
-	if source != nil {
-		input := &inputReader{source: source, err: nil}
+	// A write fails once the command has ended or closed its input. Its status
+	// says how it went, so only the end of source or a failure to read counts.
+	if err == nil || r.err != nil {
+		r.ended <- r.err
+	}
+}
 
-		// A write fails once the command has ended or closed its input. Its
-		// status says how it went, so only a failure to read is reported.
-		_, _ = io.Copy(dest, input)
+// end closes the command's input. That can wait for a command that reads slowly,
+// and must not hold up a signal.
+func (r *inputReader) end() {
+	r.endSent = true
 
-		if input.err != nil {
-			unreadable <- input.err
+	go func() { _ = r.dest.Close() }()
+}
 
-			return
-		}
+// missing is what an error adds if the command didn't get the end of its input.
+func (r *inputReader) missing() string {
+	if r.endSent {
+		return ""
 	}
 
-	_ = dest.Close()
+	return partInput
 }
 
 // interrupt passes sig to the command, and kills it if it doesn't end in time
 // or a second signal arrives.
 func interrupt(
 	proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
-) error {
+) interruption {
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
 	go func() { _ = proc.Signal(guestSignal(sig)) }()
@@ -195,7 +316,7 @@ func interrupt(
 
 	select {
 	case <-done:
-		return interruption(commandEnded)
+		return commandEnded
 	case <-signals:
 		wait = 0 // Return as soon as the kill is sent.
 	case <-time.After(interruptGrace):
@@ -206,17 +327,17 @@ func interrupt(
 
 	select {
 	case <-done:
-		return interruption(commandKill)
+		return commandKill
 	case <-signals:
 	case <-time.After(wait):
 		if wait > 0 {
-			return interruption(stillRunning)
+			return stillRunning
 		}
 	}
 
 	if err != nil {
-		return interruption(stillRunning)
+		return stillRunning
 	}
 
-	return interruption(commandKill)
+	return commandKill
 }

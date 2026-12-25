@@ -2,9 +2,10 @@
 // Copyright Tony Burns
 
 import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { generateId } from "@afakt/starlight-links"
+import { generateId, relativePath } from "@afakt/starlight-links"
+import { attributes } from "@afakt/starlight-theme/status.mjs"
 import { parse } from "yaml"
 
 const page = /^(?!_).*\.mdx?$/
@@ -20,11 +21,11 @@ export function buildSidebar(root) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) {
         const file = join(path, "_sidebar.yaml")
-        const settings = existsSync(file) ? parse(readFileSync(file, "utf8")) : {}
+        const settings = (existsSync(file) ? parse(readFileSync(file, "utf8")) : null) ?? {}
         if (settings.hidden) return []
         const label = settings.label ?? folderLabel(entry.name)
         const order = settings.order ?? Infinity
-        if (settings.link) return [{ name: entry.name, order, item: { label, link: `/${relative(root, path)}/` } }]
+        if (settings.link) return [{ name: entry.name, order, item: { label, link: `/${relativePath(root, path)}/` } }]
         const children = entries(path)
         if (!children.length) return []
         if (settings.flatten) return children
@@ -40,11 +41,21 @@ export function buildSidebar(root) {
       const data = parse(frontmatter[1])
       const { label, order, hidden } = data.sidebar ?? {}
       if (hidden) return []
-      const slug = generateId({ entry: relative(root, path), data }) || "index"
+      let state
+      try {
+        ({ state } = attributes(data))
+      } catch (error) {
+        throw new Error(`${path}: ${error.message}`)
+      }
+      const slug = generateId({ entry: relativePath(root, path), data }) || "index"
       return [{
         name: entry.name.replace(/\.mdx?$/, ""),
         order: order ?? (/^index\.mdx?$/.test(entry.name) ? -Infinity : Infinity),
-        item: { slug, ...(label === undefined ? {} : { label }) },
+        item: {
+          slug,
+          ...(label === undefined ? {} : { label }),
+          ...(state?.mark ? { badge: { text: state.label, class: "page-mark" } } : {}),
+        },
       }]
     })
   }
@@ -74,8 +85,8 @@ export default {
           "astro:server:setup"({ server, logger }) {
             const previous = JSON.stringify(sidebar)
             server.watcher.on("all", (event, path) => {
-              if (!["add", "change", "unlink"].includes(event) || !path.startsWith(root + "/")) return
-              if (!page.test(path.split("/").at(-1)) && !path.endsWith("/_sidebar.yaml")) return
+              if (!["add", "change", "unlink"].includes(event) || relativePath(root, path).startsWith("../")) return
+              if (!page.test(basename(path)) && basename(path) !== "_sidebar.yaml") return
               try {
                 if (JSON.stringify(buildSidebar(root)) !== previous) server.watcher.emit("change", root)
               } catch (error) {

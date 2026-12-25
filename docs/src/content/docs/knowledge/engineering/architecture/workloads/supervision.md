@@ -6,15 +6,13 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T16:43:32Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
       model: anthropic:claude-opus-5-6
       effort: high
-      surface: sdk-cli
-      session: sha-256-64:0a6c78d5c25e47c4
-      at: "2026-12-24T16:43:32Z"
+      at: "2026-12-24T21:30:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -130,12 +128,12 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 
 1. The proxy reports that the last main container has ended permanently. A `stop`, a `delete`, or an expired time limit also triggers the end.
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
-3. The proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
-4. The supervisor waits up to 5 seconds for power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
+3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
+4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
 5. The supervisor writes the **record of the end**. It has the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
-That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. The workload has no supervisor then.
+That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. By then, the workload has no supervisor.
 
 ## Files
 
@@ -226,6 +224,7 @@ Where the code goes (proposed), below `internal/`:
 | `app/supervisor` | The supervisor's loop, how it ends, and the rule for the lease generation. The same on each system | `afakt-workload` |
 | `driver/macos/vz`, `driver/linux/cloudhypervisor`, and `driver/windows/hcs` | One driver each, which compiles on its own system only, as [`go-layout-011`](../../../../../../rules/engineering/go/layout.yaml#go-layout-011) demands | `afakt-workload` |
 | `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
+| `adapter/supervisor` | The guest's sign-in, its only session, the start of its container, and the commands in it. The same on each system | `afakt-workload` |
 | `adapter/control` | The control socket, its key, and the files of the workload's folder | Both sides |
 | `adapter/outbound/supervisor`, `bootfiles`, and `cow` | Start and adopt a supervisor, download images, and copy disks | The worker, and `afakt` for `--local` |
 | `bootstrap/workload` | The one place that picks the driver | `afakt-workload` |
@@ -360,10 +359,12 @@ The control socket and the supervisor's own log are in other folders. The pages 
 The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
-- **The control socket has four operations.** [The path of a command](command-path.md) lists them.
+- **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
+- **The guest signs in to its supervisor once,** over the [connection of the design](vm-control-api.md#in-the-first-iteration). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
+- **A stop during the boot** cancels it. Once the guest has signed in, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
-- **The time limits differ from the design.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
-- **The host doesn't store logs.** Output stays in the guest.
+- **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.
+- **The output of a command only goes to its client.** Without a client, the guest discards it.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.

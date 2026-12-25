@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -36,23 +37,26 @@ type database struct {
 	insertErr, logErr error
 	readErr, listErr  error
 	writes            bool // The insert happens even though it fails.
+	working           int  // How many more calls work before the errors count.
 }
 
 func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
-	if d.insertErr == nil || d.writes {
+	err := d.fail(d.insertErr)
+	if err == nil || d.writes {
 		record.CreatedAt = time.Unix(1, 0).UTC()
 		d.records[record.ID] = record
 	}
 
-	return d.insertErr
+	return err
 }
 
-func (d *database) ReadSecret(_ context.Context, id string) (secret.Secret, error) {
-	if d.readErr != nil {
-		return secret.Secret{}, d.readErr
+func (d *database) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
+	err := d.fail(d.readErr)
+	if err != nil {
+		return secret.Secret{}, err
 	}
 
-	record, found := d.records[id]
+	record, found := d.records[secretID]
 	if !found {
 		return record, secret.ErrNotFound
 	}
@@ -69,21 +73,33 @@ func (d *database) ListSecrets(context.Context) ([]secret.Secret, error) {
 		}
 	}
 
-	return records, d.listErr
+	return records, d.fail(d.listErr)
 }
 
 func (d *database) AppendSecretAudit(_ context.Context, entry secret.AuditEntry) error {
-	if d.logErr == nil {
+	err := d.fail(d.logErr)
+	if err == nil {
 		d.entries = append(d.entries, entry)
 	}
 
-	return d.logErr
+	return err
 }
 
 func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error) {
 	return slices.ContainsFunc(d.entries, func(e secret.AuditEntry) bool {
 		return e.Event == secret.Created && e.SecretID == id
-	}), d.logErr
+	}), d.fail(d.logErr)
+}
+
+// fail counts one call, and returns err unless the call still works.
+func (d *database) fail(err error) error {
+	if d.working > 0 {
+		d.working--
+
+		return nil
+	}
+
+	return err
 }
 
 // lock is the server's hold on the database.
@@ -182,7 +198,7 @@ func TestCheckNew(t *testing.T) {
 
 		var existing, record secret.Secret
 
-		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubAppKey
+		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubPackagesToken
 		existing.State = test.state
 		fix.database.records[existing.ID] = existing
 
@@ -291,7 +307,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -319,6 +335,13 @@ func TestFailures(t *testing.T) {
 			func(fix fixture) { fix.values.Fail(port.ErrSecretStoreLocked) },
 			port.ErrSecretStoreLocked,
 		},
+		"value": { // The store's status is fine, and then it refuses the value.
+			func(fix fixture) { fix.values.FailAfter(1, port.ErrSecretStoreLocked) },
+			port.ErrSecretStoreLocked,
+		},
+		"late lock": { // The lock goes while the value is written.
+			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost,
+		},
 		"record": {
 			func(fix fixture) { fix.database.insertErr = secret.ErrNameTaken },
 			secret.ErrNameTaken,
@@ -328,8 +351,8 @@ func TestFailures(t *testing.T) {
 		test.breaks(fix)
 
 		_, err := fix.add(t, secret.ClaudeCodeOAuthToken)
-		if !errors.Is(err, test.want) {
-			t.Errorf("%s: %v", name, err)
+		if !errors.Is(err, test.want) || len(fix.database.records) != 0 {
+			t.Errorf("%s: %v, records %v", name, err, fix.database.records)
 		}
 
 		fix.values.Fail(nil)
@@ -389,7 +412,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -514,6 +537,9 @@ func TestLostLock(t *testing.T) {
 	// The lock can go between Recover's list and its delete.
 	fix.lock.after = fix.lock.calls + 1
 	lateErr := fix.service.Recover(t.Context())
+	// Or while a person answers the prompt for a value.
+	fix.lock.after = fix.lock.calls + 1
+	late, lateGrantErr := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 	fix.lock.err = port.ErrServerLockLost
 
 	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
@@ -524,17 +550,105 @@ func TestLostLock(t *testing.T) {
 	_, createErr := fix.add(t, secret.ClaudeCodeOAuthToken)
 	recoverErr := fix.service.Recover(t.Context())
 
-	for _, err := range []error{lateErr, createErr, recoverErr} {
+	for _, err := range []error{lateErr, lateGrantErr, createErr, recoverErr} {
 		if !errors.Is(err, port.ErrServerLockLost) {
 			t.Error(err)
 		}
 	}
 
-	if len(fix.database.records) != 1 {
-		t.Errorf("records = %v", fix.database.records)
+	if len(fix.database.records) != 1 || late.ID != "" {
+		t.Errorf("records = %v, late grant %v", fix.database.records, late)
 	}
 
 	fix.check(t, 2, createErr, recoverErr)
+}
+
+// A read that fails says nothing about the record, so the value has to stay.
+func TestRecoverFailsHalfway(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+
+	for range 2 {
+		_, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fix.database.working, fix.database.readErr = 1, errDown
+
+	err := fix.service.Recover(t.Context())
+	if !errors.Is(err, errDown) {
+		t.Errorf("Recover() = %v", err)
+	}
+
+	fix.check(t, 2, err)
+}
+
+// Calls that wait while another one is at the keychain's prompt end at once when
+// their callers give up, and do nothing. The other one goes on.
+func TestCancelWhileWaiting(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		fix := newFixture()
+
+		record, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		prompt := &blockingValues{fix.values, make(chan struct{}), make(chan struct{})}
+		service := secrets.New(
+			fix.database, prompt, fix.database, fix.lock, slog.New(slog.DiscardHandler), "d1",
+		)
+		fix.service = service
+		first, ended := make(chan error, 1), make(chan error, 5)
+
+		go func() { _, err := fix.add(t, secret.ClaudeCodeOAuthToken); first <- err }()
+
+		<-prompt.started
+
+		ctx, cancel := context.WithCancel(t.Context())
+		end := func(call string, err error) { ended <- fmt.Errorf("%s: %w", call, err) }
+
+		go func() { end("check", service.CheckNew(ctx, record)) }()
+		go func() { _, err := service.Create(ctx, "", record, []byte("a")); end("create", err) }()
+		go func() { _, err := service.GrantForProfile(ctx, record.ID); end("grant", err) }()
+		go func() { _, err := service.GrantImagePull(ctx, "p1"); end("image grant", err) }()
+		go func() { end("recover", service.Recover(ctx)) }()
+
+		synctest.Wait()
+
+		early := len(ended)
+
+		cancel()
+		synctest.Wait()
+
+		if early != 0 || len(ended) != cap(ended) {
+			t.Fatalf("%d calls ended before the cancellation, %d in all", early, len(ended))
+		}
+
+		for range cap(ended) {
+			err := <-ended
+			if !errors.Is(err, port.ErrSecretStoreUnavailable) ||
+				!errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		}
+
+		close(prompt.release)
+
+		_, next := service.GrantForProfile(t.Context(), record.ID)
+
+		err = errors.Join(<-first, next)
+		if err != nil || len(fix.database.records) != 2 {
+			t.Errorf("after the prompt: %v, records %v", err, fix.database.records)
+		}
+
+		fix.check(t, 2, err)
+	})
 }
 
 func TestCreateRefusesItsInput(t *testing.T) {

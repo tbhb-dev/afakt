@@ -9,7 +9,11 @@ Run these commands from `deploy/worker`. Install the release binary as `~/.local
 
 Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PATH`. Give the worker account unattended read access to the Git repository and the `ghcr.io/tbhb-dev/afakt` package. On Linux use `/usr/bin/python3`. On Windows install Python for all users.
 
+### Choose a version
+
 Every two minutes the updater selects the highest numeric dev tag. To pin a version, write its full Git tag including the plus sign to `~/.config/afakt/pin` on Linux, `~/Library/Application Support/dev.afakt/pin` on macOS, or `$env:ProgramData\afakt\bin\pin` on Windows. Use UTF-8 without a byte order mark. An invalid pin stops updates. Remove the file to resume. Switching versions requires a retained release with a Cosign bundle. Older releases lack these bundles.
+
+### During an update
 
 The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If the old binary doesn't stay up either, the updater still installs the next newer release by itself.
 
@@ -17,9 +21,9 @@ An update also starts a worker that you stopped. On macOS it can't start one aft
 
 ## Prepare macOS VM launches
 
-`afakt` fetches the VM and base images from public GHCR packages itself, so it doesn't need a registry program or a sign-in. That goes for the workloads of `afakt server` and for local ones. For a local workload, it fetches and verifies the images before it starts the workload supervisor, which doesn't fetch anything. `afakt` keeps downloads by digest in `~/Library/Caches/dev.afakt/`, and a later workload downloads only what changed. When the cache has more than 50 GB, `afakt` removes the files that nobody used for the longest time, apart from those that a workload uses. A fetch fails when no data arrives for 30 seconds, and working offline isn't supported. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use. With `AFAKT_STORAGE_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+`afakt` fetches the VM and base images from public GHCR packages itself, so it doesn't need a registry program or a sign-in. That goes for the workloads of `afakt server` and for local ones. For a local workload, it fetches and verifies the images before it starts the workload supervisor, which doesn't fetch anything. `afakt` keeps downloads by digest in `~/Library/Caches/dev.afakt/`, and a later workload downloads only what changed. A cleanup always removes what broken downloads left. In a cache of more than 50 GB, it then removes the files that nobody used for the longest time. It keeps those that a workload uses, even above that size. A fetch fails when no data arrives for 30 seconds, and working offline isn't supported. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use. With `AFAKT_STORAGE_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
 
-Each new managed VM on Apple silicon boots the `ghcr.io/tbhb-dev/afakt-vm-base-arm64` image that the installed `afakt` was tested with. A newer one comes with an update of `afakt`. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. `afakt server` resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
+Each new managed VM on Apple silicon boots the `ghcr.io/tbhb-dev/afakt-vm-base-arm64` image that the tests of the installed `afakt` used. An update of `afakt` can bring a newer one. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. `afakt server` resolves the platform digest before boot. Running guests continue with the files that they have. Custom digest references use the local `oci/` layout.
 
 ## Configure the worker
 
@@ -73,7 +77,7 @@ Stop with `launchctl bootout "gui/$(id -u)/dev.afakt.worker"`. Repeat the bootst
 
 Before installing or updating, remove any credentials from `%ProgramData%\afakt\config.toml`. The installer gives the local Users group read access to this file alone. It creates an empty file if needed.
 
-Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. The operator gets read and execute access to the service directory and Modify access to `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start, and stop this service. It registers the update task under that account.
+Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. It lets the operator read and execute files in the service directory, and gives them the `Modify` permission for `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start, and stop this service. It registers the update task under that account.
 
 ```powershell
 $credential = Get-Credential

@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -34,7 +34,7 @@ afakt server start [OPTION...]
 
 ## Description
 
-`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options.
+`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. With `--try`, it only checks that this version works with a copy of your database, and keeps that copy as `server.db.previous`. On `SIGHUP`, the server stops at the first moment without a request. [Try another version](afakt-server-start.1.md#try-another-version) says how to go back to the copy.
 
 ## Commands
 
@@ -43,7 +43,7 @@ afakt server start [OPTION...]
 
 ## Options
 
-`--port`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--postgres-direct-url`, `--nats-url`, `--no-user-config`
+`--port`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--postgres-direct-url`, `--nats-url`, `--no-user-config`, `--try`
 : Described in [afakt-server-start(1)](afakt-server-start.1.md#options).
 
 ## See also

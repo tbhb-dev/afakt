@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T03:37:17Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -45,11 +45,11 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one fails, and [can end the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2). OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
 
 Workloads have no copy, so any number of them can use one secret at once.
 
-![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. The next request, from workload 2, uses version 8. The item for version 7 goes later.](./refresh.d2)
+![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. From then on, new requests use version 8, starting with one from workload 2. Later, the item for version 7 goes.](./refresh.d2)
 
 - **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
@@ -59,7 +59,7 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets a 403 with `secret-refused`, and the server runs a [check](providers.md#checks) of the stored value:
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again or the profile gets another one. The server also runs a [check](providers.md#checks) of the stored value:
 
 - **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
 - **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.
@@ -71,10 +71,10 @@ A **lock** is a row in the database (proposed). It has the reserved version. Whi
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
-- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, however it ends, the system releases it.
+- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, even in a crash, the system releases it.
 - **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler for that connection, which it knows by the process ID that the connection reports. A server whose only address leads through a pooler takes no lock and starts with secrets unavailable, until `AFAKT_POSTGRES_DIRECT_URL` gives it a direct address. It asks PostgreSQL to notice within about a minute that a holder's machine or network has gone away.
 
-**A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server asks the lock's session to answer. Without an answer it does neither, until it starts again.
+**A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server sends a query on the lock's session. Without an answer it does neither, until it starts again.
 
 An open transaction as the lock lost, because a long one blocks the database's cleanup.
 
@@ -96,7 +96,7 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
-- **A GitHub App can have more than one key (proposed).** Create the new one at GitHub, rotate, and delete the old one there.
+- **To replace a GitHub packages token,** Create a new token at GitHub, store it under a new name, and revoke the old token when you no longer need it.
 
 ## Expiry
 

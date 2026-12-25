@@ -250,54 +250,6 @@ func TestPlaceKeepsAnExistingFile(t *testing.T) {
 	}
 }
 
-func TestNextData(t *testing.T) {
-	t.Parallel()
-
-	const (
-		data = 3 << 20
-		size = 8 << 20
-	)
-
-	file, err := os.Create(filepath.Join(t.TempDir(), "disk"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	noData(t, file, 0) // An empty file.
-
-	_, err = file.WriteAt([]byte("data"), data)
-
-	err = errors.Join(err, file.Truncate(size))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// A file system without holes reports all of the file as data.
-	next, err := files.NextData(file, 0)
-	if err != nil || next < 0 || next > data {
-		t.Errorf("data from 0 is at %d: %v", next, err)
-	}
-
-	next, err = files.NextData(file, data+1)
-	if err != nil || next != data+1 {
-		t.Errorf("data from inside it is at %d: %v", next, err)
-	}
-
-	noData(t, file, size)
-	noData(t, file, size+1)
-}
-
-func noData(t *testing.T, file *os.File, offset int64) {
-	t.Helper()
-
-	next, err := files.NextData(file, offset)
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("data from %d is at %d: %v; want %v", offset, next, err, io.EOF)
-	}
-}
-
 func TestLimit(t *testing.T) {
 	t.Parallel()
 
@@ -314,5 +266,40 @@ func TestLimit(t *testing.T) {
 
 	if kept.String() != "abcde" {
 		t.Errorf("kept %q", kept.String())
+	}
+}
+
+func TestReplace(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	path := filepath.Join(folder, "file")
+
+	for _, want := range []string{"old", "new"} {
+		err := files.Replace(path, []byte(want))
+		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
+
+		if err != nil || readErr != nil || string(got) != want {
+			t.Fatalf("Replace: %q, %v, %v", got, err, readErr)
+		}
+	}
+
+	taken := filepath.Join(folder, "taken")
+
+	err := os.Mkdir(taken, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A file can't take the place of a folder, and there's no such folder as "no".
+	for _, path := range []string{taken, filepath.Join(folder, "no", "file")} {
+		if files.Replace(path, nil) == nil {
+			t.Errorf("Replace wrote %s", path)
+		}
+	}
+
+	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
+	if err != nil || len(left) > 0 {
+		t.Errorf("Replace left %v: %v", left, err)
 	}
 }

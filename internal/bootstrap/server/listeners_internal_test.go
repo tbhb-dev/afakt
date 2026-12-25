@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
@@ -50,6 +52,9 @@ func socketFolder(t *testing.T) string {
 }
 
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
+	// First, because a test that has the addresses can read the log.
+	err := l.Handler.Handle(ctx, record)
+
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
@@ -60,7 +65,7 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
+	return err //nolint:wrapcheck // A test's handler.
 }
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
@@ -83,6 +88,19 @@ func listenerConfig(host, socket string) config.Config {
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 		},
+	}
+}
+
+func wantStatus(t *testing.T, socket string, pid, requests int) {
+	t.Helper()
+
+	version := listenerConfig("", socket).Version
+	client := serverapi.New(version, func() (string, error) { return socket, nil })
+	want := port.ServerStatus{Version: version, PID: pid, Requests: requests}
+
+	got, err := client.ServerStatus(t.Context())
+	if err != nil || got != want {
+		t.Errorf("status: got %+v, %v, want %+v", got, err, want)
 	}
 }
 
@@ -132,7 +150,10 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil, nil, nil, new(secrets.Creator)) }()
+	go func() {
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil))
+	}()
 
 	defer func() {
 		cancel()

@@ -32,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
 
-Only one `create` or `run` at a time downloads a part of an image. Any other one that needs the same part waits for it, for as long as the first one exists.
+Only one `create` or `run` at a time downloads a part of an image. Any other one that needs the same part waits for it, for as long as the first one exists, but no longer than 6 hours.
 
 ## Effect
 
@@ -54,7 +54,7 @@ None. The waiting command doesn't say that it waits, or for what.
 
 ### What afakt does
 
-It tries to get the lock 10 times a second, without a limit. Then it uses what the first command downloaded, or goes on from there.
+It tries to get the lock 10 times a second. Then it uses what the first command downloaded, or goes on from there. After 6 hours, it fails with the error `image-download-slow`.
 
 ### What to do
 
@@ -62,4 +62,4 @@ Look for another `create` or `run` with `ps aux | grep 'afakt workload'`. Contin
 
 ### Not built yet
 
-Nobody has decided whether `create` should say that it's waiting, or stop after some time.
+Nobody has decided whether `create` should say that it's waiting, or stop sooner.

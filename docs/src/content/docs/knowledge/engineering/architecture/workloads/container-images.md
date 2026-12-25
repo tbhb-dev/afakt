@@ -127,6 +127,7 @@ The program that runs an agent is its harness. The image contains that program. 
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
 - **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=1` for `agy`.
+- **Claude Code starts without questions.** `/home/agent/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
 Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a compatibility layer.
@@ -151,21 +152,54 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 - **Forks of this repository don't get access,** because the packages don't belong to it.
 - **Storage and traffic of the registry are free at the moment.** GitHub gives a month's notice before changing that.
 
+### Signature of the private image
+
+The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
+
+The function that [pulls the private image](#sign-in-to-a-private-registry) always checks this, before any part of the image arrives. No command calls it yet.
+
+1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
+2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
+3. It reads each one, and skips those with a manifest over 4 MiB, a bundle over 1 MiB, or another image as their subject.
+4. One signature has to pass every part of the check:
+
+| Part | What has to be true |
+| --- | --- |
+| Digest | The signature covers the digest from step 1 |
+| Kind | The signed statement is `https://sigstore.dev/cosign/sign/v1`, which `cosign sign` writes. Other statements about the same digest, such as a list of its software, don't count |
+| Signer | The certificate names `afakt-workload-agents.yml` on `main` of `tbhb-dev/tbhbdev-private`, and GitHub Actions as the issuer |
+| Certificate | The authority of `sigstore` issued it, and a public log of certificates has it |
+| Time | The transparency log of `sigstore` has the signature, and a trusted time shows that the certificate was valid then |
+
+If the registry or `sigstore` doesn't answer, the fetch fails with that reason, and not as a missing signature. A signature that the registry lists and no longer has gets an error of its own, because the image itself isn't missing.
+
+**The signature shows who published an image, and not that it's the newest one.** Somebody with write access to the package can still move a tag back to an older image, whose signature stays good.
+
 ### Sign-in to a private registry
 
-The worker pulls every image. Neither the supervisor nor the guest ever sees a token for the registry.
+GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-1. A GitHub App has the right to read packages, and no other right. Its key is a typed [secret](network-credentials.md#place-of-each-secret) on the server.
-2. When a worker needs an image from this registry, it asks the server.
-3. The server uses the key to get a token. It sends the token to the worker. The token expires after one hour.
-4. After pulling the image, the worker discards the token. It lives in memory only, never in a file, an argument, the environment, or a log.
+Today, one function in afakt, `PullImage`, downloads `ghcr.io/tbhb-dev/afakt-workload-agents` on a Mac. No command calls it yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
-- **No worker has a lasting credential.** Somebody who takes over a worker can read these images for as long as the token works.
-- **With `--local`, `afakt` pulls the image with the same code.** The token comes from `afakt server` on the same computer (proposed), which a local agent needs for its model anyway.
-- **An image in the cache doesn't need a token.** Its digest is enough.
-- **Public images don't need a sign-in,** and the worker doesn't send a token for them.
+1. Holding the cache's lock keeps the cleanup away during the download.
+2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
+3. Only parts for this CPU type that aren't in the cache yet get downloaded.
+4. `PullImage` returns the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
 
-**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
+Each failure has a name, and never quotes the registry, an address, or the token:
+
+| Error | Meaning |
+| --- | --- |
+| `image-not-found` | The registry has no such tag or digest |
+| `image-token-refused` | The registry [refuses the token](../../faults/image-token-refused.md), or the account can't read the package |
+| `image-not-signed` | The image has [no valid signature](../../faults/image-not-signed.md), more than 16 of them, or one that the registry lists and no longer has |
+| `image-pull-failed` | Anything else, with a reason such as `the disk is full` |
+
+For the sign-in and the download, these rules hold:
+
+- **A sign-in needs the signature check,** and accepts only a user name and a password. A fetcher with a credential and no `Verify`, or with a refresh or access token, fails before any request. The fetch of a VM archive never calls `Verify`, and refuses a credential the same way.
+- **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
+- **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 
 ## A project's own image
 
@@ -295,7 +329,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. No command signs in to a registry yet, so they all only get public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
@@ -306,8 +340,6 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Does GitHub's registry accept the token of a GitHub App outside GitHub Actions?** Recommendation: test that before anything else here. If GitHub rejects it, the server stores a classic personal access token with the scope `read:packages` as a secret and gives it to the worker for each pull. That token works until somebody revokes it.
-- **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.

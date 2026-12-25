@@ -4,23 +4,12 @@
 package config
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync"
 )
-
-const allowRelativeAssets = false
-
-const linuxFolders = true
 
 // Linux and Windows have no secret store yet, so they have no default socket.
-const (
-	defaultSocket = false
-	socketLimit   = 107
-)
+const defaultSocket = false
 
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {
@@ -54,45 +43,10 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 
 	f.Runtime = first("RUNTIME_DIRECTORY", f.Runtime)
 	if f.Runtime == "" && f.State != "" {
-		f.RuntimeFallback = true
 		f.Runtime = filepath.Join(f.State, "run")
 	}
 
 	return nil
-}
-
-var warnRuntime sync.Once //nolint:gochecknoglobals // Warn once per process, across all sockets.
-
-// SocketPath prepares the runtime directory when a workload needs a socket.
-func (f *Folders) SocketPath(name string) (string, error) {
-	if f.Runtime == "" || !filepath.IsLocal(name) {
-		return "", fmt.Errorf("socket directory or name: %w", os.ErrInvalid)
-	}
-
-	path := filepath.Join(f.Runtime, name)
-
-	err := CheckSocket(path)
-	if err != nil {
-		return "", err
-	}
-
-	if f.RuntimeFallback {
-		err = PrepareDirectory(f.State)
-		if err != nil {
-			return "", err
-		}
-
-		warnRuntime.Do(func() {
-			fmt.Fprintf(os.Stderr, "afakt: no XDG_RUNTIME_DIR, using %q\n", f.Runtime)
-		})
-	}
-
-	err = PrepareDirectory(f.Runtime)
-	if err != nil {
-		return "", err
-	}
-
-	return path, nil
 }
 
 func xdg(lookup func(string) (string, bool), name, fallback, child string) string {
@@ -108,48 +62,4 @@ func xdg(lookup func(string) (string, bool), name, fallback, child string) strin
 	}
 
 	return ""
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	for _, system := range systemDirs(dirs) {
-		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// systemDirs returns the least important file first so later reads win.
-func systemDirs(raw string) []string {
-	var dirs []string
-
-	for dir := range strings.SplitSeq(raw, ":") {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-
-	if len(dirs) == 0 {
-		return []string{"/etc/xdg"}
-	}
-
-	slices.Reverse(dirs)
-
-	return dirs
 }

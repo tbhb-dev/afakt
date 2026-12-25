@@ -29,6 +29,7 @@ const (
 	unavailable   = http.StatusServiceUnavailable
 	cancelled     = string(port.SecretCancelled)
 	badRequest    = "invalid-request"
+	storeDown     = "secret-store-unavailable"
 	nameRule      = "a name has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter"
 )
 
@@ -37,8 +38,8 @@ var errNotAllowed = errors.New("not-allowed")
 // secretHandler returns a status and a body, or an error for secretProblem.
 type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
-// secretRoutes returns what adds one route for secrets or LLM profiles. It checks the
-// caller before anything else.
+// secretRoutes returns what adds one route for the server's own user, such as one for
+// secrets. It checks the caller before anything else.
 func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
 	return func(pattern string, answer secretHandler) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
@@ -50,6 +51,14 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				writer.Header().Set("Connection", "close")
 			}
 
+			writer.Header().Set("Cache-Control", "no-store")
+
+			if err == nil && status == http.StatusNoContent {
+				writer.WriteHeader(status)
+
+				return
+			}
+
 			writer.Header().Set("Content-Type", "application/json")
 
 			if err != nil {
@@ -58,7 +67,6 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				status, body = secretProblem(request.Context(), log, err)
 			}
 
-			writer.Header().Set("Cache-Control", "no-store")
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
@@ -106,6 +114,10 @@ var secretProblems = []struct {
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
 	{llmprofile.ErrInvalidName, http.StatusBadRequest, badRequest, nameRule},
 	{llmprofile.ErrExists, http.StatusConflict, "profile-exists", "this LLM profile exists"},
+	{llmprofile.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the LLM profile " +
+		"changed or was replaced, so view it again"},
+	{errNoPrecondition, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a view of the LLM profile"},
 	{llmprofile.ErrUnknownProvider, unprocessable, "unknown-provider", "no such LLM provider"},
 	{llmprofile.ErrSecretTypeMismatch, unprocessable, "secret-type-mismatch", "the LLM " +
 		"provider takes another type of secret"},
@@ -125,11 +137,31 @@ var secretProblems = []struct {
 	{nil, unprocessable, "tool-failed", "the vendor's tool failed"},
 	{nil, http.StatusBadGateway, "check-failed", "the server couldn't check the value"},
 	{secrets.ErrAuditUnavailable, unavailable, "audit-unavailable", "the audit log failed"},
-	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the store is locked"},
-	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "the store refused access"},
+	// Only a create and its dry run reach the store, so these three can name it.
+	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the keychain is locked, " +
+		"so the server didn't create the secret. Log in at the Mac, or run security " +
+		"unlock-keychain, and try again"},
+	{port.ErrSecretStoreUnanswered, unavailable, "secret-store-unanswered", "the keychain " +
+		"didn't answer in time, so the server didn't create the secret. If the Mac shows a " +
+		"window about afakt, choose Always Allow there, and try again"},
+	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "macOS refused access to " +
+		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
+		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
-	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store " +
+	{port.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
+		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
+	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
+		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
+		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
+	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
+		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
+		"a folder of your own, and start it again"},
+	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
+		"secrets, because another user could change its data folder or one above it. The " +
+		"warning at the start of its log names that folder. Make it yours, take away the " +
+		"others' write permission with chmod go-w, and start the server again"},
+	{port.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 }
 

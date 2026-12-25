@@ -18,7 +18,7 @@ vm-base-*)
     cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/{typeid,workload} \
     internal/support/{guestconn,safego,wire} api/guest ':(glob)api/*' \
     cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
-    ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest'
   # Skip the kernel configuration that only another host's image reads.
   if [[ $IMAGE == vm-base-hyperv-amd64 ]]; then
     set -- "$@" ':(exclude)images/kernel/virtio-amd64.config' ':(exclude)images/kernel/vz-arm64.config' \
@@ -32,11 +32,32 @@ esac
 # A change to publishing or signing republishes every image, so latest carries a signature.
 set -- "$@" .github/release/{push-built,sign-image}.sh
 # Only the build carrying latest completed publication. Without one, or without
-# the package (3), publish.
+# the package (3), publish. Treat registry read failures as fatal.
 scripts=$(dirname "$0")
-status=0
-build=$("$scripts/latest-build.sh" "$IMAGE") || status=$?
-((status == 0 || status == 3)) || exit 1
+latest_build() {
+  local status=0 out
+  out=$("$scripts/latest-build.sh" "$1") || status=$?
+  case $status in
+  0) printf '%s\n' "$out" ;;
+  3) ;;
+  *) return "$status" ;;
+  esac
+}
+build=""
+case "$IMAGE" in
+vm-base-amd64 | vm-base-arm64)
+  # Rebuild both architectures whenever their latest tags disagree so a partial
+  # failure or cancelled signing never strands a guest fix.
+  amd64=$(latest_build vm-base-amd64)
+  arm64=$(latest_build vm-base-arm64)
+  if [[ -n $amd64 && $amd64 == "$arm64" ]]; then
+    build=$amd64
+  fi
+  ;;
+*)
+  build=$(latest_build "$IMAGE")
+  ;;
+esac
 if [[ -n $build ]] && commit=$(git rev-parse --verify --quiet "${build#* }^{commit}"); then
   if git diff --quiet "$commit" HEAD -- "$@"; then
     exit 0

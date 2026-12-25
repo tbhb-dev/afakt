@@ -52,13 +52,13 @@ Each time a breaker opens, a block starts, or a quarantine starts, afakt writes 
 | Memory of the proxy | A fixed limit | cgroup on Linux, a [job object](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects) on Windows, and a limit of the system on macOS |
 | Threads of the proxy | A limit on Linux only | cgroup |
 | Disks | The size of each, from the spec | The virtual disk |
-| Free space on the host | `create` refuses below 10 GiB | Worker |
+| Free space on the host | `create` and `run` refuse below 10 GiB | The local launcher on macOS. Later, the worker too |
 | Calls into the guest | 16 at a time, and 16 live commands, without main processes | Proxy |
 | Output of one command | 16 MiB in the guest | Guest |
 | Time | `ttl`, `idle_timeout`, and `active_deadline` | Supervisor |
 
 - **Threads on macOS and Windows are an accepted gap.** A proxy under the guest's control can start threads until its memory limit stops it. In tests with 1,000 threads, other programs on the host ran as before.
-- **The sum of all limits can be more than the host has.** Disks only take the space they use. The worker looks at the free space before it takes a workload.
+- **The sum of all limits can be more than the host has.** Disks only take the space they use. On a Mac, the local launcher looks at the free space before it starts a workload. The worker's part isn't built yet.
 - **On Linux, the kernel ends a hypervisor process that goes over its memory limit.** The supervisor and the proxy are in other cgroups, so they stay up and report the reason.
 
 ## Traffic limits
@@ -232,13 +232,13 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 ## In the first iteration
 
 - **The limits on CPU, memory, and disks** are there, with fixed sizes.
-- **There's no network,** so traffic limits, breakers, and the block have nothing to do yet.
+- **There's no network beyond the model,** so traffic limits, breakers, and the block have nothing to do yet.
 - **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files.
 - **Time limits don't exist** for local workloads.
 
 ## Open questions
 
-- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after collecting a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
+- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after some weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
 - **Does a guest need a new key when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
 - **How does afakt save the memory of a paused machine on Linux?** Freezing the hypervisor process from outside probably prevents it from answering its own API, which is what saves the memory. Recommendation: test it while keeping the freeze as step 2, because it needs nothing from a process that may be hostile. If the save doesn't work then, unfreeze the process after step 5, and have its API pause the machine and save the memory, with a time limit. The guest runs on for a moment, but it has no connection left. Until that's tested, a quarantine on Linux keeps the disks only.
 - **What does the watchdog do if its timer was running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.

@@ -2,20 +2,22 @@
 // Copyright Tony Burns
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { parse } from "parse5"
-import { parse as yaml } from "yaml"
-import { generateId, resolveLink } from "@afakt/starlight-links"
+import { parse as yaml, stringify } from "yaml"
+import { copyLink, generateId, resolveLink } from "@afakt/starlight-links"
 import { convert } from "./convert.mjs"
 
-// Only consult HTML for the URLs Astro assigned to assets. Keep images with
-// identical alt text in source order and exclude D2's generated pictures.
-function assets(file) {
+const attributes = node => Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value]))
+
+// Find the URLs that Astro assigned to assets. Keep images with identical alt text
+// in source order and exclude D2's generated pictures.
+function assets(file, html) {
   const images = new Map()
   let tokens
   function visit(node) {
-    const attrs = Object.fromEntries((node.attrs ?? []).map(a => [a.name, a.value]))
+    const attrs = attributes(node)
     if ("data-d2" in attrs) return
     if (node.tagName === "img") {
       const alt = attrs.alt ?? ""
@@ -25,7 +27,7 @@ function assets(file) {
     if (node.tagName === "a" && /\/tokens\.[\w-]+\.json$/.test(attrs.href)) tokens = attrs.href
     node.childNodes?.forEach(visit)
   }
-  visit(parse(readFileSync(file, "utf8")))
+  visit(html)
   return (url, alt) => {
     const src = url === "tokenFile" ? tokens : images.get(alt ?? "")?.shift()
     if (src) return src
@@ -34,7 +36,92 @@ function assets(file) {
   }
 }
 
-function build(config, dir, registry, origin) {
+const text = value => ({ type: "text", value })
+const paragraph = children => ({ type: "paragraph", children })
+const list = items => ({
+  type: "list", spread: false, children: items.map(children => ({ type: "listItem", spread: false, children })),
+})
+const inside = node => node.childNodes.flatMap(toMarkdown)
+
+function unknown({ nodeName, parentNode }) {
+  throw new Error(`can't convert <${nodeName}> in <${parentNode.nodeName}> to Markdown`)
+}
+
+function elements(node, ...names) {
+  return node.childNodes.filter(child => {
+    if (child.nodeName === "#text" && !child.value.trim()) return false
+    return names.includes(child.nodeName) || unknown(child)
+  })
+}
+
+// One value stays on the line of its name. Several values get a list of their own.
+function row(node) {
+  const [name, ...values] = elements(node, "dt", "dd").map(inside)
+  return values.length === 1
+    ? [paragraph([...name, text(": "), ...values[0]])]
+    : [paragraph([...name, text(":")]), list(values.map(value => [paragraph(value)]))]
+}
+
+const converters = {
+  "#text": ({ value }) => text(value.replace(/\s+/g, " ")),
+  a: node => ({ type: "link", url: attributes(node).href, children: inside(node) }),
+  dl: node => list(elements(node, "div").map(row)),
+  h2: node => ({ type: "heading", depth: 2, children: inside(node) }),
+  p: node => paragraph(inside(node)),
+  section: node => elements(node, "dl", "h2", "p", "ul").map(toMarkdown),
+  span: inside,
+  ul: node => list(elements(node, "li").map(item => [paragraph(inside(item))])),
+}
+
+function toMarkdown(node) {
+  return (converters[node.nodeName] ?? unknown)(node)
+}
+
+// The blocks that a component marked with data-markdown, before and after the page's own text.
+export function marked(html) {
+  const before = []
+  const after = []
+  let blocks = before
+  function visit(node) {
+    const attrs = attributes(node)
+    if (attrs.class?.split(" ").includes("sl-markdown-content")) blocks = after
+    else if ("data-markdown" in attrs) blocks.push(toMarkdown(node))
+    else node.childNodes?.forEach(visit)
+  }
+  visit(html)
+  return { before: before.flat(), after: after.flat() }
+}
+
+// A link starts at the root, so that it works on any site that serves the build.
+export function address(url, page) {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) return url
+  const { pathname, search, hash } = new URL(url, new URL(page, "https://docs.invalid"))
+  return copyLink(pathname + search + hash)
+}
+
+// The page's status and date, from the row below its title.
+function shown(node) {
+  const value = attributes(node)["data-attributes"]
+  if (value) return JSON.parse(value)
+  for (const child of node.childNodes ?? []) {
+    const found = shown(child)
+    if (found) return found
+  }
+}
+
+// Astro routes write some of the copies, so this reads every one of them.
+function addAttributes(dir) {
+  for (const entry of readdirSync(dir, { recursive: true })) {
+    if (basename(entry) !== "index.md") continue
+    const file = join(dir, entry)
+    const found = shown(parse(readFileSync(join(dirname(file), "index.html"), "utf8")))
+    if (!found) continue
+    const fields = stringify(found, { lineWidth: 0 })
+    writeFileSync(file, readFileSync(file, "utf8").replace("\n---\n", () => "\n" + fields + "---\n"))
+  }
+}
+
+function build(config, dir, registry) {
   const root = fileURLToPath(new URL("content/docs/", config.srcDir))
   for (const entry of readdirSync(root, { recursive: true })) {
     if (!/\.mdx?$/.test(entry)) continue
@@ -46,23 +133,25 @@ function build(config, dir, registry, origin) {
     const output = join(fileURLToPath(dir), id)
     const html = join(output, "index.html")
     if (!existsSync(html)) continue
-    const page = new URL(join(config.base, id, "/"), config.site ?? origin)
-    let lookup
+    const page = join(config.base, id, "/")
     try {
+      const tree = parse(readFileSync(html, "utf8"))
       const result = convert(source.slice(header[0].length), {
         title: data.title, description: data.description, isMdx: entry.endsWith(".mdx"), registry,
-        resolve: url => new URL(resolveLink(url, file, root, config.base, yaml) ?? url, page).href,
+        ...marked(tree),
+        resolve: url => address(resolveLink(url, file, root, config.base, yaml) ?? url, page),
         diagram: url => readFileSync(new URL(url, file), "utf8"),
-        image: (url, alt) => (lookup ??= assets(html))(url, alt),
+        image: assets(html, tree),
       })
       writeFileSync(join(output, "index.md"), result)
     } catch (error) {
       throw new Error(entry + ": " + error.message, { cause: error })
     }
   }
+  addAttributes(fileURLToPath(dir))
 }
 
-export default function asMarkdown({ origin, registry } = {}) {
+export default function asMarkdown({ registry } = {}) {
   return {
     name: "starlight-as-markdown",
     hooks: {
@@ -73,7 +162,7 @@ export default function asMarkdown({ origin, registry } = {}) {
           name: "starlight-as-markdown",
           hooks: {
             "astro:config:done"(context) { config = context.config },
-            "astro:build:done"({ dir }) { build(config, dir, registry, origin) },
+            "astro:build:done"({ dir }) { build(config, dir, registry) },
           },
         })
       },

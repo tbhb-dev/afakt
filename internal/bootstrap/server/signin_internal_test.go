@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -21,8 +22,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/service"
 )
 
 const (
@@ -30,6 +35,7 @@ const (
 	dryRunRoute = createRoute + "?dry_run=true"
 	newSignIn   = `{"name":"claude","type":"claude-code-oauth-token"`
 	private     = 0o700
+	tcpAddress  = "tcp-address" // A file.
 )
 
 func signIn() string {
@@ -55,7 +61,7 @@ func (f fakeClaude) Check(
 ) (port.SecretAccount, error) {
 	f(home)
 
-	return port.SecretAccount{ClientID: "", Name: ""}, nil
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -64,12 +70,16 @@ func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
 	return "/claude", nil
 }
 
-// slowStore takes longer for a value than a server that doesn't wait for it takes to stop:
-// 5 seconds for the open requests, and about one for Temporal.
+// slowStore saves its one value once the test closes end, so the test decides what happens
+// during the save.
 type slowStore struct {
 	*secretstoretest.Fake
 
-	started chan struct{}
+	started, end chan struct{}
+}
+
+func newSlowStore(values *secretstoretest.Fake) slowStore {
+	return slowStore{values, make(chan struct{}), make(chan struct{})}
 }
 
 func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
@@ -78,8 +88,30 @@ func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err() //nolint:wrapcheck // A fake.
-	case <-time.After(10 * time.Second):
-		return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+	case <-s.end:
+	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
+	}
+
+	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+}
+
+// endSave expects the server to still run after enough, ends the save, and returns what the
+// server stopped with. A server that doesn't wait for the save has stopped before.
+func (s slowStore) endSave(t *testing.T, enough <-chan time.Time, stopped <-chan error) error {
+	t.Helper()
+
+	<-enough
+
+	select {
+	case err := <-stopped:
+		t.Error("the server stopped during the save")
+		close(s.end)
+
+		return err
+	default:
+		close(s.end)
+
+		return <-stopped
 	}
 }
 
@@ -94,7 +126,8 @@ func stateFolder(t *testing.T) string {
 }
 
 // startSignIns runs a whole server whose database is in state, or in memory. It returns
-// what sends a request, and what stops the server.
+// what sends a request, and what stops the server. It leaves the
+// server's TCP address in state.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
 	dial llmupstream.Dial, roots *x509.CertPool,
@@ -118,7 +151,10 @@ func startSignIns(
 
 	for range 2 {
 		select {
-		case <-addresses:
+		case address := <-addresses:
+			if state != "" && address != cfg.Server.Socket {
+				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
+			}
 		case err := <-done:
 			t.Fatal(err)
 		}
@@ -237,14 +273,19 @@ func TestDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
-	t.Parallel()
-
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	slow := slowStore{values, make(chan struct{})}
+	slow := newSlowStore(values)
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, nil, nil)
+
+	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	requireOK(t, err)
+
+	folder := t.TempDir()
+	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
 
 	created := make(chan int, 1)
 
@@ -255,7 +296,32 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
-	err := stop()
+	requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+
+	stopped := make(chan error, 1)
+
+	go func() { stopped <- stop() }()
+
+	// The save has to last longer than a server that doesn't wait for it takes to stop: 5
+	// seconds for the open request, which only the real clock ends, and a moment for the rest.
+	enough := time.After(6 * time.Second)
+
+	<-time.After(time.Second) // The port closes at once, and the save goes on.
+
+	for range 4 { // Three misses are a hang, and then the restart fails.
+		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	}
+
+	// #nosec G304 -- As above.
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
+		t.Errorf("the watchdog's record: %s, %v", record, err)
+	}
+
+	// Only now, so that this time passes while the tests run that can't be parallel.
+	t.Parallel()
+
+	err = slow.endSave(t, enough, stopped)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("stop: %v, want the end of the time for requests", err)
 	}
@@ -307,7 +373,8 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "secret-store-unavailable") {
+		!strings.Contains(answer, "secret-store-unavailable") ||
+		!strings.Contains(answer, "only in memory") {
 		t.Errorf("create: %d %s", status, answer)
 	}
 
@@ -330,53 +397,98 @@ func TestSignInHomes(t *testing.T) {
 		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
 	}
 
-	const good = "good"
+	const good, symlink = "good", "link"
 
-	for name, prepare := range map[string]func(store string) error{
-		good: func(string) error { return nil },
-		"link": func(store string) error {
+	cases := map[string]struct {
+		prepare  func(store string) error
+		noFolder bool
+		postgres string
+		wantErr  error
+	}{
+		good: {func(string) error { return nil }, false, "", nil},
+		symlink: {func(store string) error {
 			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
 
 			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
+		}, false, "", port.ErrSecretStoreUnavailable},
+		"open parent": {func(store string) error {
+			return open(filepath.Dir(store))
+		}, false, "", secrets.ErrOpenFolder},
+		"open parent of a link": {func(store string) error {
+			return errors.Join(
+				os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved),
+			)
+		}, false, "", secrets.ErrOpenFolder},
+		"postgres": {
+			func(string) error { return nil }, false, "postgres://db", secrets.ErrPostgres,
 		},
-		"open parent": func(store string) error { return open(filepath.Dir(store)) },
-		"open parent of a link": func(store string) error {
-			return errors.Join(os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved))
+		"postgres no folder": {
+			func(string) error { return nil }, true, "postgres://db", secrets.ErrPostgres,
 		},
-		"postgres": func(string) error { return nil },
-	} {
+		"memory": {func(string) error { return nil }, true, "", secrets.ErrMemoryDatabase},
+	}
+
+	for name, test := range cases {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
 		requireOK(t, os.MkdirAll(left, private))
-		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), prepare(store)))
+		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), test.prepare(store)))
 
-		cfg, want := listenerConfig("", ""), "<nil>"
-		cfg.Folders.Store = store
+		cfg, want := listenerConfig("", ""), "{}"
+		if !test.noFolder {
+			cfg.Folders.Store = store
+		}
 
-		switch name {
-		case good:
+		cfg.PostgresURL = test.postgres
+
+		if name == good {
 			want = "{" + filepath.Dir(left) + "}"
-		case "postgres":
-			cfg.PostgresURL = "postgres://db"
 		}
 
-		var logs bytes.Buffer
+		checkSignInCase(t, name, name == good, name == symlink, cfg, root, store, left, want,
+			test.wantErr)
+	}
+}
 
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		got := fmt.Sprint(signInHomes(t.Context(), log, cfg))
+func checkSignInCase(
+	t *testing.T, name string, isGood, isLink bool, cfg config.Config,
+	root, store, left, want string, wantErr error,
+) {
+	t.Helper()
 
-		_, err := os.Stat(left)
-		_, linkErr := os.Stat(store + "/link.sock")
+	var logs bytes.Buffer
 
-		if got != want || errors.Is(err, fs.ErrNotExist) != (name == good) || linkErr != nil {
-			t.Errorf("%s: got %s, want %s, and what's left: %v, %v", name, got, want, err, linkErr)
-		}
+	homes, gotErr := signInHomes(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), cfg)
+	if fmt.Sprint(homes) != want || !errors.Is(gotErr, wantErr) {
+		t.Errorf("%s: got %v, %v, want %s, %v", name, homes, gotErr, want, wantErr)
+	}
 
-		text := logs.String()
-		if named := strings.Contains(text, "hold a token") &&
-			strings.Contains(text, filepath.Dir(left)); named == (name == good) {
-			t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
-		}
+	if isLink && errors.Is(gotErr, secrets.ErrOpenFolder) {
+		t.Errorf("%s: symlink must not report ErrOpenFolder: %v", name, gotErr)
+	}
+
+	if gotErr != nil && strings.Contains(gotErr.Error(), root) {
+		t.Errorf("%s: error must not contain path: %v", name, gotErr)
+	}
+
+	checkSignInLeft(t, name, isGood, cfg.Folders.Store != "", store, left, logs.String())
+}
+
+func checkSignInLeft(
+	t *testing.T, name string, isGood, hasStore bool, store, left, text string,
+) {
+	t.Helper()
+
+	_, err := os.Stat(left)
+	_, linkErr := os.Stat(store + "/link.sock")
+
+	if errors.Is(err, fs.ErrNotExist) != isGood || linkErr != nil {
+		t.Errorf("%s: left %v, link %v", name, err, linkErr)
+	}
+
+	named := strings.Contains(text, "hold a token") && strings.Contains(text, filepath.Dir(left))
+	if named != (!isGood && hasStore) {
+		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 	}
 }
 

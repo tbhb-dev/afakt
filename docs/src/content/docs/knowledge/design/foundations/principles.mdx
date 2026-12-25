@@ -33,7 +33,7 @@ Tie every layer back to a product and preserve its identity across tasks. A Huma
 
 The planning layer sets priorities. Use [factory displays](/knowledge/design/foundations/display-levels/) to show work in progress in both operations and project views. Show one record across the board, list, and session.
 
-Use the same tokens, color meanings, status marks, type, and components everywhere. Follow [Alarms](/knowledge/design/patterns/alarms/) for priority, delivery, and recovery. Match each alarm’s color, priority, and response behavior in every layer. Provide [inbox](/knowledge/design/patterns/inbox-and-triage/), [search](/knowledge/design/patterns/search/), [command palette](/knowledge/design/patterns/command-palette/), and [activity history](/knowledge/design/patterns/activity-history/) throughout.
+Use the same tokens, color meanings, status marks, type, and components everywhere. Follow [Alarms](/knowledge/design/patterns/alarms/), so that an alarm has the same level, color, and state in every layer. Provide [inbox](/knowledge/design/patterns/inbox-and-triage/), [search](/knowledge/design/patterns/search/), [command palette](/knowledge/design/patterns/command-palette/), and [activity history](/knowledge/design/patterns/activity-history/) throughout.
 
 ## Attention and alarms
 
@@ -45,9 +45,9 @@ Healthy runs, hosts, pull requests, and routine retries appear in gray. Use colo
 
 [Color](/knowledge/design/foundations/color/) and [state chips](/knowledge/design/components/status/state-chip/).
 
-### Priority without color
+### Levels without color
 
-Distinguish Watch (a condition to watch) from Decision (a choice to make) by symbol and word. Pair each priority number and word with a triangle, diamond, or circle so the alarm reads in grayscale.
+Distinguish Watch (a condition to watch) from Decision (a choice to make) by symbol and word. Pair the word now with a triangle and today with a diamond, so that an alarm reads in grayscale.
 
 #### Where it applies
 
@@ -55,17 +55,17 @@ Distinguish Watch (a condition to watch) from Decision (a choice to make) by sym
 
 ### Interrupt only for immediate harm
 
-Follow [Alarms](/knowledge/design/patterns/alarms/) for priority, delivery, and recovery. Lead with the consequence and next action, and keep conditions that don’t need a response in diagnostics.
+Follow [Alarms](/knowledge/design/patterns/alarms/). Lead with the consequence and next action, and keep conditions that don’t need a response in diagnostics.
 
-- P1 High interrupts and sends a push notification because harm has begun or is imminent.
-- P2 Medium waits in the visible queue with time left before its deadline.
-- P3 Low, the usual case, waits in the visible queue until the next review.
+- A new alarm of the level `now` interrupts speech once, because somebody has to act at once.
+- An alarm of the level `today` appears in the list without an interruption.
+- A summary entry isn’t an alarm. The operator sees it the next time they look.
 
-The factory alarm policy takes precedence over shared attention guidance for retries, priority, and push notifications.
+For retries, levels, and messages to the phone, the [alarm architecture](/knowledge/engineering/architecture/alarms/) takes precedence over shared attention guidance.
 
 #### Where it applies
 
-[Alarm policy](/knowledge/design/patterns/alarms/), [incident triage](/knowledge/design/patterns/alarms/#rank-incidents-by-scope), and [notifications](/knowledge/design/patterns/notifications/).
+[Alarms](/knowledge/design/patterns/alarms/), [inbox and triage](/knowledge/design/patterns/inbox-and-triage/), and [notifications](/knowledge/design/patterns/notifications/).
 
 ### Local alarms first
 
@@ -73,28 +73,23 @@ Show alarms in the operator’s scope first. A problem on one item appears in th
 
 #### Where it applies
 
-[Incident summaries](/knowledge/design/patterns/alarms/).
+[Alarm list](/knowledge/design/components/status/alarm-list/).
 
-### Group by cause
+### One alarm for each cause
 
-An alarm flood occurs when alarms arrive faster than the operator can respond. Group symptoms by cause so the operator sees one entry with the highest priority and can inspect every affected item.
-
-#### Where it applies
-
-[Flood control](/knowledge/design/patterns/alarms/#handle-an-alarm-flood).
-
-### Suppression and recovery
-
-Suppression withholds announcements while the fault may persist. Show each state and its count separately from confirmed recovery, with the conditions for restoring the alarm.
-
-- **Shelved** means the operator paused announcements until a set time.
-- **Suppressed by design** means the system withholds announcements in a specific mode.
-- **Out of service** means a maintainer withdrew the alarm for maintenance.
-- **Disabled** means the system stopped evaluating the rule.
+An [alarm overload](/knowledge/engineering/architecture/alarms/definitions/#alarm-overload) means that more alarms arrive than people can read. Show one alarm for each cause, and let the operator inspect every affected item from there.
 
 #### Where it applies
 
-[Alarm badges](/knowledge/design/components/status/alarm-badge/) and [restoration](/knowledge/design/patterns/alarms/#withhold-announcements).
+[Causes and alarms](/knowledge/engineering/architecture/alarms/#from-a-fault-to-an-alarm).
+
+### Shelving hides nothing
+
+A shelved alarm keeps its level and its place in the list, with the time when the shelving ends. Only the messages to the operator wait. The fault may persist.
+
+#### Where it applies
+
+[Alarm badges](/knowledge/design/components/status/alarm-badge/) and [shelving](/knowledge/engineering/architecture/alarms/delivery/#shelving).
 
 ## Visible context
 
@@ -118,7 +113,7 @@ Insights dashboards, [pinned measures](/knowledge/design/patterns/entry-and-retu
 
 Keep the facts needed for a decision in reading order even at high zoom. Tooltips explain terms, and only details such as older history, raw records, or a row’s final disposition can collapse.
 
-Stack overlapping controls by interaction, never by urgency. Contrasting surfaces and borders separate layers without shadows or lift, and a priority change updates the badge without covering the decision. The frame and the dimmed page set the help overlay apart. It has no shadow.
+Stack overlapping controls by interaction, never by urgency. Contrasting surfaces and borders separate layers without shadows or lift, and a change of level updates the badge without covering the decision. The frame and the dimmed page set the help overlay apart. It has no shadow.
 
 #### Where it applies
 
@@ -172,7 +167,7 @@ Platform administration, policy, and [decision controls](/knowledge/design/compo
 
 ### Short paths
 
-Choose between more choices per screen and more levels based on the task. Keep Factory and active alarms one action away.
+Choose between more choices per screen and more levels based on the task. Keep Factory and Alarms one action away.
 
 #### Where it applies
 
@@ -222,14 +217,14 @@ Bind each reusable component to its service record type so every instance reflec
 
 Radix Colors supplies the four dark scales.
 
-Rockwell’s Process HMI Style Guide informs the level hierarchy, item panels, and alarm summaries. In both modes, use contrasting values, muted labels, and visible fault outlines. Keep three priorities in place of the guide’s four. Use steady marks so recognition never depends on blinking.
+Rockwell’s Process HMI Style Guide informs the level hierarchy, item panels, and alarm lists. In both modes, use contrasting values, muted labels, and visible fault outlines. Keep two alarm levels in place of the guide’s four priorities. Use steady marks so recognition never depends on blinking.
 
 The International Society of Automation (ISA) publishes standards for operations. Human-Machine Interface (HMI) design applies them to displays and controls.
 
 - [ISA-101](https://www.isa.org/documents/d/isa-public/isa-101-01-toc) separates display hierarchy from visual style in a human-machine interface for operations.
 - [High-performance HMI](https://blog.isa.org/the-high-performance-hmi) guides quiet normal states, context for measures, and overview displays.
-- [ISA-18.2](https://www.isa.org/standards-and-publications/isa-standards/isa-18-committee) informs alarm priorities, flood control, and visible suppression.
-- [ISA-88](https://www.isa.org/standards-and-publications/isa-standards/isa-88-committee) informs modular reuse of typed elements.
+- [ISA-18.2](https://www.isa.org/standards/isa-18-series-of-standards) informs alarm states, shelving, and limits on alarm overload.
+- [ISA-88](https://www.isa.org/standards/isa-88-series-of-standards) informs modular reuse of typed elements.
 - [Inductive Automation’s guide to interface design](https://assets.inductiveautomation.com/s3fs-production/2023-07/Share_Jul23_ExceptionalIndustrySpecificHMIs.pdf) connects navigation, trends, and layouts to the operator’s task and screen size.
 - [Display guidelines from the Abnormal Situation Management (ASM) Consortium](https://process.honeywell.com/content/dam/process/en/documents/document-lists/doc_asm-consortium/presentations/July%2014%202009%20-%20ASM%20Display%20Guidelines%20-%20Overview%20Slides.pdf#page=30) guide the use of clear boundaries for quick recognition.
 - [The High Performance HMI Handbook](https://books.google.com/books?vid=ISBN9780977896912) informs the choice of flat graphics over simulated lighting.

@@ -9,16 +9,18 @@
       "enum": ["ready", "not-loaded", "unavailable", "needs-rotation", "secret-deleted"]
     },
     "LLMProfileStateReason": {
-      "description": "Why the profile isn't ready.",
+      "description": "Why the profile isn't ready. With secret-refused, the provider last answered 401 to a request with the secret, and the gateway goes on using it.",
       "type": "string",
       "enum": [
         "secret-store-locked",
         "secret-store-denied",
+        "secret-store-unanswered",
         "secret-store-unavailable",
         "audit-unavailable",
         "secret-needs-rotation",
         "secret-missing",
-        "secret-deleted"
+        "secret-deleted",
+        "secret-refused"
       ]
     },
     "LLMProfile": {
@@ -79,6 +81,24 @@
         "provider": {"description": "The LLM provider.", "type": "string", "maxLength": 64},
         "name": {"description": "The name, unique for its provider and project.", "type": "string", "maxLength": 256},
         "secret_id": {"description": "The secret's ID.", "type": "string", "maxLength": 64}
+      }
+    },
+    "UpdateLLMProfileRequest": {
+      "description": "A JSON Patch that points an LLM profile to another secret.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {"$ref": "#/$defs/LLMProfilePatch"}
+    },
+    "LLMProfilePatch": {
+      "description": "The only change that an LLM profile takes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path", "value"],
+      "properties": {
+        "op": {"description": "What to do with the field.", "type": "string", "enum": ["replace"]},
+        "path": {"description": "The field, always /secret_id.", "type": "string", "pattern": "^/secret_id$", "maxLength": 10},
+        "value": {"description": "The other secret's ID.", "type": "string", "maxLength": 64}
       }
     }
   }

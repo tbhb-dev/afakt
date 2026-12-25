@@ -21,8 +21,10 @@ import (
 )
 
 const (
-	// maxGuestText is about how much of the guest's text an error carries.
-	maxGuestText = 200
+	// maxGuestText is about how much of the guest's text an error carries. It has
+	// room for the 256 bytes of a wire.Quote and the words before it, so that a
+	// quoted text stays whole.
+	maxGuestText = 320
 	// The most answers that no call waits for: a rate, and a burst.
 	droppedPerSecond, droppedBurst = 100, 200
 )
@@ -63,8 +65,8 @@ type Control struct {
 	// outbox has no buffer, so that a message which the writer didn't take never
 	// reaches the guest.
 	outbox chan []byte
-	// cancels has the newest notices that cancel a call. Only sent calls get one,
-	// so there's room for each while the guest doesn't read.
+	// cancels has the notices that cancel an exec. Each holds the slot of its call
+	// until the writer has written and flushed it.
 	cancels chan []byte
 	slots   chan struct{} // a call holds one
 	checks  chan struct{} // a call of health holds one of these instead
@@ -151,6 +153,12 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 	// arrived. Closing the body would discard that, and with it exit reports.
 	working.Wait()
 
+	// The calls that still wait hear of the end from done.
+	control.mu.Lock()
+	clear(control.pending)
+	clear(control.starts)
+	control.mu.Unlock()
+
 	control.why = s.reason()
 	close(control.done)
 }
@@ -160,18 +168,26 @@ func (s *session) control(writer http.ResponseWriter, request *http.Request) {
 // for it leaves at its own time limit.
 func (c *Control) write(writer io.Writer, flush func() error, closed <-chan struct{}) {
 	for {
-		var next []byte
+		var (
+			next   []byte
+			notice bool
+		)
 
 		select {
 		case <-closed:
 			return
 		case next = <-c.outbox:
 		case next = <-c.cancels:
+			notice = true
 		}
 
 		// The end of the session unblocks this.
 		if shared.WriteMessage(writer, next) != nil || flush() != nil {
 			return
+		}
+
+		if notice {
+			<-c.slots
 		}
 	}
 }
@@ -240,11 +256,6 @@ func (c *Control) received(data []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// A start that the guest refused is followed by no exit.
-	if got.err != nil {
-		delete(c.starts, callID)
-	}
-
 	waiting, ok := c.pending[callID]
 	if !ok {
 		if !c.dropped.take(time.Now()) {
@@ -254,7 +265,9 @@ func (c *Control) received(data []byte) error {
 		return nil
 	}
 
-	if got.err == nil {
+	if got.err != nil {
+		delete(c.starts, callID) // no exit follows a start that the guest refused
+	} else {
 		err := waiting.method.check(c.checker, got.result)
 		if err != nil {
 			return err

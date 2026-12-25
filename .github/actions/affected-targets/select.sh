@@ -212,11 +212,8 @@ label_sets() {
 manual='(^\[|, )manual(, |\]$)'
 manual_tags='any(.attribute[]; .name == "tags" and (.stringListValue | index("manual") != null))'
 query_candidates() {
-  local dir=$1 scope=$2 excluded_manual candidates
-  shift 2
-  # shellcheck disable=SC2016 # The child shell expands its positional arguments.
-  local -a query=(bash -c 'cd -- "$1" && shift && exec "$@"' _ "$dir" bazel "$@" query)
-  run_step "$step" "${query[@]}" --output=streamed_jsonproto \
+  local scope=$1 excluded_manual candidates
+  run_step "$step" bazel query --output=streamed_jsonproto \
     "attr(tags, '$manual', kind('.*_test rule|test_suite rule', $scope))" >"$out/manual.json" || return
   excluded_manual=$(jq -rs "map(.rule | select($manual_tags) | .name | @json) | \"set(\" + join(\" \") + \")\"" \
     "$out/manual.json" 2>>"$log") || return
@@ -226,29 +223,47 @@ query_candidates() {
     ((kind('.*_test rule', $scope) except $excluded_manual)
     + tests(\$suites except $excluded_manual))"
   [[ -z ${QUERY:-} ]] || candidates="($candidates) intersect ($QUERY)"
-  run_step "$step" "${query[@]}" --strict_test_suite --output=label "$candidates" || return
+  run_step "$step" bazel query --strict_test_suite --output=label "$candidates" || return
   [[ ${BUILD_TARGETS:-} == true ]] || return 0
   # Building a target builds what it names, so only the targets that no test
   # or other target names need to join.
-  run_step "$step" "${query[@]}" --output=streamed_jsonproto \
+  run_step "$step" bazel query --output=streamed_jsonproto \
     "kind(rule, $scope) except attr(tags, '$manual', $scope)" >"$out/rules.json" || return
   jq -rs '[.[].rule] | (map(select(.ruleClass | test("_test$|^test_suite$") | not) | .name)
     - map(.ruleInput[]?))[]' "$out/rules.json" 2>>"$log"
 }
 
+# bazel_with_candidates: prints a program that runs Bazel with the common
+# candidates in place of their stand-in. Linux allows 128 KiB in an argument,
+# so the query goes into a file. No target has the stand-in's name, so a query
+# that keeps it fails.
+stand_in=//:affected-targets-common-candidates
+bazel_with_candidates() {
+  printf '#!/usr/bin/env bash\nstand_in=%q\n' "$stand_in"
+  cat <<'WRAPPER'
+set -euo pipefail
+dir=${0%/*}
+candidates=$(<"$dir/common-set")
+args=()
+for arg; do
+  if [[ $arg == *"$stand_in"* ]]; then
+    printf '%s\n' "${arg//"$stand_in"/"$candidates"}" >"$dir/query"
+    arg=--query_file=$dir/query
+  fi
+  args+=("$arg")
+done
+exec bazel "${args[@]}"
+WRAPPER
+}
+
 check_base_candidates() {
-  local scope=$1 prefix status=0
-  step='locating the Bazel workspace'
-  prefix=$(git rev-parse --show-prefix 2>>"$log") || return
-  run_step 'creating the base worktree' git worktree add --quiet --detach "$out/base" "$BASE_SHA" >/dev/null || return
+  local scope=$1
+  # One Bazel server reads both commits here, as it does for TD, so it keeps
+  # what it loaded. finish restores the head after a failure.
+  run_step 'checking out the base' git checkout --quiet --detach "$BASE_SHA" || return
   step='the query of base candidate tests'
-  query_candidates "$out/base/$prefix" "$scope" --batch >"$out/base-candidates" || status=$?
-  git worktree remove --force "$out/base" >>"$log" 2>&1 || {
-    step='removing the base worktree'
-    step_error=''
-    return 1
-  }
-  ((status == 0)) || return "$status"
+  query_candidates "$scope" >"$out/base-candidates" || return
+  run_step 'checking out the head' git checkout --quiet --detach "$want" || return
 
   # An unchanged test may be newly runnable through a suite. Hashing its
   # rule and dependencies at both revisions would miss that change, so each
@@ -266,20 +281,20 @@ select_targets() {
   # Resolve the wildcard expansion before cquery, which would analyze every
   # matched rule, including intentionally failing manual proof targets.
   step='the query of candidate tests'
-  query_candidates . "$scope" >"$out/candidates" || return
+  query_candidates "$scope" >"$out/candidates" || return
   if [[ -s $out/candidates ]]; then
     check_base_candidates "$scope" || return
     if [[ -s $out/common-candidates ]]; then
-      # TD repeats the set in its compatibility cquery. Bound the encoded bytes
-      # to leave room in Linux's 128 KiB limit on a single argument.
-      step='chunking common candidate tests'
-      label_sets "$out/common-candidates" 40000 >"$out/chunks" || return
-      while IFS= read -r targets; do
-        # TD queries these labels at both revisions, including local overrides.
-        run_step target-determinator "$TD" -verbose -bazel bazel \
-          -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
-          -targets "$targets" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >>"$td_output" || return
-      done <"$out/chunks"
+      # Each run of TD analyzes both commits, so one run takes all candidates.
+      # They're too long for an argument, so TD gets a stand-in for them. Its
+      # own cache must stay off, because the cache's key has only the stand-in.
+      step='writing the common candidate tests'
+      label_sets "$out/common-candidates" >"$out/common-set" || return
+      bazel_with_candidates >"$out/bazel" && chmod +x "$out/bazel" || return
+      # TD queries these labels at both revisions, including local overrides.
+      run_step target-determinator "$TD" -verbose -bazel "$out/bazel" \
+        -nocache_results -delete-cached-worktree -before-query-error-behavior=fatal \
+        -targets "$stand_in" "${opts[@]/#/-bazel-opts=}" "$BASE_SHA" >"$td_output" || return
       # Verbose stdout includes optional reasons and can repeat a label for different configurations.
       step='reading target-determinator explanations'
       cat "$td_output" >>"$log" || return

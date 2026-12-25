@@ -6,7 +6,10 @@ package tasklog
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"os"
 )
 
 // Reader reads a log from one position on. While it's attached, the log drops
@@ -56,7 +59,8 @@ func (r *Reader) Close() {
 }
 
 // Read waits for output and reads the next of it into data, all from one stream.
-// After the last output, it returns io.EOF, or the error that Fail got.
+// After the last output, it returns io.EOF, or the error that Fail got. If the
+// log's file is too short, the error wraps io.ErrUnexpectedEOF.
 func (r *Reader) Read(ctx context.Context, data []byte) (Stream, int, error) {
 	log := r.log
 	// Taking the lock makes sure that Read waits before this wakes it.
@@ -102,7 +106,7 @@ func (r *Reader) next(data []byte) (Stream, int, error) {
 	for {
 		var head [header]byte
 
-		_, err := part.file.ReadAt(head[:], r.record)
+		err := readAt(part.file, head[:], r.record)
 		if err != nil {
 			return 0, 0, fmt.Errorf("read output header: %w", err)
 		}
@@ -121,7 +125,7 @@ func (r *Reader) next(data []byte) (Stream, int, error) {
 		count := int(min(uint64(len(data)), length-skip))
 
 		//nolint:gosec // skip is inside one record.
-		_, err = part.file.ReadAt(data[:count], r.record+header+int64(skip))
+		err = readAt(part.file, data[:count], r.record+header+int64(skip))
 		if err != nil {
 			return 0, 0, fmt.Errorf("read output: %w", err)
 		}
@@ -131,4 +135,15 @@ func (r *Reader) next(data []byte) (Stream, int, error) {
 
 		return Stream(value >> lengthBits), count, nil
 	}
+}
+
+// readAt fills data. All of it was written before, so the end of the file is no
+// end of the output here.
+func readAt(file *os.File, data []byte, position int64) error {
+	_, err := file.ReadAt(data, position)
+	if errors.Is(err, io.EOF) {
+		return io.ErrUnexpectedEOF
+	}
+
+	return err //nolint:wrapcheck // The caller wraps it.
 }

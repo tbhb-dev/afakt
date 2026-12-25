@@ -6,11 +6,13 @@ sources:
   - resource: https://docs.kernel.org/networking/tproxy.html
     title: Transparent proxy support
 x-afakt-id: 01majv3fateb2aw3cy1rcz55ez
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
   fact: allows TPROXY only for packets that arrive
-x-afakt-consequence: Packets from programs on the same computer have to go through the loopback interface first. Then they count as arriving.
+x-afakt-consequence: Packets from programs on the same computer don't count as arriving. With a mark and a route through the loopback interface, they do. Tried on Linux 6.18, which refused a rule in the `output` hook.
 x-afakt-platforms:
+  - macOS
   - Linux
+  - Windows
 x-afakt-look-again: A new way in Linux to redirect connections

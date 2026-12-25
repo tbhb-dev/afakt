@@ -1,0 +1,81 @@
+---
+type: Rules
+title: TypeScript performance
+description: Byte budgets for TypeScript bundles, which authors measure on production builds and change only with evidence.
+x-afakt-id: 01mamfr74nfprtqrk4kj1kxfx7
+x-afakt-rules-status: approved
+x-afakt-scope: This standard applies to every TypeScript or web project in this repository. It covers the size of browser and Worker bundles, and the cost of checking it. The [web standard](../web.yaml) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This file says how authors measure and change those budgets and any new ones. The [guide](../../../content/docs/knowledge/engineering/guides/typescript-performance.md) has the table of budgets for browser builds and Worker bundles.
+x-afakt-rules:
+  typescript-performance-001:
+    level: must
+    rule: List each budget in the Budgets table with its input, its limit, and the job that enforces it.
+    reason: A reader can find what a budget measures and how much it allows. The row also lists the job that fails.
+    verification:
+      - method: inspection
+        shows: The [Budgets table](../../../content/docs/knowledge/engineering/guides/typescript-performance.md#budgets) has a row for each limit on size or time, with what it measures, the limit, and a job that exists and fails past it.
+  typescript-performance-002:
+    level: must
+    rule: Measure a byte budget on a clean production build from declared inputs. Use the pinned bundler and fixed compression settings.
+    reason: A count from a development build or another tool version doesn't describe the asset that users download.
+    verification:
+      - method: inspection
+        shows: The measured size comes from the output of a Bazel target that runs the pinned bundler in production mode, and the script that counts the bytes sets the compression level.
+  typescript-performance-003:
+    level: must
+    rule: Change a budget's limit in a reviewed pull request that shows the measurement before and after.
+    reason: A reviewer can see what the change allows.
+    verification:
+      - method: inspection
+        shows: The description of a pull request that changes a limit in the [Budgets table](../../../content/docs/knowledge/engineering/guides/typescript-performance.md#budgets) has the measured size from each side of the change.
+  typescript-performance-004:
+    level: must
+    rule: Gate a deterministic budget, such as a byte count, on pull requests with an affected and cached Bazel test.
+    reason: The pull request that breaks a budget fails, and unchanged projects don't rerun.
+    verification:
+      - method: inspection
+        shows: Each byte budget has a Bazel test that reads the built bundle, without a tag that keeps it out of pull requests or out of the cache.
+  typescript-performance-005:
+    level: must
+    rule: Never gate a pull request on a wall-clock timing.
+    reason: A gate must give the same result on a rerun.
+    verification:
+      - method: inspection
+        shows: No check that a pull request has to pass compares a measured time with a limit, apart from a timeout that only ends a hanging test.
+  typescript-performance-006:
+    level: must
+    rule: Import a library through its narrowest published entry point, such as one Radix primitive package or one component subpath.
+    reason: The bundler includes only the modules that the route uses.
+    verification:
+      - method: inspection
+        shows: The path of each library import is the narrowest one in the library's `exports` that has what the code uses, and not the library's main entry if a smaller one exists.
+  typescript-performance-007:
+    level: must
+    rule: Tag a Bazel test that runs parallel workers with `cpu:N`, where `N` matches the concurrency in its configuration.
+    reason: The scheduler reserves the CPUs the test uses, so parallel tests don't starve each other.
+    verification:
+      - method: inspection
+        shows: Each Bazel test whose tool starts more than one worker has a `cpu:N` tag, and `N` is the number of workers in the tool's configuration.
+  typescript-performance-008:
+    level: should
+    rule: Start independent outbound calls in one handler together with `Promise.all`.
+    reason: The handler waits for the slowest call once instead of for the sum of all calls.
+    verification:
+      - method: inspection
+        shows: Where a handler makes two outbound calls and neither needs the other's result, one `Promise.all` starts both.
+  typescript-performance-009:
+    level: should
+    rule: Explain a budget regression with the bundler's per-chunk size report.
+    reason: A reviewer can see which module added the bytes.
+    verification:
+      - method: inspection
+        shows: The pull request that makes a bundle larger quotes the sizes that the bundler prints for each chunk, and says which chunk grew.
+x-afakt-relations:
+  explained-by:
+    - ../../../content/docs/knowledge/engineering/guides/typescript-performance.md
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../web.yaml
+    - service.yaml
+    - ../go/performance.yaml
+    - ../efficiency.yaml
