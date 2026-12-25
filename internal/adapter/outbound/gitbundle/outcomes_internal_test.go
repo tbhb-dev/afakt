@@ -15,14 +15,14 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"pgregory.net/rapid"
 )
 
 const (
 	readCommit = "rev-parse --verify -q HEAD"
 	makePack   = "'bundle create '*"
 	beforeHEAD = "before HEAD"
+	afterHEAD  = "after HEAD"
+	beforePack = "before pack"
 	cancelCopy = "canceled"
 	injected   = "copy test injected Git failure"
 )
@@ -62,58 +62,85 @@ fi
 	}
 }
 
-func TestBundleDuringRepositoryChange(t *testing.T) {
-	wrap := wrapGit(t)
+// copyRepository gives a test a fresh copy of a prepared repository, without a
+// start of Git.
+func copyRepository(t *testing.T, prepared string) string {
+	t.Helper()
 
-	rapid.Check(t, func(run *rapid.T) {
-		root := repository(t, "sha1")
-		commitFile(t, root, "file", "first contents")
-		commitFile(t, root, "file", "second contents")
-		commitFile(t, root, "extra", "second file")
-		// The checkout changes both the contents and the paths.
-		original := do(t, root, "rev-parse", "HEAD")
-		t.Setenv("COPY_TEST_REPO", root)
-		hit := filepath.Join(t.TempDir(), "changed")
-		t.Setenv("COPY_TEST_HIT", hit)
+	root := t.TempDir()
 
-		action := rapid.SampledFrom([]string{
-			`"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" checkout -q HEAD~2`,
-			`printf 'new contents' >"$COPY_TEST_REPO/file"
-			 "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c user.name=Tester -c user.email=test@example.invalid commit -qam change`,
-			`"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" repack -ad`,
-		}).Draw(run, "action") + "\n: >\"$COPY_TEST_HIT\""
-		moment := rapid.SampledFrom([]string{beforeHEAD, "after HEAD", "before pack"}).
-			Draw(run, "moment")
+	err := os.CopyFS(root, os.DirFS(prepared))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		switch moment {
-		case beforeHEAD:
-			wrap("'"+readCommit+"'", action, "")
-		case "after HEAD":
-			wrap("'"+readCommit+"'", "", action)
-		case "before pack":
-			wrap(makePack, action, "")
-		}
-
-		bundle, err := New(run.Context(), root)
-		if err != nil {
-			run.Fatal(err)
-		}
-		defer func() { _ = bundle.Close() }()
-
-		_, err = os.Stat(hit)
-		if err != nil {
-			run.Fatalf("repository change did not run: %v", err)
-		}
-
-		if moment == beforeHEAD {
-			original = do(t, root, "rev-parse", "HEAD")
-		}
-
-		checkBundleObjects(t, run, root, original, bundle)
-	})
+	return root
 }
 
-func checkBundleObjects(t *testing.T, run *rapid.T, root, source string, bundle *Bundle) {
+func TestBundleDuringRepositoryChange(t *testing.T) { //nolint:paralleltest // Uses PATH and HOME.
+	prepared := repository(t, "sha1")
+	commitFile(t, prepared, "file", "first contents")
+	commitFile(t, prepared, "file", "second contents")
+	// The checkout changes both the contents and the paths.
+	commitFile(t, prepared, "extra", "second file")
+	original := do(t, prepared, "rev-parse", "HEAD")
+
+	for name, action := range map[string]string{ //nolint:paralleltest // The subtests set PATH.
+		"checkout": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" checkout -q HEAD~2`,
+		"commit": `printf 'new contents' >"$COPY_TEST_REPO/file"
+  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c user.name=Tester -c user.email=test@example.invalid commit -qam change`,
+		"repack": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" repack -ad`,
+	} {
+		for _, moment := range []string{beforeHEAD, afterHEAD, beforePack} {
+			t.Run(name+" "+moment, func(t *testing.T) {
+				checkRepositoryChange(t, copyRepository(t, prepared), original, action, moment)
+			})
+		}
+	}
+}
+
+// checkRepositoryChange copies root while action changes it at moment. original
+// is the commit that was checked out before.
+func checkRepositoryChange(t *testing.T, root, original, action, moment string) {
+	t.Helper()
+
+	t.Setenv("COPY_TEST_REPO", root)
+	hit := filepath.Join(t.TempDir(), "changed")
+	t.Setenv("COPY_TEST_HIT", hit)
+
+	wrap := wrapGit(t)
+	action += "\n: >\"$COPY_TEST_HIT\""
+
+	switch moment {
+	case beforeHEAD:
+		wrap("'"+readCommit+"'", action, "")
+	case afterHEAD:
+		wrap("'"+readCommit+"'", "", action)
+	case beforePack:
+		wrap(makePack, action, "")
+	}
+
+	bundle, err := New(t.Context(), root)
+	if err != nil || bundle == nil {
+		t.Fatal(err)
+
+		return
+	}
+	defer func() { _ = bundle.Close() }()
+
+	_, err = os.Stat(hit)
+	if err != nil {
+		t.Fatalf("repository change did not run: %v", err)
+	}
+
+	if moment == beforeHEAD {
+		original = do(t, root, "rev-parse", "HEAD")
+	}
+
+	checkBundleObjects(t, root, original, bundle)
+}
+
+func checkBundleObjects(t *testing.T, root, source string, bundle *Bundle) {
 	t.Helper()
 
 	dest, header := unpack(t, bundle, bundle.Format)
@@ -123,7 +150,7 @@ func checkBundleObjects(t *testing.T, run *rapid.T, root, source string, bundle 
 		do(t, dest, "show", "-s", "--format=%s", bundle.Commit) != "Copy of commit "+source ||
 		do(t, dest, "rev-list", "--parents", "-n1", bundle.Commit) != bundle.Commit ||
 		!strings.HasSuffix(header, bundle.Commit+" "+ref) || strings.Count(header, " refs/") != 1 {
-		run.Fatalf("want source %s and tree %s, got source %s and header %q",
+		t.Fatalf("want source %s and tree %s, got source %s and header %q",
 			source, tree, bundle.Source, header)
 	}
 
@@ -136,7 +163,7 @@ func checkBundleObjects(t *testing.T, run *rapid.T, root, source string, bundle 
 	slices.Sort(got)
 
 	if !slices.Equal(got, want) {
-		run.Fatalf("bundle objects = %v, want %v", got, want)
+		t.Fatalf("bundle objects = %v, want %v", got, want)
 	}
 }
 
@@ -165,6 +192,17 @@ func TestRepositoryUnchanged(t *testing.T) { //nolint:paralleltest // Uses PATH 
 func testBundleOutcomes(t *testing.T, check func(t *testing.T, root, temp, step string)) {
 	t.Helper()
 
+	prepared := repository(t, "sha1")
+	commitFile(t, prepared, "file", "committed")
+	write(t, filepath.Join(prepared, "file"), "staged")
+	do(t, prepared, "add", "file")
+	write(t, filepath.Join(prepared, "file"), "unstaged")
+
+	err := os.Symlink("file", filepath.Join(prepared, "untracked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for name, step := range map[string]string{
 		"success": "", cancelCopy: cancelCopy,
 		"version": "version", "read HEAD": "'" + readCommit + "'",
@@ -176,17 +214,7 @@ func testBundleOutcomes(t *testing.T, check func(t *testing.T, root, temp, step 
 		"pack":           makePack, "read submodules": "'ls-tree '*",
 	} {
 		t.Run(name, func(t *testing.T) {
-			root, temp := repository(t, "sha1"), t.TempDir()
-			commitFile(t, root, "file", "committed")
-			write(t, filepath.Join(root, "file"), "staged")
-			do(t, root, "add", "file")
-			write(t, filepath.Join(root, "file"), "unstaged")
-
-			err := os.Symlink("file", filepath.Join(root, "untracked"))
-			if err != nil {
-				t.Fatal(err)
-			}
-
+			root, temp := copyRepository(t, prepared), t.TempDir()
 			t.Setenv("TMPDIR", temp)
 			check(t, root, temp, step)
 		})

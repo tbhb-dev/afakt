@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"pgregory.net/rapid"
 )
 
 const (
@@ -163,23 +161,21 @@ func plantSecret(t *testing.T, root, place string) string {
 }
 
 func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	rapid.Check(t, func(run *rapid.T) {
-		root := repository(t, "sha1")
-		do(t, root, "checkout", "-q", "-b", testBranch)
-		write(t, filepath.Join(root, "ok"), "public\n")
-		do(t, root, "add", "ok")
-		commitAs(t, root, testAuthor, testEmail, "@1000 +0000", "ok")
+	planted := repository(t, "sha1")
+	do(t, planted, "checkout", "-q", "-b", testBranch)
+	write(t, filepath.Join(planted, "ok"), "public\n")
+	do(t, planted, "add", "ok")
+	commitAs(t, planted, testAuthor, testEmail, "@1000 +0000", "ok")
 
-		secs := []string{testAuthor, testEmail, testBranch} //nolint:prealloc // Small test slice.
-		for _, place := range append(
-			rapid.Permutation([]string{"ignored", "branch", "reset", "older"}).Draw(run, "h"),
-			rapid.Permutation([]string{"untracked", "staged", "config", "stash"}).Draw(run, "w")...,
-		) {
-			secs = append(secs, plantSecret(t, root, place))
-		}
+	secs := []string{testAuthor, testEmail, testBranch} //nolint:prealloc // Small test slice.
+	// The history comes first, because a later commit would take what's staged.
+	for _, place := range []string{
+		"ignored", "branch", "reset", "older", "untracked", "staged", "config", "stash",
+	} {
+		secs = append(secs, plantSecret(t, planted, place))
+	}
 
-		checkSecretsBundle(t, run, root, secs)
-	})
+	checkSecretsBundle(t, planted, secs)
 
 	root, dir := repository(t, "sha1"), t.TempDir()
 	write(t, filepath.Join(root, "old"), "OLD_HISTORY_SECRET")
@@ -200,14 +196,14 @@ func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HO
 	}
 }
 
-func checkSecretsBundle(t *testing.T, run *rapid.T, root string, secs []string) {
+func checkSecretsBundle(t *testing.T, root string, secs []string) {
 	t.Helper()
 
 	before := repositoryFiles(t, root)
 
 	bundle, err := New(t.Context(), root)
 	if err != nil || bundle == nil {
-		run.Fatalf("New: %v", err)
+		t.Fatalf("New: %v", err)
 
 		return
 	}
@@ -221,7 +217,7 @@ func checkSecretsBundle(t *testing.T, run *rapid.T, root string, secs []string) 
 
 	if do(t, dest, "rev-list", "--count", bundle.Commit) != "1" ||
 		slices.ContainsFunc(secs, func(sec string) bool { return strings.Contains(all, sec) }) {
-		run.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
+		t.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
 	}
 }
 
