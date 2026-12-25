@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# cspell:ignore testkit
+---
+id: fault-handling-002
+language: Go
+severity: error
+message: >-
+  Return this error, or make the call inside faults.Call with a Reporter, and name a known fault with faults.Wrap.
+  If the log is enough, say why on the line above the if: // ast-grep-ignore: fault-handling-002 -- REASON
+files: ["cmd/**", "internal/**", "**/fault_handling/testdata/**"]
+ignores:
+  - "**/*_test.go"
+  - "internal/**/testdata/**"
+  - "internal/**/*test/**"
+  - "internal/support/testkit/**"
+  - "internal/support/faults/**"
+  - "internal/guest/**"
+constraints:
+  ERR: {regex: '^\w*[eE]rr$'}
+utils:
+  function:
+    any: [{kind: function_declaration}, {kind: method_declaration}, {kind: func_literal}]
+  this-error: {kind: identifier, pattern: $ERR}
+  logs:
+    kind: call_expression
+    all:
+      - has:
+          field: function
+          regex: '(^|\.)(slog|log|logger|Log)\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
+      - has: {field: arguments, has: {stopBy: end, matches: this-error}}
+  cleans-up:
+    kind: call_expression
+    has: {field: function, regex: '(?i)(^|\.)\w*(remove|delete|clean|sweep|close)\w*$'}
+  cleanup-assignment:
+    all:
+      - any: [{kind: assignment_statement}, {kind: short_var_declaration}]
+      - has: {field: left, has: {matches: this-error}}
+      - has: {field: right, has: {matches: cleans-up}}
+  # The variable gets a value that doesn't come from this error.
+  new-value:
+    any:
+      - all:
+          - any: [{kind: assignment_statement}, {kind: short_var_declaration}]
+          - has: {field: left, has: {matches: this-error}}
+          - not: {has: {field: right, has: {stopBy: end, matches: this-error}}}
+      - {kind: if_statement, has: {field: initializer, kind: assignment_statement, matches: new-value}}
+  passes-on:
+    any:
+      - {kind: return_statement, has: {stopBy: end, matches: this-error}}
+      - {kind: return_statement, not: {has: {kind: expression_list}}, matches: returned-by-name}
+      - kind: assignment_statement
+        not: {has: {field: left, regex: '^_$'}}
+        has: {field: right, has: {stopBy: end, matches: this-error}}
+      - {kind: short_var_declaration, has: {field: right, has: {stopBy: end, matches: this-error}}}
+      - kind: send_statement
+        has: {field: value, any: [{matches: this-error}, {has: {stopBy: end, matches: this-error}}]}
+      - {kind: unary_expression, regex: '^&', has: {matches: this-error}}
+      # A function gets it, such as cancel(err). What it does there, syntax can't tell.
+      - kind: expression_statement
+        has:
+          kind: call_expression
+          not: {matches: logs}
+          has: {field: arguments, has: {stopBy: end, matches: this-error}}
+  # A statement further down passes the error on, and nothing between the two gives the variable a new value.
+  passed-on-later:
+    precedes:
+      stopBy: end
+      all:
+        - any: [{matches: passes-on}, {has: {stopBy: end, matches: passes-on}}]
+        - not: {matches: new-value}
+        - not: {has: {stopBy: end, matches: new-value}}
+        - not:
+            follows:
+              stopBy: end
+              matches: new-value
+              follows: {stopBy: end, any: [{pattern: $THIS}, {has: {stopBy: end, pattern: $THIS}}]}
+  returned-by-name:
+    inside:
+      stopBy: {matches: function}
+      matches: function
+      has: {field: result, has: {stopBy: end, matches: this-error}}
+rule:
+  all:
+    - kind: if_statement
+    - pattern: $THIS
+    - has: {field: condition, any: [{pattern: $ERR != nil}, {has: {stopBy: end, pattern: $ERR != nil}}]}
+    - has: {field: consequence, has: {stopBy: end, matches: logs}}
+    - not:
+        has:
+          field: consequence
+          has: {stopBy: end, all: [{matches: passes-on}, {not: {follows: {stopBy: end, matches: new-value}}}]}
+    # With := in the if, the variable ends with it, so nothing further down can pass it on.
+    - any:
+        - has:
+            field: initializer
+            kind: short_var_declaration
+            has: {field: left, has: {matches: this-error}}
+        - has: {field: consequence, has: {stopBy: end, matches: new-value}}
+        - has: {field: consequence, has: {stopBy: end, kind: return_statement, has: {kind: expression_list}}}
+        - not:
+            any:
+              - matches: passed-on-later
+              - all:
+                  - not:
+                      follows:
+                        stopBy: end
+                        kind: short_var_declaration
+                        has: {field: left, has: {matches: this-error}}
+                  # Never the function itself: what follows it is another function.
+                  - inside:
+                      stopBy: {matches: function}
+                      all: [{matches: passed-on-later}, {not: {matches: function}}]
+    # A failed cleanup may end in the log.
+    - not: {has: {field: initializer, matches: cleanup-assignment}}
+    - not: {follows: {stopBy: neighbor, matches: cleanup-assignment}}

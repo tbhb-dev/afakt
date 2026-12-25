@@ -51,9 +51,10 @@ Fake the boundary instead of suppressing a finding. `bazel test //lint/ast_grep:
 
 ## Rules for fault handling in Go
 
-`//lint/ast_grep:fault_handling_rules` is a public `filegroup` for the Go code of afakt, and `bazel test //:fault_handling_test` scans the production code with it. It has two rules:
+`//lint/ast_grep:fault_handling_rules` is a public `filegroup` for the Go code of afakt, and `bazel test //:fault_handling_test` scans the production code with it. It has three rules:
 
+- `fault-handling-002` refuses an `if` branch that only logs an error, outside `internal/support/faults`.
 - `fault-handling-003` refuses common loops that wait and try again after an error, outside `internal/support/faults`.
 - `fault-handling-reason` refuses an `ast-grep-ignore` comment without a reason, or with another number of rule IDs than one.
 
-The examples are in `testdata`. In `loops.go`, a line that has to fail ends with `// want` and the rule ID. For `exceptions.go`, `planted_test.sh` lists the lines, because a comment there would become part of the exception. `//lint/ast_grep:fault_handling_planted_test` compares both files with the findings.
+The examples are in `testdata`. In `logs.go` and `loops.go`, a line that has to fail ends with `// want` and the rule ID. For `exceptions.go`, `planted_test.sh` lists the lines, because a comment there would become part of the exception. `//lint/ast_grep:fault_handling_planted_test` compares all three files with the findings.
