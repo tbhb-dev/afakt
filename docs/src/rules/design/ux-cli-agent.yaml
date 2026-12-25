@@ -76,7 +76,7 @@ x-afakt-rules:
     reason: Callers can inspect the proposed operations before applying a write that deletes or overwrites more than what it names.
     verification:
       - method: inspection
-        shows: Each write command where `ux-cli-human-024` asks for confirmation takes `--dry-run`, and a test finds that the preview and the real run have the same operations and exit status when both start from the same state.
+        shows: For each write command where `ux-cli-human-024` asks for confirmation, a test starts a `--dry-run` without confirmation and a real run with confirmation from the same state, and finds that the operations in the preview match those in the real run and the exit statuses match.
   ux-cli-agent-013:
     level: must
     rule: Execute `--dry-run` with zero write effects.

@@ -127,7 +127,7 @@ x-afakt-rules:
         shows: Code that compares a presented secret with a stored one hashes both with `SHA-256` and compares the digests, or calls a constant-time function such as `subtle.ConstantTimeCompare`, and never uses `==`, `!=`, or `bytes.Equal` on the raw secret values.
   go-security-014:
     level: must
-    rule: "Set `Cache-Control: no-store` on each HTTP response that contains data a caller had to authenticate to read. See [`internal/adapter/inbound/httpapi/secrets.go`](../../../../../internal/adapter/inbound/httpapi/secrets.go)."
+    rule: "Set `Cache-Control: no-store` on each HTTP response that contains data a caller had to authenticate to read, including responses the supervisor relays from an authenticated request to a model provider. See [`internal/adapter/inbound/httpapi/secrets.go`](../../../../../internal/adapter/inbound/httpapi/secrets.go)."
     reason: No shared cache keeps a protected response for another caller.
     verification:
       - method: test
