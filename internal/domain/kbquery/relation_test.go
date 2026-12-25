@@ -35,7 +35,7 @@ func garden() *kb.Corpus {
 	relations := func(name, id string, grows ...any) *kb.Page {
 		return &kb.Page{Path: name, Data: map[string]any{
 			// A relation can have the name of a fixed filter.
-			"x-afakt-id": id, "x-afakt-relations": map[string]any{"grows-on": grows, "tag": grows},
+			idKey: id, "x-afakt-relations": map[string]any{"grows-on": grows, "tag": grows},
 		}}
 	}
 

@@ -19,6 +19,7 @@ const (
 	carrot = "c/carrot.yaml"
 	broken = "a/broken.md"
 
+	idKey  = "x-afakt-id"
 	fruit  = "Fruit"
 	sweet  = "sweet"
 	fruits = "type:Fruit"
@@ -30,7 +31,7 @@ const (
 //nolint:exhaustruct_v5 // The query reads only these fields.
 func file(name, kind, id, title, description string, tags ...any) *kb.Page {
 	return &kb.Page{Path: name, Data: map[string]any{
-		"type": kind, "x-afakt-id": id, "title": title, "description": description, "tags": tags,
+		"type": kind, idKey: id, "title": title, "description": description, "tags": tags,
 	}}
 }
 
@@ -111,7 +112,7 @@ func TestResultTexts(t *testing.T) {
 	const name, summary, text = "Pear", "Green.", "pear!"
 
 	//nolint:exhaustruct_v5 // A piece needs only a key.
-	texts := map[string][]kb.Piece{fruit: {{Key: "x-afakt-id", After: "!"}}}
+	texts := map[string][]kb.Piece{fruit: {{Key: idKey, After: "!"}}}
 
 	for _, row := range []struct{ kind, title, description, wantTitle, wantDescription string }{
 		{fruit, "", "", text, ""},
