@@ -1,14 +1,13 @@
 ---
 type: Fault
 title: A workload can't reach a server on the network
-description: A program in a workload connects to a server that's down, or the computer has lost its network.
+description: A program in a workload can't connect, because a server or the computer's network is down, or afakt refuses the connection.
 x-afakt-id: 01mamws91hfej8mgdsd0g35vn4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:05:00Z"
 x-afakt-fault-step: connect
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -18,7 +17,21 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialDeadline"
     shows: stand-in
+  - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused"
+    shows: stand-in
+  - test: "internal/bootstrap/workload/dial_internal_test.go#TestLocalEgress"
+    shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestStalledTunnels"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/connect_test.go#TestTunnelTargetsAndLimit"
+    shows: stand-in
+  - test: "internal/guest/capture/capture_test.go#TestRefusedDial"
+    shows: stand-in
+  - test: "internal/guest/capture/limit_test.go#TestOpenLimit"
+    shows: stand-in
+  - test: "internal/guest/capture/limit_test.go#TestRateLimit"
+    shows: stand-in
+  - test: "internal/guest/dns/server_test.go#TestNameCapacity"
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelRefusalsAndReset"
     shows: stand-in
@@ -29,10 +42,18 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
+  - file: internal/bootstrap/workload/dial.go
+    names: [ConnectPublic, publicDial]
   - file: internal/adapter/inbound/guestconn/connect.go
-    names: [connect, relay, defaultWriteTimeout]
+    names: [connect, relay, maxTunnels, defaultWriteTimeout]
   - file: internal/guest/capture/capture.go
-    names: [forward, reset, dialTimeout]
+    names: [forward, relay, reset, dialTimeout]
+  - file: internal/guest/capture/limit.go
+    names: [Limit, maxOpen, maxPerSecond]
+  - file: internal/guest/dns/table.go
+    names: [Lookup, assign, maxNames]
+  - file: internal/guest/dns/server.go
+    names: [answer]
 ---
 
 # A workload can't reach a server on the network
@@ -41,17 +62,23 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-A workload has no network card. Its programs connect through tunnels in the [connection to the guest](guest-connection-breaks.md), and the supervisor connects to the real server. That one can be down, or the computer can lose its network or its name server.
+A workload has no network card. Its programs connect through tunnels in the [connection to the guest](guest-connection-breaks.md), and the supervisor connects to the real server. That one can be down, or the computer can lose its network or its name server. afakt can also refuse the connection.
 
-The parts for this are in place, but nothing starts them yet. Today, a workload gets to its model at most, and the supervisor refuses every other tunnel. For requests to a model, there's [a page of its own](provider-unreachable.md).
+Each local workload has this way out. For requests to a model, there's [a page of its own](provider-unreachable.md).
 
 ## Effect
 
-Downloads, tests, and Git commands in the workload fail. Severity is 2, because work stops until the network is back, without a loss.
+Downloads, tests, Git commands, and package installs in the workload fail. Severity is 2, because work stops until a person acts, without a loss.
 
 ## Cause
 
-An outage, or a wrong name. The computer can also change to another network, or [sleep](mac-sleeps.md) for longer than the server keeps a connection open. Computers lose their network from time to time, so probability is 3, a guess, as for [the model provider](provider-unreachable.md). The tests in the repository reproduce it at `34fcbfc18`, with stand-ins for the servers and a simulated clock. Nobody has tried it with a real guest.
+- **The server or the network is down,** or a name is wrong. The computer can also change to another network, or [sleep](mac-sleeps.md) for longer than the server keeps a connection open. Computers lose their network from time to time, so probability is 3, a guess, as for [the model provider](provider-unreachable.md).
+- **afakt refuses the address,** because it isn't public, or because the Mac has an interface in its network.
+- **A program passes a limit.** A workload can have 64 open connections, and open 64 new ones in any second.
+- **The name server in the workload is full.** It has addresses for 65,534 names until the virtual machine stops.
+- **Given-up connections use up the places.** If a program gives up on a server that accepted its connection and then never answers or closes it, that connection keeps one of the 64 places until the server closes it or the workload ends. This takes a hung server.
+
+The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. A test of the guest's part alone showed the kept places: after 64 programs had sent a request to a silent stand-in and closed, the next connection still reset 30 seconds later. The code shows that the host waits without a limit too. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
 
 ## Prevention
 
@@ -59,24 +86,23 @@ None.
 
 ## Detection
 
-The program sees its connection open and then break, such as with `connection reset by peer`. It looks the same in all these cases, because the guest doesn't pass on a reason:
+In the workload, a connection opens and then breaks, such as with `Recv failure: Connection reset by peer`. Without a reason from the guest, an unknown name looks like a refused address, or like a server that doesn't accept the connection. An unknown name even resolves in the workload first. Only a full name server differs: there, a lookup of a new name fails with `SERVFAIL`.
 
-- The server is down, or its name has no address.
-- afakt refuses the address, because it isn't public.
-- The workload already has 64 open connections, or has opened 64 in the last second.
-
-Without an LLM profile, the supervisor doesn't log a reason either.
+For each connection that it couldn't make, the supervisor's log has the line `refused a connection of the guest`, with the name, the port, and the reason. Look there for `egress destination denied`, which is an address that afakt refuses, or for `no such host`. With an LLM profile, [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has the same. In any 10 minutes, each log gets a limited number of these lines. Neither has a connection that reset at one of the two limits in the guest.
 
 ## Handling
 
 ### What afakt does
 
-It tries one address of the name after the other, for at most 10 seconds in total, and then resets the program's connection. It doesn't try again, so that's up to the program. An open connection that can't send any data for 2 minutes is reset too. A reset never looks like a complete answer. Other connections and commands go on.
+The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
 
 ### What to do
 
-Try the same address on the computer itself. If it works there, check that the address is public, and that the workload doesn't open more than 64 connections at once. Then run the command again.
+1. Look for `refused a connection of the guest` in the supervisor's log, `~/Library/Logs/dev.afakt/ID.log`. `delete` and `run --rm` remove this file.
+2. If the reason says that afakt refused the address, use a public one. No setting allows another.
+3. For other reasons, try that name and port on the Mac itself. A program that works there may be passing a limit in the workload: more than 64 connections at once, or more than 64 in a second.
+4. If each new connection resets, or lookups of new names fail, make a new workload. `delete` removes the old one with its files, so [take your work out](../../../manual/guides/workloads/take-work-out.md) first.
 
 ### Not built yet
 
-The plan has a line in the supervisor's log for each connection, with the reason for its end, and a status of its own for a refused address. A name that a rule refuses would look like one that doesn't exist.
+The plan has a line in the supervisor's log for each connection, with the reason for its end, and a status of its own for a refused address. A name that a rule refuses would look like one that doesn't exist. Nobody has decided how afakt ends a connection that its program has given up.
