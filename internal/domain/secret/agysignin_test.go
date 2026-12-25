@@ -36,11 +36,8 @@ func agyFile(run *rapid.T, access, refresh, bad, spoil string) []byte {
 	}
 
 	value, err := json.Marshal(map[string]any{"token": token, "auth_method": "consumer"})
-	if err != nil {
-		run.Fatal(err)
-	}
-
-	if spoil == "cut" && len(value) > 0 {
+	// A failed encoding leaves no value, which then fails the case that wants a sign-in.
+	if spoil == "cut" && err == nil && len(value) > 0 {
 		return value[:rapid.IntRange(0, len(value)-1).Draw(run, "length")]
 	}
 
