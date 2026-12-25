@@ -18,7 +18,7 @@ The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `dele
 
 The server's download of afakt's private image is in scope too.
 
-Out of scope are the rest of the server, such as how it stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
+Out of scope are the rest of the server, such as how it gets and stores a model credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
 
 ## Method
 
