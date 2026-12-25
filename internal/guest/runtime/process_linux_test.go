@@ -177,12 +177,17 @@ func runCommand(t *testing.T, program string) *running {
 		t.Fatal(err)
 	}
 
-	process, exited, err := startTask(t.Context(), box{nil, daemon}, creator)
-	if err != nil {
-		t.Fatal(err)
+	process, err := box{nil, daemon}.NewTask(t.Context(), creator)
+	if err != nil || process == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test.
 	}
 
 	command.Process = process
+
+	exited, err := begin(t.Context(), process)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	t.Cleanup(command.discard)
 

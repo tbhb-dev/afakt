@@ -12,35 +12,30 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"sync"
-	"sync/atomic"
+	"path/filepath"
 	"time"
 
 	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/agent"
 	"go.tbhb.dev/afakt/internal/guest/launch"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
-	"go.tbhb.dev/afakt/internal/guest/workspace"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
 	hostCID        = 2
 	controlPort    = 29173
 	retryDelay     = 100 * time.Millisecond
-	reconnectLimit = 30 * time.Second
-	chunk          = 32768
 	scanSize       = 1 << 20
-	maxArchive     = 64 << 20
 	cgroups        = "/sys/fs/cgroup"
 	workDisk       = "/work"
+	bootFileFolder = "/run/afakt" // In memory. /init puts the boot files there.
+	tasks          = "/run/tasks" // On the scratch disk, for the processes' output.
+	private        = 0o700
 	runUser        = 1000 // Runs the containers' commands.
 	sealLimit      = 2 * time.Second
-	// termGrace is what a process has to end after TERM. It's part of the
-	// rpc.SaveLimit that a save has in all.
-	termGrace = 500 * time.Millisecond
 )
 
 var _ error = unix.Errno(0)
@@ -48,114 +43,19 @@ var _ error = unix.Errno(0)
 var (
 	errModuleLock = errors.New("kernel did not deny late module insertion with EPERM")
 	errScratch    = errors.New("scratch is not blank")
+	errCommand    = errors.New("unknown command")
 )
-
-type guest struct {
-	setup   sync.Mutex
-	docker  bool
-	session atomic.Pointer[rpc.Session]
-	// landlock says why the kernel can't limit a task. Then none starts.
-	landlock error
-}
-
-func (supervisor *guest) forward(listener net.Listener, operation string) {
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-
-		go supervisor.bridge(conn, operation)
-	}
-}
-
-func (supervisor *guest) bridge(conn net.Conn, kind string) {
-	defer func() { _ = conn.Close() }()
-
-	if kind == "Git" {
-		var buf [1]byte
-
-		_, err := io.ReadFull(conn, buf[:])
-		if err != nil {
-			return
-		}
-
-		kind = "Fetch"
-		if buf[0] == 'P' {
-			kind = "Push"
-		}
-	}
-
-	session := supervisor.session.Load()
-	if session == nil {
-		return
-	}
-
-	var empty rpc.Request
-
-	h, err := session.Call(kind, empty, time.Hour)
-	if err != nil {
-		return
-	}
-
-	rpc.Bridge(h, conn)
-}
-
-//nolint:cyclop // One case per v1 operation.
-func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request) error {
-	switch operation {
-	case "Health":
-		return nil
-	case "SyncClock":
-		err := unix.Settimeofday(&unix.Timeval{Sec: req.Unix, Usec: 0})
-		if err != nil {
-			return fmt.Errorf("sync clock: %w", err)
-		}
-
-		return nil
-	case "PrepareWorkspace":
-		return operationError(operation, workspace.Prepare(req.Ref))
-	case "EnsureImage":
-		return operationError(operation, errors.Join(runtime.Ready(), mountImage()))
-	case "RunContainer":
-		err := supervisor.configure(req)
-		if err != nil {
-			return err
-		}
-
-		return operationError(operation, runtime.Run(conn, req))
-	case "Exec":
-		return operationError(operation, runtime.Exec(conn, req))
-	case "Signal":
-		return operationError(operation, runtime.Signal(req))
-	case "DialPort":
-		return operationError(operation, rpc.Dial(conn, req.Port))
-	case "WatchPorts":
-		return operationError(operation, rpc.Watch(conn))
-	case "ExtractChanges":
-		return extract(conn, req)
-	case "Shutdown":
-		err := seal()
-		if err != nil {
-			return operationError(operation, err)
-		}
-
-		rpc.Answer(conn) // Powering off first can lose the confirmation.
-		poweroff()
-
-		return nil
-	default:
-		return workload.ErrUnsupported
-	}
-}
 
 // seal stops the containers, syncs the disks and makes the work disk read-only.
 // Nothing can write to it after that, so the host can be told that it's saved.
 // Powering off under a running writer can leave zeros at the end of its file.
-func seal() error {
+func seal(grace time.Duration) error {
 	go unix.Sync() // Gets ahead while the containers end.
 
-	runtime.StopContainers(cgroups, termGrace)
+	err := runtime.StopContainers(cgroups, grace)
+	if err != nil {
+		return err //nolint:wrapcheck // It says what still runs.
+	}
 
 	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
 		unix.Sync()
@@ -172,57 +72,6 @@ func seal() error {
 		// Something outside the containers still writes. This spares PID 1.
 		_ = unix.Kill(-1, unix.SIGKILL)
 	}
-}
-
-func (supervisor *guest) configure(req rpc.Request) error {
-	supervisor.setup.Lock()
-	defer supervisor.setup.Unlock()
-
-	if supervisor.landlock != nil {
-		return supervisor.landlock
-	}
-
-	if req.Docker && !supervisor.docker {
-		err := daemon(
-			"dockerd",
-			"--containerd=/run/containerd/containerd.sock",
-		)
-		if err != nil {
-			return fmt.Errorf("guest setup: %w", err)
-		}
-
-		supervisor.docker = true
-	}
-
-	return nil
-}
-
-func extract(conn net.Conn, req rpc.Request) error {
-	if req.Limit <= 0 || req.Limit > maxArchive {
-		return workload.ErrArchiveTooLarge
-	}
-
-	buf, err := workspace.Extract(req.Ref, req.Limit)
-	if errors.Is(err, workload.ErrArchiveTooLarge) {
-		return workload.ErrArchiveTooLarge
-	}
-
-	if err != nil {
-		return fmt.Errorf("extract changes: %w", err)
-	}
-
-	for len(buf) > 0 {
-		count := min(len(buf), chunk)
-
-		err = rpc.Send(conn, rpc.Frame{Kind: "archive", Data: buf[:count], Offset: 0})
-		if err != nil {
-			return fmt.Errorf("send archive: %w", err)
-		}
-
-		buf = buf[count:]
-	}
-
-	return nil
 }
 
 func poweroff() { _ = unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF) }
@@ -256,6 +105,12 @@ func loopbackUp() error {
 }
 
 func boot() error {
+	// Only a host that signs the guest in adds them to the initramfs.
+	_, err := os.Stat(filepath.Join(bootFileFolder, guestconn.BootFolder))
+	if err != nil {
+		return fmt.Errorf("no boot files from the host: %w", err)
+	}
+
 	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace", "/work/result"} {
 		const dirMode = 0o750
 
@@ -266,7 +121,7 @@ func boot() error {
 	}
 
 	// The run user can write to a new disk's workspace. What's in it stays as it is.
-	err := os.Chown("/work/workspace", runUser, runUser)
+	err = os.Chown("/work/workspace", runUser, runUser)
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -291,49 +146,48 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	supervisor := new(guest)
-	_, supervisor.landlock = launch.CheckLandlock()
-
-	git, err := new(net.ListenConfig).Listen(context.Background(), "unix", "/run/git.sock")
+	err = os.Mkdir(tasks, private)
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	go supervisor.forward(git, "Git")
-
-	return supervisor.connect()
+	return serve()
 }
 
-func (supervisor *guest) connect() error {
-	var err error
-
-	for {
-		watchdog := time.AfterFunc(reconnectLimit, poweroff)
-
-		var conn net.Conn
-		for {
-			conn, err = vsock.Dial(hostCID, controlPort, nil)
-			if err == nil {
-				break
-			}
-
-			time.Sleep(retryDelay)
-		}
-
-		session, err := rpc.New(conn, true)
+// serve signs in to the host, and returns once that session is over.
+func serve() error {
+	//nolint:exhaustruct_v5 // Run and Prepare set the rest.
+	container := &runtime.Workload{Root: runtime.Root, Logs: tasks}
+	container.Prepare = func(disk string) error {
+		_, err := launch.CheckLandlock()
 		if err != nil {
-			return fmt.Errorf("guest setup: %w", err)
+			return err //nolint:wrapcheck // It says that the kernel can't limit a task.
 		}
 
-		supervisor.session.Store(&session)
-		watchdog.Stop()
+		err = errors.Join(runtime.Ready(), mountImage(disk))
+		if err == nil {
+			container.Daemon, err = runtime.Connect()
+		}
 
-		_ = session.Serve(supervisor.handle)
-		_ = session.Close()
+		return err //nolint:wrapcheck // Each names its step.
 	}
+
+	//nolint:wrapcheck // It says what ended the session.
+	return agent.Run(context.Background(), agent.Config{
+		Folder: bootFileFolder, Workload: container, Save: seal,
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			return vsock.DialContext(ctx, hostCID, controlPort, nil)
+		},
+		SetClock: func(now time.Time) error {
+			return unix.Settimeofday(new(unix.NsecToTimeval(now.UnixNano())))
+		},
+		Network: nil, // The guest's own network.
+	})
 }
 
-// Main runs the initramfs check, PID 1 or a transport helper.
+// Main runs PID 1, or one of the checks and helpers of /init. PID 1 always powers
+// off at the end, because the kernel panics when it returns. That doesn't wait
+// for a save that hangs.
 //
 //nolint:cyclop // One case for each command.
 func Main() {
@@ -349,18 +203,18 @@ func Main() {
 	case os.Getpid() == 1:
 		err = boot()
 	default:
-		err = workspace.SSH()
+		err = errCommand
 	}
 
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+	}
 
-		if os.Getpid() == 1 {
-			poweroff()
+	if os.Getpid() == 1 {
+		poweroff()
+	}
 
-			return
-		}
-
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -399,12 +253,4 @@ func blank(path string) error {
 			return fmt.Errorf("guest setup: %w", err)
 		}
 	}
-}
-
-func operationError(name string, err error) error {
-	if err != nil {
-		return fmt.Errorf("%session: %w", name, err)
-	}
-
-	return nil
 }

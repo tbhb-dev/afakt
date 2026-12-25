@@ -4,7 +4,7 @@ sources:
   - resource: https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration/blockdeviceidentifier
     title: blockDeviceIdentifier
 x-afakt-id: 01majwd6c9f3v91p84wjeje3qn
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
   fact: allows 20 bytes for the identifier of a virtual machine's disk

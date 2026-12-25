@@ -4,10 +4,10 @@ sources:
   - resource: https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
     title: Generating an installation access token for a GitHub App
 x-afakt-id: 01majwd6cgethtv1v16v4yr9h0
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: GitHub
-  fact: allows an installation token of a GitHub App to work for one hour
+  fact: allows an installation token that a GitHub App requests to work for one hour
 x-afakt-consequence: Work that takes longer needs a new token on the way.
 x-afakt-platforms:
   - macOS

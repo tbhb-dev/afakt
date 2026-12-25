@@ -60,7 +60,7 @@ A person who gives up during a check, which can take 2 minutes, or [a server tha
 | The server, after a stop | Nothing | The whole secret |
 | The server, after a crash | The token's private folder in `sign-ins`, and the vendor's program | Nothing, a value without a record, or the whole secret |
 
-Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for the keychain and for `claude`. The requests came from afakt's own client, which no command uses yet.
+Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for the keychain and for `claude`. The requests came from afakt's own client, and no command creates a secret with it yet.
 
 ## Prevention
 

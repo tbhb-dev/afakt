@@ -73,10 +73,10 @@ func waitForDisk(blocks, nodes, arguments, disk string) (string, error) {
 	}
 }
 
-// mountImage lays the scratch disk, which holds /var/lib, over the image disk and
-// mounts the result at [runtime.Root]. The image disk stays as it is.
-func mountImage() error {
-	device, err := deviceOf("image")
+// mountImage lays the scratch disk, which holds /var/lib, over the named disk and
+// mounts the result at [runtime.Root]. The named disk stays as it is.
+func mountImage(disk string) error {
+	device, err := deviceOf(disk)
 	if err != nil {
 		return err
 	}

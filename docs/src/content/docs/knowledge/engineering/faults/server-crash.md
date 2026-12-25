@@ -14,7 +14,9 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md, secret-create-interrupted.md]
@@ -25,19 +27,21 @@ x-afakt-code:
     names: [Start]
   - file: internal/adapter/outbound/nats/bus.go
     names: [Start]
+  - file: internal/cmd/afakt/llm/profile/create/create.go
+    names: [Run, load]
 ---
 
 # The server process crashes
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Panic | 2 | 2 | 4 | Reproduced | Stand in |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
 ## Effect
 
-No API and no jobs until the server starts again. Once supervisors start the proxy for model requests, [those requests fail](server-away-during-request.md) too. None does that yet. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Only a [request that creates a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) does. It works only on a Mac for now, and only with the database on disk, so a crash doesn't lose the secrets that the server has already created. It can [interrupt a new one](secret-create-interrupted.md). Severity is 2.
+No API and no jobs until the server starts again. Once supervisors start the proxy for model requests, [those requests fail](server-away-during-request.md) too. None does that yet. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. It stores the records of secrets from [`POST /api/v1/secrets`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), and what [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) makes. A secret needs a Mac and a database on disk for now, and a profile needs a secret, so a crash doesn't lose either. It can [interrupt the creation of a secret](secret-create-interrupted.md). Severity is 2.
 
 ## Cause
 
@@ -49,7 +53,7 @@ A bug while answering an HTTP request ends only that request. A crash anywhere e
 
 ## Detection
 
-None from afakt. A request to `/readyz` fails.
+A request to `/readyz` fails. `afakt llm profile create` fails with `server-unreachable`, or with `server-stopped` if the crash comes while it waits for an answer. Its message then says that the profile exists, or that the server may have saved it.
 
 ## Handling
 
@@ -59,7 +63,7 @@ The process ends with a Go crash report. afakt doesn't start it again. In the Do
 
 ### What to do
 
-On a Mac, start the server again.
+On a Mac, start the server again. If a command had failed with `server-stopped`, do what its message says.
 
 ### Not built yet
 

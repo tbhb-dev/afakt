@@ -1,14 +1,14 @@
 ---
 type: Constraint
 sources:
-  - resource: https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service
+  - resource: https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/make-integration-service
     title: Make your own integration services, HVSOCKET_CONNECTED_SUSPEND
 x-afakt-id: 01majv3f9rf99bnhdn0sf6j6tz
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Windows
-  fact: doesn't provide a connection to the guest that lasts through a pause
-x-afakt-consequence: The guest has to connect again after each pause. The socket option against it had no effect. Tried on Windows 11 Pro, 5 of 5 times.
+  fact: doesn't provide a connection to the guest that lasts through a pause by default
+x-afakt-consequence: The guest has to connect again after each pause, which it did in 5 of 5 tries on Windows 11 Pro. The documented option to keep the connection had no effect there.
 x-afakt-platforms:
   - Windows
 x-afakt-look-again: A new release of Windows

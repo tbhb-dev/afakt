@@ -28,6 +28,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in
+  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestClosedSession"
+    shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
@@ -55,13 +57,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real guest, Stand in |
 
 A new kind of connection between the supervisor and the guest is for everything at once: calls, the output of commands, and the network traffic of an agent. This page is about that one. Workloads still use an older one today.
 
 ## Effect
 
-All tunnels and output streams end together. The guest's agent stops without saving the disks, and leaves it to its caller to power the guest off. Everything that runs in the guest ends, and the last seconds of what it wrote can be missing. Severity is 4, because people lose that work.
+All tunnels and output streams end together. The guest's agent stops without saving the disks, and the guest powers itself off. Everything that runs in the guest ends, and the last seconds of what it wrote can be missing. Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -71,7 +73,7 @@ All tunnels and output streams end together. The guest's agent stops without sav
 
 All three come from tests with a guest in the same process. The first two ran at `8b067635d`. For the third one, at `34fcbfc18`, the supervisor sent a health check every 5 seconds to a guest that didn't read. The connection held after 190 checks, and broke after 250, at the moment when the guest went on. With only 32 KiB of room for unread data, it held after 400 too, because the rest never left the supervisor. The supervisor's code has regular checks now, and [waits longer each time](#prevention) while the guest is silent. Late answers to calls of other kinds still count.
 
-That the guest doesn't save its disks comes from reading the code at `857270600`. Nobody has seen any of this with a real guest, so probability is 2, a guess. No afakt command uses this connection yet. It needs a supervisor and a guest that both do.
+That the guest doesn't save its disks comes from reading the code at `857270600`. In a real virtual machine, only the end of the session has a test: the guest powers itself off within a second. Nobody has seen the causes there, so probability is 2, a guess. No afakt command uses this connection yet. It needs a supervisor and a guest that both do.
 
 ## Prevention
 
