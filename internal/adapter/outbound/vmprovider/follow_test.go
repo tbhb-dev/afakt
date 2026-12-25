@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,7 +68,7 @@ func gaveReason(err error) bool {
 func TestCommandGetsReason(t *testing.T) {
 	t.Parallel()
 
-	for _, log := range []string{endedLine, ""} {
+	for _, log := range []string{endingLine + endedLine, ""} {
 		handle, _, end := followed(t)
 		err := os.WriteFile(handle.logPath, []byte(log), privateFile)
 
@@ -84,6 +85,142 @@ func TestCommandGetsReason(t *testing.T) {
 			t.Errorf("later: %v, awaited: %v, %v", later, awaited, err)
 		}
 	}
+}
+
+const (
+	endingLine = "ending the VM: the guest disconnected\n"
+	earlyText  = "the workload ended: the guest disconnected: workload stopped"
+)
+
+func TestCommandGetsEndingReason(t *testing.T) {
+	t.Parallel()
+
+	fill := strings.Repeat("x", reasonLog-len(endingLine))
+	for name, test := range map[string]struct {
+		log, want string
+	}{
+		"latest marker":    {"ending the VM: old\n" + endingLine + "ending the VM: partial", earlyText},
+		"incomplete":       {strings.TrimSuffix(endingLine, "\n"), ""},
+		"embedded":         {"guest output: " + endingLine, ""},
+		"empty reason":     {"ending the VM: \t\n", ""},
+		"missing log":      {"", ""},
+		"outside tail":     {endingLine + strings.Repeat("x", reasonLog), ""},
+		"clipped line":     {"unrelated " + endingLine + fill, ""},
+		"at tail boundary": {"unrelated\n" + endingLine + fill, earlyText},
+	} {
+		loss := new(commandLoss)
+		loss.log, loss.written = test.log, time.Second/5
+		loss.exited, loss.incoming = 5*time.Second, control.ErrLost
+
+		took, err := loss.explain(t)
+		if !matchesCommandReason(err, loss.incoming, test.want) || took != time.Second {
+			t.Errorf("%s: got %v after %v, want %q", name, err, took, test.want)
+		}
+	}
+}
+
+func TestCommandReasonProperties(t *testing.T) {
+	t.Parallel()
+
+	unavailable, refused := new(control.Error), new(control.Error)
+	unavailable.Code, refused.Code = guestv1.ErrorCodeUnavailable, guestv1.ErrorCodeInternal
+	logs := []string{endingLine, "", "other: " + endingLine, "ending the VM: partial"}
+	times := []time.Duration{0, time.Second - 1, time.Second + 1, 5 * time.Second}
+	modes := []string{"", "managed owner", "canceled context"}
+	incoming := []error{control.ErrLost, unavailable, refused}
+
+	rapid.Check(t, func(run *rapid.T) {
+		loss := commandLoss{
+			log:      rapid.SampledFrom(logs).Draw(run, "log"),
+			mode:     rapid.SampledFrom(modes).Draw(run, "mode"),
+			incoming: rapid.SampledFrom(incoming).Draw(run, "error"),
+			written:  rapid.SampledFrom(times).Draw(run, "marker time"),
+			exited:   rapid.SampledFrom(times).Draw(run, "exit time"),
+			final:    rapid.Bool().Draw(run, "final reason"),
+		}
+		took, err := loss.explain(t)
+		wait, want := min(time.Second, loss.exited), ""
+
+		switch {
+		case loss.mode != "" || errors.Is(loss.incoming, refused):
+			wait = 0
+		case loss.exited < time.Second:
+			switch {
+			case loss.final:
+				want = "the workload ended: the VM failed: workload stopped"
+			case errors.Is(loss.incoming, unavailable):
+				want = "the workload ended, and its log doesn't say why: workload stopped"
+			}
+		case loss.written < time.Second && loss.log == endingLine:
+			want = earlyText
+		}
+
+		if !matchesCommandReason(err, loss.incoming, want) || took != wait {
+			run.Fatalf("got %v after %v, want %q after %v", err, took, want, wait)
+		}
+	})
+}
+
+type commandLoss struct {
+	log, mode       string
+	incoming        error
+	written, exited time.Duration
+	final           bool
+}
+
+func (loss commandLoss) explain(t *testing.T) (time.Duration, error) {
+	t.Helper()
+
+	took, result := time.Duration(0), error(nil)
+	path := filepath.Join(t.TempDir(), "supervisor.log")
+
+	synctest.Test(t, func(t *testing.T) {
+		defer synctest.Wait()
+
+		handle := new(guest)
+		handle.done, handle.logPath = make(chan struct{}), path
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		switch loss.mode {
+		case "managed owner":
+			handle.owner.Generation = 1
+		case "canceled context":
+			cancel()
+		}
+
+		if loss.final {
+			handle.failure = fmt.Errorf("%w: the VM failed", errEnded)
+		}
+
+		defer time.AfterFunc(loss.exited, func() { close(handle.done) }).Stop()
+
+		if loss.log != "" {
+			defer time.AfterFunc(loss.written, func() {
+				err := os.WriteFile(handle.logPath, []byte(loss.log), privateFile)
+				if err != nil {
+					t.Error(err)
+				}
+			}).Stop()
+		}
+
+		start := time.Now()
+		result = handle.explain(ctx, loss.incoming)
+		took = time.Since(start)
+	})
+
+	return took, result
+}
+
+func matchesCommandReason(err, incoming error, want string) bool {
+	if want == "" {
+		return errors.Is(err, incoming) && !errors.Is(err, workload.ErrStopped)
+	}
+
+	stopped := errors.Is(err, errEnded) && errors.Is(err, workload.ErrStopped)
+
+	return stopped && fmt.Sprint(err) == want
 }
 
 // reply is what a question gets after a time, unless the wait ends first.
@@ -593,6 +730,9 @@ func TestTaskFails(t *testing.T) {
 		text string
 	}{
 		"guest lost": {breakCmd, func(*guest, *task, func(), func()) {}, 0, control.ErrLost, ""},
+		"supervisor still running": {breakCmd, func(handle *guest, _ *task, _, _ func()) {
+			_ = os.WriteFile(handle.logPath, []byte(endingLine), privateFile)
+		}, 0, workload.ErrStopped, earlyText},
 		"workload ended": {breakCmd, func(handle *guest, _ *task, end, _ func()) {
 			_ = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
 

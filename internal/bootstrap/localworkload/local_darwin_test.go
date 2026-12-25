@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
@@ -707,6 +708,28 @@ func TestRunCleanupAfterKilled(t *testing.T) {
 	if code != 137 || err != nil {
 		t.Errorf("killed after SIGTERM: status %d, error %v", code, err)
 	}
+}
+
+func TestRunCleanupAfterLoss(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		remove := rapid.Bool().Draw(run, "remove")
+		causes := []error{workload.ErrStopped, io.ErrUnexpectedEOF}
+		cause := rapid.SampledFrom(causes).Draw(run, "cause")
+		incoming := fmt.Errorf("the guest connection ended: %w", cause)
+		calls, want := 0, remove && errors.Is(cause, workload.ErrStopped)
+
+		_, err := finishRun(0, incoming, remove, false, func() error {
+			calls++
+
+			return os.ErrPermission
+		})
+		if calls > 1 || (calls == 1) != want || !errors.Is(err, incoming) ||
+			errors.Is(err, os.ErrPermission) != want {
+			run.Fatalf("cleanup calls %d, wanted %t, error %v", calls, want, err)
+		}
+	})
 }
 
 // Safety: an interrupt that arrives as the guest answers the start is neither

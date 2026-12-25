@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestCommandGetsReason"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestCommandGetsEndingReason"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestTaskFails"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestEndReason"
@@ -37,7 +39,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, EndReason]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [endReason, explain]
+    names: [endReason, endingReason, explain]
 ---
 
 # A workload ends while a command is using it
@@ -62,7 +64,7 @@ None.
 
 ## Detection
 
-Look at standard error. If the workload ended by itself, `exec` and `run` print why within about a second, such as `the workload ended: the VM failed: the guest's kernel may have crashed`, and so does each later command for the same workload, unless `run --rm` has deleted it.
+Look at standard error. Local `exec` and `run` can show why the workload is ending while its supervisor still runs. Later commands use the final reason once the supervisor exits, while the log is available. A VM failure can appear as `the workload ended: the VM failed: the guest's kernel may have crashed`.
 
 After a `delete`, there's no reason to show. A killed supervisor can't write one either. While a command is starting, `exec` and `run` print `the command may have run in the workload, at least in part, so check what it did before you repeat it: the workload ended, and its log doesn't say why: workload stopped`. Once the command is already running, they print `the connection to the guest was lost, and the command may still be running`. After a `delete`, it isn't running anymore.
 
@@ -72,7 +74,7 @@ No error says whether the command finished. If only the main process ends, the w
 
 ### What afakt does
 
-The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` returns 125. Neither starts a new workload in place of the old one.
+When a connection breaks, local `exec` and `run` wait up to one second for the supervisor to exit and give its final reason. If the supervisor still runs, they look for the reason it logged when it started shutting down. If only the command stream broke and the supervisor hasn't logged a reason, the command may still be running. `exec` fails with status 1 and doesn't try again. `run` returns 125. Neither starts a new workload in place of the old one.
 
 ### What to do
 
