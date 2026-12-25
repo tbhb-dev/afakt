@@ -624,20 +624,26 @@ func unasked(why error, exit workload.VMExit) error {
 	return fmt.Errorf("%w: %w", errEnded, why)
 }
 
-// endReason finds at the end of a supervisor's log why the workload ended. It
-// returns nil if someone asked for the end, or if there's no log or no reason.
-func endReason(log *os.File) error {
+func logTail(log *os.File) (string, int64, error) {
 	info, err := log.Stat()
 	if err != nil {
-		return nil //nolint:nilerr // A log that nobody can read has no reason.
+		return "", 0, fmt.Errorf("stat the supervisor log: %w", err)
 	}
 
 	start := max(0, info.Size()-reasonLog)
-	data, _ := io.ReadAll(io.NewSectionReader(log, start, reasonLog))
+	data, err := io.ReadAll(io.NewSectionReader(log, start, info.Size()-start))
+
+	return string(data), start, err
+}
+
+// endReason finds at the end of a supervisor's log why the workload ended. It
+// returns nil if someone asked for the end, or if there's no log or no reason.
+func endReason(log *os.File) error {
+	tail, _, _ := logTail(log)
 
 	var reason error
 
-	for line := range strings.Lines(string(data)) {
+	for line := range strings.Lines(tail) {
 		_, why, found := strings.Cut(line, errEnded.Error()+": ")
 		if found {
 			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
@@ -647,8 +653,43 @@ func endReason(log *os.File) error {
 	return reason
 }
 
+// endingReason looks for a complete message from a supervisor that still runs.
+func (handle *guest) endingReason() error {
+	log, err := os.Open(handle.logPath)
+	if err != nil {
+		return nil // A log that nobody can read has no reason.
+	}
+	defer func() { _ = log.Close() }()
+
+	tail, start, err := logTail(log)
+	if err != nil {
+		return nil // A log that nobody can read has no reason.
+	}
+
+	if start > 0 {
+		// The preceding byte tells us whether the first line was clipped.
+		var previous [1]byte
+
+		_, err = log.ReadAt(previous[:], start-1)
+		if err != nil || previous[0] != '\n' {
+			_, tail, _ = strings.Cut(tail, "\n")
+		}
+	}
+
+	var reason error
+
+	for line := range strings.Lines(tail) {
+		why, found := strings.CutPrefix(line, "ending the VM: ")
+		if why = strings.TrimSpace(why); found && why != "" && strings.HasSuffix(line, "\n") {
+			reason = fmt.Errorf("%w: %s", errEnded, why)
+		}
+	}
+
+	return reason
+}
+
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment. A lost running
+// reason, if the workload is ending or has ended. A lost running
 // command keeps its error when the log has no reason. An answer from its guest
 // stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
@@ -668,6 +709,11 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 		}
 
 		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
+	}
+
+	reason := handle.endingReason()
+	if reason != nil {
+		return fmt.Errorf("%w: %w", reason, workload.ErrStopped)
 	}
 
 	return errors.Join(err)
