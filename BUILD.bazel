@@ -86,7 +86,6 @@ repo_layout_test(
         "docs",
         "images",
         "internal",
-        "proto",
         "rules",
         "test",
         "third_party",
