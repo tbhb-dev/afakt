@@ -24,6 +24,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/agent"
+	"go.tbhb.dev/afakt/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -37,6 +38,7 @@ type machine struct {
 	workload *runtime.Workload
 	folder   string     // everything of the guest
 	script   string     // what the next process runs, in a shell
+	created  func()     // runs when containerd makes the container
 	started  func()     // runs before containerd answers that a process has started
 	exits    chan int   // the exit code of process 1
 	ran      chan error // what Run returned
@@ -60,6 +62,8 @@ type shell struct {
 func (m *machine) NewContainer(
 	context.Context, string, ...client.NewContainerOpts,
 ) (client.Container, error) {
+	m.created()
+
 	return m, nil
 }
 
@@ -151,14 +155,27 @@ func credentials(t *testing.T) (*shared.Host, string) {
 	return host, folder
 }
 
+func signIn(t *testing.T, changes ...func(*agent.Config, *guestconn.Config)) *machine {
+	t.Helper()
+
+	listener := loopback(t)
+
+	return signInOver(t, listener, func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+	}, changes...)
+}
+
 //nolint:exhaustruct_v5 // The rest starts at zero, or Run sets it.
-func signIn(t *testing.T) *machine {
+func signInOver(
+	t *testing.T, listener net.Listener, dial func(context.Context) (net.Conn, error),
+	changes ...func(*agent.Config, *guestconn.Config),
+) *machine {
 	t.Helper()
 
 	host, folder := credentials(t)
-	listener, ready := loopback(t), make(chan *guestconn.Control, 1)
+	ready := make(chan *guestconn.Control, 1)
 	made := &machine{
-		folder: folder, started: func() {}, exits: make(chan int, 1),
+		folder: folder, created: func() {}, started: func() {}, exits: make(chan int, 1),
 		ran: make(chan error, 1), hangUp: listener.Close,
 	}
 	made.workload = &runtime.Workload{
@@ -172,8 +189,10 @@ func signIn(t *testing.T) *machine {
 				return nil, net.ErrClosed
 			}
 
-			return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
+			return dial(ctx)
 		},
+		// The guest's own needs root, and would change this computer's.
+		Network: func(context.Context, []string, capture.DialFunc) error { return nil },
 		SetClock: func(now time.Time) error {
 			made.seen += now.Format(time.RFC3339Nano)
 
@@ -188,14 +207,17 @@ func signIn(t *testing.T) *machine {
 		},
 	}
 
+	served := guestconn.Config{
+		Ready:  func(control *guestconn.Control) { ready <- control },
+		Exited: func(exit guestv1.ContainerExitedParams) { made.exits <- *exit.Code },
+		Ended:  func(error) {},
+	}
+	for _, change := range changes {
+		change(&config, &served)
+	}
+
 	go func() { made.ran <- agent.Run(t.Context(), config) }()
-	go func() {
-		_ = guestconn.Serve(t.Context(), listener, host, guestconn.Config{
-			Ready:  func(control *guestconn.Control) { ready <- control },
-			Exited: func(exit guestv1.ContainerExitedParams) { made.exits <- *exit.Code },
-			Ended:  func(error) {},
-		})
-	}()
+	go func() { _ = guestconn.Serve(t.Context(), listener, host, served) }()
 
 	made.Control = <-ready
 
@@ -223,7 +245,7 @@ func (m *machine) start(t *testing.T, name, script string) (*guestconn.Exec, str
 	t.Helper()
 
 	m.script = script
-	streams, none := m.OpenExec(name), guestv1.TaskSecurity{Landlock: guestv1.LandlockRulesNone}
+	streams := m.OpenExec(name)
 
 	if name != main {
 		return streams, m.ask(t, "exec", guestv1.ExecParams{
@@ -231,13 +253,24 @@ func (m *machine) start(t *testing.T, name, script string) (*guestconn.Exec, str
 		})
 	}
 
-	_ = m.ask(t, "container.create", guestv1.ContainerCreateParams{
-		Name: name, Disk: "image", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000",
-		Hold: true, Security: guestv1.Security{Exec: none},
-	})
+	_ = m.create(t, nil)
 
 	return streams, m.ask(t, "container.start", guestv1.ContainerStartParams{
 		Name: name, TaskId: &name, Tunnel: &streams.Tunnel,
+	})
+}
+
+// create makes the container, with the names that its programs can look up.
+//
+//nolint:exhaustruct_v5 // The required fields, and the names.
+func (m *machine) create(t *testing.T, names *[]string) string {
+	t.Helper()
+
+	return m.ask(t, "container.create", guestv1.ContainerCreateParams{
+		Name: main, Disk: "image", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000",
+		Hold: true, Names: names, Security: guestv1.Security{
+			Exec: guestv1.TaskSecurity{Landlock: guestv1.LandlockRulesNone},
+		},
 	})
 }
 
@@ -262,7 +295,7 @@ func TestAgent(t *testing.T) {
 	got := strings.Join([]string{
 		started, ran, string(ready.Data), fmt.Sprint(left), health[:14],
 		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "2026-01-02T03:04:05.000000006Z"}),
-		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "soon"})[:39],
+		guest.ask(t, "syncClock", guestv1.SyncClockParams{Now: "soon"})[:41],
 		guest.ask(t, "signal", guestv1.SignalParams{Container: new(main), Signal: "TERM"}),
 	}, "|")
 
@@ -271,7 +304,7 @@ func TestAgent(t *testing.T) {
 	got += guest.ask(t, "shutdown", guestv1.ShutdownParams{GraceMs: new(5)}) + guest.seen
 
 	if got != "map[started:true] <nil>|map[exec_id:command started:true] <nil>|"+
-		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 invalid_params|map[] <nil>"+
+		"ready|[]|map[uptime_ms:|map[] <nil>|<nil> guest error -32602 \"invalid_params\"|map[] <nil>"+
 		"map[saved:[workspace]] <nil>2026-01-02T03:04:05.000000006Z 5ms" ||
 		strings.Contains(health, ":0]") || <-guest.exits != 7 || <-guest.ran != nil {
 		t.Errorf("got %s, %v", got, health)
@@ -290,8 +323,8 @@ func TestAgentFailures(t *testing.T) {
 	got := guest.ask(t, "syncClock", map[string]string{"now": "2026-01-02T03:04:05Z"}) + "|" +
 		guest.ask(t, "shutdown", struct{}{}) + "|" + fmt.Sprint(<-guest.ran)
 
-	if got != `<nil> guest error -32603 settimeofday_failed: "input/output error"|`+
-		`<nil> guest error -32603 save_failed: "input/output error"|shutdown: input/output error` ||
+	if got != `<nil> guest error -32603 "settimeofday_failed": "input/output error"|`+
+		`<nil> guest error -32603 "save_failed": "input/output error"|shutdown: input/output error` ||
 		ended == nil || lost.dials != dials {
 		t.Errorf("got %s, %v after %d dials", got, ended, lost.dials)
 	}

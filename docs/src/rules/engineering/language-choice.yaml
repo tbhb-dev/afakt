@@ -69,3 +69,12 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: If the code isn't in the language of the first rule that fits, the pull request links its design and an approved decision record, and both are older than the code.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - go/cli.yaml
+    - go/service.yaml
+    - typescript.yaml
+    - shell.yaml
+    - bazel.yaml

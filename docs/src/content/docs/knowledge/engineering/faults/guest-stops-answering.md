@@ -27,7 +27,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
-  can-cause: [mac-disk-full.md]
+  can-cause: [mac-disk-full.md, command-input-cut.md]
 x-afakt-code:
   - file: internal/guest/rpc/session.go
     names: [New, hostLimit]
@@ -53,7 +53,7 @@ A workload's supervisor keeps one connection to its guest. A guest that has hung
 
 ## Effect
 
-Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on without losing anything. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
+Commands that already run wait, and new ones fail after 60 seconds. When a paused guest recovers, it carries on, and the output of its commands is complete. A pause of more than 5 seconds [can cut the input](command-input-cut.md) of an `exec -i`. A hung guest stays until someone deletes it, which loses its running work and anything not yet written to its disk. Meanwhile it keeps its memory. Severity is 4 because people lose running work.
 
 ## Cause
 
@@ -71,7 +71,7 @@ Tests at `34fcbfc18` reproduced the first cause with real workloads on a Mac. A 
 | 420 with 16 MiB each | The guest was silent for some seconds, then answered again. About 50 of the programs were gone, without a message |
 | 700 or 800 with 8 MiB each | For more than 3 minutes, the programs in the guest nearly stopped, until the test deleted the workload. A new `exec` failed after 61 seconds. The guest answered the question of the next one, and then that one waited for more than 2 minutes, until an interrupt |
 
-A pause is easier to survive. At both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on.
+A pause is easier to survive. At both commits, a test froze the process of a real virtual machine for 25 seconds. A command sent in that time waited, then succeeded, and the one that was running went on. At `00763aa28`, a pause of 12 to 15 seconds lost neither output nor an exit status, but cut the input of `exec -i`.
 
 ## Prevention
 
@@ -93,7 +93,9 @@ No command uses the [new kind of connection](guest-connection-breaks.md) yet. It
 
 ### What to do
 
-Try again later, and press Ctrl-C if you want to leave a command that's still waiting. A guest that doesn't recover needs `delete`, which removes the workload's files, so copy its folder first if you need them. `afakt workload view --local ID` shows the folder.
+Try again later. Ctrl-C ends an `exec` that's still waiting, but an open `shell` passes it on to the workload, so close that terminal window instead.
+
+A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path.
 
 If memory was the reason, start fewer programs at once in the next workload, such as with `make -j4`.
 

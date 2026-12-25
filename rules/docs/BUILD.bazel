@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
-load("//docs:defs.bzl", "arc42_docs", "standards_docs")
+load("//docs:defs.bzl", "arc42_docs")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
 
@@ -18,25 +18,6 @@ pytest_test(
     srcs = ["//:repo_files"],
     args = ["docs"],
     coverage = ["docs"],
-)
-
-standards_docs(
-    name = "standard_good_test",
-    srcs = ["testdata/standard_good/sample.md"],
-    strip_prefix = "docs/testdata/standard_good",
-)
-
-standards_docs(
-    name = "proof_standard_bad",
-    srcs = ["testdata/standard_bad/sample.md"],
-    strip_prefix = "docs/testdata/standard_bad",
-    tags = ["manual"],
-)
-
-expect_failure_test(
-    name = "standard_bad_fails_test",
-    pattern = "missing YAML frontmatter",
-    test = ":proof_standard_bad",
 )
 
 arc42_docs(

@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3zcfg6byqf7zh9nak8v
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -42,7 +42,7 @@ Nobody can add a secret of that type with a check, so agents that need it don't 
 
 ## Cause
 
-Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. No afakt command creates a secret yet, but a [request to the server](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) does.
+Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. No afakt command creates a secret yet, but on a Mac, the server takes [requests to create one](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) over its Unix socket.
 
 ## Prevention
 

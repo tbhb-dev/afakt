@@ -6,7 +6,7 @@ x-afakt-id: 01mamewh9af748yxgvawqbt84j
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:18:00Z"
+  at: "2026-12-24T22:55:00Z"
 ---
 
 # Frontmatter reference
@@ -22,15 +22,14 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `type` | yes | One of the types below. |
 | `title` | yes | A non-empty string. |
 | `description` | yes | A non-empty string, reused as the index entry description. |
-| `tags` | except on Standard | A non-empty list of unique lowercase kebab-case strings. |
+| `tags` | yes | A non-empty list of unique lowercase kebab-case strings. |
 | `status` | yes | A lifecycle state from the type's allowed set below. |
-| `owner` | for Design Draft or Standard | The responsible role as a non-empty string. Optional on other types. |
-| `updated` | for Design Draft, Standard, and most docs site pages | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
+| `owner` | for Design Draft | The responsible role as a non-empty string. Optional on other types. |
+| `updated` | for Design Draft and most docs site pages | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
-| `practice` | for Standard | The practice that the standard belongs to. |
-| `id` | by type | A string matching `^[a-z0-9-]+/[SR]-[0-9]{6}$`, such as `docs/S-000001` or `docs/R-000001`. Required on Spike and Research Report. A Standard instead requires its kebab-case ID. |
+| `id` | by type | A string matching `^[a-z0-9-]+/[SR]-[0-9]{6}$`, such as `docs/S-000001` or `docs/R-000001`. Allowed only on Spike and Research Report. |
 | `platform` | no | A non-empty string, allowed only on Spike. |
 | `decided` | for Decision Records | The decision date as `YYYY-MM-DD`. Quote it. Other types reject this field. |
 | `superseded_by` | no | An integer replacement record number, allowed only on a `Decision Record` with `status: deprecated`. |
@@ -39,7 +38,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 
 ### Types
 
-Allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
+Allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
 
 For typed links, the [guide on relations](relations.md) defines `x-afakt-relations`.
 
@@ -56,7 +55,6 @@ Choose a value for the required `status` field from the document's type:
 | Design Draft, Design Appendix | `draft`, `decided`, `superseded` |
 | Incident Report | `open`, `mitigated`, `resolved` |
 | Spike | `not-started`, `started`, `blocked`, `partial`, `complete`, `invalid` |
-| Standard | `draft`, `active`, `deprecated` |
 | Component Reference | `draft`, `experimental`, `preview`, `stable`, `deprecated` |
 | Every other type | `draft`, `stable`, `deprecated` |
 
@@ -137,11 +135,11 @@ type: Design Appendix
 
 ## Sidebar
 
-The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. For pages that the site makes from data, set `link: true` in the folder that matches their address. The folder then shows as one link. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. A decimal, such as `1.5`, puts an entry between two others. On a security page, the order is always the number in its label. Entries without an order follow by name, with an unordered index first. Use `Overview` as the label for section indexes.
+The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. For pages that the site makes from data, set `link: true` in the folder that matches their address. The folder then shows as one link. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. A decimal, such as `1.5`, puts an entry between two others. On a security page, the order is always the number in its label. Entries without an order follow by name, with an unordered index first. Use `Overview` as the label for section indexes. An architecture page's ring comes from its status and has no setting of its own.
 
 ## Site indexes
 
-Pages live under `docs/src/content/docs/`. Each directory index, including `architecture/index.md`, uses the same frontmatter as a page. Use `type: Index` and include a title. Standards use `type: Standard` and status `draft`, `active` or `deprecated`.
+Pages live under `docs/src/content/docs/`. Each directory index, including `architecture/index.md`, uses the same frontmatter as a page. Use `type: Index` and include a title.
 
 An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `docs/cue/architecture.cue` defines its fields.
 

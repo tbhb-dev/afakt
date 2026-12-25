@@ -4,7 +4,7 @@ title: Python security
 description: Start child processes from argument lists, check untrusted input, and keep secrets and file modes tight.
 x-afakt-id: 01mamf04yaeygbdyd6pqtzzs09
 x-afakt-rules-status: approved
-x-afakt-scope: This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../../../content/docs/knowledge/engineering/rules/security.md) sets the rules that apply to every language. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
+x-afakt-scope: This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.yaml) sets the rules that apply to every language. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
 x-afakt-rules:
   python-security-001:
     level: must
@@ -77,8 +77,13 @@ x-afakt-rules:
         shows: Each request, and each connection to another machine, has a `timeout` in seconds, which its call or its client sets.
   python-security-010:
     level: must
-    rule: Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../../../content/docs/knowledge/engineering/rules/vulnerabilities.md).
+    rule: Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.yaml).
     reason: A lock file can get a finding without a code change.
     verification:
       - method: inspection
         shows: A workflow in `.github/workflows/` runs `pip-audit` for each `uv.lock` every day or more often, and downloads the advisories in that run.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../security.yaml
+    - ../go/security.yaml

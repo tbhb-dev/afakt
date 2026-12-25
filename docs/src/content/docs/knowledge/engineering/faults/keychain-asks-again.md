@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4fegx8xnf5f2mgcztj
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T20:45:00Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: load-secret
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -53,9 +53,9 @@ Releases have the signature of one developer and a fixed identifier for each pro
 
 ## Detection
 
-The Mac shows a window about `afakt` and an item whose name starts with `afakt/default/`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-locked`, although the keychain is open. The server's log then has `secret store locked: nobody answered`. If someone refuses, or macOS can't show the window, it's `secret-store-denied`.
+The Mac shows a window about `afakt` and an item whose name starts with `afakt/deployment_`. If nobody answers within 30 seconds, a model request fails with status 503 and `secret-store-locked`, with the message `the secret store is locked`, although the keychain is open. The server's log then has `secret store locked: nobody answered`. If someone refuses, or macOS can't show the window, the status is 503 too, with `secret-store-denied` and `the secret store refused access`.
 
-A request for the LLM profile succeeds in both cases. Its answer has the same code as the `state_reason`.
+A `GET` request for the LLM profile succeeds in both cases, with status 200. Its answer has the same code as the `state_reason`.
 
 ## Handling
 

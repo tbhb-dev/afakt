@@ -22,11 +22,14 @@ import (
 
 const (
 	typeKey                    = "type"
+	titleKey                   = "title"
 	badValue       kblint.Name = "page.bad-value"
 	badOutline     kblint.Name = "page.bad-outline"
 	missingSection kblint.Name = "section.missing"
+	unknownKey     kblint.Name = "page.unknown-key"
 	partDepth                  = 2 // The labels of a part of the outline: "outline" and its name.
 	boundArgs                  = 2 // The arguments of an error about a bound: the value and the bound.
+	typoLength                 = 2 // The most letters that a mistyped key has wrong, and at most half of them.
 )
 
 var statusKey = regexp.MustCompile(`^(status|x-afakt-.+-status)$`)
@@ -60,9 +63,12 @@ type target struct {
 func (s *Schema) Check(page *kb.Page) []kblint.Failure {
 	diag := &diagnosis{evaluation: s.evaluate(page), schema: s, page: page, failures: nil}
 
-	if !diag.selected.Exists() {
+	switch {
+	case !diag.selected.Exists():
 		diag.unknownType()
-	} else if len(diag.errs) > 0 && diag.input.Err() == nil {
+	case diag.input.Err() != nil:
+		diag.keysOfOtherKinds(page.Data, "")
+	case len(diag.errs) > 0:
 		diag.explain()
 	}
 
@@ -165,7 +171,7 @@ func (d *diagnosis) add(rule kblint.Name, key, got, message string, allowed ...s
 	span := d.page.Place(key)
 
 	for index, heading := range d.page.Outline.Headings {
-		if key == headingKey(index) || key == "outline."+strings.ToLower(heading.Title)+"Blocks" {
+		if key == headingKey(index) {
 			span = heading.At
 		}
 	}
@@ -204,7 +210,7 @@ func (d *diagnosis) unknownType() {
 // explain compares the contents with what the schema makes of them when each
 // one that has an error could be any value.
 func (d *diagnosis) explain() {
-	targets, patched, fields := []target{}, contents(d.page), d.selected
+	targets, patched := []target{}, contents(d.page)
 	options := []cue.Option{cue.Concrete(true)}
 
 	// An error in the metadata can keep CUE from checking the outline, and one in the outline
@@ -215,10 +221,13 @@ func (d *diagnosis) explain() {
 
 		for _, item := range targets[known:] {
 			patched = with(patched, item.path, ast.NewIdent("_"))
+			if item.key == titleKey {
+				patched = d.titled(patched, item.path)
+			}
 		}
 
 		// No value fits a key that isn't allowed, and it would still hide the rest, so leave it out.
-		fields = d.selected.Unify(d.schema.encode(patched))
+		fields := d.selected.Unify(d.schema.encode(patched))
 		for _, item := range targets[known:] {
 			if item.found && fields.LookupPath(cue.MakePath(item.path...)).Err() != nil {
 				patched = with(patched, item.path, struct{}{})
@@ -226,18 +235,7 @@ func (d *diagnosis) explain() {
 		}
 	}
 
-	for _, item := range targets {
-		want := fields.LookupPath(cue.MakePath(item.path...))
-
-		switch {
-		case !item.found:
-			d.missing(item, want)
-		// Without an error of its own, the value only disagrees with another one that's wrong.
-		case len(targets) == 1 ||
-			slices.ContainsFunc(d.targets([]target{}, with(patched, item.path, item.value)), item.same):
-			d.wrong(item, want)
-		}
-	}
+	d.report(targets, patched)
 }
 
 // same reports whether two errors are about one key.
@@ -376,20 +374,22 @@ func (d *diagnosis) missing(item target, want cue.Value) {
 
 	allowed, form := describe(want)
 	message := "The key " + item.key + " is missing. It has to be " + form + "."
-	d.add(rule[slices.Contains(identity, item.key)], item.key, "", message, allowed...)
+	name, _ := d.blame(item, rule[slices.Contains(identity, item.key)])
+	d.add(name, item.key, "", message, allowed...)
 }
 
 // wrong explains a value that doesn't fit, or a key that the schema doesn't have.
 func (d *diagnosis) wrong(item target, want cue.Value) {
 	allowed, form := describe(want)
-	rule, got := badValue, line(d.schema.encode(item.value))
+	rule, err := d.blame(item, badValue)
+	got := line(d.schema.encode(item.value))
 
 	if strings.HasPrefix(item.key, "outline.") {
 		rule, form = badOutline, line(want)
 	}
 
 	message := item.key + " has to be " + form + ", not " + got + "."
-	format, args := item.err.Msg()
+	format, args := err.Msg()
 
 	switch {
 	case format == "%s": // The schema's own words.
@@ -397,7 +397,7 @@ func (d *diagnosis) wrong(item target, want cue.Value) {
 	case want.Err() != nil && len(args) == 0:
 		mapping := cue.MakePath(item.path[:len(item.path)-1]...)
 		_, allowed = keys(d.selected.Unify(d.input).LookupPath(mapping))
-		rule, message = "page.unknown-key", "The schema has no key "+item.key+"."
+		rule, message = unknownKey, "The schema has no key "+item.key+"."
 	case len(args) > 1 && bounded(args, want) && len(allowed) == 0:
 		message = fmt.Sprintf("%s has to fit %v, not %s.", item.key, args[1], got)
 	case want.Err() != nil:

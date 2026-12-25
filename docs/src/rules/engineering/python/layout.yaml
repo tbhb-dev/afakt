@@ -79,3 +79,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A person wrote each file in `src/`, or the build creates it and the README says with which generator.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../bazel.yaml
+    - ../dependencies.yaml
+    - ../go/layout.yaml

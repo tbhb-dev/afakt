@@ -36,32 +36,21 @@ try {
   const architectureItems = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.filter(d => d.querySelector(":scope > summary")?.textContent.trim() === "Architecture")
       .map(d => [...d.querySelectorAll(":scope > ul > li")].map(li =>
-        li.querySelector(":scope > a, :scope > details > summary")?.textContent.trim())))
+        li.querySelector(":scope > a > span, :scope > details > summary")?.textContent.trim())))
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
   ]])
-  const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+  const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
-    const find = (root, name) => [...root.querySelectorAll("details")].find(group => label(group) === name)
-    const groups = root => [...root.querySelectorAll(":scope > ul > li > details")].map(label)
-    const design = find(sidebar, "Design")
-    const engineering = find(sidebar, "Engineering")
-    const rules = find(design, "Rules")
-    return {
-      design: groups(design),
-      engineering: [...engineering.querySelectorAll(":scope > ul > li")].slice(0, 2)
-        .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details"))),
-      cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
-    }
+    const items = name => [...[...sidebar.querySelectorAll("details")].find(group => label(group) === name)
+      .querySelectorAll(":scope > ul > li")]
+      .map(li => li.querySelector(":scope > a")?.getAttribute("href") ?? label(li.querySelector(":scope > details")))
+    return { design: items("Design"), engineering: items("Engineering") }
   })
-  assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
-  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
-  assert.deepEqual(rulesGroups.cli.sort(), [
-    "/knowledge/design/rules/ux-cli-agent/",
-    "/knowledge/design/rules/ux-cli-human/",
-  ])
+  assert.equal(sidebarItems.design.indexOf("/knowledge/design/rules/"), sidebarItems.design.indexOf("Components") + 1)
+  assert.deepEqual(sidebarItems.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
@@ -427,6 +416,7 @@ try {
   const commands = "/manual/reference/commands/afakt/"
   const destinations = [
     "/manual/explanation/workloads/", "/manual/explanation/workloads/storage/",
+    "/manual/guides/workloads/take-work-out/",
     ...["afakt-workload.1", "afakt-workload-run.1", "afakt-workload-exec.1"].map(name => `${commands}${name}/`),
     ...["afakt.1", "afakt-server.1", "afakt-worker.1", "afakt-secret.1", "afakt-config.1", "afakt.toml.5"].map(name => `${commands}${name}/`),
     "/manual/reference/commands/afaktup/afaktup.1/",
@@ -499,6 +489,52 @@ try {
   await reader.locator('mobile-starlight-toc a[aria-current="true"]:not([href="#_top"])').waitFor({ state: "attached" })
   await reader.locator("#starlight__mobile-toc > summary").click()
   await inView("mobile-starlight-toc .dropdown", '[aria-current="true"]')
+
+  // The sidebar marks an unfinished architecture page with a ring on the line of its group, and with words for screen readers.
+  const marker = await browser.newPage()
+  marker.on("pageerror", error => errors.push(error.message))
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await marker.setViewportSize({ width, height })
+    await marker.goto(new URL(overview, base).href)
+    if (width < 800) await marker.locator("button.sl-menu-button").click()
+    await marker.locator("#starlight__sidebar details").evaluateAll(all => all.forEach(node => { node.open = true }))
+    const marked = marker.locator("#starlight__sidebar a:has(> .page-mark)")
+    const found = await marked.evaluateAll(links => links.map(link => ({
+      href: link.getAttribute("href"),
+      label: link.querySelector("span").textContent.trim(),
+      word: link.querySelector(".page-mark").textContent.trim(),
+    })))
+    // One link for each status, as long as a page has it.
+    for (const { href, label } of new Map(found.map(link => [link.word, link])).values()) {
+      const word = await marker.evaluate(async href => new DOMParser()
+        .parseFromString(await (await fetch(href)).text(), "text/html").querySelector(".page-status-badge").textContent, href)
+      const link = marker.locator(`#starlight__sidebar a[href="${href}"]`)
+      assert.equal(await link.and(marker.getByRole("link", { name: `${label} ${word}`, exact: true })).count(), 1, `${href} has the name "${label} ${word}" at ${width}px`)
+      const ring = await link.evaluate(link => {
+        const mark = link.querySelector(".page-mark")
+        const box = mark.getBoundingClientRect()
+        const style = getComputedStyle(mark, "::before")
+        const item = link.closest("li")
+        return {
+          size: [box.width, parseFloat(style.width), parseFloat(style.height)],
+          border: parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle === "solid",
+          visible: ![style.backgroundColor, "rgba(0, 0, 0, 0)"].includes(style.borderTopColor),
+          offLine: Math.abs(box.left + box.width / 2 - item.getBoundingClientRect().left - item.clientLeft / 2),
+          line: item.clientLeft > 0,
+          before: box.right <= link.getBoundingClientRect().left,
+        }
+      })
+      assert.ok(ring.offLine < 0.5, `The ring of ${href} is ${ring.offLine}px beside the line at ${width}px`)
+      delete ring.offLine
+      assert.deepEqual(ring, { size: [8, 8, 8], border: true, visible: true, line: true, before: true }, `Ring of ${href} at ${width}px`)
+    }
+    const taller = await marked.evaluateAll(links => {
+      const heights = links.map(link => link.getBoundingClientRect().height)
+      links.forEach(link => link.querySelector(".page-mark").remove())
+      return links.filter((link, index) => heights[index] > link.getBoundingClientRect().height).map(link => link.textContent.trim())
+    })
+    assert.deepEqual(taller, [], `Labels that a mark makes taller at ${width}px`)
+  }
 
   // Browsers keep a file for a year, so its name has to change with its contents. Expressive Code's hashes are shorter.
   assert.match(readFileSync("dist/_headers", "utf8"), /^\/_astro\/\*\n {2}Cache-Control: public, max-age=31536000, immutable$/m)

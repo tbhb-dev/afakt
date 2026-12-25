@@ -4,7 +4,7 @@ title: Go command-line tool
 description: Build every Go binary's command tree from one constructor per command under a shared root.
 x-afakt-id: 01makvv551fg095ecpafe132yd
 x-afakt-rules-status: approved
-x-afakt-scope: This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-human.md), [agent command-line experience](../../../content/docs/knowledge/design/rules/ux-cli-agent.md), and [configuration](../../../content/docs/knowledge/engineering/rules/configuration.md) standards set the output, input, exit classes, and settings these commands use.
+x-afakt-scope: This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../../design/ux-cli-human.yaml), [agent command-line experience](../../design/ux-cli-agent.yaml), and [configuration](../configuration.yaml) standards set the output, input, exit classes, and settings these commands use.
 x-afakt-rules:
   go-cli-001:
     level: must
@@ -123,3 +123,12 @@ x-afakt-exceptions:
   - "`go-cli-007`: `afakt-server` is one service. Its root command starts the server without a verb. It prints its version with `--version` and has no `version` command."
   - "`go-cli-010`: `afakt-server` has only its entry package, `internal/cmd/afakt-server/afakt-server/`. One constructor in `internal/cmdutil/service` builds its root command and `afakt server start`, so both have the same options and help."
   - "`go-cli-001` to `go-cli-008` and `go-cli-010` don't apply to `faultgen` and `vulnscan`. Both are tools for Bazel with one job each and without subcommands, so a Cobra tree would have only its root. The entry point calls one package below `internal/cmd/<binary>/` instead."
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../go.yaml
+    - boundaries.yaml
+    - testing.yaml
+    - ../../design/ux-cli-human.yaml
+    - ../../design/ux-cli-agent.yaml
+    - ../configuration.yaml
