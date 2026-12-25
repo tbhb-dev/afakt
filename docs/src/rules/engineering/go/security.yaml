@@ -28,11 +28,13 @@ x-afakt-rules:
         shows: Each secret that leaves its package has a type whose `String`, `LogValue`, and `MarshalText` methods return one fixed mask, and so does its `GoString` method or a `Format` method that replaces it.
   go-security-003:
     level: must
-    rule: Decode untrusted input into a typed value, and bound the bytes read with `io.LimitReader` or `http.MaxBytesReader`. Reject unknown fields in a format that afakt defines, such as its configuration, its control socket, and guest messages. In a format of others, such as GitHub's webhooks, ignore them and check each field that the code uses.
+    rule: Decode untrusted input into a typed value, and bound the bytes read with `io.LimitReader` or `http.MaxBytesReader`. If a message has its length in front, the code can instead refuse a length over a fixed limit, and then read no more than that length. Reject unknown fields in a format that afakt defines, such as its configuration, its control socket, and guest messages. In a format of others, such as GitHub's webhooks, ignore them and check each field that the code uses.
     reason: A bounded, typed decode rejects input that's malformed or too large before any policy runs.
     verification:
       - method: inspection
-        shows: "`io.LimitReader` or `http.MaxBytesReader` caps the input before anything decodes it, the decoder fills a struct and, in a format that afakt defines, fails on a field that it doesn't know, and in any other format, the code checks each field that it uses."
+        shows: Before anything decodes the input, `io.LimitReader` or `http.MaxBytesReader` caps it, or the code refuses a length in front that's over a fixed limit.
+      - method: inspection
+        shows: The decoder fills a struct and, in a format that afakt defines, fails on a field that it doesn't know, and in any other format, the code checks each field that it uses.
   go-security-004:
     level: must
     rule: Open a path that comes from untrusted input with `os.Root` or after `filepath.IsLocal` accepts it.
@@ -106,11 +108,13 @@ x-afakt-rules:
         shows: The adapter that uses a credential receives a function, an interface, or a file's path to get it from, and no other package reads the value and hands it over.
   go-security-012:
     level: must
-    rule: Give each outbound client a total timeout, a fixed destination, and explicit redirect and proxy settings. For downloads, a limit on silence and one on the size can replace the total timeout, if a context can end the request.
-    reason: A stalled or redirected call can't reach a host the caller didn't choose.
+    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands.
+    reason: A stalled call ends, and a redirected one can't reach a host that the caller didn't choose.
     verification:
       - method: inspection
-        shows: Each outbound client has a `Timeout` or gets a context with a deadline, or, for a download, limits on silence and size and a context that its caller can cancel, each client sets `CheckRedirect` and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
+        shows: Each outbound client has a `Timeout` or gets a context with a deadline, or, for a download, has a timeout for silence, a limit on the size, and a context that its caller can cancel.
+      - method: inspection
+        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
 x-afakt-relations:

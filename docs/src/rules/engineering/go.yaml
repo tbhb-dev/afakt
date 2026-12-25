@@ -63,7 +63,7 @@ x-afakt-rules:
         shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change, and in a `BUILD.bazel` that tells Gazelle to ignore it, each Go target lists the files and imports of its package.
   go-006:
     level: must
-    rule: Pass `golangci-lint` (default-all configuration), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.
+    rule: "Pass `golangci-lint` and `go_deadcode_test` on every Go module. In the root module, `golangci-lint` runs with `default: all`, and `nogo` with `vet = True` checks each build. In `rules/go`, `golangci-lint` runs with that module's own list of linters."
     reason: Static analysis and the removal of dead code catch defects before review.
     verification:
       - method: test
@@ -79,9 +79,9 @@ x-afakt-rules:
         program: "@afakt_rules_go//tests/self:deadcode_test"
         shows: Each function in the targets that `GO_TARGETS` lists has a caller in a program or a test.
       - method: inspection
-        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and its `.golangci.yml` has `default: all`."
+        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and the `.golangci.yml` of the root module has `default: all`."
       - method: inspection
-        shows: In each Go module outside the fixtures, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target, and the `nogo` target has `vet = True`.
+        shows: In the root module, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target, and the `nogo` target has `vet = True`.
   go-007:
     level: must
     rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
