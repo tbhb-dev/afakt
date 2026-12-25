@@ -88,6 +88,8 @@ jobs:
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
           lint=$(bash .github/lint-packages.sh "$BASE_SHA")
+          # The selection ran without the list, so it can't have this test.
+          echo //:golangci_lint_macos_test >>"$TARGETS"
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --build_event_json_file="$RUNNER_TEMP/tests.json" --repo_env=AFAKT_LINT_PACKAGES="$lint" \
@@ -95,9 +97,11 @@ jobs:
           ((status == 4)) || exit "$status"
       - name: Run all tests
         if: github.event_name == 'push'
-        run: >-
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
-          --build_event_json_file="$RUNNER_TEMP/tests.json" //...
+        run: |
+          # Without a base, this lists every package with a file for macOS alone.
+          lint=$(bash .github/lint-packages.sh '')
+          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short \
+            --build_event_json_file="$RUNNER_TEMP/tests.json" --repo_env=AFAKT_LINT_PACKAGES="$lint" //...
 
       - name: Run store contracts on Postgres 18
         env:

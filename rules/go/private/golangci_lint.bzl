@@ -458,6 +458,27 @@ def _golangci_lint_test_impl(ctx):
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
+def _platform_transition_impl(settings, attr):
+    if not attr.platform:
+        return settings
+    return {
+        "//command_line_option:platforms": str(attr.platform),
+        # golangci-lint can't type-check cgo code, and a select on this flag
+        # doesn't see that the platform has no cgo.
+        "@rules_go//go/config:pure": True,
+    }
+
+_PLATFORM_SETTINGS = [
+    "//command_line_option:platforms",
+    "@rules_go//go/config:pure",
+]
+
+_platform_transition = transition(
+    implementation = _platform_transition_impl,
+    inputs = _PLATFORM_SETTINGS,
+    outputs = _PLATFORM_SETTINGS,
+)
+
 def golangci_lint_test_factory(aspect):
     """Makes a test rule that fails when golangci-lint reports any issue.
 
@@ -479,6 +500,12 @@ def golangci_lint_test_factory(aspect):
     silently unlinted. `expect_linted` closes that: give it the repository's
     files (a `repo_files` target), and the test fails on any `.go` file in
     it that no report covers, unless `expect_linted_exclude` matches it.
+
+    `platform` lints `srcs` as that platform builds them, without cgo, on any
+    machine. Give it a platform of rules_go, such as
+    `@rules_go//go/toolchain:darwin_arm64`, to lint the files that only macOS
+    builds on Linux. A target in `srcs` with `pure = "off"` fails analysis
+    then, unless the machine has a C++ toolchain for the platform.
 
     Args:
         aspect: An aspect from `golangci_lint_aspect_factory`.
@@ -507,8 +534,12 @@ def golangci_lint_test_factory(aspect):
                 default = ["*"],
                 doc = "Bazel packages whose findings the test checks, or `*` for every one. Every file in `expect_linted` must be linted either way.",
             ),
+            "platform": attr.label(
+                doc = "Platform to lint `srcs` for, without cgo. The default is the platform of the build.",
+            ),
             "srcs": attr.label_list(
                 aspects = [aspect],
+                cfg = _platform_transition,
                 mandatory = True,
                 doc = "Go targets to lint.",
             ),

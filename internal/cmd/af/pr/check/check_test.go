@@ -29,6 +29,10 @@ const hookFlag = "--hook"
 
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
+// What the lint check adds outside the hook.
+const slowTests = "--repo_env=AFAKT_LINT_PACKAGES=only:p --skip_incompatible_explicit_targets " +
+	"//:golangci_lint_test //:go_fix_test //:golangci_lint_macos_test //test/systems:systems_test\n"
+
 type scenario struct {
 	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
 	pages               string   // The changed docs pages.
@@ -123,7 +127,7 @@ func TestCheck(t *testing.T) {
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
 				"bazelisk test --keep_going //:go_arch_lint_test //:format_test\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci", "cue_test"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "systems_test", "cue_test"},
 		},
 		"wrong front matter": {
 			pages: "docs/src/content/docs/a.md\n", fail: "cue_test", args: []string{hookFlag},
@@ -134,7 +138,7 @@ func TestCheck(t *testing.T) {
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				"--repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
+				slowTests,
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",

@@ -40,9 +40,13 @@ def _lint_selection(ctx):
     value = ctx.getenv("AFAKT_LINT_PACKAGES", "")
 
     # Anything but a list that .github/lint-packages.sh wrote checks everything.
+    value, _, macos = value.partition(";macos:")
     packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
     ctx.file("BUILD.bazel", "")
-    ctx.file("packages.bzl", "LINT_PACKAGES = " + repr(packages))
+    ctx.file("packages.bzl", "LINT_PACKAGES = {}\nMACOS_LINT_PACKAGES = {}\n".format(
+        repr(packages),
+        repr(macos.split(",") if macos else []),
+    ))
 
 lint_selection = repository_rule(implementation = _lint_selection)
 

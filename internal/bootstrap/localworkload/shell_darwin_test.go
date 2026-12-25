@@ -71,7 +71,9 @@ const (
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed} {
+	for _, scenario := range []string{
+		normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed,
+	} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 
@@ -116,23 +118,11 @@ func checkShell(t *testing.T, scenario string) {
 				wait: func() (workload.Exit, error) {
 					checkRaw(t, terminalFD, before)
 
-					switch scenario {
-					case normalExit:
+					if scenario == normalExit {
 						return checkInput(t, master, reader, stdout)
-					case canceled:
-						cancel()
-						<-ctx.Done()
-
-						return workload.Exit{}, ctx.Err()
-					case killed:
-						cancel()
-						<-ctx.Done()
-
-						// The error of a cut stream says nothing about the cause.
-						return workload.Exit{}, io.ErrUnexpectedEOF
-					default:
-						return workload.Exit{}, io.ErrUnexpectedEOF
 					}
+
+					return workload.Exit{}, failWait(ctx, cancel, scenario)
 				},
 			}, nil
 		},
@@ -147,6 +137,23 @@ func checkShell(t *testing.T, scenario string) {
 	if stateErr != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("terminal was not restored: %v", stateErr)
 	}
+}
+
+// failWait returns the error of a wait that ends without the shell's status.
+func failWait(ctx context.Context, cancel context.CancelFunc, scenario string) error {
+	switch scenario {
+	case canceled:
+		cancel()
+		<-ctx.Done()
+
+		return errors.Join(ctx.Err())
+	case killed:
+		cancel()
+		<-ctx.Done()
+	}
+
+	// The error of a cut stream says nothing about the cause.
+	return io.ErrUnexpectedEOF
 }
 
 func checkInput(

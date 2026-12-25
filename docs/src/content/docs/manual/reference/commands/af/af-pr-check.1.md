@@ -50,7 +50,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
 
 `--hook`
-: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test` and `//:go_fix_test`, which are slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
+: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test`, `//:go_fix_test`, and `//:golangci_lint_macos_test`, which are slow, and `//test/systems:systems_test`. The check `tests` still runs that last one if it depends on a changed package. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -76,7 +76,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//test/systems:systems_test`, and on the packages that `.github/lint-packages.sh` lists, `//:golangci_lint_test`, `//:go_fix_test`, and `//:golangci_lint_macos_test`. Bazel skips the last one if none of these packages has a Go file that only macOS builds without cgo.
 
 `front matter`
 : `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.

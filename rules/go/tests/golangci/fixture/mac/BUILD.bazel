@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "mac",
+    srcs = [
+        "mac.go",
+        "mac_darwin.go",
+    ],
+    importpath = "example.com/fixture/mac",
+    visibility = ["//tests:__subpackages__"],
+)

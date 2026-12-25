@@ -58,8 +58,20 @@ A change to one of these checks every package again:
 To check only your changed packages, run this command:
 
 ```sh
-bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+bazelisk test --skip_incompatible_explicit_targets //:golangci_lint_test //:go_fix_test //:golangci_lint_macos_test \
+  --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
 ```
+
+## Files that only macOS builds
+
+`//:golangci_lint_test` leaves these files out on Linux. These tests check them there:
+
+- `//:golangci_lint_macos_test` runs every linter, as macOS builds the code without cgo. It can't check a file that needs cgo.
+- `//test/systems:systems_test` finds each line with more than 120 characters, also in files that need cgo.
+
+A change to any file of a package that holds such a file lints the whole package for macOS. `.github/lint-packages.sh` finds these packages. Without its list, or if no changed package holds such a file, Bazel skips `//:golangci_lint_macos_test`.
+
+If that test stops with `pure explicitly set to off, but no C++ toolchain could be found`, a target in the package has `pure = "off"` on macOS. Add a `config_setting` with both `@platforms//os:macos` and `@rules_go//go/toolchain:cgo_off` as its `constraint_values`. In the target's `select` for `pure`, give that setting the value `"on"`.
 
 ## Count the size of a package
 

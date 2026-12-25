@@ -36,6 +36,17 @@ shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`
 
+func shellCommand(terminalType string, width, height int) workload.Command {
+	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
+	return workload.Command{
+		TTY:  true,
+		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
+		Env:  nil,
+		Dir:  "",
+		Size: &workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)},
+	}
+}
+
 func interact(caller context.Context, guest port.Guest, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (_ int, err error) {
@@ -49,14 +60,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 	ctx, cancel := context.WithCancel(caller)
 	defer cancel()
 
-	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
-	command := workload.Command{
-		TTY:  true,
-		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
-		Env:  nil,
-		Dir:  "",
-		Size: &workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)},
-	}
+	command := shellCommand(terminalType, width, height)
 
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.

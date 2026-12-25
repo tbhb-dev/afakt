@@ -13,7 +13,7 @@ load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "MACOS_LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -764,6 +764,17 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
+)
+
+# Lints the Go files that only macOS builds, on Linux. Only
+# .github/lint-packages.sh knows which packages hold one, so Bazel skips this
+# test without its list.
+golangci_lint_test(
+    name = "golangci_lint_macos_test",
+    srcs = ["//{}:go_targets".format(package) for package in MACOS_LINT_PACKAGES],
+    packages = MACOS_LINT_PACKAGES,
+    platform = "@rules_go//go/toolchain:darwin_arm64",
+    target_compatible_with = ["@platforms//os:linux"] if MACOS_LINT_PACKAGES else ["@platforms//:incompatible"],
 )
 
 VALE_PACKAGES = {

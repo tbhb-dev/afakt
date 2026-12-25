@@ -32,6 +32,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -39,6 +40,9 @@ import (
 )
 
 const module = "go.tbhb.dev/afakt/"
+
+// longest is the limit of characters in a line, the same as for the linter lll.
+const longest = 120
 
 // The test's own lists.
 //
@@ -120,6 +124,7 @@ type source struct {
 	imports []string
 	calls   []string // The names that it takes from syscall and that a system lacks.
 	goos    bool     // It reads runtime.GOOS.
+	long    []string // The lines over the limit.
 }
 
 func TestFilesOfOneSystem(t *testing.T) {
@@ -166,6 +171,47 @@ func TestFilesOfOneSystem(t *testing.T) {
 	for _, name := range leftOut(t, repository, packages) {
 		t.Errorf("%s needs cgo, and macOS leaves it out: put `pure = \"off\"` on its go_test", name)
 	}
+
+	for _, line := range tooLong(packages) {
+		t.Error(line)
+	}
+}
+
+// tooLong returns the lines over the limit in the files that macOS builds and
+// Linux doesn't. golangci-lint runs on Linux, and can't check the ones with cgo.
+func tooLong(packages map[string][]source) []string {
+	var found []string
+
+	for _, folder := range slices.Sorted(maps.Keys(packages)) {
+		for _, file := range packages[folder] {
+			builds := slices.Concat(file.builds, file.pure)
+			if !slices.Contains(builds, "darwin") || slices.Contains(builds, "linux") {
+				continue
+			}
+
+			for _, line := range file.long {
+				found = append(found, file.name+": "+line)
+			}
+		}
+	}
+
+	return found
+}
+
+// longLines counts as lll does, with a tab as one character.
+func longLines(text string) []string {
+	var found []string
+
+	for index, line := range strings.Split(text, "\n") {
+		length := utf8.RuneCountInString(strings.TrimSuffix(line, "\r"))
+		if length > longest {
+			found = append(found, fmt.Sprintf(
+				"line %d has %d characters, and the limit is %d", index+1, length, longest,
+			))
+		}
+	}
+
+	return found
 }
 
 // leftOut returns the test files that need cgo on macOS and that no go_test with
@@ -250,6 +296,7 @@ func readFile(repository fs.FS, name string) (source, error) {
 	}
 
 	file.code = len(parsed.Decls) > 0
+	file.long = longLines(string(data))
 
 	for _, imported := range parsed.Imports {
 		what, err := strconv.Unquote(imported.Path.Value)
@@ -671,6 +718,55 @@ func TestMistakes(t *testing.T) {
 		}, ""},
 	} {
 		mistake.check(t, name)
+	}
+}
+
+// TestTooLong plants lines at the limit and one character over it.
+func TestTooLong(t *testing.T) {
+	t.Parallel()
+
+	const (
+		needsCgo, withoutCgo = "//go:build cgo\n\n", "//go:build darwin && !cgo\n\n"
+		over                 = " has 121 characters, and the limit is 120"
+	)
+
+	// Each character takes two bytes.
+	fits := "\t// " + strings.Repeat("é", longest-len("\t// ")) + "\n"
+	long := "\t//  " + strings.TrimPrefix(fits, "\t// ")
+	signature := "func g(" + strings.Repeat("a", longest+1-len("func g( int) {}")) + " int) {}\n"
+
+	repository := fstest.MapFS{}
+	for name, text := range map[string]string{
+		"p/a_darwin.go":      shared + fits,
+		"p/b_darwin.go":      shared + long,
+		"p/c_darwin.go":      needsCgo + shared + fits,
+		"p/d_darwin.go":      needsCgo + shared + long,
+		"p/e_darwin.go":      cgo + signature,
+		"p/f_darwin_test.go": shared + "\r\n" + long,
+		"p/g_test.go":        withoutCgo + shared + long,
+		"p/h.go":             two + long,
+		"p/i.go":             shared + long,
+		"p/j_linux.go":       shared + long,
+	} {
+		repository[name] = &fstest.MapFile{
+			Data: []byte(text), Mode: 0, ModTime: time.Time{}, Sys: nil,
+		}
+	}
+
+	packages, err := read(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"p/b_darwin.go: line 3" + over,
+		"p/d_darwin.go: line 5" + over,
+		"p/e_darwin.go: line 3" + over,
+		"p/f_darwin_test.go: line 4" + over,
+		"p/g_test.go: line 5" + over,
+	}
+	if got := tooLong(packages); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
