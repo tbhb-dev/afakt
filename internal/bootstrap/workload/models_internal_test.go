@@ -258,7 +258,7 @@ func TestRefusedSockets(t *testing.T) {
 func TestCanceledDials(t *testing.T) {
 	t.Parallel()
 
-	path := serve(t)
+	listener, path := listen(t)
 	leaveSocket(t, path+".left")
 
 	reasons := map[string]error{path: nil, path + ".none": errNoSocket, path + ".left": errNoAnswer}
@@ -289,7 +289,7 @@ func TestCanceledDials(t *testing.T) {
 
 			logs.Reset()
 
-			err := dialOnce(t.Context(), socket, canceled)
+			err := dialOnce(t.Context(), socket, listener, canceled)
 			if !errors.Is(err, want) || !strings.Contains(logs.String(), line) ||
 				(line == "") != (logs.Len() == 0) {
 				run.Fatalf("got %v and the log %q, want %v and %q", err, &logs, want, line)
@@ -299,7 +299,9 @@ func TestCanceledDials(t *testing.T) {
 }
 
 // dialOnce dials with a context that may have ended, and returns the error.
-func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
+func dialOnce(
+	ctx context.Context, socket *serverSocket, listener net.Listener, canceled bool,
+) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -312,7 +314,22 @@ func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
 		return err
 	}
 
-	return conn.Close() //nolint:wrapcheck // The test compares it.
+	defer func() { _ = conn.Close() }()
+
+	// macOS refuses a connection while 128 others wait, and a canceled dial leaves
+	// one behind. So this accepts all up to its own, the only one with a byte.
+	_, err = conn.Write([]byte{1})
+	for own := 0; own == 0 && err == nil; {
+		var accepted net.Conn
+
+		accepted, err = listener.Accept()
+		if err == nil {
+			own, _ = accepted.Read(make([]byte, 1))
+			_ = accepted.Close()
+		}
+	}
+
+	return err //nolint:wrapcheck // The test compares it.
 }
 
 // requireRefusal wants the proxy to refuse a request without a byte to the server
