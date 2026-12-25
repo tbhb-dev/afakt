@@ -3,12 +3,14 @@ type: Constraint
 sources:
   - resource: https://docs.docker.com/engine/security/
     title: Docker Engine security, attack surface of the daemon
+  - resource: https://docs.docker.com/desktop/setup/install/mac-permission-requirements/
+    title: Docker Desktop on a Mac, containers that run as root in the Linux VM
 x-afakt-id: 01majv3faxf5jss1yccqemzb2d
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Docker
-  fact: allows everyone with access to its socket to act as root, unless it runs without root itself
-x-afakt-consequence: A program with access can change every file of the system that Docker runs on. In a test, one wrote to `/etc` there.
+  fact: allows everyone with access to its socket to act as root by default on the Linux system where it runs
+x-afakt-consequence: A program with access can change every file of that system. With Docker Desktop, that's a virtual machine. In a test inside a workload, a program with the socket wrote to the guest's `/etc`.
 x-afakt-platforms:
   - macOS
   - Linux
