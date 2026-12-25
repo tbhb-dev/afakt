@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The new connection comes only after 25 seconds, and the build still runs.
+  sleep:
+    method: test
+    level: whole
+    shows: The connection breaks, and the computer sleeps for ten minutes. After it wakes up, a new connection comes within 30 seconds, and the build still runs.
