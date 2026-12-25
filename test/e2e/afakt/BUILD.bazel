@@ -13,6 +13,7 @@ go_test(
     srcs = [
         "afakt_test.go",
         "killed_test.go",
+        "port_test.go",
     ],
     data = [
         "//cmd/afakt",  # keep: scripts are embedded

@@ -49,7 +49,7 @@ The supervisor stops a main process that has started. Someone loses running work
 
 ## Cause
 
-A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. Probability is 4 because people close terminals all the time, as with [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
+A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
 ## Prevention
 

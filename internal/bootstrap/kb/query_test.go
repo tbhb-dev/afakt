@@ -8,6 +8,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestQuery(t *testing.T) {
 	got, err := kb.Query(t.Context(), dir, "..", []string{"type:Fruit", "tag:green"})
 	want := kbquery.Answer{
 		Results: []kbquery.Result{
-			{ID: "", Path: source, Type: "Fruit", Title: "Pear", Description: ""},
+			{ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: ""},
 		},
 		Read: 2, Unreadable: []string{bad}, Unmatched: nil,
 	}
@@ -54,6 +55,9 @@ func TestQuery(t *testing.T) {
 		{empty, "typ:Fruit", false},
 		{"..", "typ:Fruit", true},
 		{"..", "folder:" + empty, true},
+		{empty, "folder:" + filepath.Join(empty, "typo"), true},
+		{"..", "folder:" + filepath.Join(root, bad), true},
+		{"..", "made-of:src", true},
 	} {
 		_, err = kb.Query(t.Context(), dir, row.tree, strings.Fields(row.filter))
 		if _, usage := errors.AsType[*kbquery.UsageError](err); err == nil || usage != row.usage {
@@ -75,6 +79,22 @@ func TestQuery(t *testing.T) {
 	_, err = kb.Query(cancelled, dir, "..", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled query: got %v", err)
+	}
+}
+
+// No file uses the relation, and the folder has only schemas.
+func TestQueryWithoutResults(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeSchemas(t, root)
+	write(t, root, record, "type: Fruit\n")
+
+	for _, filter := range []string{"made-of:" + record, "folder:docs/cue"} {
+		got, err := kb.Query(t.Context(), root, root, []string{filter})
+		if err != nil || !slices.Equal(got.Unmatched, []string{filter}) {
+			t.Errorf("%s: got %+v, %v", filter, got, err)
+		}
 	}
 }
 
