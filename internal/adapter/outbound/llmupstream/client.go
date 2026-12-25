@@ -38,6 +38,7 @@ var (
 	errHeadSize = errors.New("response head is too large")
 	// Only the end of the connection ends such a body, so a cut one looks complete.
 	errUnframed = errors.New("response body has no length and no chunks")
+	errSwitched = errors.New("response changes the protocol")
 )
 
 // tls returns a pointer.
@@ -94,7 +95,7 @@ func (c *Client) Send(
 ) (port.ModelResponse, error) {
 	var none port.ModelResponse
 
-	if scope.WorkloadID == "" || scope.SecretID == "" || scope.SecretVersion == 0 {
+	if scope.WorkloadID == "" || (scope.SecretID == "") != (scope.SecretVersion == 0) {
 		return none, errRequest
 	}
 
@@ -208,8 +209,9 @@ func (c *Client) exchange(
 		}
 	}, whole: false}
 
-	// Cookies and the fields of this connection alone stay here, as trailers do.
-	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive", "Trailer"} {
+	// Only the fields of this connection stay here, and Trailer, because no hop to
+	// the harness carries trailers.
+	for _, name := range []string{"Connection", "Keep-Alive", "Trailer"} {
 		response.Header.Del(name)
 	}
 
@@ -227,8 +229,8 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 		}
 
 		switch status := response.StatusCode; {
-		case status == http.StatusSwitchingProtocols || status/100 == 3:
-			return nil, port.ErrModelRedirect
+		case status == http.StatusSwitchingProtocols:
+			return nil, errSwitched
 		case status/100 == 1:
 			continue
 		case response.Body != http.NoBody && response.ContentLength < 0 && response.TransferEncoding == nil:
@@ -239,8 +241,8 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 	}
 }
 
-// encodeHead writes the request head. Host and the body's length are the
-// client's own, and no Afakt field leaves.
+// encodeHead writes the request head. The value of Host and the body's length are the
+// client's own.
 //
 //nolint:cyclop // One switch decides what becomes of each header line.
 func encodeHead(request port.ModelRequest) ([]byte, error) {
@@ -250,10 +252,9 @@ func encodeHead(request port.ModelRequest) ([]byte, error) {
 
 	var head bytes.Buffer
 
-	fmt.Fprintf(&head, "%s %s HTTP/1.1\r\nHost: %s\r\n", request.Method, request.Target, host)
+	fmt.Fprintf(&head, "%s %s HTTP/1.1\r\n", request.Method, request.Target)
 
-	// The first framing line gives its place to the length of the whole body.
-	length := fmt.Sprintf("Content-Length: %d\r\n", len(request.Body))
+	hosts, framed := 0, false
 
 	for _, field := range request.Header {
 		name := strings.ToLower(field.Name)
@@ -261,17 +262,28 @@ func encodeHead(request port.ModelRequest) ([]byte, error) {
 		switch {
 		case !token(name) || strings.Contains(name, ":") || strings.ContainsAny(field.Value, "\r\n\x00"):
 			return nil, errRequest
-		case name == "host" || strings.HasPrefix(name, "afakt-"):
-		case name == "content-length" || name == "transfer-encoding":
-			head.WriteString(length)
-			length = ""
+		case name == "host":
+			hosts++
+
+			fmt.Fprintf(&head, "%s: %s\r\n", field.Name, host)
+		case framed && (name == "content-length" || name == "transfer-encoding"):
+			return nil, errRequest
+		case name == "content-length":
+			framed = true
+
+			fmt.Fprintf(&head, "%s: %d\r\n", field.Name, len(request.Body))
+		case name == "transfer-encoding":
+			// The length of the whole body takes the place of the chunks.
+			framed = true
+
+			fmt.Fprintf(&head, "Content-Length: %d\r\n", len(request.Body))
 		default:
 			fmt.Fprintf(&head, "%s: %s\r\n", field.Name, field.Value)
 		}
 	}
 
-	if len(request.Body) > 0 {
-		head.WriteString(length)
+	if hosts != 1 || (len(request.Body) > 0 && !framed) {
+		return nil, errRequest
 	}
 
 	head.WriteString("\r\n")

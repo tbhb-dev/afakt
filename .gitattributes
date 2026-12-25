@@ -21,6 +21,7 @@ internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/guest/rpc/testdata/*.bin binary
+internal/bootstrap/server/testdata/*.http -text
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.
