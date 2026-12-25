@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+caller: curl
+server: afakt-server
+temporal: Temporal
+worker: afakt-worker
+supervisor: afakt-workload
+guest: VM with Claude
+provider: Model provider
+
+caller -> server: POST a prompt
+server -> server: check the caller, the\nrequest, and the profile
+server -> temporal: start AgentLauncher\non agents/alpha
+server -> caller: 202 with launch ID
+
+worker -> temporal: poll agents/alpha
+temporal -> worker: RunHarness, once
+worker -> supervisor: run image\nwith prompt
+supervisor -> guest: boot, then\nclaude -p PROMPT
+
+guest -> supervisor: model request\nwith placeholder
+supervisor -> server: forward over\nlink.sock
+server -> server: swap in the\nreal credential
+server -> provider: HTTPS request
+provider -> server: streamed response
+server -> supervisor: response
+supervisor -> guest: response
+
+guest -> supervisor: output and\nexit status
+supervisor -> worker: output, status,\nVM removed
+worker -> temporal: result
+
+poll: Loop until the run has ended {
+  caller -> server: GET the result
+  server -> temporal: wait up to 2 s
+  temporal -> server: result, or\nstill running
+  server -> caller: 202 running,\nor 200 result
+}

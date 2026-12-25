@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# ELK keeps the four forwards apart. Each arrow runs from what connects to
+# what it reaches.
+vars: { d2-config: { layout-engine: elk } }
+direction: down
+
+alpha: Worker Mac alpha {
+  port: "afakt-worker uses\n127.0.0.1:17233"
+  sock: "Claude Code's VM uses\nlink.sock"
+}
+server: Server Mac {
+  label.near: top-right
+  temporal: Temporal\nin afakt-server
+  gateway: LLM gateway\nin afakt-server
+  keychain: Provider sign-in\nin the keychain
+  gateway -> keychain
+}
+beta: Worker Mac beta {
+  label.near: bottom-center
+  port: "afakt-worker uses\n127.0.0.1:17233"
+  sock: "Claude Code's VM uses\nlink.sock"
+}
+provider: Model provider
+
+alpha.port -> server.temporal: the server's SSH\nsession to alpha {style: {stroke-width: 4; stroke-dash: 5}}
+alpha.sock -> server.gateway: the server's SSH\nsession to alpha {style: {stroke-width: 4; stroke-dash: 5}}
+server.temporal <- beta.port: the server's SSH\nsession to beta {style: {stroke-width: 4}}
+server.gateway <- beta.sock: the server's SSH\nsession to beta {style: {stroke-width: 4}}
+server.gateway -> provider: HTTPS

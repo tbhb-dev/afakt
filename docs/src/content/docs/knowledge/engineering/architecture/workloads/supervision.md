@@ -369,6 +369,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.
+- **Planned remote worker execution.** For the first remote Claude run (not yet on `main`), [Agent execution on other hosts](remote-agents.md) plans a context-controlled attached runner beside the local command-line tool path so `afakt-worker` can start, cancel, collect bounded output from, and remove one `afakt-workload` VM without adopting supervisors across worker restarts.
 
 ## Open questions
 

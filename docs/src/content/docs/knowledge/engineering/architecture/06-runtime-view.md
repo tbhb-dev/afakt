@@ -20,6 +20,8 @@ sidebar: {order: 6}
 
 ## Agent launch
 
+None of this launch path is on `main` yet.
+
 ![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows, whose activities on a worker prepare the workspace, claim a warm guest and run the harness](./launch.d2)
 
 1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
@@ -31,6 +33,10 @@ sidebar: {order: 6}
 7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
 A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
+
+### First remote Claude run (draft)
+
+Neither is the first milestone, [Agent execution on other hosts](workloads/remote-agents.md). Its design takes a shorter path without the dispatcher, database launch tables, object store, warm pool, `PrepareWorkspace`, or `Collect`: `afakt-server` checks the request and profile, starts `AgentLauncher` directly on `agents/<worker>` in built-in Temporal, the target worker Mac runs `RunHarness` once in an attached `afakt-workload` VM with automatic removal, and the caller reads the bounded answer and exit status back with `GET /api/v1/agent-launches/{id}/result`.
 
 ## Model request
 
@@ -69,8 +75,8 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Restarts
 
-- **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
-- **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
+- **Worker or server restart (planned).** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
+- **What doesn't survive (planned).** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
@@ -85,6 +91,6 @@ Quarantine is the strongest automatic response. It records a latch outside the g
 ## Upgrade
 
 1. `afakt self-update`, or the server for its workers, downloads a release. It verifies the signature and digest. Then it swaps the binary by rename.
-2. On a reload signal the new process inherits the listening sockets. The old one drains, hands over the list of guests to adopt and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
-3. Workflows use Temporal worker versioning, and CI replays recorded histories against each build. Workload supervisors keep running across the handover, and the new worker adopts them.
+2. On a reload signal the new process inherits the listening sockets. The old one drains, hands over the list of guests to adopt (planned) and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
+3. Workflows use Temporal worker versioning, and CI replays recorded histories against each build. As planned, workload supervisors keep running across the handover, and the new worker adopts them.
 4. Workers follow the server's desired version. The server accepts workers at its own version and the one before.

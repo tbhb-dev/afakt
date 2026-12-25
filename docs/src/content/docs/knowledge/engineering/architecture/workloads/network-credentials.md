@@ -341,6 +341,7 @@ An agent in a workload uses these parts:
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
 - **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and check that the local `run` folder and `link.sock` exist and belong to the current user, refusing to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
+- **For the planned first remote run,** [Agent execution on other hosts](remote-agents.md#keeping-the-sign-in-on-the-server) forwards `link.sock` over OpenSSH from the server Mac to each worker Mac so the sign-in stays in the server's keychain. Unix peer checks then end at the local SSH endpoints, which lets the worker account use every LLM profile on that server until per-worker certificates exist. None of that remote path is on `main` yet.
 
 ## Open questions
 
