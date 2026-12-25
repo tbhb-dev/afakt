@@ -140,7 +140,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	var stdout strings.Builder
 
-	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard)
+	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard, nil)
 	checkShellResult(t, scenario, code, err, stdout.String())
 
 	after, stateErr := term.GetState(terminalFD)
@@ -239,7 +239,7 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 		cancel()
 	}()
 
-	_, err = interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
+	_, err = interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
 	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
 		t.Fatalf("error %v", err)
 	}
@@ -282,7 +282,7 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 		},
 	}
 
-	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard)
+	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
 	if err == nil || <-recording.sent != workload.Kill {
 		t.Fatalf("error %v", err)
 	}
@@ -339,7 +339,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
+	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil || ctx.Err() != nil {
 		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
 	}
@@ -380,7 +380,7 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	func() {
 		defer func() { recovered = recover() }()
 
-		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard)
+		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
 	}()
 
 	after, err := term.GetState(terminalFD)

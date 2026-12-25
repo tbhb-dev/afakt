@@ -119,7 +119,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 
 - **A signal is a request of its own,** on a new connection to the supervisor. `afakt` gives it 1 second. It doesn't need a second try, because `exec` only answers once the process runs.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **Until the guest has answered the request,** the same signals end `exec` and `shell` at once, and close the connection. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
+- **Until the guest has answered the request,** the same signals close the connection, and `exec` and `shell` then send `SIGKILL` for the ID of the command. In the guest, that signal waits until the command has started. It can overtake the request, so after `no_such_task`, `afakt` sends it once more 100 milliseconds later. `afakt` gives up after 1 second in total, or at a second Ctrl-C or `SIGTERM`, and the command can then still run. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
 - **The terminal size** goes with the start of the command. It doesn't change after that.
@@ -133,6 +133,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Size of a request | 64 KiB | `MaxMessage` in `support/guestconn` |
 | Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
+| Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 

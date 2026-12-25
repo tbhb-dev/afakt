@@ -52,7 +52,7 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once.
 
-If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
+If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, or until a second signal. `COMMAND` can still run afterward if the workload doesn't answer.
 
 If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
 

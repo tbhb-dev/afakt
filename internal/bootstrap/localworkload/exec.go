@@ -50,7 +50,7 @@ func execute(
 	signals <-chan os.Signal,
 ) (int, error) {
 	// Canceling a launch would stop the workload itself.
-	guest, err := await(ctx, signals, notStarted, func() (port.Guest, error) {
+	guest, err := await(ctx, signals, func() (port.Guest, error) {
 		return connect(context.WithoutCancel(ctx))
 	})
 	if ctx.Err() != nil {
@@ -70,7 +70,7 @@ func execute(
 
 	command.Args = args
 
-	proc, err := await(ctx, signals, maybeStarted, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
 		return guest.Start(running, command, stdout, stderr)
 	})
 	if err != nil {
@@ -111,27 +111,53 @@ func guestSignal(sig os.Signal) workload.Signal {
 	return workload.Interrupt
 }
 
-// await returns the result of call. A signal or the end of ctx abandons the
-// call, which can go on, and returns abandoned.
+// begin returns the result of start. A signal or the end of ctx cancels the start,
+// and begin then waits for it to clean up. A second signal ends that wait. If the
+// command has started all the same, begin kills it.
+//
+//nolint:ireturn // Guest.Start returns the process port.
+func begin(
+	ctx context.Context, signals <-chan os.Signal, cancel func(),
+	start func() (port.Process, error),
+) (port.Process, error) {
+	started, ended, signaled := async(start), ctx.Done(), false
+
+	for canceled := false; ; canceled = true {
+		select {
+		case <-ended:
+			ended = nil // The signal that ended ctx can follow, and it's still the first.
+		case <-signals:
+			if signaled {
+				return nil, interruption(maybeStarted)
+			}
+
+			signaled = true
+		case found := <-started:
+			// The end of ctx can fail the start before it's seen here.
+			if !canceled && (found.err == nil || ctx.Err() == nil) {
+				return found.value, found.err
+			}
+
+			if found.err == nil {
+				_ = found.value.Signal(workload.Kill) // It bounds its own wait.
+			}
+
+			return nil, interruption(maybeStarted)
+		}
+
+		cancel()
+	}
+}
+
+// await returns the guest that call connects to. A signal or the end of ctx
+// abandons the call, which can go on.
 //
 //nolint:ireturn // It passes on the result of call.
-func await[T any](
-	ctx context.Context, signals <-chan os.Signal, abandoned interruption, call func() (T, error),
-) (T, error) {
-	type result struct {
-		value T
-		err   error
-	}
-
-	results := make(chan result, 1)
-
-	go func() {
-		value, err := call()
-		results <- result{value: value, err: err}
-	}()
-
+func await(
+	ctx context.Context, signals <-chan os.Signal, call func() (port.Guest, error),
+) (port.Guest, error) {
 	select {
-	case found := <-results:
+	case found := <-async(call):
 		// The end of ctx can fail the call before it's seen here.
 		if found.err == nil || ctx.Err() == nil {
 			return found.value, found.err
@@ -140,9 +166,25 @@ func await[T any](
 	case <-ctx.Done():
 	}
 
-	var none T
+	return nil, interruption(notStarted)
+}
 
-	return none, abandoned
+// result is what a call has returned.
+type result[T any] struct {
+	value T
+	err   error
+}
+
+// async runs call beside the caller, which doesn't have to wait for the result.
+func async[T any](call func() (T, error)) <-chan result[T] {
+	results := make(chan result[T], 1)
+
+	go func() {
+		value, err := call()
+		results <- result[T]{value: value, err: err}
+	}()
+
+	return results
 }
 
 // inputReader keeps a failure to read apart from a failure to write.

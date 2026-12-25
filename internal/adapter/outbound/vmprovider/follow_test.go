@@ -16,9 +16,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
@@ -281,16 +284,22 @@ func route(t *testing.T, handle *guest, listener net.Listener) *playedGuest {
 	t.Helper()
 
 	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
+	supervise(t, handle, listener, played)
 
-	router, err := control.NewRouter(played, slog.New(slog.DiscardHandler))
+	return played
+}
+
+// supervise has backend answer the requests to listener.
+func supervise(t *testing.T, handle *guest, listener net.Listener, backend control.Backend) {
+	t.Helper()
+
+	router, err := control.NewRouter(backend, slog.New(slog.DiscardHandler))
 	if err != nil || listener == nil {
 		panic(fmt.Sprint("router: ", err))
 	}
 
 	go control.Accept(t.Context(), listener, handle.key, io.Discard,
 		func(conn net.Conn, _ byte) { router.Serve(t.Context(), conn) })
-
-	return played
 }
 
 // begin starts a command that has to start.
@@ -488,5 +497,166 @@ func TestExecChecksCommand(t *testing.T) {
 		if (err == nil) != (test.want == "") || !strings.Contains(fmt.Sprint(err), test.want) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// slowGuest takes a while to start a command, also if nobody waits for that
+// anymore, as the real guest does. A signal waits for the start. One that comes
+// early overtakes the command, which the guest doesn't know yet.
+type slowGuest struct {
+	control.Backend
+	sync.Mutex
+
+	takes    time.Duration
+	reached  func(moment string)
+	commands map[string]time.Time // When each one starts that nobody has killed.
+	signals  int
+}
+
+const (
+	connected = "before the request"
+	sending   = "after the start of the request"
+	asked     = "after its arrival"
+	running   = "after the start of the command"
+)
+
+//nolint:ireturn // It implements control.Backend.
+func (g *slowGuest) Exec(
+	_ context.Context, params guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
+	g.Lock()
+	takes, reached := g.takes, g.reached
+	g.commands[params.Id] = time.Now().Add(takes)
+	g.Unlock()
+
+	reached(asked)
+	time.Sleep(takes)
+	reached(running)
+
+	return guestv1.ExecResult{ExecId: params.Id, Started: true}, started(stalls), nil
+}
+
+func (g *slowGuest) Signal(
+	_ context.Context, params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	g.Lock()
+	defer g.Unlock()
+
+	g.signals++
+
+	start, ok := g.commands[*params.TaskId]
+	if !ok || time.Until(start) > g.takes/2 {
+		return guestv1.SignalResult{}, &control.Error{
+			Code: guestv1.ErrorCodeNotFound, Message: "no such task",
+			Data: guestv1.ErrorData{Reason: "no_such_task"},
+		}
+	}
+
+	time.Sleep(time.Until(start))
+
+	if params.Signal == "KILL" {
+		delete(g.commands, *params.TaskId)
+	}
+
+	return guestv1.SignalResult{}, nil
+}
+
+// tally counts the commands that live beside another one, and the signals.
+type tally struct{ live, signals int }
+
+func (g *slowGuest) beside(other *task) tally {
+	g.Lock()
+	defer g.Unlock()
+
+	if g.commands[*other.target.TaskId].IsZero() {
+		return tally{-1, g.signals}
+	}
+
+	return tally{len(g.commands) - 1, g.signals}
+}
+
+// Whenever a start is interrupted, its command is dead once Start has failed, and
+// another command lives. An interrupt after the start doesn't end the command.
+func TestInterruptedStart(t *testing.T) {
+	t.Parallel()
+
+	var command workload.Command
+
+	command.Args = []string{stalls}
+
+	handle, listener, _ := followed(t)
+
+	played := new(slowGuest)
+	played.commands, played.reached = make(map[string]time.Time), func(string) {}
+
+	supervise(t, handle, listener, played)
+
+	other := handle.begin(t.Context(), command, io.Discard)
+
+	moments := rapid.SampledFrom([]string{connected, sending, asked, running})
+	times := rapid.Int64Range(0, int64(2*time.Millisecond))
+
+	rapid.Check(t, func(draw *rapid.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		chosen, takes := moments.Draw(draw, "at"), time.Duration(times.Draw(draw, "takes"))
+		after := time.Duration(times.Draw(draw, "after"))
+		later := func() { time.AfterFunc(after, cancel) }
+		// Before the request at once, so that none goes out.
+		interrupt := map[bool]func(){true: cancel, false: later}[chosen == connected]
+
+		played.Lock()
+		played.signals, played.takes = 0, takes
+		played.reached = func(moment string) {
+			if moment == chosen {
+				interrupt()
+			}
+		}
+		handle.dialed = func() { played.reached(connected); played.reached(sending) }
+		played.Unlock()
+
+		started, err := handle.Start(ctx, command, io.Discard, io.Discard)
+		if err != nil {
+			got := played.beside(other)
+			if !errors.Is(err, context.Canceled) || got.live != 0 ||
+				chosen == connected && got.signals > 0 {
+				draw.Fatalf("%v, %+v", err, got)
+			}
+
+			return
+		}
+
+		cancel()
+
+		_, err = started.Wait()
+
+		time.Sleep(10 * time.Millisecond) // A wrong signal would take a moment.
+
+		got := played.beside(other)
+		if !errors.Is(err, context.Canceled) || got != (tally{1, 0}) {
+			draw.Fatalf("%v, %+v", err, got)
+		}
+
+		_ = started.Signal(workload.Kill) // The next check notices if it goes on.
+	})
+}
+
+// A workload that says nothing can't hold up an interrupt.
+func TestInterruptedStartSilent(t *testing.T) {
+	t.Parallel()
+
+	handle, _, _ := followed(t) // Nobody accepts, so the requests wait.
+
+	ctx, cancel := context.WithTimeout(t.Context(), askAgain)
+	defer cancel()
+
+	var command workload.Command
+
+	_, err := handle.Start(ctx, command, io.Discard, io.Discard)
+
+	end, _ := ctx.Deadline()
+	if took := time.Since(end); !errors.Is(err, context.DeadlineExceeded) || took > 2*time.Second {
+		t.Fatalf("%v after %v", err, took)
 	}
 }
