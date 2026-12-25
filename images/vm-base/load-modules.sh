@@ -13,11 +13,13 @@ if [ -n "$wanted" ] && [ "$wanted" != ,none, ]; then
   remaining=${wanted#,}
   while [ -n "$remaining" ]; do
     pack=${remaining%%,*}
+    remaining=${remaining#*,}
+    # FUSE is built in. Part two removes this name when it pins the new image.
+    [ "$pack" != fuse ] || continue
     if [ "$pack" = none ] || ! printf '%s\n' "$archives" | grep -Fqx "packs/$pack.cpio.gz"; then
       echo "invalid module pack: $pack" >&2
       exit 1
     fi
-    remaining=${remaining#*,}
   done
 fi
 release=$(uname -r)
