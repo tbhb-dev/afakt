@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T13:20:00Z"
+  at: "2026-12-25T01:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -334,16 +334,14 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+- **Without an LLM profile, a workload has no network at all.** With one, it gets to `llm.afakt.internal`, and the host opens no other connection for it. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-This describes the commands of today, because they run an [older guest](vm-images.md#in-the-first-iteration). On the main branch, the guest and the supervisor's code already have the first step. The commands get it together with the [new protocol](vm-control-api.md#in-the-first-iteration).
-
-**The new code works like this:**
+**The guest already has the first step:**
 
 - **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
 - **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.
 - **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
-- **The host refuses every tunnel for now,** and doesn't send a list of names. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **The host sends the one name, and only for a workload with an LLM profile.** It refuses every other tunnel. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **The network ends with the session.** A save doesn't wait for open connections.
 
 A program in the container sees this, each within milliseconds:
@@ -359,11 +357,14 @@ A program in the container sees this, each within milliseconds:
 Still planned for the first step:
 
 - **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
-- **The host sends the names, and connects the tunnels that it allows.** IP streams and UDP come later.
+- **The host connects tunnels to other servers.** IP streams and UDP come later.
 - **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
-- **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
-- **The host has its side already, though no supervisor calls it yet.** `modelDialer` in `internal/bootstrap/workload` accepts only `llm.afakt.internal` on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
-- **Its log has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
+
+The connection to the model is there:
+
+- **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
+- **`modelDialer` decides.** This code in `internal/bootstrap/workload` accepts only this name on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
+- **The log `ID.model.log` has a line for each connection and each refusal,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 
 ## Open questions
 

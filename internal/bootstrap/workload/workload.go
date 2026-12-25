@@ -52,7 +52,7 @@ func Run(ctx context.Context, args []string) error {
 		return run(ctx, args[1:])
 	}
 
-	err = vmprovider.Serve()
+	err = vmprovider.Serve(ConnectModel)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}

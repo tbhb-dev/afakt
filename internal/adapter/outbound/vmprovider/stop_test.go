@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
@@ -160,7 +161,7 @@ func answering(_ *guest, listener *net.UnixListener, process *os.Process) {
 
 // The worker doesn't end a supervisor that's waiting for a save.
 func saving(_ *guest, listener *net.UnixListener, process *os.Process) {
-	go answer(listener, process, saveLimit)
+	go answer(listener, process, supervisor.SaveLimit)
 }
 
 // twoShutdowns starts a second shutdown while the first one runs.
@@ -296,9 +297,9 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 		return
 	}
 
-	attached := Attached{guestProcess: new(guestProcess), life: nil}
-	attached.g = new(guest)
-	attached.g.dir, attached.g.done = dir, make(chan struct{})
+	handle := new(guest)
+	handle.dir, handle.done = dir, make(chan struct{})
+	attached := handle.attach(nil)
 	attached.g.reap(cmd, dir, lock, nil)
 
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)

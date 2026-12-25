@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -287,12 +287,12 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 
 A workload has one container. `afakt-guest-init`, process 1 of the guest, starts and signals it, and each command beside it, with the Go client for containerd. [The path of a command](command-path.md) describes it.
 
-- **Process 1 in the container** is the container's own command already. A workload without one runs a program from the image that waits.
+- **Process 1 in the container** is the container's own command already. In a workload without one, `catatonit` holds the container open.
 - **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
 - **A command** starts through the launcher (as user 1000, without capabilities). Its working folder is the main process's, unless the request specifies one. When it ends, its children in the container stay.
-- **Output** goes to a file for each command in the guest's `/run`. It stays until the guest ends.
-- **The main process and all other calls share 16 places.** [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message.
-- **The main process doesn't start through the launcher.** There's no Landlock and no `catatonit`.
+- **Output** goes to a log for each command in the guest's `/run`, with up to 16 MiB that nobody has read yet. It goes away with the command.
+- **Up to 64 commands can run at once,** beside the main process. One more fails with `too_many_tasks`.
+- **The main process starts through the launcher too.** There's no Landlock yet.
 - **containerd is 2.3,** which its project supports until April 2028. The daemon, the shim, and the client have the same version. The daemon has no Kubernetes plugins, and doesn't load the ones that transfer images. It doesn't load its Node Resource Interface either, which can start other programs as root. The boot test on a Mac checks this in the running daemon.
 
 ## Open questions

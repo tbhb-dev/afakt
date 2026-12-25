@@ -30,11 +30,12 @@ type Runner func(
 // NewCmdRun constructs the run command.
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "run [--image REF] -- COMMAND [ARG...]", "Run a command in a new workload"
+	cmd.Use, cmd.Short = "run [--image REF] [--llm-profile NAME] -- COMMAND [ARG...]", "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version"
 	factory.RequireLocal(cmd)
+	profile := factory.AddLLMProfile(cmd)
 
 	var opts workload.LocalOptions
 
@@ -59,6 +60,13 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	})
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
+		var err error
+
+		opts.LLMProfile, err = factory.ReadyLLMProfile(command.Context(), deps.Server, *profile)
+		if err != nil {
+			return tool(err)
+		}
+
 		return run(command.Context(), deps.LocalWorkloads, opts, args, *remove,
 			command.OutOrStdout(), command.ErrOrStderr())
 	}
@@ -66,9 +74,10 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	return cmd
 }
 
+// tool marks err as afakt's own failure, unless it's an interruption.
 func tool(err error) error {
-	if err == nil {
-		return nil
+	if err == nil || errors.Is(err, context.Canceled) {
+		return errors.Join(err)
 	}
 
 	return &cmdutil.ToolError{Err: err}
@@ -86,8 +95,6 @@ func Run(
 	code, err := local.Run(ctx, opts, args, remove, stdout, stderr)
 
 	switch {
-	case errors.Is(err, context.Canceled):
-		return errors.Join(err)
 	case err != nil:
 		return tool(err)
 	case code != 0:

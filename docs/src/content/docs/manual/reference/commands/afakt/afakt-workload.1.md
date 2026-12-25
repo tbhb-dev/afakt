@@ -7,7 +7,7 @@ sidebar:
 description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -27,8 +27,8 @@ afakt-workload - create, use, list, view, and delete workloads
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [-- COMMAND [ARG...]]
-afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
+afakt workload create --local [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
 afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -40,7 +40,7 @@ afakt workload delete --local ID
 
 A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, which needs `/bin/sh` (and `sleep` when you run `create` without a command). Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
-Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
+Workloads run on macOS only, and every command requires `--local`. No worker takes part. A workload with an LLM profile needs the [afakt server](afakt-server-start.1.md) for its model requests.
 
 Inside the container:
 
@@ -54,7 +54,12 @@ Files
 : `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
 
 Network
-: There's no network access, so a command can't download anything.
+: There's no network access, so a command can't download anything. With an LLM profile, programs can connect to `llm.afakt.internal` on port 443, and the afakt server passes their requests to the model. A lookup of any other name fails, and so does a connection to any other address.
+
+Model
+: With `--llm-profile`, each command has three variables more. `ANTHROPIC_BASE_URL` is the address above, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. If the image has Claude Code, that works without other settings. The credential stays on the Mac.
+
+  A log on the Mac, [`ID.model.log`](#files), shows which connections the programs asked for, and the reason when afakt refused one. It has no requests or answers. In 10 minutes, connections to the model get at most 100 lines, and so do all others. `unlogged` counts the ones without a line. The file never grows past 10 MiB, and stays until you remove it.
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 
@@ -87,7 +92,7 @@ The program that runs a workload's virtual machine is its supervisor. It stops t
 
 ## Known limits
 
-A workload runs at most 15 commands and shells at a time, and a `run` that waits for its command counts as one. If its terminal closes or its `afakt` crashes, a command or shell still counts until it ends. Beyond the limit, `exec` and `shell` fail with `the output stream ended early`. Wait for a command to end, or type `exit` in a shell. If you can't do either, delete the workload.
+At most 64 commands and shells can be open in a workload at a time. One more fails with `too many commands are open`. A command whose terminal closed or whose `afakt` crashed doesn't count.
 
 ## Examples
 
@@ -121,6 +126,9 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 
 `~/Library/Logs/dev.afakt/`
 : Supervisor logs. If a download of an image needed more than one try, the workload's log starts with the reason. `delete` removes a workload's log too. After a failed start, the log stays as `ID.failed.log`, where `ID` is the name that the workload's folder had. afakt keeps the last 5 of these, and `delete` doesn't remove them. They can hold what the virtual machine said about the failure. If you select a workload folder, they're in its `local/` subfolder.
+
+`~/Library/Logs/dev.afakt/ID.model.log`
+: The log of a workload's connections, if it has an LLM profile. `delete` keeps it.
 
 `~/Library/Caches/dev.afakt/`
 : Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.

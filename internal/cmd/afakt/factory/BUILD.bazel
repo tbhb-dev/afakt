@@ -10,6 +10,7 @@ go_library(
     name = "factory",
     srcs = [
         "factory.go",
+        "llmprofile.go",
         "output.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/factory",
@@ -18,6 +19,7 @@ go_library(
         "//api/server/v1",
         "//internal/cmdutil",
         "//internal/cmdutil/service",
+        "//internal/domain/llmprofile",
         "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",
