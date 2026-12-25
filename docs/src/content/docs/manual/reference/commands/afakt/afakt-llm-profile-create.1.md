@@ -119,6 +119,11 @@ These happen before the command creates a profile:
 
 `server-stopped`, `server-timeout`, and `interrupted` can happen at any time. If the message says that the server may have saved something, run the same command again. When it fails with `profile-exists`, the first one worked. After a sign-in, the message has a command with `--secret` if the server saved the token, or may have saved it. Run that one, and you don't have to sign in again. It fails with `secret-not-found` if the server doesn't have the secret after all.
 
+This can happen at any time too:
+
+`version-mismatch`
+: The server and `afakt` have different versions, and `afakt` can't read the server's answer. If the server is older, stop the process in the message, and start the server again with `afakt server start`. Stopping it also ends the jobs in the built-in Temporal and breaks off open model requests. If `afakt` is older, update it. Then run the command again, or the one in the message. When it fails with `profile-exists`, the first one worked.
+
 In these cases, the profile exists, but the server can't use its secret:
 
 `secret-store-locked`

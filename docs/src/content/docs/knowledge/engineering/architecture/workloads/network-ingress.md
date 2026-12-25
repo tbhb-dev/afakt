@@ -48,7 +48,7 @@ The guest agent watches which ports programs listen on, so that `afakt workload 
 - **The BPF programs run while a program makes its call.** They capture the process ID, cgroup, socket cookie, and network namespace cookie alongside the address and port. The kernel uses each cookie number only once during a boot.
 - **An event only starts a comparison** (proposed). In a test, one development server caused more than one event for one socket. A program that takes a port doesn't have to listen on it either. After an event, the guest agent looks at the kernel's list and reports what's there.
 - **The list repairs what an event missed.**
-- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds as in today's code.
+- **The BPF programs come with [Process identity](process-identity.md).** Until then, the guest agent only compares lists, every 100 milliseconds.
 - **The guest's kernel needs `CONFIG_INET_DIAG` for `sock_diag`.** Its [configuration](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/images/kernel/common.config) doesn't have the option yet. Without it, `/proc/net/tcp` is the only list.
 - **Each network namespace in the guest counts,** including those that Docker creates. The guest agent gets them from the list of running containers, or from `/proc/PID/ns/net` of a container's first process.
 - **afakt's own sockets don't appear.** The guest agent leaves out its own, such as those for DNS and for captured connections, and those of system services such as containerd and Docker. It goes by the socket's owner. A list made at boot would miss a service that starts later.
@@ -563,7 +563,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 ## In the first iteration
 
-**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. Guest [calls for ports](https://github.com/tbhb-dev/afakt/blob/0015d668a4081a6858dc1e673bd536e07dc4093a/internal/guest/rpc/ports.go) compare `/proc/net/tcp` every 100 milliseconds and only connect over IPv4. No command opens a port with them yet, and the server doesn't open a preview port.
+**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. For now, nothing in the guest looks for ports, the host has no call that connects to one, and neither a command nor the server opens any.
 
 The parts come in this order:
 
