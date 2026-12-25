@@ -78,11 +78,13 @@ According to the plan, the service manager starts this command 15 seconds after 
 
 **An orderly end isn't a hang either.** The server closes its port first, and can then save secrets for up to a minute. The system refuses a connection to a closed port at once, so the state is `down`. A server that hangs still has its port open. The system then takes the connection, or resets it when its queue is full, and nobody answers.
 
-**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process. It also no longer knows the last restart, so the next one has to wait for an hour.
+**The record is `watchdog.json`,** in the folder that the option `--folder` names. Each change of the state goes into the log, such as `server-hangs`. A damaged record, or one without a state, counts as an empty one. The log then has the warning `record-damaged`, and the same check writes a good record. Until the server answers again, its state is `down`, because the watchdog no longer knows its process. It also no longer knows the last restart, so the next one has to wait for an hour.
 
 **Only one check runs at a time.** Each one holds a lock on `watchdog.json.lock`, and a second one ends at once. If something ends a check halfway, it can leave a file whose name starts with `.new-`. After an hour, the next check deletes it.
 
-**A check ends after about a minute at the latest,** with an error, even if a disk doesn't answer or nobody reads its log. The service manager doesn't start another check while one runs.
+**A check ends after about a minute at the latest,** with an error, even if a disk doesn't answer. The service manager doesn't start another check while one runs.
+
+**A check never waits for the reader of its log before a restart.** Only at its end does it give a slow reader a second. After that, it drops the lines that nobody took.
 
 ## What it checks
 
@@ -102,10 +104,10 @@ According to the plan, the service manager starts this command 15 seconds after 
 
 ## Restart steps
 
-The service manager does each restart, and sends each signal, at the watchdog's request. The watchdog itself never does. This works on a Mac. On other systems, the check fails with an error and the state stays `hangs`.
+The service manager does each restart at the watchdog's request. The watchdog itself never does. This works on a Mac. On other systems, the check fails with an error and the state stays `hangs`.
 
 1. **The watchdog writes the restart into its record first.** If that fails, it restarts nothing. A crash in the middle then can't lead to a second restart.
-2. **It asks the service manager for the service's process.** If that isn't the one that stopped answering, it restarts nothing, and the restart doesn't count. The server may have ended since, or somebody runs it in a terminal.
+2. **It asks the service manager for the service's process.** If that isn't the one that stopped answering, it restarts nothing, and the restart doesn't count. The server may have ended since, or somebody runs it in a terminal. If launchd's answer has a format that the watchdog doesn't know, it restarts nothing either, and the check's error says so.
 3. **The service manager restarts the service.** It asks the server to end, and ends it by force if it doesn't. For launchd, the job's definition says how long that takes, 5 seconds if it doesn't say so.
 
 The plan is that the server hears why from the watchdog, once it's ready again. The fault then shows in the history, as `server-hangs`.
@@ -120,9 +122,9 @@ The plan is that the server hears why from the watchdog, once it's ready again. 
 
 **The server writes down what each of its goroutines is doing when it gets the signal `SIGQUIT`,** and goes on running. A person can later use that to find out why it hung.
 
-1. **At the second miss in a row, the watchdog has the service manager send the signal.** It does that only if the service's process is still the one that stopped answering. The server then has until the third miss to write the dump, about 15 seconds.
+1. **At the second miss in a row, the watchdog sends the signal to the process that stopped answering.** Right before, it asks the service manager whether that's still the service's process. A new server has another process number, so the signal can't end it. The server that hangs then has until the third miss to write the dump, about 15 seconds.
 2. **The log of the check has `dump-requested`,** or `dump-request-failed` with the reason. A request that fails doesn't hold up the restart. After 10 seconds, the watchdog gives up on it, so that the next check still counts as the third in a row.
-3. **At the third miss, the entry `server-hung` names the dump** in `afakt.server.dump`. It's `missing` if the server didn't write one after its last answer.
+3. **At the third miss, the entry `server-hung` names the dump** in `afakt.server.dump`. It's `missing` if the server didn't write one after its last answer, or if it writes them to another folder. For that case, `afakt.server.dump_folder` says that the watchdog looked in the one that `--folder` names. Logs don't contain paths.
 
 **A dump has no values, because they can be secrets.** It has the names of functions and files with line numbers, and the number of goroutines with the same stack.
 

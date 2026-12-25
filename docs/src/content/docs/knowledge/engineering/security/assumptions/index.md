@@ -7,7 +7,7 @@ sidebar:
 description: "What the threat model takes as true, and what happens if it isn't."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 ---
 
 # Assumptions
@@ -22,6 +22,7 @@ The model depends on these. Each page says what follows if the assumption is wro
 | [A4](registry-serves-published-images.md) | GitHub's container registry serves what afakt's CI published |
 | [A5](virtual-machine-process-sandbox.md) | Apple's virtual machine process stays in its sandbox |
 | [A6](safe-terminal.md) | A control sequence from a guest can't run code through the user's terminal |
+| [A7](provider-keeps-the-credential.md) | The model provider never sends the user's credential back in an answer |
 
 ---
 

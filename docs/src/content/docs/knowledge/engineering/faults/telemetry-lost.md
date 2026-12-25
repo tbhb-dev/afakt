@@ -1,0 +1,73 @@
+---
+type: Fault
+title: The collector doesn't take telemetry
+description: The records of a command's calls don't arrive at the collector that a person has chosen.
+x-afakt-id: 01manw0wmfe0evq6fe7mpepfsk
+x-afakt-fault-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T05:51:06Z"
+x-afakt-fault-step: report
+x-afakt-fault-leads-to: wrong-answer
+x-afakt-fault-response: none
+x-afakt-fault-severity: 1
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 2
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/support/telemetry/telemetry_test.go#TestBrokenCollector"
+    shows: stand-in
+  - test: "internal/support/telemetry/telemetry_test.go#TestSend"
+    shows: stand-in
+  - test: "internal/cmd/afakt/afakt/record_internal_test.go#TestSilentCollector"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/workload-commands.yaml]
+x-afakt-code:
+  - file: internal/support/telemetry/telemetry.go
+    names: [New, Stop]
+  - file: internal/cmd/afakt/afakt/afakt.go
+    names: [record]
+---
+
+# The collector doesn't take telemetry
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Reproduced | Stand in |
+
+If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
+
+## Effect
+
+The records are gone, so somebody who looks for a slow or failed download at the collector doesn't find it. The command itself gives the same output and status as without a collector. It ends at most half a second later. Severity is 1.
+
+## Cause
+
+- The collector isn't running, or a firewall drops the connection.
+- The address is wrong, or it's the port for HTTP instead of the one for gRPC.
+- The collector is so slow that it doesn't answer within the last half second of the command.
+
+Reproduced at `02a9f9a5d` with the committed tests, which use a local server that refuses, one that never answers, and a closed port. The probability is a guess.
+
+## Prevention
+
+afakt doesn't prevent it, and doesn't check the collector before a command starts.
+
+## Detection
+
+The records are missing at the collector. `afakt` itself doesn't show it.
+
+## Handling
+
+### What afakt does
+
+It sends each batch once, and drops it after a failure. It doesn't print an error, because the command itself isn't affected. An address that isn't an `http` or `https` URL turns the records off.
+
+### What to do
+
+Check that the collector listens for gRPC at the address. The default port is 4317. For new records, run the command again, because `afakt` doesn't keep the lost ones. If a download failed, the reason is also on standard error.
+
+### Not built yet
+
+The plan is to count the records that afakt drops, and a detector that reads the count.
