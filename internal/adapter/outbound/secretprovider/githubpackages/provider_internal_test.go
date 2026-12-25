@@ -90,26 +90,27 @@ func TestCheck(t *testing.T) {
 
 	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	expires := now.Add(366 * 24 * time.Hour)
-	date, scope, token := expires.Format(utcDate), "read:packages", fakeToken()
+	date, token, scopes := expires.Format(utcDate), fakeToken(), []string{"read:packages"}
 
 	for _, test := range []struct {
-		name, scopes, body, date string
-		status                   int
-		code                     port.SecretCode
+		name, body, date string
+		scopes           []string
+		status           int
+		code             port.SecretCode
 	}{
-		{"UTC", scope, validUser, date, 200, ""},
-		{"offset", scope, validUser, "2027-12-25 17:00:00 -0700", 200, ""},
-		{"second scope", scope + ", repo", validUser, date, 200, port.SecretValueRefused},
-		{"missing scope", "", validUser, date, 200, port.SecretValueRefused},
-		{"other user", scope, `{"login":"somebody-else"}`, date, 200, port.SecretValueRefused},
-		{"missing date", scope, validUser, "", 200, port.SecretValueRefused},
-		{"too far", scope, validUser, expires.Add(24 * time.Hour).Format(utcDate), 200, port.SecretValueRefused},
-		{"unknown zone", scope, validUser, strings.ReplaceAll(date, "UTC", "GMT"), 200, port.SecretCheckFailed},
-		{"large answer", scope, validUser + strings.Repeat(" ", 256<<10), date, 200, port.SecretCheckFailed},
-		{"bad JSON", scope, token, date, 200, port.SecretCheckFailed},
-		{"refused", scope, token, date, 401, port.SecretValueRefused},
-		{"unavailable", scope, token, date, 500, port.SecretCheckFailed},
-		{"redirect", scope, token, date, 302, port.SecretCheckFailed},
+		{"UTC", validUser, date, scopes, 200, ""},
+		{"offset", validUser, "2027-12-25 17:00:00 -0700", scopes, 200, ""},
+		{"second scope", validUser, date, []string{"read:packages, repo"}, 200, port.SecretValueRefused},
+		{"missing scope", validUser, date, nil, 200, port.SecretValueRefused},
+		{"other user", `{"login":"somebody-else"}`, date, scopes, 200, port.SecretValueRefused},
+		{"missing date", validUser, "", scopes, 200, port.SecretValueRefused},
+		{"too far", validUser, expires.Add(24 * time.Hour).Format(utcDate), scopes, 200, port.SecretValueRefused},
+		{"unknown zone", validUser, strings.ReplaceAll(date, "UTC", "GMT"), scopes, 200, port.SecretCheckFailed},
+		{"large answer", validUser + strings.Repeat(" ", 256<<10), date, scopes, 200, port.SecretCheckFailed},
+		{"bad JSON", token, date, scopes, 200, port.SecretCheckFailed},
+		{"refused", token, date, scopes, 401, port.SecretValueRefused},
+		{"unavailable", token, date, scopes, 500, port.SecretCheckFailed},
+		{"redirect", token, date, scopes, 302, port.SecretCheckFailed},
 	} {
 		requests := 0
 		client := new(http.Client)
@@ -124,11 +125,8 @@ func TestCheck(t *testing.T) {
 
 			res := new(http.Response)
 			res.StatusCode, res.Body = test.status, io.NopCloser(strings.NewReader(test.body))
-			res.Header = http.Header{"Location": {"/redirected"}, expiryHeader: {test.date}}
-
-			if test.scopes != "" {
-				res.Header.Set(scopeHeader, test.scopes)
-			}
+			res.Header = http.Header{scopeHeader: test.scopes, expiryHeader: {test.date}}
+			res.Header.Set("Location", "/redirected")
 
 			return res, nil
 		})
@@ -137,12 +135,9 @@ func TestCheck(t *testing.T) {
 		acct, err := provider.Check(t.Context(), "", port.NewSecretValue([]byte(token)))
 		assertCode(t, err, test.code)
 
-		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) {
-			t.Errorf("%s: unexpected request count or a leak", test.name)
-		}
-
-		if test.code == "" && (acct.Name != "tbhb-agent" || !acct.Expires.Equal(expires)) {
-			t.Errorf("%s: unexpected account or expiration", test.name)
+		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) ||
+			test.code == "" && (acct.Name != "tbhb-agent" || !acct.Expires.Equal(expires)) {
+			t.Errorf("%s: unexpected request count, account, expiration, or a leak", test.name)
 		}
 	}
 }

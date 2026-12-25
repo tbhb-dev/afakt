@@ -22,16 +22,18 @@ const (
 	offsetDate   = "2006-01-02 15:04:05 -0700"
 )
 
-func readAccount(ctx context.Context, r *http.Response, now time.Time) (port.SecretAccount, error) {
+func readAccount(
+	ctx context.Context, res *http.Response, now time.Time,
+) (port.SecretAccount, error) {
 	var none port.SecretAccount
 
-	scopes := r.Header.Values(scopeHeader)
+	scopes := res.Header.Values(scopeHeader)
 	if len(scopes) != 1 || scopes[0] != "read:packages" {
 		return none, errCode(port.SecretValueRefused,
 			"the token needs the scope read:packages and no other")
 	}
 
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxResponseBytes+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	defer clear(data)
 
 	if err != nil || len(data) > maxResponseBytes {
@@ -50,7 +52,7 @@ func readAccount(ctx context.Context, r *http.Response, now time.Time) (port.Sec
 			"the token has to belong to the account tbhb-agent")
 	}
 
-	expires, err := readExpiration(r.Header.Values(expiryHeader), now)
+	expires, err := readExpiration(res.Header.Values(expiryHeader), now)
 	if err != nil {
 		return none, err
 	}
