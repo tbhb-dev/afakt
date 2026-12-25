@@ -7,7 +7,6 @@ package vmprovider //nolint:testpackage // Exercise the private wait for a guest
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -658,10 +657,10 @@ func TestTaskWithoutAnswer(t *testing.T) {
 		},
 		"attach": func(handle *guest) error {
 			proc := handle.attach(nil, false)
-			err := proc.Follow(t.Context(), nil, io.Discard, io.Discard)
-			_, waitErr := proc.Wait()
+			_ = proc.Follow(t.Context(), nil, io.Discard, io.Discard)
+			_, err := proc.Wait()
 
-			return cmp.Or(err, waitErr)
+			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

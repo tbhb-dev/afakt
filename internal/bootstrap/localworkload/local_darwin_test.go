@@ -559,25 +559,42 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
-// The first signal reaches a main process, and the second stops the wait.
+// The first signal reaches a main process, and the second stops the wait. Safety:
+// the first is neither lost nor passed on twice if the guest answers the start as
+// it arrives. Liveness: both work while the guest never answers.
 func TestWait(t *testing.T) {
 	t.Parallel()
+
+	for _, answers := range []bool{true, false} {
+		checkWait(t, answers)
+	}
+}
+
+func checkWait(t *testing.T, answers bool) {
+	t.Helper()
 
 	guest, _ := newExecGuest(t)
 	reader, writer := io.Pipe()
 	signals := make(chan os.Signal, 2)
-
-	go func() {
+	start := func() {
 		lines := bufio.NewReader(reader)
 		// One line says the trap is set, and the next that it ran.
-		for range 2 {
+		_, _ = lines.ReadString('\n')
+
+		signals <- os.Interrupt
+
+		go func() {
 			_, _ = lines.ReadString('\n')
 
 			signals <- os.Interrupt
-		}
 
-		_, _ = io.Copy(io.Discard, lines)
-	}()
+			_, _ = io.Copy(io.Discard, lines)
+		}()
+
+		if !answers {
+			<-t.Context().Done()
+		}
+	}
 
 	var command workload.Command
 
@@ -590,9 +607,10 @@ func TestWait(t *testing.T) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, err = wait(proc, signals)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	_, err = wait(proc, start, signals)
+	if !errors.Is(err, context.Canceled) || <-guest.sent != workload.Interrupt ||
+		len(guest.sent) != 0 {
+		t.Fatal(answers, err)
 	}
 }
 

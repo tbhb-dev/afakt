@@ -187,12 +187,9 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 		return 0, err
 	}
 
-	err = attached.Follow(context.WithoutCancel(ctx), nil, stdout, stderr)
-
-	var code int
-	if err == nil {
-		code, err = wait(attached, signals)
-	}
+	// Wait returns why a start failed, too.
+	start := func() { _ = attached.Follow(context.WithoutCancel(ctx), nil, stdout, stderr) }
+	code, err := wait(attached, start, signals)
 
 	if remove && finished(err) {
 		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
@@ -546,8 +543,9 @@ func deletion(workloadID string, err error) error {
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
-// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
+// one stops waiting. TERM asks afakt to end, so a kill follows it in time. start
+// runs beside the signals, because a guest may never answer it.
+func wait(proc port.Process, start func(), signals <-chan os.Signal) (int, error) {
 	var exit workload.Exit
 
 	var err error
@@ -556,6 +554,8 @@ func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
 
 	go func() {
 		defer close(done)
+
+		start()
 
 		exit, err = proc.Wait()
 	}()
