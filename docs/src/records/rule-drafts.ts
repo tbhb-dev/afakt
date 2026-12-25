@@ -23,8 +23,8 @@ export const unchanged = "No rule has changed since the confirmed state."
 export const draftTopics = "Every rule of these topics waits for an approval, because the topic is a draft."
 export const unpublished = "Not on `main` yet"
 
-/** A value is a list of items, and an item is a list of lines. */
-export type Value = InlinePart[][][]
+/** A value is a list of items, each with its lines and its 1-based place in a changed list. */
+export type Value = { place?: number; lines: InlinePart[][] }[]
 
 const repository = "https://github.com/tbhb-dev/afakt/"
 const labels: Record<string, string> = {
@@ -62,21 +62,28 @@ function asList(name: string, value: unknown): unknown[] | undefined {
   return Array.isArray(value) ? value : undefined
 }
 
-function diffList(before: unknown[], now: unknown[]) {
+const placed = "The numbers in parentheses give each item's place in its list."
+
+export function diffList<T>(before: T[], now: T[]) {
+  const numbered = (items: T[]) => items.map((item, i) => ({ place: i + 1, item }))
+  const old = numbered(before)
+  const fresh = numbered(now)
   // For each old item that is still there, its place in the new list.
   const kept: number[] = []
-  const removed = before.filter(item => {
+  const removed = old.filter(({ item }) => {
     const place = now.findIndex((other, i) => !kept.includes(i) && isDeepStrictEqual(item, other))
     if (place !== -1) kept.push(place)
     return place === -1
   })
-  const added = now.filter((_, i) => !kept.includes(i))
+  const keptSet = new Set(kept)
+  const added = fresh.filter((_, i) => !keptSet.has(i))
   // A place that doesn't rise means that items of both lists changed their order.
-  if (kept.some((place, i) => place < kept[i - 1]!)) {
-    return { before, now, note: removed.length || added.length ? "The order changed, and items changed, too." : "Only the order changed." }
+  if (kept.some((place, i) => i > 0 && place < kept[i - 1]!)) {
+    const order = removed.length || added.length ? "The order changed, and items changed, too." : "Only the order changed."
+    return { whole: true, before: old, now: fresh, note: `${order} ${placed}` }
   }
   const same = kept.length
-  return { before: removed, now: added, note: same ? `${same} ${same === 1 ? "other is" : "others are"} the same.` : undefined }
+  return { whole: false, before: removed, now: added, note: same ? `${same} ${same === 1 ? "other is" : "others are"} the same. ${placed}` : placed }
 }
 
 function relationTarget(value: unknown, file: string, today: Map<string, Record<string, unknown>>, address?: string): InlinePart[] {
@@ -98,12 +105,12 @@ function relationTarget(value: unknown, file: string, today: Map<string, Record<
   return [{ kind: "link", href, label: [text(typeof name === "string" ? name : value)] }]
 }
 
-function showRelations(items: [string, unknown][], file: string, today: Map<string, Record<string, unknown>>, address?: string): Value {
+function showRelations(items: [string, unknown][], file: string, today: Map<string, Record<string, unknown>>, address?: string): InlinePart[][][] {
   return items.map(([relation, one]) =>
     [[text(`${relationLabels[relation] ?? relation} `), ...relationTarget(one, file, today, address)]])
 }
 
-function show(name: string, value: unknown, topic: string, today: Map<string, Record<string, unknown>>, address?: string): Value | undefined {
+function show(name: string, value: unknown, topic: string, today: Map<string, Record<string, unknown>>, address?: string): InlinePart[][][] | undefined {
   if (value === undefined) return undefined
   const file = `src/rules/${topic}.yaml`
   const prose = (value: unknown) => typeof value === "string"
@@ -147,9 +154,17 @@ function view(entry: Entry, today: Map<string, Record<string, unknown>>) {
       const beforeList = both ? asList(name, before) : undefined
       const nowList = both ? asList(name, now) : undefined
       const diff = beforeList && nowList ? diffList(beforeList, nowList) : undefined
-      const side = (value: unknown, sideAddress?: string) => name === "x-afakt-relations" && diff
-        ? showRelations(value as [string, unknown][], `src/rules/${entry.topic}.yaml`, today, sideAddress)
-        : show(name, value, entry.topic, today, sideAddress)
+      const side = (value: unknown, sideAddress?: string): Value | undefined => {
+        if (diff) {
+          const entries = value as { place: number; item: unknown }[]
+          const raw = entries.map(({ item }) => item)
+          const shown = name === "x-afakt-relations"
+            ? showRelations(raw as [string, unknown][], `src/rules/${entry.topic}.yaml`, today, sideAddress)
+            : show(name, raw, entry.topic, today, sideAddress)
+          return shown?.map((lines, i) => ({ place: entries[i]!.place, lines }))
+        }
+        return show(name, value, entry.topic, today, sideAddress)?.map(lines => ({ lines }))
+      }
       return {
         label: labels[name] ?? name,
         note: diff?.note,
@@ -194,7 +209,7 @@ export function siteDrafts() {
 }
 
 const markdownList = (value: Value, indent = "") =>
-  value.map(item => `${indent}- ${item.map(inlineMarkdown).join(" — ")}`).join("\n")
+  value.map(({ place, lines }) => `${indent}- ${place === undefined ? "" : `(${place}) `}${lines.map(inlineMarkdown).join(" — ")}`).join("\n")
 
 export function draftsMarkdown({ count, end, topics, unapproved }: Drafts) {
   const side = (value?: Value) => value === undefined ? "  - Not there" : value.length === 0 ? "  - None" : markdownList(value, "  ")

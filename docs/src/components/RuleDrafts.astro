@@ -32,7 +32,7 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
                     {side && <strong>{side}</strong>}
                     {value === undefined ? <p>Not there</p> : value.length === 0 ? <p>None</p> : (
                       <ul class:list={{ "draft-single": value.length === 1 }}>
-                        {value.map(item => <li>{item.map((parts, i) => <>{i > 0 && <br />}<Prose {parts} /></>)}</li>)}
+                        {value.map(({ place, lines }) => <li>{place !== undefined && `(${place}) `}{lines.map((parts, i) => <>{i > 0 && <br />}<Prose {parts} /></>)}</li>)}
                       </ul>
                     )}
                   </div>
