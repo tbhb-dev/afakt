@@ -79,3 +79,7 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: If the ledger ends in half a line or in text that isn't JSON, the reader's code returns the earlier entries and says which line it left out.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml

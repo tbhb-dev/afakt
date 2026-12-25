@@ -73,3 +73,7 @@ x-afakt-rules:
         shows: For each import, the `ruff` rule `F401` finds a use in the same file, or an entry in its `__all__`.
       - method: inspection
         shows: A changed file uses each imported name in its own code, and doesn't import one merely to offer it in `__all__`.
+x-afakt-relations:
+  see-also:
+    - ../python.yaml
+    - ../go/boundaries.yaml

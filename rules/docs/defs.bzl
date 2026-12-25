@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Bazel macros for checking standards and arc42 documentation pages."""
+"""Bazel macro for checking arc42 documentation pages."""
 
 load("//lint:defs.bzl", "tree_check_test")
 load("//runtime:defs.bzl", "python_tool")
 
-def _docs_check(name, srcs, kind, tool_args, **kwargs):
+def arc42_docs(name, srcs, require_all_sections = True, optional_sections = [], **kwargs):
+    """Checks arc42 architecture pages against the shared CUE schema."""
+    flag = "--require-all-sections" if require_all_sections else "--no-require-all-sections"
     python_tool(
         name = name + ".tool",
         main = Label("//docs:check_docs.py"),
@@ -21,15 +23,6 @@ def _docs_check(name, srcs, kind, tool_args, **kwargs):
         srcs = srcs,
         path_tools = [Label("@afakt_rules_cue//:cue")],
         tool = ":" + name + ".tool",
-        tool_args = ["--kind", kind, "--require-cue"] + tool_args,
+        tool_args = ["--require-cue", flag] + ["--optional-section=%s" % n for n in optional_sections],
         **kwargs
     )
-
-def standards_docs(name, srcs, **kwargs):
-    """Checks standard documentation pages against the shared CUE schema."""
-    _docs_check(name, srcs, "standard", [], **kwargs)
-
-def arc42_docs(name, srcs, require_all_sections = True, optional_sections = [], **kwargs):
-    """Checks arc42 architecture pages against the shared CUE schema."""
-    flag = "--require-all-sections" if require_all_sections else "--no-require-all-sections"
-    _docs_check(name, srcs, "arc42", [flag] + ["--optional-section=%s" % n for n in optional_sections], **kwargs)
