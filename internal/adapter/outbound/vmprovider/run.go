@@ -49,33 +49,38 @@ func (p Provider) Run(
 	// A lost workload keeps its disks, unless the caller wants none of them.
 	handle.keep.Store(!client.Remove)
 
-	return handle.attach(lifeEnd), nil
+	return handle.attach(lifeEnd, spec.Streams.Terminal != ""), nil
 }
 
 // attach returns the main process, which starts with [Attached.Follow].
-func (g *guest) attach(life *os.File) *Attached {
+func (g *guest) attach(life *os.File, tty bool) *Attached {
 	proc := g.newTask()
-	proc.target.Container = new(mainName)
+	proc.tty, proc.target.Container = tty, new(mainName)
 
 	return &Attached{task: proc, started: make(chan struct{}), life: life}
 }
 
-// Follow starts the main process, once, and copies everything it prints. It doesn't
-// wait for that. A stream that ends early means that the workload has ended.
-func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
-	go func() {
-		defer close(a.started)
+// Follow starts the main process, once, and returns once it has started or with
+// the reason why not. Copying its output goes on until it ends.
+func (a *Attached) Follow(
+	ctx context.Context, size *workload.TerminalSize, out, stderr io.Writer,
+) error {
+	defer close(a.started)
 
-		var params guestv1.AttachParams
+	var params guestv1.AttachParams
 
-		params.TaskId, params.Tunnel = mainName, *control.TunnelIDs()
+	params.TaskId, params.Tunnel = mainName, *control.TunnelIDs()
+	if size != nil {
+		params.TtySize = new(ttySize(*size))
+	}
 
-		err := a.open(ctx, "attach", params, out, stderr)
-		if err != nil { // Otherwise, the copy of the output sets both.
-			a.err = err
-			close(a.done)
-		}
-	}()
+	err := a.open(ctx, "attach", params, out, stderr)
+	if err != nil { // Otherwise, the copy of the output sets both.
+		a.err = err
+		close(a.done)
+	}
+
+	return err
 }
 
 // Signal gives a main process that still starts a moment for that.

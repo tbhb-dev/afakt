@@ -239,24 +239,33 @@ func TestRefusals(t *testing.T) {
 		}
 
 		for _, test := range []struct {
-			request, code string
-			status        int
-			server        link
+			request, code, detail string
+			status                int
+			server                link
 		}{
-			{plain, "server-unavailable", 503, down},
-			{plain, "server-hung", 504, hung},
-			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", 426, echo},
-			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", 400, echo},
-			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", 400, echo},
-			{line + "Transfer-Encoding: chunked\r\n\r\nzz\r\n", "invalid-request", 400, echo},
-			{line + "X: " + strings.Repeat("a", 64<<10), "head-too-large", 431, echo},
+			{
+				plain, "server-unavailable",
+				"the afakt server can't be reached. If it isn't running, start it with " +
+					"`afakt server start`. If it's running, restart it",
+				503, down,
+			},
+			{plain, "server-hung", "", 504, hung},
+			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", "", 426, echo},
+			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", "", 400, echo},
+			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", "", 400, echo},
+			{line + "Transfer-Encoding: chunked\r\n\r\nzz\r\n", "invalid-request", "", 400, echo},
+			{line + "X: " + strings.Repeat("a", 64<<10), "head-too-large", "", 431, echo},
 		} {
 			client := connect(t, test.server)
 			client.send(test.request)
 
 			got := client.receive(t)
 			head := fmt.Sprintf("%d %s true ", test.status, test.code)
-			message := `"message":"afakt LLM gateway: ` + test.code + ": "
+			message := `"message":"afakt LLM gateway: ` + test.code + ": " + test.detail
+
+			if test.detail != "" {
+				message += `"}`
+			}
 
 			if !strings.HasPrefix(got, head) || !strings.Contains(got, message) {
 				t.Errorf("%s: %s", test.code, got)

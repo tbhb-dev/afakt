@@ -206,6 +206,10 @@ func TestModelProxy(t *testing.T) {
 func TestRefusedSockets(t *testing.T) {
 	t.Parallel()
 
+	if errNoSocket.Error() != "link.sock or its folder is missing" {
+		t.Fatalf("errNoSocket = %q", errNoSocket)
+	}
+
 	for name, test := range map[string]struct {
 		path   string
 		change func(socket *serverSocket)
