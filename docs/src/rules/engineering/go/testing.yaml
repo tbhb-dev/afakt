@@ -36,11 +36,11 @@ x-afakt-rules:
         shows: A state model in the repository checks the property and states its fairness and fault assumptions, and a failed check leaves a counterexample.
   go-testing-005:
     level: must
-    rule: Run affected Go tests with the race-enabled `go_test` wrapper.
+    rule: Keep the Go tests free of data races. A job runs them with the race detector on `main`.
     reason: Concurrent accesses that reach the same state can expose data races.
     verification:
       - method: inspection
-        shows: The Go test targets of each changed package come from the `go_test` wrapper that turns on the race detector.
+        shows: The job in `.github/workflows/race.yml` runs each Go test target that isn't tagged `manual` with `--config=race`, and leaves out a target only by name, with the reason beside it.
   go-testing-006:
     level: must
     rule: For properties with a range of valid states, use `rapid` to generate inputs or event sequences, or try every sequence up to a stated length against a reference model.
@@ -51,7 +51,7 @@ x-afakt-rules:
   go-testing-007:
     level: must
     rule: Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`.
-    reason: Affected tests run the seed corpus, and nightly fuzzing explores new inputs.
+    reason: Affected tests run the seed corpus, and a nightly job on `main` looks for new inputs, one minute for each target.
     verification:
       - method: inspection
         shows: Each parser or decoder of outside input has a `Fuzz` function, with at least one valid and one malformed seed in its folder under `testdata/fuzz/`.

@@ -321,7 +321,7 @@ deps:
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest], canUse: [rapid]}  # As in the domain.
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities, s_faults], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config, drv_folders, drv_folders_host], canUse: [toml, xsys]}
+  config: {mayDependOn: [domain, config, drv_folders, drv_folders_host], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 

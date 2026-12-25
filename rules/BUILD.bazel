@@ -382,6 +382,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":repo_files"],
     top_level_dirs = [
+        "agent_use",
         "astro",
         "diagrams",
         "docs",

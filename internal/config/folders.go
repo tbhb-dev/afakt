@@ -4,73 +4,40 @@
 package config
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
+	"context"
 
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
-// Folders separates workload data from history, logs and disposable files.
-// An empty path means that no absolute base was available.
-type Folders struct {
-	SystemConfig, UserConfig            string
-	ServiceState, ServiceLogs           string
-	Assets, State, Logs, Cache, Runtime string
-	Store                               string // Empty keeps the embedded database in memory.
-	Link                                string // The socket for supervisors. Empty means none.
+// Folders are the host's folders for afakt.
+type Folders = folders.Folders
+
+// LocalFolders resolves the folders for local workloads with the driver of this
+// system.
+func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
+	return Loader{Folders: host.New()}.Local(ctx, lookup)
 }
 
-// ResolveFolders applies environment overrides to the configured assets path.
-func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
-	return resolveFolders(lookup, assets, true)
-}
+// Local loads workload settings without applying server flags or addresses. It
+// reads no config file if the environment names the folder for the assets.
+func (l Loader) Local(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
+	var cfg Config
 
-func resolveFolders(
-	lookup func(string) (string, bool),
-	assets string,
-	includeLocal bool,
-) (Folders, error) {
-	var folders Folders
+	if assets, _ := lookup(folders.AssetsEnv); assets == "" {
+		skip, err := skipUserConfig(nil, lookup)
+		if err != nil {
+			return Folders{}, err
+		}
 
-	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override != "" {
-		assets = override
+		err = l.files(&cfg, lookup, skip)
+		if err != nil {
+			return Folders{}, err
+		}
 	}
 
-	if assets != "" {
-		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
-	}
-
-	err := folders.platform(lookup, includeLocal)
-
-	return folders, err
-}
-
-// setSocket names the server's socket where the system has a default one. The
-// name stays empty if ServerSocket fails.
-func (c *Config) setSocket() {
-	if defaultSocket && c.Server.Socket == "" &&
-		slices.Contains(c.Server.UnauthenticatedBinds, "unix") {
-		c.Server.Socket, _ = c.Folders.ServerSocket()
-	}
-}
-
-// ServerSocket returns the path of the server's default socket. It's an error if
-// there's no folder for it, or if the path is too long.
-func (f *Folders) ServerSocket() (string, error) {
-	if f.Runtime == "" {
-		return "", fmt.Errorf("no folder for the server's socket: %w", os.ErrInvalid)
-	}
-
-	path := filepath.Join(f.Runtime, "server.sock")
-
-	err := CheckSocket(path)
-	if err != nil {
-		return "", err
-	}
-
-	return path, nil
+	//nolint:wrapcheck // The driver says which folder is missing.
+	return l.Folders.Local(ctx, lookup, cfg.Folders.Assets)
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.

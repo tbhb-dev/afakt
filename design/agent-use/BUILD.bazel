@@ -4,10 +4,11 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@aspect_rules_js//js:defs.bzl", "js_info_files", "js_library")
+load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
-load(":defs.bzl", "answer_checks")
+load(":defs.bzl", "agent_use", "answer_checks")
 
-repo_files()
+repo_files(exclude = ["answers/**"])
 
 exports_files(["package.json"])
 
@@ -101,4 +102,16 @@ expect_failure_test(
     name = "proof_types_fails",
     pattern = "TS2322",
     test = ":proof_types_types_test",
+)
+
+copy_to_directory(
+    name = "pages",
+    srcs = ["//docs:dist"],
+    include_srcs_patterns = ["docs/dist/knowledge/design/components/**/*.md"],
+    replace_prefixes = {"docs/dist/knowledge/design/components": ""},
+)
+
+agent_use(
+    name = "button",
+    page = "actions/button",
 )
