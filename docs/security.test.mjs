@@ -127,7 +127,16 @@ export function check(files) {
   return problems
 }
 
-const guestTests = "images/vm-base/supervisor-test.sh"
+// The scripts that boot a real guest, and the workflow that runs them. A line
+// `run FOLDER PROGRAM TEST...` in a script names the tests that have to pass.
+const guestWorkflow = ".github/workflows/vz.yml"
+const guestScripts = ["images/vm-base/supervisor-test.sh", "images/vm-base/driver-test.sh"]
+function guestTests(read) {
+  const steps = read(guestWorkflow) ?? ""
+  const runs = guestScripts.filter(script => new RegExp(`^\\s*bash ${literal(script)} `, "m").test(steps))
+    .flatMap(script => [...(read(script) ?? "").matchAll(/^run (\S+) ((?:.*\\\n)*.*)$/gm)])
+  return new Set(runs.flatMap(([, dir, rest]) => (rest.match(/\bTest\w+/g) ?? []).map(name => `${dir}/${name}`)))
+}
 // The requirements of one control: the code and tests exist, the page shows them, and `x-afakt-tested` follows from them.
 export function checkControl(path, source, read) {
   const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source)
@@ -147,10 +156,11 @@ export function checkControl(path, source, read) {
 
   const requirements = data["x-afakt-requirements"]
   // A test with a real guest counts only if CI runs it.
-  const inCI = [...(read(guestTests) ?? "").matchAll(/^run (?:.*\\\n)*.*$/gm)].join(" ").match(/\bTest\w+/g) ?? []
+  const inCI = guestTests(read)
   for (const { evidence } of requirements) {
     for (const { test, shows } of evidence) {
-      if (shows === "real-guest" && !inCI.includes(test.split("#")[1])) problems.push(`${path}: ${guestTests} doesn't run ${test.split("#")[1]}`)
+      const [file, name] = test.split("#")
+      if (shows === "real-guest" && !inCI.has(`${posix.dirname(file)}/${name}`)) problems.push(`${path}: ${guestWorkflow} doesn't run ${name} of ${file} with a real guest`)
     }
   }
   if (new Set(requirements.map(({ id }) => id)).size < requirements.length) problems.push(`${path}: two requirements have the same id`)
@@ -234,22 +244,27 @@ x-afakt-tested: partial
 x-afakt-code:
   - {file: a.go, names: [accept, limit]}
 x-afakt-requirements:
-  - {id: closes, text: It closes., evidence: [{test: a_test.go#TestAccept, shows: stand-in}]}
+  - {id: closes, text: It closes., evidence: [{test: a/a_test.go#TestAccept, shows: stand-in}]}
   - {id: waits, text: It waits., evidence: []}
 ---
 | It closes. | \`TestAccept\` |
 | It waits. | None |
 `
-const code = { [guestTests]: "run a \"$b\" TestOther \\\n  TestAccept\n", "a.go": "const (\n\tlimit = 1\n)\n\nfunc accept() {}\n", "a_test.go": "func TestAccept(t *testing.T) {}\n" }
+const driver = guestScripts[1]
+const code = { [guestWorkflow]: `  bash ${driver} "$b"\n`, [driver]: "run a \"$b\" TestOther \\\n  TestAccept\n", "a.go": "const (\n\tlimit = 1\n)\n\nfunc accept() {}\n", "a/a_test.go": "func TestAccept(t *testing.T) {}\n" }
 const control1 = (from = "", to = "", sources = code) => {
   assert.ok(tested.includes(from))
   return checkControl("c.md", tested.replace(from, to), file => sources[file]).join("\n")
 }
 assert.equal(control1(), "")
 assert.match(control1("", "", { ...code, "a.go": "func accepted() { accept() }\nconst limit = 1\n" }), /a\.go doesn't declare accept/)
-assert.match(control1("", "", { ...code, "a_test.go": "// TestAccept is gone.\n" }), /a_test\.go doesn't declare TestAccept/)
+assert.match(control1("", "", { ...code, "a/a_test.go": "// TestAccept is gone.\n" }), /a_test\.go doesn't declare TestAccept/)
 assert.equal(control1("shows: stand-in", "shows: real-guest"), "")
-assert.match(control1("shows: stand-in", "shows: real-guest", { ...code, [guestTests]: "# TestAccept\nrun a \"$b\" TestOther\n" }), /doesn't run TestAccept/)
+for (const other of [
+  { [driver]: "# TestAccept\nrun a \"$b\" TestOther\n" }, // not named
+  { [driver]: "run b \"$b\" TestAccept\n" }, // the test of another folder
+  { [guestWorkflow]: `  # bash ${driver} "$b"\n` }, // a script that CI doesn't run
+]) assert.match(control1("shows: stand-in", "shows: real-guest", { ...code, ...other }), /doesn't run TestAccept/)
 assert.match(control1("a.go", "b.go"), /b\.go doesn't exist/)
 assert.match(control1("| It waits. | None |", ""), /add the row "\| It waits\. \| None \|"/)
 assert.match(control1("id: waits", "id: closes"), /same id/)

@@ -27,7 +27,7 @@ The private key that the guest shows its certificate with when it signs in to it
 
 ## Location
 
-On the Mac, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program.
+On the Mac, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program. It isn't on the guest's disks: `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) searches both after a save.
 
 ## When it's destroyed
 

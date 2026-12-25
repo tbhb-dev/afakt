@@ -116,6 +116,8 @@ jobs:
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          binary=$(bash images/vm-base/built.sh --jobs=2 \
-            //internal/adapter/outbound/vz/boottest:boottest_test)
-          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary"
+          outputs=$(bash images/vm-base/built.sh --jobs=2 \
+            //internal/adapter/outbound/vz/boottest:boottest_test \
+            //internal/bootstrap/worker/boottest/testdata/dial:dial)
+          { read -r binary && read -r helper; } <<<"$outputs"
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper"
