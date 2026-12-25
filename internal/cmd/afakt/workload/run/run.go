@@ -106,13 +106,11 @@ func checkFlags(
 	tty bool,
 ) error {
 	err := require(command, args)
-	image := command.Flags().Changed("image")
-
 	switch {
-	case err == nil && image && strings.TrimSpace(opts.Options.Image) == "":
+	case err == nil && command.Flags().Changed("image") &&
+		strings.TrimSpace(opts.Options.Image) == "":
 		err = cmdutil.FlagErrorFunc(command, errImage)
-	// Words go after --. Only an image can bring a command of its own.
-	case err == nil && (len(args) == 0 && !image || len(args) > 0 && command.ArgsLenAtDash() != 0):
+	case err == nil && badCommand(command, args):
 		err = cmdutil.FlagErrorFunc(command, errCommand)
 	}
 
@@ -121,6 +119,16 @@ func checkFlags(
 	}
 
 	return errors.Join(err)
+}
+
+// badCommand reports words before --, or a missing command. Only an image can
+// bring a command of its own.
+func badCommand(command *cobra.Command, args []string) bool {
+	if len(args) == 0 {
+		return !command.Flags().Changed("image")
+	}
+
+	return command.ArgsLenAtDash() != 0
 }
 
 // checkTerminal refuses -t without the input and the terminal that it needs.

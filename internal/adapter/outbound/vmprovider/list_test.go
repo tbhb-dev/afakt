@@ -366,10 +366,11 @@ func TestViewImageCommand(t *testing.T) {
 		{"", nil, 0},
 		{"{", nil, 1},
 		{`{}`, nil, 0},
-		{`{"entrypoint":["/entry"],"cmd":["serve"]}`, []string{"/entry", "serve"}, 0},
+		{`{"entrypoint":["/app"],"cmd":["serve"]}`, []string{"/app", "serve"}, 0},
 	} {
 		if test.settings != "" {
-			err = os.WriteFile(filepath.Join(dir, imageSettings), []byte(test.settings), privateFile)
+			path := filepath.Join(dir, imageSettings)
+			err = os.WriteFile(path, []byte(test.settings), privateFile)
 		}
 
 		view, viewErr := provider.View("one")

@@ -749,13 +749,13 @@ func TestImageCommand(t *testing.T) {
 		err                    error
 	}{
 		{nil, cmd, nil, true, cmd, nil},
-		{entry, cmd, nil, true, []string{"/entry", "serve"}, nil},
+		{entry, cmd, nil, true, slices.Concat(entry, cmd), nil},
 		{entry, nil, nil, true, entry, nil},
 		{nil, nil, nil, true, nil, errNoImageCommand},
 		{entry, cmd, nil, false, nil, nil},
 		{nil, cmd, nil, false, nil, nil},
-		{entry, cmd, words, false, []string{"/entry", "word"}, nil},
-		{entry, cmd, words, true, []string{"/entry", "word"}, nil},
+		{entry, cmd, words, false, slices.Concat(entry, words), nil},
+		{entry, cmd, words, true, slices.Concat(entry, words), nil},
 	} {
 		var (
 			img  imagedisk.Image
@@ -796,7 +796,8 @@ func TestRunImageCommand(t *testing.T) {
 	attached, err := provider.Run(t.Context(), spec, client)
 	_, statErr := os.Stat(started)
 
-	if attached != nil || !errors.Is(err, errNoImageCommand) || !errors.Is(statErr, os.ErrNotExist) {
+	if attached != nil || !errors.Is(err, errNoImageCommand) ||
+		!errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("run: %v, supervisor: %v", err, statErr)
 	}
 

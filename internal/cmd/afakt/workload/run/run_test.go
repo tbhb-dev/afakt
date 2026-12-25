@@ -54,6 +54,9 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		needsLocal = "error: usage: --local is required; server workloads are not available yet\n"
 		image      = "--image"
 		hello      = "hello-world"
+		word       = "alpine"
+
+		terminalInput = "-it"
 	)
 
 	for _, test := range []struct {
@@ -67,7 +70,7 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		set        string   //exhaustruct:optional // The caller's TERM.
 	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
-		{args: []string{local, "-it", "--", pwd}, command: []string{pwd}, input: true, terminal: "dumb"},
+		{args: []string{local, terminalInput, "--", pwd}, command: []string{pwd}, input: true, terminal: "dumb"},
 		{
 			args: []string{local, "-i", "--tty", "--", pwd}, command: []string{pwd}, input: true,
 			terminal: "xterm", set: "xterm",
@@ -78,18 +81,18 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		{args: []string{local, "--", "ls", remove, "--", "-a"}, command: []string{"ls", remove, "--", "-a"}},
 		{args: []string{local}, code: 125, diagnostic: usage},
 		{args: []string{local, "--"}, code: 125, diagnostic: usage},
-		{args: []string{local, "alpine"}, code: 125, diagnostic: usage},
-		{args: []string{local, "alpine", "--", pwd}, code: 125, diagnostic: usage},
+		{args: []string{local, word}, code: 125, diagnostic: usage},
+		{args: []string{local, word, "--", pwd}, code: 125, diagnostic: usage},
 		{args: []string{local, image, hello}},
 		{args: []string{local, image, hello, "--"}},
-		{args: []string{local, "-it", image, hello}, input: true, terminal: "dumb"},
-		{args: []string{local, image, hello, "alpine"}, code: 125, diagnostic: usage},
+		{args: []string{local, terminalInput, image, hello}, input: true, terminal: "dumb"},
+		{args: []string{local, image, hello, word}, code: 125, diagnostic: usage},
 		{args: []string{"--", pwd}, code: 125, diagnostic: needsLocal},
 		{args: []string{image, hello}, code: 125, diagnostic: needsLocal},
 		{args: []string{"--"}, code: 125, diagnostic: needsLocal},
 		{args: []string{local, "-t", "--", pwd}, code: 125, diagnostic: "error: usage: -t needs -i too: give -it\n"},
 		{
-			args: []string{local, "-it", "--", pwd}, code: 125,
+			args: []string{local, terminalInput, "--", pwd}, code: 125,
 			diagnostic: "error: usage: -t needs a terminal on standard input: in a script, leave -t out\n",
 		},
 	} {

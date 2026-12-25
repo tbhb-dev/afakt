@@ -57,7 +57,7 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	Command []string `json:"command,omitempty"`
 	// ImageCommand runs the image's own command as the main process. Command is
 	// empty then. Without both, the container is held open.
-	ImageCommand bool `json:"image_command,omitempty"`
+	ImageCommand bool `json:"image_command,omitempty"` //nolint:tagliatelle // naming-004
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 }
