@@ -210,7 +210,7 @@ The commands for agents show something else than these:
 | You press the detach keys | It goes on |
 | The connection breaks, or the terminal closes | It goes on. This is true for `exec` and `shell` |
 | You press Ctrl-C with a terminal | The program gets `INT` from its terminal, as usual |
-| You press Ctrl-C without a terminal, or `afakt` gets a `SIGTERM` | `afakt` passes the signal on. After 3 seconds, or at a second Ctrl-C, it ends the command and the programs that the command started (proposed) |
+| You press Ctrl-C without a terminal, or `afakt` gets a `SIGTERM` | `afakt` passes the signal on. After 3 seconds, or at a second Ctrl-C, it kills the command and the programs that the command started, except for those with a [session of their own](container-init.md#signals) |
 | The input ends, as in `echo hi \| afakt workload exec -i …` | `afakt` closes the command's input 0.1 seconds later. Most programs end then. After a Ctrl-C or `SIGTERM` in that time or before, it leaves the input open |
 
 **The end of a connection never closes the input.** Only `[255, 0]` does. A program that reads from its input doesn't notice that its client is gone, and waits.
@@ -230,7 +230,7 @@ The commands for agents show something else than these:
 
 ## Signals and exit codes
 
-`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the first process of the command, and not to its children. Without a terminal, a [Ctrl-C or a `SIGTERM` to `afakt`](#detach-from-a-command) also ends the children (proposed). With a terminal, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client.
+`kill --exec` and the client can send `INT`, `TERM`, `HUP`, `WINCH`, and `KILL`. They go to the command and the programs that it started, but `WINCH` only goes to its first process. A program that started with `setsid` gets none of them, and one that a script started with `&` ignores `INT`. Once the first process has ended, signals have no effect. [Container processes](container-init.md#signals) has the details. With a terminal, Ctrl-C reaches the program in the foreground and its children, as usual. A signal is a call of its own. It works without a connected client.
 
 | Exit code of `afakt workload exec` | Meaning |
 | --- | --- |
@@ -380,7 +380,7 @@ Only `exec` and `shell` exist, and only for local workloads. [The path of a comm
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **The command `attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and nobody gets the rest of its output.
 - **Logs don't exist yet.** The guest holds up to 16 MiB of output for a slow reader, and then the command waits.
-- **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds.
+- **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds if the command still runs. Both also go to the programs that the command started.
 - **afakt's own failures** have the exit code 1, or 2 after an interrupt. With [`run`](../../../../manual/reference/commands/afakt/afakt-workload-run.1.md#exit-status), it's 125 instead of 1.
 
 ## Open questions

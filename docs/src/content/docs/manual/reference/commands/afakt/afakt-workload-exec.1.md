@@ -50,7 +50,13 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 ### Interrupts and disconnects
 
-An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once. The signal reaches only the first process of `COMMAND`. Programs that it started, such as the `cat` in `sh -c 'cat > file'`, can stay in the workload.
+An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND` and the programs that it started. After 3 seconds, `exec` kills them if `COMMAND` hasn't ended. A second signal kills them at once.
+
+Some programs in the background keep running:
+
+- A program that a script starts with `&` ignores `Ctrl+C`. If `COMMAND` is still there after 3 seconds, this program ends with it.
+- A program that starts with `setsid` gets none of these signals.
+- Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
 With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. If `exec` hadn't sent the end yet, the error says that the command `got only a part of its input`. A lost connection and a failure to read your input work the same way.
 
