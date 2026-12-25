@@ -267,7 +267,7 @@ func runCounted(t *testing.T, fake string, size int, stream string) (string, str
 
 	runtime.ReadMemStats(&before)
 
-	found := git{path: fake, env: nil}
+	found := git{path: fake, dir: "", env: nil}
 	out, text, err := found.run(t.Context(), "/", "x", strconv.Itoa(size), stream)
 
 	runtime.ReadMemStats(&after)
@@ -292,7 +292,7 @@ func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	_, _, err := git{path: fake, env: nil}.run(ctx, "/", "rev-parse")
+	_, _, err := git{path: fake, dir: "", env: nil}.run(ctx, "/", "rev-parse")
 	took := time.Since(start)
 
 	// It took longer than the deadline, so the child did hold the output.

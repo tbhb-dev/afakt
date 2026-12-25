@@ -130,10 +130,7 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 			write(run, head, born)
 		}
 
-		_, err := ReadHead(t.Context(), root)
-		if errors.Is(err, errNoCommit) != unborn || !unborn && err != nil || read(ran) != "" {
-			run.Fatalf("error: %v; ran: %q", err, read(ran))
-		}
+		checkNothingRuns(run, root, ran, unborn)
 	})
 
 	// The same settings do start programs for a plain Git, so the check above can
@@ -159,6 +156,21 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 	for _, key := range keys[:3] {
 		if !strings.Contains(read(ran), key+"\n") {
 			t.Errorf("a plain git status didn't start the program of %s: %q", key, read(ran))
+		}
+	}
+}
+
+func checkNothingRuns(run *rapid.T, root, ran string, unborn bool) {
+	_, headErr := ReadHead(run.Context(), root)
+	bundle, bundleErr := New(run.Context(), root)
+
+	if bundle != nil {
+		_ = bundle.Close()
+	}
+
+	for _, err := range []error{headErr, bundleErr} {
+		if errors.Is(err, errNoCommit) != unborn || !unborn && err != nil || read(ran) != "" {
+			run.Fatalf("error: %v; ran: %q", err, read(ran))
 		}
 	}
 }
