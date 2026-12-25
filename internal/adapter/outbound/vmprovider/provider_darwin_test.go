@@ -8,10 +8,13 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor proto
 import (
 	"crypto/rand"
 	"errors"
+	"io"
 	"net"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -83,4 +86,142 @@ func TestOwnerProtocol(t *testing.T) {
 	if fence.owner != handle.owner || fence.stopping || stops != 0 {
 		t.Fatal("wrong workload changed supervisor authority")
 	}
+}
+
+type authorityState struct {
+	owner    workload.Owner
+	adopted  bool
+	stopping bool
+}
+
+// discardConn returns a pipe connection that drops everything written to it,
+// and a function that closes both ends and waits for the reader to exit.
+func discardConn() (net.Conn, func()) {
+	local, remote := net.Pipe()
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		_, _ = io.Copy(io.Discard, remote)
+	}()
+
+	return local, func() {
+		_ = local.Close()
+		_ = remote.Close()
+		<-done
+	}
+}
+
+func adoptAuthority(before authorityState, candidate workload.Owner) authorityState {
+	if candidate.Generation < before.owner.Generation {
+		return before
+	}
+
+	if before.adopted && candidate == before.owner {
+		return before
+	}
+
+	before.owner, before.adopted = candidate, true
+
+	return before
+}
+
+func expectedAuthority(
+	before authorityState, op byte, candidate workload.Owner,
+) (authorityState, bool) {
+	if before.stopping && op != 'K' {
+		return before, false
+	}
+
+	if candidate.WorkloadID != before.owner.WorkloadID {
+		return before, false
+	}
+
+	switch op {
+	case 'B':
+		return adoptAuthority(before, candidate), false
+	case 'S', 'K':
+		if candidate != before.owner {
+			return before, false
+		}
+
+		before.stopping = true
+
+		return before, true
+	default:
+		return before, false
+	}
+}
+
+func checkAuthorityStep(
+	draw *rapid.T, fence *authority, conn net.Conn, op byte, candidate workload.Owner,
+) {
+	before := authorityState{
+		owner:    fence.owner,
+		adopted:  fence.adopted,
+		stopping: fence.stopping,
+	}
+	want, wantStop := expectedAuthority(before, op, candidate)
+
+	gotStop := fence.apply(conn, [1]byte{op}, candidate)
+	after := authorityState{
+		owner:    fence.owner,
+		adopted:  fence.adopted,
+		stopping: fence.stopping,
+	}
+
+	recorded, err := readFence(fence.record)
+	if gotStop != wantStop || after != want || after.owner.Generation < before.owner.Generation ||
+		err != nil || recorded != after.owner {
+		draw.Fatalf(
+			"%c %+v after %+v: got %+v stop=%v fence=%+v (%v), want %+v stop=%v",
+			op, candidate, before, after, gotStop, recorded, err, want, wantStop,
+		)
+	}
+}
+
+// Safety: the owner's generation never goes down, only the current owner can
+// stop the workload, nobody adopts it once it stops, and the fence file always
+// names the current owner.
+func TestOnlyNewestOwner(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), fenceRecord)
+
+	rapid.Check(t, func(draw *rapid.T) {
+		start := workload.Owner{WorkloadID: "workload", Generation: 2}
+
+		err := writeFence(path, start)
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		fence := &authority{owner: start, record: path}
+		conn, closeConn := discardConn()
+
+		defer closeConn()
+
+		for range rapid.IntRange(1, 12).Draw(draw, "commands") {
+			op := rapid.SampledFrom([]byte{'B', 'S', 'K'}).Draw(draw, "op")
+			gen := rapid.Uint64Range(1, 5).Draw(draw, "generation")
+
+			id := start.WorkloadID
+			if rapid.IntRange(1, 5).Draw(draw, "other") == 1 {
+				id = "other-workload"
+			}
+
+			checkAuthorityStep(
+				draw,
+				fence,
+				conn,
+				op,
+				workload.Owner{WorkloadID: id, Generation: gen},
+			)
+		}
+
+		if !fence.apply(conn, [1]byte{'K'}, fence.owner) {
+			draw.Fatalf("current owner %+v couldn't kill", fence.owner)
+		}
+	})
 }
