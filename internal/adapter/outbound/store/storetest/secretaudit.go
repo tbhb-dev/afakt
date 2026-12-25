@@ -52,6 +52,7 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 
 	refuseValues(t, log, created, granted, loaded, pulled)
 	refuseLaunches(t, log, granted, created, loaded, pulled)
+	refuseMismatchedParts(t, log, loaded, pulled)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
@@ -164,6 +165,20 @@ func refuseLaunches(
 	granted.LaunchID = ""
 
 	for _, entry := range append(others, granted) {
+		err := log.AppendSecretAudit(t.Context(), entry)
+		checkRefusal(t, err, "secret_audit_events_event_grant_check")
+	}
+}
+
+// refuseMismatchedParts expects image-registry and image-pull to appear only together.
+func refuseMismatchedParts(
+	t *testing.T, log port.SecretAuditLog, loaded, pulled secret.AuditEntry,
+) {
+	t.Helper()
+
+	loaded.Purpose, pulled.Purpose = secret.ImagePull, secret.ProfileLoad
+
+	for _, entry := range []secret.AuditEntry{loaded, pulled} {
 		err := log.AppendSecretAudit(t.Context(), entry)
 		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}

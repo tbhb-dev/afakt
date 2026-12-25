@@ -168,8 +168,9 @@ func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, 
 	return s.grantGateway(ctx, secretID, secret.ProfileLoad, "")
 }
 
-// GrantImagePull lets the server use the project's newest checked packages token for
-// one pull of afakt's private image.
+// GrantImagePull grants one pull of afakt's private image using the project's
+// newest packages token that isn't deleted, unchecked or past an exact expiry;
+// if that one isn't ready, it returns ErrNoImageToken. Check the local user first.
 func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -187,9 +188,12 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
 
+	now := time.Now()
 	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
+		expired := record.Expiry == secret.ExpiryExact && !now.Before(record.ExpiresAt)
+
 		return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
-			record.State != secret.Ready
+			record.State == secret.Deleted || record.State == secret.Unchecked || expired
 	})
 	if len(tokens) == 0 {
 		return Grant{}, ErrNoImageToken
@@ -199,6 +203,10 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	newest := slices.MaxFunc(tokens, func(a, b secret.Secret) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
+	if newest.State != secret.Ready {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
 
 	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
 	if errors.Is(err, port.ErrSecretNotFound) {

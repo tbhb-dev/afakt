@@ -69,7 +69,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. afakt plans to use it to pull the private image.
 
-For one pull, the secrets service grants the project's newest token in the state `ready`. To replace a token, a person stores another one. If the newest has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
+For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
 ## Audit entries
 
