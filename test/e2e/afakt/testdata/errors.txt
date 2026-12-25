@@ -162,6 +162,8 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^Exit status: +3$'
 [darwin] stdout '^LLM profile: +claude-code:primary$'
 [darwin] stdout '^Command: +hidden: add --show-command'
+[darwin] stdout '^Folder: +.*/assets/local/16367aacb67a4a017c8da8ab$'
+[darwin] stdout '^Log: +.*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log$'
 [darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload view --local --show-command second
@@ -171,6 +173,7 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
 [darwin] stdout '"llm_profile":"claude-code:primary"'
 [darwin] stdout '"has_command":true,"disks":\[\]'
+[darwin] stdout '"log":"[^"]*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log"'
 [darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
 [darwin] afakt workload view --local --json --show-command second

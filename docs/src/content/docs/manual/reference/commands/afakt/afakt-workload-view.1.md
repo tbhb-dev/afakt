@@ -66,6 +66,9 @@ It shows these fields:
 `Folder`
 : The folder with the workload's files.
 
+`Log`
+: The path to the supervisor's log, where afakt records refused connections and their rule. `delete` and `run --rm` remove this file.
+
 `Damaged`
 : A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field. A field that the record would give is `unknown`. `Exit status` and the disks can be missing then, and `Image` can lack its digest.
 
@@ -118,6 +121,9 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 
 `folder`
 : The workload's folder.
+
+`log`
+: The path to the supervisor's log.
 
 `damaged`
 : A list of records that `view` couldn't read, each with `record` and `reason`.
