@@ -120,7 +120,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 - **For a sign-in, the placeholder is a constant.** It says nothing about the account.
 - **Codex would try to renew an old sign-in.** The `auth.json` prevents that. It has `auth_mode: "chatgpt"`, a `last_refresh` in the year 2099, and an access token that looks valid for longer than the launch may run. The other tokens and the account ID are placeholders too.
-- **For an API key, each launch gets its own.** The gateway accepts only the placeholder of the running launch, and answers `401` with `unknown-credential` to any other value.
+- **For an API key, each launch gets its own.** The gateway puts the key in place of that one only. It passes any other value on unchanged, and the provider refuses it.
 
 **The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
 
@@ -191,7 +191,6 @@ An error from afakt has the format of the provider's own errors, so that the har
 | Status and code | Reason |
 | --- | --- |
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
-| 401 `unknown-credential` | It isn't the placeholder of this launch |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
 | 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
@@ -212,7 +211,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
 
 When an error comes from the provider, the gateway passes it on unchanged. That includes a `401`. If the request had the secret, the log has the reason `secret-refused` for it.
 
