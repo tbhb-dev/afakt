@@ -247,6 +247,7 @@ func (g *Guest) attempted(reason error) {
 
 // syncClock sets the guest's clock. A late guest gets the newer time.
 func (g *Guest) syncClock(ctx context.Context) error {
+	// ast-grep-ignore: fault-handling-003 -- Sends a late guest the newer time, up to containerLimit.
 	for {
 		//nolint:exhaustruct_v5 // no _meta
 		err := g.call(ctx, "syncClock", guestv1.SyncClockParams{
