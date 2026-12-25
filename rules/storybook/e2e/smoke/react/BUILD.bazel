@@ -28,6 +28,7 @@ echo '{"source": "generated"}' > $(location src/generated.json)
 )
 
 storybook_fixture(
+    addons = True,
     brand = "Smoke design system",
     framework = "react",
     generated = [":generated"],
