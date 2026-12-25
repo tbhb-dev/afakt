@@ -39,9 +39,9 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 The worker only answers health checks. It doesn't run workloads yet. Because it doesn't connect to Temporal, PostgreSQL, or NATS either, it accepts their options and variables but ignores them.
 
-Each release also has the worker as a program of its own. `afakt-worker` takes the same options and does the same.
+`afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
-The worker writes its log to standard error, one JSON object per line.
+Each log entry is a JSON object on standard error.
 
 ## Options
 
@@ -69,7 +69,7 @@ The worker writes its log to standard error, one JSON object per line.
 : The worker stopped after an interrupt or a termination signal.
 
 `1`
-: The worker couldn't start, or it failed.
+: The worker couldn't start, or it failed. If `afakt-worker` is missing, install the full release again.
 
 ## Examples
 
