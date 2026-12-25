@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"pgregory.net/rapid"
 )
 
 const second = "commit -q --allow-empty -m second"
@@ -76,8 +74,9 @@ func TestCommitRefusals(t *testing.T) { //nolint:paralleltest // repository sets
 }
 
 // hostile makes a repository whose settings can name a program, which writes the
-// setting's name into ran. set puts the named settings there.
-func hostile(t *testing.T) (string, string, func(keys []string)) {
+// setting's name into ran. set puts the named ones of keys there, without a
+// start of Git.
+func hostile(t *testing.T, keys []string) (string, string, func(named []string)) {
 	t.Helper()
 
 	root := repository(t, "sha1")
@@ -92,46 +91,61 @@ func hostile(t *testing.T) (string, string, func(keys []string)) {
 
 	config := filepath.Join(root, ".git", "config")
 	without := read(config)
+	// Git writes each setting once, into a file of its own.
+	sections := make(map[string]string, len(keys))
 
-	return root, ran, func(keys []string) {
-		write(t, config, without)
-
-		for _, key := range keys {
-			value := "'" + mark + "' " + key
-			if key == "core.hooksPath" {
-				value = folder
-			}
-
-			do(t, root, "config", key, value)
+	for _, key := range keys {
+		value := "'" + mark + "' " + key
+		if key == "core.hooksPath" {
+			value = folder
 		}
+
+		file := filepath.Join(folder, key)
+		do(t, root, "config", "--file", file, key, value)
+		sections[key] = read(file)
+	}
+
+	return root, ran, func(named []string) {
+		var text strings.Builder
+
+		text.WriteString(without)
+
+		for _, key := range named {
+			text.WriteString(sections[key])
+		}
+
+		write(t, config, text.String())
 	}
 }
 
 // ReadHead starts no program that the repository's settings name, also when there
 // is no commit to read.
 func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	root, ran, set := hostile(t)
-	head := filepath.Join(root, ".git", "HEAD")
-	born := read(head)
 	keys := strings.Fields(
 		"core.fsmonitor core.hooksPath filter.x.clean core.sshCommand core.pager " +
 			"pager.rev-parse hook.x.command diff.external credential.helper " +
 			"filter.x.smudge filter.x.process",
 	)
+	root, ran, set := hostile(t, keys)
+	head := filepath.Join(root, ".git", "HEAD")
+	born := read(head)
 
-	rapid.Check(t, func(run *rapid.T) {
-		set(rapid.SliceOfNDistinct(rapid.SampledFrom(keys), 1, len(keys), rapid.ID).
-			Draw(run, "keys"))
+	// All settings together, and each one alone.
+	cases := append(make([][]string, 0, len(keys)+1), keys)
+	for i := range keys {
+		cases = append(cases, keys[i:i+1])
+	}
 
-		unborn := rapid.Bool().Draw(run, "unborn")
+	for _, unborn := range []bool{false, true} {
 		if unborn {
-			write(run, head, "ref: refs/heads/unborn\n")
-		} else {
-			write(run, head, born)
+			write(t, head, "ref: refs/heads/unborn\n")
 		}
 
-		checkNothingRuns(run, root, ran, unborn)
-	})
+		for _, named := range cases {
+			set(named)
+			checkNothingRuns(t, root, ran, unborn)
+		}
+	}
 
 	// The same settings do start programs for a plain Git, so the check above can
 	// fail. The process filter, the last key, would stop status too early.
@@ -160,9 +174,11 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 	}
 }
 
-func checkNothingRuns(run *rapid.T, root, ran string, unborn bool) {
-	_, headErr := ReadHead(run.Context(), root)
-	bundle, bundleErr := New(run.Context(), root)
+func checkNothingRuns(t *testing.T, root, ran string, unborn bool) {
+	t.Helper()
+
+	_, headErr := ReadHead(t.Context(), root)
+	bundle, bundleErr := New(t.Context(), root)
 
 	if bundle != nil {
 		_ = bundle.Close()
@@ -170,7 +186,7 @@ func checkNothingRuns(run *rapid.T, root, ran string, unborn bool) {
 
 	for _, err := range []error{headErr, bundleErr} {
 		if errors.Is(err, errNoCommit) != unborn || !unborn && err != nil || read(ran) != "" {
-			run.Fatalf("error: %v; ran: %q", err, read(ran))
+			t.Fatalf("unborn %v, error: %v; ran: %q", unborn, err, read(ran))
 		}
 	}
 }
