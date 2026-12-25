@@ -113,7 +113,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 
 A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
-**The server creates secrets only with its own database on disk.** With PostgreSQL or a database in memory, the answer is `secret-store-unavailable`. It's the same when another user could reach the [folder for the vendor's tool](providers.md#vendors-tools).
+**The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, a database in memory, or a data folder (or one above it) that another user could change. The last one points to the warning at the start of the log instead of putting the path in the answer.
 
 This works for a [Claude token](providers.md#claude). How `create` signs in to Codex and Antigravity is open.
 
