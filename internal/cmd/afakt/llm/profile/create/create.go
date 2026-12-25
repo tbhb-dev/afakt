@@ -220,14 +220,15 @@ func load(ctx context.Context, server factory.Server, profileID string, opts Opt
 
 	const text = "LLM profile %s exists now, but the server didn't say whether it's ready"
 
-	// The text of a coded error can say to run the command again, so it's left out.
-	if code, coded := cmdutil.ErrorCode(err); coded {
+	// The text of a coded error can say to run the command again, so it's left out. The one
+	// about versions doesn't, and only it names the server's process.
+	if code, coded := cmdutil.ErrorCode(err); coded && code != "version-mismatch" {
 		return failure(code, "The "+text+". Don't create it again. If the server has stopped, "+
 			"start it: afakt server start", opts.Ref)
 	}
 
 	if err != nil {
-		return fmt.Errorf("the "+text+": %w", opts.Ref, err)
+		return whole("the "+text+": %w", opts.Ref, err)
 	}
 
 	if llmprofile.State(profile.State) != llmprofile.StateReady {
@@ -324,7 +325,7 @@ func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.S
 	)
 
 	code, coded := cmdutil.ErrorCode(err)
-	unsure := []string{"server-stopped", "server-timeout", "server-error"}
+	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}
 	s.saved = !coded || slices.Contains(unsure, code)
 
 	switch {
