@@ -107,7 +107,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/bootstrap/server:server_test
-        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ. An answer keeps every header, value, status, and byte of its body, and gets no new ones.
+        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ, while an answer keeps every header, value, status, and byte of its body, and the gateway doesn't add any.
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-relations:
