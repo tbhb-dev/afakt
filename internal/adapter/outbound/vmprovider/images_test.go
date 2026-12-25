@@ -587,6 +587,28 @@ func TestNormalizeImage(t *testing.T) {
 	}
 }
 
+// Every way to write the private image that reaches its registry has to be seen as
+// one, or it would start without the check of who signed it.
+func TestNormalizedPrivateImage(t *testing.T) {
+	t.Parallel()
+
+	const path = "/tbhb-dev/afakt-workload-agents"
+
+	for raw, want := range map[string]string{
+		"ghcr.io" + path:                  "latest",
+		"GHCR.io" + path + ":v1":          "v1",
+		"ghcr.io:443" + path:              "latest",
+		"ghcr.io:8443" + path + ":latest": "",
+	} {
+		image, err := NormalizeImage(raw)
+
+		got, private := workload.PrivateReference(image)
+		if err != nil || got != want || private != (want != "") {
+			t.Errorf("%s: %q, %t, %v, want %q", raw, got, private, err, want)
+		}
+	}
+}
+
 func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	t.Parallel()
 
