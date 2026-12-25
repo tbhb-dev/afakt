@@ -4,6 +4,7 @@
 package files_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -11,8 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const child = "AFAKT_TEST_CHILD"
@@ -67,7 +73,7 @@ func TestLock(t *testing.T) {
 	waited := make(chan error, 1)
 
 	go func() {
-		lock, err := files.WaitLock(path, files.Exclusive)
+		lock, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
 		if err == nil {
 			err = lock.Unlock()
 		}
@@ -98,10 +104,11 @@ func create(t *testing.T, path string) {
 	}
 }
 
-func expect(t *testing.T, path string, mode files.Mode, want error) *files.Lock {
+//nolint:ireturn // As the driver.
+func expect(t *testing.T, path string, mode files.Mode, want error) files.Lock {
 	t.Helper()
 
-	lock, err := files.TryLock(path, mode)
+	lock, err := host.New().TryLock(path, mode)
 	if !errors.Is(err, want) {
 		t.Fatalf("lock with mode %d: %v; want %v", mode, err, want)
 	}
@@ -111,7 +118,7 @@ func expect(t *testing.T, path string, mode files.Mode, want error) *files.Lock 
 
 // unlock tolerates nil locks, because the nil analyzer doesn't know that
 // [testing.T.Fatal] stops a test.
-func unlock(locks ...*files.Lock) error {
+func unlock(locks ...files.Lock) error {
 	var err error
 
 	for _, lock := range locks {
@@ -146,6 +153,81 @@ func TestLockStat(t *testing.T) {
 	if err != nil || !os.SameFile(locked, old) || os.SameFile(locked, current) {
 		t.Errorf("the lock describes %v: %v", locked, err)
 	}
+}
+
+// Whatever happens before, a lock is given exactly when no other one excludes it.
+func TestLocksExclude(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+	create(t, path)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var held []files.Lock
+
+		sole := false // An exclusive lock is held.
+
+		defer func() { _ = unlock(held...) }()
+
+		for range rapid.IntRange(1, 20).Draw(run, "steps") {
+			mode := rapid.SampledFrom([]files.Mode{files.Shared, files.Exclusive}).Draw(run, "mode")
+			free := len(held) == 0 || mode == files.Shared && !sole
+
+			lock, err := host.New().TryLock(path, mode)
+
+			switch {
+			case free && err == nil:
+				held, sole = append(held, lock), mode == files.Exclusive
+			case !free && errors.Is(err, files.ErrLocked):
+				last := len(held) - 1
+				_ = held[last].Unlock() // The next steps show a failure.
+				held = held[:last]
+			default:
+				_ = unlock(lock)
+
+				run.Fatalf("lock with mode %d, free %t: %v", mode, free, err)
+			}
+		}
+	})
+}
+
+// A wait ends with its context and leaves no lock behind. Otherwise, it has the lock
+// at most one poll after the holder let go.
+func TestWaitLock(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+	create(t, path)
+
+	synctest.Test(t, func(t *testing.T) {
+		wait := func() (files.Lock, time.Duration, error) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+
+			start := time.Now()
+			lock, err := host.New().WaitLock(ctx, path, files.Exclusive)
+
+			return lock, time.Since(start), err
+		}
+
+		holder := expect(t, path, files.Shared, nil)
+
+		lock, took, err := wait()
+		if lock != nil || !errors.Is(err, context.DeadlineExceeded) || took != time.Second {
+			t.Errorf("a wait of a second ended after %s: %v", took, err)
+		}
+
+		const free = time.Second / 2
+
+		time.AfterFunc(free, func() { _ = unlock(holder) })
+
+		lock, took, err = wait()
+		if err != nil || took < free || took > free+20*time.Millisecond {
+			t.Errorf("a lock that was free after %s came after %s: %v", free, took, err)
+		}
+
+		_ = unlock(lock)
+	})
 }
 
 func TestCreateReportsAFailure(t *testing.T) {
@@ -214,7 +296,7 @@ func TestLockSharedWithChild(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after, err := files.WaitLock(path, files.Exclusive)
+	after, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,11 +358,15 @@ func TestReplace(t *testing.T) {
 	path := filepath.Join(folder, "file")
 
 	for _, want := range []string{"old", "new"} {
+		before, _ := os.Stat(path) // At first, there's none.
 		err := files.Replace(path, []byte(want))
+		after, _ := os.Stat(path)
 		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
 
-		if err != nil || readErr != nil || string(got) != want {
-			t.Fatalf("Replace: %q, %v, %v", got, err, readErr)
+		// Whoever reads the old file must not see a part of the new data in it.
+		written := os.SameFile(before, after)
+		if errors.Join(err, readErr) != nil || string(got) != want || written {
+			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
 		}
 	}
 

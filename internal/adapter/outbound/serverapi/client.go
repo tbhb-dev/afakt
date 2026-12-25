@@ -20,8 +20,9 @@ import (
 	"time"
 	"unicode"
 
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/errs"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -140,7 +141,7 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 		return nil, untrusted(path, "the path isn't absolute")
 	}
 
-	owner, err := files.SocketOwner(path)
+	owner, err := files.SocketOwner(path, host.Owner)
 
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):

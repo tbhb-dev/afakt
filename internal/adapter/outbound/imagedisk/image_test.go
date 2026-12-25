@@ -216,14 +216,14 @@ func TestOpenRemovesOnlyStalePartialFiles(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "1.partial")
+	disk, stale := filepath.Join(dir, "disk"), filepath.Join(dir, "1.partial")
 
 	var kept error
 
 	open(t, dir)
 
 	// Another run opens the cache while this one writes a disk.
-	err := imagedisk.Publish(filepath.Join(dir, "disk"), func() (io.ReadCloser, error) {
+	err := imagedisk.Publish(t.Context(), disk, func() (io.ReadCloser, error) {
 		err := os.WriteFile(stale, nil, 0o600)
 
 		open(t, dir)

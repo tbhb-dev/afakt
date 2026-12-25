@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "files",
     srcs = [
+        "locks_windows.go",
         "private_windows.go",
         "sparse_windows.go",
     ],

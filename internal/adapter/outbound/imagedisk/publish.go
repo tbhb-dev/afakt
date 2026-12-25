@@ -4,12 +4,14 @@
 package imagedisk
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const partial = ".partial"
@@ -26,7 +28,7 @@ func Open(dir string) (Cache, error) {
 		return Cache{}, errors.Join(err)
 	}
 
-	held, err := files.TryLock(dir, files.Exclusive)
+	held, err := host.New().TryLock(dir, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return Cache{dir}, nil
 	}
@@ -47,11 +49,12 @@ func Open(dir string) (Cache, error) {
 
 // Publish writes the disk of the layers to name, read-only. It writes under a temporary name in the
 // same folder and renames, so two runs at once are safe, and only a whole disk ever has the name.
-func Publish(name string, layers ...Layer) error {
+// While another run cleans the folder, it waits until ctx ends.
+func Publish(ctx context.Context, name string, layers ...Layer) error {
 	// The layers' files wait next to the disk, because a host's /tmp can be in memory.
 	dir := filepath.Dir(name)
 
-	held, err := files.WaitLock(dir, files.Shared)
+	held, err := host.New().WaitLock(ctx, dir, files.Shared)
 	if err != nil {
 		return errors.Join(err)
 	}

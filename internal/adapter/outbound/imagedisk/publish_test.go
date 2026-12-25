@@ -18,13 +18,14 @@ func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
+	disk := filepath.Join(dir, "disk")
 	entries := []imagedisktest.Entry{imagedisktest.File("name", "data")}
 	path, desc, diffID := blob(t, gzipped, entries)
 	good := imagedisk.Blob(t.Context(), path, desc, diffID)
 	desc.Size++
 	lying := imagedisk.Blob(t.Context(), path, desc, diffID)
 
-	err := imagedisk.Publish(filepath.Join(dir, "disk"), good, lying)
+	err := imagedisk.Publish(t.Context(), disk, good, lying)
 
 	left, readErr := os.ReadDir(dir)
 	if err == nil || readErr != nil || len(left) != 0 {
@@ -37,7 +38,7 @@ func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 	)
 
 	for i := range errs {
-		runs.Go(func() { errs[i] = imagedisk.Publish(filepath.Join(dir, "disk"), good) })
+		runs.Go(func() { errs[i] = imagedisk.Publish(t.Context(), disk, good) })
 	}
 
 	runs.Wait()

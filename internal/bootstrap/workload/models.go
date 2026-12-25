@@ -15,8 +15,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -102,7 +102,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 		return nil, errFolder
 	}
 
-	owner, err := files.SocketOwner(s.path)
+	owner, err := files.SocketOwner(s.path, host.Owner)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):

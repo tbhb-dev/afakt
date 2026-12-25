@@ -14,9 +14,9 @@ import (
 	"slices"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -51,7 +51,7 @@ func (i Installation) Lock(ctx context.Context, waiting func()) (func(), error) 
 	}
 
 	for first := true; ; first = false {
-		lock, err := files.TryLock(path, files.Exclusive)
+		lock, err := host.New().TryLock(path, files.Exclusive)
 		if err == nil {
 			return func() { _ = lock.Unlock() }, nil
 		}
@@ -135,7 +135,7 @@ func (i Installation) Clean(next string) error {
 func (i Installation) remove(version string) error {
 	folder := i.Folder(version)
 
-	lock, err := files.TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
+	lock, err := host.New().TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
 
 	switch {
 	case errors.Is(err, files.ErrLocked):

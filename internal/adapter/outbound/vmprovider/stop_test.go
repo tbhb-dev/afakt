@@ -21,7 +21,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
@@ -286,7 +287,7 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 	undeletable(t, dir)
 	end()
 
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", ":")
 
 	err = errors.Join(err, cmd.Start())

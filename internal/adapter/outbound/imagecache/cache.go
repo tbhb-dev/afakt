@@ -7,6 +7,7 @@ package imagecache
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -18,7 +19,8 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -37,8 +39,10 @@ const (
 )
 
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
-// until [Record] has named what the workload uses.
-func Use(dir string) (*files.Lock, error) {
+// until [Record] has named what the workload uses. It waits for a running cleanup until ctx ends.
+//
+//nolint:ireturn // Callers must not see which system's lock they have.
+func Use(ctx context.Context, dir string) (files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 
 	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
@@ -47,7 +51,7 @@ func Use(dir string) (*files.Lock, error) {
 		return nil, fmt.Errorf("prepare the image cache: %w", err)
 	}
 
-	held, err := files.WaitLock(name, files.Shared)
+	held, err := host.New().WaitLock(ctx, name, files.Shared)
 	if err != nil {
 		return nil, fmt.Errorf("lock the image cache: %w", err)
 	}
@@ -87,7 +91,7 @@ type entry struct {
 // the cache has at most limit bytes. What a workload uses stays. It does nothing while anyone holds
 // [Use]. Under the limit it reads no file's content.
 func Clean(dir string, limit int64) error {
-	held, err := files.TryLock(filepath.Join(dir, lockFile), files.Exclusive)
+	held, err := host.New().TryLock(filepath.Join(dir, lockFile), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return nil
 	}
@@ -181,7 +185,7 @@ func removePartials(folder string) error {
 	for _, file := range list {
 		name := filepath.Join(folder, file.Name())
 
-		held, lockErr := files.TryLock(name, files.Exclusive)
+		held, lockErr := host.New().TryLock(name, files.Exclusive)
 		if errors.Is(lockErr, files.ErrLocked) {
 			continue
 		}
@@ -256,7 +260,7 @@ func holds(folder string) (bool, error) {
 		return true, errors.Join(err)
 	}
 
-	held, err := files.TryLock(filepath.Join(folder, "owner"), files.Shared)
+	held, err := host.New().TryLock(filepath.Join(folder, "owner"), files.Shared)
 	if errors.Is(err, files.ErrLocked) {
 		return true, nil
 	}

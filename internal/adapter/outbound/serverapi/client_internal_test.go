@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -194,6 +195,12 @@ func TestSocketPath(t *testing.T) {
 		path + "-link": {distrusted, "a link"},
 	} {
 		requireCode(t, create(t, at(path)), want[0], want[1])
+	}
+
+	// A system that can't tell the user has no trusted server.
+	_, err = files.SocketOwner(path, func(os.FileInfo) (int, bool) { return client.uid, false })
+	if !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("got %v for an unknown owner, want %v", err, errors.ErrUnsupported)
 	}
 
 	client.uid++

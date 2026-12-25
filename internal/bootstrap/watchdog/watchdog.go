@@ -26,7 +26,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -92,7 +93,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 		return err //nolint:wrapcheck // Has the path.
 	}
 
-	lock, err := files.TryLock(path+".lock", files.Exclusive)
+	lock, err := host.New().TryLock(path+".lock", files.Exclusive)
 	if err != nil {
 		if errors.Is(err, files.ErrLocked) {
 			return nil

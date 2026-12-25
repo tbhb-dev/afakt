@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package files gives local workloads the same file primitives on Linux, macOS and
-// Windows: locks that pass to a child process, private files, files that change as
-// a whole and capped writers.
 package files
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const private = 0o600
+
+const pollLock = 20 * time.Millisecond
 
 // ErrLocked reports a lock that someone else holds.
 var ErrLocked = errors.New("the file is locked")
@@ -28,19 +29,22 @@ const (
 	Exclusive
 )
 
-// Lock is a lock in hand. It ends when every process that holds it has let go.
-type Lock struct{ file *os.File }
+// Poll calls try until it returns something other than [ErrLocked], or until ctx
+// ends. It calls try at least once. The drivers wait for a lock this way, because
+// nothing can cancel a wait inside the kernel.
+func Poll(ctx context.Context, try func() error) error {
+	for {
+		err := try()
+		if !errors.Is(err, ErrLocked) {
+			return err
+		}
 
-// Close closes this process's copy of the lock, for use after handing it to a
-// child. A forked process keeps a copy until it runs its program, so call
-// [Lock.Unlock] when the lock has to be free on return.
-func (l *Lock) Close() error { return wrap("close the lock", l.file.Close()) }
-
-// Stat describes the locked file, wherever its path leads by now.
-func (l *Lock) Stat() (os.FileInfo, error) {
-	info, err := l.file.Stat()
-
-	return info, wrap("inspect the lock", err)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("wait: %w", ctx.Err())
+		case <-time.After(pollLock):
+		}
+	}
 }
 
 // Create ensures that a lock file exists at path. It leaves an existing one as is.
@@ -114,6 +118,27 @@ func (l *limited) Write(data []byte) (int, error) {
 	}
 
 	return len(data), nil
+}
+
+// SocketOwner returns the user ID that owns the Unix socket at path, which owner
+// reads from the file's description. Any other file, also a symbolic link to a
+// socket, gives [os.ErrInvalid]. An unknown owner gives [errors.ErrUnsupported].
+func SocketOwner(path string, owner func(os.FileInfo) (int, bool)) (int, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, wrap("inspect socket", err)
+	}
+
+	if info.Mode().Type() != os.ModeSocket {
+		return 0, fmt.Errorf("%q isn't a socket: %w", path, os.ErrInvalid)
+	}
+
+	user, known := owner(info)
+	if !known {
+		return 0, wrap("find the owner of the socket", errors.ErrUnsupported)
+	}
+
+	return user, nil
 }
 
 func wrap(what string, err error) error {

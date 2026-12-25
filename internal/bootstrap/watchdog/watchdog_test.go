@@ -21,7 +21,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const service = "--service=server"
@@ -328,7 +329,7 @@ func TestOtherCheck(t *testing.T) {
 	}
 
 	// Any lock of another check is enough, also one that others can share.
-	lock, err := files.TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
+	lock, err := host.New().TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
 	if err != nil {
 		t.Fatal(err)
 

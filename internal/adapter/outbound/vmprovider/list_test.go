@@ -16,7 +16,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 func TestList(t *testing.T) {
@@ -91,7 +92,7 @@ func checkOlder(t *testing.T, provider Provider) {
 	path := filepath.Join(dir, ownerLock)
 	createErr := files.Create(path)
 
-	lock, lockErr := files.TryLock(path, files.Exclusive)
+	lock, lockErr := host.New().TryLock(path, files.Exclusive)
 	if lockErr == nil {
 		defer func() { _ = lock.Close() }()
 	}
