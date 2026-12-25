@@ -25,11 +25,14 @@ import (
 
 	"oras.land/oras-go/v2/errdef"
 
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
 const (
@@ -617,6 +620,11 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	tagRef := reg.Host() + "/custom/debian:stable"
 	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
 	reg.Tag("custom/debian", "stable", manifest)
+	reg.from.pull = func(_ context.Context, reference string) (string, error) {
+		t.Errorf("a public image asked the server for %s", reference)
+
+		return "", errors.ErrUnsupported
+	}
 
 	for _, ref := range []string{tagRef, digestRef} {
 		plan := reg.plan()
@@ -668,5 +676,292 @@ func TestCheckImageConfig(t *testing.T) {
 			!strings.Contains(err.Error(), testCase.want)) {
 			t.Errorf("%s: %v", testCase.want, err)
 		}
+	}
+}
+
+// agents is the repository of the test's registry that stands for the private one.
+// Nobody signed what's in it.
+const agents = "test/agents"
+
+// publishAgents puts an image that runs command, with a real layer, under an index,
+// and names it latest.
+func (reg *fixtureRegistry) publishAgents(
+	t *testing.T, command string,
+) (string, string) {
+	t.Helper()
+
+	layer := make([]byte, 1024)
+	config := reg.Put(ocispec.MediaTypeImageConfig, fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"config":{"Cmd":[%q]},`+
+			`"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
+		runtime.GOARCH, command, sha256.Sum256(layer)))
+	manifest := reg.Manifest(t, config, reg.Put(ocispec.MediaTypeImageLayer, layer))
+	index := reg.Put(ocispec.MediaTypeImageIndex, fmt.Appendf(nil, `{"schemaVersion":2,"manifests":[`+
+		`{"mediaType":%q,"digest":%q,"size":%d,"platform":{"os":"linux","architecture":%q}}]}`,
+		manifest.MediaType, manifest.Digest, manifest.Size, runtime.GOARCH))
+	reg.Tag(agents, "latest", index)
+
+	return index.Digest.String(), manifest.Digest.String()
+}
+
+// serverFills stands in for the server. It puts what reference names into the folder
+// cache, and answers with its digest.
+func (reg *fixtureRegistry) serverFills(
+	t *testing.T, cache string,
+) func(context.Context, string) (string, error) {
+	t.Helper()
+
+	layout := t.TempDir()
+
+	return func(ctx context.Context, reference string) (string, error) {
+		signed := reference
+		if !strings.Contains(reference, ":") {
+			signed = reg.Tagged(agents, reference).Digest.String()
+		}
+
+		fetcher := reg.from.fetcher
+		fetcher.Cache, fetcher.Transport = cache, reg.Transport()
+		_, err := fetcher.Image(ctx, reg.Host()+"/"+agents+"@"+signed, runtime.GOARCH, layout)
+
+		return signed, errors.Join(err)
+	}
+}
+
+type roundTrips func(*http.Request) (*http.Response, error)
+
+func (r roundTrips) RoundTrip(req *http.Request) (*http.Response, error) { return r(req) }
+
+// privateRegistry is a fixtureRegistry whose command fails the test if it asks any
+// other registry, such as the private image's.
+func privateRegistry(t *testing.T) *fixtureRegistry {
+	t.Helper()
+
+	reg := newFixtureRegistry(t)
+	reg.from.fetcher.Transport = roundTrips(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != reg.Host() {
+			t.Errorf("the command asked %s", req.URL)
+
+			return nil, errors.ErrUnsupported
+		}
+
+		return reg.Transport().RoundTrip(req) //nolint:wrapcheck // The registry's own.
+	})
+
+	return reg
+}
+
+// A start from the private image takes the digest that the server answered with, also
+// if the tag moves right afterwards, records the platform's manifest, and makes its
+// disk. It asks the server again if the cache has all of it.
+func TestPrivateImage(t *testing.T) {
+	t.Parallel()
+
+	for _, asked := range []string{"tag", "index", "platform"} {
+		t.Run(asked, func(t *testing.T) {
+			t.Parallel()
+
+			reg := privateRegistry(t)
+			index, manifest := reg.publishAgents(t, "signed")
+			signed := reg.Tagged(agents, "latest")
+			name, reference := workload.PrivateImage+":latest", "latest"
+			ref := name
+
+			switch asked {
+			case "index":
+				name, reference, ref = workload.PrivateImage, index, workload.PrivateImage+"@"+index
+			case "platform":
+				name = "ghcr.io:443/tbhb-dev/afakt-workload-agents"
+				reference, ref = manifest, name+"@"+manifest
+			}
+
+			var got []string
+
+			fills := reg.serverFills(t, reg.cache)
+			from := Provider{images: reg.from, PullImage: func(
+				ctx context.Context, reference string,
+			) (string, error) {
+				got = append(got, reference)
+				digest, err := fills(ctx, reference)
+				// The cache has what the tag names now, too.
+				other, _ := reg.publishAgents(t, "moved")
+				_, moved := fills(ctx, other)
+
+				return digest, errors.Join(err, moved)
+			}}.imageSource()
+
+			for range 2 {
+				reg.Tag(agents, "latest", signed)
+
+				plan, dir := reg.plan(), t.TempDir()
+				plan.Spec.ImageRef = ref
+
+				err := plan.fillCache(t.Context(), dir, from)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				ready, err := plan.finished(dir)
+				//nolint:gosec // Inside the test directory.
+				settings, readErr := os.ReadFile(filepath.Join(dir, imageSettings))
+
+				if errors.Join(err, readErr) != nil || ready.Spec.ImageRef != name+"@"+manifest ||
+					!strings.Contains(string(settings), `"signed"`) {
+					t.Fatalf("image %s, settings %s, %v, %v", ready.Spec.ImageRef, settings, err, readErr)
+				}
+			}
+
+			if !slices.Equal(got, []string{reference, reference}) {
+				t.Errorf("the server was asked for %q", got)
+			}
+		})
+	}
+}
+
+// launchPrivate tries to start a workload from ref, and returns why it failed. It
+// checks that nothing is left of it, and that no disk was made.
+func launchPrivate(
+	ctx context.Context, t *testing.T, reg *fixtureRegistry, ref string,
+	pull func(context.Context, string) (string, error),
+) error {
+	t.Helper()
+
+	var (
+		local Provider
+		spec  workload.WorkloadSpec
+	)
+
+	local.State, local.Assets, local.Cache = t.TempDir(), reg.assets, reg.cache
+	local.images, local.PullImage, spec.ImageRef = reg.from, pull, ref
+
+	_, err := local.Launch(ctx, spec)
+	left, readErr := os.ReadDir(local.State)
+	_, disks := os.Stat(filepath.Join(reg.cache, "images"))
+
+	if err == nil || readErr != nil || len(left) != 0 || !errors.Is(disks, os.ErrNotExist) {
+		t.Errorf("%s: %v, left %v, disks: %v, %v", ref, err, left, disks, readErr)
+	}
+
+	return err
+}
+
+// Without a good answer of the server, the private image doesn't start, even if the
+// cache has all of it under another name. The error names the image and keeps its code.
+func TestPrivateImageRefused(t *testing.T) {
+	t.Parallel()
+
+	reg := privateRegistry(t)
+	index, manifest := reg.publishAgents(t, "signed")
+	fills := reg.serverFills(t, reg.cache)
+
+	for _, reference := range []string{index, manifest} {
+		_, err := fills(t.Context(), reference)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, ref := range []string{
+		workload.PrivateImage + ":latest",
+		workload.PrivateImage + "@" + index,
+		workload.PrivateImage + "@" + manifest,
+	} {
+		for _, code := range []string{
+			"server-unreachable", "server-timeout", "image-token-missing", "image-token-refused",
+			"image-not-found", "image-not-signed", "image-pull-failed",
+		} {
+			err := launchPrivate(t.Context(), t, reg, ref,
+				func(context.Context, string) (string, error) {
+					return "", &errs.CodeError{Code: code, Message: "Do this."}
+				})
+
+			coded, ok := errors.AsType[*errs.CodeError](err)
+			if !ok || coded.Code != code || coded.Message != ref+": Do this." {
+				t.Errorf("%s: %v, want %s", ref, err, code)
+			}
+		}
+
+		err := launchPrivate(t.Context(), t, reg, ref, nil)
+		if !errors.Is(err, workload.ErrUnsupported) || !strings.Contains(err.Error(), ref) {
+			t.Errorf("%s without a server: %v", ref, err)
+		}
+	}
+}
+
+// After a good answer, the image still has to be whole in the command's own cache. An
+// interruption and a disk that fails stay what they are.
+func TestPrivateImageCache(t *testing.T) {
+	t.Parallel()
+
+	reg := privateRegistry(t)
+	index, manifest := reg.publishAgents(t, "signed")
+	ref := workload.PrivateImage + "@" + index
+	entry := filepath.Join(reg.cache, cachedBlob(manifest))
+	fills := reg.serverFills(t, reg.cache)
+
+	_, err := fills(t.Context(), index)
+	if err == nil {
+		err = errors.Join(os.Chmod(entry, privateFile), os.WriteFile(entry, nil, privateFile))
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	differs := func(pull func(context.Context, string) (string, error)) {
+		t.Helper()
+
+		err := launchPrivate(t.Context(), t, reg, ref, pull)
+
+		coded, ok := errors.AsType[*errs.CodeError](err)
+		if !ok || coded.Code != "image-cache-differs" || !strings.HasPrefix(coded.Message, ref+": ") ||
+			!strings.Contains(coded.Message, reg.cache+". Start afakt server") {
+			t.Errorf("another cache: %v", err)
+		}
+	}
+	// The damaged part stays, and then the server fills another folder.
+	differs(func(context.Context, string) (string, error) { return index, nil })
+	differs(reg.serverFills(t, t.TempDir()))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	err = launchPrivate(ctx, t, reg, ref, func(ctx context.Context, _ string) (string, error) {
+		cancel()
+
+		return "", ctx.Err()
+	})
+	_, coded := errors.AsType[*errs.CodeError](err)
+
+	if !errors.Is(err, context.Canceled) || coded {
+		t.Errorf("interrupted: %v", err)
+	}
+
+	if os.Geteuid() != 0 { // Root reads any file.
+		err = launchPrivate(t.Context(), t, reg, ref,
+			func(ctx context.Context, reference string) (string, error) {
+				digest, err := fills(ctx, reference)
+
+				return digest, errors.Join(err, os.Chmod(entry, 0))
+			})
+		_, coded = errors.AsType[*errs.CodeError](err)
+
+		if !errors.Is(err, os.ErrPermission) || coded {
+			t.Errorf("a disk that fails: %v", err)
+		}
+
+		err = os.Chmod(entry, privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The server replaces a damaged part.
+	err = errors.Join(os.Chmod(entry, privateFile), os.WriteFile(entry, nil, privateFile))
+	plan := reg.plan()
+	plan.Spec.ImageRef = ref
+	from := reg.from
+	from.pull = fills
+
+	err = errors.Join(err, plan.fillCache(t.Context(), t.TempDir(), from))
+	if err != nil {
+		t.Fatal(err)
 	}
 }

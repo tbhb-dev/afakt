@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -1041,4 +1042,82 @@ func TestDestinationInTheWay(t *testing.T) {
 	if _, named := faults.Of(err); err == nil || named || len(reports) != 0 {
 		t.Errorf("reports %q, %v", reports, err)
 	}
+}
+
+// A cache-only fetch sends no request. It succeeds only if the cache has, whole, each
+// part that the reference leads to, and it can't succeed by a tag or with a check of
+// signatures. A disk that fails and an ended context keep their own errors.
+func TestImageCacheOnly(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		fix := newImageFixture(t)
+		index := fix.registry.Tagged(imageRepo, "latest")
+
+		err := fix.image(t.Context(), t)
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		fix.fetcher.CacheOnly = true
+		fix.fetcher.Transport = direct(func(req *http.Request) *http.Response {
+			t.Errorf("sent %s %s", req.Method, req.URL)
+
+			return httptest.NewRecorder().Result()
+		})
+
+		asked := rapid.SampledFrom([]string{
+			"@" + index.Digest.String(), "@" + fix.manifest.Digest.String(), ":latest",
+		}).Draw(draw, "asked")
+		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		var want error
+		if asked == ":latest" {
+			want = vmimage.ErrNotCached
+		}
+
+		harmed := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
+		needed := filepath.Base(harmed) != index.Digest.Encoded() ||
+			asked == "@"+index.Digest.String()
+
+		harms := []string{"none", "gone", "damaged", "canceled", "verify"}
+		if os.Geteuid() != 0 { // Root reads any file.
+			harms = append(harms, "locked")
+		}
+
+		harm := rapid.SampledFrom(harms).Draw(draw, "harm")
+		switch harm {
+		case "gone":
+			err = os.Remove(harmed)
+		case "damaged":
+			err = errors.Join(os.Chmod(harmed, 0o600), os.WriteFile(harmed, []byte("{}"), 0o600))
+		case "locked":
+			err = os.Chmod(harmed, 0)
+		case "canceled":
+			cancel()
+
+			if asked != ":latest" { // A tag never comes from the cache.
+				want, needed = context.Canceled, false
+			}
+		case "verify":
+			fix.checked(nil)
+
+			want, needed = vmimage.ErrNotCached, false
+		}
+
+		if want == nil && needed {
+			want = map[string]error{
+				"gone": vmimage.ErrNotCached, "damaged": vmimage.ErrNotCached,
+				"locked": fs.ErrPermission,
+			}[harm]
+		}
+
+		got := fix.image(ctx, t)
+		if err != nil || !errors.Is(got, want) {
+			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, harmed, got, want, err)
+		}
+	})
 }

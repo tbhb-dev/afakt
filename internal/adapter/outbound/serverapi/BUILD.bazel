@@ -11,6 +11,7 @@ go_library(
     name = "serverapi",
     srcs = [
         "client.go",
+        "images.go",
         "llmprofiles.go",
         "secrets.go",
         "status.go",
@@ -34,6 +35,7 @@ go_test(
     name = "serverapi_test",
     srcs = [
         "client_internal_test.go",
+        "images_internal_test.go",
         "version_internal_test.go",
         "watch_internal_test.go",
     ],

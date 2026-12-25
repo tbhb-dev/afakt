@@ -32,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
@@ -111,7 +112,31 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 		local.Progress = os.Stderr
 	}
 
+	local.PullImage = serverPull(local.Progress)
+
 	return local, nil
+}
+
+// serverPull has the afakt server download the private image. It first says so on
+// progress, if there is one. It reads the server's socket from the configuration only
+// when it's called, so that no other image needs it.
+func serverPull(progress io.Writer) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, reference string) (string, error) {
+		if progress != nil {
+			// A line that didn't arrive is no reason to stop.
+			_, _ = fmt.Fprintln(progress, "The afakt server is downloading the image.")
+		}
+
+		// The empty version is never compared with the server's.
+		client := serverapi.New("", func() (string, error) {
+			// The port only matters to a server.
+			cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
+
+			return cfg.Server.Socket, err //nolint:wrapcheck // The client says what it's for.
+		})
+
+		return client.PullImage(ctx, reference) //nolint:wrapcheck // Has the code and what to do.
+	}
 }
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The

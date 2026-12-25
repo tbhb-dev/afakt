@@ -57,14 +57,13 @@ func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (stri
 }
 
 func (p *pull) archive(ctx context.Context, arch, dir string) error {
-	var err error
-
-	desc, cached := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
-	if !cached {
+	desc, err := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
+	if err != nil && !p.CacheOnly {
 		desc, err = p.resolve(ctx)
-		if err != nil {
-			return err
-		}
+	}
+
+	if err != nil {
+		return err
 	}
 
 	p.resolved = desc.Digest.String()
