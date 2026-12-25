@@ -6,13 +6,6 @@ x-afakt-id: 01makvv557fwgsm6t95rtrfs80
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. New module paths apply to new modules, and existing modules keep their published paths.
 x-afakt-rules:
-  go-layout-001:
-    level: must
-    rule: Keep a `go.mod` at the root of each independent Go module.
-    reason: Each module resolves its own dependencies.
-    verification:
-      - method: inspection
-        shows: Each folder whose Go code has its own dependency versions has a `go.mod` at its top.
   go-layout-002:
     level: must
     rule: Give each new module the path `go.tbhb.dev/afakt/<name>`, and leave the path of an existing module unchanged.
@@ -43,14 +36,14 @@ x-afakt-rules:
         shows: "`main.go` has the comment `// Command <name>` and a `main` that makes a context which a signal ends, calls `Main` in `internal/cmd/<name>/<name>` with the arguments, streams, and environment, and exits with the result."
   go-layout-006:
     level: must
-    rule: Except for binary integration tests in `test/e2e`, put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml).
+    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the test of the driver layer in `test/systems`, and code in `images/` that tests an image.
     reason: "`internal/` stops other modules from importing a package that has no stable API."
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Each Go file is in a folder that `.go-arch-lint.yml` gives to a component.
+        shows: Each Go file outside `images/` is in a folder that `.go-arch-lint.yml` gives to a component.
       - method: inspection
-        shows: A new package that's neither a program in `cmd/` nor a test in `test/e2e` has its own folder under `internal/`, in the folder of its layer.
+        shows: A new package has its own folder under `internal/`, in the folder of its layer, unless it's one of the kinds that the rule allows in `cmd/`, `api/`, `test/`, or `images/`.
   go-layout-007:
     level: must
     rule: Give each package a doc comment that states what it does.
@@ -83,19 +76,19 @@ x-afakt-rules:
         shows: A new `_test.go` file has the name of a source file in the same folder, and its fixtures are in the `testdata/` folder there.
   go-layout-010:
     level: must
-    rule: Import another module by its module path, with a `require` entry in `go.mod` and no `replace` directive.
-    reason: A `replace` directive hides a module boundary and breaks isolated module checks.
+    rule: Import another module by its module path, with a `require` entry in `go.mod`. Use a `replace` directive only to pin the version of an outside module, and give the reason beside it.
+    reason: A `replace` directive that points to a folder hides a module boundary and breaks isolated module checks.
     verification:
       - method: test
         program: //:golangci_lint_test
         shows: "`gomoddirectives` finds no `replace` line in `go.mod`, apart from the modules on the allow list in `.golangci.yml`."
       - method: test
         program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
-        shows: The `go.mod` of the rules module has a `require` line for each module that its code imports.
+        shows: The `go.mod` of the rules module has a `require` line for each module that the files in `GO_SRCS` import.
       - method: inspection
-        shows: Outside `rules/go`, each module that a change imports has a `require` line in the importing module's `go.mod`, and the change doesn't add a module to `replace-allow-list` in `.golangci.yml`.
+        shows: Each module that a change imports has a `require` line in the importing module's `go.mod`, and each one that the change adds to `replace-allow-list` in `.golangci.yml` is an outside module, with a version and a reason at its `replace` line.
       - method: inspection
-        shows: Neither `rules/go/go.mod`, where `go_mod_tidy_test` accepts a `replace` line, nor another `go.mod` outside the root and the fixtures has one.
+        shows: In `rules/go/go.mod`, where `go_mod_tidy_test` accepts any `replace` line, and in each other `go.mod` outside the root and the fixtures, such a line only pins the version of an outside module, and a comment gives the reason.
   go-layout-011:
     level: must
     rule: Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.
@@ -113,6 +106,8 @@ x-afakt-rules:
       - method: test
         program: //test/systems:systems_test
         shows: Each file in a driver tree builds on that tree's system alone, and each `host` package builds on all three.
+x-afakt-retired-rules:
+  - go-layout-001
 x-afakt-exceptions:
   - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
   - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."

@@ -40,7 +40,7 @@ x-afakt-rules:
         shows: No command leaf uses `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv`, and no domain package calls `fmt.Print*`.
   go-004:
     level: must
-    rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, `golines` with max line length 120).
+    rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, and `golines` with max line length 100).
     reason: Pinned formatters keep diffs free of style noise.
     verification:
       - method: test
@@ -50,7 +50,7 @@ x-afakt-rules:
         program: "@afakt_rules_go//:format_test"
         shows: "`gci` and `gofumpt`, the two formatters in the configuration of the rules module, have nothing to change in its Go files."
       - method: inspection
-        shows: In `rules/go`, `goimports` has nothing to change, and a changed line has more than 120 columns only if `golines` can't split it, such as a comment.
+        shows: In `rules/go`, `goimports` has nothing to change, and a changed line has more than 100 columns only if `golines` can't split it, such as a comment.
   go-005:
     level: must
     rule: Keep Bazel `BUILD.bazel` files synchronized with Go sources and module dependencies using Gazelle.
@@ -63,7 +63,7 @@ x-afakt-rules:
         shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change, and in a `BUILD.bazel` that tells Gazelle to ignore it, each Go target lists the files and imports of its package.
   go-006:
     level: must
-    rule: Pass `golangci-lint` (default-all configuration), `govet` (`enable-all` with strict shadowing), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.
+    rule: Pass `golangci-lint` (default-all configuration), root `nogo` (`vet = True`), and `go_deadcode_test` on every Go module.
     reason: Static analysis and the removal of dead code catch defects before review.
     verification:
       - method: test
@@ -79,16 +79,16 @@ x-afakt-rules:
         program: "@afakt_rules_go//tests/self:deadcode_test"
         shows: Each function in the targets that `GO_TARGETS` lists has a caller in a program or a test.
       - method: inspection
-        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and its `.golangci.yml` has `default: all` and turns on every `govet` analyzer with strict shadowing."
+        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and its `.golangci.yml` has `default: all`."
       - method: inspection
-        shows: In each Go module outside the fixtures, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target.
+        shows: In each Go module outside the fixtures, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target, and the `nogo` target has `vet = True`.
   go-007:
     level: must
-    rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers under `tools/lint` registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
+    rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
     reason: Type-aware rules catch aliases and symbol misuse at compile time, while syntactic rules remain declarative.
     verification:
       - method: inspection
-        shows: A new lint that asks for a type or a resolved symbol is an analyzer under `tools/lint` and in the `deps` of `//:nogo`, and one that only matches syntax is a rule file under `rules/lint/ast_grep/rules/`.
+        shows: A new lint that asks for a type or a resolved symbol is an analyzer in the `deps` of `//:nogo`, and one that only matches syntax is a rule file under `rules/lint/ast_grep/rules/`.
   go-008:
     level: must
     rule: Cap each pull request at 400 added code lines and 1,500 added raw lines. Paths with `-pr-size` in the `.gitattributes` file on `main` don't count.
@@ -113,12 +113,12 @@ x-afakt-rules:
         shows: Not counting its tests, blank lines, and comments, a changed package has at most 2,000 lines and 40 exported package-level names, or no more of them than on `main`.
   go-011:
     level: must
-    rule: Cap function cognitive complexity at 15, `cyclop` max complexity at 15 with package average at 10.0, and `funlen` at 60 lines and 40 statements.
+    rule: Cap function cognitive complexity at 15, `cyclop` max complexity at 10 with package average at 10.0, and `funlen` at 60 lines and 40 statements.
     reason: Small, shallow functions are easier to reason about, test, and maintain.
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`gocognit`, `cyclop`, and `funlen` don't find a function or package over their limits, which are the same as here or lower."
+        shows: "`gocognit`, `cyclop`, and `funlen` don't find a function or package over these limits."
       - method: inspection
         shows: Each changed function and package in `rules/go`, where none of the three runs, stays within these limits.
   go-012:
@@ -145,7 +145,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
-        shows: In the rules module, `go.mod` and `go.sum` have the pins that its code needs, and no others.
+        shows: In the rules module, `go.mod` and `go.sum` have the pins that the files in `GO_SRCS` need, and no others.
       - method: inspection
         shows: The Go SDK in `MODULE.bazel` comes from `go.mod`, the Go version in `mise.toml` is the one on the `toolchain` line there, and a module that a change adds has its version in `go.mod` and its checksums in `go.sum`.
   go-015:

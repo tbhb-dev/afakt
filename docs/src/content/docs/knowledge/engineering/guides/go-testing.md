@@ -99,7 +99,7 @@ find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec ca
 .bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
 ```
 
-Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
+Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write tests for these blocks until at least 80% of the lines run.
 
 A test binary that starts itself again as a child doesn't count yet, and neither does a program that a test starts. A block can be on the list although a test runs it.
 
