@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -35,7 +36,7 @@ func inner(method, target, fields, body string) string {
 
 // given is the credential of a request that needs one.
 func given() (llmgateway.Credential, error) {
-	return llmgateway.Credential{Token: token, AccountID: ""}, nil
+	return llmgateway.Credential{Token: token, AccountID: "", ExpiresAt: time.Time{}}, nil
 }
 
 // unlimited has room for every body.

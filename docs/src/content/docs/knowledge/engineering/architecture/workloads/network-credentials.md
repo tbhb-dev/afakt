@@ -105,6 +105,8 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 **An LLM profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. Whoever starts a launch picks the profile. The server stores the choice with the launch, and it doesn't change until the launch ends (proposed).
 
+With `agy`, the gateway compares the raw request path before the first `?` and leaves encodings and dot segments untouched. Only `/oauth2/v2/userinfo` goes to `www.googleapis.com`. Every other path goes to `daily-cloudcode-pa.googleapis.com`. Guests don't choose either host, and idle connections serve one host alone.
+
 - **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
 - **afakt never switches to another LLM profile by itself.** Picking one automatically may come later.
 - **A new version of the secret,** or a profile that somebody points to another secret, applies from the next request. The launch doesn't restart.
@@ -199,6 +201,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
 | 403 `secret-not-found` | Somebody deleted the secret |
+| 403 `sign-in-expired` | The access token of an `agy` sign-in has expired, and afakt can't renew it yet |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
 | 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
@@ -326,8 +329,8 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 ## In the first iteration
 
-- **A workload has no secrets, and gets to its model at most.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container. The proxy starts before the guest signs in, and ends after its session.
+- **afakt doesn't put a secret into a workload.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid. A workload connects to public addresses, and afakt doesn't add a credential to those connections. Only a model request gets one, on the server.
+- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`: `newModelProxy` is the proxy, `newModelDialer` sends the model's connections to it and all others to the public dialer, and `allowModel` adds the name, the certificate, and the settings to a new container. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 An agent in a workload uses these parts:

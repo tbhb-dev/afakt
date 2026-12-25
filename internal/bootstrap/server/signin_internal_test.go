@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -531,6 +532,71 @@ func TestSignInNeedsDisk(t *testing.T) {
 	}
 }
 
+// While a server checks a token, one with the other kind of database on the same folder
+// refuses to start, whatever its own socket is, and leaves the first one's files alone.
+func TestServersShareFolder(t *testing.T) {
+	t.Parallel()
+
+	var logs, refused bytes.Buffer
+
+	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	homes, goOn := make(chan string), make(chan struct{})
+	send, stop := startSignIns(t, &logs, state, values, func(home string) {
+		homes <- home
+
+		<-goOn
+	}, dialPublic, nil)
+
+	created := make(chan int, 1)
+
+	go func() {
+		status, _ := send(createRoute, signIn())
+		created <- status
+	}()
+
+	home := <-homes
+
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+	cfg.PostgresURL = nothingListens
+
+	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
+	before, _ := filepath.Glob(files)
+	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil, nil)
+
+	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
+	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+		refused.Len() != 0 {
+		t.Errorf("the second server: %v, log %s", err, &refused)
+	}
+
+	_, err = os.Stat(home)
+	requireOK(t, err)
+
+	// An empty file for a stack dump is among them, and a server that starts deletes those.
+	after, _ := filepath.Glob(files)
+	if !slices.Equal(before, after) {
+		t.Errorf("the second server made %v of %v", after, before)
+	}
+
+	// There's no such profile, and only the first server can say so.
+	supervisor(t, cfg.Folders.Link)(http.StatusForbidden, `{"type":"error"`)
+	close(goOn)
+
+	if status := <-created; status != http.StatusCreated {
+		t.Errorf("create: %d", status)
+	}
+
+	requireOK(t, stop())
+
+	lock, err := lockFolder(t.Context(), log, cfg)
+	requireOK(t, err)
+
+	if lock != nil {
+		requireOK(t, lock.Release())
+	}
+}
+
 func TestSignInHomes(t *testing.T) {
 	t.Parallel()
 
@@ -616,23 +682,24 @@ func checkSignInCase(
 		t.Errorf("%s: error must not contain path: %v", name, gotErr)
 	}
 
-	checkSignInLeft(t, name, isGood, cfg.Folders.Store != "", store, left, logs.String())
+	deletes := isGood || (cfg.PostgresURL != "" && cfg.Folders.Store != "")
+	checkSignInLeft(t, name, deletes, cfg.Folders.Store != "", store, left, logs.String())
 }
 
 func checkSignInLeft(
-	t *testing.T, name string, isGood, hasStore bool, store, left, text string,
+	t *testing.T, name string, deletes, hasStore bool, store, left, text string,
 ) {
 	t.Helper()
 
 	_, err := os.Stat(left)
 	_, linkErr := os.Stat(store + "/link.sock")
 
-	if errors.Is(err, fs.ErrNotExist) != isGood || linkErr != nil {
+	if errors.Is(err, fs.ErrNotExist) != deletes || linkErr != nil {
 		t.Errorf("%s: left %v, link %v", name, err, linkErr)
 	}
 
 	named := strings.Contains(text, "hold a token") && strings.Contains(text, filepath.Dir(left))
-	if named != (!isGood && hasStore) {
+	if named != (!deletes && hasStore) || (deletes && text != "") {
 		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 	}
 }

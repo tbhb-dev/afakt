@@ -82,9 +82,13 @@ func setHome(t *testing.T, home string) {
 // bundle has shell scripts as programs, so that no test starts a copy of itself.
 func bundle(version string) map[string]string {
 	files := map[string]string{"LICENSE": "a text"}
-	for _, name := range []string{afakt, "afakt-server", "afakt-workload", "afaktup"} {
+	for _, name := range []string{afakt, "afakt-server", "afakt-workload"} {
 		files[name] = "#!/bin/sh\n# " + name + "\necho " + version + "\n"
 	}
+
+	files["afaktup"] = "#!/bin/sh\n# afaktup\n" +
+		`echo '{"schema_version":"v1","current":"","updater":"","newest":"` + version +
+		`","update":true}'` + "\nexit 100\n"
 
 	return files
 }
@@ -202,6 +206,14 @@ func TestInstallKeepsWhatWorks(t *testing.T) {
 
 	// Only afaktup has moved.
 	run(t, site, 100, "afakt    "+first+"\nafaktup  "+third+"\n", "check", "--plain")
+
+	// A release whose afaktup does nothing leaves the updater, and afakt still moves.
+	files = bundle(site.Next())
+	files["afaktup"] = "#!/bin/sh\nexit 0\n"
+
+	fourth := site.Publish(t, files, false).Version
+	run(t, site, 1, "error: failure: install "+fourth+": try afaktup check of "+fourth, "install")
+	run(t, site, 100, "afakt    "+fourth+"\nafaktup  "+third+"\n", "check", "--plain")
 }
 
 // A list from 30 hours ago stands for a clock that is 30 hours fast.

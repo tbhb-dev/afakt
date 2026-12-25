@@ -447,10 +447,10 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 
 - **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are templates, probes, and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
-- **Network access, repositories, home disks, and add-ons come later.** `/workspace` starts empty.
+- **A workload connects to public addresses,** and to its model if it has an LLM profile. `--repo` copies a commit into `/workspace`, which starts empty otherwise. Home disks and add-ons come later.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
 - **The virtual machine runs on when the command has ended.** `exec` refuses to work then, and only `delete` ends the machine. A container without a command runs a program from its image that waits, and not `catatonit`.
-- **The guest connection and network access come next,** inside `afakt-guest-init`. After that, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
+- **The guest connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
 - **Suspending a workspace and running an agent** come later too.
 
 ## Open questions

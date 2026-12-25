@@ -38,7 +38,7 @@ The server doesn't start. The other program isn't affected. Severity is 2, becau
 
 ## Cause
 
-Another program, or a second afakt server with a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
+Another program, or a second afakt server with a folder and a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
 
 ## Prevention
 
@@ -48,7 +48,7 @@ None.
 
 The start fails in less than a second with `bind: address already in use`, after `listen on` and the address. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
 
-If the other program is a server with the same database, the error is `server-already-running: another afakt server uses this database` instead.
+If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
 
 ## Handling
 
@@ -58,7 +58,7 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 
 ### What to do
 
-`server-already-running: another afakt server uses this database` is about the database's lock, and not about a port, so another port alone doesn't help. Use the server that runs already, or stop it before you start another one with the same database.
+`server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already, or stop it before you start another one with the same folder or database.
 
 For `address already in use`, find the program with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. If it isn't a server of yours, start afakt on another port with `--port`, or set `port` in the configuration file.
 

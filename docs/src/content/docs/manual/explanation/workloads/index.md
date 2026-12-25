@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files, and they have no network. With an LLM profile, they can still use a model, through the afakt server.
+A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. They can connect to public addresses on the internet, but not to your Mac or to private networks. With an LLM profile, they can also use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 
@@ -26,7 +26,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | Part | What it does |
 | --- | --- |
 | `afakt` | Prepares the images and starts the supervisor. Later, it passes your commands on |
-| `afakt-workload`, the supervisor | Runs one virtual machine, and connects `afakt` to it |
+| `afakt-workload`, the supervisor | Runs one virtual machine and connects `afakt` to it. It also makes the workload's connections |
 | Virtual machine | Runs its own Linux kernel. It has 4 virtual CPUs, and 6 GiB of memory |
 | `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests. When it starts, it signs in to the supervisor with a certificate for this boot |
 | containerd | Starts the container and each command in it |
@@ -49,12 +49,30 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 
 Between commands, the container stays up. Unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command, its main process only waits. A process that you leave in the background keeps running after `exec` returns.
 
+## Connections to the internet
+
+Programs in a workload use the internet over TCP as on any computer, and you don't have to set up a proxy or anything else for that, even though the virtual machine has no network interface. Here's how:
+
+1. A program looks up a name, such as `example.com`. It gets a made-up address that stands for the name, from the guest init, and your Mac doesn't hear about it.
+2. When the program connects to that address, the guest init catches the connection. It passes the name and the port to the supervisor over the connection that it already has.
+3. On your Mac, the supervisor looks the name up and checks each address. If each one is public and outside your Mac's own networks, it connects. Encrypted traffic stays encrypted from the program to the site.
+
+A connection to an IP address takes the same way, with the address in place of the name. You don't need an LLM profile or a server for it.
+
+- **The image brings the tools.** The programs and the certificates of public certificate authorities (CA roots) have to be in the image. The Alpine image has bash, Git, and the CA roots, and no curl.
+- **A failure shows late.** A name that doesn't exist gets a made-up address too. The connection opens and then resets, without a reason. The same happens if the address isn't public or the server doesn't accept the connection.
+- **Only TCP gets out.** UDP and `ping` fail. A lookup of another record type, such as `TXT`, `MX`, or `SRV`, returns no records.
+- **Limits apply.** A workload has at most 64 open connections. afakt doesn't end an idle one, but resets one whose program doesn't read for 2 minutes while data waits. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md#known-limits) lists the limits and describes the logs.
+- **Data can leave.** A program can send [everything that it can read](../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to any public server. That includes a copy of your repository. afakt doesn't check what it sends.
+
+If a connection fails, see [A workload can't reach a server](../../../knowledge/engineering/faults/destination-unreachable.md). If a program refuses a certificate because of its dates, see [A guest's clock is wrong](../../../knowledge/engineering/faults/guest-clock-wrong.md).
+
 ## Requests to a model
 
-`afakt workload create --local --llm-profile primary --image REF` starts a workload whose programs can use a model. If the image has Claude Code, it works there without other settings. The virtual machine still has no network interface:
+`afakt workload create --local --llm-profile primary --image REF` starts a workload whose programs can use a model. If the image has Claude Code, it works there without other settings. These requests take a way of their own, apart from the connections to the internet:
 
 1. Claude Code connects to `llm.afakt.internal`. In the guest, `afakt-guest-init` catches that connection, and passes it to the supervisor over the connection that it already has.
-2. Only this name on port 443 gets past the supervisor, which refuses everything else without looking it up. It has a certificate for the name, made for this workload.
+2. Only this name on port 443 gets to the model proxy in the supervisor. It has a certificate for the name, made for this workload.
 3. Your afakt server gets the request from the supervisor, with the workload's ID and the LLM profile. A program in the workload can't change either.
 4. There, the credential takes the place of the program's placeholder, and the request goes to the model provider of the LLM profile: `api.anthropic.com` for `claude-code`, and `chatgpt.com` for `codex`. For `codex`, the ID of the ChatGPT account goes with it. An answer comes back the same way.
 

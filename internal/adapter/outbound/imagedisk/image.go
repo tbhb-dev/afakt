@@ -215,7 +215,12 @@ func runs(config ocispec.ImageConfig, sum digest.Digest) (Image, error) {
 		Env: config.Env, User: config.User, WorkingDir: config.WorkingDir,
 	}
 
-	command := slices.Concat(config.Entrypoint, config.Cmd)
+	// Docker's way to reset an entry point.
+	if slices.Equal(image.Entrypoint, []string{""}) {
+		image.Entrypoint = nil
+	}
+
+	command := image.Command(nil)
 	if len(command) == 0 {
 		// Only a request with a command has the working folder in it.
 		command = []string{"sh"}

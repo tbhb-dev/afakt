@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -28,9 +29,18 @@ var version = "dev"
 //go:embed testdata/*.txt
 var scripts embed.FS
 
-// answer names this process as the server's.
-func answer(writer http.ResponseWriter, _ *http.Request) {
-	_, _ = fmt.Fprintf(writer, `{"status":"ok","pid":%d}`, os.Getpid())
+// answer names this process as the server's, until stopped is true. A test sets it while
+// the server runs, so it can't swap the server's handler.
+func answer(stopped *atomic.Bool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if stopped.Load() {
+			http.NotFound(writer, request)
+
+			return
+		}
+
+		_, _ = fmt.Fprintf(writer, `{"status":"ok","pid":%d}`, os.Getpid())
+	}
 }
 
 func TestScripts(t *testing.T) {
@@ -45,10 +55,11 @@ func TestScripts(t *testing.T) {
 
 	// Each script has a server.
 	params.Setup = func(env *testscript.Env) error {
-		server := httptest.NewServer(http.HandlerFunc(answer))
+		stopped := new(atomic.Bool)
+		server := httptest.NewServer(answer(stopped))
 		env.Defer(server.Close)
 
-		env.Values["server"] = server
+		env.Values["stopped"] = stopped
 		env.Setenv("ADDRESS", server.Listener.Addr().String())
 
 		label := cmp.Or(version, "dev") + "\n"
@@ -56,14 +67,14 @@ func TestScripts(t *testing.T) {
 		return os.WriteFile(filepath.Join(env.WorkDir, "label"), []byte(label), 0o600)
 	}
 	params.Cmds["stopserver"] = func(script *testscript.TestScript, neg bool, args []string) {
-		server, ok := script.Value("server").(*httptest.Server)
+		stopped, ok := script.Value("stopped").(*atomic.Bool)
 		if !ok || neg || len(args) != 0 {
 			script.Fatalf("usage: stopserver")
 
 			return // For the nil analyzer.
 		}
 
-		server.Config.Handler = http.NotFoundHandler()
+		stopped.Store(true)
 	}
 
 	testscript.Run(t, params)
@@ -74,7 +85,9 @@ func TestScripts(t *testing.T) {
 func TestReaderHasGone(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(answer))
+	stopped := new(atomic.Bool)
+
+	server := httptest.NewServer(answer(stopped))
 	defer server.Close()
 
 	reader, log, err := os.Pipe()
@@ -100,7 +113,7 @@ func TestReaderHasGone(t *testing.T) {
 			t.Errorf("status %d, want %d", got, status)
 		}
 
-		server.Config.Handler = http.NotFoundHandler()
+		stopped.Store(true)
 	}
 
 	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json")) //nolint:gosec // Its own.

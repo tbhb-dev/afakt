@@ -133,6 +133,36 @@ cd ../..
 ! af kb check --json --base HEAD content/docs/page.md
 stdout '"errors":1'
 
+# Retired and unknown rule citations, including inside rule YAML text.
+cd ../..
+mkdir docs/src/rules
+cp clean.txt docs/src/content/docs/page.md
+cp topic-mixed.txt docs/src/rules/topic.yaml
+cp citing-retired.txt docs/src/content/docs/citing.md
+! af kb check --root . --plain
+stdout '^docs/src/content/docs/citing.md$'
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-002 is retired\. Cite a current rule or remove the reference\.$'
+stdout '^docs/src/rules/topic.yaml$'
+stdout '^  5:19 error rule\.invalid-citation: No readable rule file defines topic-999\. Cite a current rule or remove the reference\.$'
+! af kb check --root . --json
+stdout '"line":4,"column":6,"page":"docs/src/content/docs/citing.md","end":{"line":4,"column":15},"rule":"rule.invalid-citation","level":"error","key":"","message":"Rule topic-002 is retired.","fix":"Cite a current rule or remove the reference.","value":"topic-002","allowed_values":\[\],"related":\[{"line":7,"column":5,"page":"docs/src/rules/topic.yaml","end":{"line":7,"column":14},"note":"Retired here"}\]'
+stdout '"line":5,"column":19,"page":"docs/src/rules/topic.yaml","end":{"line":5,"column":28},"rule":"rule.invalid-citation","level":"error","key":"x-afakt-rules.topic-001.reason","message":"No readable rule file defines topic-999.","fix":"Cite a current rule or remove the reference.","value":"topic-999"'
+
+# Staging a retirement fails the staged check while the active worktree passes.
+cp topic-active.txt docs/src/rules/topic.yaml
+cp citing-active.txt docs/src/content/docs/citing.md
+exec git add docs/src/content/docs/page.md docs/src/rules/topic.yaml docs/src/content/docs/citing.md
+exec git commit -qm rules
+cp topic-retired.txt docs/src/rules/topic.yaml
+exec git add docs/src/rules/topic.yaml
+cp topic-active.txt docs/src/rules/topic.yaml
+af kb check --plain --base HEAD
+! af kb check --plain --base HEAD --staged
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
+cp citing-clean.txt docs/src/content/docs/citing.md
+exec git add docs/src/content/docs/citing.md
+af kb check --plain --base HEAD --staged
+
 -- docs/cue/schema.cue --
 package docs
 
@@ -148,6 +178,12 @@ pages: Fault: {
 	}
 }
 records: requirements: #Record
+records: rules: {
+	#Record...
+	"x-afakt-rules-status"?: string
+	"x-afakt-rules"?: {[string]: {reason?: string}}
+	"x-afakt-retired-rules"?: [...string]
+}
 relations: {}
 -- rules/docs/schemas/docs.cue --
 package docs
@@ -218,3 +254,36 @@ type: Requirement
 type: Guide
 ---
 [Home](/) [generated](/generated/123) [static](/static)
+-- topic-mixed.txt --
+type: Rules
+x-afakt-rules-status: approved
+x-afakt-rules:
+  topic-001:
+    reason: "See `topic-999`."
+x-afakt-retired-rules:
+  - topic-002
+-- topic-active.txt --
+type: Rules
+x-afakt-rules-status: approved
+x-afakt-rules:
+  topic-001: {}
+-- topic-retired.txt --
+type: Rules
+x-afakt-rules-status: retired
+x-afakt-retired-rules:
+  - topic-001
+-- citing-retired.txt --
+---
+type: Guide
+---
+See `topic-002`.
+-- citing-active.txt --
+---
+type: Guide
+---
+See `topic-001`.
+-- citing-clean.txt --
+---
+type: Guide
+---
+No rule.
