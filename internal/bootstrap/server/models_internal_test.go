@@ -171,7 +171,7 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 
 	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try")
+	}, "workload", "claude-code:try", func(context.Context) {})
 
 	return func(status int, start string) io.Reader {
 		t.Helper()
@@ -364,7 +364,7 @@ func harness(t *testing.T, socket string) func(message string) *http.Response {
 
 	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try"))
+	}, "workload", "claude-code:try", func(context.Context) {}))
 	requireOK(t, err)
 
 	done := make(chan struct{})
@@ -552,7 +552,8 @@ func TestFailureDuringSave(t *testing.T) {
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
-	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
+	homes, refusal := signInHomes(ctx, log, cfg)
+	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken

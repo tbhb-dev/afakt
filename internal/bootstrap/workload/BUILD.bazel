@@ -28,6 +28,7 @@ go_library(
         "//internal/adapter/supervisor",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/faults",
         "//internal/support/guestconn",
         "//internal/support/process",
     ] + select({
@@ -60,6 +61,8 @@ go_test(
     deps = [
         "//api/guest/v1",
         "//internal/adapter/inbound/llmproxy",
+        "//internal/adapter/outbound/llmlink",
+        "//internal/support/faults",
         "//vendor/pgregory.net/rapid",
     ],
 )

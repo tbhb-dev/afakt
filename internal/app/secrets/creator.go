@@ -23,6 +23,18 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
+// Reasons why a server can create no secrets. Each wraps port.ErrSecretStoreUnavailable.
+var (
+	// ErrPostgres means that the server uses PostgreSQL.
+	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", port.ErrSecretStoreUnavailable)
+	// ErrMemoryDatabase means that the server's database is only in memory.
+	ErrMemoryDatabase = fmt.Errorf("%w: the database is in memory", port.ErrSecretStoreUnavailable)
+	// ErrOpenFolder means that another user can change the data folder or one above it.
+	ErrOpenFolder = fmt.Errorf(
+		"%w: another user can change the folder", port.ErrSecretStoreUnavailable,
+	)
+)
+
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
 type Homes interface {
 	Make() (string, error)
@@ -42,14 +54,18 @@ type Creator struct {
 	service   *Service
 	providers map[secret.Type]port.SecretProvider
 	homes     Homes
+	refusal   error
 	mu        sync.Mutex
 	stopping  bool
 	saving    sync.WaitGroup
 }
 
-// NewCreator returns a Creator backed by service, providers, and homes.
-func NewCreator(svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes) *Creator {
-	return &Creator{svc, maps.Clone(provs), homes, sync.Mutex{}, false, sync.WaitGroup{}}
+// NewCreator returns a Creator backed by service, providers, and homes. A non-nil
+// refusal is the reason why this server can create no secrets.
+func NewCreator(
+	svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes, refusal error,
+) *Creator {
+	return &Creator{svc, maps.Clone(provs), homes, refusal, sync.Mutex{}, false, sync.WaitGroup{}}
 }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
@@ -147,6 +163,10 @@ func (c *Creator) removeHome(ctx context.Context, home string) {
 //nolint:ireturn // Returns the configured provider interface for Create and Prepare.
 func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretProvider, error) {
 	err := c.service.CheckNew(ctx, rec)
+	if c.refusal != nil && !passesRefusal(err) {
+		return nil, c.refusal
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +180,14 @@ func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretPro
 	default:
 		return prov, nil
 	}
+}
+
+func passesRefusal(err error) bool {
+	return errors.Is(err, port.ErrNoSecretStore) ||
+		errors.Is(err, ErrUnknownType) ||
+		errors.Is(err, secret.ErrInvalidName) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 func validateNew(
