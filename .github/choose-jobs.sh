@@ -187,6 +187,10 @@ needs() {
     touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
       '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'
     ;;
+  # The signatures of the VM images that images.txt pins, and their check.
+  vm_pins)
+    touches internal/adapter/outbound/vmimage/images.txt .github/release/vm-images.sh
+    ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
     exit 2

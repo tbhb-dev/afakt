@@ -365,7 +365,7 @@ deps:
   out_serverapi:
     mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
-  out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty, rapid]}
+  out_terminaltool: {mayDependOn: [out_terminaltool, s_process, driver_terminal_host], canUse: [term, pty, rapid]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [drv_macos, driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use the host and rapid.

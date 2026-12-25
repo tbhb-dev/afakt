@@ -32,7 +32,7 @@ afakt workload shell --local ID
 
 ## Description
 
-Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
+Opens a login shell in the workload's container and connects it to your terminal. The shell starts in `/workspace`. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
 
 `shell` needs a running workload. A lost workload can't run one, and the error gives the reason, if afakt knows it, and the `delete` command that removes it. While the images download, `shell` fails with `still booting`, so try again later. While the virtual machine boots, `shell` waits up to 60 seconds for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 

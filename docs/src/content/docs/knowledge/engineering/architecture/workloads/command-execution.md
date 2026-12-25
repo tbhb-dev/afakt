@@ -93,7 +93,7 @@ Options of `attach` and `logs`:
 
 - **It runs as the run user,** ID 1000, in any container. That includes a sidecar whose main process has another user. `docker exec` takes the container's user instead, which is often root. In afakt, only `debug` gives a person root, apart from a container with the [Docker add-on](add-ons.md).
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
-- **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`, or in the container's own working folder if the container doesn't mount `/workspace` (proposed).
+- **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
 - **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
 

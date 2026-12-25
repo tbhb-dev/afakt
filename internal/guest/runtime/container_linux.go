@@ -18,6 +18,8 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"golang.org/x/sys/unix"
+
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 )
 
 // Root is the folder that the workload's container starts on. It has to hold the
@@ -25,13 +27,14 @@ import (
 const Root = "/var/lib/image/rootfs"
 
 const (
-	socket     = "/run/containerd/containerd.sock"
-	namespace  = "default"
-	startLimit = 15 * time.Second
-	eventPoll  = 10 * time.Millisecond
-	startPoll  = 50 * time.Millisecond
-	private    = 0o600
-	user       = 1000
+	socket      = "/run/containerd/containerd.sock"
+	namespace   = "default"
+	startLimit  = 15 * time.Second
+	resizeLimit = 2 * time.Second
+	eventPoll   = 10 * time.Millisecond
+	startPoll   = 50 * time.Millisecond
+	private     = 0o600
+	user        = 1000
 	// ownFolder holds what a container gets from afakt: its programs, and the
 	// certificate of the workload's authority. The container has all of it,
 	// read-only, so that nobody in it can move a part.
@@ -94,7 +97,7 @@ func containerSpec(root string) []oci.SpecOpts {
 // Cut off, it could still launch the process after the kill.
 //
 //nolint:wrapcheck // The callers say what failed.
-func begin(ctx context.Context, task *running) (err error) {
+func begin(ctx context.Context, task *running, size *guestv1.TtySize) (err error) {
 	lasting := context.WithoutCancel(ctx)
 	waiting, stop := context.WithCancel(lasting)
 
@@ -115,6 +118,11 @@ func begin(ctx context.Context, task *running) (err error) {
 	task.exited, err = task.Wait(waiting)
 
 	err = cmp.Or(err, ctx.Err())
+	if err == nil && size != nil {
+		err = resize(ctx, task.Process, size)
+	}
+
+	err = cmp.Or(err, ctx.Err())
 	if err == nil {
 		err = cmp.Or(task.Start(lasting), ctx.Err())
 	}
@@ -123,6 +131,20 @@ func begin(ctx context.Context, task *running) (err error) {
 	opened := task.open()
 
 	return cmp.Or(err, opened)
+}
+
+// resize sets the initial terminal size of a created process before it starts.
+func resize(ctx context.Context, process client.Process, size *guestv1.TtySize) error {
+	limited, cancel := context.WithTimeout(ctx, resizeLimit)
+	defer cancel()
+
+	//nolint:gosec // The schema limits both to 65,535.
+	err := process.Resize(limited, uint32(size.Width), uint32(size.Height))
+	if err != nil {
+		return fmt.Errorf("resize the terminal: %w", err)
+	}
+
+	return nil
 }
 
 // kill ends a process whose start failed, and waits for its end. It can be

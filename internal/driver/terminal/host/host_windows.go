@@ -7,6 +7,7 @@ package host
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 )
 
@@ -20,3 +21,9 @@ func Read(int, time.Duration, []byte) (int, error) { return 0, errNoDriver }
 
 // KeepLines returns an error, because Windows has no driver yet.
 func KeepLines(int) error { return errNoDriver }
+
+// ChildSignal returns nil, because Windows has no stop observation driver yet.
+func ChildSignal() os.Signal { return nil }
+
+// CheckChild returns an error, because Windows has no driver yet.
+func CheckChild(*os.Process) (bool, error) { return false, errNoDriver }

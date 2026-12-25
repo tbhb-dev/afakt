@@ -227,6 +227,9 @@ case_name="paired vm-base images split by overlapping runs"
 list_image_versions vm-base-amd64 "latest v0.1.0-dev.11_$commit_a"
 list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
 expect_pair publish publish
+list_image_versions vm-base-amd64 "latest v0.1.0-dev.12_$commit_b"
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.11_$commit_a"
+expect_pair publish publish
 
 case_name="vm-base-hyperv-amd64 stays independent when paired vm-base images differ"
 list_image_versions vm-base-hyperv-amd64 "latest v0.1.0-dev.12_$commit_b"
