@@ -21,7 +21,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The program `afakt-worker` is still a plan. Today, `afakt` runs the worker, with a command of its own, and the server doesn't start one.
+The program `afakt-worker` only answers health checks today. `afakt worker start` still runs the worker inside `afakt`, and the server doesn't start one.
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 
@@ -51,7 +51,7 @@ Use the database for fenced and queryable records. Temporal holds timers and tur
 
 ### Names of long-running programs
 
-Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The program `afakt-worker` is still a plan. Today, `afakt` contains the worker. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
+Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. Today, `afakt` still contains the worker too, and the services on worker hosts start that one. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
 
 | What | Name |
 | --- | --- |
