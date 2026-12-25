@@ -514,8 +514,9 @@ func TestServerLongSocket(t *testing.T) {
 	t.Parallel()
 
 	server := config.Server{
-		API:                  "127.0.0.1",
-		Socket:               "/" + strings.Repeat("s", 108),
+		API: "127.0.0.1",
+		// Windows doesn't count a path that only starts with "/" as absolute.
+		Socket:               filepath.Join(t.TempDir(), strings.Repeat("s", 108)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
 	}
 
@@ -526,9 +527,10 @@ func TestServerLongSocket(t *testing.T) {
 		return
 	}
 
-	for _, want := range []string{
-		server.Socket, "109 bytes", "-byte limit", "server.socket",
-	} {
+	// The message quotes the path, which doubles each backslash on Windows.
+	named := fmt.Sprintf("%q has %d bytes", server.Socket, len(server.Socket))
+
+	for _, want := range []string{named, "-byte limit", "server.socket"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("long socket error %q missing %q", err, want)
 		}
