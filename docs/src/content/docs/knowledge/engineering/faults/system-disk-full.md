@@ -14,7 +14,11 @@ x-afakt-fault-severity: 3
 x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: observed
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestMayHaveRun"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestCommands"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload.yaml]
 x-afakt-code:
@@ -24,13 +28,17 @@ x-afakt-code:
     names: [Create, Fail]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [mayHaveRun, open]
+  - file: internal/adapter/control/client.go
+    names: [ErrStatusLost]
 ---
 
 # A workload's system disk fills up
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | None | 3 | 3 | 9, critical | Observed | No |
+| [Workload](../../../../../systems/workload.yaml) | None | 3 | 3 | 9, critical | Observed | Stand in |
 
 The container's files, `/tmp` and the output of running commands share one system disk. When it's full, commands lose their output or fail.
 
@@ -49,6 +57,8 @@ The system disk holds 2 GiB, and it fills up from:
 
 At `2d340b6f4`, a command that filled `/tmp` in a real workload reached the end of the disk after 7 seconds. In two tries, it had printed something before, and `exec` returned its output and status. In four other tries, it hadn't. `exec` then failed after 8 seconds, with an error about lost output, and the next command failed at once. An earlier build once took 66 seconds for that error. An `rm` of the large file got an error too, and had deleted the file all the same. After that, the workload worked again.
 
+A later trial with a full 2 GiB system disk on `f57916be1` saw 174 commands fail with `runc did not terminate successfully`, and 173 of them had already started. With 20 longer commands, all 20 started and none finished. Another 266 failed with `mkdir /run/tasks/…: no space left on device`, and none of them had run.
+
 Probability is 3 because the disk filled in use. How often it happens is unknown.
 
 ## Prevention
@@ -57,7 +67,9 @@ None.
 
 ## Detection
 
-The command that fills the disk gets an error such as `I/O error`. If the guest lost some output, `exec` returns 1 with `the connection to the guest was lost, and the command may still be running`, although the workload goes on. A later command can fail with `runc did not terminate successfully: exit status 255`. That doesn't mention the disk. Another error is `no space left on device`. After either one, the command may have run anyway.
+The command that fills the disk gets an error such as `I/O error`. If the guest lost some output, `exec` returns 1 with `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running`, although the workload goes on.
+
+When a command fails to start with an internal error from the guest, such as `runc did not terminate successfully: exit status 255` or `no space left on device`, `exec` returns 1 with `the command may have run in the workload, at least in part, so check what it did before you repeat it: the workload's system disk may be full: control error …`.
 
 ## Handling
 
