@@ -3,11 +3,11 @@
 
 # Run an afakt worker
 
-Run these commands from `deploy/worker`. Install the release binary as `~/.local/bin/afakt` for the agent on Linux. On macOS install it as `~/Library/Application Support/dev.afakt/bin/afakt`. Windows uses the operator account and the paths below.
+Run these commands from `deploy/worker`. Install `afakt-worker` from the signed platform bundle as `~/.local/bin/afakt-worker` for the agent on Linux. On macOS install it as `~/Library/Application Support/dev.afakt/bin/afakt-worker`. Windows uses the operator account and the paths below. Replace any service and updater from a previous installation with the ones here.
 
 ## Automatic updates
 
-Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PATH`. Give the worker account unattended read access to the Git repository and the `ghcr.io/tbhb-dev/afakt` package. On Linux use `/usr/bin/python3`. On Windows install Python for all users.
+Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PATH`. Give the worker account unattended read access to the Git repository and the `ghcr.io/tbhb-dev/afakt-bundle` package. On Linux use `/usr/bin/python3`. On Windows install Python for all users.
 
 ### Choose a version
 
@@ -15,7 +15,7 @@ Every two minutes the updater selects the highest numeric dev tag. To pin a vers
 
 ### During an update
 
-The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If the old binary doesn't stay up either, the updater still installs the next newer release by itself.
+The updater verifies the bundle's release workflow signature, unpacks `afakt-worker` and checks its embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If the old binary doesn't stay up either, the updater still installs the next newer release by itself.
 
 An update also starts a worker that you stopped. On macOS it can't start one after `launchctl bootout`, so it records the release as failed. To keep a worker stopped, stop its updater first: `systemctl --user stop afakt-worker-update.timer` on Linux, `launchctl bootout "gui/$(id -u)/dev.afakt.update"` on macOS, or `Disable-ScheduledTask afakt-worker-update` in an elevated PowerShell session on Windows.
 
@@ -84,7 +84,7 @@ $credential = Get-Credential
 ./install-worker.ps1 -Credential $credential -PrepareOnly
 ```
 
-Copy `worker.env` into `$env:ProgramData\afakt` and `afakt.exe` into its `bin` subdirectory. For an existing installation, stop the service and run the preparation step before copying the current binary into `bin`. Download [WinSW-x64.exe from v2.15.0](https://github.com/winsw/winsw/releases/tag/v2.15.0) and copy it there as `afakt-worker.exe`. The installer checks its SHA-256 before registering the service. WinSW keeps five archives per stream and rotates at 10 MiB. The service manager retries ten seconds after any worker exit. Use the service controls for a deliberate stop.
+Copy `worker.env` into `$env:ProgramData\afakt` and the release's `afakt-worker.exe` into its `bin` subdirectory. For an existing installation, stop the service and run the preparation step before copying the current binary into `bin`. Download [WinSW-x64.exe from v2.15.0](https://github.com/winsw/winsw/releases/tag/v2.15.0) and install it as `$env:ProgramData\afakt\afakt-worker.exe`. The installer checks its SHA-256 before registering the service. WinSW keeps five archives per stream and rotates at 10 MiB. The service manager retries ten seconds after any worker exit. Use the service controls for a deliberate stop.
 
 ```powershell
 ./install-worker.ps1 -Credential $credential

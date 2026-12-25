@@ -25,15 +25,36 @@ run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch"
 
 run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
 "$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
-run bash -c 'set -e; pwd; cd; stat -c "%n %u:%g %a" "$PWD" .claude.json; touch new' >"$TEST_TMPDIR/home"
+run cat /home/agent/.gemini/antigravity-cli/antigravity-oauth-token >"$TEST_TMPDIR/agy-token"
+diff - "$TEST_TMPDIR/agy-token" <<'EOF'
+{"token":{"access_token":"placeholder","token_type":"Bearer","refresh_token":"placeholder","expiry":"2099-01-01T00:00:00Z"},"auth_method":"consumer"}
+EOF
+run bash -c '
+  set -e
+  pwd
+  cd
+  stat -c "%n %u:%g %a" "$PWD" .claude.json \
+    .gemini .gemini/antigravity-cli .gemini/antigravity-cli/cache \
+    .gemini/antigravity-cli/antigravity-oauth-token \
+    .gemini/antigravity-cli/cache/onboarding.json \
+    .gemini/antigravity-cli/settings.json
+  touch new .gemini/antigravity-cli/new .gemini/antigravity-cli/cache/new
+' >"$TEST_TMPDIR/home"
 diff - "$TEST_TMPDIR/home" <<'EOF'
 /workspace
 /home/agent 1000:1000 755
 .claude.json 1000:1000 600
+.gemini 1000:1000 700
+.gemini/antigravity-cli 1000:1000 700
+.gemini/antigravity-cli/cache 1000:1000 700
+.gemini/antigravity-cli/antigravity-oauth-token 1000:1000 600
+.gemini/antigravity-cli/cache/onboarding.json 1000:1000 600
+.gemini/antigravity-cli/settings.json 1000:1000 600
 EOF
 
-run bash -c 'set -e; id -un; claude --version; codex --version' >"$TEST_TMPDIR/versions"
+run bash -c 'set -e; id -un; claude --version; codex --version; agy --version' >"$TEST_TMPDIR/versions"
 cat "$TEST_TMPDIR/versions"
 grep -qx agent "$TEST_TMPDIR/versions"
 grep -qxE '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)' "$TEST_TMPDIR/versions"
 grep -qxE 'codex-cli [0-9]+\.[0-9]+\.[0-9]+' "$TEST_TMPDIR/versions"
+grep -qx '1.6.4' "$TEST_TMPDIR/versions"

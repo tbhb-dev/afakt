@@ -10,6 +10,7 @@ go_library(
     name = "llmgateway",
     srcs = [
         "claudecode.go",
+        "codex.go",
         "gateway.go",
         "memory.go",
         "relay.go",
@@ -31,6 +32,7 @@ go_library(
 go_test(
     name = "llmgateway_test",
     srcs = [
+        "codex_test.go",
         "export_test.go",
         "gateway_test.go",
         "memory_test.go",
@@ -43,6 +45,7 @@ go_test(
         "-rapid.checks=1000",
         "-rapid.nofailfile",
     ],
+    data = glob(["testdata/**"]),
     embed = [":llmgateway"],
     visibility = ["//:__pkg__"],
     deps = [

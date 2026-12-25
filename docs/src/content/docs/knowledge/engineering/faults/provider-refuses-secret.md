@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
     shows: stand-in
+  - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -42,13 +44,15 @@ The agent ends its turn at once, even in the middle of its work, and so does any
 
 A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn.
 
+Codex is different. The access token of its sign-in lasts about ten days, and afakt doesn't renew it yet, which means that a `codex` profile gets here after that time unless somebody replaces its secret. None has so far: the server can't save a Codex sign-in yet.
+
 ## Prevention
 
 None. afakt estimates when a token expires, but doesn't warn anyone.
 
 ## Detection
 
-The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
+The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. Codex 0.180.0, set up with placeholders and without an account ID, shows `Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.` in place of the provider's text. Seen with a stand-in for ChatGPT. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
 
 ## Handling
 
@@ -65,6 +69,8 @@ Make a new token with `claude setup-token`. afakt has no command yet that puts i
 1. Create a second secret with the new token, through `POST /api/v1/secrets`.
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
+
+For a `codex` profile, there's no way to make the new secret yet.
 
 The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.
 

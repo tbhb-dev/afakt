@@ -23,20 +23,21 @@ const (
 
 // Rebuild reads a harness's request, sent as message/http, and returns the one
 // for the provider. In each Authorization line with the harness's placeholder, the
-// token takes its place. A request without one goes on without the token, and
-// Rebuild then never calls token. All else stays as it is, but for the lines about
-// the harness's own connection. The client that sends the request writes the value
-// of Host and the body's length.
+// token takes its place. With an account ID, each ChatGPT-Account-ID line of such a
+// request gets it, and a request without that line gets one. A request without the
+// placeholder goes on without either, and Rebuild then never calls credential. All
+// else stays as it is, but for the lines about the harness's own connection. The
+// client that sends the request writes the value of Host and the body's length.
 //
 // Before Rebuild allocates memory for the body, it asks reserve for that many bytes.
 // A negative number gives some back, and never fails. The caller gives back what's
 // left at the end, also after an error.
 //
-// Every error is a [*RefusalError], or one from token or reserve. Rebuild sets no
+// Every error is a [*RefusalError], or one from credential or reserve. Rebuild sets no
 // time limit, so the caller puts a read deadline on source, and finds its error in the
 // refusal.
 func Rebuild(
-	source io.Reader, token func() (string, error), reserve func(int64) error,
+	source io.Reader, credential func() (Credential, error), reserve func(int64) error,
 ) (port.ModelRequest, error) {
 	var none port.ModelRequest
 
@@ -52,7 +53,7 @@ func Rebuild(
 		return none, invalidRequest(err)
 	}
 
-	header, err := swapPlaceholder(endToEnd(head.Fields), token)
+	header, err := swapPlaceholder(endToEnd(head.Fields), credential)
 	if err != nil {
 		return none, err
 	}

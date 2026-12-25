@@ -220,7 +220,7 @@ The commands for agents show something else than these:
 **Detaching and disconnecting look different to the host** (proposed):
 
 - After the detach keys, the client sends `detach` and closes the connection. For `run`, this means that the workload goes on.
-- After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect.
+- After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect. The time without a connection between the server and the worker doesn't count.
 - Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer.
 - With `--local`, there's no wait. The control socket only closes when `afakt` ends.
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.

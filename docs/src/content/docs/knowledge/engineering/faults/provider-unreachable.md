@@ -108,8 +108,8 @@ Look at the provider's status page, and check the network of the computer with t
 
 If afakt refused the provider, waiting doesn't help:
 
-- **For an address,** look up `api.anthropic.com` on that computer. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
-- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt `api.anthropic.com` there.
+- **For an address,** look up the provider's name on that computer: `api.anthropic.com` for a `claude-code` profile, and `chatgpt.com` for a `codex` one. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
+- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt the provider's name there.
 
 ### Not built yet
 

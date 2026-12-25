@@ -147,7 +147,7 @@ func startSignIns(
 	providers := secretProviders()
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
 
 	for range 2 {
 		select {
