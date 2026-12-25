@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package llmupstream sends model requests to Anthropic over its own HTTP/1.1
+// Package llmupstream sends model requests to their provider over its own HTTP/1.1
 // client, which keeps the order and case of the header lines. Connections are
-// scoped to one workload and secret version.
+// scoped to one workload, secret version and provider's host.
 package llmupstream
 
 import (
@@ -24,8 +24,6 @@ import (
 )
 
 const (
-	host = "api.anthropic.com"
-
 	// pieceTimeout bounds gaps in an answer so the gateway can log a cut
 	// upstream before the harness's own timeout cancels the request.
 	pieceTimeout = 5 * time.Minute
@@ -46,7 +44,7 @@ var _ error = (*tls.CertificateVerificationError)(nil)
 // Dial opens the network connection to an address.
 type Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
-// Client sends model requests to Anthropic.
+// Client sends model requests to providers.
 type Client struct {
 	dial  Dial
 	roots *x509.CertPool
@@ -94,11 +92,12 @@ func (c *Client) Send(
 ) (port.ModelResponse, error) {
 	var none port.ModelResponse
 
-	if scope.WorkloadID == "" || (scope.SecretID == "") != (scope.SecretVersion == 0) {
+	if scope.WorkloadID == "" || scope.Host == "" ||
+		(scope.SecretID == "") != (scope.SecretVersion == 0) {
 		return none, errRequest
 	}
 
-	head, err := encodeHead(request)
+	head, err := encodeHead(scope.Host, request)
 	if err != nil {
 		return none, err
 	}
@@ -111,7 +110,7 @@ func (c *Client) Send(
 		}
 	}
 
-	conn, err = c.connect(ctx)
+	conn, err = c.connect(ctx, scope.Host)
 	if err != nil {
 		return none, err
 	}
@@ -121,7 +120,7 @@ func (c *Client) Send(
 	return response, err
 }
 
-func (c *Client) connect(ctx context.Context) (*connection, error) {
+func (c *Client) connect(ctx context.Context, host string) (*connection, error) {
 	raw, err := c.dial(ctx, "tcp", host+":443")
 	if err != nil {
 		return nil, fmt.Errorf("connect to the model provider: %w", err)
@@ -236,11 +235,11 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 	}
 }
 
-// encodeHead writes the request head. The value of Host and the body's length are the
-// client's own.
+// encodeHead writes the request head. The value of Host, which is host, and the body's
+// length are the client's own.
 //
 //nolint:cyclop // One switch decides what becomes of each header line.
-func encodeHead(request port.ModelRequest) ([]byte, error) {
+func encodeHead(host string, request port.ModelRequest) ([]byte, error) {
 	if !token(request.Method) || !token(request.Target) || !strings.HasPrefix(request.Target, "/") {
 		return nil, errRequest
 	}

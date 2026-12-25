@@ -202,7 +202,7 @@ func serveSecrets(
 
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil))
+			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil), nil)
 	}()
 
 	t.Cleanup(func() {
