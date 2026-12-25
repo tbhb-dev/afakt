@@ -207,8 +207,13 @@ func (i installed) UseCurrent(ctx context.Context, version string) error {
 	return errors.Join(err)
 }
 
-func (i installed) UseUpdater(_ context.Context, version string) error {
-	return errors.Join(i.Use(installation.Updater, version))
+func (i installed) UseUpdater(ctx context.Context, version string) error {
+	err := i.TryCheck(ctx, version)
+	if err == nil {
+		err = i.Use(installation.Updater, version)
+	}
+
+	return errors.Join(err)
 }
 
 func (i installed) LinkCommands() error {

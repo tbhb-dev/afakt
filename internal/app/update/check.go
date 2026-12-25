@@ -38,7 +38,8 @@ type Programs interface {
 	Updater() (string, error)
 	// UseCurrent tries version's programs, and then makes it the current one.
 	UseCurrent(ctx context.Context, version string) error
-	// UseUpdater makes version the updater.
+	// UseUpdater lets version's afaktup check for an update with a copy of the
+	// state, and then makes it the updater.
 	UseUpdater(ctx context.Context, version string) error
 	// LinkCommands adds the commands that a person types.
 	LinkCommands() error

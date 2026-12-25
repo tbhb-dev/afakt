@@ -71,7 +71,7 @@ A **lock** is a row in the database (proposed). It has the reserved version. Whi
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
-- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, even in a crash, the system releases it.
+- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, even in a crash, the system releases it. A server with PostgreSQL holds this lock too, for its folder, so no other server uses the same `link.sock` and `sign-ins`.
 - **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler for that connection, which it knows by the process ID that the connection reports. A server whose only address leads through a pooler takes no lock and starts with secrets unavailable, until `AFAKT_POSTGRES_DIRECT_URL` gives it a direct address. It asks PostgreSQL to notice within about a minute that a holder's machine or network has gone away.
 
 **A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server sends a query on the lock's session. Without an answer it does neither, until it starts again.
