@@ -67,6 +67,8 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 
   The default image has no Claude Code or Codex. Choose an image that has the program with `--image`. For Codex, the image also needs `config.toml` and an inert `auth.json` that send requests to `https://llm.afakt.internal` with the placeholder. Leave `tokens.account_id` out of `auth.json`. The gateway adds the account header for the provider.
 
+  `codex exec` only starts in a Git repository. In an empty `/workspace`, add its own option for that: `codex exec --skip-git-repo-check "PROMPT"`. An interactive `codex` starts without it.
+
   The server has to run on this Mac, for as long as the workload uses the model. Give it the same `AFAKT_STORAGE_ASSETS` as `create`, which has to be an absolute path here. The profile can't change later.
 
 `--local`
