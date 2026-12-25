@@ -52,8 +52,8 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"Connection: content-length\r\n"+
 			"Upgrade: websocket\r\n"+
 			"Afakt-Anything: x\r\n"+
-			"X-Api-Key: their-own\r\n"+
-			"authorization: Bearer their-own\r\n"+
+			"X-Api-Key: Bearer placeholder\r\n"+
+			"authorization: Bearer placeholder-own\r\n"+
 			"anthropic-beta: first, oauth-2025-04-20\r\n"+
 			"content-LENGTH: 2\r\n"+
 			"anthropic-beta: last\r\n"+
@@ -69,8 +69,8 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			{Name: "AUTHORIZATION", Value: "Bearer " + token},
 			{Name: "X-REPEATED", Value: "two"},
 			{Name: "Afakt-Anything", Value: "x"},
-			{Name: "X-Api-Key", Value: "their-own"},
-			{Name: "authorization", Value: "Bearer their-own"},
+			{Name: "X-Api-Key", Value: "Bearer placeholder"},
+			{Name: "authorization", Value: "Bearer placeholder-own"},
 			{Name: "anthropic-beta", Value: "first, oauth-2025-04-20"},
 			{Name: "content-LENGTH", Value: "2"},
 			{Name: "anthropic-beta", Value: "last"},

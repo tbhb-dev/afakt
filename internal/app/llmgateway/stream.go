@@ -24,7 +24,9 @@ const (
 	// requestTimeout is how long the caller has to send its whole request.
 	requestTimeout = 5 * time.Minute
 	// writeTimeout is how long the caller has to take each piece of an answer.
-	writeTimeout   = 5 * time.Minute
+	writeTimeout = 5 * time.Minute
+	// routeLimit is how many characters of a path the log gets. The guest writes the path.
+	routeLimit     = 300
 	gatewayError   = "Afakt-Llm-Gateway-Error"
 	upstreamFailed = "upstream-unreachable"
 	secretRefused  = "secret-refused"
@@ -156,6 +158,7 @@ func (f *Forwarder) forward(
 
 	out.requestBytes = len(request.Body)
 	out.route, _, _ = strings.Cut(request.Target, "?")
+	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
 	response, err := f.provider.Send(ctx, out.binding.Scope, request)
 	if err == nil {
