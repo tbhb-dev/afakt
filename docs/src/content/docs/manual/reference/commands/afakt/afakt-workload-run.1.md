@@ -53,7 +53,7 @@ Once the command has started, your terminal is in raw mode until `run` ends. Eve
 
 A closed terminal sends the command `HUP`. A command that still runs 10 seconds later gets `KILL`.
 
-`run` puts your terminal's mode back before it ends. It can't do that after a `kill -9`, `kill -HUP`, or `kill -QUIT` of `afakt`. Full-screen programs often change other settings of the terminal, such as its screen and its cursor. `run` doesn't undo those, so they stay if something kills such a program. In both cases, type `reset` and press Enter.
+`run` puts your terminal's mode back before it ends. It can't do that after a `kill -9`, `kill -HUP`, or `kill -QUIT` of `afakt`. Full-screen programs often change other settings of the terminal, such as its screen and its cursor. `run` doesn't undo those, so they stay if something kills such a program. In both cases, type `reset` and press Enter. If the window still shows the program's screen, run `tput rmcup` too.
 
 ### Interrupts and disconnects
 
