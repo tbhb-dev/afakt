@@ -128,6 +128,7 @@ The API reference then answers all questions about an operation's audit. The sta
 | `POST /secrets?dry_run=true` | None: it only checks | |
 | `GET /secrets`, `GET /secrets/{id}` | None: names and states | |
 | `POST /llm-profiles` | `llm-profiles.create` | Nothing |
+| `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | `llm-profiles.update`, `llm-profiles.delete` | Nothing |
 | `GET /llm-profiles` | None: names and states | |
 | `GET /llm-profiles/{ref}` | `secrets.grant`, when it loads the secret | `granted` |
 | `GET /server`, `GET /health`, `/healthz`, `/readyz` | None: the state of the server | |
