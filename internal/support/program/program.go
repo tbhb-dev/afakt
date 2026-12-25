@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/files"
@@ -41,18 +42,19 @@ const (
 var (
 	errChanging = errors.New("afaktup is changing this version: run the command again")
 	errOnTrial  = errors.New("a program on trial can't try another one")
+	errMissing  = errors.New("install the release again")
 )
 
 //nolint:gochecknoglobals // They belong to the process, as its executable does.
 var (
-	// ownFolder asks once, because Linux changes its answer when the file moves.
-	ownFolder = sync.OnceValues(findFolder)
+	// ownFile asks once, because Linux changes its answer when the file moves.
+	ownFile = sync.OnceValues(findFile)
 
 	// held keeps the lock. Go closes a file that nothing refers to.
 	held *files.Lock
 )
 
-func findFolder() (string, error) {
+func findFile() (string, error) {
 	path, err := os.Executable()
 	if err == nil {
 		// macOS names the link that was called.
@@ -63,18 +65,52 @@ func findFolder() (string, error) {
 		return "", fmt.Errorf("find this program: %w", err)
 	}
 
-	return filepath.Dir(path), nil
+	return path, nil
 }
 
-// Find returns the path of the file with this name beside the running program,
-// whatever link led to the program.
+// Find returns the path of the program with this name beside the running one,
+// whatever link led to that. The name has no suffix, on Windows either. A program
+// that isn't there is an error that says what to do.
 func Find(name string) (string, error) {
-	folder, err := ownFolder()
+	own, err := ownFile()
 	if err != nil {
 		return "", err
 	}
 
-	return filepath.Join(folder, name), nil
+	folder := filepath.Dir(own)
+
+	path := filepath.Join(folder, name)
+	if suffix := filepath.Ext(own); strings.EqualFold(suffix, ".exe") {
+		path += suffix
+	}
+
+	_, err = os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%s is missing from %s: %w", name, folder, errMissing)
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("find %s: %w", name, err)
+	}
+
+	return path, nil
+}
+
+// Become replaces the running program with command, which gets its process ID and
+// its standard streams. It returns only if that fails. Windows can't replace a
+// program. There, it runs command beside this one, and returns its result.
+func Become(command *exec.Cmd) error {
+	//nolint:gosec // The caller's program.
+	err := syscall.Exec(command.Path, command.Args, command.Environ())
+	if errors.Is(err, errors.ErrUnsupported) {
+		err = command.Run()
+	}
+
+	if err != nil {
+		return fmt.Errorf("run %s: %w", command.Path, err)
+	}
+
+	return nil
 }
 
 // Hold keeps the running program's version installed until the program ends. Each
@@ -85,12 +121,12 @@ func Find(name string) (string, error) {
 // folder is another version's: macOS knows only the link that was called, which
 // can lead elsewhere by now.
 func Hold(version string) error {
-	folder, err := ownFolder()
+	own, err := ownFile()
 	if err != nil {
 		return refuse(err)
 	}
 
-	return hold(folder, version)
+	return hold(filepath.Dir(own), version)
 }
 
 func hold(folder, version string) error {

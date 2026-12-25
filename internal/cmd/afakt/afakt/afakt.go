@@ -11,11 +11,11 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
-	"go.tbhb.dev/afakt/internal/bootstrap/server"
 	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -33,7 +33,8 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run, WorkerRun: worker.Run,
+		Version:     cmp.Or(build.Version, "dev"),
+		StartServer: launch(service.Server), WorkerRun: worker.Run,
 		LocalWorkloads: localworkload.Workloads{},
 	})
 

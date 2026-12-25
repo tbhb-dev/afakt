@@ -6,7 +6,7 @@ import type { InferGetStaticPropsType } from "astro"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
 import { capital, index, plain, systems } from "../../../../records/model"
-import { withArticle } from "../../../../records/sentence"
+import { withArticle } from "../../../../records/text"
 
 export async function getStaticPaths() {
   return (await systems()).map(system => ({ params: { system: system.path.slice(0, -1) || undefined }, props: { system } }))
