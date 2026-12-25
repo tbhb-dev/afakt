@@ -14,7 +14,7 @@ import (
 
 const (
 	// maxModelLog is the most bytes in one workload's log of its connections. A guest
-	// that dials without end needs days to fill it, because of maxLines.
+	// that dials without end needs hours to fill it, because of maxLines.
 	maxModelLog = 10 << 20
 	lastLine    = "level=WARN msg=\"the log is full, so it has no later lines\"\n"
 )
@@ -23,8 +23,10 @@ const (
 // that writes to it. The file is new and only this user can open it. Deleting the
 // workload has to leave it, so folder is never the workload's own.
 func newModelLog(folder, workloadID string) (*slog.Logger, io.Closer, error) {
-	file, err := os.OpenFile( //nolint:gosec // The host chose both names.
-		filepath.Join(folder, workloadID+".model.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	path := filepath.Join(folder, workloadID+".model.log")
+
+	//nolint:gosec // The host chose both names.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the log of the workload's connections: %w", err)
 	}

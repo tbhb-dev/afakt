@@ -300,6 +300,7 @@ func TestSilentProfile(t *testing.T) {
 			}
 
 			ctx, cancel := context.WithCancelCause(t.Context())
+
 			defer time.AfterFunc(leaves, func() { cancel(errStop) }).Stop()
 
 			begin := time.Now()

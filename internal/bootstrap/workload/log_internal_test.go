@@ -18,6 +18,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 )
 
+// hidden says whether a terminal doesn't show char as it is, such as a line break.
+func hidden(char rune) bool { return !unicode.IsPrint(char) }
+
 // Whatever names a guest dials, the log stays within its limit. Each dial has one line
 // that a terminal can show, until a last line says that the log is full.
 func TestModelLogLines(t *testing.T) {
@@ -40,8 +43,7 @@ func TestModelLogLines(t *testing.T) {
 				written++
 			}
 
-			if strings.Count(line, "\n") > 1 || strings.ContainsFunc(
-				strings.TrimSuffix(line, "\n"), func(char rune) bool { return !unicode.IsPrint(char) }) {
+			if strings.ContainsFunc(strings.TrimSuffix(line, "\n"), hidden) {
 				run.Fatalf("the name %q breaks the line %q", name, line)
 			}
 		}
@@ -49,7 +51,8 @@ func TestModelLogLines(t *testing.T) {
 		full := strings.HasSuffix(out.String(), lastLine)
 		if out.Len() > limit || (written < len(dialed) && !full) ||
 			strings.Count(out.String(), lastLine) > 1 {
-			run.Fatalf("%d bytes of %d, %d lines for %d dials", out.Len(), limit, written, len(dialed))
+			run.Fatalf("%d bytes of %d, %d lines for %d dials",
+				out.Len(), limit, written, len(dialed))
 		}
 	})
 }

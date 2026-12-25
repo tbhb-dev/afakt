@@ -26,7 +26,8 @@ func AddLLMProfile(cmd *cobra.Command) *string {
 	before := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := before(command, args)
-		if err == nil && command.Flags().Changed(llmProfileFlag) && llmprofile.CheckName(*name) != nil {
+		if err == nil && command.Flags().Changed(llmProfileFlag) &&
+			llmprofile.CheckName(*name) != nil {
 			return cmdutil.FlagErrorFunc(command, errLLMProfile)
 		}
 
@@ -48,7 +49,7 @@ func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, name string)
 	profile, err := server.ViewLLMProfile(ctx, ref)
 
 	if code, _ := cmdutil.ErrorCode(err); code == "profile-not-found" {
-		return "", cmdutil.NewCodeError(code, "The afakt server has no LLM profile "+ref+".")
+		err = cmdutil.NewCodeError(code, "The afakt server has no LLM profile "+ref+".")
 	}
 
 	if err != nil {
@@ -60,8 +61,8 @@ func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, name string)
 			state += ", " + string(*profile.StateReason)
 		}
 
-		return "", cmdutil.NewCodeError("profile-not-ready",
-			fmt.Sprintf("The LLM profile %s isn't ready: %s.", ref, state))
+		return "", errors.Join(cmdutil.NewCodeError("profile-not-ready",
+			fmt.Sprintf("The LLM profile %s isn't ready: %s.", ref, state)))
 	}
 
 	return ref, nil

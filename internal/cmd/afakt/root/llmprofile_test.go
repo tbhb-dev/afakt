@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -58,18 +59,23 @@ func launch(
 
 	deps.LocalWorkloads, deps.Server = &local, server
 	deps.Stdout, deps.Stderr = &stdout, &stderr
-	args := []string{"workload", verb, localFlag, "--llm-profile=" + name, "--", "true"}
+	args := []string{workloadNoun, verb, localFlag, "--llm-profile=" + name, "--", "id"}
 	code := root.Execute(ctx, root.NewCmdRoot(deps), args)
 
 	return strings.TrimSpace(local.id + " " + local.profile), code, stderr.String()
 }
 
-// answered is a server that answers with a profile in this state, as JSON.
-func answered(profile string) *profileServer {
-	return &profileServer{answer: func(context.Context) (factory.LLMProfile, error) {
-		var answer factory.LLMProfile
+// answered is a server that has the profile in this state, for this reason unless it's "".
+func answered(state, reason string) *profileServer {
+	body := fmt.Sprintf(`{"state":%q}`, state)
+	if reason != "" {
+		body = fmt.Sprintf(`{"state":%q,"state_reason":%q}`, state, reason)
+	}
 
-		return answer, json.Unmarshal([]byte(profile), &answer)
+	return &profileServer{answer: func(context.Context) (factory.LLMProfile, error) {
+		var profile factory.LLMProfile
+
+		return profile, json.Unmarshal([]byte(body), &profile)
 	}}
 }
 
@@ -88,30 +94,28 @@ func TestLLMProfileStates(t *testing.T) {
 
 	const notReady = "profile-not-ready: The LLM profile claude-code:primary isn't ready: "
 
-	for want, server := range map[string]*profileServer{
-		"": answered(`{"state":"ready"}`),
-		notReady + "not-loaded.": answered(`{"state":"not-loaded"}`),
-		notReady + ".":           answered(`{}`),
-		notReady + "unavailable, secret-store-locked.": answered(
-			`{"state":"unavailable","state_reason":"secret-store-locked"}`),
-		notReady + "unavailable, secret-store-denied.": answered(
-			`{"state":"unavailable","state_reason":"secret-store-denied"}`),
-		notReady + "unavailable, secret-store-unavailable.": answered(
-			`{"state":"unavailable","state_reason":"secret-store-unavailable"}`),
-		notReady + "unavailable, audit-unavailable.": answered(
-			`{"state":"unavailable","state_reason":"audit-unavailable"}`),
-		notReady + "needs-rotation, secret-needs-rotation.": answered(
-			`{"state":"needs-rotation","state_reason":"secret-needs-rotation"}`),
-		notReady + "needs-rotation, secret-missing.": answered(
-			`{"state":"needs-rotation","state_reason":"secret-missing"}`),
-		notReady + "secret-deleted, secret-deleted.": answered(
-			`{"state":"secret-deleted","state_reason":"secret-deleted"}`),
+	servers := map[string]*profileServer{
+		"": answered("ready", ""),
 		"profile-not-found: The afakt server has no LLM profile claude-code:primary.": failed(
-			cmdutil.NewCodeError("profile-not-found", "no such LLM profile. Name another one")),
+			cmdutil.NewCodeError("profile-not-found", "no such LLM profile. Name another one"),
+		),
 		"server-unreachable: No server": failed(
-			cmdutil.NewCodeError("server-unreachable", "No server")),
+			cmdutil.NewCodeError("server-unreachable", "No server"),
+		),
 		"failure: broken": failed(errBroken),
+	}
+
+	for _, state := range []string{
+		"", "not-loaded", "unavailable, secret-store-locked", "unavailable, secret-store-denied",
+		"unavailable, secret-store-unavailable", "unavailable, audit-unavailable",
+		"needs-rotation, secret-needs-rotation", "needs-rotation, secret-missing",
+		"secret-deleted, secret-deleted",
 	} {
+		name, reason, _ := strings.Cut(state, ", ")
+		servers[notReady+state+"."] = answered(name, reason)
+	}
+
+	for want, server := range servers {
 		for verb, status := range map[string]int{createCommand: 1, runCommand: 125} {
 			started, code, diagnostic := launch(t.Context(), verb, "primary", server)
 
@@ -121,7 +125,8 @@ func TestLLMProfileStates(t *testing.T) {
 			}
 
 			if !right {
-				t.Errorf("%s: started %q, status %d, %q, want %q", verb, started, code, diagnostic, want)
+				t.Errorf("%s: started %q, status %d, %q, want %q",
+					verb, started, code, diagnostic, want)
 			}
 		}
 	}
@@ -143,13 +148,14 @@ func TestLLMProfileNames(t *testing.T) {
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
-		name, server := names.Draw(run, "name"), answered(`{"state":"ready"}`)
+		name, server := names.Draw(run, "name"), answered("ready", "")
 		verb := rapid.SampledFrom([]string{createCommand, runCommand}).Draw(run, "verb")
 		started, code, diagnostic := launch(t.Context(), verb, name, server)
 
 		if llmprofile.CheckName(name) == nil {
 			ref := "claude-code:" + name
-			if code != 0 || started != exampleID+" "+ref || !slices.Equal(server.asked, []string{ref}) {
+			if code != 0 || started != exampleID+" "+ref ||
+				!slices.Equal(server.asked, []string{ref}) {
 				run.Fatalf("status %d, asked for %q, started %q", code, server.asked, started)
 			}
 
@@ -158,7 +164,8 @@ func TestLLMProfileNames(t *testing.T) {
 
 		if code == 0 || started != "" || len(server.asked) > 0 ||
 			!strings.HasPrefix(diagnostic, "error: usage: --llm-profile needs ") {
-			run.Fatalf("status %d, asked for %q, started %q, %q", code, server.asked, started, diagnostic)
+			run.Fatalf("status %d, asked for %q, started %q, %q",
+				code, server.asked, started, diagnostic)
 		}
 	})
 }

@@ -34,7 +34,9 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	_, err := create(context.Background(), workload.LocalOptions{Image: "", LLMProfile: ""}, nil, nil)
+	var opts workload.LocalOptions
+
+	_, err := create(context.Background(), opts, nil, nil)
 	if err != nil {
 		_, _ = os.Stdout.WriteString(err.Error())
 	}
@@ -106,9 +108,11 @@ func TestFolders(t *testing.T) {
 func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
+	var opts workload.LocalOptions
+
 	local, err := provider(t.Context())
 	// No supervisor is beside this test, so create fails before it makes a folder.
-	_, missing := create(t.Context(), workload.LocalOptions{Image: "", LLMProfile: ""}, nil, nil)
+	_, missing := create(t.Context(), opts, nil, nil)
 	if err != nil || missing == nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}

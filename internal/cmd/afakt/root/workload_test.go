@@ -19,6 +19,7 @@ import (
 
 const (
 	exampleID       = "example"
+	workloadNoun    = "workload"
 	createCommand   = "create"
 	localFlag       = "--local"
 	guestCompletion = "__complete"
@@ -224,7 +225,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
-	args := append([]string{"workload"}, test.args...)
+	args := append([]string{workloadNoun}, test.args...)
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	if code != test.code || local.id != test.id {
@@ -251,7 +252,7 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{"workload", "shell", help}
+	args := []string{workloadNoun, "shell", help}
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
