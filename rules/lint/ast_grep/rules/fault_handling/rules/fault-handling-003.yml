@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+# cspell:ignore testkit
 ---
 id: fault-handling-003
 language: Go
@@ -81,6 +82,6 @@ rule:
           stopBy: end
           any:
             - kind: call_expression
-              has: {field: function, regex: '(^|\.)([Aa]ccept\w*|[tT]ryLock)$'}
+              has: {field: function, regex: '(^|\.)(Accept\w*|accept\w*|[tT]ryLock)$'}
             - kind: unary_expression
               regex: '^<-(.*\.)?done$'
