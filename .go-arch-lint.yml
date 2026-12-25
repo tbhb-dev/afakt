@@ -401,7 +401,7 @@ deps:
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
-                  domain, guest, s_files, s_process]
+                  domain, guest, s_files, s_guestconn, s_process, api]
     canUse: [oci_registry, winio, vsock, xsys]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}

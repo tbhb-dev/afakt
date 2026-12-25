@@ -11,6 +11,7 @@ package vmprovider
 import (
 	"cmp"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -35,8 +36,9 @@ var (
 		"wait a moment and run the command again")
 )
 
-// Lost reports whether an unmanaged workload's supervisor is gone. It returns
-// [os.ErrNotExist] for an unknown ID, and it changes nothing.
+// Lost reports whether an unmanaged workload's supervisor is gone, and then
+// deletes the boot files that a killed one leaves behind. It changes nothing else.
+// It returns [os.ErrNotExist] for an unknown ID.
 func (p Provider) Lost(workloadID string) (bool, error) {
 	dir := p.Folder(workloadID)
 
@@ -70,7 +72,20 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
+	// No supervisor can start while the lock is held.
+	removeBoot(dir)
+
 	return true, errors.Join(lock.Unlock())
+}
+
+// removeBoot deletes the boot files in dir, which only a running supervisor needs.
+// If some stay, the workload is still as usable as before, and the next call tries
+// again.
+func removeBoot(dir string) {
+	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
+		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
+	}
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
