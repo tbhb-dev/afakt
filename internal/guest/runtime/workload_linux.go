@@ -29,8 +29,8 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
-	"go.tbhb.dev/afakt/internal/support/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/launch"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (

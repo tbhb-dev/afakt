@@ -104,20 +104,12 @@ func TestCertificateNotWritten(t *testing.T) {
 func TestNetworkStatement(t *testing.T) {
 	t.Parallel()
 
-	const (
-		first = "afakt closed this workload's network on purpose. This isn't a fault.\n"
-		none  = "\nPrograms here can't reach any other computer: "
-	)
-
 	folder := t.TempDir()
-	parent := filepath.Join(folder, "info")
-	name := filepath.Join(parent, "network.md")
-	dotted := regexp.MustCompile(`[a-z0-9_-]+(\.[a-z0-9_-]+)+`)
 	hosts := rapid.SliceOfNDistinct(
 		rapid.StringMatching(`[a-z0-9]{1,8}(\.[a-z0-9]{1,8}){1,3}`), 0, 64, rapid.ID[string],
 	)
 
-	check := func(run *rapid.T) {
+	rapid.Check(t, func(run *rapid.T) {
 		names := hosts.Draw(run, "names")
 		_, refused := dns.NewTable(names)
 
@@ -126,28 +118,36 @@ func TestNetworkStatement(t *testing.T) {
 			run.Fatal(err, refused)
 		}
 
-		data, err := os.ReadFile(filepath.Clean(name))
-		text := string(data)
+		checkStatement(run, filepath.Join(folder, "info", "network.md"), names)
+	})
+}
 
-		if got := dotted.FindAllString(text, -1); err != nil || !slices.Equal(got, names) {
-			run.Errorf("%v: the text names %q, and not %q", err, got, names)
-		}
+func checkStatement(run *rapid.T, name string, names []string) {
+	const (
+		first = "afakt closed this workload's network on purpose. This isn't a fault.\n"
+		none  = "\nPrograms here can't reach any other computer: "
+	)
 
-		if !strings.HasPrefix(text, first) || !strings.HasSuffix(text, ".\n") ||
-			strings.Contains(text, none) != (len(names) == 0) {
-			run.Errorf("with %d names, the text is %q", len(names), text)
-		}
+	data, err := os.ReadFile(filepath.Clean(name))
+	text := string(data)
+	dotted := regexp.MustCompile(`[a-z0-9_-]+(\.[a-z0-9_-]+)+`)
 
-		file, err := os.Stat(name)
-		around, errAround := os.Stat(parent)
-
-		if err != nil || errAround != nil ||
-			file.Mode() != 0o444 || around.Mode() != os.ModeDir|0o755 {
-			run.Errorf("%v, %v: the modes aren't 0444 in 0755", err, errAround)
-		}
+	if got := dotted.FindAllString(text, -1); err != nil || !slices.Equal(got, names) {
+		run.Errorf("%v: the text names %q, and not %q", err, got, names)
 	}
 
-	rapid.Check(t, check)
+	if !strings.HasPrefix(text, first) || !strings.HasSuffix(text, ".\n") ||
+		strings.Contains(text, none) != (len(names) == 0) {
+		run.Errorf("with %d names, the text is %q", len(names), text)
+	}
+
+	file, err := os.Stat(name)
+	around, errAround := os.Stat(filepath.Dir(name))
+
+	if err != nil || errAround != nil ||
+		file.Mode() != 0o444 || around.Mode() != os.ModeDir|0o755 {
+		run.Errorf("%v, %v: the modes aren't 0444 in 0755", err, errAround)
+	}
 }
 
 // As above, only a guest has ownFolder.

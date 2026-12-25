@@ -558,12 +558,12 @@ func TestFailedNetwork(t *testing.T) {
 	t.Parallel()
 
 	for reason, want := range map[string]string{
-		"network_names":    "the guest refused the names that programs may look up",
-		"network_dns":      "the guest's name server did not start",
-		"network_resolver": "the guest couldn't write its resolv.conf",
-		"network_capture":  "the guest can't capture the connections of programs",
+		"network_names":     "the guest refused the names that programs may look up",
+		"network_dns":       "the guest's name server did not start",
+		"network_resolver":  "the guest couldn't write its resolv.conf",
+		"network_capture":   "the guest can't capture the connections of programs",
 		"network_statement": "the guest couldn't write what programs can reach",
-		"network_setup":    "the guest gave no known reason",
+		"network_setup":     "the guest gave no known reason",
 	} {
 		failed(t, func(ctx context.Context, machine *testVM) {
 			machine.create(func() error {

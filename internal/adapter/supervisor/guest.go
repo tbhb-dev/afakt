@@ -216,12 +216,12 @@ func containerError(err error) error {
 // commands. Any other error stays as it is.
 func networkError(err error) error {
 	parts := map[string]string{
-		"network_names":    "the guest refused the names that programs may look up",
-		"network_dns":      "the guest's name server did not start",
-		"network_resolver": "the guest couldn't write its resolv.conf",
-		"network_capture":  "the guest can't capture the connections of programs",
+		"network_names":     "the guest refused the names that programs may look up",
+		"network_dns":       "the guest's name server did not start",
+		"network_resolver":  "the guest couldn't write its resolv.conf",
+		"network_capture":   "the guest can't capture the connections of programs",
 		"network_statement": "the guest couldn't write what programs can reach",
-		"network_setup":    "the guest gave no known reason",
+		"network_setup":     "the guest gave no known reason",
 	}
 
 	answer, ok := errors.AsType[*guestconn.GuestError](err)
