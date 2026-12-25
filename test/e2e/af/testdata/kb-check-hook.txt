@@ -136,7 +136,7 @@ cp rules/docs/schemas/docs.cue docs.cue
 cp unresolved.txt rules/docs/schemas/docs.cue
 stdin first.json
 af kb check --format hook
-stdout 'compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: #Page\.rules: reference \\"#StandardRul\\" not found\\n'
+stdout 'compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: #Page\.pages: reference \\"#Arc42Pag\\" not found\\n'
 
 # A missing schema file comes first in the reason.
 rm rules/docs/schemas/docs.cue
@@ -170,7 +170,7 @@ package docs
 #Common: {type!: string, status?: string}
 #Record: {}
 generic: frontmatter: #Common
-pages: {Index: generic, Standard: generic}
+pages: Index: generic
 records: {}
 -- rules/docs/schemas/docs.cue --
 package docs
@@ -207,7 +207,7 @@ generic: ~syntax of a later version
 -- unresolved.txt --
 package docs
 
-#Page: rules: [#StandardRul]
+#Page: pages: [#Arc42Pag]
 -- mistyped.txt --
 ---
 type: Guide

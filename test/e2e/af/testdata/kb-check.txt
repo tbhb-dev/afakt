@@ -139,7 +139,7 @@ package docs
 #Common: {type!: string}
 #Record: {type!: string}
 generic: frontmatter: #Common
-pages: {Index: generic, Standard: generic}
+pages: Index: generic
 pages: Fault: {
 	frontmatter: {#Common..., status!: "wip" | "draft", severity!: 1 | 2}
 	outline: sections: ["Effect", "Cause", "Handling"]
