@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-It can also specify accounts, MCP servers, skills, sandbox settings, and instructions. In afakt's plan, a launch may narrow it but never widen it. The plan also lets a workload have a profile, whose defaults then apply to its commands. That isn't an [LLM profile](../engineering/architecture/workloads/network-credentials.md#profiles), which pairs a model provider with a secret. afakt doesn't read agent profiles today. The [workload model](../engineering/architecture/workloads/model.md) has the details.
+It can also specify accounts, MCP servers, skills, sandbox settings, and instructions. In afakt's plan, a launch may narrow it but never widen it. The plan also lets a workload have a profile, whose defaults then apply to its commands. That isn't an [LLM profile](llm-profile.md), which pairs a model provider with a secret. afakt doesn't read agent profiles today. The [workload model](../engineering/architecture/workloads/model.md) has the details.

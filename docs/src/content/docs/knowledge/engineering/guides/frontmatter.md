@@ -25,7 +25,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `tags` | yes | A non-empty list of unique lowercase kebab-case strings. |
 | `status` | yes | A lifecycle state from the type's allowed set below. |
 | `owner` | for Design Draft | The responsible role as a non-empty string. Optional on other types. |
-| `updated` | for Design Draft and most docs site pages | The date when someone wrote the document, as `YYYY-MM-DD`. An edit leaves it alone. Quote it. Optional on other types outside the docs site. |
+| `updated` | for Design Draft | The date when someone wrote the document, as `YYYY-MM-DD`. An edit leaves it alone. Quote it. A page of the docs site needs none, because the site takes the date from Git. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
@@ -150,4 +150,8 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-A new page has a date. Pages with the types Architecture, Process, Procedure, Guide, RFC, RFC Page, and Fault have it in `generated.at`, and every other page in `updated`. An edit leaves both alone, and the rest of `generated` with them, because otherwise two edits of one page conflict. Git has the date of each change.
+A page with the type Architecture, Process, Procedure, Guide, RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
+
+## Date of the last change
+
+The published site shows the day of a page's last change below its title. No field sets it: `docs/page-dates.mjs` reads it from Git before the build. Pure moves and the commits in `.git-blame-ignore-revs` don't count. To see the dates in a local build, run `node docs/page-dates.mjs` first.

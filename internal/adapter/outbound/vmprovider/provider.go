@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -49,11 +50,9 @@ const (
 var (
 	// errEnded comes before the reason in a supervisor's log, if the workload ended
 	// without being asked to.
-	errEnded     = errors.New("the workload ended")
-	errContainer = errors.New("container did not start")
-	errNoGuest   = errors.New("the guest didn't connect")
-	errVMEnded   = errors.New("the VM ended by itself")
-	errVMFailed  = errors.New("the VM failed")
+	errEnded    = errors.New("the workload ended")
+	errVMEnded  = errors.New("the VM ended by itself")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -63,7 +62,14 @@ type Provider struct {
 
 	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
 	Progress io.Writer
-	images   source // Set only by tests.
+	// Telemetry records the calls of image fetches. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
+	images    source            // Set only by tests.
+
+	//exhaustruct:optional
+	Link string // The server's link.sock, for a workload with a profile.
+	//exhaustruct:optional
+	Profile string // The LLM profile of a new workload. Empty means none.
 
 	//exhaustruct:optional
 	client *Client // Set for a command that waits for the main process.
@@ -220,9 +226,9 @@ func liveSupervisor(dir string) (bool, error) {
 	defer func() { _ = lock.Unlock() }()
 
 	// The owner lock proves no running guest still uses this base.
-	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	err = discardBoot(dir)
 	if err != nil {
-		return false, errors.Join(err)
+		return false, err
 	}
 
 	// A managed disk may be the only copy. So may one with an unreadable record.
@@ -315,7 +321,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	}
 }
 
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // A local socket. ctx ends the dial and control.Call, and ask has a limit. The first write has none.
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	if len(handle.key) != control.KeySize {
 		return nil, workload.ErrStopped
@@ -512,6 +518,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 	plan.Client = p.client
 
+	if p.Profile != "" {
+		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
+	}
+
 	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
@@ -600,14 +610,12 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 }
 
 // unasked is the error of an end that nobody asked for. A VM that ended by itself
-// takes its guest's connection along, so it explains any other reason but the
-// guest's own and its silence.
+// takes its guest's connection along, so it explains any other reason.
 func unasked(why error, exit workload.VMExit) error {
-	switch {
-	case errors.Is(why, errContainer) || errors.Is(why, errNoGuest):
-	case exit.Reason == workload.VMFailed:
+	switch exit.Reason { //nolint:exhaustive // Any other end was asked for.
+	case workload.VMFailed:
 		why = errVMFailed
-	case exit.Reason == workload.VMStopped:
+	case workload.VMStopped:
 		why = errVMEnded
 	}
 
@@ -638,14 +646,29 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment.
+// reason, if the workload has ended or does so in a moment. A lost running
+// command keeps its error when the log has no reason. An answer from its guest
+// stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
+	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
-		!handle.exited(answerLimit) || handle.failure == nil {
+		answered && answer.Code != guestv1.ErrorCodeUnavailable {
 		return errors.Join(err)
 	}
 
-	return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+	if handle.exited(answerLimit) {
+		if handle.failure != nil {
+			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
+
+		if errors.Is(err, control.ErrLost) {
+			return errors.Join(err)
+		}
+
+		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
+	}
+
+	return errors.Join(err)
 }
 
 func (handle *guest) adoptKey(dir string, plan boot) error {
@@ -675,9 +698,9 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := discardBoot(dir)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	err = handle.stageBoot(ctx, dir, plan, p.imageSource())
@@ -739,11 +762,12 @@ func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
 	}
 }
 
-// imageSource is where a boot gets its images, with progress for the caller.
+// imageSource is where a boot gets its images, with progress and telemetry for the caller.
 func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
+	images.fetcher.Telemetry = p.Telemetry
 
 	return images
 }

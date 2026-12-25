@@ -60,7 +60,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 
 Apple starts one for each virtual machine, in a sandbox that denies by default. Apple doesn't document its rules, and can change them. afakt can't change them, and relies only on the process being separate. In a test with two virtual machines, each process was in such a sandbox. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
 
-The virtual machine gets few devices, so there's little to attack. [Boot](#boot) lists them. A network interface and shared folders aren't among them.
+The virtual machine gets a short list of devices, so there's little to attack. [Boot](#boot) has that list. A network interface and shared folders aren't among them.
 
 ### Proxy
 
@@ -204,7 +204,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | A Mac with Apple silicon | afakt's kernel for macOS is `arm64` only | Owner of the Mac |
-| macOS 27.0 or later | It's the oldest version that afakt supports, and its programs are built for it | Owner of the Mac |
+| macOS 27.0 or later | It's the oldest version that afakt supports, and afakt builds its programs for it | Owner of the Mac |
 | APFS | Clones | macOS, by default |
 
 An administrator has nothing to do. For CI, though, that Mac has to be a real one, because the framework doesn't work in virtual machines such as GitHub's own [macOS runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -249,9 +249,9 @@ The isolation level is `full`, because the system confines each virtual machine 
 
 - **The guest connects and disconnects without a pause,** in 1,500 rounds, and each destroy and quarantine arrives. An earlier fault showed up in about 3 of 480 rounds. It also disappeared once without a fix, so this test only counts together with the known cause.
 - **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine and doesn't leave anything paused.
-- **A new worker adopts the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
+- **A new worker takes over the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
 
-The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail without somebody who is signed in at the screen.
+The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail unless somebody has signed in at the screen.
 
 ### Not tested yet
 
@@ -274,7 +274,7 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **Each virtual machine has 4 virtual CPUs and 6 GiB of memory.** Nobody can change that yet.
 - **Disks only attach at boot.** A pause and a console don't exist yet.
 - **The folders are those in [Folders](#folders),** and `ID` in them is a hash of the workload's ID. The variable `AFAKT_STORAGE_ASSETS` or the setting `storage.assets` can name another folder for the disks and the downloads. The workloads and the logs of their supervisors are then in `local/` below it, and the control socket stays in its place.
-- **The guest connects once.** The supervisor closes the port after the first connection of each boot. If that connection ends, so does the virtual machine.
+- **The guest signs in once.** The supervisor closes the port right after that. If the session ends, so does the virtual machine.
 
 ## Open questions
 

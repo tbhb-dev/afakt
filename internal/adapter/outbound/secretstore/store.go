@@ -104,9 +104,10 @@ func (s *store) Status(ctx context.Context) (port.SecretValueStoreCapabilities, 
 
 // bounded runs use, which calls the driver. A native call can't be cancelled, so
 // one that outlasts its limit finishes on its own, and a late Put still writes
-// its item. A call that nobody answers within the store's limit reports locked,
-// because a person has to act first. A panic reports unavailable, without its
-// value, which can hold a secret.
+// its item. A call without an answer within the store's limit reports
+// unanswered, and not locked, because the store can be open behind a window that
+// waits for a person. A panic reports unavailable, without its value, which can
+// hold a secret.
 //
 //nolint:ireturn // The result has the type that the caller chose.
 func bounded[T any](
@@ -140,7 +141,7 @@ func bounded[T any](
 	}
 
 	if parent.Err() == nil {
-		return none, fmt.Errorf("%w: nobody answered", port.ErrSecretStoreLocked)
+		return none, port.ErrSecretStoreUnanswered
 	}
 
 	return none, errors.Join(port.ErrSecretStoreUnavailable, parent.Err())
@@ -164,6 +165,7 @@ func translate(err error) error {
 		secret.ErrLocked:      port.ErrSecretStoreLocked,
 		secret.ErrDenied:      port.ErrSecretStoreDenied,
 		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     port.ErrNoSecretStore,
 		secret.ErrTooLarge:    port.ErrSecretTooLarge,
 	} {
 		if errors.Is(err, from) {

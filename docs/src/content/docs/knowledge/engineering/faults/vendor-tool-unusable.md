@@ -42,7 +42,7 @@ Nobody can add a secret of that type with a check, so agents that need it don't 
 
 ## Cause
 
-Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. No afakt command creates a secret yet, but on a Mac, the server takes [requests to create one](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) over its Unix socket.
+Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. On a Mac, [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) creates such a secret. It asks the server about the program before the person signs in.
 
 ## Prevention
 

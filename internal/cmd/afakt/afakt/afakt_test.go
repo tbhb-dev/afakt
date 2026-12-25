@@ -98,3 +98,22 @@ func TestMissingServer(t *testing.T) {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, &stdout, &stderr)
 	}
 }
+
+// Main gives its version to the client, which compares it with the server's after an
+// answer that it can't read.
+func TestOlderServer(t *testing.T) {
+	t.Setenv("AFAKT_CONFIG", testkit.OldServer(t, "v0.1.0-dev.9+abc"))
+
+	var stdout, stderr strings.Builder
+
+	build := afakt.BuildInfo{Version: "v0.1.0-dev.10+def"}
+	args := []string{"llm", "profile", "create", "claude-code", "primary"}
+	code := afakt.Main(t.Context(), build, args, &stdout, &stderr)
+
+	const want = "error: version-mismatch: The running afakt server (v0.1.0-dev.9+abc) is older " +
+		"than this afakt (v0.1.0-dev.10+def). Stop the server, which is process 4711, and start " +
+		"it again: afakt server start\n"
+	if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+		t.Errorf("exit %d, stdout %q, stderr %q, want %q", code, &stdout, &stderr, want)
+	}
+}

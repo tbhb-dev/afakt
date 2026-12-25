@@ -12,9 +12,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/llm/profile/create"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 )
 
 const (
@@ -32,6 +35,9 @@ const (
 		{"id":"secret_2","name":"old","type":"claude-code-oauth-token","state":"needs-rotation"},
 		{"id":"secret_3","name":"new","type":"claude-code-oauth-token","state":"unchecked"},
 		{"id":"secret_4","name":"work","type":"claude-code-oauth-token","state":"ready"}]`
+
+	pasted   = " sk-ant-oat01-made-\r\n up " // claude can show a token on two lines.
+	recovery = "try: afakt llm profile create claude-code primary --secret claude-code-primary ("
 )
 
 type profile = factory.LLMProfile
@@ -153,21 +159,28 @@ func TestRefusals(t *testing.T) {
 func TestAfterCreate(t *testing.T) {
 	t.Parallel()
 
+	const view = "view of llm_profile_1"
+
 	stopped := cmdutil.NewCodeError("server-stopped", "It may have saved it.")
 	check(t, &fake{failing: "create", err: stopped}, work, 1,
-		"error: server-stopped: It may have saved it.\n", saved)
+		"error: server-stopped: the server has the secret work, and may have saved the LLM ", saved)
 	check(t, &fake{failing: "create", err: context.Canceled}, work, 2,
-		"error: interrupted: the server may have saved the LLM profile claude-code:primary", saved)
-	check(t, &fake{failing: "view of llm_profile_1", err: stopped}, work, 1,
+		"error: interrupted: the server has the secret work, and may have saved the LLM ", saved)
+	check(t, &fake{failing: view, err: stopped}, work, 1,
 		"error: server-stopped: The "+unsure+". Don't create it again. ", saved)
 
-	check(t, &fake{failing: "view of llm_profile_1", err: context.Canceled}, work, 2,
+	older := cmdutil.NewCodeError("version-mismatch", "Stop the server.")
+	check(t, &fake{failing: view, err: older}, work, 1,
+		"error: version-mismatch: the "+unsure+": Stop the server.\n", saved)
+
+	check(t, &fake{failing: view, err: context.Canceled}, work, 2,
 		"error: interrupted: the "+unsure, saved)
 	check(t, &fake{view: `{"state":"not-loaded"}`}, work, 1, "error: not-loaded: "+exists, saved)
 
 	//nolint:gosec // The keys are error codes.
 	for reason, advice := range map[string]string{
-		"secret-store-locked":      "Unlock your keychain, or choose Always Allow ",
+		"secret-store-locked":      "Its secret is saved, but your keychain is locked. ",
+		"secret-store-unanswered":  "Its secret is saved, but the keychain didn't answer in time. ",
 		"secret-store-denied":      "macOS refused access to its secret. Restart the server, ",
 		"secret-needs-rotation":    "Its secret no longer works. Use another name ",
 		"secret-store-unavailable": "The server's log can say why\n",
@@ -188,4 +201,78 @@ func TestSlowView(t *testing.T) {
 			check(t, &fake{view: ready, delay: delay}, work, 0, want, saved)
 		})
 	}
+}
+
+// person signs in at a terminal, to a server without a sign-in, and is that server too.
+type person struct {
+	fake
+
+	typed []byte // The memory of the hidden prompt.
+	sent  string // The new secret.
+}
+
+func (*person) Secrets(context.Context) ([]factory.Secret, error) { return nil, nil }
+
+func (p *person) PrepareSecret(context.Context, string, string, bool) (string, error) {
+	return answer[string](&p.fake, "prepare", `""`)
+}
+
+func (p *person) CreateSecret(
+	_ context.Context, name, kind string, value []byte, _ bool,
+) (factory.Secret, error) {
+	p.sent += name + " " + kind + " " + string(value)
+
+	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
+}
+
+func (p *person) Secret(context.Context, string) ([]byte, error) {
+	p.typed = []byte(pasted)
+	_, err := answer[string](&p.fake, "ask", `""`)
+
+	return p.typed, err
+}
+
+// Whatever fails, nobody sees the token, and the person learns what's left to do.
+func TestSignIn(t *testing.T) {
+	t.Parallel()
+
+	failed := func(code string) error { return cmdutil.NewCodeError(code, "It failed.") }
+	causes := []error{
+		nil, context.Canceled,
+		failed("server-stopped"), failed("version-mismatch"), failed("value-refused"),
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		step := rapid.SampledFrom(strings.Fields("prepare ask check create")).Draw(run, "step")
+		cause := rapid.SampledFrom(causes).Draw(run, "cause")
+
+		var out strings.Builder
+
+		//nolint:exhaustruct_v5 // The command fills the rest.
+		person := &person{view: ready, failing: step, err: cause}
+		err := create.Run(context.Background(), person, create.Options{
+			Ref:    llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"},
+			Secret: "", Out: &out, ErrOut: &out, Prompter: person,
+		})
+		//nolint:exhaustruct_v5 // Plain text is the default.
+		status, output := cmdutil.Exit(err, &out, cmdutil.OutputMode{}), out.String()
+		has := func(text string) bool { return strings.Contains(output, text) }
+		saved := has("✓ Saved") || step == "check" && !has("value-refused") // Or it may be.
+
+		for wrong, found := range map[string]bool{
+			"showed the token": has("oat01"),
+			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
+			"sent something else": person.sent != "" &&
+				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
+			"wrong status":          (status == 0) != has(done) || (status == 2) != has("error: interrupted: "),
+			"didn't say it's busy":  (person.sent != "") != has("so don't paste it again. Checking it"),
+			"wrong about clipboard": (person.typed != nil) != has("in your clipboard"),
+			"wrong about the list":  has("Claude may still list") != (status != 0 && person.typed != nil && !saved),
+			"wrong about recovery":  has(recovery) != (status != 0 && saved),
+		} {
+			if found {
+				run.Errorf("%s: %d, %q", wrong, status, output)
+			}
+		}
+	})
 }

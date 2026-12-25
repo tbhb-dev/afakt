@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T13:20:00Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -376,7 +376,7 @@ A program that runs during a build can request every token that its job may have
 - **The set comes with a signed list of software** and a signed statement of the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host can get them without an account.
-- **Each set stays in the registry for 30 days, and one that a version of afakt boots always stays.** The 30 days start with the commit of the set's newest version, or with the upload if that was later. So they start again when `main` publishes the same set as a new version. If that commit is unknown, the set stays. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches. An hourly job lists old images together with their signatures, and deletes them only once the operator has agreed to that list.
+- **Each set stays in the registry for 30 days, and one that a version of afakt boots always stays.** The 30 days start with the commit of the set's newest version, or with the upload if that was later. They start again when `main` publishes the same set as a new version. If that commit is unknown, the set stays. The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches. Every hour, a job lists old images together with their signatures, and deletes them only once the operator has agreed to that list.
 
 ## Tests
 
@@ -550,6 +550,9 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | A set boots but has a fault | The server goes back to the digest before |
 | Somebody steals the module key | They still need root in a guest, and the lock is already on by then. Replace the key with a new set |
 | Somebody takes over the publishing workflow | They can publish a set with a valid signature. The review of changes to the workflow has to prevent that. Each signature is in a public log, so it can't happen unseen |
+| Renovate's job can't find or verify a pair of images | It proposes no VM image and never falls back to an older one. An open proposal stays. Until the job succeeds again, Renovate also leaves its other outdated pull requests and branches |
+| A pinned digest has no valid signature for its version | CI refuses the change to the pins |
+| A newly pinned arm64 image doesn't boot | `vz boot test` fails on `main`. Revert the change to the pins |
 
 ## In the first iteration
 
@@ -558,13 +561,15 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **Without a connection, `create` only works with a cached image that `--image` names by digest.** With a tag, it fails even if the VM image is in the cache, because it asks the registry which container image the tag names. tbhb-dev/afakt#645 changes that and adds `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, only the [cleanup](container-images.md#cache) removes images, once the cache is over its limit. Each has about 89 MB.
-- **To boot an image of your own on a Mac,** set `AFAKT_STORAGE_ASSETS` to a folder with the unpacked archive, `scratch`, `workspace.ext4`, `oci/`, and `digest`. The file `digest` contains the digest of the container image in `oci/`. `images/vm-base/supervisor-test.sh` fills such a folder, with the image that afakt boots. It has to be a guest with the old protocol. `images/vm-base/test-amd64.sh` builds an image from the checkout on Linux. Its boot test fails for now, because it also talks to the guest with the old protocol.
+- **To boot an image of your own on a Mac,** set `AFAKT_STORAGE_ASSETS` to a folder with the unpacked archive, `scratch`, `workspace.ext4`, `oci/`, and `digest`. The file `digest` contains the digest of the container image in `oci/`. `images/vm-base/supervisor-test.sh` fills such a folder, with the image that afakt boots. `images/vm-base/test-amd64.sh` builds an image from the checkout on Linux, and boots it with the test of the [Linux driver](linux-vmm.md#in-the-first-iteration).
 - **The `runc` binary comes from its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
 - **afakt builds containerd itself,** both the daemon and the shim, from the Go module that the guest's client uses. One update of `go.mod` changes all three. [Container processes](container-init.md#in-the-first-iteration) has the parts that afakt leaves out. In the base, `/usr/share/afakt/containerd.tsv` records each program's version, license, and SHA-256.
-- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. The guest on `main` starts `catatonit` in a container without a command. The one that the commands run doesn't.
+- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. In a container without a command, the guest starts `catatonit`.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
-- **The commands run an older guest than the one on `main`.** Each build of afakt boots only the image that `internal/adapter/outbound/vmimage/images.txt` names by digest. The guest in that image has the [old protocol](vm-control-api.md#in-the-first-iteration). The one that `main` builds only knows the new one, and it powers off if the initrd lacks the certificates of the boot. The digest can move to a newer image once the supervisor signs its guest in.
-- **The host adds nothing to the initrd yet,** and the build compresses it. The code that appends the certificates is there, and only tests use it.
+- **Each build of afakt boots only one image,** which `internal/adapter/outbound/vmimage/images.txt` names by digest. Its guest has to know the [protocol](vm-control-api.md#in-the-first-iteration) of that build. Otherwise, the start fails after a minute, with an error that says that the image may not belong to this afakt.
+- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `.github/release/vm-images.sh check` does the same by hand.
+- **Renovate proposes newer pins once or twice a day,** in its runs before 12:00 UTC. A separate job, which can only read, picks the pair. That's the newest version in both repositories, up to their `latest` tags, with two valid signatures. The pull request waits for a person. CI boots the amd64 image before the merge. The arm64 archive boots on a Mac only afterwards, in `vz boot test`.
+- **The host adds the certificates of the boot to the initrd,** in a copy in the workload's folder. The build compresses the original. A guest without these files powers off.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.
 - **At this stage, the image lacks the Docker disk and disk templates.** It also lacks a tree of hashes. The guest formats its scratch disk at each boot.
 - **The build fixes the package versions, without fixing their hashes.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version. The tools of the build, such as `mkfs.erofs`, have no fixed version at all.

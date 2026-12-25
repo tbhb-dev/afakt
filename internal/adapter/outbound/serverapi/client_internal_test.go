@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/errs"
@@ -52,7 +53,7 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 	return at(dir + "/s"), dir + "/s"
 }
 
-func at(path string) *Client { return New(func() (string, error) { return path, nil }) }
+func at(path string) *Client { return New("dev", func() (string, error) { return path, nil }) }
 
 // reply answers one request, and returns its first line and its body.
 func reply(conn net.Conn, status int, body string) string {
@@ -199,7 +200,7 @@ func TestSocketPath(t *testing.T) {
 	client.uid++
 	requireCode(t, create(t, client), distrusted, "another user")
 
-	err = create(t, New(func() (string, error) { return "", errStop }))
+	err = create(t, New("dev", func() (string, error) { return "", errStop }))
 	if !errors.Is(err, errStop) || len(connected) > 0 {
 		t.Errorf("got %v and %d connections, want the configuration's error", err, len(connected))
 	}
@@ -280,4 +281,27 @@ func TestLostAnswer(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "saved") || len(received) != 3 {
 		t.Errorf("got %v after %d requests, want 3 and no word of saving", err, len(received))
 	}
+}
+
+// A server that never answers ends the request for a profile after 45 seconds.
+func TestSilentProfile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, begin := at(""), time.Now()
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+
+			go func() { _, _ = io.Copy(io.Discard, far) }()
+
+			return near, nil
+		}
+
+		_, err := client.ViewLLMProfile(t.Context(), "claude-code:primary")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 45*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
 }

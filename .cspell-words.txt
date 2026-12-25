@@ -7,6 +7,7 @@ afakt
 afaktup
 afenc
 afixture
+agentrun
 ahosts
 AIAA
 AIVM
@@ -258,6 +259,7 @@ gettime
 getuid
 ghclient
 ghrunner
+gitbundle
 gitdir
 gitdirs
 githubapp

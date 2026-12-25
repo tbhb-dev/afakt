@@ -41,11 +41,11 @@ The updater for the Docker deployment goes back to the previous version when a n
 
 ## Prevention
 
-None. The updater doesn't check whether the update changed the database.
+The updater doesn't check whether the update changed the database. Someone who runs [`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) with the new version first gets a copy of the built-in database that the earlier version can still use.
 
 ## Detection
 
-The start fails at once. The error says that the database is newer than this afakt, and to run the newer version.
+The start fails at once with `the database is newer than this afakt: run the newer version of afakt`. The error also has both version numbers.
 
 ## Handling
 
@@ -55,7 +55,7 @@ The server exits. The updater logs that the update failed and that the server is
 
 ### What to do
 
-With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) has the steps.
 
 ### Not built yet
 

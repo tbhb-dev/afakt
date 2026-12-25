@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
@@ -160,7 +161,7 @@ func answering(_ *guest, listener *net.UnixListener, process *os.Process) {
 
 // The worker doesn't end a supervisor that's waiting for a save.
 func saving(_ *guest, listener *net.UnixListener, process *os.Process) {
-	go answer(listener, process, saveLimit)
+	go answer(listener, process, supervisor.SaveLimit)
 }
 
 // twoShutdowns starts a second shutdown while the first one runs.
@@ -296,10 +297,177 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 		return
 	}
 
-	attached := Attached{guestProcess: new(guestProcess), life: nil}
-	attached.g = new(guest)
-	attached.g.dir, attached.g.done = dir, make(chan struct{})
+	handle := new(guest)
+	handle.dir, handle.done = dir, make(chan struct{})
+	attached := handle.attach(nil, false)
 	attached.g.reap(cmd, dir, lock, nil)
 
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)
+}
+
+// A managed workload that ended by itself keeps its disks when discarded or killed.
+func TestManagedDisksStay(t *testing.T) {
+	t.Parallel()
+
+	for name, action := range map[string]func(*testing.T, Provider, string, workload.Owner){
+		"discard": func(t *testing.T, provider Provider, _ string, owner workload.Owner) {
+			t.Helper()
+
+			var spec workload.WorkloadSpec
+
+			spec.Owner = owner
+
+			err := provider.Discard(t.Context(), spec)
+			if err != nil {
+				t.Fatalf("discard: %v", err)
+			}
+		},
+		"kill": func(t *testing.T, _ Provider, dir string, owner workload.Owner) {
+			t.Helper()
+
+			handle := new(guest)
+			handle.dir, handle.owner, handle.done = dir, owner, make(chan struct{})
+			close(handle.done)
+
+			err := handle.Kill(t.Context())
+			if !errors.Is(err, workload.ErrFilesLeft) {
+				t.Fatalf("kill: %v, want %v", err, workload.ErrFilesLeft)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, end := localFolder(t)
+			dir := provider.Folder("one")
+
+			end()
+
+			record, err := readBoot(dir)
+			record.Managed = true
+
+			err = errors.Join(err, writeBoot(dir, record))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			owner := workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
+			action(t, provider, dir, owner)
+
+			//nolint:gosec // The test's own folder.
+			data, err := os.ReadFile(filepath.Join(dir, workDisk))
+			if err != nil || string(data) != "data" {
+				t.Fatalf("work disk: %q, %v", data, err)
+			}
+		})
+	}
+}
+
+// startLockHolder runs a shell that waits for stdin while holding lock via inherit.
+func startLockHolder(
+	ctx context.Context, lock *files.Lock,
+) (io.WriteCloser, func() error, error) {
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo; read line || true")
+	new(Provider).inherit(cmd, lock)
+
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, errors.Join(err, lock.Unlock())
+	}
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
+	}
+
+	_, err = io.ReadFull(stdout, make([]byte, 1))
+	if err != nil {
+		return nil, nil, errors.Join(err, stdin.Close(), cmd.Wait(), lock.Unlock())
+	}
+
+	return stdin, cmd.Wait, nil
+}
+
+func createExclusiveLock(t *testing.T, path string) *files.Lock {
+	t.Helper()
+
+	err := files.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lock, err := files.TryLock(path, files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatalf("lock: %v", err)
+
+		return nil // For the nil analyzer.
+	}
+
+	return lock
+}
+
+func assertLockHeld(t *testing.T, path string) {
+	t.Helper()
+
+	held, err := files.TryLock(path, files.Shared)
+	if !errors.Is(err, files.ErrLocked) {
+		if held != nil {
+			_ = held.Unlock()
+		}
+
+		t.Fatalf("lock while child runs: %v, want %v", err, files.ErrLocked)
+	}
+}
+
+// A supervisor holds its workload's owner lock after the process that started it
+// closes its own end. go-testing-023: real child process and OS flock boundary
+// require real time outside a synctest bubble; ctx bounds the child.
+func TestSupervisorHoldsTheLock(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
+	defer cancel()
+
+	path := filepath.Join(t.TempDir(), ownerLock)
+
+	lock := createExclusiveLock(t, path)
+	if lock == nil {
+		return // Unreachable after createExclusiveLock.
+	}
+
+	stdin, wait, err := startLockHolder(ctx, lock)
+	if err != nil || stdin == nil || wait == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	t.Cleanup(func() { _ = stdin.Close(); _ = wait() })
+
+	err = lock.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertLockHeld(t, path)
+
+	err = errors.Join(stdin.Close(), wait())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	free := createExclusiveLock(t, path)
+	if free == nil {
+		return // Unreachable after createExclusiveLock.
+	}
+
+	err = free.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
 }

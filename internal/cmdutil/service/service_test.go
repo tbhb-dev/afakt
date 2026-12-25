@@ -54,8 +54,11 @@ func start(t *testing.T, env map[string]string, err error, args ...string) resul
 		return errors.Join(err, cfg.Server.Validate())
 	}
 
+	// Unlike the other one, it leaves no configuration.
+	try := func(context.Context, *slog.Logger, config.Config) error { return err }
+
 	got.status = service.Main(t.Context(), service.Server, version, args, streams,
-		service.Configured(service.ServerPort, version, streams, run))
+		service.ConfiguredServer(version, streams, run, try))
 	got.stdout, got.stderr = stdout.String(), stderr.String()
 
 	return got
@@ -78,6 +81,15 @@ func TestOptions(t *testing.T) {
 	got := start(t, env, nil, "--port=42", "--nats-url=nats://option")
 	if got.cfg.Port != 42 || got.cfg.NATSURL != "nats://option" {
 		t.Errorf("with options: %+v", got)
+	}
+}
+
+func TestTry(t *testing.T) {
+	t.Parallel()
+
+	if start(t, nil, nil, "--try").cfg.Port != 0 ||
+		start(t, nil, nil, "--try=false").cfg.Port == 0 {
+		t.Error("--try doesn't choose between the two")
 	}
 }
 

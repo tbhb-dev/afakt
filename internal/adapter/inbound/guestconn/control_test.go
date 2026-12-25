@@ -15,6 +15,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -212,6 +214,115 @@ func (g *guest) canceled(t *testing.T, id string) {
 	}
 }
 
+// checkCallTimeout runs one syncClock or health call and asserts that it either
+// answers just before want or times out at want, without $/cancelRequest.
+func checkCallTimeout(
+	t *testing.T, run *rapid.T, method string, meta *guestv1.Meta,
+	caller, want time.Duration, answer bool,
+) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), caller)
+		defer cancel()
+
+		var params any = guestv1.HealthParams{UnderscoreMeta: meta}
+
+		reply := healthy
+
+		if method == "syncClock" {
+			params = guestv1.SyncClockParams{UnderscoreMeta: meta, Now: "2026-01-02T03:04:05Z"}
+			reply = `{"jsonrpc":"2.0","id":"ID","result":{}}`
+		}
+
+		began := time.Now()
+		done := machine.call(ctx, method, params)
+		callID := machine.receive(t)
+
+		if answer {
+			time.Sleep(want - time.Millisecond)
+			machine.send(t, callID, reply)
+
+			err := <-done
+			if err != nil {
+				run.Fatalf("%s answered before %v: %v", method, want, err)
+			}
+
+			return
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != want {
+			run.Fatalf("%s after %v (want %v): %v", method, time.Since(began), want, err)
+		}
+
+		// Only exec sends a cancel notice, so the guest reads the next request.
+		machine.health(t, nil)
+
+		next, err := shared.ReadMessage(machine.from)
+		if err != nil || !strings.Contains(string(next), `"method":"health"`) {
+			run.Fatalf("after the timeout of %s: %s: %v", method, next, err)
+		}
+	})
+}
+
+func drawClockTimeout(run *rapid.T) (*guestv1.Meta, time.Duration) {
+	want := 2 * time.Second
+
+	switch rapid.IntRange(0, 5).Draw(run, "kind") {
+	case 0: // nil _meta
+		return nil, want
+	case 1: // empty _meta
+		return new(guestv1.Meta), want
+	case 2: // zero
+		return &guestv1.Meta{TimeoutMs: new(0)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 3: // negative (invalid)
+		neg := rapid.IntRange(-5000, -1).Draw(run, "neg")
+
+		return &guestv1.Meta{TimeoutMs: new(neg)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 4: // above ceiling (invalid)
+		over := rapid.IntRange(5001, 20000).Draw(run, "over")
+
+		return &guestv1.Meta{TimeoutMs: new(over)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	default: // valid positive within ceiling
+		ms := rapid.IntRange(1, 5000).Draw(run, "ms")
+		want = time.Duration(ms)*time.Millisecond + time.Second
+
+		return &guestv1.Meta{TimeoutMs: new(ms)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	}
+}
+
+// TestCallTimeout checks that syncClock honors valid _meta.timeout_ms values
+// up to the five-second ceiling, while health ignores _meta.timeout_ms and an
+// earlier caller deadline still wins.
+func TestCallTimeout(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		meta, want := drawClockTimeout(run)
+
+		caller := time.Minute
+
+		if rapid.Bool().Draw(run, "shortCaller") {
+			ms := rapid.IntRange(10, int(want.Milliseconds())-1).Draw(run, "caller")
+			caller = time.Duration(ms) * time.Millisecond
+			want = caller
+		}
+
+		checkCallTimeout(
+			t, run, "syncClock", meta, caller, want, rapid.Bool().Draw(run, "answer"),
+		)
+	})
+
+	// Health ignores _meta.timeout_ms and keeps its 2-second host limit.
+	//nolint:exhaustruct_v5 // only timeout_ms
+	checkCallTimeout(
+		t, nil, "health", &guestv1.Meta{TimeoutMs: new(5000)}, time.Minute, 2*time.Second, false,
+	)
+}
+
 // The grace period of a shutdown comes on top of its time limit.
 func TestShutdownGrace(t *testing.T) {
 	t.Parallel()
@@ -221,14 +332,12 @@ func TestShutdownGrace(t *testing.T) {
 		began, grace := time.Now(), 5000
 		done := machine.call(t.Context(), "shutdown",
 			guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: &grace})
-		callID := machine.receive(t)
+		machine.receive(t)
 
 		err := <-done
 		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != 16*time.Second {
 			t.Errorf("shutdown after %v: %v", time.Since(began), err)
 		}
-
-		machine.canceled(t, callID)
 	})
 }
 
@@ -239,12 +348,12 @@ func TestCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		done := machine.call(ctx, "health", struct{}{})
+		done := machine.call(ctx, "exec", struct{}{})
 		callID := machine.receive(t)
 
 		go cancel()
 
-		machine.send(t, callID, healthy)
+		machine.send(t, callID, executed)
 
 		err := <-done
 		if (err != nil && !errors.Is(err, context.Canceled)) || machine.reason() != nil {
@@ -290,7 +399,7 @@ func TestLateAnswers(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 		}
 
-		// This one fills the window, so the notices for the last ones have to wait.
+		// This request and the health checks fit in the window without a reader.
 		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
 		defer cancel()
 
@@ -301,12 +410,14 @@ func TestLateAnswers(t *testing.T) {
 
 		unanswered(t, calls)
 
-		if kept := machine.control.Kept(); kept != 0 {
-			t.Error("kept:", kept)
-		}
-
 		for range 200 {
 			machine.send(t, machine.receive(t), healthy)
+		}
+
+		synctest.Wait()
+
+		if kept := machine.control.Kept(); kept != 0 {
+			t.Error("kept:", kept)
 		}
 
 		next := health()

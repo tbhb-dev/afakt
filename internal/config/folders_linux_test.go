@@ -144,7 +144,8 @@ func TestLinuxSocketLimit(t *testing.T) {
 	server.Socket += "x"
 
 	err := server.Validate()
-	if err == nil || !strings.Contains(err.Error(), "107 bytes") {
+	if err == nil || !strings.Contains(err.Error(), "108 bytes") ||
+		!strings.Contains(err.Error(), "107-byte limit") {
 		t.Errorf("long socket: %v", err)
 	}
 }

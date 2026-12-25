@@ -198,7 +198,7 @@ func TestCheckNew(t *testing.T) {
 
 		var existing, record secret.Secret
 
-		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubAppKey
+		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubPackagesToken
 		existing.State = test.state
 		fix.database.records[existing.ID] = existing
 
@@ -307,7 +307,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -412,7 +412,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -604,7 +604,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 			fix.database, prompt, fix.database, fix.lock, slog.New(slog.DiscardHandler), "d1",
 		)
 		fix.service = service
-		first, ended := make(chan error, 1), make(chan error, 4)
+		first, ended := make(chan error, 1), make(chan error, 5)
 
 		go func() { _, err := fix.add(t, secret.ClaudeCodeOAuthToken); first <- err }()
 
@@ -616,6 +616,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 		go func() { end("check", service.CheckNew(ctx, record)) }()
 		go func() { _, err := service.Create(ctx, "", record, []byte("a")); end("create", err) }()
 		go func() { _, err := service.GrantForProfile(ctx, record.ID); end("grant", err) }()
+		go func() { _, err := service.GrantImagePull(ctx, "p1"); end("image grant", err) }()
 		go func() { end("recover", service.Recover(ctx)) }()
 
 		synctest.Wait()

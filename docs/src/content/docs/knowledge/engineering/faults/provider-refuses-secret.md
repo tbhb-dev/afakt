@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
@@ -41,7 +40,7 @@ The agent ends its turn at once, even in the middle of its work, and so does any
 
 ## Cause
 
-A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn.
 
 ## Prevention
 
@@ -58,6 +57,8 @@ The agent's program shows the provider's own error. Claude Code 2.1.346 shows `F
 The LLM gateway passes the provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
 ### What to do
+
+If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
 
 Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
 

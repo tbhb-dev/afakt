@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -67,18 +68,26 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
 	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
+	check(os.WriteFile(filepath.Join(dir, bootDir, signedInitrd), []byte("key"), privateFile))
+	check(os.Link(filepath.Join(dir, bootDir, signedInitrd), filepath.Join(state, "key")))
 	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
 	return provider, end
 }
 
-// checkBoot checks whether the workload "one" has boot files.
+// checkBoot checks whether the workload "one" has boot files, and whether the guest's
+// key is in any file.
 func checkBoot(t *testing.T, provider Provider, want bool) {
 	t.Helper()
 
 	_, err := os.Stat(filepath.Join(provider.Folder("one"), bootDir, "oci"))
 	if (err == nil) != want {
 		t.Errorf("boot files: %v, want %v", err, want)
+	}
+
+	key, err := os.ReadFile(filepath.Join(provider.State, "key"))
+	if err != nil || (len(key) > 0) != want {
+		t.Errorf("the key's other name: %q, %v, want %v", key, err, want)
 	}
 }
 
@@ -168,6 +177,34 @@ func TestDiscardRefused(t *testing.T) {
 	}
 }
 
+// A folder that can't be marked keeps its first reason, and says that the mark is missing.
+func TestMarkFails(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	dir := provider.Folder("one")
+	// A folder stands where the mark belongs.
+	err := os.MkdirAll(filepath.Join(dir, lostRecord), privateDir)
+
+	// An old folder isn't waited for.
+	old := time.Now().Add(-time.Hour)
+	err = errors.Join(err, os.Chtimes(dir, old, old))
+	_, stranded, runErr := provider.Running()
+
+	if errors.Join(err, runErr) != nil || len(stranded) != 1 {
+		t.Fatalf("stranded: %v, %v, %v", stranded, err, runErr)
+	}
+
+	for _, left := range stranded {
+		if !errors.Is(left.Reason, errNoOwner) || !errors.Is(left.Reason, syscall.EISDIR) ||
+			!strings.Contains(left.Reason.Error(), "mark the folder as lost: ") {
+			t.Error(left.Reason)
+		}
+	}
+}
+
 // A new folder without a record may be a launch, so it's left alone for a while.
 func TestDiscardYoungFolder(t *testing.T) {
 	t.Parallel()
@@ -214,8 +251,7 @@ func acceptStop(listener *net.UnixListener, end func()) {
 	end()
 }
 
-// A VM that ended by itself is the reason, unless the guest gave its own or never
-// connected.
+// A VM that ended by itself is the reason.
 func TestUnasked(t *testing.T) {
 	t.Parallel()
 
@@ -224,16 +260,19 @@ func TestUnasked(t *testing.T) {
 		exit workload.VMExitReason
 		want error
 	}{
-		"VM ended":       {io.EOF, workload.VMStopped, errVMEnded},
-		"VM failed":      {io.EOF, workload.VMFailed, errVMFailed},
-		"VM destroyed":   {io.EOF, workload.VMDestroyed, io.EOF},
-		"VM runs":        {io.EOF, "", io.EOF},
-		"guest's reason": {errContainer, workload.VMStopped, errContainer},
-		"no guest":       {errNoGuest, workload.VMFailed, errNoGuest},
+		"VM ended":     {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":    {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed": {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":      {io.EOF, "", io.EOF},
 	} {
 		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
 		if err.Error() != "the workload ended: "+test.want.Error() {
 			t.Errorf("%s: %v", name, err)
+		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
 		}
 	}
 }

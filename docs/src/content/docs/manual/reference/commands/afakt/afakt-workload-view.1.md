@@ -71,6 +71,10 @@ It shows these fields:
 
 Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 
+### LLM profile
+
+`LLM profile` shows the profile the workload selected at launch, such as `claude-code:primary`. The name remains visible if you stop the server or delete the profile. The field shows `none` when the workload selected no profile and `unknown` when `view` can't read the boot record.
+
 ## Arguments
 
 `ID`
@@ -95,7 +99,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, and `created_at`, and adds these:
+One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, `created_at`, and `llm_profile`. The object omits `llm_profile` if the workload started without one or its boot record is unreadable. `view` also adds these fields:
 
 `image_digest`
 : The digest of the container image.

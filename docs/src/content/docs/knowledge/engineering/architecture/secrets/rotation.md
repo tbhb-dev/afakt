@@ -96,7 +96,7 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
-- **A GitHub App can have more than one key (proposed).** Create the new one at GitHub, rotate, and delete the old one there.
+- **To replace a GitHub packages token,** Create a new token at GitHub, store it under a new name, and revoke the old token when you no longer need it.
 
 ## Expiry
 

@@ -6,23 +6,39 @@ package localworkload //nolint:testpackage // Test the private workload matching
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
@@ -211,23 +227,135 @@ func TestCreateRefusesCommand(t *testing.T) {
 	}
 }
 
-func TestCreateRefusesOption(t *testing.T) {
-	t.Parallel()
+// A profile needs a usable link.sock, and create checks that before it makes
+// a folder or looks for the supervisor.
+func TestCreateRefusesLink(t *testing.T) {
+	t.Setenv("AFAKT_CONFIG", os.DevNull)
 
-	var opts workload.LocalOptions
+	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
 
-	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), opts, []string{first, "make"})
-		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
-			t.Fatalf("%q: unexpected error: %v", first, err)
-		}
+	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 90)} {
+		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+		_, err := (Workloads{}).Create(t.Context(), opts, nil)
+		checkBadAssetsLink(t, assets, err)
 	}
 
-	// Only the first word goes to the shell's exec as a name or an option.
-	err := checkCommand([]string{"printf", "-n", "--"})
+	for name, setup := range map[string]func(t *testing.T, run string) error{
+		"no run folder": func(*testing.T, string) error { return nil },
+		"no socket":     func(_ *testing.T, run string) error { return os.Mkdir(run, 0o700) },
+		"normal file": func(_ *testing.T, run string) error {
+			return errors.Join(os.Mkdir(run, 0o700),
+				os.WriteFile(filepath.Join(run, "link.sock"), nil, 0o600))
+		},
+		"open run folder": func(t *testing.T, run string) error {
+			t.Helper()
+
+			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
+				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
+		},
+		"stale socket": staleLinkSocket,
+	} {
+		t.Run(name, func(t *testing.T) {
+			assets := shortFolder(t)
+			t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+			checkRefusedLink(t, assets, opts, setup)
+		})
+	}
+
+	run := filepath.Join(shortFolder(t), "run")
+
+	err := errors.Join(os.Mkdir(run, 0o700), listenLink(t, run))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	err = checkLink(t.Context(), filepath.Join(run, "link.sock"))
+	if err != nil {
+		t.Errorf("valid socket: %v", err)
+	}
+}
+
+func checkRefusedLink(
+	t *testing.T, assets string, opts workload.LocalOptions,
+	setup func(t *testing.T, run string) error,
+) {
+	t.Helper()
+
+	run := filepath.Join(assets, "run")
+
+	err := setup(t, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = (Workloads{}).Create(t.Context(), opts, nil)
+	if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
+		t.Errorf("%s: %v", t.Name(), err)
+	}
+
+	for _, sub := range []string{"state", "local"} {
+		_, statErr := os.Stat(filepath.Join(assets, sub))
+		if !errors.Is(statErr, os.ErrNotExist) {
+			t.Errorf("%s: %s folder error %v", t.Name(), sub, statErr)
+		}
+	}
+}
+
+func checkBadAssetsLink(t *testing.T, assets string, err error) {
+	t.Helper()
+
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("%s: %v", assets, err)
+
+		return
+	}
+
+	if !strings.HasPrefix(assets, "/") {
+		return
+	}
+
+	path := filepath.Join(assets, "run", "link.sock")
+	for _, want := range []string{
+		path, "105 bytes", "103-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %q missing %q", assets, err, want)
+		}
+	}
+}
+
+func staleLinkSocket(_ *testing.T, run string) error {
+	err := os.Mkdir(run, 0o700)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(run, "link.sock"), Net: "unix",
+	})
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	listener.SetUnlinkOnClose(false)
+
+	return errors.Join(listener.Close())
+}
+
+func listenLink(t *testing.T, run string) error {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), "unix", filepath.Join(run, "link.sock"))
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return nil
 }
 
 func TestCreateRefusesBadImage(t *testing.T) {
@@ -319,7 +447,7 @@ func TestPinnedImage(t *testing.T) {
 
 	var (
 		workloads      Workloads
-		opts           workload.LocalOptions
+		run            workload.LocalRun
 		stdout, stderr bytes.Buffer
 	)
 
@@ -333,7 +461,9 @@ func TestPinnedImage(t *testing.T) {
 		}
 	}()
 
-	code, err := workloads.Run(ctx, opts, strings.Fields("echo booted"), false, &stdout, &stderr)
+	run.Command = strings.Fields("echo booted")
+
+	code, err := workloads.Run(ctx, run, nil, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "booted\n" {
 		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}
@@ -447,6 +577,11 @@ func TestLostWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	why := explainKilled(t.Context(), "gone", killedStatus, errMemory)
+	if !strings.Contains(fmt.Sprint(why), "status 5") {
+		t.Fatal(why)
+	}
+
 	var workloads Workloads
 
 	for _, want := range []string{
@@ -546,7 +681,64 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
-// The first signal reaches a main process, and the second stops the wait.
+func TestRunCleanupAfterKilled(t *testing.T) {
+	t.Parallel()
+
+	for _, removeErr := range []error{nil, workload.ErrFilesLeft, os.ErrPermission} {
+		called := false
+		code, err := finishRun(137, nil, true, false, func() error {
+			called = true
+
+			return deletion("demo", removeErr)
+		})
+
+		wantCode, wantErr := 137, errMemory
+		if removeErr != nil {
+			wantCode, wantErr = 0, removeErr
+		}
+
+		if !called || code != wantCode || !errors.Is(err, wantErr) {
+			t.Errorf("cleanup %v: called %t, status %d, err %v", removeErr, called, code, err)
+		}
+	}
+
+	code, err := finishRun(137, nil, false, true, nil)
+	if code != 137 || err != nil {
+		t.Errorf("killed after SIGTERM: status %d, error %v", code, err)
+	}
+}
+
+// Safety: an interrupt that arrives as the guest answers the start is neither
+// lost nor passed on twice.
+func TestWaitAsGuestAnswers(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 1)
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap "exit 3" INT; echo; while :; do sleep 0.05; done`)
+
+	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	code, _, err := wait(proc, func() error {
+		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
+
+		signals <- os.Interrupt
+
+		return nil
+	}, nil, signals, termGrace)
+	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
+		t.Fatal(code, err)
+	}
+}
+
+// The first signal reaches a main process, and the second stops the wait, also if
+// the guest never answers the start.
 func TestWait(t *testing.T) {
 	t.Parallel()
 
@@ -556,7 +748,6 @@ func TestWait(t *testing.T) {
 
 	go func() {
 		lines := bufio.NewReader(reader)
-		// One line says the trap is set, and the next that it ran.
 		for range 2 {
 			_, _ = lines.ReadString('\n')
 
@@ -570,16 +761,89 @@ func TestWait(t *testing.T) {
 
 	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
 
-	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	_, _, err := wait(proc, func() error {
+		<-t.Context().Done()
+
+		return nil
+	}, nil, signals, termGrace)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+
+	guest, _ = newExecGuest(t)
+	reader, writer = io.Pipe()
+	command.Args = shellArgs(`trap "" TERM; echo; exec sleep 60`)
+
+	proc = mustProc(guest.Start(t.Context(), command, writer, io.Discard))
+
+	termSignals := make(chan os.Signal, 1)
+
+	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
+
+	code, killed, err := wait(proc, func() error { return nil },
+		nil, termSignals, 100*time.Millisecond)
+	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
+		<-guest.sent != workload.Kill {
+		t.Fatalf("status %d, killed %t, error %v", code, killed, err)
+	}
+}
+
+//nolint:ireturn // Guest.Start returns port.Process.
+func mustProc(proc port.Process, err error) port.Process {
+	if err != nil || proc == nil {
+		panic(err)
+	}
+
+	return proc
+}
+
+// TestRunInput checks -i alone when a pipe closes before start, and on read error.
+func TestRunInput(t *testing.T) {
+	t.Parallel()
+
+	pipeR, pipeW, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = proc.Signal(workload.Kill) }()
+	t.Cleanup(func() { _ = pipeR.Close() })
 
-	_, err = wait(proc, signals)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	_, _ = io.WriteString(pipeW, "hello\n")
+	_ = pipeW.Close()
+
+	inR, inW := io.Pipe()
+	//nolint:exhaustruct_v5 // Test double sets only used fields.
+	proc := shellProcess{stdin: inW, wait: func() (workload.Exit, error) {
+		data, readErr := io.ReadAll(inR)
+		if readErr != nil || string(data) != "hello\n" {
+			return workload.Exit{Code: 0}, fmt.Errorf("got %q: %w", data, readErr)
+		}
+
+		return workload.Exit{Code: 0}, nil
+	}}
+
+	code, _, err := wait(proc, func() error { return nil }, pipeR, nil, termGrace)
+	if err != nil || code != 0 {
+		t.Fatalf("code %d, err %v", code, err)
+	}
+
+	guest, _ := newExecGuest(t)
+	//nolint:exhaustruct_v5 // Only Args is needed.
+	started := mustProc(guest.Start(
+		t.Context(), workload.Command{Args: []string{"sleep", "30"}}, io.Discard, io.Discard,
+	))
+
+	_, _, err = wait(
+		started, func() error { return nil },
+		iotest.ErrReader(io.ErrUnexpectedEOF), nil, termGrace,
+	)
+	if err == nil || !strings.Contains(err.Error(), "read standard input") ||
+		<-guest.sent != workload.Kill {
+		t.Fatalf("read error: %v", err)
 	}
 }
 
@@ -667,7 +931,7 @@ func TestSilentWorkload(t *testing.T) {
 	go func() { operations = append(operations, <-asked); cancel() }()
 
 	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
-	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
 		t.Fatal(err)
 	}
 
@@ -730,4 +994,205 @@ func acceptKill(listener net.Listener, end func()) {
 	_ = conn.Close()
 
 	end()
+}
+
+const privateHost, privateRepo, latest = "ghcr.io", "tbhb-dev/afakt-workload-agents", "latest"
+
+// privateSite stands for GitHub's registry, with the private image for this computer.
+// In the end, only the registry itself may have seen credentials.
+func privateSite(t *testing.T) *vmimagetest.Private {
+	t.Helper()
+
+	registry := vmimagetest.New(t)
+	registry.Image(t, privateRepo, runtime.GOARCH)
+
+	site := &vmimagetest.Private{
+		Registry: registry, Host: privateHost, SignIn: "tbhb-agent:hunter2",
+		Realm: "https://" + privateHost + "/token", Fail: nil,
+	}
+
+	t.Cleanup(func() {
+		for host, signedIn := range site.Asked() {
+			if signedIn != (host == privateHost) {
+				t.Errorf("%s got credentials: %t", host, signedIn)
+			}
+		}
+	})
+
+	return site
+}
+
+// Each pull checks the signature, while the cleanup of the cache has to wait. Only the
+// first one downloads.
+func TestPullImage(t *testing.T) {
+	temporary, cache := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", temporary)
+
+	site := privateSite(t)
+	manifest, layer := site.Registry.Image(t, privateRepo, runtime.GOARCH)
+	index := site.Registry.Tagged(privateRepo, latest)
+
+	var checked []string
+
+	puller := imagePull{transport: site, verify: func(
+		_ context.Context, digest string, bundles [][]byte, trustDir string,
+	) error {
+		checked = append(checked, digest+" "+string(bytes.Join(bundles, nil)))
+
+		_, err := files.TryLock(filepath.Join(cache, "lock"), files.Exclusive)
+		if !errors.Is(err, files.ErrLocked) || trustDir != filepath.Join(cache, "sigstore") {
+			t.Errorf("%s, and the cache's lock: %v", trustDir, err)
+		}
+
+		return nil
+	}}
+
+	site.Registry.Sign(t, index, []byte("index"))
+	site.Registry.Sign(t, manifest, []byte("manifest"))
+
+	one, all := manifest.Digest.String(), index.Digest.String()
+	token := port.NewSecretValue([]byte("hunter2"))
+
+	for reference, want := range map[string]string{
+		latest: all + " index", all: all + " index", one: one + " manifest",
+	} {
+		checked = nil
+
+		digest, err := puller.pull(t.Context(), token, cache, reference)
+		if err != nil || !slices.Equal(checked, []string{want}) ||
+			!strings.HasPrefix(want, digest+" ") {
+			t.Errorf("%s: %s, checked %q, %v", reference, digest, checked, err)
+		}
+	}
+
+	loads := slices.DeleteFunc(site.Registry.Downloads(), func(digest string) bool {
+		return digest != layer.Digest.String()
+	})
+	left, err := os.ReadDir(temporary)
+
+	if len(loads) != 1 || len(left) != 0 || err != nil {
+		t.Errorf("%d downloads of the layer, and %v left: %v", len(loads), left, err)
+	}
+}
+
+// Nothing stands in for the check of the signature here. An image without a good one
+// fails, and no part of it arrives.
+func TestPullImageUnsigned(t *testing.T) {
+	t.Parallel()
+
+	for title, test := range map[string]struct {
+		reference string
+		gone      bool // The registry lists a signature, and answers 404 for it.
+		want      string
+	}{
+		"unsigned":       {reference: latest, gone: false, want: "image-not-signed"},
+		"lost signature": {reference: latest, gone: true, want: "image-not-signed"},
+		"no such image":  {reference: "v9", gone: false, want: "image-not-found"},
+	} {
+		cache, site := t.TempDir(), privateSite(t)
+
+		if test.gone {
+			index := site.Registry.Tagged(privateRepo, latest)
+			lost := site.Registry.Sign(t, index, []byte("lost")).Digest.String()
+			site.Fail = func(req *http.Request) int {
+				if strings.HasSuffix(req.URL.Path, lost) {
+					return http.StatusNotFound
+				}
+
+				return 0
+			}
+		}
+
+		token := port.NewSecretValue([]byte("hunter2"))
+
+		_, err := imagePull{transport: site, verify: nil}.pull(
+			t.Context(), token, cache, test.reference,
+		)
+		if err == nil || err.Error() != test.want {
+			t.Errorf("%s: %v, want %s", title, err, test.want)
+		}
+
+		parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+		if err != nil || len(parts) != 0 {
+			t.Errorf("%s: the cache has %v: %v", title, parts, err)
+		}
+	}
+}
+
+// A failure is all in fixed words, so the whole text is compared.
+func TestPullImageFailure(t *testing.T) {
+	t.Parallel()
+
+	const (
+		unsigned, pull = "image-not-signed", "image-pull-failed: "
+		damaged        = pull + "the transfer was interrupted or damaged"
+		other          = pull + "the registry or the download failed"
+	)
+
+	site := privateSite(t)
+	home := site.Realm
+	full := &fs.PathError{Op: "write", Path: "hunter2", Err: syscall.ENOSPC}
+	locked := &fs.PathError{Op: "open", Path: "hunter2", Err: fs.ErrPermission}
+
+	//nolint:exhaustruct_v5 // A case names only what it changes.
+	for title, test := range map[string]struct {
+		realm, token, reference string
+		status                  int
+		check                   error // What the check of the signature says.
+		want                    string
+	}{
+		"wrong token":   {token: "hunter3", want: "image-token-refused"},
+		"no access":     {status: http.StatusForbidden, want: "image-token-refused"},
+		"no such tag":   {reference: "v9", want: "image-not-found"},
+		"outage":        {status: http.StatusInternalServerError, want: other},
+		"other port":    {realm: "https://ghcr.io:8443/token", want: pull + registryhttp.ErrOrigin.Error()},
+		"bad signature": {check: releasebundle.ErrSignature, want: unsigned},
+		"many":          {check: vmimage.ErrTooManySignatures, want: unsigned},
+		"no root": {
+			check: fmt.Errorf("%w: %w", releasebundle.ErrTrustedRoot, full),
+			want:  pull + "Sigstore's trusted root can't be loaded",
+		},
+		"silent":    {check: faults.ErrSilent, want: damaged},
+		"damaged":   {check: vmimage.ErrMismatch, want: damaged},
+		"disk full": {check: full, want: pull + "the disk is full"},
+		"no cache":  {check: locked, want: pull + "the cache can't be used"},
+		"unknown":   {check: errBooting, want: other},
+	} {
+		cache := t.TempDir()
+
+		// The client's pauses between its attempts take no time in the bubble.
+		synctest.Test(t, func(t *testing.T) {
+			site.Realm = cmp.Or(test.realm, home)
+			site.Fail = func(*http.Request) int { return test.status }
+
+			_, err := imagePull{transport: site, verify: func(
+				context.Context, string, [][]byte, string,
+			) error {
+				return test.check
+			}}.pull(t.Context(), port.NewSecretValue([]byte(cmp.Or(test.token, "hunter2"))),
+				cache, cmp.Or(test.reference, latest))
+			if err == nil || err.Error() != test.want {
+				t.Errorf("%s: %v, want %s", title, err, test.want)
+			}
+		})
+	}
+}
+
+// A check that a cancel interrupts gives no digest, and the pull ends as canceled.
+func TestPullImageEnded(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	digest, err := imagePull{transport: privateSite(t), verify: func(
+		context.Context, string, [][]byte, string,
+	) error {
+		cancel()
+
+		return releasebundle.ErrSignature
+	}}.pull(ctx, port.NewSecretValue([]byte("hunter2")), t.TempDir(), latest)
+	if digest != "" || !errors.Is(err, context.Canceled) {
+		t.Errorf("ended: %q, %v", digest, err)
+	}
 }

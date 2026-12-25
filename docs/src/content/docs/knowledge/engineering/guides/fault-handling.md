@@ -29,13 +29,13 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | Rule | Automatic check | What only a reviewer sees |
 | --- | --- | --- |
 | 001 | Another name than those in the catalog doesn't compile. The build does this already. | If it's the right fault, and if one is missing |
-| 002 | A test fails if no code uses a fault that the catalog says afakt notices, and a lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
-| 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. Lint rules refuse other retry libraries, and loops that sleep. | A loop without a wait |
+| 002 | A test fails if no code uses a fault that the catalog says afakt notices. `fault_handling_test` refuses common `if` branches that only log an error. It does this already. | An error that nobody treats as a fault. An error that a `switch` or a helper logs, or a failed cleanup. Whether each path handles the error, across branches, nested functions, and calls that receive it. |
+| 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. `fault_handling_test` refuses common loops that wait and try again after an error. It does this already. A lint rule refuses other retry libraries. | A loop where nothing looks at an error, or that waits in another function |
 | 005 | `Retry` refuses to run inside another one, or in an activity. It does the first already. | A library that tries again by itself |
 | 006 | The shared test runs each activity, handler, and recovery action twice, and compares the results. | An effect outside afakt |
 | 007, 008, 009 | The shared code does all three, and has tests with a simulated clock. A lint rule refuses `Report` anywhere else. | |
 | 010 | The check of the code's layers refuses a subsystem that imports another one. | An effect through a shared file or service |
-| 011 | A lint rule refuses deleting files outside the code that deletes workloads. The shared test looks for a marker file after each response. | |
+| 011 | The shared test looks for a marker file after each response. | Whose files a path holds |
 | 012 | Stopping a workload needs a fault, and fails if its page has no reason. | If the reason is good |
 | 013 | Starting work without a permit doesn't compile. | |
 | 014 | A test fails if a fault that afakt notices has no test in the catalog. | If the test shows enough |
@@ -58,16 +58,17 @@ The checks also have to find code that should use the shared code and doesn't. C
 
 | Refused | Use instead | Found by |
 | --- | --- | --- |
-| A loop that sleeps, or waits for a timer | `Retry`, `WaitFor`, or a detector | `ast-grep` |
+| A loop that waits and tries again after an error | `Retry` | `//:fault_handling_test` (`ast-grep`), today. It misses a loop where nothing looks at an error, or that waits in another function. It allows a heartbeat, which waits the same time after a success. One that keeps an error, as in `err = beat()`, may need an exception with a reason. |
+| A loop that only waits | `WaitFor`, or a detector | `ast-grep`, together with `WaitFor` |
 | An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
 | Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
 | `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
-| `os.RemoveAll` | The code that deletes workloads | `ast-grep` |
-| An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |
+| An error that's only logged | `Wrap`, and return it | `//:fault_handling_test` (`ast-grep`), today, for common `if` branches. It misses a `switch`, a plain `else`, failed cleanups, a variable whose name doesn't end in `err`, and a log entry without the error. It also misses logging through a helper. It recognizes syntax, so it can't show that each path handles the error. |
+| An error that's dropped | `Wrap`, and return it | `ast-grep` |
 | A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as the `workflowcheck` tool from Temporal does. It comes only after simpler checks have missed a real case. |
 | An unused fault in the catalog | The fault, in the code that meets it | A test that compares both |
 
-- **An exception needs a reason,** in a comment on its line. The check for sleeping in tests works like that already.
-- **Old code goes on a list that can only get shorter.** New code has to follow the rules from the first day.
+- **An exception needs a reason.** It's a comment on the line above the code, for one rule: `// ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending.` An exception for `golangci_lint_test` is a `//nolint` comment on the line itself.
+- **An exception goes away with its cause.** `fault_handling_test` refuses one that has no reason, or that the code doesn't need anymore. Reviewers judge the reasons. No list keeps old findings.
 - **A check comes together with the shared code that it tells people to use.** Without that, people can only write exceptions.
 - **Code in the guest is exempt,** because it never reports. Its limits still need a review.

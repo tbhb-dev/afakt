@@ -40,18 +40,18 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Key for signing commits | Server | Server, in the steps after a run | Never |
 | For reports about usage and cost | Server | Server, for its own reports | Never |
 | For other services, later | Server | Server (proposed) | Never. A placeholder |
-| For pulling private images: the key of a GitHub App | Server | The server makes a short-lived token from it. The worker, or `afakt` with `--local`, uses the token for one pull. See [Container images](container-images.md#sign-in-to-a-private-registry) | Never |
+| For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it. afakt plans to use it for [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
 
-- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). None of them says which store has it.
+- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. LLM profiles and grants refer to a secret by its ID, and settings by its [name](../secrets/types.md#names-and-references). They don't say which store has it.
 - **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
 - **Secrets are never in a log, an error message, or an audit record.**
 
 ### Types of secrets
 
-Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each type has a [secret provider](../secrets/providers.md), which is Go code in `afakt server` and not a program of its own. [Secrets architecture](../secrets/index.md) covers how people create, list, rotate, and delete secrets.
+Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each type has a [secret provider](../secrets/providers.md), whose Go code runs in `afakt server`, and not in a program of its own. [Secrets architecture](../secrets/index.md) covers how people create, list, rotate, and delete secrets.
 
 ## A model request
 
@@ -108,6 +108,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 - **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
 - **afakt never switches to another LLM profile by itself.** Picking one automatically may come later.
 - **A new version of the secret,** or a profile that somebody points to another secret, applies from the next request. The launch doesn't restart.
+- **To stop every profile,** end the server. [Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps.
 
 ### Settings in the guest
 
@@ -169,12 +170,17 @@ That goes beyond a documented setting, so it's an open question below.
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
-| Start of the provider's answer | 10 minutes. Claude Code gives up after 5 |
+| Supervisor link without a frame from the server | Send an HTTP/2 ping after 15 seconds |
+| Supervisor link read without progress | 30 seconds |
+| Supervisor link write without progress | 30 seconds, including the connection preface |
+| Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
 | Idle connection of a harness | 60 seconds |
 | End of a launch | Its open requests end within 1 second |
 
-There's no limit on the length of an answer. Only the time limit of the launch ends it.
+An answer that keeps making progress can last for the rest of the launch, unless the caller leaves sooner.
+
+Pending requests on a [frozen server connection](../../faults/server-hangs.md) fail together after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. A later attempt can open a new connection and has its own timeout. An answer in progress ends incomplete.
 
 **The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
 
@@ -193,26 +199,28 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
 | 403 `launch-not-running` | The workload doesn't have a running launch |
-| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name is malformed, or no profile has it |
+| 403 `profile-invalid`, `profile-not-found` | The LLM profile's name has a wrong format, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
 | 403 `secret-not-found` | Somebody deleted the secret |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
+| 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
 | 413 `request-too-large`, 431 `head-too-large` | Too large |
 | 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
 | 502 `upstream-unreachable` | No connection to the provider, or an answer that the gateway can't read. afakt also refuses some addresses and certificates |
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
-| 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, it refused access, or afakt can't get the secret for another reason |
+| 503 `server-unavailable` | The model endpoint can't connect to the server. The message gives the command to start it, `afakt server start`, or to restart it if it's running |
+| 503 `secret-store-locked`, `secret-store-unanswered`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store. The store didn't answer in time, such as while its prompt waits for a person. The store refused access. afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
-| 504 `upstream-timeout` | The provider's answer didn't start in time |
+| 504 `upstream-timeout` | The gateway began forwarding and timed out before it had a complete provider response head |
+| 504 `server-hung` | The supervisor's connection stopped responding before the response head |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. The ones about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
 When an error comes from the provider, the gateway passes it on unchanged. That includes a `401`. If the request had the secret, the log has the reason `secret-refused` for it.
 
@@ -295,9 +303,10 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | --- | --- |
 | The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
+| The server stops answering on an open connection | The supervisor logs `server-hangs` for each affected request. A request waiting for its response head gets `504` with `server-hung` if the harness can still read it |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
-| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |
+| A secret doesn't load for a request | For one minute, requests that need the secret get the same error, which says so. They don't cause another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |
 | The provider is down | Its error goes to the harness |
 | afakt refuses the provider's address or certificate | Requests get `502`. The server's log has [the reason](../../faults/provider-unreachable.md#detection). For an address, that's the name and the kind, such as `private address` |
 | Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |
@@ -322,16 +331,16 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 ## In the first iteration
 
-- **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is in `internal/bootstrap/workload`, and no supervisor calls it yet: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container.
+- **A workload has no secrets, and gets to its model at most.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
+- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
-The first agent in a workload is going to need these parts (planned):
+An agent in a workload uses these parts:
 
-- **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
+- **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
-- **Each request has the LLM profile** that a person chose for the workload.
+- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and check that the local `run` folder and `link.sock` exist and belong to the current user, refusing to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
 
 ## Open questions
 

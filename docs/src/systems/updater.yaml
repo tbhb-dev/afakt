@@ -1,7 +1,7 @@
 ---
 type: System
 title: updater
-description: Checks for new releases, installs them beside the old ones, and removes versions that nothing uses.
+description: Installs new releases. The program afaktup puts them beside the old ones and removes versions that nothing uses. Until it does that everywhere, scripts update the server in Docker and the workers.
 x-afakt-id: 01mamxr850frqr561gcvzcx36h
 x-afakt-system-status: draft
 x-afakt-relations:

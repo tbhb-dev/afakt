@@ -36,16 +36,27 @@ const (
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
-// Fetcher fetches images from public registries. It signs in to none.
+var (
+	// ErrNoVerify means that a sign-in has no signature check: Credential was set
+	// without Verify, or for Archive.
+	ErrNoVerify = errors.New("a sign-in needs a signature check")
+	// ErrCredential means that Credential has a refresh or access token.
+	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+)
+
+// Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
 	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
 	Reporter  faults.Reporter   // Gets each fault. Fetches at the same time share it. Nil drops them.
+	Telemetry *faults.Telemetry // Records each call to the registry. Nil records nothing.
 	// Verify gets the digest that the reference stands for and the Sigstore bundles
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
+	// Credential signs in to the registry of the reference, and nowhere else.
+	Credential auth.Credential
 }
 
 // pull fetches from one repository.
@@ -73,6 +84,25 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	client.Client = faults.NewHTTPClient(f.Transport, cmp.Or(f.Silence, silenceLimit))
 	client.Cache = auth.NewCache()
+
+	// oras-go would also sign in at another public host, or on another port. Every
+	// request goes through here, also those of a later try or after a redirect.
+	if f.Credential != auth.EmptyCredential {
+		if f.Verify == nil {
+			return nil, ErrNoVerify
+		}
+
+		// A user and a password travel in a header, which SignIn guards. oras-go would
+		// send a refresh token in a body, and nothing looks there.
+		if f.Credential.RefreshToken != "" || f.Credential.AccessToken != "" {
+			return nil, ErrCredential
+		}
+
+		client.Credential = auth.StaticCredential(repo.Reference.Host(), f.Credential)
+		web := client.Client
+		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
+	}
+
 	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client = &client
 
@@ -100,7 +130,7 @@ func (f Fetcher) open(reference string) (*pull, error) {
 func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
-		Fault: fault, Reporter: p.Reporter,
+		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
 	}
 }
 

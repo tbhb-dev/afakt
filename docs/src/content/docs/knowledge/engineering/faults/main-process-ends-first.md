@@ -15,11 +15,15 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/bootstrap/localworkload/killed_test.go#TestWhyKilled"
+    shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
+  - file: internal/bootstrap/localworkload/killed.go
+    names: [whyKilled]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [enter, hasEnded]
   - file: internal/guest/runtime/workload_linux.go
@@ -54,20 +58,35 @@ None. Without a main command, `create` starts a process that never ends.
 
 ## Detection
 
-The killed command returns 137 without an error. That looks the same as [a lack of memory](workload-memory-full.md). The next `exec` says `its main process has ended with status 0`, or another status, and `list` shows the workload as `exited`.
+`exec` and `shell` return 137. When afakt has the main process's exit record, standard error says:
+
+```text
+error: main-process-ends-first: the workload's main process ended with status 0, and that ends every command in the workload
+```
+
+The next `exec` says `its main process has ended with status` and the number, and `list` shows the workload as `exited`.
 
 ## Handling
 
 ### What afakt does
 
-It refuses new commands with that message, and keeps the disks until someone runs `delete`. The virtual machine stays on, and keeps its memory. afakt can't start the main process again.
+After status 137, afakt checks for the main process's exit record for up to one second. Tests exercise late, missing, and unreadable records. On macOS, the supervisor test checks the message and status with a real guest.
+
+Any new command fails. Until someone runs `delete`, the virtual machine stays on and keeps its disks and memory. afakt can't start the main process again.
 
 ### What to do
 
 **Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
 
-**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself, so use a Linux computer.
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. Copy that file to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+
+```sh
+mkdir files
+debugfs -R 'rdump /workspace files' work
+```
+
+Don't mount the image on a computer that you need. Programs in the workload wrote it, and a crafted file system [can attack the kernel that mounts it](../architecture/workloads/vm-hardening.md#virtual-machine). `debugfs` doesn't mount anything, and works without root. If you have to mount it, use a virtual machine that you can throw away.
 
 ### Not built yet
 
-The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end. Nobody has decided whether `exec` should give the reason for a 137.
+The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end.

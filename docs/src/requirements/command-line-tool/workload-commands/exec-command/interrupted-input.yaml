@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01manpwtn2ey8vcdzyf568p5j3
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person interrupts `exec` with Ctrl-C while its input is still open
+  when: a person interrupts `exec` with Ctrl-C, or ends it with a `SIGTERM`, while its input is still open
   system: exec command
-  shall: pass the interrupt to the command without an end of the input
-x-afakt-reason: A command that sees the end of its input first can finish its work with half a file before it gets the interrupt.
+  shall: pass the signal to the command without an end of the input
+x-afakt-reason: A command can catch the interrupt and read on. An end of the input, before the interrupt or after it, would tell the command that half a file is the whole one.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/trust-finished-work.yaml"
@@ -18,3 +18,14 @@ x-afakt-verification:
     method: test
     level: whole
     shows: "`exec -i` reads from a pipe whose writer goes on, and runs `cat > new && mv new save`. After Ctrl-C, the file `save` still has its old content."
+  writer-ends:
+    method: test
+    level: whole
+    shows: The writer of the pipe sends more data right after Ctrl-C, and ends one second later. The command records its signals and its input, and goes on after the interrupt. Its record has every byte from before Ctrl-C once and in order, and one interrupt within half a second. It has no other signal, nothing that the writer sent after Ctrl-C, and no end of the input. `exec` ends the command 3 seconds after Ctrl-C.
+  terminate:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too. The record then has one `SIGTERM`, and no other signal.

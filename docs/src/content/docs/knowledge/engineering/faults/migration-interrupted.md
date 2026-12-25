@@ -66,7 +66,7 @@ A step can still fail. The shared transaction keeps it from leaving anything beh
 
 Only one server at a time can open a database. A second one exits with `server-already-running: another afakt server uses this database`. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock. A SQLite test confirms that the update to the list of secret types keeps a profile and the secret it refers to. SQLite still prevents deletion of that secret while the profile uses it.
 
 ## Detection
 
@@ -80,7 +80,7 @@ The server exits. The next start tries the whole update again, and works once th
 
 ### What to do
 
-Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
+Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If you can't remove it, start the earlier version, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
 
 ### Not built yet
 

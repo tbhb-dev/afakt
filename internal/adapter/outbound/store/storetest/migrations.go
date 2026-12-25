@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const latestMigration = 14
+const latestMigration = 18
 
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(

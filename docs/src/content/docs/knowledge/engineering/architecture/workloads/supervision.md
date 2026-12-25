@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -128,12 +128,12 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 
 1. The proxy reports that the last main container has ended permanently. A `stop`, a `delete`, or an expired time limit also triggers the end.
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
-3. The proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
-4. The supervisor waits up to 5 seconds for power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
+3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
+4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
 5. The supervisor writes the **record of the end**. It has the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
-That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. The workload has no supervisor then.
+That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. By then, the workload has no supervisor.
 
 ## Files
 
@@ -359,12 +359,12 @@ The control socket and the supervisor's own log are in other folders. The pages 
 The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
-- **The control socket has four operations.** [The path of a command](command-path.md) lists them.
-- **The supervisor still talks to an older guest,** the one in the [VM image that afakt boots](vm-images.md#in-the-first-iteration). The guest on `main` only speaks the [new protocol](vm-control-api.md#in-the-first-iteration). For that one, `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. Only tests use this code yet, and one of them boots a real virtual machine on a Mac.
+- **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
+- **The guest signs in to its supervisor once,** over the [connection of the design](vm-control-api.md#in-the-first-iteration). `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. A test boots a real virtual machine with it on a Mac.
+- **A stop during the boot** cancels it. Once the guest has signed in, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
-- **The time limits differ from the design.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
-- **A stop during the boot** cancels it. Once the guest has connected, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
-- **The host doesn't store logs.** Output stays in the guest.
+- **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.
+- **The output of a command only goes to its client.** Without a client, the guest discards it.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.

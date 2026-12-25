@@ -43,11 +43,16 @@ var _ error = (*exec.ExitError)(nil)
 
 var (
 	errNoSession = errors.New("you aren't signed in at the screen, so your jobs don't run")
+	errOutput    = errors.New("launchctl print doesn't say whether the job has a process")
+	errOther     = errors.New("that isn't the job's process")
 	errStillRuns = fmt.Errorf("its last run hasn't ended after %s: try again later", unloading)
 )
 
-// runs finds the process in what launchctl prints about a job, one tab deep.
-var runs = regexp.MustCompile(`(?m)^\tpid = (\d+)$`)
+// What launchctl prints about a job, one tab deep: its process, or a state without one.
+var (
+	runs  = regexp.MustCompile(`(?m)^\tpid = ([1-9]\d*)$`)
+	ended = regexp.MustCompile(`(?m)^\tstate = (not running|spawn scheduled|spawning|exited)$`)
+)
 
 // Driver implements [service.Driver].
 type Driver struct {
@@ -112,28 +117,30 @@ func (d Driver) Disable(ctx context.Context, name string) error {
 
 // Enabled implements [service.Driver].
 func (d Driver) Enabled(ctx context.Context, name string) (bool, error) {
-	_, err := d.Run(ctx, launchctl, "print", d.target(name))
-
-	switch status(err) {
-	case unknownJob:
+	_, err := d.about(ctx, name)
+	if status(err) == unknownJob {
 		return false, nil
-	case noSession:
-		return false, errNoSession
-	default:
-		return err == nil, err
 	}
+
+	return err == nil, err
 }
 
 // Process implements [service.Driver].
 func (d Driver) Process(ctx context.Context, name string) (int, error) {
-	about, err := d.Run(ctx, launchctl, "print", d.target(name))
-
-	found := runs.FindStringSubmatch(about)
-	if err != nil || found == nil {
+	about, err := d.about(ctx, name)
+	if err != nil {
 		return 0, err
 	}
 
-	return strconv.Atoi(found[1]) //nolint:wrapcheck // Only digits.
+	if found := runs.FindStringSubmatch(about); found != nil {
+		return strconv.Atoi(found[1]) //nolint:wrapcheck // Only digits.
+	}
+
+	if !ended.MatchString(about) {
+		return 0, errOutput
+	}
+
+	return 0, nil
 }
 
 // Restart implements [service.Driver].
@@ -141,6 +148,33 @@ func (d Driver) Restart(ctx context.Context, name string) error {
 	_, err := d.Run(ctx, launchctl, "kickstart", "-k", d.target(name))
 
 	return err
+}
+
+// Signal implements [service.Driver]. "launchctl kill" would take the job's name, and could
+// reach a process that launchd has only just started.
+func (d Driver) Signal(ctx context.Context, name string, pid int, signal os.Signal) error {
+	current, err := d.Process(ctx, name)
+	if err != nil {
+		return err
+	}
+
+	if current == 0 || current != pid {
+		return fmt.Errorf("signal process %d: %w", pid, errOther)
+	}
+
+	process, err := os.FindProcess(pid)
+
+	return errors.Join(err, process.Signal(signal))
+}
+
+// about returns what launchctl prints about the job.
+func (d Driver) about(ctx context.Context, name string) (string, error) {
+	about, err := d.Run(ctx, launchctl, "print", d.target(name))
+	if status(err) == noSession {
+		err = errNoSession
+	}
+
+	return about, err
 }
 
 // unload ends the job, and waits until launchd has forgotten it: launchd refuses to
