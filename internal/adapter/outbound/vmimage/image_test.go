@@ -634,6 +634,7 @@ func TestImageSignIn(t *testing.T) {
 		credential.Username, credential.Password = user, password
 		fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
 		fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+		fix.checked(nil)
 
 		err := fix.image(t.Context(), t)
 		if !errors.Is(err, test.want) || !maps.Equal(site.Asked(), test.asked) {
@@ -644,6 +645,62 @@ func TestImageSignIn(t *testing.T) {
 			strings.Contains(text, encoded) {
 			t.Errorf("%s: the error has the token: %s", test.realm, text)
 		}
+	}
+}
+
+// A sign-in needs Verify and accepts only a user name and a password.
+func TestSignInGuards(t *testing.T) {
+	t.Parallel()
+
+	fix := newImageFixture(t)
+	tokenAsked := false
+	site := &vmimagetest.Private{
+		Registry: fix.registry, Host: publicHost, SignIn: ":hunter2",
+		Realm: "https://" + publicHost + "/token",
+		Fail: func(req *http.Request) int {
+			if req.URL.Path == "/token" {
+				tokenAsked = true
+			}
+
+			return 0
+		},
+	}
+
+	var cred auth.Credential
+
+	cred.Password = "hunter2"
+	fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
+	fix.fetcher.Credential = auth.StaticCredential(publicHost, cred)
+
+	err := fix.image(t.Context(), t)
+	if !errors.Is(err, vmimage.ErrNoVerify) || len(site.Asked()) != 0 {
+		t.Errorf("without Verify: %v, asked %v", err, site.Asked())
+	}
+
+	fix.checked(nil)
+
+	var refresh, access auth.Credential
+
+	refresh.RefreshToken, access.AccessToken = "secret-refresh", "secret-access"
+
+	for name, bad := range map[string]auth.Credential{
+		"refresh token": refresh, "access token": access,
+	} {
+		tokenAsked = false
+		fix.fetcher.Credential = auth.StaticCredential(publicHost, bad)
+		err = fix.image(t.Context(), t)
+
+		if !errors.Is(err, vmimage.ErrCredential) || tokenAsked ||
+			strings.Contains(fmt.Sprint(err), "secret-") {
+			t.Errorf("%s: %v, tokenAsked %t", name, err, tokenAsked)
+		}
+	}
+
+	fix.fetcher.Credential = auth.StaticCredential(publicHost, cred)
+
+	err = fix.image(t.Context(), t)
+	if err != nil {
+		t.Errorf("token as password: %v", err)
 	}
 }
 

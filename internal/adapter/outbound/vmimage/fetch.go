@@ -36,6 +36,13 @@ const (
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
+var (
+	// ErrNoVerify means that Credential was set without Verify.
+	ErrNoVerify = errors.New("a sign-in needs a signature check")
+	// ErrCredential means that Credential returned a refresh or access token.
+	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+)
+
 // Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
@@ -80,7 +87,11 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	// oras-go would also sign in at another public host, or on another port. Every
 	// request goes through here, also those of a later try or after a redirect.
 	if f.Credential != nil {
-		client.Credential = f.Credential
+		if f.Verify == nil {
+			return nil, ErrNoVerify
+		}
+
+		client.Credential = passwordOnly(f.Credential)
 		web := client.Client
 		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
 	}
@@ -106,6 +117,23 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	}
 
 	return &pull{Fetcher: f, name: reference, repo: repo, meter: progress}, nil
+}
+
+// passwordOnly rejects credentials that oras-go would send in a request body or
+// use without SignIn inspecting them.
+func passwordOnly(fn auth.CredentialFunc) auth.CredentialFunc {
+	return func(ctx context.Context, host string) (auth.Credential, error) {
+		cred, err := fn(ctx, host)
+		if err != nil {
+			return auth.EmptyCredential, err
+		}
+
+		if cred.RefreshToken != "" || cred.AccessToken != "" {
+			return auth.EmptyCredential, ErrCredential
+		}
+
+		return cred, nil
+	}
 }
 
 // limits are the limits of one operation. fault is what it means if they pass.
