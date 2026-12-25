@@ -1,0 +1,20 @@
+{
+  "name": "proof",
+  "version": "2025.10",
+  "sets": {
+    "base": { "sources": [{ "$ref": "a.tokens.json" }] }
+  },
+  "modifiers": {
+    "mode": {
+      "contexts": {
+        "light": [{ "$ref": "light.tokens.json" }],
+        "dark": [{ "$ref": "dark.tokens.json" }]
+      },
+      "default": "light"
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/sets/base" },
+    { "$ref": "#/modifiers/mode" }
+  ]
+}

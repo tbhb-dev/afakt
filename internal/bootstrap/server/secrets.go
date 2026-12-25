@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
@@ -129,6 +130,7 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 
 	//nolint:exhaustive // The other types have no provider here yet.
 	return map[secret.Type]port.SecretProvider{
+		secret.AgyLogin:             agylogin.New(),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.Provider{},
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),

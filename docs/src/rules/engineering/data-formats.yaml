@@ -22,7 +22,7 @@ x-afakt-rules:
         shows: After a rename, the code syncs the folder of the file before anything that counts on the new content, such as an answer to the caller or a later write.
   data-formats-003:
     level: must
-    rule: Create a state file or ledger with mode `0600` unless a documented reader needs a wider mode.
+    rule: Create a state file or ledger with mode `0600` unless a documented reader needs a wider mode. Private state never gets a wider one, and on Windows, the access list of `security-010` replaces the mode.
     reason: Other accounts can't read run state by default.
     verification:
       - method: test

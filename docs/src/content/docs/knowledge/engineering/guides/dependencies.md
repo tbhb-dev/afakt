@@ -6,7 +6,7 @@ x-afakt-id: 01mamewh7ben3vyg8jt1k9ga52
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:18:00Z"
+  at: "2026-12-25T03:25:52Z"
 ---
 
 # Dependencies
@@ -25,7 +25,7 @@ Code that handles secrets, cryptography, or hostile input needs more: well-known
 The rules follow the life of a dependency:
 
 - **Choose it:** `dependencies-009` to `dependencies-018` say what it has to meet.
-- **Add it:** `dependencies-005`, `dependencies-019` to `dependencies-021`, and `dependencies-006` say what the pull request shows and where the code goes.
+- **Add it:** `dependencies-005` and `dependencies-019` to `dependencies-021` say what the pull request shows and where the code goes.
 - **Keep it:** `dependencies-001` to `dependencies-004`, `dependencies-007`, `dependencies-008`, and `dependencies-022` to `dependencies-025` cover pins, updates, scans, and a second look.
 
 Look at the standard library first. If it already has the hard part, it counts as the library, as with Go's `crypto/hmac`: it checks a signature, and the code around it doesn't need a dependency.
@@ -53,4 +53,4 @@ These read afakt's own files:
 - `//:zizmor_test` fails on an action without a full commit hash.
 - `go_mod_tidy_test` and `go_mod_scan_test` read `rules/go` alone. The first fails when `go.mod` or `go.sum` is stale. The other fails on a retracted, deprecated, or malicious module, and doesn't look for known vulnerabilities.
 
-`govulncheck_test`, `pip_audit_test`, and `pnpm_audit_test` find known vulnerabilities, but CI runs none of them on afakt's own lock files. `lock_cooldown_test` checks that `uv` keeps a lock file with a wait of 5 days, and it uses a sample.
+For `dependencies-007`, `vulnscan` looks up the packages in each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` of the repository, apart from the files in its `left-out.json`. It doesn't run on a schedule yet. That's planned in tbhb-dev/afakt#948. It can't read `images/base-alpine/apk.lock.json`. The Alpine packages there need another scan, and afakt doesn't have one yet. `govulncheck_test`, `pip_audit_test`, and `pnpm_audit_test` find known vulnerabilities too, but CI runs none of them on afakt's own lock files. `lock_cooldown_test` checks that `uv` keeps a lock file with a wait of 5 days, and it uses a sample.

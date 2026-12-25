@@ -43,11 +43,11 @@ x-afakt-rules:
         shows: The Go test targets of each changed package come from the `go_test` wrapper that turns on the race detector.
   go-testing-006:
     level: must
-    rule: Use `rapid` to generate inputs or event sequences for properties with a range of valid states.
-    reason: Generated inputs exercise combinations that a fixed fixture can miss.
+    rule: For properties with a range of valid states, use `rapid` to generate inputs or event sequences, or try every sequence up to a stated length against a reference model.
+    reason: Generated and exhaustive inputs exercise combinations that a fixed fixture can miss.
     verification:
       - method: inspection
-        shows: For each property with a range of valid states, a test draws inputs or event sequences from `rapid`, or, where the exception allows it, a fuzz target asserts the property itself and the pull request shows a run of at least a minute without a finding.
+        shows: For each property with a range of valid states, a test draws inputs or event sequences from `rapid`, or tries every sequence up to a stated length and compares each result with a reference model, or, where the exception allows it, a fuzz target asserts the property itself and the pull request shows a run of at least a minute without a finding.
   go-testing-007:
     level: must
     rule: Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`.
@@ -112,13 +112,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A handwritten fake with one consumer is in a `_test.go` file of that consumer.
-  go-testing-016:
-    level: must
-    rule: Mark a shared fake's Bazel target `testonly`.
-    reason: Bazel keeps test doubles out of production builds.
-    verification:
-      - method: inspection
-        shows: The `go_library` of a fake that two or more packages import has `testonly = True`.
   go-testing-017:
     level: must
     rule: Assert on the fake's visible results or state, and limit assertions about call counts and order to those the contract requires.
@@ -202,9 +195,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A package that runs only in a VM has one `-pr-coverage` line in `.gitattributes` with the reason above it, and each `//coverage:ignore` comment names what runs the code in a child process.
+x-afakt-retired-rules:
+  - go-testing-016
 x-afakt-exceptions:
   - "`go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Put `// ast-grep-ignore: go-testing-024 -- REASON` beside the call with the actual reason and bound the test with a deadline."
-  - "`go-testing-006` allows a native fuzz target in place of `rapid` for a property of a parser or decoder whose input is a sequence of bytes. The target checks the property itself, not only that nothing panics. The pull request that adds or changes the parser shows a fuzzing run of at least one minute without a finding, because a normal test run replays only the seeds. Sequences of events or states still need `rapid`."
+  - "`go-testing-006` allows a native fuzz target in place of `rapid` for a property of a parser or decoder whose input is a sequence of bytes. The target checks the property itself, not only that nothing panics. The pull request that adds or changes the parser shows a fuzzing run of at least one minute without a finding, because a normal test run replays only the seeds. Sequences of events or states still need `rapid` or a test of every sequence."
   - "`go-testing-023` allows a test with a real terminal, pipe, socket, or child process to wait in real time without an injected clock, if it only shows that the code works across that boundary. A test in a `synctest` bubble covers each deadline and quiet period of the code. The test with the real boundary has a deadline and waits for an observable event where there is one. It says in a comment why it needs the boundary."
 x-afakt-relations:
   explained-by:

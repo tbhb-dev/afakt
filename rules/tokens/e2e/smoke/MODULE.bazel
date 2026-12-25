@@ -8,8 +8,9 @@ dark palette layer from Radix Colors (generated with radix_palettes and
 committed with write_source_files), two themes that map roles onto the
 palettes, and semantic tokens over the roles. It is checked with
 tokens_test and built with tokens_css, with proofs that the check refuses
-an unresolved alias, a cycle, a theme missing a role token and a contrast
-pair below AA, and that the palette freshness test fails on an edited file.
+an unresolved alias, a cycle, a theme missing a role token, a contrast pair
+below AA, a broken alias rule and a pattern that matches no token, and that
+the palette freshness test fails on an edited file.
 """
 
 module(name = "afakt_rules_tokens_smoke")

@@ -28,6 +28,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -460,5 +463,26 @@ func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
 	if err != nil || answer.StatusCode != http.StatusGatewayTimeout ||
 		answer.Header.Get("Afakt-Llm-Gateway-Error") != "server-hung" || !answer.Close {
 		t.Errorf("frozen upload: %s, headers %v, body error %v", answer.Status, answer.Header, err)
+	}
+}
+
+func TestConnectModelInvalidProfile(t *testing.T) {
+	t.Parallel()
+
+	logPath := filepath.Join(t.TempDir(), "model.log")
+
+	var config supervisor.Config
+
+	//nolint:exhaustruct_v5 // Only Profile and Log matter before the error.
+	model := vmprovider.Model{Profile: "invalid", Log: logPath}
+
+	stop, err := ConnectModel("workload-1", model, &config)
+	if stop != nil || !errors.Is(err, llmprofile.ErrInvalidRef) {
+		t.Fatalf("got stop=%t, err=%v, want ErrInvalidRef", stop != nil, err)
+	}
+
+	_, statErr := os.Stat(logPath)
+	if !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("log file exists or unexpected error: %v", statErr)
 	}
 }

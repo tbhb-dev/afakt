@@ -56,6 +56,8 @@ To store a `codex-login`, send the contents of Codex's `auth.json`. The server c
 
 To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
+To store an `agy-login`, send the file of `agy`'s sign-in with `skip_check` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
+
 `POST /api/v1/image-pulls` downloads afakt's private image into your user's cache and answers with the signed SHA-256 digest (`digest`). Its body is `{"reference":"TAG_OR_DIGEST"}`, and it doesn't specify a package. The server checks the publishing workflow's signature on every pull before any part of the image arrives, and a pull can take up to 30 minutes. It never returns the token or a link. Every server on a Mac has this route, also one that starts without `afakt server start`. On Linux and Windows, it answers 404. Storing the token needs the built-in database on disk.
 
 An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you. A `ready` profile can have the `state_reason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. To stop them all, or after a token leaked, see [Stop all model use at once](../../../guides/workloads/stop-model-use.md).
@@ -170,12 +172,18 @@ Before you change to another version of afakt, check that its server works with 
 This takes seconds. Run only one at a time for a database, because two would disturb each other. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
 
 ```sh
-cd ~/Library/Application\ Support/dev.afakt/run
-rm -f server.db-journal
-mv server.db.previous server.db
+(
+  set -e
+  cd ~/Library/Application\ Support/dev.afakt/run
+  test -f server.db.previous || { echo 'server.db.previous is missing' >&2; exit 1; }
+  old=$(mktemp -d server.db.old.XXXXXX)
+  mv server.db "$old/"
+  if [ -e server.db-journal ]; then mv server.db-journal "$old/"; fi
+  mv server.db.previous server.db
+)
 ```
 
-Then start the earlier version.
+If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. To run the commands again, first move any files in the new folder back into `run`. Start the earlier version only after every step succeeds.
 
 ## Environment
 
@@ -252,7 +260,7 @@ On Linux and macOS, the server refuses a database folder that's a symbolic link 
 
 On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
 
-To erase the database, stop the server and delete `server.db` and `server.db.previous`. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
+To erase the database, stop the server and delete `server.db`, `server.db-journal`, `server.db.previous`, and any `server.db.old.*` folders, because they have the same records. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
 
 The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/` and the ID of the database, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/`. A new database has another ID, so its server doesn't mention or delete the old items. Before you delete an item, [find out which server it belongs to](../../../../knowledge/engineering/faults/secrets-database-mismatch.md#what-to-do). If an item has the ID of the server's own database but no record there, the server keeps it, and logs a warning for it at each start.
 

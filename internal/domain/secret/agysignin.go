@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package secret
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"time"
+)
+
+// AgySignIn is what afakt reads from the file of agy's sign-in. It prints, logs, and encodes
+// as [secret]. Only the verb %p shows the fields, because fmt calls no method for it.
+type AgySignIn struct {
+	AccessToken, RefreshToken string
+	Expiry                    time.Time
+}
+
+// ErrInvalidSignIn is the only error of ParseAgySignIn, because the error of a JSON decoder
+// can quote the value.
+var ErrInvalidSignIn = errors.New("invalid sign-in")
+
+// ParseAgySignIn reads agy's file antigravity-oauth-token. Both tokens have only visible
+// ASCII, so neither can split the line of a header.
+func ParseAgySignIn(value []byte) (AgySignIn, error) {
+	var file struct {
+		Token struct {
+			AccessToken  string    `json:"access_token"`  //nolint:tagliatelle // agy's name.
+			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
+			Expiry       time.Time `json:"expiry"`
+		} `json:"token"`
+	}
+
+	err := json.Unmarshal(value, &file)
+	token := file.Token
+
+	if err != nil || !visible(token.AccessToken) || !visible(token.RefreshToken) ||
+		token.Expiry.IsZero() {
+		return AgySignIn{}, ErrInvalidSignIn
+	}
+
+	return AgySignIn{token.AccessToken, token.RefreshToken, token.Expiry}, nil
+}
+
+func visible(token string) bool {
+	return token != "" && !strings.ContainsFunc(token, func(char rune) bool {
+		return char <= ' ' || char > '~'
+	})
+}
+
+const redacted = "[secret]"
+
+// Format covers the verbs of fmt.
+func (AgySignIn) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, redacted) }
+
+// MarshalText covers encoding/json and other text encodings.
+func (AgySignIn) MarshalText() ([]byte, error) { return []byte(redacted), nil }
+
+// LogValue implements slog.LogValuer.
+func (AgySignIn) LogValue() slog.Value { return slog.StringValue(redacted) }

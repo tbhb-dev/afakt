@@ -6,6 +6,7 @@ load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = [
+    "//design/agent-use:__pkg__",
     "//design/docs:__subpackages__",
     "//design/packages/fixtures:__pkg__",
     "//design/packages/ui:__subpackages__",

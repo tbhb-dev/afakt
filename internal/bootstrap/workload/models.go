@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -48,6 +49,11 @@ func newModelProxy(
 func ConnectModel(
 	workloadID string, model vmprovider.Model, config *supervisor.Config,
 ) (func(), error) {
+	ref, err := llmprofile.ParseRef(model.Profile)
+	if err != nil {
+		return nil, fmt.Errorf("parse model profile: %w", err)
+	}
+
 	log, file, err := newModelLog(model.Log)
 	if err != nil {
 		return nil, err
@@ -58,7 +64,7 @@ func ConnectModel(
 		return nil, errors.Join(err, file.Close())
 	}
 
-	allowModel(&config.Create, model.Profile, certificate)
+	allowModel(&config.Create, ref.Provider, certificate)
 
 	dialer := newModelDialer(log, proxy)
 	dialer.outside, config.Dial = config.Dial, dialer.Dial
