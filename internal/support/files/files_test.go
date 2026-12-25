@@ -6,11 +6,13 @@ package files_test
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"go.tbhb.dev/afakt/internal/support/files"
 )
@@ -295,6 +297,16 @@ func noData(t *testing.T, file *os.File, offset int64) {
 	next, err := files.NextData(file, offset)
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("data from %d is at %d: %v; want %v", offset, next, err, io.EOF)
+	}
+}
+
+// Only the file system's own description says what's allocated.
+func TestUsedWithoutADescription(t *testing.T) {
+	t.Parallel()
+
+	described, err := fs.Stat(fstest.MapFS{}, ".")
+	if err != nil || files.Used(described) != 0 {
+		t.Error("expected no use for an entry without a description", err)
 	}
 }
 
