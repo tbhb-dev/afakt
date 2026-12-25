@@ -47,7 +47,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | Stand in |
 
-A terminal closes, or `afakt` ends for another reason, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
+A terminal closes, or `afakt` ends for another reason, after the guest has answered the request from `exec` or `shell`. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. If the client leaves [before the answer arrives](guest-stops-answering.md#what-afakt-does), the supervisor queues a cancel notice for a sent `exec`. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 
@@ -58,7 +58,7 @@ Whoever started the command can't see the rest of its output or its exit status.
 - **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` kills its shell after a `SIGTERM`, but not after the terminal closes.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
 - **Ctrl-C on a command that started programs in the background.** A shell makes a program that it starts with `&` ignore the interrupt, and signals don't go to one that starts with `setsid`. If the command itself ends, both keep running.
-- **An interrupt while the command starts, in a workload that doesn't answer.** `exec` and `shell` then can't stop the command, and it can start later. The same can happen when two signals arrive within a millisecond, because the second one ends `afakt` before it has sent `SIGKILL`.
+- **An interrupt while the command starts, in a workload that doesn't answer.** `exec` and `shell` can return before the command starts or stops. The supervisor can still have a cancel notice queued. The client can also stop waiting when two signals arrive within a millisecond, because the second one ends `afakt` before it has sent `SIGKILL`.
 
 Probability is 4 because people close terminals all the time. Reproduced with the real guest code, and at `00763aa28` with real workloads for `| head`, a full disk, and Ctrl-C. At `df35f5555`, an interrupt during the start left a command in real workloads. Either the supervisor didn't answer, or two signals came at once. A command has no time limit: with simulated time, one that had been quiet for 70 minutes still passed on 4 MiB of input and output.
 

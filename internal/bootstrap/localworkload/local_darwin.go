@@ -368,7 +368,8 @@ func checkCommand(command []string) error {
 }
 
 // enter finds a live workload whose main process hasn't ended. It gives a silent
-// one until limit to answer, or until answerWait without a limit.
+// one until limit to answer, or until answerWait without a limit. The guest starts
+// commands in the workspace.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
@@ -391,7 +392,8 @@ func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Gu
 		return nil, hasEnded(workloadID, status)
 	}
 
-	return guest, nil
+	// Await in live needs the provider's own type, so this comes last.
+	return workspaceGuest{Guest: guest}, nil
 }
 
 func hasEnded(workloadID string, status int) error {

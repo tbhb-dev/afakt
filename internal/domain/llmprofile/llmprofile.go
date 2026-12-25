@@ -79,6 +79,7 @@ type Reason string
 const (
 	ReasonSecretStoreLocked      Reason = "secret-store-locked"
 	ReasonSecretStoreDenied      Reason = "secret-store-denied"
+	ReasonSecretStoreUnanswered  Reason = "secret-store-unanswered"
 	ReasonSecretStoreUnavailable Reason = "secret-store-unavailable"
 	ReasonAuditUnavailable       Reason = "audit-unavailable"
 	ReasonSecretNeedsRotation    Reason = "secret-needs-rotation"
