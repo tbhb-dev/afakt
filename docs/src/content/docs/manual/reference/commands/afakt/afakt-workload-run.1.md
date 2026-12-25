@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-i [-t]] -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -81,6 +81,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 
 `-t`, `--tty`
 : Give the command a terminal. It needs `-i` and a terminal on standard input. See [With a terminal](#with-a-terminal).
+
+`--allow-private ADDRESS:PORT`
+: Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The same limits apply as in [`create`](afakt-workload-create.1.md#options).
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).

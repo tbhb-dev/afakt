@@ -197,7 +197,7 @@ The supervisor does this for each connection:
 
 ### Built-in deny list
 
-The built-in deny list has the addresses that afakt refuses to every workload. Because it's part of the supervisor's code, rules and settings can't change it.
+The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. For a local workload, a person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
 
 | Refused | IPv4 | IPv6 |
 | --- | --- | --- |
@@ -218,7 +218,7 @@ Some IPv6 addresses contain an IPv4 address:
 | [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
 | Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
 
-The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses.
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Even with `--allow-private`, afakt refuses an address that equals one of the host's own, with `the host's own address`. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. An allowed private IPv4 target passes the host's network check for neighbors on that network.
 
 A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection.
 
@@ -362,7 +362,7 @@ Still planned for the first step:
 
 - **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
 - **The host connects tunnels to other servers.** IP streams and UDP come later.
-- **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
+- **The built-in deny list is the only rule at first.** With `--local`, a person can also add `--allow-private ADDRESS:PORT` exceptions at launch for private IPv4 addresses (RFC 1918), except the host's own addresses. No server sends other rules.
 
 The connection to the model is there:
 

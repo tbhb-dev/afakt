@@ -5,7 +5,10 @@
 // caller specification isn't checked for meaning.
 package workload
 
-import "time"
+import (
+	"net/netip"
+	"time"
+)
 
 // Workload is a guest resource with its own lifecycle and lease generation.
 type Workload struct {
@@ -56,6 +59,9 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	Command []string `json:"command,omitempty"`
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
+	// AllowPrivate lists private IPv4 targets a local workload may connect to.
+	//nolint:tagliatelle // The boot record uses snake case JSON fields.
+	AllowPrivate []netip.AddrPort `json:"allow_private,omitempty"`
 }
 
 // Streams is what the main process of a local workload has besides its output.

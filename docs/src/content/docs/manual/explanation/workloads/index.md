@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files, and they have no network. With an LLM profile, they can still use a model, through the afakt server.
+A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. Programs can open public TCP connections, while afakt blocks private networks, loopback, link-local, and the Mac's own addresses. Pass `--allow-private ADDRESS:PORT` to [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) to allow one workload to reach a specific private IPv4 address and port. With an LLM profile, they can still use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 

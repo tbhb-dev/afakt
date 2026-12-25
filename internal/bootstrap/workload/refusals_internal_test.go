@@ -5,6 +5,7 @@ package workload
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -43,8 +44,8 @@ func TestRefusalsKeepTheRule(t *testing.T) {
 
 	policy := egress.NewPolicy(nil)
 	cases := []refusalCase{
-		{"private address", policy.Check(netip.MustParseAddr("10.0.0.1"))},
-		{"loopback address", policy.Check(netip.MustParseAddr("127.0.0.1"))},
+		{"private address", policy.Check(netip.MustParseAddrPort("10.0.0.1:443"))},
+		{"loopback address", policy.Check(netip.MustParseAddrPort("127.0.0.1:443"))},
 		{
 			internalRule,
 			fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", egress.ErrDenied),
@@ -274,5 +275,43 @@ func checkProfileRefusal(t *testing.T, name string, port uint16, dialErr error, 
 	data, err := os.ReadFile(modelPath) //nolint:gosec // Test temp file.
 	if err != nil || strings.Contains(string(data), name) {
 		t.Errorf("model log for %s:%d: %q, %v", name, port, data, err)
+	}
+}
+
+func TestTwoWorkloadsAllowed(t *testing.T) {
+	t.Parallel()
+
+	first := netip.MustParseAddrPort("10.254.254.1:5432")
+	second := netip.MustParseAddrPort("10.254.254.2:6379")
+
+	var cfgA, cfgB supervisor.Config
+
+	ConnectPublic(&cfgA, first)
+	ConnectPublic(&cfgB, second)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Each workload's own exception passes policy (and stops at canceled ctx),
+	// while the other workload's exception is denied.
+	for _, test := range []struct {
+		name   string
+		cfg    supervisor.Config
+		target netip.AddrPort
+		want   error
+	}{
+		{"A own", cfgA, first, context.Canceled},
+		{"A other", cfgA, second, egress.ErrDenied},
+		{"B own", cfgB, second, context.Canceled},
+		{"B other", cfgB, first, egress.ErrDenied},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := test.cfg.Dial(ctx, test.target.Addr().String(), test.target.Port())
+			if !errors.Is(err, test.want) {
+				t.Errorf("%s: got %v, want %v", test.name, err, test.want)
+			}
+		})
 	}
 }

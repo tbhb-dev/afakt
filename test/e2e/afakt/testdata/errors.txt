@@ -57,6 +57,14 @@ stderr '^error: usage: --repo needs a path'
 ! stdout .
 stderr '^error: usage: --repo can''t be used with a command after --; leave out the command and use exec or shell'
 
+! afakt workload create --local --allow-private 93.184.216.34:443
+! stdout .
+stderr '^error: usage: invalid argument "93\.184\.216\.34:443" for "--allow-private" flag: needs a private IPv4 address'
+
+[!windows] exec sh -c '"$PROGRAM" workload run --local --allow-private 10.0.0.5:0 -- id </dev/null; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '^error: usage: invalid argument "10\.0\.0\.5:0" for "--allow-private" flag: needs a private IPv4 address'
+
 # No server answers there, so nothing starts.
 ! afakt workload create --local --llm-profile primary
 ! stdout .

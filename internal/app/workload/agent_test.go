@@ -21,6 +21,11 @@ import (
 
 const claude = "claude"
 
+func sameLocalOptions(left, right domain.LocalOptions) bool {
+	return left.Image == right.Image && left.LLMProfile == right.LLMProfile &&
+		left.Repository == right.Repository && slices.Equal(left.AllowPrivate, right.AllowPrivate)
+}
+
 func launch(prompt string) domain.AgentLaunch {
 	return domain.AgentLaunch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: claude,
@@ -47,7 +52,7 @@ func TestAgentArguments(t *testing.T) {
 		agent := workload.Agent{Run: func(
 			_ context.Context, opts domain.LocalOptions, argv []string, _, _ io.Writer,
 		) (string, int, error) {
-			if opts != wantOpts {
+			if !sameLocalOptions(opts, wantOpts) {
 				trial.Fatalf("options: %+v", opts)
 			}
 

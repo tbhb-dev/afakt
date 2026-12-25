@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The [egress design](../engineering/architecture/workloads/network-egress.md#built-in-deny-list) covers loopback and private addresses, shared addresses of providers, link-local ones such as those of cloud metadata services, multicast, and every range in the registries of special addresses. The design calls for the supervisor to refuse a resolved name if any of its addresses are on the list. Workloads have no network egress today.
+The [egress design](../engineering/architecture/workloads/network-egress.md#built-in-deny-list) covers loopback and private addresses, shared addresses of providers, link-local ones such as those of cloud metadata services, multicast, and every range in the registries of special addresses. The supervisor refuses a resolved name if any of its addresses are on the list. For a local workload, a person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
