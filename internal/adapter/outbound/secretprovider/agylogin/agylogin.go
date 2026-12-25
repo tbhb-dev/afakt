@@ -16,8 +16,6 @@ import (
 // Provider creates agy-login secrets. It can't check them yet.
 type Provider struct{}
 
-var _ port.SecretProvider = (*Provider)(nil)
-
 // New returns the provider.
 func New() *Provider { return &Provider{} }
 

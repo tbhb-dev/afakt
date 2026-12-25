@@ -322,12 +322,11 @@ func (opts Options) signInText(usable int) (signInText, bool) {
 
 // retry is line for another name. It doesn't point a fresh sign-in at an older one.
 func (opts Options) retry(next llmprofile.Ref, secretName string) string {
-	again := line(next, secretName)
 	if signIns[next.Provider].fresh && opts.Secret == "" {
-		return strings.TrimSuffix(again, " --secret SECRET")
+		return strings.TrimSuffix(line(next, ""), " --secret SECRET")
 	}
 
-	return again
+	return line(next, secretName)
 }
 
 // signIn gets one token or sign-in from a person, and has the server save it.

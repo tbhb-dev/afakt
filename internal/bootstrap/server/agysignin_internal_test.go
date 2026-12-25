@@ -15,20 +15,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 )
 
-// checkAgyValue expects the file in the store, byte for byte.
-func checkAgyValue(t *testing.T, values *secretstoretest.Fake, file string) {
-	t.Helper()
-
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, err)
-
-	for _, key := range keys {
-		kept, err := values.Get(t.Context(), key)
-		if err != nil || string(kept) != file {
-			t.Errorf("the server kept another file than agy wrote: %v", err)
-		}
-	}
-}
+// agyWrote is a made-up file of agy's sign-in.
+const agyWrote = `{"token":{"access_token":"marker-a","token_type":"Bearer",` +
+	`"refresh_token":"marker-r","expiry":"2026-12-25T16:34:31.99Z","expires_in":3599},` +
+	`"auth_method":"consumer"}`
 
 // The first sign-in can come from a script that posts agy's file, not only from the command.
 func TestAgySignInThroughAPI(t *testing.T) {
@@ -38,10 +28,6 @@ func TestAgySignInThroughAPI(t *testing.T) {
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
-
-	const file = `{"token":{"access_token":"marker-a","token_type":"Bearer",` +
-		`"refresh_token":"marker-r","expiry":"2026-12-25T16:34:31.99Z","expires_in":3599},` +
-		`"auth_method":"consumer"}`
 
 	var answers strings.Builder
 
@@ -62,7 +48,7 @@ func TestAgySignInThroughAPI(t *testing.T) {
 			base64.StdEncoding.EncodeToString([]byte(content)) + `"` + more + `}`
 	}
 
-	const skip = `,"skip_check":true`
+	const file, skip = agyWrote, `,"skip_check":true`
 
 	expect(createRoute, upload(file, ""), http.StatusBadGateway, "can't check an agy sign-in yet")
 	expect(createRoute, upload(file[:len(file)-30], skip), http.StatusUnprocessableEntity,
@@ -78,13 +64,17 @@ func TestAgySignInThroughAPI(t *testing.T) {
 	requireOK(t, json.Unmarshal([]byte(created), &record))
 	checkKept(t, state, values, 1)
 
-	checkAgyValue(t, values, file)
+	keys, err := values.List(t.Context(), "")
+	requireOK(t, err)
 
-	const profiles = "/api/v1/llm-profiles"
+	kept, err := values.Get(t.Context(), strings.Join(keys, "")) // checkKept saw one key.
+	if err != nil || string(kept) != file {
+		t.Errorf("the server kept another file than agy wrote: %v", err)
+	}
 
 	profile := fmt.Sprintf(`{"provider":"agy","name":"primary","secret_id":%q}`, record.ID)
-	expect("POST "+profiles, profile, http.StatusCreated, `"provider":"agy"`)
-	expect("GET "+profiles+"/agy:primary", "", http.StatusOK, `"state":"ready"`)
+	expect("POST /api/v1/llm-profiles", profile, http.StatusCreated, `"provider":"agy"`)
+	expect("GET /api/v1/llm-profiles/agy:primary", "", http.StatusOK, `"state":"ready"`)
 	requireOK(t, stop())
 
 	for _, part := range []string{"marker-", base64.StdEncoding.EncodeToString([]byte(file))[:40]} {
