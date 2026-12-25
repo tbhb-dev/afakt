@@ -45,7 +45,7 @@ func (h Homes) Make() (string, error) {
 
 // Remove deletes home, retrying briefly if a dying process still writes inside it.
 func (h Homes) Remove(home string) error {
-	// ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending. The last try starts within about 2 seconds.
+	// ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending, with a last try after about 2 seconds.
 	for deadline := time.Now().Add(removeTimeout); ; time.Sleep(removeRetry) {
 		err := os.RemoveAll(home)
 		if err == nil {

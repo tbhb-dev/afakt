@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Of the lint rules and shared tests that this page names, only `//:fault_handling_test` and `workflowcheck` run today. The others are planned. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
+These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Today, only `//:fault_handling_test` and `workflowcheck` exist among the lint rules and shared tests below. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
