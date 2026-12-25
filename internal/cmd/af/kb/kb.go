@@ -5,10 +5,13 @@
 package kb
 
 import (
+	"time"
+
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
+	generateid "go.tbhb.dev/afakt/internal/cmd/af/kb/generate-id"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
@@ -24,6 +27,7 @@ func NewCmdKB(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 	cmd.AddCommand(
 		check.NewCmdCheck(deps, mode, load, changed, rules),
 		query.NewCmdQuery(deps, mode, find),
+		generateid.NewCmdGenerateID(deps, mode, time.Now),
 	)
 
 	return cmd
