@@ -188,7 +188,7 @@ func (l *Landlock) allowFiles(rules ruleset) error {
 	folders := map[uint64][]string{
 		readRun: append([]string{
 			"/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/opt", "/proc",
-			"/input", "/context", "/.afakt/bin", "/.afakt/ca", "/.afakt/addons",
+			"/input", "/context", "/.afakt/bin", "/.afakt/ca", "/.afakt/info", "/.afakt/addons",
 		}, l.ReadPaths...),
 		read: {"/sys/devices/system/cpu", "/sys/fs/cgroup"},
 	}

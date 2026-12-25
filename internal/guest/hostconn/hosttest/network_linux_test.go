@@ -101,7 +101,7 @@ func TestNetworkFirst(t *testing.T) {
 		calls := rapid.IntRange(1, 16).Draw(run, "calls")
 		outcome := rapid.SampledFrom([]string{
 			works, panics, "network_names", "network_dns", "network_resolver", "network_capture",
-			unclassified,
+			"network_statement", unclassified,
 		}).Draw(run, "outcome")
 
 		var events, answers []string

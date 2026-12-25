@@ -17,6 +17,11 @@ const MaxMessage = 64 << 10
 // workload's authority, if the host sent one.
 const CACertificatePath = "/.afakt/ca/afakt.pem"
 
+// NetworkStatementPath is where a container reads what its programs can reach.
+// Agents and people read it, so the guest writes it with the names that its name
+// server gets.
+const NetworkStatementPath = "/.afakt/info/network.md"
+
 const messageHeader = 4
 
 // ErrMalformed reports a message or a frame that breaks the format.

@@ -518,7 +518,7 @@ The values mean:
 | `home_seed_too_large` | `-32003` | The image's home folder needs more than half the home disk |
 | `scratch_full` | `-32004` | No space for a writable layer or a volume |
 | `containerd_not_ready` | `-32006` | No containerd after 15 s |
-| `network_names`, `network_dns`, `network_resolver`, `network_capture`, `network_setup` | `-32603` | This part of the guest's network didn't start, or an unknown one with `network_setup`. A later call gets the same error, and there's no container |
+| `network_names`, `network_dns`, `network_resolver`, `network_capture`, `network_statement`, `network_setup` | `-32603` | This part of the guest's network didn't start, or an unknown one with `network_setup`. With `network_statement`, the guest couldn't write `/.afakt/info/network.md`. A later call gets the same error, and there's no container |
 | `addon_not_ready`, `create_failed` | `-32603` | The add-on's check failed, or anything else |
 
 **The other calls** take the container's `name`. Their error codes are proposals:

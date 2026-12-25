@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 // Shell opens a terminal in a live local workload.
@@ -52,7 +53,9 @@ const killWait = 500 * time.Millisecond
 
 var errLeft = errors.New("left the shell")
 
+// The statement is missing in a VM image that's older than it.
 const loginShell = `export TERM="${1:-dumb}"
+cat ` + guestconn.NetworkStatementPath + ` 2>/dev/null
 shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`

@@ -131,7 +131,7 @@ Launches always get the narrow rules. Commands get the narrow rules in `strict`,
 
 | Right | Paths |
 | --- | --- |
-| Read and run | `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/opt`, `/proc`, `/input`, `/context`, and in `/.afakt` the folders `bin`, `ca`, and `addons`. The [harness](container-images.md#images-with-agents) is in the image, under `/opt` (proposed) |
+| Read and run | `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/opt`, `/proc`, `/input`, `/context`, and in `/.afakt` the folders `bin`, `ca`, `info`, and `addons`. The [harness](container-images.md#images-with-agents) is in the image, under `/opt` (proposed) |
 | Read | `/sys/devices/system/cpu` and `/sys/fs/cgroup`. Go and Node.js look there for the number of CPUs |
 | Everything | `/workspace`, `/output`, `/tmp`, `/var/tmp`, `/dev/shm`, the folder in `XDG_RUNTIME_DIR`, and the home folder |
 | As mounted | Each volume in the container's `mounts`. A read-only volume gives the right to read and run |

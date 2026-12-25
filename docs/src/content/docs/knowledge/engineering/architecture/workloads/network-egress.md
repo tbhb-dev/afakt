@@ -347,6 +347,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 - **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
 - **The host sends the one name, and only for a workload with an LLM profile.** It refuses every other tunnel. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **The network ends with the session.** A save doesn't wait for open connections.
+- **The guest says what programs can reach.** As the last step of the setup, it writes `/.afakt/info/network.md`, with the names that it gave the name server. [Agents](container-images.md#images-with-agents) and people read it. A change that opens the network has to pass that choice to `WriteNetworkStatement` in place of the names. There, a `switch` over the choice without a `default` lets the `exhaustive` linter find a choice without a text.
 
 A program in the container sees this, each within milliseconds:
 

@@ -61,7 +61,7 @@ After a `stop` and a `start`, all these disks are as before (proposed).
 | `/dev/shm` | Memory, a quarter of the guest's | `nosuid`, `nodev`, `noexec`, mode 1777 | All users |
 | `/var/run/docker.sock` | The socket of Docker in the guest. Only with the [Docker add-on](add-ons.md#docker) | Mode 0660 | The run user's group |
 | `/etc/passwd`, `/etc/group`, `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`, and the certificate bundle | Files that the guest agent makes, in memory | Read-only | Nobody |
-| `/.afakt`, with `bin`, `ca`, and `addons` | Memory. One mount for the whole folder | Read-only | Nobody |
+| `/.afakt`, with `bin`, `ca`, `info`, and `addons` | Memory. One mount for the whole folder | Read-only | Nobody |
 | `/proc`, `/sys`, `/dev`, `/dev/mqueue` | The kernel | [Set by containerd](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/pkg/oci/mounts.go) | See [Container hardening](container-hardening.md) |
 
 - **Which containers get which:** main containers get `/workspace`, `/output`, `/input`, `/context`, and the home folder without asking. Others get the ones in their spec, and the [editor](network-ingress.md#container-of-the-editor) has a list of its own. The remaining rows apply to every container. An agent's harness has no mount of its own, because it's [part of the image](container-images.md#images-with-agents).

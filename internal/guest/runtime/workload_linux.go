@@ -29,6 +29,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
 
@@ -111,7 +112,7 @@ func (w *Workload) ContainerCreate(
 		w.prepared = true
 	}
 
-	err := writeCertificate(ownFolder, params.CaCertificate)
+	err := writeFile(ownFolder, guestconn.CACertificatePath, params.CaCertificate)
 	if err != nil {
 		return result, err
 	}

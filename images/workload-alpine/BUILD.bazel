@@ -15,6 +15,10 @@ PRIVATE = [
     "no-remote-cache",
 ]
 
+# Where the guest says what a workload can reach. The agents' own places for
+# instructions link to it.
+NETWORK_STATEMENT = "/.afakt/info/network.md"
+
 ARCHES = [
     "amd64",
     "arm64_v8",
@@ -27,7 +31,11 @@ ARCHES = [
         files = {"@claude_musl_%s//file" % arch: "opt/claude/claude"},
         mode = "0755",
         owner = "0.0",
-        symlinks = {"usr/local/bin/claude": "/opt/claude/claude"},
+        symlinks = {
+            # Managed instructions, which a repository can't exclude.
+            "etc/claude-code/CLAUDE.md": NETWORK_STATEMENT,
+            "usr/local/bin/claude": "/opt/claude/claude",
+        },
         tags = PRIVATE,
     )
     for arch in ARCHES
@@ -54,15 +62,19 @@ ARCHES = [
 ]
 
 # With these settings, Claude Code's first start asks nothing. It rewrites the
-# file, so the run user owns it. The layer has no parent folders, so that those
-# in the base image keep their owners.
+# file, so the run user owns it. Codex joins its AGENTS.md there with that of a
+# repository. The layer has no parent folders, so that those in the base image
+# keep their owners.
 pkg_tar(
-    name = "claude_settings",
+    name = "home",
     create_parents = False,
+    empty_dirs = ["home/agent/.codex"],
     extension = "tar.gz",
     files = {"claude.json": "home/agent/.claude.json"},
     mode = "0600",
+    modes = {"home/agent/.codex": "0700"},
     owner = "1000.1000",
+    symlinks = {"home/agent/.codex/AGENTS.md": NETWORK_STATEMENT},
     tags = PRIVATE,
 )
 
@@ -74,8 +86,8 @@ pkg_tar(
         tags = PRIVATE,
         tars = [
             ":claude_" + arch,
-            ":claude_settings",
             ":codex_" + arch,
+            ":home",
         ],
         workdir = "/workspace",
     )

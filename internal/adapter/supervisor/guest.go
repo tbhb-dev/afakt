@@ -220,6 +220,7 @@ func networkError(err error) error {
 		"network_dns":      "the guest's name server did not start",
 		"network_resolver": "the guest couldn't write its resolv.conf",
 		"network_capture":  "the guest can't capture the connections of programs",
+		"network_statement": "the guest couldn't write what programs can reach",
 		"network_setup":    "the guest gave no known reason",
 	}
 

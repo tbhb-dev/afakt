@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/capture"
 	"go.tbhb.dev/afakt/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/guest/runtime"
 )
 
 // resolvConf names the resolver of the guest's programs. /init creates it empty.
@@ -99,6 +100,11 @@ func network(ctx context.Context, names []string, dial capture.DialFunc) error {
 	err = capture.Start(ctx, table, dial)
 	if err != nil {
 		return failure(guestv1.ErrorCodeInternal, "network_capture", err)
+	}
+
+	err = runtime.WriteNetworkStatement(names)
+	if err != nil {
+		return failure(guestv1.ErrorCodeInternal, "network_statement", err)
 	}
 
 	return nil

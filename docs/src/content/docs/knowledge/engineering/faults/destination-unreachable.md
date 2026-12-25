@@ -75,7 +75,7 @@ It tries one address of the name after the other, for at most 10 seconds in tota
 
 ### What to do
 
-Try the same address on the computer itself. If it works there, check that the address is public, and that the workload doesn't open more than 64 connections at once. Then run the command again.
+First read `/.afakt/info/network.md` in the workload. It has the list of servers that its programs have access to. For a server on that list, try the same address on the computer itself. If it works there, check that the address is public, and that the workload doesn't open more than 64 connections at once. Then run the command again.
 
 ### Not built yet
 

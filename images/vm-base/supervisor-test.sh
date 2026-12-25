@@ -332,6 +332,10 @@ assets=$dir/built
 mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
+# This commit's guest says what programs can reach, and nothing is reachable.
+workload 'head -n 1 /.afakt/info/network.md; nslookup example.com >/dev/null 2>&1 || echo closed' 0 \
+  $'afakt closed this workload\'s network on purpose. This isn\'t a fault.\nclosed' ''
+cleaned
 export AFAKT_SAVE_RUNS=2
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.

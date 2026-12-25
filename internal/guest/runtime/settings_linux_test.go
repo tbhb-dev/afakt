@@ -9,14 +9,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/guest/dns"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 // Each boot has a folder of its own.
@@ -37,8 +42,11 @@ func TestCertificateFile(t *testing.T) {
 		parent := filepath.Join(folder, "ca")
 		name := filepath.Join(parent, "afakt.pem")
 
-		err := errors.Join(writeCertificate(folder, new("a failed call")),
-			writeCertificate(folder, &certificate))
+		write := func(text *string) error {
+			return writeFile(folder, guestconn.CACertificatePath, text)
+		}
+
+		err := errors.Join(write(new("a failed call")), write(&certificate))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +56,7 @@ func TestCertificateFile(t *testing.T) {
 			t.Errorf("%q with %v in %v", data, mode(name), mode(parent))
 		}
 
-		err = writeCertificate(folder, nil)
+		err = write(nil)
 		if left, _ := os.ReadDir(folder); err != nil || len(left) != 0 {
 			t.Error("without a certificate:", left, err)
 		}
@@ -67,7 +75,7 @@ func TestCertificateCutOff(t *testing.T) {
 		name := filepath.Join(parent, "afakt.pem")
 		err := errors.Join(os.Mkdir(parent, 0o700), os.Symlink(target, name))
 
-		failed := fillCertificate(parent, name, "a")
+		failed := fillFile(parent, name, "a")
 		_, gone := os.Lstat(parent)
 
 		if err != nil || !errors.Is(failed, want) || !errors.Is(gone, os.ErrNotExist) {
@@ -88,6 +96,67 @@ func TestCertificateNotWritten(t *testing.T) {
 	if !strings.HasPrefix(failed, "write "+ownFolder+"/ca/afakt.pem: ") ||
 		daemon.spec != "" || start != "no_such_container" {
 		t.Error("got", failed, daemon.spec, start)
+	}
+}
+
+// The text names what the name server gets and nothing else, also after a text
+// with other names. Everyone may read it, and nobody may write it.
+func TestNetworkStatement(t *testing.T) {
+	t.Parallel()
+
+	const (
+		first = "afakt closed this workload's network on purpose. This isn't a fault.\n"
+		none  = "\nPrograms here can't reach any other computer: "
+	)
+
+	folder := t.TempDir()
+	parent := filepath.Join(folder, "info")
+	name := filepath.Join(parent, "network.md")
+	dotted := regexp.MustCompile(`[a-z0-9_-]+(\.[a-z0-9_-]+)+`)
+	hosts := rapid.SliceOfNDistinct(
+		rapid.StringMatching(`[a-z0-9]{1,8}(\.[a-z0-9]{1,8}){1,3}`), 0, 64, rapid.ID[string],
+	)
+
+	check := func(run *rapid.T) {
+		names := hosts.Draw(run, "names")
+		_, refused := dns.NewTable(names)
+
+		err := writeFile(folder, guestconn.NetworkStatementPath, new(networkStatement(names)))
+		if err != nil || refused != nil {
+			run.Fatal(err, refused)
+		}
+
+		data, err := os.ReadFile(filepath.Clean(name))
+		text := string(data)
+
+		if got := dotted.FindAllString(text, -1); err != nil || !slices.Equal(got, names) {
+			run.Errorf("%v: the text names %q, and not %q", err, got, names)
+		}
+
+		if !strings.HasPrefix(text, first) || !strings.HasSuffix(text, ".\n") ||
+			strings.Contains(text, none) != (len(names) == 0) {
+			run.Errorf("with %d names, the text is %q", len(names), text)
+		}
+
+		file, err := os.Stat(name)
+		around, errAround := os.Stat(parent)
+
+		if err != nil || errAround != nil ||
+			file.Mode() != 0o444 || around.Mode() != os.ModeDir|0o755 {
+			run.Errorf("%v, %v: the modes aren't 0444 in 0755", err, errAround)
+		}
+	}
+
+	rapid.Check(t, check)
+}
+
+// As above, only a guest has ownFolder.
+func TestNetworkStatementNotWritten(t *testing.T) {
+	t.Parallel()
+
+	err := WriteNetworkStatement([]string{"llm.afakt.internal"})
+	if err == nil || !strings.HasPrefix(err.Error(), "write "+ownFolder+"/info/network.md: ") {
+		t.Error("got", err)
 	}
 }
 

@@ -441,7 +441,7 @@ func TestLimits(t *testing.T) {
 		t.Cleanup(func() { _ = listener.Close() })
 	}
 
-	for _, folder := range []string{"/var/log", "/.afakt/private", "/root/home"} {
+	for _, folder := range []string{"/var/log", "/.afakt/info", "/.afakt/private", "/root/home"} {
 		err = os.MkdirAll(folder, 0o700)
 		if err != nil {
 			t.Fatal(err)
@@ -453,6 +453,7 @@ func TestLimits(t *testing.T) {
 		"write /tmp: allowed",
 		"write /root/home: allowed",
 		"read /usr: allowed",
+		"read /.afakt/info: allowed",
 		"read /.afakt/private: refused",
 		"signal parent: refused",
 		"connect 443: allowed",

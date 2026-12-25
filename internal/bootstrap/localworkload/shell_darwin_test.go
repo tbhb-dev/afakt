@@ -28,6 +28,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 type shellGuest struct {
@@ -811,7 +812,8 @@ func TestShellResize(t *testing.T) {
 	}
 }
 
-// The script runs on the host, with a temporary file in place of /etc/passwd.
+// The script runs on the host, with temporary files in place of /etc/passwd and
+// of the network statement. A missing statement prints nothing.
 func TestLoginShell(t *testing.T) {
 	t.Parallel()
 
@@ -824,27 +826,54 @@ func TestLoginShell(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, test := range []struct{ name, shell, terminalType, want string }{
-		{name: "user's shell", shell: userShell, terminalType: xterm, want: "user-shell -l xterm\n"},
-		{name: "unset TERM", shell: userShell, terminalType: "", want: "user-shell -l dumb\n"},
-		{name: "fallback", shell: filepath.Join(dir, "absent"), terminalType: xterm, want: "/bin/sh xterm\n"},
+	statement := filepath.Join(dir, "network.md")
+
+	err = os.WriteFile(statement, []byte("afakt closed it.\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	absent := filepath.Join(dir, "absent")
+
+	for _, test := range []struct{ name, shell, statement, terminalType, want string }{
+		{
+			name: "user's shell", shell: userShell, statement: absent, terminalType: xterm,
+			want: "user-shell -l xterm\n",
+		},
+		{
+			name: "statement first", shell: userShell, statement: statement, terminalType: xterm,
+			want: "afakt closed it.\nuser-shell -l xterm\n",
+		},
+		{
+			name: "unset TERM", shell: userShell, statement: absent, terminalType: "",
+			want: "user-shell -l dumb\n",
+		},
+		{
+			name: "fallback", shell: absent, statement: absent, terminalType: xterm,
+			want: "/bin/sh xterm\n",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			checkLoginShell(t, test.shell, test.terminalType, test.want)
+			script := replaceOnce(t, loginShell, guestconn.NetworkStatementPath, test.statement)
+			checkLoginShell(t, script, test.shell, test.terminalType, test.want)
 		})
 	}
 }
 
-func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
+func replaceOnce(t *testing.T, script, old, replacement string) string {
 	t.Helper()
 
-	const passwdPath = "/etc/passwd"
-
-	if strings.Count(loginShell, passwdPath) != 1 {
-		t.Fatalf("login shell script: %s", loginShell)
+	if strings.Count(script, old) != 1 {
+		t.Fatalf("login shell script: %s", script)
 	}
+
+	return strings.Replace(script, old, replacement, 1)
+}
+
+func checkLoginShell(t *testing.T, script, userShell, terminalType, want string) {
+	t.Helper()
 
 	dir := t.TempDir()
 	passwd := filepath.Join(dir, "passwd")
@@ -856,14 +885,14 @@ func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 		t.Fatal(err)
 	}
 
-	script := strings.Replace(loginShell, passwdPath, passwd, 1)
+	script = replaceOnce(t, script, "/etc/passwd", passwd)
 	//nolint:gosec // The script and its arguments come from this test.
 	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", script, "sh", terminalType)
 	command.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
 	command.Stdin = strings.NewReader("echo \"$0 $TERM\"\n")
 
 	output, err := command.Output()
-	if err != nil || !strings.HasSuffix(string(output), want) {
+	if err != nil || string(output) != want {
 		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
 	}
 }
