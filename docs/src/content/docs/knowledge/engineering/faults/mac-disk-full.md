@@ -45,6 +45,8 @@ x-afakt-code:
     names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add]
+  - file: internal/adapter/outbound/agentstore/store.go
+    names: [AppendTranscript]
 ---
 
 # The Mac's disk fills up
@@ -65,6 +67,7 @@ Other parts of afakt meet a full disk too:
 - **`afaktup`** can't install an update. The old version keeps working.
 - **[`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version)** fails if two copies of the database don't fit. It deletes what it copied, and changes neither the database nor an earlier copy.
 - **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
+- **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.
 
 ## Cause
 

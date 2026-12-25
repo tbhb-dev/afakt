@@ -614,10 +614,12 @@ const COLOR_SPACE_IDS = {
   xyz: "xyz-d65",
 };
 
+// DTCG writes a component that a color doesn't have, such as a gray's hue,
+// as "none", which colorjs.io takes as null.
 function toColor(value) {
   return new Color(
     COLOR_SPACE_IDS[value.colorSpace] ?? value.colorSpace,
-    value.components,
+    value.components.map((c) => (c === "none" ? null : c)),
     value.alpha ?? 1,
   );
 }
@@ -721,12 +723,48 @@ function composite(foreground, background) {
   };
 }
 
-// One contrast pair in one permutation, through Terrazzo's
-// a11y/min-contrast rule: the problem, or null when the pair passes.
-// WCAG 2's ratio is for opaque colors, and the rule reads alpha as 1, so a
-// translucent foreground is first composited over the background. A
-// translucent background is refused: what shows through it isn't known.
-async function contrastProblem(pair, level, input, tokens, sources) {
+// The ids that a rule's patterns name: those that match a pattern without a
+// leading "!" and no pattern with one. "*" matches any characters, dots
+// included. A pattern that matches no id is a problem, as is one whose every
+// match is excluded, so a renamed token can't drop out of a rule unseen.
+function select(patterns, ids, where, problems) {
+  const globs = [patterns].flat().map((pattern) => {
+    const excludes = pattern.startsWith("!");
+    const source = (excludes ? pattern.slice(1) : pattern)
+      .split("*")
+      .map((part) => part.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"))
+      .join(".*");
+    return { pattern, excludes, regexp: new RegExp(`^${source}$`) };
+  });
+  const excluded = (id) => globs.some((g) => g.excludes && g.regexp.test(id));
+  const selected = new Set();
+  for (const { pattern, excludes, regexp } of globs) {
+    const matches = ids.filter(
+      (id) => regexp.test(id) && (excludes || !excluded(id)),
+    );
+    if (matches.length === 0) {
+      problems.push(`${where}: ${pattern} matches no token`);
+    }
+    if (!excludes) {
+      for (const id of matches) {
+        selected.add(id);
+      }
+    }
+  }
+  return selected;
+}
+
+// The WCAG 2 minimum ratios, for text and for large text.
+const MINIMUM_CONTRAST = {
+  AA: { text: 4.5, large: 3 },
+  AAA: { text: 7, large: 4.5 },
+};
+
+// One contrast pair in one permutation: the problem, or null when the pair
+// passes. WCAG 2's ratio is for opaque colors, so a translucent foreground
+// is first composited over the background. A translucent background is
+// refused: what shows through it isn't known.
+function contrastProblem(pair, level, input, tokens) {
   const where = `contrast pair ${pair.foreground} on ${pair.background}`;
   for (const id of [pair.foreground, pair.background]) {
     if (tokens[id]?.$type !== "color") {
@@ -737,56 +775,90 @@ async function contrastProblem(pair, level, input, tokens, sources) {
   if (bgAlpha < 1) {
     return `${where}: ${pair.background} has alpha ${bgAlpha}, and a translucent background's contrast depends on what lies behind it; pair the foreground with an opaque background (when ${label(input)})`;
   }
-  const fgAlpha = tokens[pair.foreground].$value.alpha ?? 1;
+  let foreground = tokens[pair.foreground].$value;
+  const fgAlpha = foreground.alpha ?? 1;
   let over = "";
   if (fgAlpha < 1) {
-    tokens = {
-      ...tokens,
-      [pair.foreground]: {
-        ...tokens[pair.foreground],
-        $value: composite(
-          tokens[pair.foreground].$value,
-          tokens[pair.background].$value,
-        ),
-      },
-    };
+    foreground = composite(foreground, tokens[pair.background].$value);
     over = ` (${pair.foreground} at alpha ${fgAlpha}, composited over ${pair.background})`;
   }
-  const config = defineConfig(
-    {
-      lint: {
-        rules: {
-          "a11y/min-contrast": [
-            "error",
-            {
-              level,
-              pairs: [
-                {
-                  foreground: pair.foreground,
-                  background: pair.background,
-                  largeText: Boolean(pair.large_text),
-                },
-              ],
-            },
-          ],
-        },
-      },
-    },
-    { cwd: pathToFileURL(`${process.cwd()}/`) },
+  const minimum = MINIMUM_CONTRAST[level][pair.large_text ? "large" : "text"];
+  const ratio = toColor(foreground).contrast(
+    toColor(tokens[pair.background].$value),
+    "WCAG21",
   );
-  const reports = [];
-  const logger = new Logger();
-  logger.error = (...entries) => reports.push(...entries);
-  await lintRunner({ tokens, sources, config, logger });
-  // The rule reports "Pair 1 failed; expected 4.5, got 3.18 (AA)", then the
-  // runner a count, labelled "lint".
-  const report = reports.find((r) => r.label !== "lint");
-  if (!report) {
+  if (ratio >= minimum) {
     return null;
   }
-  const detail = report.message.replace(/^Pair \d+ failed; /, "");
   const size = pair.large_text ? " for large text" : "";
-  return `${where} fails WCAG 2 ${level}${size}: ${detail}${over} (when ${label(input)})`;
+  // Rounded down, so a ratio just below the minimum doesn't read as it.
+  const shown = Math.floor(ratio * 100) / 100;
+  return `${where} fails WCAG 2 ${level}${size}: expected ${minimum}, got ${shown} (${level})${over} (when ${label(input)})`;
+}
+
+// A token's resolved value as one string: equal strings are equal values. A
+// color's hex only repeats its components, and its alpha is 1 when left out.
+function valueKey({ $type, $value }) {
+  return JSON.stringify([$type, $value], (_, value) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    const plain =
+      "colorSpace" in value
+        ? { ...value, alpha: value.alpha ?? 1, hex: undefined }
+        : value;
+    return Object.fromEntries(
+      Object.entries(plain).sort(([a], [b]) => a.localeCompare(b)),
+    );
+  });
+}
+
+// alias_rules, in every permutation: each token a rule names is an alias as
+// a whole, as written in the file that wins there; its direct target is one
+// the rule allows; and its value is that of no forbidden token. Patterns
+// that match nothing go to `unmatched`.
+function aliasProblems(rules, resolution, resolved, ids, unmatched) {
+  const problems = new Problems();
+  const written = resolved.map(({ input }) => resolution.tokens(input));
+  for (const [i, rule] of rules.entries()) {
+    const where = `alias_rules[${i}]`;
+    const named = select(rule.tokens, ids, where, unmatched);
+    const targets = select(rule.targets, ids, where, unmatched);
+    const forbidden = rule.not_values_of
+      ? [...select(rule.not_values_of, ids, where, unmatched)]
+      : [];
+    for (const [p, { input, tokens }] of resolved.entries()) {
+      const values = new Map(forbidden.map((id) => [valueKey(tokens[id]), id]));
+      for (const id of named) {
+        // A token the files don't write with a $value counts as no alias.
+        const source = written[p].get(id);
+        const file = source?.file ?? resolution.rel;
+        const target = aliasOf(source?.value);
+        if (target === undefined) {
+          problems.add(
+            file,
+            `${id} isn't an alias, which ${where} requires`,
+            input,
+          );
+        } else if (!targets.has(target)) {
+          problems.add(
+            file,
+            `${id} aliases ${target}, which ${where} doesn't allow`,
+            input,
+          );
+        }
+        const same = values.get(valueKey(tokens[id]));
+        if (same !== undefined) {
+          problems.add(
+            file,
+            `${id} has the value of ${same}, which ${where} doesn't allow`,
+            input,
+          );
+        }
+      }
+    }
+  }
+  return problems.list(resolved.length);
 }
 
 // Two-space JSON with each array of numbers on one line, or on a line of its
@@ -808,30 +880,45 @@ function formatJson(value) {
 
 // tokens_test.
 async function check(resolverPath, options) {
-  const { resolution, parsed, resolved } = await load(resolverPath);
-  const pairs = options.contrast ?? [];
+  const { resolution, resolved } = await load(resolverPath);
   const level = options.contrast_level ?? "AA";
-  const problems = [];
-  for (const { input, tokens } of resolved) {
-    for (const pair of pairs) {
-      const problem = await contrastProblem(
-        pair,
-        level,
-        input,
-        tokens,
-        parsed.sources,
-      );
-      if (problem) {
-        problems.push(`${resolution.rel}: ${problem}`);
-      }
-    }
-  }
+  // The structure check has shown that every permutation has the same ids.
+  const ids = Object.keys(resolved[0].tokens);
+  const unmatched = [];
+  const pairs = (options.contrast ?? []).flatMap((entry, i) => {
+    const where = `contrast[${i}]`;
+    const foregrounds = select(entry.foreground, ids, where, unmatched);
+    const backgrounds = [...select(entry.background, ids, where, unmatched)];
+    return [...foregrounds].flatMap((foreground) =>
+      backgrounds.map((background) => ({
+        foreground,
+        background,
+        large_text: entry.large_text,
+      })),
+    );
+  });
+  const aliases = aliasProblems(
+    options.alias_rules ?? [],
+    resolution,
+    resolved,
+    ids,
+    unmatched,
+  );
+  const contrast = resolved.flatMap(({ input, tokens }) =>
+    pairs
+      .map((pair) => contrastProblem(pair, level, input, tokens))
+      .filter((problem) => problem !== null),
+  );
+  const problems = [
+    ...unmatched.map((p) => `${resolution.rel}: ${p}`),
+    ...aliases,
+    ...contrast.map((p) => `${resolution.rel}: ${p}`),
+  ];
   if (problems.length > 0) {
     fail(problems);
   }
-  const count = Object.keys(resolved[0].tokens).length;
   console.log(
-    `tokens check: ${count} tokens, ${resolved.length} permutations, ${resolution.files.size} files, ${pairs.length} contrast pairs`,
+    `tokens check: ${ids.length} tokens, ${resolved.length} permutations, ${resolution.files.size} files, ${pairs.length} contrast pairs`,
   );
 }
 

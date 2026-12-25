@@ -2,7 +2,7 @@
   "name": "afakt-rules-tokens-toolchain",
   "private": true,
   "type": "module",
-  "description": "The npm tools behind @afakt_rules_tokens//:defs.bzl: Terrazzo's parser, CSS plugin and token tools (for prefixed variable names), Radix Colors for radix_palettes, and colorjs.io, the color library Terrazzo itself uses, to composite translucent colors for contrast.",
+  "description": "The npm tools behind @afakt_rules_tokens//:defs.bzl: Terrazzo's parser, CSS plugin and token tools (for prefixed variable names), Radix Colors for radix_palettes, and colorjs.io, the color library Terrazzo itself uses, for contrast ratios.",
   "dependencies": {
     "@radix-ui/colors": "3.0.0",
     "@terrazzo/parser": "2.11.0",

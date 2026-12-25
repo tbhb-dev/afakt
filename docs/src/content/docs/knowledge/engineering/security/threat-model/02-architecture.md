@@ -28,7 +28,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | Guest | Its own Linux kernel | Runs containerd and one Alpine container. The user's commands run in that container |
 | State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
-| Model provider | Anthropic | Answers model requests |
+| Model provider | Anthropic or OpenAI | Answers model requests |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
 
@@ -52,7 +52,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Guest to the supervisor | One virtual socket connection for each boot, with Transport Layer Security (TLS) 1.3 and HTTP/2. The guest dials it. Each side accepts only the other one's certificate for this boot. The supervisor then closes the port |
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
-| `afakt-server` to the model provider | HTTPS to `api.anthropic.com`, with the user's credential |
+| `afakt-server` to the model provider | HTTPS to `api.anthropic.com` for Claude Code or `chatgpt.com` for Codex, with the user's credential |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
 
 ## Critical paths

@@ -237,6 +237,26 @@ func (p Provider) DiscardLost(workloadID string) error {
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }
 
+// discardAbandoned removes the lost workloads whose callers wanted none of them,
+// such as one of a caller that died while it fetched the images.
+func (p Provider) discardAbandoned() {
+	entries, _ := os.ReadDir(p.State) // Without the folder, there's nothing to remove.
+	for _, entry := range entries {
+		dir := filepath.Join(p.State, entry.Name())
+
+		record, err := readBoot(dir)
+		if err != nil || record.Client == nil || !record.Client.Remove {
+			continue
+		}
+
+		err = p.DiscardLost(record.Spec.Labels[idLabel]) // It refuses a held lock.
+		// ast-grep-ignore: fault-handling-002 -- The workload stays listed, and the next run tries again.
+		if err != nil && !errors.Is(err, errHeld) {
+			slog.Warn("abandoned workload not removed", "folder", dir, "reason", err)
+		}
+	}
+}
+
 // removeLocal removes the log after the other files, so that a supervisor can
 // still log which of those stayed. The folder goes last: while anything stays,
 // the workload's ID still finds it, and the next deletion removes the rest.

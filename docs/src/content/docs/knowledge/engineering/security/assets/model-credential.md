@@ -20,7 +20,7 @@ x-afakt-relations:
 
 # Model credential (AF8)
 
-The user's credential for a model provider, which an LLM profile names. It's a token for Claude Code.
+The user's credential for a model provider, which an LLM profile names. For Claude Code, it's a token. For Codex, it's the whole file `auth.json` of a ChatGPT sign-in, which also has a refresh token.
 
 | Class | Crosses |
 | --- | --- |
@@ -36,4 +36,4 @@ The copy in memory goes away when the server stops. afakt has no command that de
 
 ## Controls
 
-The server gives it only to the provider ([C12](../controls/credential-in-the-server.md)). Only the user's own programs can use it through the server ([C13](../controls/private-model-socket.md)).
+The server gives it only to the provider ([C12](../controls/credential-in-the-server.md)). From a Codex sign-in, it sends the access token and the account ID, and never the refresh token. Only the user's own programs can use it through the server ([C13](../controls/private-model-socket.md)).

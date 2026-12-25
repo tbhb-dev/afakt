@@ -9,7 +9,7 @@ macros fail with exactly the messages they return.
 """
 
 load("@rules_testing//lib:test_suite.bzl", "test_suite")
-load("//private:tokens.bzl", "contrast_error", "main_repo_file_error", "name_error", "radix_palette_files", "radix_scales_error")
+load("//private:tokens.bzl", "alias_rules_error", "contrast_error", "main_repo_file_error", "name_error", "radix_palette_files", "radix_scales_error")
 
 def _test_contrast_valid(env):
     pairs = [
@@ -24,7 +24,7 @@ def _test_contrast_level(env):
 
 def _test_contrast_missing_key(env):
     error = contrast_error([{"foreground": "color.text"}], "AA")
-    env.expect.that_str(error).equals("contrast[0]: background must be a token id, such as color.text")
+    env.expect.that_str(error).equals("contrast[0]: background must be a token id, a pattern or a list of them, such as color.text or color.fg.*")
 
 def _test_contrast_unknown_key(env):
     error = contrast_error([{"background": "b", "fg": "f", "foreground": "f"}], "AA")
@@ -36,6 +36,44 @@ def _test_contrast_not_a_dict(env):
 def _test_contrast_large_text(env):
     error = contrast_error([{"background": "b", "foreground": "f", "large_text": "yes"}], "AA")
     env.expect.that_str(error).equals("contrast[0]: large_text must be True or False")
+
+def _test_contrast_patterns(env):
+    pairs = [{"background": "color.surface*", "foreground": ["color.fg.*", "!color.fg.inverse*"]}]
+    env.expect.that_bool(contrast_error(pairs, "AA") == None).equals(True)
+
+def _test_contrast_bad_patterns(env):
+    shape = "contrast[0]: foreground must be a token id, a pattern or a list of them, such as color.text or color.fg.*"
+    for foreground in ["", "!", [], ["a", ""], ["a", 1], {"a": "b"}]:
+        error = contrast_error([{"background": "b", "foreground": foreground}], "AA")
+        env.expect.that_str(error).equals(shape)
+
+def _test_contrast_only_exclusions(env):
+    error = contrast_error([{"background": ["!a", "!b"], "foreground": "f"}], "AA")
+    env.expect.that_str(error).equals("contrast[0]: background needs a pattern without !, since ! only excludes")
+
+def _test_alias_rules_valid(env):
+    rules = [
+        {"targets": ["*", "!docs.*"], "tokens": "docs.*"},
+        {"not_values_of": "palette.red.*", "targets": "color.*", "tokens": ["docs.diagram.*"]},
+    ]
+    env.expect.that_bool(alias_rules_error(rules) == None).equals(True)
+    env.expect.that_bool(alias_rules_error([]) == None).equals(True)
+
+def _test_alias_rules_not_a_dict(env):
+    env.expect.that_str(alias_rules_error(["docs.*"])).equals("alias_rules[0]: expected a dict with tokens and targets, got \"docs.*\"")
+
+def _test_alias_rules_unknown_key(env):
+    error = alias_rules_error([{"target": "a", "tokens": "b"}])
+    env.expect.that_str(error).equals("alias_rules[0]: unknown key \"target\"; the keys are not_values_of, targets, tokens")
+
+def _test_alias_rules_missing_key(env):
+    shape = " must be a token id, a pattern or a list of them, such as color.text or color.fg.*"
+    env.expect.that_str(alias_rules_error([{"targets": "a"}])).equals("alias_rules[0]: tokens" + shape)
+    env.expect.that_str(alias_rules_error([{"tokens": "a"}])).equals("alias_rules[0]: targets" + shape)
+
+def _test_alias_rules_empty_not_values_of(env):
+    error = alias_rules_error([{"not_values_of": [], "targets": "a", "tokens": "b"}])
+    env.expect.that_str(error).contains("alias_rules[0]: not_values_of must be a token id")
 
 def _test_scales_valid(env):
     env.expect.that_bool(radix_scales_error(["blue", "slate"]) == None).equals(True)
@@ -74,10 +112,18 @@ def rules_test_suite(name):
     test_suite(
         name = name,
         basic_tests = [
+            _test_alias_rules_empty_not_values_of,
+            _test_alias_rules_missing_key,
+            _test_alias_rules_not_a_dict,
+            _test_alias_rules_unknown_key,
+            _test_alias_rules_valid,
+            _test_contrast_bad_patterns,
             _test_contrast_large_text,
             _test_contrast_level,
             _test_contrast_missing_key,
             _test_contrast_not_a_dict,
+            _test_contrast_only_exclusions,
+            _test_contrast_patterns,
             _test_contrast_unknown_key,
             _test_contrast_valid,
             _test_main_repo_file,

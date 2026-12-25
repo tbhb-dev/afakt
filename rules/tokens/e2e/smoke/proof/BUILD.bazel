@@ -237,6 +237,168 @@ expect_failure_test(
     test = ":proof_weight",
 )
 
+# contrast and alias_rules over one set of tokens: lists and exclusions of
+# patterns that pass. color.fg.faint is just below 4.5:1 on white, so the
+# exclusion is what lets this pass. color.fg.body is an oklch gray, whose
+# hue is "none".
+PATTERN_TOKENS = glob(["patterns/*.tokens.json"])
+
+tokens_test(
+    name = "patterns_test",
+    srcs = PATTERN_TOKENS,
+    alias_rules = [{
+        "not_values_of": "palette.*",
+        "targets": [
+            "color.*",
+            "status.*",
+            "!color.surface.*",
+        ],
+        "tokens": [
+            "button.*",
+            "!button.literal",
+            "!button.bad",
+        ],
+    }],
+    contrast = [{
+        "background": "color.surface.*",
+        "foreground": [
+            "color.fg.*",
+            "color.accent",
+            "!color.fg.faint",
+        ],
+    }],
+    resolver = "patterns/tokens.resolver.json",
+)
+
+# A list reaches every token it names, and the ratio is compared unrounded:
+# 4.4987 fails 4.5, and reads as 4.49.
+tokens_test(
+    name = "proof_contrast_list",
+    srcs = PATTERN_TOKENS,
+    contrast = [{
+        "background": [
+            "color.surface.page",
+            "color.surface.raised",
+        ],
+        "foreground": [
+            "color.accent",
+            "color.fg.f*",
+        ],
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_contrast_list_fails",
+    pattern = r"proof/patterns/tokens.resolver.json: contrast pair color.fg.faint on color.surface.raised fails WCAG 2 AA: expected 4.5, got 4.49 \(AA\) \(when mode=dark\)",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_contrast_list",
+)
+
+tokens_test(
+    name = "proof_no_match",
+    srcs = PATTERN_TOKENS,
+    contrast = [{
+        "background": "color.surface.page",
+        "foreground": [
+            "color.fg.body",
+            "color.foo.*",
+        ],
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_no_match_fails",
+    pattern = r"proof/patterns/tokens.resolver.json: contrast\[0\]: color.foo.\* matches no token",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_no_match",
+)
+
+# An exclusion that removes every match leaves a pattern with none.
+tokens_test(
+    name = "proof_all_excluded",
+    srcs = PATTERN_TOKENS,
+    alias_rules = [{
+        "targets": "*",
+        "tokens": [
+            "button.ok",
+            "!button.*",
+        ],
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_all_excluded_fails",
+    pattern = r"proof/patterns/tokens.resolver.json: alias_rules\[0\]: button.ok matches no token",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_all_excluded",
+)
+
+tokens_test(
+    name = "proof_alias_literal",
+    srcs = PATTERN_TOKENS,
+    alias_rules = [{
+        "targets": "color.*",
+        "tokens": "button.literal",
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_alias_literal_fails",
+    pattern = r"proof/patterns/a.tokens.json: button.literal isn't an alias, which alias_rules\[0\] requires",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_alias_literal",
+)
+
+tokens_test(
+    name = "proof_alias_target",
+    srcs = PATTERN_TOKENS,
+    alias_rules = [{
+        "targets": [
+            "*",
+            "!palette.*",
+        ],
+        "tokens": "button.bad",
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_alias_target_fails",
+    pattern = r"proof/patterns/a.tokens.json: button.bad aliases palette.red, which alias_rules\[0\] doesn't allow",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_alias_target",
+)
+
+# badge.fg reaches the palette's dark red through an allowed alias. That is
+# palette.red's value in dark mode only: in light mode it is another red.
+tokens_test(
+    name = "proof_alias_value",
+    srcs = PATTERN_TOKENS,
+    alias_rules = [{
+        "not_values_of": "palette.*",
+        "targets": "status.*",
+        "tokens": "badge.*",
+    }],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_alias_value_fails",
+    pattern = r"proof/patterns/dark.tokens.json: badge.fg has the value of palette.red, which alias_rules\[0\] doesn't allow \(when mode=dark\)",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_alias_value",
+)
+
 # Pruning follows aliases out of kept scales: brand.10 aliases red, and the
 # shadow's color part names glow.9, which aliases blue. Every var() the CSS
 # writes must be declared, and only the unused scale is left out.

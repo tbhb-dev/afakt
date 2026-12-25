@@ -5,12 +5,15 @@
 package run
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -20,6 +23,8 @@ import (
 var (
 	errCommand = errors.New("give a command, and put -- before it")
 	errImage   = errors.New("--image needs a value")
+	errNoInput = errors.New("-t needs -i too: give -it")
+	errNoTTY   = errors.New("-t needs a terminal on standard input: in a script, leave -t out")
 )
 
 // Runner runs a command in a new workload.
@@ -30,27 +35,32 @@ type Runner func(
 // NewCmdRun constructs the run command.
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run [--image REF] [--llm-profile NAME] [--rm] [-i] -- COMMAND [ARG...]"
+	cmd.Use = "run [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -- COMMAND [ARG...]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version\n" +
-		"  echo hi | afakt workload run --local -i --rm -- cat"
+		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
+		"  afakt workload run --local -it --rm -- sh"
 	factory.RequireLocal(cmd)
 	profile := factory.AddLLMProfile(cmd)
 
-	var opts workload.LocalRun
+	var (
+		opts workload.LocalRun
+		tty  bool
+	)
 
 	cmd.Flags().StringVar(&opts.Options.Image, "image", "", "Container image reference")
 	cmd.Flags().BoolVar(&opts.Remove, "rm", false, "Delete the workload afterwards")
 	cmd.Flags().BoolVarP(
 		&opts.Streams.Input, "interactive", "i", false, "Pass standard input to the command",
 	)
+	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "Give the command a terminal")
 
 	// A usage error is afakt's own failure too, or it would read as the command's.
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
-		return tool(checkFlags(requireLocal, command, args, opts))
+		return tool(checkFlags(requireLocal, command, args, opts, tty))
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
 		return tool(cmdutil.FlagErrorFunc(command, err))
@@ -66,6 +76,11 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 		}
 
 		opts.Command = args
+
+		if tty {
+			terminalType, _ := deps.LookupEnv("TERM")
+			opts.Streams.Terminal = cmp.Or(terminalType, "dumb")
+		}
 
 		var stdin io.Reader
 		if opts.Streams.Input {
@@ -84,6 +99,7 @@ func checkFlags(
 	command *cobra.Command,
 	args []string,
 	opts workload.LocalRun,
+	tty bool,
 ) error {
 	err := require(command, args)
 	switch {
@@ -94,7 +110,25 @@ func checkFlags(
 		err = cmdutil.FlagErrorFunc(command, errCommand)
 	}
 
+	if err == nil && tty {
+		err = checkTerminal(command, opts.Streams.Input)
+	}
+
 	return errors.Join(err)
+}
+
+// checkTerminal refuses -t without the input and the terminal that it needs.
+func checkTerminal(command *cobra.Command, input bool) error {
+	if !input {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoInput))
+	}
+
+	stdin, ok := command.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(stdin.Fd())) {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoTTY))
+	}
+
+	return nil
 }
 
 // tool marks err as afakt's own failure, unless it's an interruption.

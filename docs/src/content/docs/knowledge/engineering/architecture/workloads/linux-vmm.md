@@ -221,7 +221,7 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 | `$XDG_STATE_HOME/afakt/` | State files and logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
-| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder, and `afakt` prints a warning |
+| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder |
 
 These variables come from the [specification for base directories](https://specifications.freedesktop.org/basedir/latest/). A worker that runs as a system service takes `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` from [systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) instead.
 
