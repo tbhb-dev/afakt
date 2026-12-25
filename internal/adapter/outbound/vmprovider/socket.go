@@ -60,6 +60,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 	go func() {
 		defer close(done)
 
+		// ast-grep-ignore: fault-handling-003 -- Restores a removed control socket while the supervisor runs.
 		for {
 			select {
 			case <-stop:

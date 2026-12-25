@@ -57,7 +57,7 @@ The supervisor starts the main process only when `run` asks for its output, and 
 
 ## Detection
 
-The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125. A second interrupt returns status 2. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
+The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125 with `write the command's output` and the reason. A second interrupt returns 2. The error is then `stopped waiting, so the workload stops its command`. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
 ## Handling
 
