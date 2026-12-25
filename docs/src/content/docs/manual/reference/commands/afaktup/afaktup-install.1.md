@@ -38,7 +38,7 @@ Installs all programs of the newest release for the current user, and adds the c
 
 It verifies the release's signature before it downloads the release. Then it starts each new program except `afaktup` once, and `afakt` changes to the new version only if they all work. Otherwise the version that you had stays. `afaktup` itself can still change to the new version. If another `afaktup` is changing the installation, `install` waits for it.
 
-Run `install` again at any time. It downloads the newest release again, and restores programs that are missing or damaged. If an earlier run stopped partway, it finishes the work. A version that's newer than the list stays. Each version has a folder of its own, so programs that run keep working, and `install` removes old versions that no program runs from. On a Mac, the versions are in `~/Library/Application Support/dev.afaktup`. On Linux, they're in `$XDG_DATA_HOME/afaktup`, or `~/.local/share/afaktup` without that variable.
+Run `install` again at any time. It downloads the newest release again, and restores programs that are missing or damaged. If an earlier run stopped partway, it finishes the work. A version that's newer than the list stays. If the list is older than what you have, `install` doesn't download anything. Each version has a folder of its own, so programs that run keep working, and `install` removes old versions that no program runs from. On a Mac, the versions are in `~/Library/Application Support/dev.afaktup`. On Linux, they're in `$XDG_DATA_HOME/afaktup`, or `~/.local/share/afaktup` without that variable.
 
 `install` doesn't turn on automatic updates.
 
