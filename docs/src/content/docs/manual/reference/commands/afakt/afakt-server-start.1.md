@@ -171,7 +171,7 @@ This takes seconds. Run only one at a time for a database, because two would dis
 (
   set -e
   cd ~/Library/Application\ Support/dev.afakt/run
-  test -f server.db.previous
+  test -f server.db.previous || { echo 'server.db.previous is missing' >&2; exit 1; }
   old=$(mktemp -d server.db.old.XXXXXX)
   mv server.db "$old/"
   if [ -e server.db-journal ]; then mv server.db-journal "$old/"; fi
@@ -179,7 +179,7 @@ This takes seconds. Run only one at a time for a database, because two would dis
 )
 ```
 
-If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. Start the earlier version only after every step succeeds.
+If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. To run the commands again, first move any files in the new folder back into `run`. Start the earlier version only after every step succeeds.
 
 ## Environment
 
