@@ -3,11 +3,13 @@ type: Constraint
 sources:
   - resource: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
     title: Working with the Container registry
+  - resource: https://docs.github.com/en/codespaces/reference/allowing-your-codespace-to-access-a-private-registry
+    title: Allowing your codespace to access a private registry
 x-afakt-id: 01majwd6cyfe1ve29stnfnqcs8
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: GitHub
-  fact: requires a classic personal access token to pull a private image outside GitHub Actions
+  fact: requires a classic personal access token to pull a private image outside GitHub Actions and Codespaces
 x-afakt-consequence: GitHub documents no narrower kind of token for this. Anyone can pull a public image without one.
 x-afakt-platforms:
   - macOS
