@@ -43,4 +43,4 @@ Never by afakt. `delete` keeps it, so that it's still there after an attack.
 
 ## Controls
 
-Only the user can open the file. It never grows past 10 MiB. In 10 minutes, connections to the model get at most 100 lines, and so do all others. A guest that uses up those lines can hide what it tries next, but the log still counts it. The guest can cause a line only with a request for a connection ([C4](../controls/one-kind-of-guest-request.md)).
+Only the user can open the file. It never grows past 10 MiB. In 10 minutes, connections to the model get at most 100 lines, and so do all others. A guest that uses up those lines can hide what it tries next. The next line of the same kind has the number of connections without a line. If none follows, the log doesn't show that any are missing. The guest can cause a line only with a request for a connection ([C4](../controls/one-kind-of-guest-request.md)).
