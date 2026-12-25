@@ -23,6 +23,8 @@ const (
 	hostLimit = 5 * time.Second
 	// callLimit is the longest that a call can take.
 	callLimit = time.Hour
+	// clockLimit is how long a guest on a busy computer has to set its clock.
+	clockLimit = 20 * time.Second
 	doneKind  = "done" // The reply to a call that succeeded.
 )
 
@@ -84,6 +86,8 @@ func operationTimeout(operation string) time.Duration {
 		return callLimit
 	case "Shutdown":
 		return SaveLimit
+	case "SyncClock":
+		return clockLimit
 	default:
 		return time.Second
 	}

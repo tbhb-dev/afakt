@@ -20,30 +20,50 @@ import (
 // refuse answers every request from the guest: the host serves none.
 func refuse(net.Conn, string, rpc.Request) error { return workload.ErrUnsupported }
 
+// finish makes a call that only answers whether it worked, and waits for its end.
+func finish(session rpc.Session, operation string, req rpc.Request) error {
+	start := time.Now()
+
+	conn, err := session.Call(operation, req, time.Minute)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	blob, err := rpc.Read(conn)
+	_ = conn.Close()
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if blob.Kind != doneFrame {
+		return fmt.Errorf("%w: %s", errContainer, blob.Reason())
+	}
+
+	fmt.Fprintln(os.Stderr, operation, time.Since(start))
+
+	return nil
+}
+
 func (b boot) prepare(session rpc.Session, attached attachment) error {
+	err := syncClock(func(now int64) error {
+		var req rpc.Request
+
+		req.Unix = now
+
+		return finish(session, "SyncClock", req)
+	})
+	if err != nil {
+		return err
+	}
+
 	var req rpc.Request
 
-	req.Docker, req.Unix = b.Spec.Resources.Docker, time.Now().Unix()
-	for _, operation := range []string{"SyncClock", "EnsureImage"} {
-		start := time.Now()
+	req.Docker = b.Spec.Resources.Docker
 
-		conn, err := session.Call(operation, req, time.Minute)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		blob, err := rpc.Read(conn)
-		_ = conn.Close()
-
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		if blob.Kind != doneFrame {
-			return fmt.Errorf("%w: %s", errContainer, blob.Reason())
-		}
-
-		fmt.Fprintln(os.Stderr, operation, time.Since(start))
+	err = finish(session, "EnsureImage", req)
+	if err != nil {
+		return err
 	}
 
 	req.Command.Args = mainProcess(b.Spec.Command)

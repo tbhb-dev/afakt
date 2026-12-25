@@ -12,6 +12,7 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestDisconnect TestDisconnectBeforeStart TestDisconnectBusyGuest TestFailedFetchManagedRetry
   TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync
   TestKeepExit TestKeychain TestKeychainMissing TestKeychainStatusErrors
+  TestLateClock
   TestMachineChecksScratch TestMainProcess
   TestOwnerLockIsReleased TestOwnerProtocol TestPrepareGivesReason TestRelease TestSave TestSaveOutlastsTheCommand
   TestStartRefusesSize

@@ -35,6 +35,7 @@ const (
 	// The guest closes a call that it has no room for within this. A supervisor
 	// drops one that the guest hasn't taken later than this.
 	refusalLimit = time.Second
+	lateClock    = time.Second // A guest that takes this long gets the time again.
 )
 
 func randomID() string { return rand.Text() }
@@ -68,6 +69,22 @@ func (b boot) ownWorkspace(session rpc.Session) error {
 
 	if exit.Code != 0 {
 		return errWorkspaceOwner
+	}
+
+	return nil
+}
+
+// syncClock sets the guest's clock with set. The time is old by the moment a late
+// guest sets it, so that guest gets the newer time once. Two calls never run at
+// the same time, because the older time could then win.
+func syncClock(set func(now int64) error) error {
+	for range 2 {
+		sent := time.Now()
+
+		err := set(sent.Unix())
+		if err != nil || time.Since(sent) < lateClock {
+			return err
+		}
 	}
 
 	return nil

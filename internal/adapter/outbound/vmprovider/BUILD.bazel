@@ -107,6 +107,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
@@ -118,6 +119,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/control",
@@ -129,6 +131,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/control",
@@ -140,6 +143,7 @@ go_test(
             "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
+            "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],
     }),
