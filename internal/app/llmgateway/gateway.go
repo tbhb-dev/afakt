@@ -129,5 +129,10 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
 	{port.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
 	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{
+		port.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
+			"answer in time. If the Mac shows a window about afakt, a person has to choose " +
+			"Always Allow there",
+	},
 	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }
