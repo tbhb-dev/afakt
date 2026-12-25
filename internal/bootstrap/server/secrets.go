@@ -97,6 +97,7 @@ func startSecrets(
 	lock port.ServerLock, values port.SecretValueStore,
 ) (*secrets.Service, error) {
 	deployment, err := sql.DeploymentID(ctx)
+	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
 	if err != nil {
 		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
 
@@ -113,6 +114,7 @@ func startSecrets(
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The server starts anyway, and the next start tries again.
 	if err != nil {
 		log.WarnContext(ctx, "secret recovery incomplete", "error", err)
 	}
@@ -131,21 +133,35 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 	}
 }
 
+func newCreator(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+	service *secrets.Service, providers map[secret.Type]port.SecretProvider,
+) *secrets.Creator {
+	homes, refusal := signInHomes(ctx, log, cfg)
+
+	return secrets.NewCreator(service, providers, homes, refusal)
+}
+
 // signInHomes returns the folders for vendors' tools, after it has deleted what a crash
-// left there. It returns nil if this server can't create secrets: its database is in
-// memory or in PostgreSQL, or another user could reach the folders. The caller holds
-// the lock of the database.
-//
-//nolint:ireturn // A nil interface is what turns creation off.
-func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secrets.Homes {
-	if cfg.Folders.Store == "" {
-		return nil
-	}
+// left there. If this server can't create secrets, it returns the reason instead: its
+// database is in PostgreSQL or in memory, another user could reach the folders, or the
+// folder failed for another reason that the log names. The caller holds the lock of the
+// database.
+func signInHomes(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (vendortool.Homes, error) {
+	var none vendortool.Homes
 
 	if cfg.PostgresURL != "" {
-		warnLeft(ctx, log, cfg.Folders.Store)
+		if cfg.Folders.Store != "" {
+			warnLeft(ctx, log, cfg.Folders.Store)
+		}
 
-		return nil
+		return none, secrets.ErrPostgres
+	}
+
+	if cfg.Folders.Store == "" {
+		return none, secrets.ErrMemoryDatabase
 	}
 
 	store, err := trustedPath(cfg.Folders.Store)
@@ -155,11 +171,16 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		err = config.PrepareDirectory(homes.Root)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The server starts, and refuses to create secrets.
 	if err != nil {
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
 		warnLeft(ctx, log, cfg.Folders.Store)
 
-		return nil
+		if errors.Is(err, secrets.ErrOpenFolder) {
+			return none, secrets.ErrOpenFolder
+		}
+
+		return none, port.ErrSecretStoreUnavailable
 	}
 
 	err = homes.Sweep()
@@ -167,7 +188,7 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}
 
-	return homes
+	return homes, nil
 }
 
 // warnLeft names the folder for vendors' tools if a crash left something there that this

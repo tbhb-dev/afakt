@@ -12,12 +12,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -95,12 +97,30 @@ func (s *serverSocket) proxy(workloadID, profile string) (*llmproxy.Proxy, []byt
 		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
 	}
 
-	proxy, err := llmproxy.New(authority, llmlink.New(s.dial, workloadID, profile))
+	link := modelLink(s.dial, workloadID, profile, faults.LogReporter{Log: s.log})
+
+	proxy, err := llmproxy.New(authority, link)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
 	}
 
 	return proxy, authority.CertificatePEM(), nil
+}
+
+func modelLink(
+	dial llmlink.Dial, workloadID, profile string, reporter faults.Reporter,
+) *llmlink.Client {
+	return llmlink.New(dial, workloadID, profile, func(ctx context.Context) {
+		reporter.Report(ctx, faults.Report{
+			Fault:     faults.ServerHangs,
+			Subject:   "afakt server",
+			State:     faults.Unresolved,
+			Since:     time.Now(),
+			Tries:     1,
+			Source:    "llmlink.send",
+			LastError: "no answer to the model request",
+		})
+	})
 }
 
 // dial opens a connection to the server, and logs why it can't. The guest can

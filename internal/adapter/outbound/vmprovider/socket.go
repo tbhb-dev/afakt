@@ -76,6 +76,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 				closeSocket()
 
 				replacement, bindErr := plan.bind(handle)
+				// ast-grep-ignore: fault-handling-002 -- The next check retries the repair of control-socket-removed.
 				if bindErr != nil {
 					slog.Error("restore control socket", "error", bindErr)
 

@@ -45,7 +45,7 @@ The manual page says to keep the ID. `run` prints the ID before launch unless th
 
 ## Detection
 
-None. `list` shows each workload with its state and age, but only when someone runs it.
+None automatically. `afakt workload list --local` shows the state and age of the workloads that it lists, but only when someone runs it. A state of `running` doesn't say whether anyone still needs the workload.
 
 ## Handling
 

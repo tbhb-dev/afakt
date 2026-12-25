@@ -396,6 +396,7 @@ func sign(spec *workload.Machine) (*guestconn.Host, error) {
 // discardSigned empties and deletes the initramfs that has the guest's key.
 func discardSigned() {
 	err := guestconn.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
+	// ast-grep-ignore: fault-handling-002 -- The key works for one sign-in only, and later cleanup tries again.
 	if err != nil {
 		slog.Error("the guest's key wasn't deleted", "reason", err)
 	}

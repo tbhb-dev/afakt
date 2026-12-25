@@ -460,6 +460,11 @@ func TestLostWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	why := explainKilled(t.Context(), "gone", killedStatus, errMemory)
+	if !strings.Contains(fmt.Sprint(why), "status 5") {
+		t.Fatal(why)
+	}
+
 	var workloads Workloads
 
 	for _, want := range []string{
@@ -559,42 +564,83 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
-// The first signal reaches a main process, and the second stops the wait. Safety:
-// the first is neither lost nor passed on twice if the guest answers the start as
-// it arrives. Liveness: both work while the guest never answers.
-func TestWait(t *testing.T) {
+func TestRunCleanupAfterKilled(t *testing.T) {
 	t.Parallel()
 
-	for _, answers := range []bool{true, false} {
-		checkWait(t, answers)
+	for _, removeErr := range []error{nil, workload.ErrFilesLeft, os.ErrPermission} {
+		called := false
+		code, err := finishRun(137, nil, true, false, func() error {
+			called = true
+
+			return deletion("demo", removeErr)
+		})
+
+		wantCode, wantErr := 137, errMemory
+		if removeErr != nil {
+			wantCode, wantErr = 0, removeErr
+		}
+
+		if !called || code != wantCode || !errors.Is(err, wantErr) {
+			t.Errorf("cleanup %v: called %t, status %d, err %v", removeErr, called, code, err)
+		}
+	}
+
+	code, err := finishRun(137, nil, false, true, nil)
+	if code != 137 || err != nil {
+		t.Errorf("killed after SIGTERM: status %d, error %v", code, err)
 	}
 }
 
-func checkWait(t *testing.T, answers bool) {
-	t.Helper()
+// Safety: an interrupt that arrives as the guest answers the start is neither
+// lost nor passed on twice.
+func TestWaitAsGuestAnswers(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 1)
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap "exit 3" INT; echo; while :; do sleep 0.05; done`)
+
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	code, _, err := wait(proc, func() {
+		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
+
+		signals <- os.Interrupt
+	}, signals, termGrace)
+	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
+		t.Fatal(code, err)
+	}
+}
+
+// The first signal reaches a main process, and the second stops the wait, also if
+// the guest never answers the start.
+func TestWait(t *testing.T) {
+	t.Parallel()
 
 	guest, _ := newExecGuest(t)
 	reader, writer := io.Pipe()
 	signals := make(chan os.Signal, 2)
-	start := func() {
+
+	go func() {
 		lines := bufio.NewReader(reader)
 		// One line says the trap is set, and the next that it ran.
-		_, _ = lines.ReadString('\n')
-
-		signals <- os.Interrupt
-
-		go func() {
+		for range 2 {
 			_, _ = lines.ReadString('\n')
 
 			signals <- os.Interrupt
-
-			_, _ = io.Copy(io.Discard, lines)
-		}()
-
-		if !answers {
-			<-t.Context().Done()
 		}
-	}
+
+		_, _ = io.Copy(io.Discard, lines)
+	}()
 
 	var command workload.Command
 
@@ -607,10 +653,28 @@ func checkWait(t *testing.T, answers bool) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, err = wait(proc, start, signals)
-	if !errors.Is(err, context.Canceled) || <-guest.sent != workload.Interrupt ||
-		len(guest.sent) != 0 {
-		t.Fatal(answers, err)
+	_, _, err = wait(proc, func() { <-t.Context().Done() }, signals, termGrace)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+
+	guest, _ = newExecGuest(t)
+	reader, writer = io.Pipe()
+	command.Args = shellArgs(`trap "" TERM; echo; exec sleep 60`)
+
+	proc, err = guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	termSignals := make(chan os.Signal, 1)
+
+	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
+
+	code, killed, err := wait(proc, func() {}, termSignals, 100*time.Millisecond)
+	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
+		<-guest.sent != workload.Kill {
+		t.Fatalf("status %d, killed %t, error %v", code, killed, err)
 	}
 }
 
@@ -698,7 +762,7 @@ func TestSilentWorkload(t *testing.T) {
 	go func() { operations = append(operations, <-asked); cancel() }()
 
 	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
-	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
 		t.Fatal(err)
 	}
 

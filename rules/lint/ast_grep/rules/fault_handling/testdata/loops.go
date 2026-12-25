@@ -6,6 +6,7 @@ package fixture
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"time"
 
@@ -157,6 +158,164 @@ func endsInTheElse(ctx context.Context) {
 		}
 
 		time.Sleep(time.Second)
+	}
+}
+
+func asksInTheInitializer(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if _, ok := errors.AsType[*busyError](err); ok {
+			time.Sleep(time.Second)
+
+			continue
+		}
+
+		return err
+	}
+}
+
+func triesAgainAfterADeadline(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+
+		time.Sleep(time.Second)
+	}
+}
+
+func endsInALaterIf(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if ready() {
+			return
+		}
+	}
+}
+
+func checksWhatItGot(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !ready() {
+			continue
+		}
+
+		return
+	}
+}
+
+func logsThatItIsNotReady(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !ready() {
+			slog.InfoContext(ctx, "not ready yet")
+
+			continue
+		}
+
+		return
+	}
+}
+
+func triesAgainAfterATimeoutButNotACancel(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if !errors.Is(err, context.Canceled) && errors.Is(err, context.DeadlineExceeded) {
+			time.Sleep(time.Second)
+
+			continue
+		}
+
+		return err
+	}
+}
+
+// It works after each success, and a separate check ends it.
+func beatsUntilTheShutdown(ctx context.Context, ticker *time.Ticker) {
+	for {
+		<-ticker.C
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		beat()
+
+		if draining() {
+			return
+		}
+	}
+}
+
+// After a success it goes on, so the return below isn't the end of a retry.
+func beatsUntilDrained(ctx context.Context, ticker *time.Ticker) {
+	for {
+		<-ticker.C
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !draining() {
+			beat()
+
+			continue
+		}
+
+		return
+	}
+}
+
+// A later error ends this one, and a success goes on.
+func beatsUntilItCannotHandle(ctx context.Context, ticker *time.Ticker) error {
+	for {
+		<-ticker.C
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		err = handle()
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func beatsUntilTheContextEnds(ctx context.Context) {
+	for {
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if ctx.Err() != nil {
+			return
+		}
 	}
 }
 
