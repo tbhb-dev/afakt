@@ -326,14 +326,15 @@ run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage
-# The guest program confirms a save, so this one boots the image of this commit.
-# The first run's workload ends on TERM, and the second one's ignores it.
+# Both tests need the guest program of this commit, which confirms a save and the
+# end of an input, so they boot its image. The two runs are for the first test:
+# one workload ends on TERM, and the other one ignores it.
 assets=$dir/built
 mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"
