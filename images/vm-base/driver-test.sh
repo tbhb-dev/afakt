@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 # Run the boot test of the Mac VM driver. Fill the inputs folder as vz.yml does,
-# and build the test with
-# `built.sh //internal/adapter/outbound/vz/boottest:boottest_test`.
+# and build the test and its helper for the guest as that does, with built.sh.
 set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 test_binary=${2:?driver boot test binary}
-plist=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/vz.plist
+helper=${3:?dial helper for the guest}
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 dir=$(mktemp -d /tmp/vz-driver.XXXXXX)
 dir=$(cd "$dir" && pwd -P)
 
@@ -35,6 +35,8 @@ cleanup() {
     echo "cannot stop PID ${pids//$'\n'/ }" >&2
     status=1
   fi
+  # An interrupted run shows its log too.
+  cat "$dir/test.log" 2>/dev/null || true
   rm -rf "$dir"
   exit "$status"
 }
@@ -46,10 +48,37 @@ tar -C "$dir" -xf "$inputs/arm64.tar"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS)
 cp "$inputs/workspace.ext4" "$dir/workspace.ext4"
 cp -R "$inputs/oci" "$dir/oci"
+cp "$helper" "$dir/dial"
 cp "$test_binary" "$dir/driver_test"
 chmod u+w "$dir/driver_test"
-/usr/bin/codesign -f -s - --entitlements "$plist" "$dir/driver_test"
+/usr/bin/codesign -f -s - --entitlements "$root/images/vm-base/vz.plist" "$dir/driver_test"
 
-# In the background, so that a signal reaches the traps at once.
-TMPDIR=$dir AFAKT_VZ_TEST=$dir "$dir/driver_test" -test.v -test.timeout=5m &
-wait "$!"
+# Run every test of a binary from its package directory, and require the named ones
+# to pass: `go test` exits 0 after a skip, or without a test that's gone. The
+# security pages can only name a test as one with a real guest if it's here.
+run() {
+  local package=$1 binary=$2 name status=0
+  shift 2
+  # In the background, so that a signal reaches the traps at once.
+  (cd "$root/$package" && TMPDIR=$dir AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
+    -test.timeout=5m) >"$dir/test.log" 2>&1 &
+  wait "$!" || status=$?
+  # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
+  cat "$dir/test.log"
+  mv "$dir/test.log" "$dir/done.log"
+  if grep -q -e '--- SKIP:' "$dir/done.log"; then
+    echo 'a driver test was skipped' >&2
+    status=1
+  fi
+  for name in "$@"; do
+    if ! grep -q -e "^--- PASS: $name " "$dir/done.log"; then
+      echo "$name did not pass" >&2
+      status=1
+    fi
+  done
+  return "$status"
+}
+
+run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBootAndShutdown TestAttach \
+  TestWrongCertificate TestClosedSession TestDestroy TestScratchWithData TestFailedVM \
+  TestBootKey TestStray TestSlowReader TestKilledStarter

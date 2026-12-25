@@ -17,6 +17,8 @@ afakt gives the guest no credential of the user or of a service. With an LLM pro
 
 A guest gets one secret, [the key of its boot](../assets/boot-key.md), which works only for the guest's own connection to the supervisor. This is true whatever the guest does, unless it takes over a process on the Mac.
 
+`TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) boots a real guest and has it save its workspace. It then searches the guest's two writable disks for the whole key, as text and as binary data, and doesn't find it. A key in pieces would escape that search.
+
 ## Upheld by
 
 - Minimal supervisor environment ([C8](../controls/minimal-supervisor-environment.md))

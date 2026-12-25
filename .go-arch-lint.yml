@@ -218,7 +218,6 @@ vendors:
   otel_proto: {in: go.opentelemetry.io/proto/otlp/**}
   logr: {in: github.com/go-logr/logr}
   pty: {in: github.com/creack/pty}
-  yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
   winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
@@ -363,7 +362,7 @@ deps:
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api, domain, s_errs, s_files, s_process]
-    canUse: [rapid]  # As in domain.
+    canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process], canUse: [term, pty]}
   out_vendortool: {mayDependOn: [domain, out_vendortool, driver_secret, s_process, s_files, s_safego], canUse: [semver]}
   driver_secret: {mayDependOn: [drv_macos, driver_secret]}
@@ -455,8 +454,8 @@ deps:
   s_program: {mayDependOn: [s_files, s_process, s_program]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
-    canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty, rapid]  # Only a test can use rapid.
+    mayDependOn: [s_errs, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
+    canUse: [containerd, dns, netlink, xsys, vsock, pty, rapid]  # Only a test can use rapid.
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd, rapid]}
 
