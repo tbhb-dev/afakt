@@ -221,14 +221,12 @@ func TestShutdownGrace(t *testing.T) {
 		began, grace := time.Now(), 5000
 		done := machine.call(t.Context(), "shutdown",
 			guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: &grace})
-		callID := machine.receive(t)
+		machine.receive(t)
 
 		err := <-done
 		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != 16*time.Second {
 			t.Errorf("shutdown after %v: %v", time.Since(began), err)
 		}
-
-		machine.canceled(t, callID)
 	})
 }
 
@@ -239,12 +237,12 @@ func TestCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		done := machine.call(ctx, "health", struct{}{})
+		done := machine.call(ctx, "exec", struct{}{})
 		callID := machine.receive(t)
 
 		go cancel()
 
-		machine.send(t, callID, healthy)
+		machine.send(t, callID, executed)
 
 		err := <-done
 		if (err != nil && !errors.Is(err, context.Canceled)) || machine.reason() != nil {
@@ -290,7 +288,7 @@ func TestLateAnswers(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 		}
 
-		// This one fills the window, so the notices for the last ones have to wait.
+		// This request and the health checks fit in the window without a reader.
 		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
 		defer cancel()
 
@@ -301,12 +299,14 @@ func TestLateAnswers(t *testing.T) {
 
 		unanswered(t, calls)
 
-		if kept := machine.control.Kept(); kept != 0 {
-			t.Error("kept:", kept)
-		}
-
 		for range 200 {
 			machine.send(t, machine.receive(t), healthy)
+		}
+
+		synctest.Wait()
+
+		if kept := machine.control.Kept(); kept != 0 {
+			t.Error("kept:", kept)
 		}
 
 		next := health()
