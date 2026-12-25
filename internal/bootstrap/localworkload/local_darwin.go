@@ -473,7 +473,7 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 			workloadID, cause, workloadID, workload.ErrStopped)
 	}
 
-	guest, err := local.Adopt(workloadID)
+	guest, err := local.Adopt(workloadID) //nolint:contextcheck // Its watch outlives the caller.
 	if err != nil {
 		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
