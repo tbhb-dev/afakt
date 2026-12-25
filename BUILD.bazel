@@ -798,6 +798,19 @@ vale_sync(
     packages = VALE_PACKAGES,
 )
 
+pytest_test(
+    name = "vale_sync_test",
+    srcs = [
+        ".gitignore",
+        ".vale.ini",
+        "test_vale_sync.py",
+    ],
+    args = ["test_vale_sync.py"],
+    coverage = ["test_vale_sync"],
+    path_tools = ["@afakt_rules_vale//:vale"],
+    vale_packages = VALE_PACKAGES,
+)
+
 sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],

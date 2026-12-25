@@ -86,6 +86,12 @@ _deps_of = rule(
     attrs = {"targets": attr.label_list(aspects = [_deps_aspect])},
 )
 
+def _on(platform):
+    return {
+        "//command_line_option:platforms": [str(Label("@rules_go//go/toolchain:" + platform))],
+        str(Label("@rules_go//go/config:pure")): True,
+    }
+
 def _go_targets_test(name, platform, names):
     util.helper_target(_deps_of, name = name + "_subject", targets = [FIXTURE + "/targets:go_targets"], testonly = True)
 
@@ -108,10 +114,7 @@ def _go_targets_test(name, platform, names):
         name = name,
         impl = impl,
         target = name + "_subject",
-        config_settings = {
-            "//command_line_option:platforms": [str(Label("@rules_go//go/toolchain:" + platform))],
-            str(Label("@rules_go//go/config:pure")): True,
-        },
+        config_settings = _on(platform),
     )
 
 # `built` is reached through its binary and `tested` through its test.
@@ -121,6 +124,22 @@ def _test_go_targets_linux(name):
 # The rules for other systems drop out, but their sources stay known.
 def _test_go_targets_darwin(name):
     _go_targets_test(name, "darwin_arm64", ["built_binary", "macos_test", "portable", "run", "tested_test"])
+
+def _skip_macos_test(name, platform, names):
+    util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_cgo_test"], testonly = True)
+    analysis_test(
+        name = name,
+        impl = _expect_reports(*names),
+        target = name + "_subject",
+        config_settings = _on(platform),
+    )
+
+def _test_skip_macos_linux(name):
+    _skip_macos_test(name, "linux_amd64", ["a", "b", "b_cgo_test"])
+
+# The test's report stays, to say which files it covers.
+def _test_skip_macos_darwin(name):
+    _skip_macos_test(name, "darwin_arm64", ["b_cgo_test"])
 
 def _test_rule_kinds(name):
     util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
@@ -451,6 +470,8 @@ def analysis_test_suite(name):
             _test_main_repo_label,
             _test_rule_kinds,
             _test_scopes_to_go_mod,
+            _test_skip_macos_darwin,
+            _test_skip_macos_linux,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,

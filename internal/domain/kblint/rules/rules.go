@@ -197,11 +197,7 @@ func checkRelations(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 				continue
 			}
 
-			resolved := path.Join(path.Dir(page.Path), target)
-			if strings.HasSuffix(target, ".") {
-				resolved = path.Join(resolved, "index.md")
-			}
-
+			resolved := page.Target(target)
 			if corpus.At(resolved) == nil {
 				key := fmt.Sprintf("%s.%s[%d]", relationsKey, name, index)
 				emit(missing(resolved, target, key, page.Place(key)))

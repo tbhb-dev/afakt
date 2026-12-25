@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01man9fhspefk8cye9m269m7bx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a usage limit or an outage of the model provider stops an agent in the middle of its work
+  system: server
+  shall: continue the agent's session when the provider answers again
+x-afakt-reason: Otherwise a limit that resets at night still costs the whole night.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  limit:
+    method: test
+    level: part
+    shows: The provider refuses an account until 10:50, after the third answer of a session. After 10:50 the session goes on by itself, with the same conversation and files.
+  outage:
+    method: test
+    level: part
+    shows: The provider is away for 20 minutes, and then the session goes on by itself.
+  ended-by-a-person:
+    method: test
+    level: part
+    shows: A person ends the launch while it waits for the provider. The session doesn't go on.
