@@ -126,6 +126,8 @@ Canceling a sent `exec` before its answer arrives queues a notice. That call sti
 
 In `TestCancelNotices`, the guest stopped reading until the stream window filled. All 16 notices arrived when the guest resumed reading.
 
+Copying a repository can stall while the guest starts the command or reads the bundle, or while afakt waits for the exit status. The [copy fails after five minutes](repository-copy-fails.md#handling). Only tests call this code today.
+
 ### What to do
 
 Try again later. Ctrl-C ends an `exec` or a `shell` that's still waiting. An open `shell` passes it on to the workload, so press Ctrl-P and then Ctrl-Q instead. That leaves the shell within a second, and its programs may still run in the workload. A test with a stand-in shows that, and nobody has tried it with a real guest that hangs.

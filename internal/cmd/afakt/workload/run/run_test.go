@@ -23,7 +23,10 @@ const (
 	pwd    = "pwd"
 )
 
-var errMissing = errors.New("fetch workload images: not found")
+var (
+	errMissing = errors.New("fetch workload images: not found")
+	errMemory  = errors.New("if nobody killed the command, the workload may have run out of memory")
+)
 
 // ended is a main process that ends with code, or afakt failing with err.
 type ended struct {
@@ -144,12 +147,20 @@ func TestExitStatus(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		main       ended
+		remove     bool   //exhaustruct:optional
 		code       int    //exhaustruct:optional
 		diagnostic string //exhaustruct:optional
 	}{
 		{name: "success", main: ended{}},
 		{name: "command status", main: ended{code: 7}, code: 7},
-		{name: "killed command", main: ended{code: 137}, code: 137},
+		{
+			name: "killed command", main: ended{code: 137, err: errMemory}, code: 137,
+			diagnostic: "error: child-exit: child exited with status 137: " + errMemory.Error() + "\n",
+		},
+		{
+			name: "files left", main: ended{err: workload.ErrFilesLeft}, code: 125, remove: true,
+			diagnostic: "error: failure: " + workload.ErrFilesLeft.Error() + "\n",
+		},
 		{
 			name: "missing image", main: ended{err: errMissing}, code: 125,
 			diagnostic: "error: failure: fetch workload images: not found\n",
@@ -173,7 +184,7 @@ func TestExitStatus(t *testing.T) {
 			)
 
 			err := run.Run(
-				t.Context(), test.main, opts, []string{"true"}, false, io.Discard, io.Discard,
+				t.Context(), test.main, opts, []string{"true"}, test.remove, io.Discard, io.Discard,
 			)
 
 			code := cmdutil.Exit(err, &errs, mode)

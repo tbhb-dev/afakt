@@ -500,12 +500,12 @@ deps:
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil, domain], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
-  afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_exec], canUse: [cobra]}
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
   afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_run], canUse: [cobra]}
-  afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
+  afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
     canUse: [cobra]
@@ -553,7 +553,7 @@ deps:
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, drv_files, drv_files_host, out_stackdump, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, drv_files_host, out_imagecache, out_registryhttp,
-                  out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, drv_files,
+                  out_gitbundle, out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, drv_files,
                   s_program, boot_localworkload]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
