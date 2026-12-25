@@ -40,6 +40,7 @@ go_library(
     # keep
     # Gazelle cannot infer the pure transition from the cgo build tag.
     deps = [
+        "//api/guest/v1",
         "//internal/adapter/control",
         "//internal/adapter/outbound/imagecache",
         "//internal/adapter/outbound/imagedisk",
@@ -115,6 +116,7 @@ go_test(
         "//internal/guest/rpc",
     ] + select({
         "@rules_go//go/platform:android": [
+            "//api/guest/v1",
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/imagedisk",
@@ -122,11 +124,13 @@ go_test(
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/support/files",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:darwin": [
+            "//api/guest/v1",
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/imagedisk",
@@ -134,11 +138,13 @@ go_test(
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/support/files",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:ios": [
+            "//api/guest/v1",
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/imagedisk",
@@ -146,11 +152,13 @@ go_test(
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/support/files",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
+            "//api/guest/v1",
             "//internal/adapter/control",
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/imagedisk",
@@ -158,6 +166,7 @@ go_test(
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/support/files",
+            "//internal/support/guestconn",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/pgregory.net/rapid",
