@@ -33,7 +33,8 @@ const (
 	// long they ran.
 	recently = 5 * time.Second
 	// A schema finding is always about its own page, and checking all of them takes time.
-	othersNote = "On pages that didn't change, this covers links and IDs, but not fields and sections.\n"
+	othersNote = "On pages that didn't change, this covers links, relations, and IDs, " +
+		"but not fields and sections.\n"
 )
 
 var (
@@ -184,8 +185,8 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 
 	findings, shown := arrange(report.Findings, touched)
 	if len(findings) == 0 {
-		return fmt.Sprintf("af kb check: no mistakes. Checked the links and IDs of %d %s, "+
-			"and the fields and sections of the changed ones.\n",
+		return fmt.Sprintf("af kb check: no mistakes. Checked the links, relations, "+
+			"and IDs of %d %s, and the fields and sections of the changed ones.\n",
 			report.Pages, cmdutil.Plural(report.Pages, "page"))
 	}
 

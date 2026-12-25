@@ -43,7 +43,7 @@ Use the direct command to check the repository's knowledge base pages and record
 
 Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 
-The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. Look for the file in the diagnostic. The base commit is an exception, because nobody can repair it: without usable schemas, its pages have no status.
+The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is. The base commit is an exception, because nobody can repair it: without usable schemas, its pages have no status.
 
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
@@ -142,12 +142,12 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-The command reads every page on disk in that checkout, and checks the links and IDs of all pages. To answer fast, it compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
+The command reads every page on disk in that checkout, and checks the links, relations, and IDs of all pages. To answer fast, it compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
 - After them come the number of errors on other pages, up to 10 of those pages, and the command that shows them. The answer leaves out advice on other pages.
-- `no mistakes` means that the changed pages have no errors and no advice, and that the links and IDs of all other pages have no errors.
+- `no mistakes` means that the changed pages have no errors and no advice, and that the links, relations, and IDs of all other pages have no errors.
 - If the check fails, the text says so and gives the reason. For example, an older `af` may be unable to compile the schemas of a newer checkout.
 
 The text has at most 4,000 bytes. It stops after a whole finding, counts the findings that it leaves out, and also leaves out long paths of pages or of the checkout if they don't fit. The counts include older mistakes, because the command doesn't know which change caused a finding.
@@ -164,7 +164,7 @@ The command can't see these changes, so no answer comes for them:
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
 
-The next answer in that checkout counts broken links and duplicate IDs from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
+The next answer in that checkout counts broken links, broken relations, and duplicate IDs from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 
 ### Setup
 
@@ -245,7 +245,7 @@ Answer the hook of an edit that broke a link.
 ```console
 $ echo '{"hook_event_name":"PostToolUse","tool_input":{"file_path":"docs/src/content/docs/a.md"}}' |
     af kb check --format hook
-{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\nOn pages that didn't change, this covers links and IDs, but not fields and sections.\n","hookEventName":"PostToolUse"}}
+{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\nOn pages that didn't change, this covers links, relations, and IDs, but not fields and sections.\n","hookEventName":"PostToolUse"}}
 ```
 
 Answer Antigravity after a command that removed a page. The command's own output, `removed`, stays in front.
@@ -253,7 +253,7 @@ Answer Antigravity after a command that removed a page. The command's own output
 ```console
 $ echo '{"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command"},"result":"removed"}' |
     af kb check --format hook
-{"overwriteResult":"removed\n\naf kb check: no mistakes. Checked the links and IDs of 846 pages, and the fields and sections of the changed ones.\n"}
+{"overwriteResult":"removed\n\naf kb check: no mistakes. Checked the links, relations, and IDs of 846 pages, and the fields and sections of the changed ones.\n"}
 ```
 
 The same broken-link finding in the `findings` array of a JSON report looks like this.

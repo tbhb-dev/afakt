@@ -180,8 +180,8 @@ func TestUnusableSchemas(t *testing.T) {
 			},
 			"invalid schema: missing " + treeCUE,
 		},
-		"invalid CUE":        {func(root string) { write(t, root, schema, broken) }, "parse " + schema},
-		"invalid shared CUE": {func(root string) { write(t, root, checkoutCUE, broken) }, "parse " + checkoutCUE},
+		"invalid CUE":        {func(root string) { write(t, root, schema, broken) }, schema + ":2:5: "},
+		"invalid shared CUE": {func(root string) { write(t, root, checkoutCUE, broken) }, checkoutCUE + ":2:5: "},
 		"invalid copies": {
 			func(root string) {
 				move(t, root, checkoutCUE, treeCUE)

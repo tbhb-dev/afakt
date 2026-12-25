@@ -6,7 +6,7 @@ exec git init -q
 # A clean page, named relative to the working folder.
 stdin first.json
 af kb check --format hook
-stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links and IDs of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, and IDs of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
 ! stderr .
 
 # A broken link in it.
@@ -33,7 +33,7 @@ cp mistyped.txt docs/src/content/docs/second.md
 stdin first.json
 af kb check --format hook
 stdout 'af kb check: 1 error and 0 advice on 1 page\.'
-stdout 'On pages that didn.t change, this covers links and IDs, but not fields and sections\.'
+stdout 'On pages that didn.t change, this covers links, relations, and IDs, but not fields and sections\.'
 stdin second.json
 af kb check --format hook
 stdout 'af kb check: 2 errors and 0 advice on 2 pages\.'
@@ -125,13 +125,21 @@ cp docs/cue/schema.cue schema.txt
 cp newer.txt docs/cue/schema.cue
 stdin first.json
 af kb check --format hook
-stdout 'af kb check failed, so nothing checked your change: compile schemas: invalid schema: parse docs/cue/schema.cue: '
+stdout 'af kb check failed, so nothing checked your change: compile schemas: invalid schema: docs/cue/schema\.cue:3:10: '
 stdout 'Run `bazel test //docs:kb_check_test` instead'
 ! stdout 'no mistakes'
 ! stderr .
 
+# So does a mistyped name in a shared schema.
+cp schema.txt docs/cue/schema.cue
+cp rules/docs/schemas/docs.cue docs.cue
+cp unresolved.txt rules/docs/schemas/docs.cue
+stdin first.json
+af kb check --format hook
+stdout 'compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: #Page\.rules: reference \\"#StandardRul\\" not found\\n'
+
 # A missing schema file comes first in the reason.
-mv rules/docs/schemas/docs.cue docs.cue
+rm rules/docs/schemas/docs.cue
 stdin first.json
 af kb check --format hook
 stdout 'so nothing checked your change: invalid schema: missing rules/docs/schemas/docs\.cue\\n'
@@ -142,7 +150,6 @@ stdin outside.json
 af kb check --format hook
 stdout '^{}$'
 ! stderr .
-cp schema.txt docs/cue/schema.cue
 
 # A terminal gives the usage error, even if somebody types a call.
 [unix] ttyin -stdin first.json
@@ -197,6 +204,10 @@ type: Guide
 package docs
 
 generic: ~syntax of a later version
+-- unresolved.txt --
+package docs
+
+#Page: rules: [#StandardRul]
 -- mistyped.txt --
 ---
 type: Guide

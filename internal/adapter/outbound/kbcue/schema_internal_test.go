@@ -196,7 +196,7 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 
 	for attempt := range 32 {
 		_, err := Compile(files, nil)
-		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "parse "+first+":") {
+		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
 			t.Fatalf("compile %d: want parse error for %s, got %v", attempt+1, first, err)
 		}
 	}

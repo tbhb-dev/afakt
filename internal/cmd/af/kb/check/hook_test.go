@@ -32,11 +32,12 @@ const (
 		`"tool_input":{"file_path":"/repo/a.md"},"tool_response":["ignored"]}`
 	replaceCall = `{"hookEventName":"PostToolUse","cwd":"/work","duration_ms":3595000,` +
 		`"toolCall":{"args":{"Path":"/repo/a.md"}},"result":"done"}`
-	clean = "af kb check: no mistakes. Checked the links and IDs of 5 pages, " +
-		"and the fields and sections of the changed ones.\n"
-	unchecked = "On pages that didn't change, this covers links and IDs, but not fields and sections.\n"
-	silent    = "{}\n"
-	hint      = "The check can't tell whether your last change caused them. " +
+	clean = "af kb check: no mistakes. Checked the links, relations, " +
+		"and IDs of 5 pages, and the fields and sections of the changed ones.\n"
+	unchecked = "On pages that didn't change, this covers links, relations, and IDs, " +
+		"but not fields and sections.\n"
+	silent = "{}\n"
+	hint   = "The check can't tell whether your last change caused them. " +
 		"If the total is higher than in the answer before, something since then did.\n" +
 		"`af kb check --base \"\" --plain --all` in /repo shows them.\n"
 )
