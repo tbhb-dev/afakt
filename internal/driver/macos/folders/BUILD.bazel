@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "folders",
-    srcs = ["directory_darwin.go"],
+    srcs = [
+        "config_darwin.go",
+        "directory_darwin.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos/folders",
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
@@ -25,7 +28,10 @@ go_library(
 
 go_test(
     name = "folders_test",
-    srcs = ["directory_internal_test.go"],
+    srcs = [
+        "config_internal_test.go",
+        "directory_internal_test.go",
+    ],
     embed = [":folders"],
     tags = ["macos"],
     target_compatible_with = ["@platforms//os:macos"],

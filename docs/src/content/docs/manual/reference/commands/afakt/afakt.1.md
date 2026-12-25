@@ -35,6 +35,8 @@ afakt COMMAND [ARGUMENT...] [OPTION...]
 
 `afakt` starts the afakt server and worker, and creates, uses, lists, views, and deletes workloads. A workload is a small virtual machine with one container in it, where you can run commands apart from the rest of your computer.
 
+The server is a program of its own, `afakt-server`. It has to be in the same folder as `afakt`, so that [`afakt server start`](afakt-server-start.1.md#description) can start it. Services and containers start it directly.
+
 Without a command, `afakt` prints its help and exits with status 0.
 
 ## Commands

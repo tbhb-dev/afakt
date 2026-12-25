@@ -7,8 +7,8 @@ import type { APIContext, InferGetStaticPropsType } from "astro"
 import { getCollection } from "astro:content"
 import { link, page } from "../../../../../records/markdown"
 import { capital, index, requirement, systems } from "../../../../../records/model"
-import { withArticle } from "../../../../../records/sentence"
 import { COMES_FROM } from "../../../../../records/target"
+import { withArticle } from "../../../../../records/text"
 
 export async function getStaticPaths() {
   return [

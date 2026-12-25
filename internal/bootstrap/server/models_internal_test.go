@@ -43,6 +43,26 @@ const (
 		"Content-Length: 2\r\nAuthorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
 )
 
+// saveMargin is far more than what doesn't wait for a save needs to end before it.
+const saveMargin = 200 * time.Millisecond
+
+// saveBesideLoad starts to save a second secret. It ends the save once the server also has
+// a model request, whose answer comes before the end if it doesn't wait for the save.
+func saveBesideLoad(send func(target, body string) (int, string), slow slowStore) {
+	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+
+	<-slow.started
+
+	go func() {
+		for status := ""; !strings.Contains(status, `"requests":2,`); {
+			_, status = send("GET /api/v1/server", "")
+		}
+
+		<-time.After(saveMargin)
+		close(slow.end)
+	}()
+}
+
 // waitGone waits until the socket is gone, and expects this many saved values then.
 func waitGone(t *testing.T, socket string, values port.SecretValueStore, count int) {
 	t.Helper()
@@ -180,7 +200,7 @@ func TestModelRequests(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	link, kept := filepath.Join(state, "link.sock"), filepath.Join(state, "kept")
 	createProfile(t, state, values.Fake)
 
@@ -214,18 +234,18 @@ func TestModelRequests(t *testing.T) {
 	_, cutErr := io.ReadAll(cut)
 
 	waitGone(t, link, values, 1)
+	close(values.end)
 
-	<-stopped //nolint:errcheck // The save outlasts the time for requests, as in TestStopWaitsForSave.
+	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
 
-	slow := slowStore{values.Fake, make(chan struct{})}
+	slow := newSlowStore(values.Fake)
 	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, dial, roots)
 
-	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+	saveBesideLoad(send, slow)
 
-	<-slow.started
 	// Both use one secrets service, so the first load waits for the save.
 	finish(t, next, ask(http.StatusOK, "one "))
 
@@ -287,7 +307,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	var request secrets.NewSecret
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	ctx, log, link := t.Context(), slog.Default(), filepath.Join(state, "link.sock")
 	store, err := openStore(ctx, state)
 	requireOK(t, err)
@@ -324,7 +344,7 @@ func TestFailureDuringSave(t *testing.T) {
 	requireOK(t, err)
 	waitGone(t, link, values, 0)
 
-	err = <-done
+	err = values.endSave(t, time.After(saveMargin), done)
 	if err == nil || !strings.Contains(err.Error(), "a program answers") {
 		t.Errorf("a taken socket: %v", err)
 	}
