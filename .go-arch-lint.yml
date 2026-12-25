@@ -553,7 +553,7 @@ deps:
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, drv_files_host, out_vmprovider, s_faults, s_program,
                   boot_localworkload]
-    canUse: [pty, xsys, term]
+    canUse: [pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}
   boot_worker_boot:

@@ -120,6 +120,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 - **A signal is a request of its own,** on a new connection to the supervisor. `afakt` gives it 1 second. It doesn't need a second try, because `exec` only answers once the process runs.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
 - **The guest signals the process group of the command,** so the programs that the command started get the signal too. [Container processes](container-init.md#signals) lists the exceptions.
+- **The end of the input waits 0.1 seconds for a signal.** Ctrl-C on a pipeline also ends the program before `exec`, and that end can arrive first. After a signal, `exec` stops sending input, and leaves it open. Its error then says that the command got only a part.
 - **Until the guest has answered the request,** the same signals end `exec` and `shell` at once, and close the connection. `shell` keeps the terminal out of raw mode until then, so that Ctrl-C still sends a signal.
 - **After a `SIGTERM`,** an open `shell` kills the login shell, because nobody can get back to it.
 - **Only a message from `afakt` ends the input,** and never the end of the connection. For a command with a terminal, `afakt` doesn't send it.
@@ -134,6 +135,7 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Size of a request | 64 KiB | `MaxMessage` in `support/guestconn` |
 | Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
+| Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 
