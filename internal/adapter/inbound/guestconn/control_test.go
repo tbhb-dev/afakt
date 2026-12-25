@@ -15,6 +15,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -210,6 +212,109 @@ func (g *guest) canceled(t *testing.T, id string) {
 	if err != nil || string(message) != want {
 		t.Fatalf("cancel %s: %v", message, err)
 	}
+}
+
+// checkCallTimeout runs one syncClock or health call and asserts that it either
+// answers just before want or times out at want and sends $/cancelRequest.
+func checkCallTimeout(
+	t *testing.T, run *rapid.T, method string, meta *guestv1.Meta,
+	caller, want time.Duration, answer bool,
+) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), caller)
+		defer cancel()
+
+		var params any = guestv1.HealthParams{UnderscoreMeta: meta}
+
+		reply := healthy
+
+		if method == "syncClock" {
+			params = guestv1.SyncClockParams{UnderscoreMeta: meta, Now: "2026-01-02T03:04:05Z"}
+			reply = `{"jsonrpc":"2.0","id":"ID","result":{}}`
+		}
+
+		began := time.Now()
+		done := machine.call(ctx, method, params)
+		callID := machine.receive(t)
+
+		if answer {
+			time.Sleep(want - time.Millisecond)
+			machine.send(t, callID, reply)
+
+			err := <-done
+			if err != nil {
+				run.Fatalf("%s answered before %v: %v", method, want, err)
+			}
+
+			return
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != want {
+			run.Fatalf("%s after %v (want %v): %v", method, time.Since(began), want, err)
+		}
+
+		machine.canceled(t, callID)
+	})
+}
+
+func drawClockTimeout(run *rapid.T) (*guestv1.Meta, time.Duration) {
+	want := 2 * time.Second
+
+	switch rapid.IntRange(0, 5).Draw(run, "kind") {
+	case 0: // nil _meta
+		return nil, want
+	case 1: // empty _meta
+		return new(guestv1.Meta), want
+	case 2: // zero
+		return &guestv1.Meta{TimeoutMs: new(0)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 3: // negative (invalid)
+		neg := rapid.IntRange(-5000, -1).Draw(run, "neg")
+
+		return &guestv1.Meta{TimeoutMs: new(neg)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 4: // above ceiling (invalid)
+		over := rapid.IntRange(5001, 20000).Draw(run, "over")
+
+		return &guestv1.Meta{TimeoutMs: new(over)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	default: // valid positive within ceiling
+		ms := rapid.IntRange(1, 5000).Draw(run, "ms")
+		want = time.Duration(ms)*time.Millisecond + time.Second
+
+		return &guestv1.Meta{TimeoutMs: new(ms)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	}
+}
+
+// TestCallTimeout checks that syncClock honors valid _meta.timeout_ms values
+// up to the five-second ceiling, while health ignores _meta.timeout_ms and an
+// earlier caller deadline still wins.
+func TestCallTimeout(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		meta, want := drawClockTimeout(run)
+
+		caller := time.Minute
+
+		if rapid.Bool().Draw(run, "shortCaller") {
+			ms := rapid.IntRange(10, int(want.Milliseconds())-1).Draw(run, "caller")
+			caller = time.Duration(ms) * time.Millisecond
+			want = caller
+		}
+
+		checkCallTimeout(
+			t, run, "syncClock", meta, caller, want, rapid.Bool().Draw(run, "answer"),
+		)
+	})
+
+	// Health ignores _meta.timeout_ms and keeps its 2-second host limit.
+	//nolint:exhaustruct_v5 // only timeout_ms
+	checkCallTimeout(
+		t, nil, "health", &guestv1.Meta{TimeoutMs: new(5000)}, time.Minute, 2*time.Second, false,
+	)
 }
 
 // The grace period of a shutdown comes on top of its time limit.
