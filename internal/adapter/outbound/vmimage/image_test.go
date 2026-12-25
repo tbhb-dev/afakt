@@ -1071,24 +1071,29 @@ func TestImageCacheOnly(t *testing.T) {
 		fix.fetcher.CacheOnly = true
 		fix.registry.Close() // A request would fail, with another error than these.
 
-		part := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
-		harm := rapid.SampledFrom([]string{"none", "gone", "emptied", "looped", "verified"}).
-			Draw(draw, "harm")
+		harms := map[string]struct {
+			do   func(part string) error
+			want error
+		}{
+			"none": {func(string) error { return nil }, nil},
+			"gone": {os.Remove, vmimage.ErrNotCached},
+			"emptied": {func(part string) error {
+				return errors.Join(os.Chmod(part, 0o600), os.WriteFile(part, nil, 0o600))
+			}, vmimage.ErrNotCached},
+			"looped": {func(part string) error { // Also root can't read a link to itself.
+				return errors.Join(os.Remove(part), os.Symlink(part, part))
+			}, syscall.ELOOP},
+			"verified": {func(string) error {
+				fix.checked(nil)
 
-		switch harm {
-		case "gone":
-			err = errors.Join(err, os.Remove(part))
-		case "emptied":
-			err = errors.Join(err, os.Chmod(part, 0o600), os.WriteFile(part, nil, 0o600))
-		case "looped": // Also root can't read a link to itself.
-			err = errors.Join(err, os.Remove(part), os.Symlink(part, part))
-		case "verified":
-			fix.checked(nil)
+				return nil
+			}, vmimage.ErrNotCached},
 		}
+		part := rapid.SampledFrom(fix.parts(t)).Draw(draw, "part")
+		harm := rapid.SampledFrom(slices.Sorted(maps.Keys(harms))).Draw(draw, "harm")
+		err = errors.Join(err, harms[harm].do(part))
 
-		want := map[string]error{
-			"gone": vmimage.ErrNotCached, "emptied": vmimage.ErrNotCached, "looped": syscall.ELOOP,
-		}[harm]
+		want := harms[harm].want
 		if asked != byIndex && filepath.Base(part) == index.Encoded() {
 			want = nil // The manifest doesn't lead to the index.
 		}
