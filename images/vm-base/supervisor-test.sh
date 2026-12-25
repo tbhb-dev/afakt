@@ -50,7 +50,8 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload; do
+  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
+    built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
       [[ -n $pids ]] || break
@@ -76,11 +77,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Fill a folder with all that a workload boots from. The VM image is the pinned
-# one, which people boot too.
+# Fill a folder with all that a workload boots from, and with the VM image in a
+# file of the inputs. People boot the pinned one too.
 prepare() {
   local digest
-  tar -C "$1" -xf "$inputs/pinned.tar"
+  tar -C "$1" -xf "$inputs/$2"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
   cp -R "$inputs/oci" "$1/oci"
@@ -91,7 +92,7 @@ prepare() {
   test -f "$1/oci/blobs/sha256/${digest#sha256:}"
   printf '%s\n' "$digest" >"$1/digest"
 }
-prepare "$dir"
+prepare "$dir" pinned.tar
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
@@ -247,7 +248,7 @@ hdiutil create -quiet -size 16g -type SPARSE -fs APFS -volname afakt-full "$dir/
 hdiutil attach -quiet -nobrowse -mountpoint "$volume" "$dir/full.sparseimage"
 assets=$volume/assets
 mkdir "$assets"
-prepare "$assets"
+prepare "$assets" pinned.tar
 settle 11 16
 kib=$(free "$volume")
 mkfile "$((kib - 9 * gib))k" "$volume/filler"
@@ -264,7 +265,7 @@ cleaned
 detach
 rm -f "$dir/full.sparseimage"
 
-# Run the named tests of one binary from its package directory.
+# Run the named tests of one binary from its package directory, with $assets.
 run() {
   local package=$1 binary=$2 pattern
   shift 2
@@ -273,17 +274,26 @@ run() {
     IFS='|'
     echo "$*"
   )
-  (cd "$root/$package" && AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
+  (cd "$root/$package" && AFAKT_VZ_TEST=$assets exec "$binary" -test.v \
     -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
   wait "$!" || status=$?
 }
 
 names=()
+assets=$dir
 df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage
+# The guest program confirms a save, so this one boots the image of this commit.
+# The first run's workload ends on TERM, and the second one's ignores it.
+assets=$dir/built
+mkdir "$assets"
+prepare "$assets" arm64.tar
+cp "$supervisor" "$assets/afakt-workload"
+export AFAKT_SAVE_RUNS=2
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"
