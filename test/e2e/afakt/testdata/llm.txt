@@ -19,6 +19,12 @@ stderr '^error: server-unreachable: No afakt server answers .*: afakt server sta
 
 [windows] stop 'the server has no socket there'
 
+# An older server, without the routes that this needs.
+env AFAKT_CONFIG=$OLDER_SERVER
+! afakt llm profile create claude-code primary
+! stdout .
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ Stop the server, which is process 4711, and start it again: afakt server start\n\z'
+
 # A server without secrets. Only a Mac can keep one.
 exec printf '[server]\nsocket = "%s/s"\n' $WORK
 cp stdout config.toml

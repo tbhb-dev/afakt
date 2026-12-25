@@ -25,9 +25,11 @@ func OldServer(t *testing.T, version string) string {
 	}
 
 	dir, dirErr := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
+
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
 	socket, file := filepath.Join(dir, "s"), filepath.Join(dir, "afakt.toml")
+	//nolint:mnd // Only its owner reads it.
 	fileErr := os.WriteFile(file, []byte("[server]\nsocket = '"+socket+"'\n"), 0o600)
 
 	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
