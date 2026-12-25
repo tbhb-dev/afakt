@@ -9,17 +9,28 @@ grep '"state":"answers",.*"misses":0' folder/watchdog.json
 
 # The process of the server still runs. Only a change gets into the log.
 stopserver
+[unprivileged] chmod 500 folder
+[unprivileged] ! afakt-watchdog --service=afakt --address=$ADDRESS --folder=folder
+[unprivileged] stderr '^\{.*"level":"WARN",.*"event":"record-not-saved","afakt.server.state":"silent","process.pid":[1-9][0-9]*,"error":"permission denied"\}$'
+[unprivileged] stderr '^error: write the record: .+$'
+[unprivileged] grep '"state":"answers",.*"misses":0' folder/watchdog.json
+[unprivileged] chmod 700 folder
+
 afakt-watchdog --service=afakt --address=$ADDRESS --folder=folder
 stderr '"event":"server-silent"'
 grep '"state":"silent",.*"misses":1' folder/watchdog.json
 
+# No service has the process that hangs, so nothing gets a signal or a restart.
 afakt-watchdog --service=afakt --address=$ADDRESS --folder=folder
-! stderr .
+stderr '"event":"dump-request-failed"'
+! stderr '"event":"server-'
 grep '"state":"silent",.*"misses":2' folder/watchdog.json
 
-afakt-watchdog --service=afakt --address=$ADDRESS --folder=folder
+! afakt-watchdog --service=afakt --address=$ADDRESS --folder=folder
+stderr '"event":"server-hung",.*"afakt.server.dump":"missing"'
 stderr '"event":"server-hangs"'
-grep '"state":"hangs",.*"misses":3' folder/watchdog.json
+stderr '^error: restart the server: .+$'
+grep '"state":"hangs",.*"misses":3,.*"restarted_at":"0001-' folder/watchdog.json
 
 # A damaged record counts as an empty one, and the check leaves a good one.
 cp damaged.json folder/watchdog.json

@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: call-server
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -18,11 +17,17 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/serverapi/client_internal_test.go#TestErrorAnswers"
     shows: stand-in
+  - test: "internal/adapter/outbound/serverapi/version_internal_test.go#TestOtherVersion"
+    shows: stand-in
+  - test: "internal/cmd/afakt/afakt/afakt_test.go#TestOlderServer"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/serverapi/client.go
     names: [decode, send]
+  - file: internal/adapter/outbound/serverapi/version.go
+    names: [otherVersion]
   - file: internal/adapter/outbound/installation/installation.go
     names: [Clean, remove]
 ---
@@ -43,15 +48,24 @@ A command fails if the two versions don't agree about a request or an answer. Th
 
 Each update of a computer with a running server leads to this. Commands fail only if the update changed the API that they use, so probability is 3, a guess. An installed server also keeps its old version's folder, because `afaktup` [doesn't remove a version that runs](version-removed-while-running.md).
 
-Reproduced at `00763aa28` with a stand-in for the server, which sent a field that `afakt` doesn't know, and an error page that it can't read. A real server kept answering after `current` led to another version. No command calls the server yet.
+Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet, and `afakt workload create` and `run` with `--llm-profile`.
 
 ## Prevention
 
-None. `afakt` doesn't compare the versions.
+None. An update doesn't restart the server.
 
 ## Detection
 
-The command says `server-error: The afakt server gave an answer with status 404 that this command can't read. The server's log can say why.` If the server is newer, the status can be 200. The advice is wrong, because the log has nothing about it.
+After an answer that another version can explain, `afakt` asks the server for its version. If the versions differ, the error says so. It has `is older than this afakt`, `is older than the running afakt server`, or `have different versions`:
+
+- **`version-mismatch`:** `afakt` can't read the answer, for example because the server doesn't have the route.
+- **`invalid-request`, `unknown-provider`, or `unknown-type`:** the server refused a field or a value, and an older one refuses those that it doesn't know. The sentence about the versions follows the server's own text.
+
+```text
+error: version-mismatch: The running afakt server (v0.1.0-dev.3839+34fcbfc) is older than this afakt (v0.1.0-dev.4343+ec5cdd0). Stop the server, which is process 3736020, and start it again: afakt server start
+```
+
+A build from source has the version `dev`, which has no order. The error then says only that the versions differ. If both are `dev`, it says nothing. A server from before December 24, 2026 has no route for its version. The error is then `server-error`, for an answer `that this command can't read`, and the log that it mentions doesn't help.
 
 `GET /api/v1/server` on the server's socket shows its version. `afakt version` shows the version of the commands.
 
@@ -59,12 +73,15 @@ The command says `server-error: The afakt server gave an answer with status 404 
 
 ### What afakt does
 
-The command fails and doesn't try again.
+The command fails and doesn't send its request again. It waits up to 4 seconds for the server's version. While the versions differ and nothing fails, it says nothing.
 
 ### What to do
 
-Compare the two versions. If they differ, stop the server and start it again. Stopping it ends the jobs in the built-in Temporal and breaks off open model requests.
+- **The server is older, or the error doesn't say which one is:** stop the server and start it again with `afakt server start`. The error has its process number, except for a server in a container. Stopping it ends the jobs in the built-in Temporal and breaks off open model requests.
+- **`afakt` is older:** update it.
+
+Then run the command again. The server may have saved something the first time. In that case, the command now says that the name exists already.
 
 ### Not built yet
 
-Nobody has decided whether an update restarts the server, or whether the error should show both versions.
+The plan for macOS is that a service runs the server, and that an update restarts it.

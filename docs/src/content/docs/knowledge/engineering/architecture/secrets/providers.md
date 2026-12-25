@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T09:50:00Z"
+  at: "2026-12-25T01:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -45,7 +45,7 @@ type Person interface {
 
 - **`Person`** stands for whoever runs the command. `Show` gives them a line, `Open` a link with an optional code, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool.
-- **`Options`** has the client ID of a GitHub App, and whether there's a browser on the server's machine.
+- **`Options`** says whether there's a browser on the server's machine.
 - **`Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** is for types that [change in use](rotation.md#sign-ins-that-change-in-use), and `Check` for the others. The one that a type doesn't need returns `errors.ErrUnsupported`. If the folder has a newer sign-in from an interrupted refresh, `Refresh` returns that and doesn't run the tool.
 - **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
@@ -97,7 +97,7 @@ type SecretPreparer interface {
 | `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `github-app-key` (proposed) | Nothing | Passes the file from GitHub, and the client ID as an option | The key with its client ID |
+| `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 
 - **Codex:** a real sign-in worked on a server without a browser, and the test stored it. The person first has to allow [device codes](https://learn.chatgpt.com/docs/auth) in ChatGPT's security settings.
 - **`agy`:** a real sign-in worked in a terminal on a Mac. A Linux server then used the stored files for a model request.
@@ -107,6 +107,7 @@ type SecretPreparer interface {
 **A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
+- **The prompt of `afakt llm profile create` removes spaces and line breaks, and the server doesn't.** A terminal wraps a long token, so a paste at the prompt often has them, and Claude then checks the result. The API can skip that check. Without the line break, a token with the word `Store` on the next line looks like a whole token, and the server would save it.
 
 ## Checks
 
@@ -119,12 +120,13 @@ type SecretPreparer interface {
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
-| `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to, and returns the App's name | None |
+| `github-packages-token` | The provider calls [GitHub](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) to check the account and scope. It asks for `tbhb-agent` with only `read:packages` and a date no more than 366 days away | None |
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
-- **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
-- **`--no-check` skips the check of a new value,** which helps while the vendor is down.
+- **The vendor's program runs as its maker built it.** afakt doesn't set its retries, time limits, or telemetry. After 2 minutes, the server ends a program that still runs, with the code `timeout` for the check.
+- **Otherwise, a check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
+- A Claude token can skip its check. A GitHub packages token requires a successful check. That request doesn't use a proxy, and the owner can change the token's scopes later.
 
 For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
 

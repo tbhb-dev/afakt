@@ -30,12 +30,15 @@ type localWorkloads struct {
 	args  []string
 	input bool
 	err   error
+
+	profile string
 }
 
 func (local *localWorkloads) Create(
 	_ context.Context, opts workload.LocalOptions, command []string,
 ) (string, error) {
 	local.id, local.image, local.args = exampleID, opts.Image, command
+	local.profile = opts.LLMProfile
 
 	return local.id, nil
 }
@@ -44,6 +47,7 @@ func (local *localWorkloads) Run(
 	_ context.Context, opts workload.LocalOptions, command []string, _ bool, _, _ io.Writer,
 ) (int, error) {
 	local.id, local.image, local.args = exampleID, opts.Image, command
+	local.profile = opts.LLMProfile
 
 	return 0, local.err
 }

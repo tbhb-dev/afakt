@@ -4,11 +4,11 @@ sources:
   - resource: https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html
     title: systemd.kill, KillMode
 x-afakt-id: 01majv3fa7endbzrxjpr1azv8m
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: systemd
   fact: requires a separate unit by default for a program that keeps running after its service stops
-x-afakt-consequence: A stop also ends every program that the service started. In tests, it ended 20 of 20 programs in the same service, and none of the 20 with their own units.
+x-afakt-consequence: A stop also ends every program that's still in the service's control group. In tests, it ended 20 of 20 programs in the same service, and none of the 20 with their own units.
 x-afakt-platforms:
   - Linux
 x-afakt-look-again: A new default for `KillMode`

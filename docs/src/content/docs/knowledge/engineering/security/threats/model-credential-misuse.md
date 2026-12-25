@@ -1,0 +1,46 @@
+---
+type: Threat
+title: "Model credential misused (R9)"
+sidebar:
+  order: 9
+description: "Someone uses up what the user pays the model provider for, or gets the credential itself."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-25"
+x-afakt-id: 01manwjckvfd59fcanr9hkajkd
+x-afakt-label: R9
+x-afakt-threat-severity: medium
+x-afakt-threat-likelihood: likely
+x-afakt-threat-risk: high
+x-afakt-layers: [L1, L4]
+x-afakt-asi: [T4, T39]
+x-afakt-relations:
+  carried-out-by:
+    - ../actors/hostile-guest-code.md
+    - ../actors/runaway-program.md
+    - ../actors/another-mac-account.md
+---
+
+# Model credential misused (R9)
+
+| Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
+| --- | --- | --- | --- | --- | --- |
+| Medium | `Likely` | High | L1, L4 | T4, T39 | [TA1](../actors/hostile-guest-code.md), [TA3](../actors/runaway-program.md), [TA4](../actors/another-mac-account.md) |
+
+## Attack
+
+This needs an LLM profile. A program in a workload sends model requests without end, or uses the user's account at the provider for something else. An agent in a loop does the same without an attacker.
+
+Hostile code or another account on the Mac can also try to get the credential, to use it from anywhere.
+
+## Controls
+
+- afakt never gives the credential to a workload ([C12](../controls/credential-in-the-server.md)).
+- Another account on the Mac can't send model requests through the server ([C13](../controls/private-model-socket.md)).
+- To end all use at once, [stop the server](../../../../manual/guides/workloads/stop-model-use.md).
+
+## Residual
+
+afakt doesn't limit the number of requests or what they cost. Only the provider's own limits do. Each request also adds a line to the server's log, which has no limit on its size if you save it to a file. The likelihood is high for that reason, because an agent in a loop is enough.
+
+The server has the credential in its memory and runs without a sandbox. Whoever takes over the server gets the credential too ([R1](host-process-takeover.md)).

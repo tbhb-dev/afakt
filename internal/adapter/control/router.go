@@ -198,6 +198,8 @@ func toError(err error) guestv1.Error {
 	code, reason, msg := guestv1.ErrorCodeInternal, "internal", "internal error"
 
 	switch {
+	case errors.Is(err, guestconn.ErrNotSent):
+		code, reason, msg = guestv1.ErrorCodeUnavailable, "not_sent", "call not sent to the guest"
 	case errors.Is(err, guestconn.ErrSessionEnded), errors.Is(err, guestconn.ErrLost):
 		code, reason, msg = guestv1.ErrorCodeUnavailable, unavailable, "guest connection lost"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -225,9 +227,14 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 				return
 			}
 
+			err = tunnel.WriteFrame(frame)
+			if errors.Is(err, guestconn.ErrNotOpened) {
+				return // The command never gets its input, and could wait for it forever.
+			}
+
 			// A command that takes no more input still has output, so only the
 			// end of its reader ends it.
-			if tunnel.WriteFrame(frame) != nil {
+			if err != nil {
 				_, _ = io.Copy(io.Discard, conn)
 
 				return
@@ -235,15 +242,33 @@ func bridge(ctx context.Context, conn net.Conn, tunnel Tunnel) {
 		}
 	})
 
-	for {
-		frame, err := tunnel.ReadFrame()
-		if err != nil || shared.WriteFrame(conn, frame) != nil {
-			break
-		}
-	}
+	forwardOutput(conn, tunnel)
 
 	_ = tunnel.Close()
 	_ = conn.Close()
 
 	done.Wait()
+}
+
+func forwardOutput(conn net.Conn, tunnel Tunnel) {
+	for {
+		frame, err := tunnel.ReadFrame()
+		if err != nil {
+			writeLost(conn, err)
+
+			return
+		}
+
+		if shared.WriteFrame(conn, frame) != nil {
+			return
+		}
+	}
+}
+
+func writeLost(conn net.Conn, err error) {
+	if errors.Is(err, guestconn.ErrOutputLost) {
+		_ = shared.WriteFrame(conn, shared.Frame{
+			Channel: shared.Status, Payload: []byte(`{"type":"exit","lost":true}`),
+		})
+	}
 }

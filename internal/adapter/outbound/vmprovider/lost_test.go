@@ -66,12 +66,32 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
+	check(os.WriteFile(filepath.Join(dir, bootDir, signedInitrd), []byte("key"), privateFile))
+	check(os.Link(filepath.Join(dir, bootDir, signedInitrd), filepath.Join(state, "key")))
 	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
 	return provider, end
 }
 
-// Only a lost workload is discarded, and asking about one removes nothing.
+// checkBoot checks whether the workload "one" has boot files, and whether the guest's
+// key is in any file.
+func checkBoot(t *testing.T, provider Provider, want bool) {
+	t.Helper()
+
+	_, err := os.Stat(filepath.Join(provider.Folder("one"), bootDir, "oci"))
+	if (err == nil) != want {
+		t.Errorf("boot files: %v, want %v", err, want)
+	}
+
+	key, err := os.ReadFile(filepath.Join(provider.State, "key"))
+	if err != nil || (len(key) > 0) != want {
+		t.Errorf("the key's other name: %q, %v, want %v", key, err, want)
+	}
+}
+
+// Only a lost workload is discarded, and asking about one removes only its boot
+// files.
 func TestDiscard(t *testing.T) {
 	t.Parallel()
 
@@ -89,12 +109,16 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
 	}
 
+	checkBoot(t, provider, true)
+
 	end()
 
 	lost, err := provider.Lost("one")
 	_, statErr := os.Stat(disk)
 
 	_, logErr := os.Stat(log)
+
+	checkBoot(t, provider, false)
 
 	if !lost || errors.Join(err, statErr, writeErr, logErr) != nil {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
@@ -198,8 +222,7 @@ func acceptStop(listener *net.UnixListener, end func()) {
 	end()
 }
 
-// A VM that ended by itself is the reason, unless the guest gave its own or never
-// connected.
+// A VM that ended by itself is the reason.
 func TestUnasked(t *testing.T) {
 	t.Parallel()
 
@@ -208,16 +231,19 @@ func TestUnasked(t *testing.T) {
 		exit workload.VMExitReason
 		want error
 	}{
-		"VM ended":       {io.EOF, workload.VMStopped, errVMEnded},
-		"VM failed":      {io.EOF, workload.VMFailed, errVMFailed},
-		"VM destroyed":   {io.EOF, workload.VMDestroyed, io.EOF},
-		"VM runs":        {io.EOF, "", io.EOF},
-		"guest's reason": {errContainer, workload.VMStopped, errContainer},
-		"no guest":       {errNoGuest, workload.VMFailed, errNoGuest},
+		"VM ended":     {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":    {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed": {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":      {io.EOF, "", io.EOF},
 	} {
 		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
 		if err.Error() != "the workload ended: "+test.want.Error() {
 			t.Errorf("%s: %v", name, err)
+		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
 		}
 	}
 }
@@ -259,7 +285,7 @@ func TestEndReason(t *testing.T) {
 	}
 }
 
-// Only a kill removes the folder of an adopted guest.
+// Only a kill removes the folder of an adopted guest. The boot files always go.
 func TestAdopt(t *testing.T) {
 	t.Parallel()
 
@@ -282,8 +308,10 @@ func TestAdopt(t *testing.T) {
 				t.Fatalf("the guest didn't end: %v", err)
 			}
 
-			_, statErr := os.Stat(handle.dir)
+			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			_, again := provider.Adopt("one")
+
+			checkBoot(t, provider, false)
 
 			if (statErr == nil) != test.kept || !errors.Is(again, workload.ErrStopped) {
 				t.Fatalf("folder: %v, adopt again: %v", statErr, again)

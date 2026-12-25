@@ -25,7 +25,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `tags` | yes | A non-empty list of unique lowercase kebab-case strings. |
 | `status` | yes | A lifecycle state from the type's allowed set below. |
 | `owner` | for Design Draft | The responsible role as a non-empty string. Optional on other types. |
-| `updated` | for Design Draft and most docs site pages | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
+| `updated` | for Design Draft | The date when someone wrote the document, as `YYYY-MM-DD`. An edit leaves it alone. Quote it. A page of the docs site needs none, because the site takes the date from Git. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
@@ -60,7 +60,7 @@ Choose a value for the required `status` field from the document's type:
 
 ## Contributor entries
 
-The `generated` list names the agents behind the latest change to the file. Each commit an agent contributes to replaces the list with the contributors to that commit, so it may name more than one agent but doesn't grow from one commit to the next. The fields mirror the attributes of the `Generated-by` and `Assisted-by` commit trailers (`<Key>: LLM attr=value;...`), so a commit and a doc name an agent the same way. As in a trailer, you omit a field you can't determine and never guess it.
+The `generated` list names the agents that wrote the page, so it may name more than one. An edit leaves the list alone, because otherwise two edits of one page conflict. Git has the agents behind each later change, in the trailers of the commits. The fields mirror the attributes of the `Generated-by` and `Assisted-by` commit trailers (`<Key>: LLM attr=value;...`), so a commit and a doc name an agent the same way. As in a trailer, you omit a field you can't determine and never guess it.
 
 Only the list form is valid. Mappings such as `{by: ...}` and `{by: ..., at: ...}` are invalid.
 
@@ -150,4 +150,8 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-Pages with the types Architecture, Process, Procedure, Guide, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date, as does a page whose relative or site links only follow files that moved in the same pull request. Site links in frontmatter keep their literal addresses.
+A page with the type Architecture, Process, Procedure, Guide, RFC, RFC Page, or Fault has `generated`, which says who wrote it and when. An edit leaves it alone, because otherwise two edits of one page conflict.
+
+## Date of the last change
+
+The published site shows the day of a page's last change below its title. No field sets it: `docs/page-dates.mjs` reads it from Git before the build. Pure moves and the commits in `.git-blame-ignore-revs` don't count. To see the dates in a local build, run `node docs/page-dates.mjs` first.

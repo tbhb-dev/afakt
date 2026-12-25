@@ -59,8 +59,9 @@ type method struct {
 // The time limits of the methods, which are the guest's defaults. The other
 // methods wait for a paused guest.
 const (
-	quick = time.Second
-	save  = 10 * time.Second
+	quick    = time.Second
+	quickest = 5 * time.Second
+	save     = 10 * time.Second
 )
 
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
@@ -92,9 +93,10 @@ func newID(prefix string) string {
 
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. ctx, the end of the
-// session, or the time limit of health, syncClock, or shutdown ends the wait,
-// and the guest is then told to cancel the call. At most 16 calls run at once,
-// beside 16 of health and any shutdown, and the next one waits.
+// session, or the time limit of health, syncClock, or shutdown ends the wait.
+// If ctx ends while a sent exec still needs an answer, the host tells the guest
+// to cancel it. At most 16 calls run at once, beside 16 of health and any
+// shutdown. A canceled exec counts until its notice is written.
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
@@ -118,10 +120,15 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	}
 
 	slots := c.slotsFor(name)
+	noticeQueued := false
 
 	select {
 	case slots <- struct{}{}:
-		defer func() { <-slots }()
+		defer func() {
+			if !noticeQueued {
+				<-slots
+			}
+		}()
 	case <-ctx.Done():
 		return fmt.Errorf("%w: %w", ErrNotSent, ctx.Err())
 	case <-c.done:
@@ -142,7 +149,7 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 	case got := <-waiting.answer:
 		return c.finish(got, params, result)
 	case <-ctx.Done():
-		c.abandon(callID)
+		noticeQueued = c.abandon(callID, name)
 	case <-c.done:
 	}
 
@@ -175,12 +182,23 @@ func (m method) wait(params any) time.Duration {
 		return 0
 	}
 
-	limit := m.limit + answerSlack
-	if shutdown, ok := params.(guestv1.ShutdownParams); ok && shutdown.GraceMs != nil {
-		limit += time.Duration(*shutdown.GraceMs) * time.Millisecond
+	limit := m.limit
+
+	switch params := params.(type) {
+	case guestv1.ShutdownParams:
+		if params.GraceMs != nil {
+			limit += time.Duration(*params.GraceMs) * time.Millisecond
+		}
+	case guestv1.SyncClockParams:
+		if params.UnderscoreMeta != nil && params.UnderscoreMeta.TimeoutMs != nil {
+			if ms := *params.UnderscoreMeta.TimeoutMs; ms > 0 &&
+				ms <= int(quickest/time.Millisecond) {
+				limit = time.Duration(ms) * time.Millisecond
+			}
+		}
 	}
 
-	return limit
+	return limit + answerSlack
 }
 
 // expect makes the place for the answer, before the request leaves.
@@ -209,34 +227,26 @@ func (c *Control) forget(callID string, why error) error {
 	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
-// abandon drops a call that nobody waits for anymore, and tells the guest to
-// cancel it, unless its answer is here already.
-func (c *Control) abandon(callID string) {
+// abandon drops a call that nobody waits for anymore. It reports whether the
+// writer takes over its slot to cancel an exec that still needs an answer.
+func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if _, open := c.pending[callID]; !open {
-		return
-	}
-
+	_, open := c.pending[callID]
 	delete(c.pending, callID)
 
+	if !open || name != "exec" {
+		return false
+	}
+
+	// There is room because each notice holds the slot of its call.
 	// The id is the host's own, so it needs no escaping.
-	notice := []byte(
+	c.cancels <- []byte(
 		`{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":"` + callID + `"}}`,
 	)
 
-	// The caller mustn't wait for a guest that doesn't read.
-	select {
-	case c.cancels <- notice:
-	default:
-		select {
-		case <-c.cancels: // the oldest
-		default:
-		}
-
-		c.cancels <- notice // there's room, because only the holder of mu sends
-	}
+	return true
 }
 
 // finish decodes an answer. A command's streams have to follow it.

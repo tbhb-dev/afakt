@@ -287,6 +287,44 @@ sh_test(
     }),
 )
 
+filegroup(
+    name = "fault_handling_rules",
+    srcs = glob(["rules/fault_handling/**/*.yml"]),
+    visibility = ["//visibility:public"],
+)
+
+[
+    ast_grep_lint(
+        name = name,
+        srcs = glob(["rules/fault_handling/testdata/*.go"]),
+        refuse_unused = refuse_unused,
+        rule_dirs = [":fault_handling_rules"],
+    )
+    for name, refuse_unused in [
+        ("fault_handling_planted", False),
+        ("fault_handling_planted_unused", True),
+    ]
+]
+
+sh_test(
+    name = "fault_handling_planted_test",
+    srcs = ["rules/fault_handling/planted_test.sh"],
+    data = [
+        ":fault_handling_planted",
+        ":fault_handling_planted_unused",
+    ] + glob(["rules/fault_handling/testdata/*.go"]),
+    env = {
+        "FIXTURE_RLOCATIONPATH": "$(rlocationpath rules/fault_handling/testdata/loops.go)",
+        "SCAN_RLOCATIONPATH": "$(rlocationpath :fault_handling_planted)",
+        "UNUSED_RLOCATIONPATH": "$(rlocationpath :fault_handling_planted_unused)",
+    },
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 test_suite(
     name = "package_tests",
     visibility = ["//visibility:public"],

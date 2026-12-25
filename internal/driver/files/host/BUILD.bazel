@@ -17,16 +17,24 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/driver/files",
             "//internal/driver/linux/files",
         ],
         "@rules_go//go/platform:darwin": [
+            "//internal/driver/files",
             "//internal/driver/macos/files",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/driver/files",
             "//internal/driver/macos/files",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/driver/files",
             "//internal/driver/linux/files",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/driver/files",
+            "//internal/driver/windows/files",
         ],
         "//conditions:default": [],
     }),

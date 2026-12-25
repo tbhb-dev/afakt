@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-None from afakt. The program that failed to write reports it.
+None from afakt. The program that failed to write reports it, such as with `No space left on device`. A full [system disk](system-disk-full.md) can give the same error.
 
 ## Handling
 

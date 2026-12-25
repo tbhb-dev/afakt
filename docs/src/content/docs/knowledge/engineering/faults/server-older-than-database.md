@@ -45,7 +45,7 @@ None. The updater doesn't check whether the update changed the database.
 
 ## Detection
 
-The start fails at once. The error says that the database is newer than this afakt, and to run the newer version.
+The start fails at once with `the database is newer than this afakt: run the newer version of afakt`. The error also has both version numbers.
 
 ## Handling
 

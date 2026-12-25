@@ -11,10 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -22,13 +25,19 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+	"oras.land/oras-go/v2/errdef"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -39,6 +48,8 @@ const (
 	// The supervisor stops a command that nothing waits for.
 	stoppedWaiting = "stopped waiting, so the workload stops its command"
 	termGrace      = 10 * time.Second
+
+	imageAccount = "tbhb-agent" // Whose token reads the private image.
 )
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
@@ -47,6 +58,8 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 type Workloads struct {
 	//exhaustruct:optional
 	answerWait time.Duration // Set only by tests.
+	// Telemetry records the calls of Create and Run. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
 }
 
 // prepare makes the folders and the disks that a new workload needs.
@@ -63,7 +76,7 @@ func prepare(local vmprovider.Provider) error {
 		}
 
 		// A folder that was already there may be open to others.
-		err = files.MakePrivate(folder)
+		err = host.New().MakePrivate(folder)
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -81,7 +94,7 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
-	local.Cache, local.Sockets = paths.Cache, paths.Runtime
+	local.Cache, local.Sockets, local.Link = paths.Cache, paths.Runtime, paths.Link
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
@@ -91,9 +104,20 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	return local, nil
 }
 
+// checkLink refuses a link.sock that no server can have, before anything boots. The
+// supervisor could only log it.
+func checkLink(path string) error {
+	if path == "" {
+		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
+			os.ErrInvalid)
+	}
+
+	return errors.Join(config.CheckSocket(path))
+}
+
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
-func (Workloads) Create(
+func (w Workloads) Create(
 	ctx context.Context, opts workload.LocalOptions, command []string,
 ) (string, error) {
 	return create(
@@ -101,6 +125,7 @@ func (Workloads) Create(
 		opts,
 		command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			local.Telemetry = w.Telemetry
 			_, err := local.Launch(ctx, spec)
 
 			return errors.Join(err)
@@ -110,7 +135,7 @@ func (Workloads) Create(
 
 // Run boots a workload with command as its main process and waits for it.
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
+func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
 	remove bool, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
@@ -139,6 +164,7 @@ func (Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []
 				}
 			}
 
+			local.Telemetry = w.Telemetry
 			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
 			attached = launched
 
@@ -200,6 +226,15 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	local, err := provider(ctx)
 	if err != nil {
 		return "", err
+	}
+
+	if opts.LLMProfile != "" {
+		err = checkLink(local.Link)
+		if err != nil {
+			return "", err
+		}
+
+		local.Profile = opts.LLMProfile
 	}
 
 	local.Binary, err = program.Find("afakt-workload")
@@ -278,13 +313,6 @@ func checkCommand(command []string) error {
 	// A guest request is one frame of 64 KiB, and escaping can grow the text.
 	const limit = 32 << 10
 
-	// The guest's shell hands the first word to exec, which takes a leading -
-	// for an option.
-	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
-		return fmt.Errorf("the command's first word can't start with -, "+
-			"which the guest's shell reads as an option: %w", os.ErrInvalid)
-	}
-
 	data, err := json.Marshal(command)
 	if err != nil {
 		return errors.Join(err)
@@ -300,7 +328,8 @@ func checkCommand(command []string) error {
 }
 
 // enter finds a live workload whose main process hasn't ended. It gives a silent
-// one until limit to answer, or until answerWait without a limit.
+// one until limit to answer, or until answerWait without a limit. The guest starts
+// commands in the workspace.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
@@ -323,7 +352,8 @@ func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Gu
 		return nil, hasEnded(workloadID, status)
 	}
 
-	return guest, nil
+	// Await in live needs the provider's own type, so this comes last.
+	return workspaceGuest{Guest: guest}, nil
 }
 
 func hasEnded(workloadID string, status int) error {
@@ -543,4 +573,113 @@ func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
 			}
 		}
 	}
+}
+
+// PullImage is a [port.ImagePuller].
+func PullImage(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
+	return imagePull{transport: nil, verify: nil}.pull(ctx, token, cache, reference)
+}
+
+// imagePull holds what tests replace. The zero value asks GitHub's registry and
+// checks who signed the image.
+type imagePull struct {
+	transport http.RoundTripper
+	verify    func(ctx context.Context, digest string, bundles [][]byte, trustDir string) error
+}
+
+func (p imagePull) pull(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
+	digest, err := p.fetch(ctx, token, cache, reference)
+
+	switch {
+	case err == nil:
+		return digest, nil
+	case ctx.Err() != nil:
+		return "", errors.Join(ctx.Err())
+	}
+
+	return "", pullFailure(err)
+}
+
+// fetch fills the cache, and returns the digest whose signature it checked.
+func (p imagePull) fetch(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
+	held, err := imagecache.Use(cache)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+	defer func() { _ = held.Unlock() }()
+
+	// Only the cache is wanted, and not the image's layout.
+	layout, err := os.MkdirTemp("", "afakt-image-*")
+	if err != nil {
+		return "", errors.Join(err)
+	}
+	defer func() { _ = os.RemoveAll(layout) }()
+
+	verify := p.verify
+	if verify == nil {
+		verify = releasebundle.VerifyImage
+	}
+
+	var (
+		signed  string
+		fetcher vmimage.Fetcher
+	)
+
+	fetcher.Cache, fetcher.Transport = cache, p.transport
+	fetcher.Credential.Username, fetcher.Credential.Password = imageAccount, string(token.Reveal())
+	fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
+		signed = digest
+
+		return verify(ctx, digest, bundles, filepath.Join(cache, "sigstore"))
+	}
+
+	separator := ":"
+	if strings.Contains(reference, ":") { // Only a digest has one.
+		separator = "@"
+	}
+
+	_, err = fetcher.Image(ctx, workload.PrivateImage+separator+reference, runtime.GOARCH, layout)
+
+	return signed, errors.Join(err)
+}
+
+// The errortype analyzer needs these to know how the package uses the types.
+var (
+	_ error = syscall.Errno(0)
+	_ error = (*fs.PathError)(nil)
+)
+
+// pullFailure says what went wrong in fixed words, because err can quote the
+// registry, a certificate, or an address.
+func pullFailure(err error) *port.ImageError {
+	kind, reason := port.ErrImagePull, "the registry or the download failed"
+
+	switch {
+	case errors.Is(err, releasebundle.ErrSignature), errors.Is(err, vmimage.ErrTooManySignatures),
+		errors.Is(err, vmimage.ErrSignatureGone):
+		kind, reason = port.ErrImageUnsigned, ""
+	case errors.Is(err, errdef.ErrNotFound):
+		kind, reason = port.ErrImageNotFound, ""
+	case errors.Is(err, registryhttp.ErrRefused):
+		kind, reason = port.ErrImageRefused, ""
+	case errors.Is(err, releasebundle.ErrTrustedRoot):
+		reason = "Sigstore's trusted root can't be loaded"
+	case errors.Is(err, registryhttp.ErrOrigin):
+		reason = "the registry asked for the sign-in at another address"
+	case errors.Is(err, faults.ErrSilent), errors.Is(err, io.ErrUnexpectedEOF),
+		errors.Is(err, vmimage.ErrMismatch), errors.Is(err, vmimage.ErrShort):
+		reason = "the transfer was interrupted or damaged"
+	case errors.Is(err, syscall.ENOSPC):
+		reason = "the disk is full"
+	case errors.As(err, new(*fs.PathError)):
+		reason = "the cache can't be used"
+	}
+
+	return &port.ImageError{Kind: kind, Reason: reason}
 }

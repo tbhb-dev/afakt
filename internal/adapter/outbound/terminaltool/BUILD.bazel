@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/terminal/host",
         "//internal/support/process",
         "//vendor/golang.org/x/term",
     ],
@@ -19,26 +20,28 @@ go_library(
 
 go_test(
     name = "terminaltool_test",
-    srcs = ["run_test.go"],
+    srcs = [
+        "observe_internal_test.go",
+        "run_test.go",
+    ],
+    embed = [":terminaltool"],
     visibility = ["//:__pkg__"],
-    deps = select({
+    deps = [
+        "//vendor/pgregory.net/rapid",
+    ] + select({
         "@rules_go//go/platform:android": [
-            ":terminaltool",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:darwin": [
-            ":terminaltool",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
-            ":terminaltool",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:linux": [
-            ":terminaltool",
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/term",
         ],

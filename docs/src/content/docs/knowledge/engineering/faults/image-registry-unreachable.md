@@ -9,12 +9,16 @@ generated:
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-response: fail
+x-afakt-fault-response: retry
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestRegistryFails"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchLog"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/fetch_test.go#TestFetchCore"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/archive_test.go#TestArchiveFromCache"
@@ -23,22 +27,28 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPinnedImageGone"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [resolve]
+    names: [resolve, ask, unanswered]
+  - file: internal/adapter/outbound/registryhttp/registry.go
+    names: [Unreachable]
   - file: internal/adapter/outbound/vmimage/image.go
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchVM, fetchContainer]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [PullImage, pullFailure]
 ---
 
 # The image registry doesn't answer
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Retry | 2 | 2 | 4 | Read in code | Stand in |
 
 Each workload needs two images. The VM image belongs to the installed afakt, which knows its digest. The container image is afakt's own or the one from `--image`. For a container image with a tag, such as `latest`, `create` and `run` ask the registry for the current digest.
 
@@ -57,18 +67,33 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 - **The VM image** boots from the cache without the registry, once it's there.
 - **A container image by digest** does too, such as `--image debian@sha256:` with the rest of the digest.
 - **A container image by tag** always needs the registry.
+- **afakt's private image** always needs it too, even by digest, because each pull checks the signature again. The check also needs the public keys of `sigstore`. afakt saves a copy of them, and uses it while it's valid. No command pulls this image yet.
 
 ## Detection
 
-`create` fails, names the image it couldn't resolve, and says why. `run` returns 125. The original run change reproduced a dead proxy. The current command-line test uses a stand-in image error. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
+`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error has `the registry can't be reached`, and says that `afakt doesn't work offline yet`.
+
+These count as this fault:
+
+- No connection: `the connection failed` or `connection refused`
+- A failed lookup of the host name: `the host name lookup failed`
+- A certificate that isn't trusted: `the TLS certificate isn't trusted`
+- The status 408, 429, or any from 500 on: `the registry answered`, with the status
+- 30 seconds without data, when afakt asks which image a name stands for: `no data arrived within the time limit`
+
+A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
+
+For the private image, the error is `image-pull-failed` with a reason in afakt's own words, such as `the registry or the download failed` or `Sigstore's trusted root can't be loaded`.
 
 ## Handling
 
 ### What afakt does
 
-`create` fails. For a container image by tag, it doesn't use the saved image.
+`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but doesn't send any data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
+
+If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
 ### What to do
 

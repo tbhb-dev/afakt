@@ -77,7 +77,8 @@ case "$1 $2" in
   cd / && exec "$AF_BIN" "$@"
   ;;
 query*) echo //p:p_test ;;
-info*) echo "$WORK/logs" ;;
+cquery*) echo logs/p/p_test/test.outputs/go.cover ;;
+info*) echo "$WORK" ;;
 test*)
   mkdir -p "$WORK/logs/p/p_test/test.outputs"
   cp "$WORK/go.cover" "$WORK/logs/p/p_test/test.outputs/go.cover"

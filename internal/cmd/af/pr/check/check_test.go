@@ -27,6 +27,10 @@ const sizePart, coveragePart = "size-part", "coverage-part"
 
 const hookFlag = "--hook"
 
+// What both ways of running the linters start with.
+const lintTests = "--keep_going --skip_incompatible_explicit_targets " +
+	"//:fault_handling_test //:go_arch_lint_test //:format_test"
+
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
 type scenario struct {
@@ -55,7 +59,9 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	for prefix, answer := range map[string]string{
 		"git merge-base": "base\n", "git rev-parse": s.commits, "bash ": "only:p\n",
 		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
-		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "logs\n",
+		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
+		// Bazel's answer for q's test, which can't run here, is an empty line.
+		"bazelisk cquery": "out-ST-1/p.cover\n\nout/none.cover\n",
 	} {
 		if strings.HasPrefix(line, prefix) {
 			_, _ = io.WriteString(stdout, answer)
@@ -104,7 +110,7 @@ func TestCheck(t *testing.T) {
 
 	for name, content := range map[string]string{
 		"p/BUILD.bazel": "", "p/p.go": "",
-		"logs/p/p_test/test.outputs/go.cover": "m/internal/bootstrap/server/a.go:1.1,2.2 1 0\n" +
+		"root/out-ST-1/p.cover": "m/internal/bootstrap/server/a.go:1.1,2.2 1 0\n" +
 			"m/internal/bootstrap/a.go:1.1,2.2 1 0\n",
 	} {
 		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o750),
@@ -119,7 +125,7 @@ func TestCheck(t *testing.T) {
 			args: []string{hookFlag}, format: cmdutil.ModeJSON,
 			want: []string{
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
-				"bazelisk test --keep_going //:go_arch_lint_test //:format_test\n", `"base":"base","passed":true`,
+				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
 			without: []string{"query", "--config=cover", coveragePart, "golangci", "cue_test"},
 		},
@@ -130,9 +136,9 @@ func TestCheck(t *testing.T) {
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
 			want: []string{
-				"git merge-base topic HEAD", "set(//p:all)",
+				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				"--repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",

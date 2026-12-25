@@ -6,7 +6,7 @@ sidebar:
 description: "A person or program with a different account on the same Mac."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsvecsvsj2wm52xxz2b
 x-afakt-label: TA4
 x-afakt-threat-actor-priority: low
@@ -31,3 +31,4 @@ The user's workloads.
 ## Threats
 
 - Workload controlled from another account ([R5](../threats/control-from-another-account.md))
+- Model credential misused ([R9](../threats/model-credential-misuse.md))

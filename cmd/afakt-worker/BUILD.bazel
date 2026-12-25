@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afakt-worker",
+    embed = [":afakt-worker_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-worker",
+    pure = "on",
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afakt:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+linked_test(
+    name = "deps_test",
+    binary = ":afakt-worker",
+    # A worker reaches the server and its services only over the network.
+    forbidden_prefixes = [
+        "github.com/jackc/pgx",
+        "github.com/nats-io/",
+        "go.tbhb.dev/afakt/internal/bootstrap/server",
+        "go.temporal.io/server",
+        "modernc.org/sqlite",
+    ],
+)
+
+go_library(
+    name = "afakt-worker_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-worker",
+    deps = [
+        "//internal/cmd/afakt-worker/afakt-worker",
+        "//internal/cmdutil/service",
+    ],
+)

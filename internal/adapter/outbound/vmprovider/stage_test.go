@@ -11,8 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +23,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults/faultstest"
 )
 
 // A wrong digest fails the launch before the supervisor, and so any guest,
@@ -279,6 +283,67 @@ func TestLaunchGivesReason(t *testing.T) {
 	}
 }
 
+// The log of a local workload starts with the faults of its launch. If the download
+// fails, no log stays.
+func TestLaunchLog(t *testing.T) {
+	t.Parallel()
+
+	const fault = `.*"fault":"image-registry-unreachable".*`
+
+	for failures, want := range map[int32]string{
+		// A busy machine can add records of further retries.
+		1:  "^" + fault + `"handling".*\n(` + fault + `\n)*` + fault + `"ended".*\nsupervisor\n$`,
+		99: "^$",
+	} {
+		var asked atomic.Int32 // The two images arrive at the same time.
+
+		var spec workload.WorkloadSpec
+
+		reg := newFixtureRegistry(t)
+		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+			fails := asked.Add(1) <= failures
+			if fails {
+				writer.WriteHeader(http.StatusServiceUnavailable)
+			}
+
+			return fails
+		}
+
+		provider := standInProvider(t, reg, "echo supervisor")
+		provider.Logs, spec.ImageRef = t.TempDir(), fixtureImage
+
+		// The stand-in ends at once, so its log stays as the one of a failed start.
+		_, err := provider.Launch(t.Context(), spec)
+
+		logs, _ := filepath.Glob(filepath.Join(provider.Logs, "*"))
+		log, _ := os.ReadFile(strings.Join(logs, "")) // At most one.
+
+		named := err != nil && strings.Contains(err.Error(), "image-registry-unreachable: ")
+		if !regexp.MustCompile(want).Match(log) || named != (len(logs) == 0) {
+			t.Errorf("%d failures: %v, logs %q, %s", failures, err, logs, log)
+		}
+	}
+}
+
+// Each call of a launch's downloads gets to the telemetry of the provider.
+func TestLaunchTelemetry(t *testing.T) {
+	t.Parallel()
+
+	var spec workload.WorkloadSpec
+
+	provider := standInProvider(t, newFixtureRegistry(t), "exit 0")
+	telemetry, ended := faultstest.NewTelemetry(t)
+	provider.Telemetry, spec.ImageRef = telemetry, fixtureImage
+
+	_, err := provider.Launch(t.Context(), spec)
+	names := slices.Compact(slices.Sorted(slices.Values(ended())))
+
+	if !errors.Is(err, workload.ErrStopped) ||
+		!slices.Equal(names, []string{"vmimage.download", "vmimage.resolve"}) {
+		t.Errorf("got the spans %v and %v", names, err)
+	}
+}
+
 // wrongContent answers for every blob with bytes of the right length.
 func wrongContent(writer http.ResponseWriter, r *http.Request, content []byte) bool {
 	if !strings.Contains(r.URL.Path, "/blobs/") {
@@ -297,6 +362,8 @@ func TestSupervisorEnvironment(t *testing.T) {
 	provider := standInProvider(t, newFixtureRegistry(t), "/usr/bin/env >'"+seen+"'")
 
 	t.Setenv("GITHUB_TOKEN", "registry-secret")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://person:made-up-password@127.0.0.1:1")
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=made-up-token")
 	t.Setenv("HOME", dir)
 
 	var spec workload.WorkloadSpec
@@ -311,8 +378,36 @@ func TestSupervisorEnvironment(t *testing.T) {
 	//nolint:gosec // Inside the test directory.
 	env, err := os.ReadFile(seen)
 	if err != nil || !strings.Contains(string(env), "HOME="+dir+"\n") ||
-		strings.Contains(string(env), "registry-secret") {
+		strings.Contains(string(env), "registry-secret") || strings.Contains(string(env), "OTEL_") {
 		t.Fatalf("supervisor environment: %v\n%s", err, env)
+	}
+}
+
+// Only a workload with a profile has a model in its boot record, and the log of its
+// connections isn't in the folder that a deletion removes.
+func TestModelRecord(t *testing.T) {
+	t.Parallel()
+
+	seen := filepath.Join(t.TempDir(), "record")
+	provider := standInProvider(t, newFixtureRegistry(t), "cat >'"+seen+"'")
+	provider.Link = "/run/link.sock"
+
+	for _, profile := range []string{"", "claude-code:try"} {
+		provider.Profile = profile
+
+		var spec workload.WorkloadSpec
+
+		spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "ID"}
+		_, err := provider.Launch(t.Context(), spec)
+		record, readErr := os.ReadFile(seen) //nolint:gosec // Inside the test directory.
+
+		want := `"model":{"Profile":"claude-code:try","Socket":"/run/link.sock","Log":"` +
+			provider.Folder("ID") + `.model.log"}`
+		if !errors.Is(err, workload.ErrStopped) || readErr != nil ||
+			strings.Contains(string(record), want) != (profile != "") ||
+			strings.Contains(string(record), `"model"`) != (profile != "") {
+			t.Errorf("%q: %v, %v, %s", profile, err, readErr, record)
+		}
 	}
 }
 

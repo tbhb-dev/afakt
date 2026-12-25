@@ -58,7 +58,7 @@ None.
 
 ## Detection
 
-`delete` returns 1, and `run --rm` returns 125 in place of the command's status. Both print the folder that's still there, the reason, and the command that deletes the rest. `list` warns about the folder. If `run --rm` ends before its workload does, only the supervisor's log has the error. After a second Ctrl-C, `run --rm` prints the same error but returns 2.
+`delete` returns 1, and `run --rm` returns 125 in place of the command's status. Both print `workload stopped, but not all its files were deleted`. The folder that's still there follows, then the reason, such as `operation not permitted`, and the command that deletes the rest. For a `lost` workload, `delete` prints only the reason. `list` warns about the folder. If `run --rm` ends before its workload does, only the supervisor's log has the error, after `workload files not deleted`. After a second Ctrl-C, `run --rm` prints the same error but returns 2.
 
 ## Handling
 

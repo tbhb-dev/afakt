@@ -50,6 +50,14 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				writer.Header().Set("Connection", "close")
 			}
 
+			writer.Header().Set("Cache-Control", "no-store")
+
+			if err == nil && status == http.StatusNoContent {
+				writer.WriteHeader(status)
+
+				return
+			}
+
 			writer.Header().Set("Content-Type", "application/json")
 
 			if err != nil {
@@ -58,7 +66,6 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 				status, body = secretProblem(request.Context(), log, err)
 			}
 
-			writer.Header().Set("Cache-Control", "no-store")
 			writer.WriteHeader(status)
 			// The caller has gone if this fails.
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
@@ -106,6 +113,10 @@ var secretProblems = []struct {
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
 	{llmprofile.ErrInvalidName, http.StatusBadRequest, badRequest, nameRule},
 	{llmprofile.ErrExists, http.StatusConflict, "profile-exists", "this LLM profile exists"},
+	{llmprofile.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the LLM profile " +
+		"changed or was replaced, so view it again"},
+	{errNoPrecondition, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a view of the LLM profile"},
 	{llmprofile.ErrUnknownProvider, unprocessable, "unknown-provider", "no such LLM provider"},
 	{llmprofile.ErrSecretTypeMismatch, unprocessable, "secret-type-mismatch", "the LLM " +
 		"provider takes another type of secret"},
@@ -125,8 +136,16 @@ var secretProblems = []struct {
 	{nil, unprocessable, "tool-failed", "the vendor's tool failed"},
 	{nil, http.StatusBadGateway, "check-failed", "the server couldn't check the value"},
 	{secrets.ErrAuditUnavailable, unavailable, "audit-unavailable", "the audit log failed"},
-	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the store is locked"},
-	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "the store refused access"},
+	// Only a create and its dry run reach the store, so these three can name it.
+	{port.ErrSecretStoreLocked, unavailable, "secret-store-locked", "the keychain is locked, " +
+		"so the server didn't create the secret. Log in at the Mac, or run security " +
+		"unlock-keychain, and try again"},
+	{port.ErrSecretStoreUnanswered, unavailable, "secret-store-unanswered", "the keychain " +
+		"didn't answer in time, so the server didn't create the secret. If the Mac shows a " +
+		"window about afakt, choose Always Allow there, and try again"},
+	{port.ErrSecretStoreDenied, unavailable, "secret-store-denied", "macOS refused access to " +
+		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
+		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{port.ErrSecretStoreUnavailable, unavailable, "secret-store-unavailable", "the store " +

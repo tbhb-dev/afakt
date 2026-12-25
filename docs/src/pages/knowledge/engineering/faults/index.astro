@@ -3,36 +3,35 @@
 // Copyright Tony Burns
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
-import Faults from "../../../../components/Faults.astro"
-import Prose from "../../../../components/Prose.astro"
-import { faultIndex, FAULTS_DESCRIPTION, FAULTS_INTRODUCTION } from "../../../../records/faults"
+import Catalog from "../../../../components/Catalog.astro"
+import { word } from "../../../../records/fault-cells"
+import { faultIndex, FAULTS_DESCRIPTION, FAULTS_INTRODUCTION, LEADS_TO, type Fault } from "../../../../records/faults"
 import { capital } from "../../../../records/model"
 
 const { count, groups, retired } = await faultIndex()
-const slug = (id: string) => `system-${id}`
-const headings = [
-  ...groups.map(({ id, title, level }) => ({ depth: level, slug: slug(id), text: capital(title) })),
-  ...(retired.length ? [{ depth: 2, slug: "retired", text: "Retired" }] : []),
+const systems = new Map([...groups, ...retired.map(({ system }) => system)].flatMap(({ part }) => part).map(({ id, title }) => [id, capital(title)]))
+const filters = [
+  { name: "leads-to", label: "Leads to", text: (value: string) => LEADS_TO[value as keyof typeof LEADS_TO] },
+  { name: "system", label: "System", text: (value: string) => systems.get(value)! },
+  { name: "response", label: "Response", text: word },
+  { name: "criticality", label: "Criticality", text: word },
+  { name: "tested", label: "Tested", text: word },
+]
+const rows = (faults: Fault[]) => faults.map(({ href, title, description, seen, dormant, leadsTo, response, criticality, values }) => ({
+  href, title, values,
+  search: `${description} ${seen}`,
+  note: dormant ? " (not in use yet)" : undefined,
+  facts: [`Leads to: ${leadsTo}`, `Response: ${response}`, `Criticality: ${criticality}`, `Tested: ${word(values.tested[0]!)}`],
+}))
+const sections = [
+  // The systems inside afakt have headings of the same level, so afakt's own stays only for its own faults.
+  ...groups.map(({ id, path, level, title, page, rows: faults }) => ({ path: path || `${id}/`, level, title, href: page, rows: rows(faults) })),
+  ...(retired.length ? [{ path: "retired/", level: 2, title: "Retired", text: "These can't happen anymore.", apart: "retired", rows: rows(retired) }] : []),
 ]
 ---
-<StarlightPage frontmatter={{ type: "Fault List", title: "Faults", description: FAULTS_DESCRIPTION, header: { note: `${count} faults`, lead: FAULTS_DESCRIPTION } }} {headings}>
+<StarlightPage frontmatter={{ type: "Fault List", title: "Faults", description: FAULTS_DESCRIPTION, header: { note: `${count} faults`, lead: FAULTS_DESCRIPTION }, tableOfContents: false }}>
   {FAULTS_INTRODUCTION.map(parts => (
-    <p>{parts.map(part => typeof part === "string" ? <Prose text={part} /> : <a href={part[1]}>{part[0]}</a>)}</p>
+    <p>{parts.map(part => typeof part === "string" ? part : <a href={part[1]}>{part[0]}</a>)}</p>
   ))}
-  {groups.map(({ id, title, page, level, rows }) => {
-    const Heading = `h${level}` as "h2"
-    return (
-      <>
-        <Heading id={slug(id)}><a href={page}>{capital(title)}</a></Heading>
-        {rows.length > 0 && <Faults {rows} />}
-      </>
-    )
-  })}
-  {retired.length > 0 && (
-    <>
-      <h2 id="retired">Retired</h2>
-      <p>These can't happen anymore.</p>
-      <Faults rows={retired} showSystem />
-    </>
-  )}
+  <Catalog things="faults" groups={filters} {sections} />
 </StarlightPage>

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
@@ -216,7 +217,7 @@ func blankDisk(path string) (bool, error) {
 // blank reports whether file reads as zeros. It skips the holes.
 func blank(file *os.File) (bool, error) {
 	// This also moves the offset that Read starts from.
-	_, err := files.NextData(file, 0)
+	_, err := host.New().NextData(file, 0)
 	if errors.Is(err, io.EOF) {
 		return true, nil
 	}

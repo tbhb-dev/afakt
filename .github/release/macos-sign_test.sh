@@ -8,7 +8,7 @@ set -euo pipefail
 
 script=.github/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
-programs=(afakt afakt-server afakt-workload afaktup)
+programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
 # The programs that start virtual machines.
 machines='afakt afakt-workload'
 dir=$(mktemp -d)
@@ -91,6 +91,7 @@ done
 unsigned=('Developer ID certificate' notarization)
 lacking=('afakt: virtualization entitlement' 'afakt-workload: virtualization entitlement')
 unwanted=('afakt-server: unwanted virtualization entitlement'
+  'afakt-worker: unwanted virtualization entitlement'
   'afaktup: unwanted virtualization entitlement')
 adhoc dev.tbhb "$machines" "$entitlements" --options runtime
 refused "${unsigned[@]}" team

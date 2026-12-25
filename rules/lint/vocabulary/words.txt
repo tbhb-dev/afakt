@@ -19,5 +19,4 @@ runc
 Testcontainers
 virtio
 workerd
-yamux
 Zstandard

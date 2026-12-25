@@ -10,8 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 )
 
 const hidden = "Paste it, then press Ctrl+D:"
@@ -50,6 +54,12 @@ func TestSecret(t *testing.T) {
 		"Ctrl+C":               {[]string{"J\x03"}, "", ErrCanceled},
 		"Ctrl+C in paste":      {[]string{start + "K\r\x03", "L\r" + end}, "", ErrCanceled},
 		"Ctrl+D alone":         {[]string{"\x04"}, "", ErrCanceled},
+		"Ctrl+C, kitty":        {[]string{"O\x1b[99;5u"}, "", ErrCanceled},
+		"Ctrl+C, xterm":        {[]string{"P\x1b[27;5;99~"}, "", ErrCanceled},
+		"Ctrl+D, kitty":        {[]string{"Q\x1b[100;5u"}, "Q", nil},
+		"Ctrl+D, xterm":        {[]string{"R\x1b[27;5;100~"}, "R", nil},
+		"Ctrl+D alone, kitty":  {[]string{"\x1b[100;5u"}, "", ErrCanceled},
+		"Ctrl+D alone, xterm":  {[]string{"\x1b[27;5;100~"}, "", ErrCanceled},
 		"server gone":          {[]string{start + "M\r", endContext, "N\r" + end}, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -69,6 +79,42 @@ func TestSecret(t *testing.T) {
 			if string(value) != test.value || !errors.Is(err, test.want) ||
 				(value == nil) != (err != nil) {
 				t.Errorf("got %d bytes, %.20q: %v", len(value), []byte(value), err)
+			}
+		})
+	}
+}
+
+// A person goes on typing and pasting while the program works, until Ctrl+C ends that and
+// it asks again. Nothing of it shows, answers the question, or reaches the next program.
+//
+// Only a real terminal shows that, so there are 20 sequences and not 1,000.
+func TestInputWhileWorking(t *testing.T) {
+	t.Parallel()
+
+	paste := rapid.StringMatching(`(\x1b\[20[01]~|[ay\r\n\x04\x1a\x1b\x1c]){1,9}`)
+	pastes := rapid.SliceOfN(paste, 1, 4)
+
+	for seed := range 20 {
+		parts := slices.Concat([]string{start + "token" + end + "\r"}, pastes.Example(seed),
+			[]string{"\x03y\r", "z", "z", "z", "n"}) // Dropping the rest can take a second.
+
+		t.Run(strconv.Itoa(seed), func(t *testing.T) {
+			t.Parallel()
+
+			_, err := trial(t, hidden, "\r\n"+question+" [Y/n] n", parts,
+				func(ctx context.Context, s *Session) error {
+					value, err := s.Secret(ctx, hidden)
+					<-ctx.Done()
+
+					yes, asked := s.Confirm(context.WithoutCancel(ctx), question, true)
+					if string(value) != "token" || yes {
+						t.Errorf("%q: got %q, %t", parts, []byte(value), yes)
+					}
+
+					return errors.Join(err, asked)
+				})
+			if err != nil {
+				t.Errorf("%q: %v", parts, err)
 			}
 		})
 	}
@@ -151,9 +197,7 @@ func TestWindowCloses(t *testing.T) {
 
 		defer func() { _ = stderr.Close() }()
 
-		done := make(chan error, 1)
-
-		person.running.Go(func() { done <- ask(person.ctx, New(person.terminal, stderr, true)) })
+		done := person.asks(ask, stderr)
 
 		for screen := ""; !strings.Contains(screen, hidden); {
 			screen += person.next(t, window)

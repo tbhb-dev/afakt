@@ -8,4 +8,4 @@ package vmprovider
 import "go.tbhb.dev/afakt/internal/domain/workload"
 
 // Serve reports that this build has no virtualization backend.
-func Serve() error { return workload.ErrUnsupported }
+func Serve(Connect) error { return workload.ErrUnsupported }

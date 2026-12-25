@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+id: fault-handling-reason
+language: Go
+severity: error
+message: >-
+  Name one rule, and say why the code is right, such as:
+  // ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending.
+rule:
+  kind: comment
+  regex: '^[^A-Za-z]*ast-grep-ignore'
+  not:
+    all:
+      - regex: '^// ast-grep-ignore: [a-z]+(-[a-z]+)*-\d{3} -- .*\p{L}'
+      - not: {regex: '-- \W*(?i:reason)\W*$'}
+      - not: {regex: ',\s*([a-z][a-z0-9-]*-\d{3}|fault-handling-reason|unused-suppression|no-suppress-all)([\s,]|$)'}
