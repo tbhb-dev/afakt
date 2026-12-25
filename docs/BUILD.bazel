@@ -517,33 +517,20 @@ js_test(
 )
 
 js_test(
-    name = "updated_test",
+    name = "vale_alerts_test",
+    size = "small",
     data = [
-        "updated.mjs",
-        "updated_check.mjs",
         "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
+        "vale_alerts_check.mjs",
     ],
-    entry_point = "updated.test.mjs",
+    entry_point = "vale_alerts.test.mjs",
 )
 
 # CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, beside //:hooks_test.
 js_test(
-    name = "updated_check",
-    data = [
-        "updated.mjs",
-        "vale_alerts.mjs",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
-    ],
-    entry_point = "updated_check.mjs",
+    name = "vale_alerts_check",
+    data = ["vale_alerts.mjs"],
+    entry_point = "vale_alerts_check.mjs",
     tags = [
         "manual",
         "no-sandbox",

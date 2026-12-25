@@ -247,7 +247,7 @@ jobs:
       - name: Check hooks and commit messages
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:vale_alerts_check
       # In this job, it doesn't delay the long tests. The log is redacted.
       - name: Scan the new commits for secrets
         run: >-
