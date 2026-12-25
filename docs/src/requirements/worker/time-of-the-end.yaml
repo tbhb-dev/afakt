@@ -21,4 +21,4 @@ x-afakt-verification:
   crash:
     method: test
     level: whole
-    shows: A workload starts at 9:00 and another one at 9:30, and the computer loses its power at 10:10. The worker starts again at 10:30. The test reads the last saved time of each workload from the disk before that. Those times differ, and none is more than a minute before 10:10. For each workload, the worker reports its own saved time and says that it isn't the exact end.
+    shows: A workload starts at 9:00 and another one at 9:30, and the computer loses its power at 10:10. The computer is back at 10:20, and the test reads the last saved time of each workload from the disk. The worker starts at 10:30. Those times differ, and none is more than a minute before 10:10. For each workload, the worker reports its own saved time and says that it isn't the exact end.

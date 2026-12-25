@@ -17,7 +17,7 @@ x-afakt-verification:
   restart:
     method: test
     level: whole
-    shows: A build runs in a workload while the worker stops and starts again. It goes on in the same process and finishes with its whole output, and the guest doesn't boot a second time.
+    shows: A build runs in a workload while the worker stops and starts again. It goes on in the same process and finishes with its whole output, and the guest doesn't boot a second time. After that, `exec` works.
   crash:
     method: test
     level: whole

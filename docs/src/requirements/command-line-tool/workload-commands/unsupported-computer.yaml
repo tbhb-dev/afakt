@@ -35,4 +35,4 @@ x-afakt-verification:
     level: part
     platforms:
       - Linux
-    shows: On Ubuntu 24.04 with Linux 7.0, `create` fails and says that the system blocks the sandbox. With an active AppArmor profile for the sandbox, `create` succeeds on the same computer.
+    shows: On Ubuntu 24.04 with Linux 7.0, `create` tries to start the sandbox, fails, and says that the system blocks it. With an active AppArmor profile for the sandbox, `create` succeeds on the same computer.

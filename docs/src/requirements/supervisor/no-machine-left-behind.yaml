@@ -17,7 +17,7 @@ x-afakt-verification:
   killed:
     method: test
     level: whole
-    shows: The test notes each process of the virtual machine from the list of the operating system. Then something ends the supervisor with `KILL`, once during the start of the workload and once while a command runs. One second later, the list has none of these processes, with a worker and with `--local`.
+    shows: The test finds the processes of the virtual machine in the list of the operating system, and fails if there's none. Then something ends the supervisor with `KILL`, once during the start of the workload and once while a command runs. One second later, the list has neither these processes nor any that they started since. The test runs with a worker and with `--local`.
   only-a-crash:
     method: test
     level: whole

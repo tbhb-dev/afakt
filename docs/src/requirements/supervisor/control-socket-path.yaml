@@ -21,4 +21,6 @@ x-afakt-verification:
   long-runtime-folder:
     method: test
     level: part
-    shows: On Linux, the folder for running programs has a path of 90 bytes. `create` succeeds, and `exec` works in the new workload.
+    platforms:
+      - Linux
+    shows: The folder for running programs has a path of 90 bytes. The socket's path has 103 bytes or fewer, and `exec` works in a new workload.

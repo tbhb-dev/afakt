@@ -27,4 +27,4 @@ x-afakt-verification:
     level: whole
     platforms:
       - Linux
-    shows: Somebody adds the account to the group `kvm`, and doesn't restart the computer. `create` fails and says that a restart is missing. After the restart, it succeeds. An account outside the group gets the steps for joining it instead.
+    shows: Somebody adds the account to the group `kvm`, and doesn't restart the computer. `create` fails and says that a restart is missing. After the restart, it succeeds. An account outside the group gets the steps for joining it instead, and not the advice to restart alone.
