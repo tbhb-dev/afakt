@@ -46,7 +46,7 @@ func TestUpdateRuns(t *testing.T) {
 			}
 
 			host.failAt = steps.Draw(run, "step")
-			how := rapid.SampledFrom([]string{fail, "interrupt", "kill"}).Draw(run, "how")
+			how := rapid.SampledFrom([]string{fail, interrupt, "kill"}).Draw(run, "how")
 			want = step(run, host, want, how)
 		}
 
@@ -66,13 +66,13 @@ func TestUpdateRuns(t *testing.T) {
 
 // step makes one run, checks what holds for it, and returns what waits afterwards.
 //
-//nolint:gocognit // One case for each way that a run can end.
+//nolint:gocognit,gocyclo // One case for each way that a run can end.
 func step(run *rapid.T, host *host, want update.Record, how string) update.Record {
 	ctx, cancel := context.WithCancel(run.Context())
 	defer cancel()
 
 	host.stop = map[string]func(){
-		fail: func() {}, "interrupt": cancel, "kill": func() { panic(how) },
+		fail: func() {}, interrupt: cancel, "kill": func() { panic(how) },
 	}[how]
 	before := *host
 	host.calls = nil
@@ -97,7 +97,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 		len(host.wrong) > 0 ||
 		before.Has(host.listed) && slices.Contains(host.calls, download):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
-	case waiting || hit && how == "interrupt":
+	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
 			waiting && (worked || !hit && !errors.Is(err, update.ErrWaiting)) {
 			run.Fatalf("waiting %t: %v, %q, saved %+v", waiting, err, host.calls, host.saved)
@@ -204,11 +204,11 @@ func TestUpdateRemembers(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		failAt  string
-		stop    bool
-		waiting bool // An earlier try of the release failed.
-		message string
-		wait    bool // Now it waits.
+		failAt string
+		// Whether to interrupt, and whether an earlier try of the release failed.
+		stop, waiting bool
+		message       string
+		wait          bool // Now it waits.
 	}{
 		"no network":             {list, false, false, "fake", false},
 		"no network in a wait":   {list, false, true, broken, true},

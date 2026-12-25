@@ -29,7 +29,7 @@ const (
 )
 
 // Words that more than one test uses.
-const download, fail, broken = "download", "fail", "broken"
+const download, fail, interrupt, broken = "download", "fail", "interrupt", "broken"
 
 var errFake = errors.New("fake")
 

@@ -79,13 +79,12 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 		// The version before stays until the next release, as a way back by hand.
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && u.waits(before):
-		return "", fmt.Errorf(
-			`update: %w until %s ("afaktup install" tries now): %s`,
-			ErrWaiting,
-			before.RetryAt.Local().
-				Format(time.TimeOnly),
-			before.Error,
-		) //nolint:gosmopolitan // Read.
+		until := before.RetryAt.Local().
+			Format(time.TimeOnly)
+			//nolint:gosmopolitan // A person reads it.
+
+		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`,
+			ErrWaiting, until, before.Error)
 	default:
 		return u.try(ctx, release, before)
 	}
@@ -150,26 +149,13 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	// A person or the system stopped it. An interrupted trial reports another error.
 	case errors.Is(ctx.Err(), context.Canceled):
-		return "", errors.Join(
-			fmt.Errorf("update to %s: %w", failed.Release, ctx.Err()), u.State.Save(before),
-		)
+		return "", errors.Join(ctx.Err(), u.State.Save(before))
 	default:
 		err = fmt.Errorf("update to %s: %w", failed.Release, err)
 		failed.RetryAt = u.Now().UTC().Add(wait) // The wait starts after the try.
 
 		return "", errors.Join(err, u.save(failed, err))
 	}
-}
-
-// forgive lets the next update try at once. It claims no update: only one that ran
-// says so.
-func (u Updater) forgive() error {
-	if u.State.Load().Error == "" {
-		return nil
-	}
-
-	//nolint:exhaustruct_v5,wrapcheck // An empty one, and the caller names the release.
-	return u.State.Save(Record{})
 }
 
 // save remembers how a run ended.
@@ -179,10 +165,5 @@ func (u Updater) save(record Record, failed error) error {
 		record.Error = failed.Error()
 	}
 
-	err := u.State.Save(record)
-	if err != nil {
-		return fmt.Errorf("remember this run: %w", err)
-	}
-
-	return nil
+	return errors.Join(u.State.Save(record))
 }

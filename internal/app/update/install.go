@@ -38,8 +38,9 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 		err = u.Programs.LinkCommands()
 	}
 
-	if err == nil {
-		err = u.forgive()
+	// The next update then tries at once. This claims none: only one that ran says so.
+	if err == nil && u.State.Load().Error != "" {
+		err = u.State.Save(Record{}) //nolint:exhaustruct_v5 // An empty one.
 	}
 
 	if err != nil {
