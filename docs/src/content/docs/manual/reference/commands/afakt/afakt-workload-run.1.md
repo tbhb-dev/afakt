@@ -36,7 +36,7 @@ Creates a workload with `COMMAND` as its main process, as `create` does. Then it
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
-With `--rm`, `run` deletes the workload once the command has ended, for whatever reason.
+With `--rm`, `run` deletes the workload once the command has ended, for whatever reason. A crash or a power loss can still leave it behind as `lost`. The next `run` deletes such a workload, with its files and its log, before it starts its own.
 
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
 
@@ -118,7 +118,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 ## Known limits
 
 - The guest holds up to 16 MiB of output that `run` hasn't read yet. After that, the command waits. You can't read the output again later. If the workload's [system disk](../../../explanation/workloads/storage.md#disks) is full, some output can be missing, and `run` then returns 125.
-- After a `kill -9` of `afakt` during the download of the images, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
+- After a `kill -9` of `afakt` during the download of the images, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files). [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it. With `--rm`, the next `run` removes it too.
 
 ## Examples
 
