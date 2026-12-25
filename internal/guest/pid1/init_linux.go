@@ -181,6 +181,7 @@ func serve() error {
 		SetClock: func(now time.Time) error {
 			return unix.Settimeofday(new(unix.NsecToTimeval(now.UnixNano())))
 		},
+		Network: nil, // The guest's own network.
 	})
 }
 
