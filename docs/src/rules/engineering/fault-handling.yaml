@@ -92,11 +92,11 @@ x-afakt-rules:
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
   fault-handling-013:
     level: must
-    rule: Ask the fault manager before starting new work, if the server is there.
+    rule: Once the server has a fault manager (tbhb-dev/afakt#1081), ask it before starting new work, unless the code runs without a server.
     reason: A restriction takes effect everywhere.
     verification:
       - method: inspection
-        shows: Once the server has a fault manager (tbhb-dev/afakt#1081), the code gets a permit from it before the first step of new work, such as a workload or an agent launch, unless it runs without a server.
+        shows: Once the server has a fault manager, the code gets a permit from it before the first step of new work, such as a workload or an agent launch, unless it runs without a server.
   fault-handling-014:
     level: must
     rule: Add a test that causes the fault, and checks the report and the state after the limit.
@@ -106,7 +106,7 @@ x-afakt-rules:
         shows: The `x-afakt-tests` list on the fault's page has a test that brings the condition about, and its assertions look at the report and at what's left once the tries run out.
   fault-handling-015:
     level: must
-    rule: If code paths don't run into a fault, check for it with a [detector](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md), and change nothing in its check.
+    rule: Once the process has a [runner for detectors](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md#the-runner), check for a fault that code paths don't run into with a detector there, and change nothing in its check.
     reason: All detectors count, wait, and report in the same way.
     verification:
       - method: inspection

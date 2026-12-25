@@ -7,7 +7,7 @@ language: Python
 severity: error
 message: >-
   Start gh in only one function of a program, and call that function everywhere else.
-  Never write the same value to the same place twice in a run.
+  Once a write has worked, don't send it again in the same run while its place still has that value.
 rule:
   kind: list
   regex: '^\[\s*["'']gh["'']'

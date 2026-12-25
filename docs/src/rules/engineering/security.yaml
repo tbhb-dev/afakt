@@ -85,7 +85,9 @@ x-afakt-rules:
     reason: Other users on the host can't read the file.
     verification:
       - method: inspection
-        shows: The call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies, and on Windows, the folder has the access list of `files.MakePrivate` before the file is there.
+        shows: On macOS and Linux, the call that makes the file or folder already gives it `0600` or `0700`, without a moment in which a looser mode applies.
+      - method: inspection
+        shows: On Windows, a new folder never has a looser access list than the one that `files.MakePrivate` sets, and a new file goes only into a folder that already has or inherits that list.
   security-011:
     level: must
     rule: Scan dependencies and workflows for known vulnerabilities under the [known vulnerabilities standard](vulnerabilities.yaml).
@@ -100,6 +102,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Before the change merges, each departure from a rule here that it adds or keeps is an entry in `x-afakt-exceptions`, with the rule, how far it goes, and a reason or an issue.
+x-afakt-exceptions:
+  - "`security-010`: `files.MakePrivate` and `files.OwnedDir` on Windows make a new folder first and set its access list right after. For that moment, the list of the folder above it applies, so another account that it lets in could open the new folder. afakt hasn't put anything there yet. Go's `os` package can't set a list, so a fix has to call Windows directly."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/security.md
