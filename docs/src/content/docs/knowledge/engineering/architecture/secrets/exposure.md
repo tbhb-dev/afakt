@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:16Z"
+  at: "2026-12-25T03:15:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -37,6 +37,22 @@ This page says what an attacker gets, and what limits it. It's for people who re
 | The machine as administrator | Everything |
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
+
+## The way of a Claude token
+
+With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude), a new token goes through these places:
+
+| Place | How long the token is there |
+| --- | --- |
+| The terminal where the person runs `claude setup-token`, and the lines that it keeps | Until the person closes it. afakt doesn't read it |
+| The clipboard, and any program that keeps its history | Until the person copies something else |
+| The memory of the command | From the paste to the server's answer. The command clears the prompt's own copy, but not the ones that encode the request |
+| The server's Unix socket | During one request. The command first checks that the server runs as the same user |
+| The memory of the server | During the request, and later while a [grant](access.md#grants) uses it |
+| A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
+| The login keychain | Until someone deletes it |
+
+After a paste, the command reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it. When it stops reading the token, it says so, because a later paste would go to another program.
 
 ## Protections
 

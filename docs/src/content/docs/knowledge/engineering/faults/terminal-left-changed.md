@@ -6,9 +6,8 @@ x-afakt-id: 01mamwtq4petcsznb1mrqyqx6j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T03:15:00Z"
 x-afakt-fault-step: ask
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-stop
 x-afakt-fault-response: none
 x-afakt-fault-severity: 2
@@ -41,9 +40,9 @@ If the terminal still sends its extended keys, Ctrl+C and Ctrl+D don't reach afa
 
 ## Cause
 
-Something kills the vendor's program during a sign-in, and afakt shows its own prompt next. A program that ran before afakt can leave the same behind, and so can a setting of the terminal. The same can happen to afakt. After something kills it at a prompt, `dash` doesn't show what you type. `bash` repairs that by itself.
+A program that ran in the terminal before afakt can leave it like this, and so can a setting of the terminal. Once afakt runs the vendor's program for a sign-in, that can cause it too. The same can happen to afakt. After something kills it at a prompt, `dash` doesn't show what you type. `bash` repairs that by itself.
 
-Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. Both common forms of extended keys had the effect, the one of the terminal `kitty` and the one of `xterm`. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. No afakt command shows these prompts yet.
+Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. Both common forms of extended keys had the effect, the one of the terminal `kitty` and the one of `xterm`. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) shows both prompts since then. It doesn't run a vendor's program itself yet, so only a program from before can cause this today.
 
 ## Prevention
 

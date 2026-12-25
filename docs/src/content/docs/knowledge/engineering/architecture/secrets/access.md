@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:30:00Z"
+  at: "2026-12-25T03:15:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -42,7 +42,7 @@ Today, anyone who can connect to the API can call it. Until callers have to sign
 
 **The commands' side checks the server too.** [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) is the first command that does. The socket's file and the process behind it have to belong to the person's user. Otherwise, it keeps the request to itself and fails with `server-not-trusted`. It never repeats a request. After `server-stopped`, nobody knows whether the server finished the work. The person runs the command again.
 
-**A command notices a server that stops while the person is busy.** That code is ready, but no command uses it yet. While it waits for an answer or for a vendor's program, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
+**A command notices a server that stops while the person is busy.** While `afakt llm profile create` waits for an answer or a pasted token, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
 
 For a server on another machine, a person runs the command there over SSH, and opens the link in a browser at hand. For a [Claude token](providers.md#claude), the person pastes the token instead:
 
@@ -128,7 +128,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 **`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes only a Claude token. For any other type, the answer is `type-unavailable`.
 
 1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
-2. The command runs that program. Then the person pastes the value.
+2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
 3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
 
 A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.

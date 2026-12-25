@@ -41,7 +41,7 @@ The server keeps profiles in its database, and the secrets in your keychain. On 
 ## Commands
 
 [`afakt llm profile create`](afakt-llm-profile-create.1.md)
-: Create an LLM profile from a saved secret.
+: Create an LLM profile from a saved secret or a new Claude sign-in.
 
 No command lists, changes, or deletes a profile yet.
 

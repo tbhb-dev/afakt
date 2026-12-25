@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4je80shgkm4nssvx1q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T03:15:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: recover
@@ -25,6 +25,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRecover"
     shows: stand-in
+  - test: "internal/cmd/afakt/llm/profile/create/signin_test.go#TestSignInEnds"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -36,6 +38,8 @@ x-afakt-code:
     names: [Sweep]
   - file: internal/adapter/outbound/serverapi/client.go
     names: [send]
+  - file: internal/cmd/afakt/llm/profile/create/signin.go
+    names: [save, remind]
 ---
 
 # Something ends the creation of a secret partway
@@ -60,7 +64,7 @@ A person who gives up during a check, which can take 2 minutes, or [a server tha
 | The server, after a stop | Nothing | The whole secret |
 | The server, after a crash | The token's private folder in `sign-ins`, and the vendor's program | Nothing, a value without a record, or the whole secret |
 
-Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for the keychain and for `claude`. The requests came from afakt's own client, and no command creates a secret with it yet.
+Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for the keychain and for `claude`. The requests came from afakt's own client. Since then, [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. At `76113cb86`, Ctrl+C and a killed server during the check had the effects below on a Mac, with a stand-in for the whole server.
 
 ## Prevention
 
@@ -71,8 +75,8 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says to run the command again, and doesn't mention that the secret may exist.
-- **After Ctrl+C:** the client says only that something interrupted it.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as claude-code-primary`, with the name of the new secret.
+- **After Ctrl+C:** the message has the same words, and the exit status is 2.
 
 The server logs nothing about a request whose client left.
 
@@ -86,17 +90,12 @@ The server ends a check when its client leaves, and deletes the token's folder. 
 
 1. After a crash, start the server again, so that it cleans up.
 
-2. List the secrets. On a Mac:
+2. Run the same `afakt llm profile create` again. If the token is there, the command stops and lists the name of its secret. Then add `--secret` with that name. Otherwise the command offers the sign-in again, and you can paste the same token.
 
-   ```sh
-   curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
-     http://localhost/api/v1/secrets
-   ```
-
-3. Look for the new name. If it's there, the secret is complete. If it isn't, look again after a minute, because a save can still be going on. Otherwise create it again, with the same token if you like.
+3. If it offers the sign-in, wait a minute first, because a save can still be going on.
 
 4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). afakt can't do that.
 
 ### Not built yet
 
-Nobody has decided how the command finds out whether a save finished.
+The command doesn't look for the secret by itself.
