@@ -26,6 +26,7 @@ import (
 const (
 	folderMode = 0o700
 	fileMode   = 0o600
+	updater    = "afaktup"
 )
 
 func check(t *testing.T, err error) {
@@ -209,7 +210,7 @@ func TestLinkCommandsKeepsForeignEntries(t *testing.T) {
 		"folder": func(path string) error { return os.Mkdir(path, folderMode) },
 		"link":   func(path string) error { return os.Symlink("../other/afakt", path) },
 	} {
-		for _, command := range []string{"afakt", "afaktup"} {
+		for _, command := range []string{"afakt", updater} {
 			inst := install(t, "v1")
 			use(t, inst, installation.Current, "v1")
 

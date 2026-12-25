@@ -213,8 +213,8 @@ func checkSame(open interface{ Stat() (os.FileInfo, error) }, path string) error
 func refuse(cause error) error { return fmt.Errorf("%w (%w)", errChanging, cause) }
 
 // Try runs the program at path for at most one minute, and returns its standard
-// output. The program gets only the variables in env, and one that keeps it from
-// trying another program in turn.
+// output, also when the program fails. The program gets only the variables in env,
+// and one that keeps it from trying another program in turn.
 func Try(ctx context.Context, env []string, path string, args ...string) (string, error) {
 	_, nested := os.LookupEnv(onTrial)
 	if nested {
@@ -247,5 +247,5 @@ func Try(ctx context.Context, env []string, path string, args ...string) (string
 		err = fmt.Errorf("%w: %s", err, reason)
 	}
 
-	return "", fmt.Errorf("try %s: %w", path, err)
+	return stdout.String(), fmt.Errorf("try %s: %w", path, err)
 }
