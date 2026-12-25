@@ -1,12 +1,12 @@
 ---
 type: Guide
 title: How to measure TypeScript bundles
-description: The byte budgets for browser and Worker bundles, and how to compare a change with them.
+description: The byte budgets for browser bundles, and how to compare a change with them.
 x-afakt-id: 01mamfr74pfecrmv9vz385bmts
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:20:40Z"
+  at: "2026-12-25T03:12:19Z"
 ---
 
 # How to measure TypeScript bundles
@@ -20,7 +20,6 @@ Each limit is an initial value. A reviewed pull request can change it under [`ty
 | Budget | Input | Limit | Job |
 | --- | --- | --- | --- |
 | Initial route assets | Unique JavaScript and CSS that the entry route loads in the production Vite build, compressed with gzip. | 200 KiB JavaScript and 50 KiB CSS, as `web-024` in the [web standard](../../../../../rules/engineering/web.yaml) states. | A Bazel test of the affected bundle, which doesn't exist yet. Until then, a reviewer reads the build output. |
-| Worker script size | The bundle that `worker_bundle` produces for each environment. | The Workers platform limit for the account's plan. | `worker_deploy`, which fails an upload past the limit. |
 
 When the bundle test exists, put its target into the verification of [`typescript-performance-004`](../../../../../rules/engineering/typescript/performance.yaml#typescript-performance-004), in place of the inspection.
 
