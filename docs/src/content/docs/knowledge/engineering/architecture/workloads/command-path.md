@@ -6,7 +6,7 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T15:03:32Z"
+  at: "2026-12-25T00:43:48Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -59,7 +59,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 `enter` refuses the command in four cases:
 
 1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
-2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone. If the `exited` file exists all the same, the error is the one for an ended workload.
+2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
 

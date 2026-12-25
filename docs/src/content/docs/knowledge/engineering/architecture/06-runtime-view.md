@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -40,7 +40,7 @@ A launch's state changes commit in one transaction with an agent launch event an
 2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the supervisor connection with the harness's request as its body.
 3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. Next, the gateway matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
-5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage and completes the record when the response ends.
+5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, compressed or not, the gateway passes on each chunk unchanged as it arrives. afakt doesn't search the response for secrets. After a response that breaks off, the gateway resets the stream, so that no part looks complete. When the response ends, the gateway bills the usage and completes the record.
 
 Ending the launch cuts every stream within a second of the commit, and later requests get `403 launch-not-running`.
 

@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -35,6 +37,7 @@ const (
 	// The guest closes a call that it has no room for within this. A supervisor
 	// drops one that the guest hasn't taken later than this.
 	refusalLimit = time.Second
+	lateClock    = time.Second // A guest that takes this long gets the time again.
 )
 
 func randomID() string { return rand.Text() }
@@ -68,6 +71,22 @@ func (b boot) ownWorkspace(session rpc.Session) error {
 
 	if exit.Code != 0 {
 		return errWorkspaceOwner
+	}
+
+	return nil
+}
+
+// syncClock sets the guest's clock with set. The time is old by the moment a late
+// guest sets it, so that guest gets the newer time once. Two calls never run at
+// the same time, because the older time could then win.
+func syncClock(set func(now int64) error) error {
+	for range 2 {
+		sent := time.Now()
+
+		err := set(sent.Unix())
+		if err != nil || time.Since(sent) < lateClock {
+			return err
+		}
 	}
 
 	return nil
@@ -322,4 +341,160 @@ func (g *guest) Exec(
 	exit, err := proc.Wait()
 
 	return exit, errors.Join(err)
+}
+
+// mainName is the name of a workload's container, and of its main process's task.
+const mainName = "main"
+
+// task is a command in a workload's container, or its main process, over a
+// connection to a supervisor's [control.Router]. Only tests use it, until a
+// supervisor has a router.
+type task struct {
+	g      *guest
+	target guestv1.SignalParams // What Signal reaches.
+	tty    bool
+	stream *control.Stream
+	done   chan struct{}
+	exit   workload.Exit
+	err    error
+}
+
+// send makes one request to the supervisor's router, once, and returns its
+// connection. After exec and attach, that has the task's streams.
+func (g *guest) send(ctx context.Context, method string, params any) (net.Conn, error) {
+	conn, err := g.connect(ctx, control.CommandOp)
+	if err != nil {
+		return nil, err
+	}
+
+	err = control.Call(ctx, conn, method, params, nil)
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, errors.Join(err)
+	}
+
+	return conn, nil
+}
+
+// exec starts a command. The end of ctx gives up its streams, and the command goes
+// on.
+func (g *guest) exec(
+	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
+) (*task, error) {
+	var params guestv1.ExecParams
+
+	params.Id, params.Container = randomID(), new(mainName)
+	params.Command.Args, params.Command.Env = cmd.Args, &cmd.Env
+	params.Tty, params.Tunnel = &cmd.TTY, control.TunnelIDs()
+
+	if cmd.Dir != "" {
+		params.Command.Dir = &cmd.Dir
+	}
+
+	if cmd.Size != nil {
+		params.TtySize = new(guestv1.TtySize)
+		params.TtySize.Height, params.TtySize.Width = int(cmd.Size.Rows), int(cmd.Size.Columns)
+	}
+
+	proc := new(task)
+	proc.g, proc.tty, proc.target.TaskId = g, cmd.TTY, &params.Id
+
+	return proc, proc.open(ctx, "exec", params, out, stderr)
+}
+
+// attach starts the main process of a workload that waits for this, and copies
+// what it prints. That works once.
+func (g *guest) attach(ctx context.Context, out, stderr io.Writer) (*task, error) {
+	var params guestv1.AttachParams
+
+	params.TaskId, params.Tunnel = mainName, *control.TunnelIDs()
+
+	proc := new(task)
+	proc.g, proc.target.Container = g, new(mainName)
+
+	return proc, proc.open(ctx, "attach", params, out, stderr)
+}
+
+func (t *task) Stdin() io.WriteCloser { return taskInput{t} }
+
+func (t *task) Wait() (workload.Exit, error) {
+	<-t.done
+
+	return t.exit, t.err
+}
+
+func (t *task) Signal(sig workload.Signal) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	params := t.target
+	params.Signal = guestv1.SignalName(sig)
+
+	conn, err := t.g.send(ctx, "signal", params)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(conn.Close())
+}
+
+// open sends the request that opens the task's streams, and copies the output
+// until the task has ended.
+func (t *task) open(
+	ctx context.Context, method string, params any, out, stderr io.Writer,
+) error {
+	conn, err := t.g.send(ctx, method, params)
+	if err != nil {
+		return t.g.explain(ctx, err)
+	}
+
+	t.stream, t.done = control.NewStream(conn), make(chan struct{})
+	// If ctx has ended since the answer, this closes the stream at once.
+	stop := context.AfterFunc(ctx, func() { _ = t.stream.Close() })
+
+	go func() {
+		defer close(t.done)
+		defer func() { stop(); _ = t.stream.Close() }()
+
+		code, err := t.stream.Copy(out, stderr)
+		t.end(ctx, code, err)
+	}()
+
+	return nil
+}
+
+// end keeps an exit code that has arrived, whatever else has ended. Without one,
+// it says why.
+func (t *task) end(ctx context.Context, code int, err error) {
+	switch {
+	case err == nil:
+		t.exit.Code = code
+	case t.g.stops.Load() > 0:
+		t.exit.Code = 137
+	case ctx.Err() != nil:
+		t.err = fmt.Errorf("the command's streams were given up: %w", ctx.Err())
+	case errors.Is(err, control.ErrLost):
+		t.err = t.g.explain(ctx, err)
+	default:
+		t.err = errors.Join(err)
+	}
+}
+
+// taskInput is a task's input. It has one caller at a time.
+type taskInput struct{ *task }
+
+func (i taskInput) Write(data []byte) (int, error) {
+	count, err := i.stream.Write(data)
+
+	return count, errors.Join(err)
+}
+
+// Close ends the input. A terminal's input ends only with its command.
+func (i taskInput) Close() error {
+	if i.tty {
+		return nil
+	}
+
+	return errors.Join(i.stream.CloseWrite())
 }

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01man9fhs5fq9t3ay81gfeqkqv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: '`exec` ends or loses its connection, or a person interrupts it, before its whole input has arrived'
+  system: supervisor
+  shall: keep the input of the command open
+x-afakt-reason: A command that sees the end of its input takes half a file for the whole, and can replace a good file with it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  good-file:
+    method: test
+    level: whole
+    shows: '`exec -i` sends a file to `cat > new && mv new save`, and something ends `exec` halfway. The file `save` still has its old content.'
+  interrupted-pipeline:
+    method: test
+    level: whole
+    shows: A person presses Ctrl-C during `make-data | afakt workload exec -i`. In 50 tries, the command never replaces the good file.

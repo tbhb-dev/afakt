@@ -106,7 +106,8 @@ mac_signing() {
   after=$(signature_rule HEAD) || true
   [[ $before == "$after" ]] || return 0
   paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
-    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server + $signed)" || return 0
+    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
+    //cmd/afakt-worker:afakt-worker + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
@@ -130,7 +131,7 @@ needs() {
   # macOS runner only for a change that can behave differently there.
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
-      touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
+      touches '.github/workflows/*' '.github/actions/*' \
         '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
@@ -140,9 +141,11 @@ needs() {
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt-server + //test/e2e/afakt:afakt_test + //cmd/afakt-workload:signed +
+      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
+        //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
+        //internal/adapter/outbound/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +

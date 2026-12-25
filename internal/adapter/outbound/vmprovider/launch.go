@@ -107,7 +107,7 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
 	)
 	if err == nil {
-		err = checkImageConfig(image)
+		err = cmp.Or(checkImageConfig(image), image.CheckCommand(ready.Spec.Command))
 	}
 
 	if err != nil {

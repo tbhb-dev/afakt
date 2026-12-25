@@ -19,6 +19,7 @@ type result struct {
 	ID          string `json:"id"`
 	Path        string `json:"path"`
 	Type        string `json:"type"`
+	Status      string `json:"status"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
 }
@@ -116,8 +117,9 @@ func (r report) text() []byte {
 	}
 
 	for _, item := range r.Results {
-		fmt.Fprintf(&out, "%s\n  %s, %s\n  %s\n", cmdutil.Escape(item.Title),
+		fmt.Fprintf(&out, "%s\n  %s, %s, %s\n  %s\n", cmdutil.Escape(item.Title),
 			cmp.Or(cmdutil.Escape(item.Type), "no type"),
+			cmp.Or(cmdutil.Escape(item.Status), "no status"),
 			cmp.Or(cmdutil.Escape(item.ID), "no ID"), cmdutil.Escape(item.Path))
 
 		if item.Description != "" {

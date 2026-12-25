@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3yzf5z9ykvv422wbv18
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T00:29:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -59,7 +59,13 @@ The LLM gateway replaces the provider's 401 with a 403, which tells the agent's 
 
 ### What to do
 
-Make a new token with `claude setup-token`. Neither a command nor the API can put it in place of the old one yet, or give an LLM profile another secret. A new secret needs a new LLM profile, and so a new workload.
+Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
+
+1. Create a second secret with the new token, through `POST /api/v1/secrets`.
+2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
+3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
+
+The next model request uses the new token, and nothing has to restart. The old secret stays in the store.
 
 ### Not built yet
 

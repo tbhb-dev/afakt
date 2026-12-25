@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans the program `afakt-worker`, and joining with a grant. Today, `afakt worker start` runs inside `afakt`, and workers don't join a server.
+afakt plans joining with a grant, so workers don't join a server today. Each release has the program `afakt-worker`, but `afakt worker start` still runs the worker inside `afakt`.
 
 ## Embedded mode
 

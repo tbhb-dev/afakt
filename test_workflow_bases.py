@@ -70,7 +70,6 @@ KNOWN_BUILDERS = {
         "bazel",
         "bazel-contrib/setup-bazel",
         "hang-watchdog.ps1",
-        "macos-cgo-test.sh",
     },
     "release.yml:publish": {"go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
