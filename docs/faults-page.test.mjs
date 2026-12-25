@@ -6,8 +6,13 @@ import { globSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
+import gfm from "remark-gfm"
+import markdown from "remark-parse"
+import { unified } from "unified"
 import { preview } from "vite"
 import { parse } from "yaml"
+import { matches } from "./src/records/filter.ts"
+import { fold } from "./src/terms/filter.ts"
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
@@ -17,12 +22,16 @@ const { chromium } = await import("playwright")
 const above = new Map(globSync("src/systems/*.yaml").map(file => [
   basename(file, ".yaml"), parse(readFileSync(file, "utf8"))["x-afakt-relations"]?.["part-of"]?.[0]?.replace(/\.yaml$/, "")]))
 const within = (system, whole) => system === whole || (above.has(system) && within(above.get(system), whole))
+// The messages of a "Detection" section, chosen as the site chooses them but read by the test itself.
+const parser = unified().use(markdown).use(gfm)
+const code = node => node.type === "inlineCode" ? [node.value.trim()] : (node.children ?? []).flatMap(code)
+const message = text => (/[ :-]/.test(text) || text === "Killed" || text === "timeout") && !/^(?:afakt-|(?:\w+ )*-)/.test(text)
 const faults = globSync("src/content/docs/knowledge/engineering/faults/*.md").map(file => {
   const source = readFileSync(file, "utf8")
   const data = parse(source.split(/^---$/m)[1])
   const get = name => data[`x-afakt-fault-${name}`]
   const detection = source.split("\n## Detection\n")[1].split("\n## ")[0].trim()
-  return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, detection, fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
+  return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, detection, quotes: [...new Set(code(parser.parse(detection)).filter(message))], fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
     critical: get("severity") === 4 || get("criticality") >= 6, tested: data["x-afakt-tests"].length > 0,
     retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
 })
@@ -40,7 +49,14 @@ try {
   const result = page.locator(".catalog [role=status]")
   const search = page.getByRole("searchbox", { name: "Search faults" })
   const box = (group, name) => page.getByRole("group", { name: group }).getByRole("checkbox", { name })
-  const shown = () => rows.locator("a").evaluateAll(links => links.map(link => link.pathname).sort())
+  const listed = () => rows.locator("a").evaluateAll(links => links.map(link => link.pathname))
+  const shown = async () => (await listed()).sort()
+  // The search waits for a pause in typing, so the test lets that pass.
+  await page.clock.install()
+  const fill = async words => {
+    await search.fill(words)
+    await page.clock.runFor(200)
+  }
   const accessible = async () => {
     await page.evaluate(axe.source)
     const { violations } = await page.evaluate(() => axe.run())
@@ -107,29 +123,67 @@ try {
 
   // What people see finds a fault: words of its sections "Effect" and "Detection", an error's name, and a cell of a table.
   for (const [words, name] of [["disk full", "mac-disk-full"], ["mac-disk-full", "mac-disk-full"], ["the VM ended before its guest signed in", "guest-boot-fails"]]) {
-    await search.fill(words)
-    await page.waitForURL(url => url.searchParams.get("q") === words)
+    await fill(words)
     assert.ok((await shown()).includes(`/knowledge/engineering/faults/${name}/`), words)
   }
-  // So does the message that a page quotes under "Detection". The longest code there is a message, because commands and names are shorter.
-  // A page without a message says "None".
-  for (const { path, detection } of faults.filter(({ retired }) => !retired)) {
-    const [message] = [...detection.matchAll(/(`+) ?(.+?) ?\1(?!`)/g)].map(([, , code]) => code).filter(code => /[ :-]/.test(code)).sort((a, b) => b.length - a.length)
-    if (!message) {
-      assert.match(detection, /^None\b/, `${path} quotes no message, so its Detection starts with "None"`)
-      continue
+  // Each row has the messages that its page quotes under "Detection". A page without one says "None".
+  await fill("")
+  const built = await page.locator(".catalog li").evaluateAll(rows => rows.map(row => ({
+    path: row.querySelector("a").pathname, text: `${row.textContent} ${row.dataset.search}`, values: JSON.parse(row.dataset.values), messages: JSON.parse(row.dataset.messages ?? "[]"),
+  })))
+  const current = faults.filter(({ retired }) => !retired)
+  for (const { path, detection, quotes } of current) {
+    assert.deepEqual(built.find(row => row.path === path).messages, quotes, path)
+    if (!quotes.length) assert.match(detection, /^None\b/, `${path} quotes no message, so its Detection starts with "None"`)
+  }
+  const diskFull = current.find(({ path }) => path.endsWith("/mac-disk-full/"))
+  assert.ok(diskFull.quotes.includes("Free some space first. To see your workloads, run afakt workload list --local"), diskFull.path)
+
+  // A pasted line with a message in it finds the pages that quote the message, and no others, in the order of the list.
+  const quoted = Map.groupBy(current.flatMap(({ path, quotes }) => quotes.map(quote => ({ path, quote }))), ({ quote }) => fold(quote))
+  for (const same of quoted.values()) {
+    const line = `error: ${same[0].quote} 01map8cbkef4wrszn6k72yjkfd /tmp/run/server.log`
+    await fill(line)
+    assert.deepEqual(await listed(), built.map(({ path }) => path).filter(path => same.some(page => page.path === path)), line)
+  }
+  // Lines as a terminal prints them. The page to read is the first one.
+  for (const [line, name] of [
+    ["error: failure: server: AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: cannot open PostgreSQL database", "service-down-at-start"],
+    ["error: failure: start event bus: cannot connect to NATS, check URL and AFAKT_NATS_CREDENTIALS_FILE", "service-down-at-start"],
+    ["error: failure: dial Temporal: failed reaching server: context deadline exceeded while waiting for connections to become ready", "service-down-at-start"],
+    ["error: failure: server: server-already-running: another afakt server uses this database (/tmp/example/run/server.db.lock)", "server-port-taken"],
+    ["error: failure: server: listen on /tmp/example/s.sock: server-already-running: a program answers on this socket", "socket-left-behind"],
+    ["error: failure: server: listen on 127.0.0.1:8080: listen tcp 127.0.0.1:8080: bind: address already in use", "server-port-taken"],
+    ["error: failure: server: open store /tmp/example/run/server.db: open sqlite: file is not a database (26)", "database-file-damaged"],
+    ["error: failure: server: listen on /tmp/example/s.sock: nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it", "socket-left-behind"],
+    [`{"time":"2026-12-25T10:00:00Z","level":"WARN","msg":"secret recovery incomplete","error":"recover secrets: secret store unavailable"}`, "keychain-locked"],
+    [`{"time":"2026-12-25T10:00:15Z","level":"ERROR","msg":"fault","fault":"server-folder-deleted","subject":"server.db.lock","state":"unresolved","since":"2026-12-25T10:00:15Z","tries":0,"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"database"}`, "server-folder-deleted"],
+  ]) {
+    await fill(line)
+    assert.equal((await listed())[0], `/knowledge/engineering/faults/${name}/`, line)
+  }
+  // A line that fits no page says so. A message counts only as whole words.
+  for (const line of ["error: failure: no such quasar /tmp/42", "error: failure: run --rm /tmp/42", `{"time":"2026-12-25T10:00:00Z","level":"INFO","msg":"quasar aligned"}`, "error: mytimeout /tmp/42"]) {
+    await fill(line)
+    assert.deepEqual(await listed(), [], line)
+    assert.equal(await result.textContent(), "No faults match", line)
+  }
+  // One or two words find what they found before, also with a filter.
+  const some = built.filter(({ values }) => values.system.includes("server"))
+  assert.ok(some.length > 0 && some.length < built.length)
+  for (const chosen of [{}, { system: ["server"] }, { system: ["server"], response: ["fail"] }]) {
+    for (const [name, [value]] of Object.entries(chosen)) await page.locator(`.catalog input[name="${name}"][value="${value}"]`).check()
+    for (const words of ["", "disk", "disk full", "server-already-running", "mac-disk-full", "listen on", "doesn't", "doesn’t", "zzz quasar"]) {
+      await fill(words)
+      assert.deepEqual(await listed(), built.filter(row => matches(row, { q: words, chosen })).map(({ path }) => path), `${words} ${JSON.stringify(chosen)}`)
     }
-    await search.fill(message)
-    await page.waitForURL(url => url.searchParams.get("q") === message)
-    assert.ok((await shown()).includes(path), `${path}: ${message}`)
+    for (const input of (await page.locator(".catalog input:checked").all()).reverse()) await input.uncheck()
   }
   // A phone types a curly apostrophe.
-  await search.fill("doesn't")
-  await page.waitForURL(url => url.searchParams.get("q") === "doesn't")
+  await fill("doesn't")
   const straight = await shown()
   assert.ok(straight.length > 0 && straight.length < faults.length)
-  await search.fill("doesn’t")
-  await page.waitForURL(url => url.searchParams.get("q") === "doesn’t")
+  await fill("doesn’t")
   assert.deepEqual(await shown(), straight)
   // The search has the text that a reader sees, without the marks and addresses of the Markdown. Only a message in a double fence has a backtick itself.
   const texts = await page.locator(".catalog li").evaluateAll(rows => rows.map(row => [row.querySelector("a").pathname, row.dataset.search]))
@@ -138,15 +192,40 @@ try {
 
   // The words of a description find its fault, which leads back to the catalog.
   const { path, description } = faults.find(({ path }) => path.endsWith("/server-crash/"))
-  await search.fill(description)
-  await page.waitForURL(url => url.searchParams.get("q") === description)
+  await fill(description)
   assert.ok((await shown()).includes(path))
   await page.locator(`.catalog a[href="${path}"]`).press("Enter")
   await page.waitForURL(new URL(path, list).href)
   await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Faults", exact: true }).click()
   await page.waitForURL(list)
 
-  await search.fill("zzz")
+  // What someone searched for stays out of the address. The filters stay in it, and clearing brings the whole list back.
+  const clear = page.getByRole("button", { name: "Clear filters" })
+  const view = async () => [await listed(), await page.locator(".catalog section:visible > :is(h2, h3, h4, h5, h6)").allTextContents(), await page.locator(".catalog fieldset span").allTextContents()]
+  const whole = await view()
+  for (const words of ["disk", "error: disk full quasar /tmp/private", "address already in use", "disk full"]) {
+    await fill(words)
+    assert.equal(page.url(), list, words)
+    assert.equal(await search.inputValue(), words)
+    assert.ok(await clear.isVisible(), words)
+    const found = await listed()
+    const old = found.filter(path => faults.find(fault => fault.path === path).retired).length
+    assert.equal(await result.textContent(), found.length ? `${found.length - old} of ${active} faults${old ? ` and ${old} retired` : ""}` : "No faults match", words)
+  }
+  const pasted = "error: failure: server: listen on /tmp/example/s.sock: server-already-running: a program answers on this socket"
+  await page.goto(`${list}?${new URLSearchParams({ q: pasted, system: "server" })}`)
+  await page.waitForURL(`${list}?system=server`)
+  assert.equal(await search.inputValue(), pasted)
+  assert.deepEqual(await listed(), ["/knowledge/engineering/faults/socket-left-behind/"])
+  // A filter that leaves out the page of the longest message doesn't turn up the page of a shorter one, such as "listen on".
+  await box("Response", /^Fail/).check()
+  assert.deepEqual(await listed(), [])
+  assert.equal(page.url(), `${list}?system=server&response=fail`)
+  await clear.click()
+  assert.deepEqual(await view(), whole)
+  assert.equal(page.url(), list)
+
+  await fill("zzz")
   await result.filter({ hasText: "No faults match" }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(list)
