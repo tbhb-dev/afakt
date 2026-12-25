@@ -7,7 +7,7 @@ sidebar:
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -28,7 +28,7 @@ afaktup COMMAND [ARGUMENT...] [OPTION...]
 
 ## Description
 
-`afaktup` manages afakt installations for the current user. Today it can tell you whether a newer release exists. Installing and updating `afakt` aren't available yet.
+`afaktup` manages afakt installations for the current user. It installs or repairs the newest release, and can tell you whether there's an update. It doesn't update `afakt` by itself yet: run `afaktup install` again for that.
 
 Without a command, `afaktup` prints its help and exits with status 0.
 
@@ -36,6 +36,9 @@ Without a command, `afaktup` prints its help and exits with status 0.
 
 [`afaktup check`](afaktup-check.1.md)
 : Compare the installed `afakt` and `afaktup` with the newest release.
+
+[`afaktup install`](afaktup-install.1.md)
+: Install the newest release of `afakt`, or repair it.
 
 [`afaktup version`](afaktup-version.1.md)
 : Print the version.
@@ -65,6 +68,12 @@ A failed command prints one line on standard error, in the form `error: KIND: ME
 
 ## Examples
 
+Install `afakt`:
+
+```sh
+afaktup install
+```
+
 Look for an update:
 
 ```sh
@@ -79,4 +88,4 @@ afaktup version
 
 ## See also
 
-[afaktup-check(1)](afaktup-check.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-version(1)](afaktup-version.1.md)

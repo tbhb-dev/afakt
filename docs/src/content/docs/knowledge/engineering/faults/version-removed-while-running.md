@@ -54,9 +54,9 @@ The program that runs goes on, because the system keeps its file. It can't start
 - **An update:** `afaktup` keeps each version that a program runs from, so this alone isn't enough.
 - **Someone deletes the lock file `in-use`.** The program's lock then doesn't protect the version. After the next install repaired that file, `afaktup` removed the version under a running server.
 - **Someone deletes the installation** by hand.
-- **The home folder gets another path.** The links contain the full path, so `afakt` leads nowhere. Installing again repairs the links to the version, but [refuses to replace the commands](command-name-taken.md).
+- **The home folder gets another path.** The links contain the full path, so `afakt` leads nowhere. `afaktup install` [refuses to replace the commands](command-name-taken.md), and repairs nothing until someone deletes them.
 
-Reproduced at `00763aa28` on Linux with real bundles, a real server, and a small program that calls the installation code. The third cause comes from reading the code. No command of `afaktup` removes a version yet. Probability is 1, because the lock and its tests prevent the ordinary case.
+Reproduced at `00763aa28` on Linux with real bundles, a real server, and a small program that calls the installation code. The third cause comes from reading the code. For the last one, the built `afaktup` installed a real release, and the home folder then got another name. Probability is 1, because the lock and its tests prevent the ordinary case.
 
 ## Prevention
 
@@ -66,7 +66,7 @@ Each program locks `in-use` in its version's folder before it does anything else
 
 A program that starts while its version changes says `afaktup is changing this version: run the command again`. That's wrong for a program that never belonged to `afaktup`, if its folder is in one called `versions`, such as `~/versions/mine`. It never starts there.
 
-If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afaktup install" to repair it`.
+If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afaktup install" to repair it`. That works only for the newest version. An older one gets the same warning at each install, until someone deletes its folder.
 
 If the release directory lacks `afakt-worker`, both worker commands report `afakt-worker is missing from`, with the directory and `install the release again`. `TestWorkerHandoff` and the end-to-end test exercise this with the worker program absent.
 
@@ -79,9 +79,9 @@ A program refuses to start from a version that `afaktup` is removing. Programs t
 ### What to do
 
 - **After the error `afaktup is changing this version`:** run the command again. It can also come from a program in a folder called `versions`, and then only moving the program to another folder helps.
-- **If a version is missing:** install afakt again, then stop the server and start it again.
-- **After the home folder moved:** delete the links `afakt` and `afaktup` in `~/.local/bin`, and install again.
+- **If a version is missing:** run `afaktup install`, then stop the server and start it again.
+- **After the home folder moved:** delete the links `afakt` and `afaktup` in `~/.local/bin`, and run `afaktup install`. It repairs the other links too.
 
 ### Not built yet
 
-Nobody has decided whether `afaktup` should repair its links after a move.
+Nobody has decided whether `afaktup` should also replace the two commands after a move.
