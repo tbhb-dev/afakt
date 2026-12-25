@@ -360,6 +360,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
+- **The supervisor still talks to an older guest,** the one in the [VM image that afakt boots](vm-images.md#in-the-first-iteration). The guest on `main` only speaks the [new protocol](vm-control-api.md#in-the-first-iteration). For that one, `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. Only tests use this code yet, and one of them boots a real virtual machine on a Mac.
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
 - **The host doesn't store logs.** Output stays in the guest.

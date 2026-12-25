@@ -47,11 +47,10 @@ rules/** -pr-coverage
 third_party/** -pr-coverage
 # internal/domain has its own check, of every condition.
 internal/domain/** -pr-coverage
-# Run only in a VM: PID 1, containerd, network devices, and the workspace mount.
+# Run only in a VM: PID 1, containerd, and network devices.
 internal/guest/pid1/** -pr-coverage
 internal/guest/runtime/** -pr-coverage
 internal/guest/tun/** -pr-coverage
-internal/guest/workspace/** -pr-coverage
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

@@ -5,8 +5,8 @@ description: The terminal closes, or afakt fails or is killed, and the command k
 x-afakt-id: 01mafncqg5ffavp5d88ppb62v8
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-24T22:25:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: cannot-stop
 x-afakt-fault-response: none
@@ -23,10 +23,8 @@ x-afakt-code:
     names: [Exec]
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
-  - file: internal/guest/runtime/container_linux.go
-    names: [Run, Signal]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [Exec]
+  - file: internal/guest/runtime/tasks_linux.go
+    names: [Exec, Signal]
   - file: internal/guest/rpc/session.go
     names: [callLimit, operationTimeout, serveStream]
 ---
@@ -79,3 +77,5 @@ Before you start a command again, check with `ps` that the first one has ended.
 ### Not built yet
 
 The plan has a way to list the commands in a workload and to stop one.
+
+The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration), and this page describes that one. In the guest on `main`, a command that nobody reads from keeps running too. Its output takes at most 16 MiB of the system disk, and goes away when it ends.

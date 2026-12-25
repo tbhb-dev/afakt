@@ -104,19 +104,17 @@ func (l *Log) Writer(stream Stream) io.Writer {
 }
 
 // Close ends the output. Readers still get what's left, and then io.EOF.
-func (l *Log) Close() { l.Fail(io.EOF) }
+func (l *Log) Close() { l.finish(io.EOF) }
 
 // Fail ends the output because some of it is lost. Readers still get what's
-// left, and then err. It has no effect on a log that has ended already.
+// left, and then err, or io.ErrUnexpectedEOF for io.EOF, which only Close gives.
+// It has no effect on a log that has ended already.
 func (l *Log) Fail(err error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	if l.end == nil {
-		l.end = err
+	if err == io.EOF { //nolint:errorlint // A wrapped one stays as it is.
+		err = io.ErrUnexpectedEOF
 	}
 
-	l.changed.Broadcast()
+	l.finish(err)
 }
 
 // Blocked reports whether a write waits for a reader.
@@ -139,6 +137,17 @@ func (l *Log) Remove() error {
 		l.current.file.Close(), os.Remove(l.current.file.Name()),
 		l.older.file.Close(), os.Remove(l.older.file.Name()),
 	)
+}
+
+func (l *Log) finish(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.end == nil {
+		l.end = err
+	}
+
+	l.changed.Broadcast()
 }
 
 // written is the position that the next byte of output gets.
