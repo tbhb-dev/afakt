@@ -54,6 +54,9 @@ x-afakt-rules:
       - method: test
         program: //internal/support/faults:faults_test
         shows: "A `faults.Call` inside `faults.Retry` returns `faults.ErrNested`, and nothing tries again."
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`depguard` refuses Go code that imports the `retry` package of the registry library."
       - method: inspection
         shows: Of all the code between the first caller and the failing call, libraries and Temporal included, only one place tries again.
   fault-handling-006:
@@ -82,6 +85,9 @@ x-afakt-rules:
     rule: Report `ended` only after a check that the condition has ended.
     reason: An action that ran isn't proof that it helped.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "`faults.Retry` reports `ended` only if its last try worked."
       - method: inspection
         shows: Each report of `ended` follows a fresh reading of the condition, such as a request that the service answered, and an action that returned no error doesn't count as one.
   fault-handling-010:
@@ -155,6 +161,12 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`forbidigo` refuses Go code that makes its own HTTP client or dialer in place of `faults.NewHTTPClient` inside `faults.Call` or `faults.Retry`, except in tests, in the guest, and beside a comment with the reason."
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`noctx` refuses common calls of the standard library that make a request or start a program without a context, except beside a comment with the reason."
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A client from `faults.NewHTTPClient` refuses a request outside `faults.Call` and `faults.Retry`, which set the time limit."
       - method: inspection
         shows: Each request, query, and started program, also through a library with a client of its own, gets a context whose time limit a reader can find in the code, and that context comes from the caller where there is one.
   fault-handling-020:
@@ -162,6 +174,9 @@ x-afakt-rules:
     rule: For a download or a stream, limit the silence, and make the deadline a wide upper limit.
     reason: A slow transfer that still moves goes on, and a dead one ends.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A client from `faults.NewHTTPClient` ends a request after a set silence, and lets a slow answer finish that takes longer than that in total."
       - method: inspection
         shows: A transfer ends when no byte has arrived for a set time, and its total limit is far above the longest normal transfer.
   fault-handling-021:
