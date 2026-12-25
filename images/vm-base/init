@@ -66,7 +66,7 @@ step "check scratch blank"
 # -F, because a restart finds the disk formatted, and nobody can answer a question
 # on the console.
 step "format scratch"
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF "$scratch"
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF -J size=64 "$scratch"
 step "mount scratch"
 mount -t ext4 "$scratch" /scratch
 step "mount overlay"

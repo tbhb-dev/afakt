@@ -34,7 +34,7 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [pullFailure]
   - file: internal/adapter/outbound/vmprovider/disks.go
-    names: [createDisk, diskSize]
+    names: [createDisk, scratchSize, workspaceSize]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [clone]
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
@@ -55,7 +55,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
+Each workload has a 64 GiB scratch disk and a 32 GiB workspace disk. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
 ## Effect
 

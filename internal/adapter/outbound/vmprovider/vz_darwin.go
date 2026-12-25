@@ -66,7 +66,7 @@ func (plan boot) machine() (workload.Machine, error) {
 		return none, workload.ErrUnsupported
 	}
 
-	disks, diskArgs, err := plan.storage()
+	disks, diskArgs, err := plan.storage(scratchSize, workspaceSize)
 	if err != nil {
 		return none, err
 	}
@@ -585,13 +585,18 @@ func awaitEnd(
 	return none, false
 }
 
-func (plan boot) storage() ([]workload.Disk, string, error) {
+func (plan boot) storage(scratchBytes, workBytes int64) ([]workload.Disk, string, error) {
 	var disks []workload.Disk
 
 	var diskArgs strings.Builder
 
 	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
 		path, err := plan.clone(serial)
+		if err != nil {
+			return nil, "", err
+		}
+
+		err = plan.growCopy(serial, path, scratchBytes, workBytes)
 		if err != nil {
 			return nil, "", err
 		}
@@ -619,6 +624,22 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 	disks = append(disks, workload.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
 
 	return disks, diskArgs.String(), nil
+}
+
+func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) error {
+	switch serial {
+	case scratchDisk:
+		return growDisk(path, scratchBytes)
+	case workDisk:
+		format, err := plan.formatsWork(path)
+		if err != nil || !format {
+			return err
+		}
+
+		return growDisk(path, workBytes)
+	default:
+		return nil
+	}
 }
 
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc, fence *authority) {
