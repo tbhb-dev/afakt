@@ -4,6 +4,7 @@
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
+# gazelle:exclude src/page-dates.ts
 # gazelle:exclude src/pages
 # gazelle:exclude src/records
 # gazelle:exclude src/start.ts
