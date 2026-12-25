@@ -401,3 +401,37 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 
 	fix.check(t, 1)
 }
+
+// Canceling a Create right before it writes must not block the next Create.
+func TestCreatorSaveAfterCancel(t *testing.T) {
+	t.Parallel()
+
+	fix := newCFix()
+	ctx, cancel := context.WithCancel(t.Context())
+	fix.prov.onCheck = cancel
+
+	_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
+	if !hasCode(err, port.SecretCancelled) {
+		t.Fatalf("canceled save: %v", err)
+	}
+
+	fix.prov.onCheck = nil
+	next := make(chan error, 1)
+
+	go func() {
+		_, err := fix.cr.Create(t.Context(), newReq([]byte(madeUpValue), false))
+		next <- err
+	}()
+
+	select {
+	case err = <-next:
+	case <-time.After(5 * time.Second): // Not in a bubble, whose clock stands still at a mutex.
+		t.Fatal("a second Create() is still blocked after 5 seconds")
+	}
+
+	if err != nil {
+		t.Error(err)
+	}
+
+	fix.check(t, 1, err)
+}
