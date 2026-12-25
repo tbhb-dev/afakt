@@ -323,6 +323,7 @@ deps:
   supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, guest, s_guestconn, api]
+    canUse: [rapid]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
