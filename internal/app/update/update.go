@@ -131,6 +131,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 	}
 
 	wait := min(firstWait<<min(failed.Failures, doublings), lastWait)
+	repair := failed.Failures == 1
 	failed.Failures++
 	failed.RetryAt = u.Now().UTC().Add(wait)
 
@@ -138,7 +139,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 
 	err := u.save(failed, errUnfinished)
 	if err == nil {
-		current, err = u.apply(ctx, release, false)
+		current, err = u.apply(ctx, release, repair)
 	}
 
 	switch {

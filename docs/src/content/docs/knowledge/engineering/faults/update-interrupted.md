@@ -54,7 +54,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 2 | 2 | Reproduced | Stand in |
 
-`afaktup install` first removes the versions that nothing uses. Then it unpacks a new one beside the old one, and moves the links `current` and `updater` to it. Ctrl-C or a crash can stop it at any point, and so can a power loss.
+`afaktup install` and `afaktup update` remove old versions that nothing uses before applying a release. They unpack a new version beside the old one and move the links `current` and `updater` after their trials pass. Ctrl-C, a crash, or a power loss can stop this at any point.
 
 ## Effect
 
@@ -80,7 +80,7 @@ None. If the stop came between the two links, a check says that there's an updat
 
 The next run empties `staging` and starts again. If the new version was already in place, `afaktup install` repairs that and keeps the files that are fine.
 
-The rules for unattended updates are in place too, but no command starts them yet. Such an update saves itself as failed before its work. After a crash or a power loss, the next run waits 10 minutes before it tries the same release, and longer after each further try. After Ctrl-C, it puts back the record from before and doesn't wait.
+`afaktup update` records a failure before it starts applying a release. After a crash or power loss, a later run waits until the recorded retry time before it tries that release again. After Ctrl-C, it restores the previous record.
 
 ### What to do
 

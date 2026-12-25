@@ -73,7 +73,7 @@ func checkShape(full string, hasSubcommands, runnable bool, report func(string, 
 	case "af", "afakt", "afakt-server", "afakt-worker", "afaktup",
 		"af version", "afakt version", "afaktup version":
 		return
-	case "afaktup check", "afaktup install":
+	case "afaktup check", "afaktup install", "afaktup update":
 		// go-cli-007 exception: afaktup acts on one thing, the installation.
 		return
 	case "afakt server", "afakt worker":

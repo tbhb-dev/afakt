@@ -22,9 +22,9 @@ func succeeded(now time.Time) update.Record {
 
 // Whatever releases come, however runs fail, get interrupted or killed, and however
 // the clock jumps: a release that failed isn't tried again before its time, no other
-// one waits, no wait is longer than an hour, no link moves back, and only a missing
-// version is downloaded. With a run every 5 minutes that nothing stops, the work is
-// done within an hour.
+// one waits, no wait is longer than an hour, and no link moves back. An update
+// downloads a version that's there only at its second try. With a run every 5
+// minutes that nothing stops, the work is done within an hour.
 func TestUpdateRuns(t *testing.T) {
 	t.Parallel()
 
@@ -91,11 +91,12 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	hit := slices.Contains(host.calls, host.failAt)
 	worked := slices.Contains(host.calls, clean)
+	repair := want.Release == host.listed && want.Failures == 1
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
 		len(host.wrong) > 0 ||
-		before.Has(host.listed) && slices.Contains(host.calls, download):
+		worked && slices.Contains(host.calls, verify) != (!before.Has(host.listed) || repair):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
@@ -252,9 +253,9 @@ func TestUpdateAfterAStop(t *testing.T) {
 			RetryAt: host.now.Add(ahead),
 		}
 
-		// The version is there, so nothing gets verified or downloaded.
+		// Only the wrong clock case still needs work. Its second try repairs the version.
 		version, err := on(host).Update(t.Context())
-		if err != nil || version != newest || slices.Contains(host.calls, verify) ||
+		if err != nil || version != newest || slices.Contains(host.calls, download) != (current != newest) ||
 			host.saved != succeeded(host.now) {
 			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
 		}
