@@ -56,6 +56,7 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 	result.WorkloadID = workloadID
 	result.Stdout = string(stdout[:min(len(stdout), maxStdout)])
 	result.Stderr = string(stderr[:min(len(stderr), maxStderr)])
+
 	if code >= 0 {
 		result.ExitCode = &code
 	}
