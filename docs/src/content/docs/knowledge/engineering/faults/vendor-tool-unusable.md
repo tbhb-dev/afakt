@@ -38,7 +38,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-Before afakt keeps a Claude Code token, it runs the program `claude` on the server's computer to check it. To renew an `agy` sign-in, it runs `agy` there. Nothing asks for a renewal yet. It accepts only versions that somebody tested.
+Before afakt keeps a Claude Code token, it runs the program `claude` on the server's computer to check it. To renew an `agy` sign-in, it runs `agy` there, though the server doesn't ask for a renewal yet. It accepts only versions that somebody tested.
 
 ## Effect
 
@@ -48,7 +48,7 @@ Nobody can add a secret of that type with a check, so agents that need it don't 
 
 Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. On a Mac, [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) creates such a secret. It asks the server about the program before the person signs in.
 
-afakt accepts `agy` from 1.6.4 up to, but not including, 2.0.0, and a stand-in showed that 1.6.3 and 2.0.0 are refused.
+afakt accepts `agy` from 1.6.4 up to, but not including, 2.0.0. In a test with a stand-in, it refused versions 1.6.3 and 2.0.0.
 
 ## Prevention
 
@@ -56,13 +56,13 @@ None.
 
 ## Detection
 
-The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. For `agy`, the same errors name `agy` and `>= v1.6.4 and < v2.0.0`. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so. On Windows, this error always comes, because afakt can't end the tool together with its child processes there.
+The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`, and for `agy` the same two errors name `agy` with `>= v1.6.4 and < v2.0.0` instead. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so. On Windows, this error always comes, because afakt can't end the tool together with its child processes there.
 
 ## Handling
 
 ### What afakt does
 
-It looks for `claude` or `agy` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `/usr/bin`, in this order. The first one counts, even if another folder has a version that fits. Without a version that fits, afakt doesn't store the secret. The token still works, so you can use it for the next try. A request that skips the check doesn't need the tool.
+It looks for `claude` or `agy` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `/usr/bin`, in this order, and the first one that it finds there counts, even if another folder has a version that fits. Without a version that fits, afakt doesn't store the secret. The token still works, so you can use it for the next try. A request that skips the check doesn't need the tool.
 
 ### What to do
 

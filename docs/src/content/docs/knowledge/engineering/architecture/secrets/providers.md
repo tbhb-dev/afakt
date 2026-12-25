@@ -26,7 +26,7 @@ A secret provider is the Go code in `afakt server` that creates, checks, and ref
 
 ## The interface
 
-Each provider is a Go package with these methods. The first two make up `SecretProvider`. A provider of a type that [changes in use](rotation.md#sign-ins-that-change-in-use) also has `Refresh`, which makes it a `SecretRefresher`. Only `agy`'s has it so far, and nothing calls it yet.
+Each provider is a Go package with the methods of `SecretProvider`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `SecretRefresher`, as only `agy`'s provider does so far.
 
 ```go
 // SecretProvider creates and checks secrets of one type.
@@ -115,11 +115,11 @@ type SecretPreparer interface {
 
 ### Renewing agy's sign-in
 
-**The provider has the installed `agy` renew its own sign-in, and never calls Google itself.** Nothing calls it yet.
+**The provider has the installed `agy` renew its own sign-in, and never calls Google itself.** For now, only tests run this.
 
 - **Which `agy`:** from 1.6.4 up to, but not including, 2.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs Google's signature.
-- **The run:** the saved file goes unchanged into the temporary home, as `.gemini/antigravity-cli/antigravity-oauth-token`. Then `agy models` runs, which renews a token that has less than 5 minutes left, saves the file, and sends no model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
-- **The file decides,** not the exit status or the output. A refresh succeeds if the file holds a whole sign-in of at most 32 KiB, with another access token and a later end. So a new sign-in isn't lost if `agy` then fails or hangs. A program that hangs is ended 2 seconds before the limit, so that the provider can still read the file.
+- **What runs:** `Refresh` writes the saved file unchanged to `.gemini/antigravity-cli/antigravity-oauth-token` in the temporary home, and runs `agy models`. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
+- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if the file contains a whole sign-in of at most 32 KiB with another access token and a later end. That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the file.
 - **Never use `agy login --status` for this.** In a test with 1.6.4, it renewed without saving. Google may accept a refresh token only once, so the next use of the saved one can fail.
 
 ## Checks
