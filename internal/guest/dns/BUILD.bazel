@@ -28,5 +28,6 @@ go_test(
     deps = [
         ":dns",
         "//vendor/codeberg.org/miekg/dns",
+        "//vendor/pgregory.net/rapid",
     ],
 )

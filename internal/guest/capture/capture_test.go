@@ -184,13 +184,13 @@ func TestBareAddress(t *testing.T) {
 		t.Run(address, func(t *testing.T) {
 			t.Parallel()
 
-			dial := func(context.Context, string, uint16) (capture.Conn, error) {
-				t.Error("dialed an address without a name")
+			calls := make(chan call, 1)
+			destination := serve(t, address, names{}, upstream(t, calls))
+			exchange(t, connect(t, destination))
 
-				return nil, errRefused
+			if got := <-calls; got != (call{address, destination.Port()}) {
+				t.Fatalf("dialed %v", got)
 			}
-
-			wantReset(t, serve(t, address, names{}, dial))
 		})
 	}
 }
