@@ -57,6 +57,7 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
   .draft-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }
   /* Side by side where there's room, and one above the other on a narrow screen. */
   .draft-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
-  .draft-values > div { min-width: 0; }
+  /* The grid spaces these, not the margin between the blocks of a page. */
+  .draft-values > div { min-width: 0; margin-block-start: 0; }
   .draft-single { list-style: none; padding: 0; }
 </style>

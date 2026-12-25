@@ -44,7 +44,14 @@ function records(files: [string, string | null][]) {
 
 // An unpublished change is the newest.
 const day = ({ touches }: Entry) => touches.at(-1)!.day ?? "9999"
-const newestFirst = (a: Entry, b: Entry) => day(b).localeCompare(day(a)) || a.id.localeCompare(b.id)
+
+// The topics by their newest entry, and the entries of a topic by their own day. With the same day, by ID.
+function newestFirst(entries: Entry[]) {
+  const newest = new Map<string, string>()
+  for (const entry of entries) if (day(entry) > (newest.get(entry.topic) ?? "")) newest.set(entry.topic, day(entry))
+  return entries.sort((a, b) => newest.get(b.topic)!.localeCompare(newest.get(a.topic)!) || a.topic.localeCompare(b.topic) ||
+    day(b).localeCompare(day(a)) || a.id.localeCompare(b.id))
+}
 
 /**
  * The entries to confirm, by the path of each rule file below src/rules.
@@ -83,5 +90,5 @@ export function compare(output: string | undefined, files: Record<string, string
       touches: touches.map(({ change }) => change),
     })
   }
-  return { end, entries: entries.sort(newestFirst) }
+  return { end, entries: newestFirst(entries) }
 }

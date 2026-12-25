@@ -79,7 +79,7 @@ function view(entry: Entry) {
 export function drafts(output: string | undefined, files: Record<string, string>, confirmed: string) {
   const comparison = compare(output, files, confirmed)
   const today = new Map(Object.entries(files).map(([file, text]) => [file.replace(/\.yaml$/, ""), parse(text)]))
-  // The entries are newest first, so the topics come in that order, too.
+  // The entries come by topic, in the order that the page has.
   const topics = Map.groupBy(comparison?.entries ?? [], ({ topic }) => topic)
   return {
     count: comparison?.entries.length,

@@ -78,6 +78,12 @@ assert.deepEqual(brief(states, { all: 2, "go-001": 0 }).map(([id]) => id), ["go-
 const scoped = [go(), go({ "go-001": later }, { "x-afakt-scope": "All." })]
 assert.deepEqual(brief(scoped, { all: 0, "engineering/go": 1 }).map(([id]) => id), ["go-001"])
 
+// The topics come by their newest change, and with the same day by their ID, not by the IDs of their rules.
+const two = (z, a) => ({ ...go({ "z-001": z }), "engineering/python.yaml": topic({ "a-001": a }) })
+const order = states => entries(states).map(({ id }) => id)
+assert.deepEqual(order([two(rule, rule), two(later, later)]), ["z-001", "a-001"])
+assert.deepEqual(order([two(rule, rule), two(later, rule), two(later, later)]), ["a-001", "z-001"])
+
 const known = output([go(), go({ "go-001": later })], "{}", { all: 0 })
 assert.equal(compare(undefined, go(), "{}"), undefined)
 assert.equal(compare(known, go(), "{}"), undefined, "A rule changed after the script ran.")
