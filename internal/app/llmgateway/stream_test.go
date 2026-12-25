@@ -76,13 +76,10 @@ type received struct {
 func serve(t *testing.T, upstream provider, http2 bool, message string) received {
 	t.Helper()
 
-	var log bytes.Buffer
+	var logs bytes.Buffer
 
-	forwarder := llmgateway.NewForwarder(
-		upstream,
-		slog.New(slog.NewTextHandler(&log, nil)),
-		ignoreTimeout,
-	)
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
 	done := make(chan struct{})
 	handle := func(writer http.ResponseWriter, r *http.Request) {
 		defer close(done)
@@ -117,7 +114,7 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 
 	<-done
 
-	logged := log.String()
+	logged := logs.String()
 	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) ||
 		strings.Contains(logged, errStatusLine.Error()) ||
 		!strings.Contains(logged, "workload_id=workload profile=claude-code:test "+
@@ -313,11 +310,8 @@ func forwardBlocked(t *testing.T, state blocked, cancelAfter time.Duration) (tim
 		time.AfterFunc(cancelAfter, cancel)
 	}
 
-	forwarder := llmgateway.NewForwarder(
-		state.upstream,
-		slog.New(slog.DiscardHandler),
-		ignoreTimeout,
-	)
+	log := slog.New(slog.DiscardHandler)
+	forwarder := llmgateway.NewForwarder(state.upstream, log, ignoreTimeout)
 	writer := &caller{ //nolint:exhaustruct_v5 // No timer has started.
 		ResponseRecorder: httptest.NewRecorder(), request: request, expired: make(chan struct{}),
 	}
@@ -376,19 +370,15 @@ func TestLateHeadCloses(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		body := &lateBody{strings.NewReader("late"), false}
-		upstream := provider(
-			func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
-				<-ctx.Done()
+		waitForTimeout := func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
+			<-ctx.Done()
 
-				return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
-			},
-		)
+			return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
+		}
 		calls, answer := 0, httptest.NewRecorder()
-		gateway := llmgateway.NewForwarder(
-			upstream,
-			slog.New(slog.DiscardHandler),
-			func(context.Context) { calls++ },
-		)
+		log := slog.New(slog.DiscardHandler)
+		report := func(context.Context) { calls++ }
+		gateway := llmgateway.NewForwarder(provider(waitForTimeout), log, report)
 		gateway.Forward(t.Context(), answer, strings.NewReader(harness()), token, binding())
 
 		if !body.closed || calls != 1 || answer.Code != http.StatusGatewayTimeout {

@@ -87,11 +87,8 @@ func startUpload(t *testing.T, forwarder *llmgateway.Forwarder, workload, part s
 func TestForwardLimitsMemory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		forwarder := llmgateway.NewForwarder(
-			provider(full),
-			slog.New(slog.DiscardHandler),
-			ignoreTimeout,
-		)
+		log := slog.New(slog.DiscardHandler)
+		forwarder := llmgateway.NewForwarder(provider(full), log, ignoreTimeout)
 		claim := post(credential+beta+"Content-Length: 33554432\r\n", "")
 		open := make([]upload, 0, 18)
 
