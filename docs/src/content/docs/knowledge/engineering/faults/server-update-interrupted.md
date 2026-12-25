@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Something interrupts an update script
-description: The script that updates a Docker server or a worker stops partway, and the next run doesn't finish the job.
+description: An update stops partway. The next run recovers the Docker server, while a worker can still need a restart.
 x-afakt-id: 01mamxr859fhh8t84w8cm9kx00
 x-afakt-fault-status: draft
 generated:
@@ -28,15 +28,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | No |
 
-Python scripts update afakt today, one for the server in Docker and another for workers. Each has steps that belong together. An interruption leaves something else behind in each, and the fix differs too.
+Python scripts update the Docker server and the workers. The server script records the target tag so it can finish an interrupted switch. The worker script can leave a new program in place before the service starts it.
 
 ## Effect
 
-- **Server:** the new version runs, but `.env` names the old one. The server works, and gets no more updates.
+- **Server:** the new container can start while `.env` still names the old version. The next run brings them into agreement.
 - **Worker on Linux or a Mac:** the old worker keeps running until the next release, although the new program is in place. Nobody finds out before the next restart if that program doesn't work.
 - **Worker on Windows:** the script stops the worker before it replaces the program. After that, the worker stays off until someone starts it, the computer restarts, or the next release comes.
 
-Severity is 3, because a person has to repair each of these.
+Severity is 3 because an interrupted worker update can still require a person to start or restart the service.
 
 ## Cause
 
@@ -53,7 +53,7 @@ None.
 
 ## Detection
 
-- **Server:** every two minutes, the journal of `afakt-update.service` says `Healthy server's image differs from .env`.
+- **Server:** `pending-update` beside `.env` records the target tag. If the target is already healthy on the next run, the journal of `afakt-update.service` says `Finished interrupted update to` followed by the tag.
 - **Worker:** nothing. The script exits with status 0. `afakt --version` shows the new version, although the old one runs, or none on Windows.
 
 Both leave a folder whose name starts with `tmp`, beside `.env` or beside the program.
@@ -62,18 +62,18 @@ Both leave a folder whose name starts with `tmp`, beside `.env` or beside the pr
 
 ### What afakt does
 
-- **Server:** the script fails at each run, and doesn't change anything. If the new server later becomes unhealthy, the script installs the newest release again and repairs `.env` that way.
+- **Server:** if the container matches `pending-update` and passes its health check, the script saves its tag to `.env` and rotates the rollback image. It then removes the record. If the server is still starting or has stopped, the script can retry the update and roll back if startup fails. Tests in `deploy/compose/server/test_update.py` interrupt the updater with `SIGTERM` during startup and rollback.
 - **Worker:** the script takes the update for finished, because the program already has the new version. It doesn't look at whether the worker runs.
 
 If the interruption comes earlier, during the download, the next run starts the update again.
 
 ### What to do
 
-- **Server:** put the version that runs into `.env`. `docker compose ps` shows it. The README of the script goes back to the version in `.env` instead. Don't do that if the update changed the database, because [the old version refuses it](server-older-than-database.md).
+- **Server:** let the timer run the updater again. If it reports `Healthy server's image differs from .env`, check the journal and run `docker compose ps`. Confirm the running image before reconciling `.env`. Check whether [the database supports the older version](server-older-than-database.md) before attempting a downgrade.
 - **Worker:** restart the service `afakt-worker`, or start it if it's off. A restart ends the jobs that the worker is doing.
 
 Then delete the `tmp` folder.
 
 ### Not built yet
 
-The plan is that `afaktup` replaces the script for workers. Nobody has decided how the script for the server should recover.
+The plan is that `afaktup` replaces the script for workers.
