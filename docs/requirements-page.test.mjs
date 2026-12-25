@@ -55,6 +55,19 @@ try {
   assert.equal(page.url(), list)
   assert.ok(await search.evaluate(node => node === document.activeElement), "Clearing puts focus back in the field")
 
+  // Going back brings back the search, the results, and the filter.
+  await page.goto(`${list}?from=Need`)
+  await search.fill("delete")
+  await page.waitForURL(url => url.searchParams.get("q") === "delete")
+  const view = async () => [page.url(), await search.inputValue(), await result.textContent(), await rows.locator("a").evaluateAll(links => links.map(link => link.href)), await page.locator(".catalog input:checked").evaluateAll(boxes => boxes.map(box => box.value))]
+  const before = await view()
+  assert.ok(before[3].length > 0 && before[3].length < total)
+  await rows.locator("a").first().click()
+  await page.waitForURL(before[3][0])
+  await page.goBack()
+  await result.filter({ hasText: before[2] }).waitFor()
+  assert.deepEqual(await view(), before)
+
   // An address with a filter applies it.
   await page.goto(`${list}?from=Need`)
   assert.ok(await page.getByRole("checkbox", { name: /^Need/ }).isChecked())

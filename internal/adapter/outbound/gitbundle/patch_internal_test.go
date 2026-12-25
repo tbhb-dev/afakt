@@ -147,7 +147,14 @@ func checkPatchInputs(t *testing.T, root, format, commit, tree string) {
 }
 
 func TestVerifyPatchIsolated(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	root, ran, set := hostile(t)
+	keys := []string{
+		"core.fsmonitor",
+		"core.hooksPath",
+		"filter.x.clean",
+		"filter.x.smudge",
+		"filter.x.process",
+	}
+	root, ran, set := hostile(t, keys)
 	do(t, root, "commit", "-qm", "base")
 	base := do(t, root, "rev-parse", "HEAD")
 	write(t, filepath.Join(root, ".gitattributes"), "* filter=x\n")
@@ -157,15 +164,7 @@ func TestVerifyPatchIsolated(t *testing.T) { //nolint:paralleltest // repository
 	tree := do(t, root, "write-tree")
 	patch := makePatch(t, root, "--cached")
 	do(t, root, "reset", "--hard", base)
-	set(
-		[]string{
-			"core.fsmonitor",
-			"core.hooksPath",
-			"filter.x.clean",
-			"filter.x.smudge",
-			"filter.x.process",
-		},
-	)
+	set(keys)
 
 	homeConfig := filepath.Join(os.Getenv("HOME"), ".gitconfig")
 	do(t, root, "config", "--file", homeConfig, "safe.bareRepository", "explicit")

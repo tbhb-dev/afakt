@@ -10,6 +10,7 @@ repo_files()
 # The packages with logic, by directory. Every condition of each must be both
 # true and false in its tests (go-testing-008).
 LOGIC_PACKAGES = [
+    "agentrun",
     "kb",
     "kblint",
     "kblint/rules",
