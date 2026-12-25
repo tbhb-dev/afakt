@@ -28,6 +28,14 @@ type LocalOptions struct {
 	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
 }
 
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
+}
+
 // Local describes a workload on this machine.
 type Local struct {
 	ID         string     `json:"id"`
