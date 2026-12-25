@@ -61,6 +61,9 @@ jobs:
           pin=$(grep -- '-arm64@' internal/adapter/outbound/vmimage/images.txt)
           layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
           crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
+          # copies_repository boots the default image with Git offline.
+          crane pull --platform linux/arm64 --format=oci \
+            ghcr.io/tbhb-dev/afakt-base-alpine:latest "$RUNNER_TEMP/vz-inputs/oci-git"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
           PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign \

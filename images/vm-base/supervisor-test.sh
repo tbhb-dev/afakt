@@ -13,6 +13,7 @@ cli=${5:?afakt command-line tool}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
+dir=$(cd "$dir" && pwd -P)
 volume=$dir/volume
 
 # Print the PIDs of the processes that run one executable of this directory.
@@ -80,11 +81,11 @@ trap 'exit 143' TERM
 # Fill a folder with all that a workload boots from, and with the VM image in a
 # file of the inputs. People boot the pinned one too.
 prepare() {
-  local digest
+  local oci=${3:-oci} digest
   tar -C "$1" -xf "$inputs/$2"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
-  cp -R "$inputs/oci" "$1/oci"
+  cp -R "$inputs/$oci" "$1/oci"
   mkfile -n 2g "$1/scratch"
   # crane writes the selected platform manifest into the OCI layout index.
   digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$1/oci/index.json")
@@ -200,14 +201,16 @@ snapshot() (
   find . -type f -print0 | sort -z | xargs -0 shasum -a 256
 )
 
-# create --repo copies the checked-out commit into a real workload. The default
-# image has Git, and the one in this folder has none. So boot the pinned images,
-# with an empty HOME and an empty config file, which keep this Mac's settings out.
+# create --repo copies the checked-out commit into a real workload. Boot both
+# cases from prepared assets, with an empty HOME and config file to keep this
+# Mac's settings out: oci-git is the default image, and oci (golang on Alpine)
+# has sh and no Git.
 copies_repository() {
-  local -x HOME=$dir/home XDG_CONFIG_HOME='' AFAKT_STORAGE_ASSETS='' AFAKT_CONFIG=$dir/config.toml
-  local repo=$dir/home/repo state="$dir/home/Library/Application Support/dev.afakt/state"
+  local -x HOME=$dir/home XDG_CONFIG_HOME='' AFAKT_STORAGE_ASSETS=$dir/with-git AFAKT_CONFIG=$dir/config.toml
+  local repo=$dir/home/repo state=$dir/with-git/local
   local id got=0 before after out want changed
-  mkdir -p "$repo/nested/deeper"
+  mkdir -p "$repo/nested/deeper" "$AFAKT_STORAGE_ASSETS"
+  prepare "$AFAKT_STORAGE_ASSETS" pinned.tar oci-git
   : >"$AFAKT_CONFIG"
   echo committed >"$repo/nested/deeper/file"
   printf '#!/bin/sh\necho ran\n' >"$repo/program"
@@ -250,10 +253,9 @@ copies_repository() {
   cleaned "$state"
   echo 'afakt workload create --repo: copied'
 
-  # Plain Alpine, as images/base-alpine pins it, has sh and no git.
   got=0
-  (cd "$repo" && exec "$dir/afakt" workload create --local --repo . \
-    --image docker.io/library/alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e) \
+  (cd "$repo" && exec env AFAKT_STORAGE_ASSETS="$assets" \
+    "$dir/afakt" workload create --local --repo .) \
     </dev/null >"$dir/out" 2>"$dir/err" || got=$?
   out=$(<"$dir/out")
   if [[ $got != 1 || -n $out || $(<"$dir/err") != *'--repo needs an image with sh and git'* ]]; then
@@ -261,9 +263,10 @@ copies_repository() {
       "$got" "$out" "$(<"$dir/err")" >&2
     status=1
     # A workload that was made after all mustn't keep running.
-    [[ -z $out ]] || "$dir/afakt" workload delete --local "$out" </dev/null || true
+    [[ -z $out ]] || env AFAKT_STORAGE_ASSETS="$assets" \
+      "$dir/afakt" workload delete --local "$out" </dev/null || true
   fi
-  cleaned "$state"
+  cleaned "$assets/local"
   echo "afakt workload create --repo without git: status $got"
 }
 copies_repository
