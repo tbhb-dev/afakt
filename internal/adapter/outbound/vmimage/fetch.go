@@ -81,9 +81,8 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	// request goes through here, also those of a later try or after a redirect.
 	if f.Credential != nil {
 		client.Credential = f.Credential
-		client.Client.Transport = &registryhttp.SignIn{
-			Base: client.Client.Transport, Host: repo.Reference.Host(),
-		}
+		web := client.Client
+		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
 	}
 
 	client.Header = http.Header{"User-Agent": {"afakt"}}

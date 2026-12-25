@@ -12,12 +12,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -569,10 +572,8 @@ func TestImageSignatureUnavailable(t *testing.T) {
 
 			err := fix.image(t.Context(), t)
 			// Only a registry that can't answer gets more tries, and so reports.
-			busy, news := test.status == http.StatusInternalServerError, 0
-			if busy {
-				news = 2
-			}
+			busy := test.status == http.StatusInternalServerError
+			news := map[bool]int{true: 2}[busy]
 
 			if err == nil || !strings.Contains(err.Error(), test.want) || len(reports) != news ||
 				strings.Contains(err.Error(), "image-registry-unreachable: ") != busy ||
@@ -644,6 +645,100 @@ func TestImageSignIn(t *testing.T) {
 			t.Errorf("%s: the error has the token: %s", test.realm, text)
 		}
 	}
+}
+
+const home, elsewhere = "https://" + publicHost, "https://" + publicHost + ":8443"
+
+// A turn is how the registry deals with one request. Zero is the usual way.
+type turn struct {
+	status int    // Below 0, the connection breaks.
+	to     string // Where a 401 asks for the sign-in, or where a 307 leads.
+}
+
+// astray takes one of turns for each request to site, and notes who else got
+// credentials. Its errors repeat all that it knows.
+type astray struct {
+	site  vmimagetest.Private
+	turns []turn
+	leaks []string
+}
+
+func (a *astray) RoundTrip(req *http.Request) (*http.Response, error) {
+	now := a.turns[0]
+	a.turns = a.turns[1:]
+
+	credentials := req.Header.Get("Authorization")
+	if credentials != "" && req.URL.Scheme+"://"+req.URL.Host != home {
+		a.leaks = append(a.leaks, req.URL.String())
+	}
+
+	if now.status < 0 {
+		return nil, fmt.Errorf("%w after %s", net.ErrClosed, credentials)
+	}
+
+	a.site.Fail = func(*http.Request) int { return now.status }
+
+	response, err := a.site.RoundTrip(req)
+	if err == nil && now.to != "" {
+		response.Header.Set("WWW-Authenticate", `Bearer realm="`+now.to+`/token"`)
+		response.Header.Set("Location", now.to+req.URL.Path+"?signature=hunter2")
+	}
+
+	return response, errors.Join(err)
+}
+
+// However often the fetcher tries again, and wherever the registry sends it then,
+// the credentials stay at the registry, and no error or report has them.
+func TestSignInTriesAgain(t *testing.T) {
+	t.Parallel()
+
+	usual, busy, lost := turn{0, ""}, turn{http.StatusServiceUnavailable, ""}, turn{-1, ""}
+	turns := rapid.SampledFrom([]turn{
+		usual, busy, lost,
+		{http.StatusForbidden, ""},
+		{http.StatusUnauthorized, home}, // The session is over.
+		{http.StatusUnauthorized, elsewhere},
+		{http.StatusTemporaryRedirect, elsewhere},
+		{http.StatusTemporaryRedirect, "http://" + publicHost},
+		{http.StatusTemporaryRedirect, "https://203.0.113.7"},
+	})
+
+	var credential auth.Credential
+
+	credential.Username, credential.Password = "someone", "hunter2"
+	fix := newImageFixture(t)
+	fix.registry.Sign(t, fix.registry.Tagged(imageRepo, "latest"), []byte("bundle"))
+	fix.checked(nil)
+	fix.reference = publicHost + "/" + imageRepo + ":latest"
+	fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+
+	rapid.Check(t, func(run *rapid.T) {
+		var err error
+
+		site, logs := new(astray), new(bytes.Buffer)
+
+		// The first try fails right after the sign-in, so all of drawn comes later.
+		drawn := rapid.SliceOfN(turns, 0, 8).Draw(run, "turns")
+		site.turns = slices.Concat([]turn{usual, usual, busy}, drawn, make([]turn, 99))
+		site.site.Registry, site.site.Host = fix.registry, publicHost
+		site.site.SignIn, site.site.Realm = "someone:hunter2", home+"/token"
+		fix.fetcher.Reporter = faults.LogReporter{Log: slog.New(slog.NewTextHandler(logs, nil))}
+
+		synctest.Test(t, func(t *testing.T) {
+			fix.fetcher.Cache, fix.fetcher.Transport = t.TempDir(), site
+			err = fix.image(t.Context(), t)
+		})
+
+		// Three tries are enough for two failures that end by themselves.
+		rest := slices.DeleteFunc(drawn, func(t turn) bool { return t == usual })
+		works := len(rest) == 0 || len(rest) == 1 && (rest[0] == busy || rest[0] == lost)
+		text := fmt.Sprint(err, logs.String())
+
+		if len(site.leaks) != 0 || works && err != nil || !strings.Contains(text, "handling") ||
+			regexp.MustCompile("hunter2|c29tZW9uZTpodW50ZXIy|Bearer").MatchString(text) {
+			run.Errorf("credentials at %q, %s", site.leaks, text)
+		}
+	})
 }
 
 // An answer is what a registry does with one request. A number is a status.
