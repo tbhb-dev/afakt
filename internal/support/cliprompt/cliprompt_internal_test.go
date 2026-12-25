@@ -276,6 +276,10 @@ func TestConfirm(t *testing.T) {
 		"Ctrl+C":          {[]string{"\x03"}, true, "", ErrCanceled},
 		"Ctrl+D":          {[]string{"\x04"}, true, "", ErrCanceled},
 		"Ctrl+C in paste": {[]string{start + "one\r\x03", "two\r" + end}, true, "", ErrCanceled},
+		"Ctrl+C, kitty":   {[]string{"\x1b[99;5u"}, true, "", ErrCanceled},
+		"Ctrl+C, xterm":   {[]string{"\x1b[27;5;99~"}, true, "", ErrCanceled},
+		"Ctrl+D, kitty":   {[]string{"\x1b[100;5u"}, true, "", ErrCanceled},
+		"Ctrl+D, xterm":   {[]string{"\x1b[27;5;100~"}, true, "", ErrCanceled},
 		"server gone":     {[]string{start + "one\r", endContext, "two\r" + end}, true, "", errGone},
 	} {
 		t.Run(name, func(t *testing.T) {

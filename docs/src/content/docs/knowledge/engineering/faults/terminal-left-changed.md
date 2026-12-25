@@ -6,21 +6,25 @@ x-afakt-id: 01mamwtq4petcsznb1mrqyqx6j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T02:50:00Z"
 x-afakt-fault-step: ask
 x-afakt-fault-dormant: true
-x-afakt-fault-leads-to: cannot-stop
+x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 1
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/support/cliprompt/cliprompt_internal_test.go#TestConfirm"
+    shows: stand-in
+  - test: "internal/support/cliprompt/secret_internal_test.go#TestSecret"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
 x-afakt-code:
   - file: internal/support/cliprompt/decoder.go
-    names: [next, sequence]
+    names: [next, sequence, key]
   - file: internal/support/cliprompt/cliprompt.go
     names: [run]
   - file: internal/adapter/outbound/terminaltool/run.go
@@ -31,19 +35,19 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | None | 2 | 2 | 4 | Reproduced | No |
+| [Command-line tool](../../../../../systems/command-line-tool.yaml) | None | 1 | 2 | 2 | Reproduced | Stand in |
 
 Programs such as `claude` change how a terminal sends keys, and hide its cursor. They put that back when they end. A program that something kills can't, and the next one in the terminal gets keys in a form that it may not know.
 
 ## Effect
 
-If the terminal still sends its extended keys, Ctrl+C and Ctrl+D don't reach afakt's prompts, so the person can't cancel. The prompt waits without an end. Severity is 2, because the person has to end it from outside, without a loss.
+The cursor is still hidden, and the terminal still sends its extended keys. Ctrl+C and Ctrl+D end afakt's prompts all the same, but a program that doesn't know these keys ignores them. Severity is 1, because it's a leftover that `reset` clears.
 
 ## Cause
 
 Something kills the vendor's program during a sign-in, and afakt shows its own prompt next. A program that ran before afakt can leave the same behind, and so can a setting of the terminal. The same can happen to afakt. After something kills it at a prompt, `dash` doesn't show what you type. `bash` repairs that by itself.
 
-Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. Both common forms of extended keys had the effect, the one of the terminal `kitty` and the one of `xterm`. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. No afakt command shows these prompts yet.
+Reproduced at `00763aa28` in a terminal on Linux, with a small program that uses afakt's prompt and a stand-in for the vendor's program. The terminal went on sending extended keys, in the form of the terminal `kitty` or in the one of `xterm`. At that commit, the prompts ignored Ctrl+C in both. The code of `claude` 2.1.330 turns the first form on. Probability is 2, a guess. No afakt command shows these prompts yet.
 
 ## Prevention
 
@@ -51,18 +55,22 @@ afakt restores the terminal's basic settings after the vendor's program and afte
 
 ## Detection
 
-None from afakt. You notice it when a prompt ignores Ctrl+C, or when the cursor is missing.
+None from afakt. You notice it when the cursor is missing, or when another program ignores Ctrl+C.
 
 ## Handling
 
 ### What afakt does
 
-Nothing. A prompt drops keys that it doesn't know. The Enter key still ends the prompt for a token after a paste, and `n` still answers a yes-or-no question.
+It doesn't put the terminal back. Its prompts read Ctrl+C and Ctrl+D in both forms, and drop every other extended key.
+
+After `claude`, only `Esc` and keys together with Ctrl or Alt arrive in the new form. The Enter key still ends the prompt for a token after a paste, and `n` still answers a yes-or-no question. Another program can make the terminal send all keys that way. Then Enter, Backspace, and letters do nothing at a prompt, but a paste, Ctrl+C, and Ctrl+D still work.
+
+With a keyboard layout that has no Latin letters, such as a Cyrillic one, `kitty` can send Ctrl+C without the matching Latin letter. The prompt then drops it.
 
 ### What to do
 
-Close the terminal's window. To keep it, end afakt from another terminal with `kill` and its process ID, and run `reset` in the first one. That clears the screen.
+Press Ctrl+C to leave a prompt, after a switch to a Latin keyboard layout if you use another one. Then run `reset`, which clears the screen. If you can't type that, close the terminal's window.
 
 ### Not built yet
 
-Nobody has decided whether prompts read the extended keys, or turn them off first.
+Nobody has decided whether afakt turns the extended keys off and shows the cursor again.
