@@ -111,14 +111,15 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	return next, dial, roots
 }
 
-// certify returns the settings of a server with a certificate for name, and a pool
-// that trusts it.
-func certify(test rapid.TB, name string) (*tls.Config, *x509.CertPool) {
+// certify returns the settings of a server with a certificate for name and more, and
+// a pool that trusts it.
+func certify(test rapid.TB, name string, more ...string) (*tls.Config, *x509.CertPool) {
 	test.Helper()
 
 	var template x509.Certificate
 
-	template.DNSNames, template.NotAfter = []string{name}, time.Now().Add(time.Hour)
+	template.DNSNames = append([]string{name}, more...)
+	template.NotAfter = time.Now().Add(time.Hour)
 	template.Subject.CommonName = name
 
 	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -337,6 +338,7 @@ func serveModels(
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 	createCodexProfile(t, state, values)
+	createAgyProfile(t, state, values)
 
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)

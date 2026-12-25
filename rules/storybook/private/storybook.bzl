@@ -230,7 +230,8 @@ def storybook_build(name, srcs, framework, node_modules, config_dir = ".storyboo
     it, and `config_dir` holds its `main` and `preview` configs. The
     `framework` attribute decides the framework; a `framework` in the main
     config keeps only its options. The a11y and Vitest addons are always
-    added. The renderer libraries (react and react-dom for react, lit for
+    added; the config's other add-ons come from `node_modules`, or from a
+    path relative to the config directory. The renderer libraries (react and react-dom for react, lit for
     web-components, astro for astro) come from `node_modules`.
 
     Args:
