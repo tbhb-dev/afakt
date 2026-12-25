@@ -24,7 +24,6 @@ go_library(
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/vmprovider",
-        "//internal/domain/port",
         "//internal/support/files",
         "//internal/support/guestconn",
         "//internal/support/process",
