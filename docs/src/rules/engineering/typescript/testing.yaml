@@ -4,7 +4,7 @@ title: TypeScript testing
 description: Check TypeScript behavior at the smallest boundary that can expose a failure.
 x-afakt-id: 01mamfr757ef7r26jw1qtc30vs
 x-afakt-rules-status: approved
-x-afakt-scope: "This standard applies to tests in any TypeScript or web project in this repository: unit tests, Worker handler tests, end-to-end checks, and browser tests. The authorization tests of a backend for frontend belong in that backend's own tests."
+x-afakt-scope: "This standard applies to tests in any TypeScript or web project in this repository: unit tests, end-to-end checks, and browser tests. The authorization tests of a backend for frontend belong in that backend's own tests."
 x-afakt-rules:
   typescript-testing-001:
     level: must
@@ -56,13 +56,6 @@ x-afakt-rules:
         shows: The unit tests of `build_output.mjs` in the Storybook module run all its branches, lines, functions, and statements.
       - method: inspection
         shows: For the rest of the Storybook module, such as `resolve_hooks.mjs`, and in every other project, a `vitest_test` runs the unit tests, and its launcher fails the run if one of the four measures is below 100%.
-  typescript-testing-008:
-    level: must
-    rule: Run a test that needs the Worker runtime under `@cloudflare/vitest-plugin` with Istanbul coverage.
-    reason: V8 coverage can't see into `workerd`, so only Istanbul measures code that runs there. [Workers Vitest integration](https://developers.cloudflare.com/workers/testing/vitest-integration/)
-    verification:
-      - method: inspection
-        shows: Each test that needs `workerd` is in a `vitest_test` with `workers = True`, and its configuration uses `@cloudflare/vitest-plugin` and the coverage provider `istanbul`.
   typescript-testing-009:
     level: must
     rule: Report the mutation score in main CI with `thresholds.break` set to `null`.
@@ -84,13 +77,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each assertion reads the response, the returned value, or the state in a fake, and one on a call to a fake is there only if the contract promises that call.
-  typescript-testing-012:
-    level: must
-    rule: Use one check module for both the local end-to-end test of a Worker's handler sources and its pre-deploy and post-deploy checks.
-    reason: The checks that gate a deploy are the same checks that ran in the pull request.
-    verification:
-      - method: inspection
-        shows: The local end-to-end test and the checks before and after a deploy import the same check module.
   typescript-testing-013:
     level: must
     rule: Restore every stubbed global, module mock, and spy after each test.
@@ -112,6 +98,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `include` and `exclude` lists for coverage leave out only tests and test helpers.
+x-afakt-retired-rules:
+  - typescript-testing-008
+  - typescript-testing-012
 x-afakt-relations:
   see-also:
     - ../standards.yaml
