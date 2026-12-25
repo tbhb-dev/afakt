@@ -33,7 +33,7 @@ x-afakt-rules:
         shows: Linux returns only the absolute entries in `XDG_CONFIG_DIRS` in reverse order, with `/etc/xdg` as the fallback.
       - method: test
         program: //internal/driver/windows/folders:folders_test
-        shows: Windows finds the system file in its known folder.
+        shows: The Windows system path comes from `FOLDERID_ProgramData` even when the environment points elsewhere.
       - method: inspection
         shows: The loader reads the system file in `/Library/Application Support/dev.afakt` on macOS, and on Linux it applies the files in the driver's order so earlier absolute entries in `XDG_CONFIG_DIRS` take precedence for each key.
   configuration-004:
@@ -49,7 +49,7 @@ x-afakt-rules:
         shows: macOS finds the user file in `Library/Application Support/dev.afakt` in the home folder.
       - method: test
         program: //internal/driver/windows/folders:folders_test
-        shows: Windows finds the user file in its known folder.
+        shows: Setting `APPDATA` to another directory leaves the user configuration under `FOLDERID_RoamingAppData`.
   configuration-005:
     level: must
     rule: Accept in layer 4 only keys explicitly marked safe for repository configuration.
