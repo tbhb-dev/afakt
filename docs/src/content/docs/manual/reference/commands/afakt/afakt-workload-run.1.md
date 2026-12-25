@@ -52,6 +52,8 @@ With `--image`, you can leave out `COMMAND`. The main process is then the image'
 
 An image can lack both. `run` then fails with `the image has no command of its own: give one after --`, before the virtual machine starts, and returns 125.
 
+A workload runs as user 1000, so the program can't write to folders that the image makes writable only by another user. It can write to `/workspace`, `/tmp` and its home folder. For example, run `afakt workload run --local --image redis:8-alpine -- redis-server --dir /workspace` to save Redis data in `/workspace`.
+
 ### With a terminal
 
 With `-it`, the command gets a terminal of your window's size, and it follows when you resize the window. Its `TERM` is yours, or `dumb` if you have none. Standard output and standard error of the command arrive together on standard output. `-t` needs `-i`, and your standard input has to be a terminal. In a script, leave `-t` out.
