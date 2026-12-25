@@ -59,7 +59,7 @@ Keep credentials and private infrastructure details out of this public repositor
 - Build with `bazel build //...` and test with `bazel test //...`.
 - Check the knowledge base with `bazel test //docs:kb_check_test`.
 - After a change under `docs/src`, Claude Code and Antigravity show an answer that starts with `af kb check`. It covers only what that command checks. If there's no answer, or it says that the check failed, nothing has checked the change yet. Run `bazel test //docs:kb_check_test`. A slow command, a missing program, or an untrusted hook can cause that.
-- Find pages and records by type, tag, ID, folder, relation, or missing field with `bazelisk run //cmd/af -- kb query type:Policy`.
+- Find pages and records by type, status, tag, ID, folder, relation, or missing field with `bazelisk run //cmd/af -- kb query type:Policy`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
 - Check a branch before pushing with `bazelisk run //cmd/af -- pr check`. The `pre-push` hook runs it without the two slow Go linters.
