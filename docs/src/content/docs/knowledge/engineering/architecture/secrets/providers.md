@@ -94,7 +94,7 @@ type SecretPreparer interface {
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
 | `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
-| `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
+| `codex-login` | Nothing | Supplies a saved `auth.json` through the Unix socket | The original file |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 | `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
@@ -116,7 +116,8 @@ type SecretPreparer interface {
 | Type | Check | Cost |
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
-| `codex-login`, `agy-login` | Not for a new value, because the vendor's tool wrote the file. Later, a [refresh](rotation.md#sign-ins-that-change-in-use) | None |
+| `codex-login` | Reads the file locally and records the access token's expiry | None |
+| `agy-login` | A [refresh](rotation.md#sign-ins-that-change-in-use) later (proposed) | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
@@ -126,7 +127,7 @@ type SecretPreparer interface {
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
 - **The vendor's program runs as its maker built it.** afakt doesn't set its retries, time limits, or telemetry. After 2 minutes, the server ends a program that still runs, with the code `timeout` for the check.
 - **Otherwise, a check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
-- A Claude token can skip its check. A GitHub packages token requires a successful check. That request doesn't use a proxy, and the owner can change the token's scopes later.
+- A Claude token can skip its check. The server always checks a Codex sign-in locally, and it contacts GitHub directly to check a packages token. The owner can change that token's scopes later.
 
 For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
 

@@ -56,7 +56,7 @@ The prompt needs a terminal for standard input and standard error. The command n
 ## Arguments
 
 `LLM-PROVIDER`
-: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save a secret only for `claude-code` so far.
+: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save sign-ins for `claude-code` and `codex`. For `codex`, [import a sign-in](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) first and pass its name with `--secret`.
 
 `NAME`
 : The name of the new profile. It has 1 to 63 lowercase letters, digits, and hyphens, and starts with a letter. No other profile of the same provider can have it.
@@ -139,7 +139,7 @@ In these cases, the profile exists, but the server can't use its secret:
 : You or macOS refused access to the secret. Restart the server. The next time something uses the profile, choose **Always Allow**.
 
 `secret-needs-rotation`
-: The provider no longer accepts the secret. Save a new one, and create a profile with another name.
+: The secret needs replacement. For `codex`, the saved access token has expired. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
 
 `secret-missing`, `secret-deleted`
 : The keychain no longer has the value. Save a new secret, and create a profile with another name.
@@ -167,6 +167,13 @@ Use the same sign-in for a second profile:
 ```console
 $ afakt llm profile create claude-code second --secret claude-code-primary
 Profile claude-code:second is ready.
+```
+
+Use a saved Codex sign-in.
+
+```console
+$ afakt llm profile create codex primary --secret chat
+Profile codex:primary is ready.
 ```
 
 ## See also
