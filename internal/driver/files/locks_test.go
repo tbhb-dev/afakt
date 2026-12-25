@@ -351,18 +351,30 @@ func TestLimit(t *testing.T) {
 	}
 }
 
+// identify describes the file at path, with its ID. On Windows, only [os.SameFile] reads
+// the ID, and it reports false when that fails.
+func identify(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+
+	info, err := os.Stat(path)
+	if err != nil || !os.SameFile(info, info) {
+		t.Fatalf("read the ID of %s: %v", path, err)
+	}
+
+	return info
+}
+
 func TestReplace(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
 	path := filepath.Join(folder, "file")
 
-	for _, want := range []string{"old", "new"} {
-		before, _ := os.Stat(path)      // At first, there's none.
-		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
+	var before os.FileInfo // At first, there's none.
 
+	for _, want := range []string{"old", "new"} {
 		err := files.Replace(path, []byte(want))
-		after, _ := os.Stat(path)
+		after := identify(t, path)
 		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
 
 		// Whoever reads the old file must not see a part of the new data in it.
@@ -370,6 +382,8 @@ func TestReplace(t *testing.T) {
 		if errors.Join(err, readErr) != nil || string(got) != want || written {
 			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
 		}
+
+		before = after
 	}
 
 	taken := filepath.Join(folder, "taken")
