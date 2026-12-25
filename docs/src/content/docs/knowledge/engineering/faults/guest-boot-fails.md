@@ -21,6 +21,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestPrepareGivesReason"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestLateClock"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/owner_test.go#TestSyncClock"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLateSupervisorFindsBootFiles"
@@ -47,7 +51,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
     names: [prepare, refused, waitForJob]
   - file: internal/adapter/outbound/vmprovider/guest.go
-    names: [ownWorkspace]
+    names: [syncClock, ownWorkspace]
   - file: internal/guest/rpc/session.go
     names: [operationTimeout]
   - file: internal/adapter/supervisor/guest.go
@@ -62,7 +66,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload. After it has connected, it has 1 second to set its clock, and then a minute to get the image ready.
+The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload. After it has connected, it has 20 seconds to set its clock, and then a minute to get the image ready.
 
 ## Effect
 
@@ -72,7 +76,7 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 
 A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), or a guest that hangs while starting. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the guest connection timeout, and a test supplies a failed launch to `run` and checks the returned status.
 
-A guest can also be late with its clock. At `34fcbfc18`, a stand-in that took 1.5 seconds failed the start. That's rare. Real guests took 1 to 3 milliseconds, on a Mac that was busy with other programs.
+A guest can also be late with its clock. If it needs a second or longer, the supervisor sends the newer time once, and the guest has another 20 seconds for that. A stand-in that took 1.5 seconds still started. It's rare for a guest to be this late. Real guests took 1 to 3 milliseconds, on a Mac that was busy with other programs.
 
 ## Prevention
 
@@ -90,7 +94,7 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process |
 | `the guest didn't connect within 1m0s` | The guest hangs while it starts. A guest whose kernel panics looks the same, because its virtual machine keeps running |
 | `the guest closed its connection` | The guest connected, and closed the connection before the workload was ready |
-| `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within a second, or didn't get the image ready within a minute. If the log has a line that starts with `SyncClock`, the image is the cause. The computer is probably busy, or paused the guest |
+| `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within 20 seconds, or didn't get the image ready within a minute. It's the image if the log has two lines that start with `SyncClock`, or one with less than a second. The computer is probably busy, or paused the guest |
 | `workspace owner was not set`, with the text of the line before | The container started, and then the guest needed more than a minute to give `/workspace` to its user |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
