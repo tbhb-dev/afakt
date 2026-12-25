@@ -3,10 +3,12 @@
 
 // The tool behind @afakt_rules_tokens//:defs.bzl. It reads a DTCG 2025.10
 // resolver document and the token files it names with Terrazzo's parser,
-// pinned in this module, and runs one of three commands:
+// pinned in this module:
 //
 //   check <resolver> <options>      tokens_test: every file, every permutation
-//   css <resolver> <out> <options>  tokens_css: one CSS file of custom properties
+//   css <tree> <resolver> <out> <options>  tokens_css: CSS custom properties
+//   values <tree> <resolver> <json> <mjs> <options>  tokens_values: resolved values
+//   bundle <tree> <resolver> <out> <options>  tokens_bundle: standalone resolver
 //   radix <outdir> <scale>...       radix_palettes: DTCG files from @radix-ui/colors
 //
 // <options> is one JSON object, which the rules write.
@@ -31,7 +33,7 @@ import {
   RECOMMENDED_CONFIG,
 } from "@terrazzo/parser";
 import cssPlugin from "@terrazzo/plugin-css";
-import { makeCSSVar } from "@terrazzo/token-tools/css";
+import { makeCSSVar, transformCSSValue } from "@terrazzo/token-tools/css";
 import Color from "colorjs.io";
 
 // The $type values Terrazzo parses: the DTCG 2025.10 types plus Terrazzo's
@@ -620,6 +622,92 @@ function toColor(value) {
   );
 }
 
+function colorHex(value) {
+  return toColor(value).to("srgb").toString({ format: "hex", collapse: false });
+}
+
+// The CSS serializers use Color.js's compact hex inside composite values.
+function expandHex(css) {
+  return css.replace(/#[\da-f]{3,4}\b/gi, (hex) =>
+    hex.replace(/[\da-f]/gi, "$&$&"),
+  );
+}
+
+function writeOutput(path, contents) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, contents);
+}
+
+function valueCSS(token, tokens) {
+  const alias = token.aliasChain?.at(-1);
+  if (alias) {
+    // Terrazzo leaves a whole-token alias to 0 unresolved.
+    return valueCSS(tokens[alias], tokens);
+  }
+  if (token.$type === "color") {
+    return colorHex(token.$value);
+  }
+  const css = transformCSSValue(
+    { ...token, partialAliasOf: undefined },
+    { tokensSet: tokens, color: { legacyHex: true } },
+  );
+  if (token.$type === "typography") {
+    return Object.fromEntries(
+      Object.entries(css).map(([key, value]) => [
+        key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
+        value,
+      ]),
+    );
+  }
+  return ["border", "gradient", "shadow"].includes(token.$type)
+    ? expandHex(css["."] ?? css)
+    : css;
+}
+
+async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
+  const { resolution, parsed } = await load(resolverPath);
+  const resolver = parsed.resolver;
+  const mode = resolution.order.find(
+    (entry) =>
+      entry.type === "modifier" && entry.name === options.mode_modifier,
+  );
+  const values = {};
+  for (const context of ["light", "dark"]) {
+    const input = mode ? { [mode.name]: context } : {};
+    if (!resolver.isValidInput(input)) {
+      fail([
+        `${resolution.rel}: no valid token values for ${context}; check the modifier contexts and defaults`,
+      ]);
+    }
+    const tokens = resolver.apply(input);
+    values[context] = Object.fromEntries(
+      Object.entries(tokens).map(([id, token]) => [
+        id,
+        valueCSS(token, tokens),
+      ]),
+    );
+  }
+  const json = JSON.stringify(values, null, 2);
+  writeOutput(jsonPath, `${json}\n`);
+  writeOutput(mjsPath, `export const { light, dark } = ${json};\n`);
+}
+
+async function bundleCommand(resolverPath, [outPath]) {
+  const { resolution, parsed } = await load(resolverPath);
+  const { sets, modifiers, resolutionOrder } = parsed.resolver.source;
+  const bundled = resolution.doc;
+  for (const [name, set] of Object.entries(bundled.sets ?? {})) {
+    set.sources = sets[name].sources;
+  }
+  for (const [name, modifier] of Object.entries(bundled.modifiers ?? {})) {
+    modifier.contexts = modifiers[name].contexts;
+  }
+  bundled.resolutionOrder = bundled.resolutionOrder.map((entry, i) =>
+    /^#\/(sets|modifiers)\//.test(entry.$ref) ? entry : resolutionOrder[i],
+  );
+  writeOutput(outPath, `${JSON.stringify(bundled, null, 2)}\n`);
+}
+
 // A translucent foreground as it shows over an opaque background: each
 // sRGB channel mixed by the foreground's alpha, as a browser composites.
 function composite(foreground, background) {
@@ -760,7 +848,7 @@ function signature(token) {
 
 // The ids whose signature changes when only `name` changes: compared
 // between every two permutations that differ in that modifier alone.
-function varying(resolved, name) {
+function varying(resolved, name, refs) {
   const ids = new Set();
   for (const a of resolved) {
     for (const b of resolved) {
@@ -778,7 +866,59 @@ function varying(resolved, name) {
       }
     }
   }
+  // A string's var() computes in the scope where the string is declared,
+  // and aliases inherit that computed value. Redeclare both at each switch.
+  let size = -1;
+  while (size !== ids.size) {
+    size = ids.size;
+    for (const [id, targets] of refs) {
+      if (targets.some((target) => ids.has(target))) {
+        ids.add(id);
+      }
+    }
+  }
   return ids;
+}
+
+function cssReferences(resolution, resolved, prefix) {
+  const refs = new Map();
+  const problems = new Problems();
+  for (const { input, tokens } of resolved) {
+    const originals = resolution.tokens(input);
+    const properties = new Map(
+      Object.keys(tokens).map((id) => [makeCSSVar(id, { prefix }), id]),
+    );
+    for (const [id, token] of Object.entries(tokens)) {
+      const targets = refs.get(id) ?? [];
+      if (token.aliasChain?.length) {
+        targets.push(...token.aliasChain);
+      } else if (token.$type === "string") {
+        for (const [, property] of token.$value.matchAll(
+          /\bvar\(\s*(--[\w\p{L}-]+)\s*[,)]/giu,
+        )) {
+          if (properties.has(property)) {
+            targets.push(properties.get(property));
+          } else if (
+            prefix &&
+            property.startsWith(`--${prefix.toLowerCase()}-`)
+          ) {
+            problems.add(
+              originals.get(id)?.file ?? resolution.rel,
+              `${id} refers to ${property}, which no token defines`,
+              input,
+            );
+          }
+        }
+      }
+      if (targets.length) {
+        refs.set(id, targets);
+      }
+    }
+  }
+  if (problems.size) {
+    fail(problems.list(resolved.length));
+  }
+  return refs;
 }
 
 const scaleOf = (id) => id.slice(0, id.lastIndexOf("."));
@@ -789,10 +929,10 @@ const scaleOf = (id) => id.slice(0, id.lastIndexOf("."));
 // of aliases, but partialAliasOf, for the parts of a composite value, only
 // the tokens they name, so their own aliases come from the next round.
 // Every var() a kept token writes then names a kept token.
-function keptScales(resolved, palette) {
+function keptScales(resolved, palette, cssRefs) {
   const scales = new Set();
   const refs = (token) => {
-    const ids = [...(token.aliasChain ?? [])];
+    const ids = [...(cssRefs.get(token.id) ?? [])];
     const add = (value) => {
       if (typeof value === "string") {
         ids.push(value);
@@ -891,24 +1031,25 @@ function cssBlocks(resolution, resolved, options) {
     modifiers.map((m) => [m.name, m.default]),
   );
   const ids = Object.keys(resolved[0].tokens).sort();
-  const usedScales = keptScales(resolved, options.palette);
+  const refs = cssReferences(resolution, resolved, options.prefix);
+  const usedScales = keptScales(resolved, options.palette, refs);
   const keep = ids.filter(
     (id) => !inGroup(id, options.palette) || usedScales.has(scaleOf(id)),
   );
-  const themeIds = theme ? varying(resolved, themeName) : new Set();
-  const modeIds = mode ? varying(resolved, modeName) : new Set();
   const only = (set) => keep.filter((id) => set.has(id));
+  const themeIds = theme ? only(varying(resolved, themeName, refs)) : [];
+  const modeIds = mode ? only(varying(resolved, modeName, refs)) : [];
 
   const t = `data-${themeName}`;
   const m = `data-${modeName}`;
   const notLight = `:not([${m}="${light}"])`;
   const media = "@media (prefers-color-scheme: dark)";
   const blocks = [{ selector: ":root", input: defaults, ids: keep }];
-  for (const name of themes) {
+  for (const name of themeIds.length ? themes : []) {
     blocks.push({
       selector: `[${t}="${name}"]`,
       input: { ...defaults, [themeName]: name },
-      ids: only(themeIds),
+      ids: themeIds,
     });
   }
   if (mode) {
@@ -917,21 +1058,21 @@ function cssBlocks(resolution, resolved, options) {
       media,
       selector: `:root${notLight}`,
       input: darkInput,
-      ids: only(modeIds),
+      ids: modeIds,
     });
     for (const name of themes) {
       blocks.push({
         media,
         selector: `[${t}="${name}"]${notLight}`,
         input: { ...darkInput, [themeName]: name },
-        ids: only(modeIds),
+        ids: modeIds,
       });
     }
     for (const context of [light, dark]) {
       blocks.push({
         selector: `[${m}="${context}"]`,
         input: { ...defaults, [modeName]: context },
-        ids: only(modeIds),
+        ids: modeIds,
       });
     }
     for (const name of themes) {
@@ -939,12 +1080,24 @@ function cssBlocks(resolution, resolved, options) {
         blocks.push({
           selector: `[${t}="${name}"][${m}="${context}"]`,
           input: { ...defaults, [themeName]: name, [modeName]: context },
-          ids: only(modeIds),
+          ids: modeIds,
         });
       }
     }
   }
-  return blocks.filter((b) => b.ids.length > 0);
+  return blocks.map((block) => ({
+    ...block,
+    scheme: mode && (block.input[modeName] === dark ? "dark" : "light"),
+  }));
+}
+
+function prepareBlock(block, css) {
+  const indent = block.media ? "    " : "  ";
+  const declarations = [block.scheme && `color-scheme: ${block.scheme};`, css]
+    .filter(Boolean)
+    .join(`\n${indent}`);
+  const rule = `${block.selector} {\n${indent}${declarations}\n${indent.slice(2)}}`;
+  return block.media ? `${block.media} {\n  ${rule}\n}` : rule;
 }
 
 // tokens_css.
@@ -961,13 +1114,13 @@ async function cssCommand(resolverPath, outPath, options) {
       }
     }
   }
-  const permutations = blocks.map((block) => ({
-    input: block.input,
-    include: block.ids,
-    prepare: block.media
-      ? (css) => `${block.media} {\n  ${block.selector} {\n    ${css}\n  }\n}`
-      : (css) => `${block.selector} {\n  ${css}\n}`,
-  }));
+  const permutations = blocks
+    .filter((block) => block.ids.length)
+    .map((block) => ({
+      input: block.input,
+      include: block.ids,
+      prepare: (css) => prepareBlock(block, css),
+    }));
   const filename = "tokens.css";
   const config = defineConfig(
     {
@@ -976,14 +1129,28 @@ async function cssCommand(resolverPath, outPath, options) {
         cssPlugin({
           filename,
           permutations,
-          // Terrazzo's own name, `--color-text`, behind the prefix:
-          // `--afakt-color-text`. Aliases' var()s use the same names.
-          ...(options.prefix
-            ? {
-                variableName: (token) =>
-                  makeCSSVar(token.id, { prefix: options.prefix }),
-              }
-            : {}),
+          legacyHex: true,
+          transform(token, options) {
+            if (
+              token.aliasChain?.length ||
+              !["border", "color", "gradient", "shadow"].includes(token.$type)
+            ) {
+              return undefined;
+            }
+            if (token.$type === "color" && token.$value.colorSpace === "srgb") {
+              return colorHex(token.$value);
+            }
+            const css = transformCSSValue(token, options);
+            if (typeof css === "string") {
+              return expandHex(css);
+            }
+            const gamuts = Object.entries(css);
+            return Object.fromEntries(
+              gamuts.map(([gamut, value]) => [gamut, expandHex(value)]),
+            );
+          },
+          variableName: (token) =>
+            makeCSSVar(token.id, { prefix: options.prefix }),
         }),
       ],
     },
@@ -1002,8 +1169,12 @@ async function cssCommand(resolverPath, outPath, options) {
     fail([`${resolution.rel}: ${error.message}`]);
   }
   const css = result.outputFiles.find((f) => f.filename === filename);
-  mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, css.contents);
+  // If no token varies with mode, the mode blocks only set color-scheme.
+  const schemeOnly = blocks
+    .filter((block) => block.scheme && !block.ids.length)
+    .map((block) => `\n${prepareBlock(block, "")}\n`)
+    .join("");
+  writeOutput(outPath, css.contents + schemeOnly);
 }
 
 // Radix Colors' exports, as a plain object to look scales up in by name.
@@ -1098,18 +1269,28 @@ async function main() {
     case "check":
       await check(args[0], JSON.parse(args[1] ?? "{}"));
       break;
-    case "css": {
-      // Run in the tree of srcs; the output path is the caller's.
-      const out = resolve(args[2]);
-      process.chdir(args[0]);
-      await cssCommand(args[1], out, {
-        theme_modifier: "theme",
-        mode_modifier: "mode",
-        light: "light",
-        dark: "dark",
-        palette: "palette",
-        ...JSON.parse(args[3] ?? "{}"),
-      });
+    case "css":
+    case "values":
+    case "bundle": {
+      const [tree, resolver, ...rest] = args;
+      const options = JSON.parse(rest.pop());
+      // Run in the tree of srcs, with outputs relative to the caller.
+      const outputs = rest.map((path) => resolve(path));
+      process.chdir(tree);
+      if (command === "css") {
+        await cssCommand(resolver, outputs[0], {
+          theme_modifier: "theme",
+          mode_modifier: "mode",
+          light: "light",
+          dark: "dark",
+          palette: "palette",
+          ...options,
+        });
+      } else if (command === "values") {
+        await valuesCommand(resolver, outputs, options);
+      } else {
+        await bundleCommand(resolver, outputs);
+      }
       break;
     }
     case "radix":

@@ -272,9 +272,13 @@ def tokens_css(
     `--color-text`, behind `prefix` when given: `--afakt-color-text` for
     `prefix = "tbhb"`.
 
-    Each color also gets Terrazzo's `@media (color-gamut: p3)` and `rec2020`
-    blocks when its value lies outside sRGB. The output is the same bytes
-    for the same inputs.
+    A mode block sets `color-scheme` for its mode. A string that uses
+    `var()` for a changing token is redeclared with its aliases, so a
+    nested mode picks up the new value. A reference to an undefined
+    property with the configured prefix is an error.
+
+    sRGB colors use six or eight hex digits. Colors outside sRGB still
+    get Terrazzo's `@media (color-gamut: p3)` and `rec2020` blocks.
 
     The resolver may have only the theme and mode modifiers (either may be
     absent), each with a default context; the mode's contexts are exactly
@@ -297,8 +301,6 @@ def tokens_css(
             own; "" for none.
         **kwargs: Passed to `js_run_binary`.
     """
-    resolver_label = native.package_relative_label(resolver)
-    error = main_repo_file_error("resolver", resolver_label)
     options = {
         "dark": dark,
         "light": light,
@@ -307,10 +309,50 @@ def tokens_css(
         "prefix": prefix,
         "theme_modifier": theme_modifier,
     }
-    error = error or name_error(options)
+    error = name_error(options)
     if error:
         fail(error)
-    out = out or name + ".css"
+    _tokens_output(name, resolver, srcs, "css", [out or name + ".css"], options, **kwargs)
+
+def tokens_values(name, resolver, srcs, json = "values.json", mjs = "values.mjs", mode_modifier = "mode", **kwargs):
+    """Exports resolved CSS values by token ID, in light and dark.
+
+    Colors use sRGB hex. Typography values are objects with CSS strings
+    as fields. Other modifiers use their default contexts. Without a
+    mode modifier, both exports have the same values.
+
+    Args:
+        name: Target name.
+        resolver: The DTCG resolver document.
+        srcs: The token files the resolver refers to.
+        json: JSON output with light and dark objects.
+        mjs: ES module with named light and dark exports.
+        mode_modifier: The modifier whose contexts are light and dark.
+        **kwargs: Passed to `js_run_binary`.
+    """
+    options = {"mode_modifier": mode_modifier}
+    error = name_error(options)
+    if error:
+        fail(error)
+    _tokens_output(name, resolver, srcs, "values", [json, mjs], options, **kwargs)
+
+def tokens_bundle(name, resolver, srcs, out = "tokens.json", **kwargs):
+    """Writes a standalone DTCG resolver with its token sources inlined.
+
+    Args:
+        name: Target name.
+        resolver: The DTCG resolver document.
+        srcs: The token files the resolver refers to.
+        out: The bundled JSON document.
+        **kwargs: Passed to `js_run_binary`.
+    """
+    _tokens_output(name, resolver, srcs, "bundle", [out], {}, **kwargs)
+
+def _tokens_output(name, resolver, srcs, command, outs, options, **kwargs):
+    resolver_label = native.package_relative_label(resolver)
+    error = main_repo_file_error("resolver", resolver_label)
+    if error:
+        fail(error)
     kwargs.setdefault("target_compatible_with", _NOT_WINDOWS)
 
     # The resolver and srcs, at their paths in the main repository, in one
@@ -331,12 +373,15 @@ def tokens_css(
         name = name,
         tool = Label("//:tokens"),
         srcs = [":" + tree],
-        outs = [out],
+        outs = outs,
         args = [
-            "css",
+            command,
             "$(rootpath :{})".format(tree),
             _main_repo_path(resolver_label),
-            _main_repo_path(native.package_relative_label(out)),
+        ] + [
+            _main_repo_path(native.package_relative_label(out))
+            for out in outs
+        ] + [
             # js_run_binary splits its args as a shell would; the quotes
             # keep the JSON's, and name_error keeps quotes out of it.
             "'" + json.encode(options) + "'",
