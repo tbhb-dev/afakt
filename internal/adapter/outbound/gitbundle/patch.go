@@ -16,10 +16,14 @@ import (
 	"strings"
 )
 
-const maxPatchBytes = 64 << 20
+const (
+	maxPatchBytes = 64 << 20
+	gitAllocLimit = "256m"
+)
 
 var (
-	// ErrPatchMismatch means Git refused the patch or it produced a different tree.
+	// ErrPatchMismatch means Git rejected the patch (except for the allocation
+	// limit) or it produced a different tree.
 	ErrPatchMismatch = errors.New("patch doesn't match the expected tree")
 
 	errPatchTooLarge = errors.New("patch too large")
@@ -68,9 +72,12 @@ func VerifyPatch(ctx context.Context, folder, commit, tree string, patch []byte)
 		return err
 	}
 
-	iso = iso.with("GIT_INDEX_FILE="+filepath.Join(temp, "index"),
-		"GIT_ATTR_NOSYSTEM=1", "GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=core.attributesFile", "GIT_CONFIG_VALUE_0="+os.DevNull)
+	iso = iso.with("GIT_ALLOC_LIMIT="+gitAllocLimit,
+		"GIT_INDEX_FILE="+filepath.Join(temp, "index"), "GIT_ATTR_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=3",
+		"GIT_CONFIG_KEY_0=core.attributesFile", "GIT_CONFIG_VALUE_0="+os.DevNull,
+		"GIT_CONFIG_KEY_1=core.protectHFS", "GIT_CONFIG_VALUE_1=true",
+		"GIT_CONFIG_KEY_2=core.protectNTFS", "GIT_CONFIG_VALUE_2=true")
 
 	return iso.verifyPatch(ctx, temp, commit, tree, patch)
 }
@@ -82,23 +89,10 @@ func (g git) verifyPatch(ctx context.Context, temp, commit, tree string, patch [
 	}
 
 	if len(patch) != 0 {
-		_, err = g.runTo(
-			ctx,
-			bytes.NewReader(patch),
-			io.Discard,
-			temp,
-			"apply",
-			"--cached",
-			"--binary",
-			"-",
-		)
+		text, err := g.runTo(ctx, bytes.NewReader(patch), io.Discard, temp,
+			"apply", "--cached", "--binary", "-")
 		if err != nil {
-			exit, ok := errors.AsType[*exec.ExitError](err)
-			if ok && exit.ExitCode() > 0 {
-				return fmt.Errorf("%w: %w", ErrPatchMismatch, err)
-			}
-
-			return err
+			return classifyApplyError(text, err)
 		}
 	}
 
@@ -116,4 +110,18 @@ func (g git) verifyPatch(ctx context.Context, temp, commit, tree string, patch [
 	}
 
 	return nil
+}
+
+func classifyApplyError(text string, err error) error {
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok || exit.ExitCode() <= 0 {
+		return err
+	}
+
+	if strings.Contains(text, "attempting to allocate ") &&
+		strings.Contains(text, " over limit ") {
+		return fmt.Errorf("%w: %w", errPatchTooLarge, err)
+	}
+
+	return fmt.Errorf("%w: %w", ErrPatchMismatch, err)
 }

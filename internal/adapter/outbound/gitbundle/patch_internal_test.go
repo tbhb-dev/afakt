@@ -5,11 +5,11 @@ package gitbundle
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -147,13 +147,9 @@ func checkPatchInputs(t *testing.T, root, format, commit, tree string) {
 }
 
 func TestVerifyPatchIsolated(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	keys := []string{
-		"core.fsmonitor",
-		"core.hooksPath",
-		"filter.x.clean",
-		"filter.x.smudge",
-		"filter.x.process",
-	}
+	keys := strings.Fields(
+		"core.fsmonitor core.hooksPath filter.x.clean filter.x.smudge filter.x.process",
+	)
 	root, ran, set := hostile(t, keys)
 	do(t, root, "commit", "-qm", "base")
 	base := do(t, root, "rev-parse", "HEAD")
@@ -169,47 +165,23 @@ func TestVerifyPatchIsolated(t *testing.T) { //nolint:paralleltest // repository
 	homeConfig := filepath.Join(os.Getenv("HOME"), ".gitconfig")
 	do(t, root, "config", "--file", homeConfig, "safe.bareRepository", "explicit")
 	do(t, root, "config", "--file", homeConfig, "core.hooksPath", filepath.Dir(ran))
-	before := patchSourceSnapshot(t, root)
+	before := repositoryFiles(t, root)
 
 	err := VerifyPatch(t.Context(), root, base, tree, patch)
-	if err != nil || !maps.Equal(before, patchSourceSnapshot(t, root)) || read(ran) != "" {
-		t.Fatalf("verify: %v, program ran: %q, or source changed", err, read(ran))
-	}
-}
 
-func patchSourceSnapshot(t *testing.T, root string) map[string]string {
-	t.Helper()
+	// Git freshens existing loose objects in alternates when applying identical blobs.
+	for path, got := range repositoryFiles(t, root) {
+		want, ok := before[path]
+		delete(before, path)
 
-	source := os.DirFS(root)
-	snapshot := make(map[string]string)
-
-	err := fs.WalkDir(source, ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return fmt.Errorf("walk source: %w", err)
+		if !ok || got.content != want.content || got.mode != want.mode {
+			t.Fatalf("%q changed: got %+v, want %+v (existed: %v)", path, got, want, ok)
 		}
-
-		info, err := entry.Info()
-		if err != nil {
-			return fmt.Errorf("stat %q: %w", path, err)
-		}
-
-		snapshot[path] = info.Mode().String()
-		if !entry.IsDir() {
-			data, err := fs.ReadFile(source, path)
-			if err != nil {
-				return fmt.Errorf("read %q: %w", path, err)
-			}
-
-			snapshot[path] += string(data)
-		}
-
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 
-	return snapshot
+	if err != nil || read(ran) != "" || len(before) != 0 {
+		t.Fatalf("verify: %v, program ran: %q, removed: %v", err, read(ran), before)
+	}
 }
 
 func TestVerifyPatchPaths(t *testing.T) { //nolint:paralleltest // repository sets HOME.
@@ -224,7 +196,9 @@ func TestVerifyPatchPaths(t *testing.T) { //nolint:paralleltest // repository se
 	do(t, root, "commit", "-qm", "link")
 	ids := strings.Fields(do(t, root, "rev-parse", "HEAD", "HEAD^{tree}"))
 
-	for _, path := range []string{"../x", ".git/config", "link/x"} {
+	for path := range strings.FieldsSeq(
+		"../x .git/config link/x .GIT/config .git\u200c/config git~1/config",
+	) {
 		patch := fmt.Sprintf("diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n"+
 			"+++ b/%s\n@@ -0,0 +1 @@\n+x\n", path, path, path)
 
@@ -234,6 +208,80 @@ func TestVerifyPatchPaths(t *testing.T) { //nolint:paralleltest // repository se
 			t.Errorf("%s: want Git to refuse the path, got %v", path, err)
 		}
 	}
+}
+
+func TestVerifyPatchMemoryLimit(t *testing.T) { //nolint:paralleltest // repository sets HOME.
+	root := repository(t, sha1Format)
+	ids := strings.Fields(do(t, root, "rev-parse", "HEAD", "HEAD^{tree}"))
+	patch := expandingBinaryPatch(t, "big", 257<<20)
+
+	err := VerifyPatch(t.Context(), root, ids[0], ids[1], patch)
+	if err == nil || !errors.Is(err, errPatchTooLarge) || errors.Is(err, ErrPatchMismatch) ||
+		!strings.Contains(err.Error(), "over limit") {
+		t.Fatalf("expanding patch (%d bytes): want allocation refusal, got %v", len(patch), err)
+	}
+}
+
+// expandingBinaryPatch builds a Git binary patch of compressed zeros of size bytes.
+func expandingBinaryPatch(t *testing.T, name string, size int) []byte {
+	t.Helper()
+
+	var (
+		compressed bytes.Buffer
+		err        error
+	)
+
+	writer := zlib.NewWriter(&compressed)
+	chunk := make([]byte, 1<<20)
+
+	for left := size; left > 0 && err == nil; left -= len(chunk) {
+		_, err = writer.Write(chunk[:min(left, len(chunk))])
+	}
+
+	err = errors.Join(err, writer.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
+
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "diff --git a/%s b/%s\nnew file mode 100644\nindex %s..%s\n"+
+		"GIT binary patch\nliteral %d\n",
+		name, name, strings.Repeat("0", 40), strings.Repeat("1", 40), size)
+
+	for data := compressed.Bytes(); len(data) > 0; {
+		lineLen := min(len(data), 52)
+		base := byte('A' - 1)
+
+		if lineLen > 26 {
+			base = 'a' - 27
+		}
+
+		out.WriteByte(base + byte(lineLen))
+
+		for offset := 0; offset < lineLen; offset += 4 {
+			var block [4]byte
+			copy(block[:], data[offset:lineLen])
+
+			val := binary.BigEndian.Uint32(block[:])
+
+			var enc [5]byte
+			for idx := 4; idx >= 0; idx-- {
+				enc[idx], val = alphabet[val%85], val/85
+			}
+
+			out.Write(enc[:])
+		}
+
+		out.WriteByte('\n')
+
+		data = data[lineLen:]
+	}
+
+	out.WriteString("\nliteral 0\nHcmV?d00001\n\n")
+
+	return out.Bytes()
 }
 
 func TestVerifyPatchCanceled(t *testing.T) {
