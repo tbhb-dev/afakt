@@ -29,10 +29,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestSlowStartKeepsLog"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestLogConsole"
-    shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestScratchWithData"
-    shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestFailedSignIn"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestFailedContainer"
@@ -45,9 +41,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [Serve, see, sign, run]
+    names: [Serve, see, sign]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [launchLimit, removeFiles, unasked, logConsole, endReason]
+    names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/supervisor/guest.go
     names: [signInLimit, containerLimit, clockCallLimit, attempted]
   - file: internal/adapter/outbound/vmprovider/launch.go
@@ -98,9 +94,7 @@ If something kills the supervisor, nobody can write a reason. The error then say
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. After a Ctrl-C, afakt deletes the log too.
-
-On a Mac, the log of a start that failed in the supervisor also has the first 64 KiB of the guest's console, in lines that start with `guest console:`. A guest that crashes or can't mount a disk says so there, and a guest that hangs stops in the middle. afakt replaces characters that a terminal would act on. The console is missing if something killed the supervisor, or if `create` or `run` stopped waiting first.
+It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. afakt doesn't record the guest's console output. If the guest hangs, the log may not say why. After a Ctrl-C, afakt deletes the log too.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
@@ -110,8 +104,8 @@ What if someone stops a workload while it boots? Once the guest has signed in, t
 
 ### What to do
 
-If the error has the guest's reason, fix that first, such as a program that the image lacks. Otherwise read the log at the path in the error, with the guest's console, and run the command again if that doesn't explain the failure. If it keeps failing, close other programs first.
+If the error has the guest's reason, fix that first, such as a program that the image lacks. Otherwise read the log at the path in the error, and run the command again if that doesn't explain the failure. If it keeps failing, close other programs first.
 
 ### Not built yet
 
-Nobody has decided how a worker's second try can work.
+Nobody has decided how to record the guest's console, or how a worker's second try can work.

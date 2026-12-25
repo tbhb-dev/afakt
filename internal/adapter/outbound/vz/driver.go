@@ -6,7 +6,6 @@
 package vz
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -23,9 +22,10 @@ import (
 
 // Driver runs VMs in this process, which needs the virtualization entitlement.
 type Driver struct {
-	// Console gets what the guest writes to its console, from one goroutine, until
-	// Destroy returns. It must not fail, and it must limit what it keeps. Nil
-	// discards the output.
+	// Console, if set, gives the guest a console and gets what it writes there,
+	// from one goroutine, until Destroy returns. It must not fail. The guest's init
+	// then has a terminal on its standard input, so a step there that asks a
+	// question waits for good.
 	Console io.Writer
 }
 
@@ -56,7 +56,7 @@ func (d Driver) Start(ctx context.Context, spec workload.Machine) (_ port.VM, fa
 		return nil, err
 	}
 
-	silence, err := console(config, cmp.Or(d.Console, io.Discard))
+	silence, err := console(config, d.Console)
 	if err != nil {
 		return nil, err
 	}

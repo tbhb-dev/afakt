@@ -23,7 +23,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
@@ -44,12 +43,6 @@ const (
 	stopLimit   = 4 * time.Second
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
 	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
-	// consoleLimit is how much of a guest's console a failed start keeps, from
-	// its first byte, where the first failure is. Its log stays under bootLog.
-	consoleLimit = 64 << 10
-	// consoleLine starts each line of the console in a log. endReason skips these
-	// lines, so that a guest can't say why its workload ended.
-	consoleLine = "guest console: "
 	// Release this lock with Unlock. A close alone leaves it held while a process
 	// that was forked meanwhile still has the file.
 	ownerLock = "owner"
@@ -631,26 +624,6 @@ func unasked(why error, exit workload.VMExit) error {
 	return fmt.Errorf("%w: %w", errEnded, why)
 }
 
-// logConsole writes a guest's console to the log of a start that failed. The
-// guest chose the text, so nothing in it gets to steer a terminal.
-func logConsole(log io.Writer, console []byte) {
-	for line := range strings.Lines(string(console)) {
-		line = strings.Map(shown, strings.TrimRight(line, "\r\n"))
-		if line != "" {
-			_, _ = fmt.Fprintln(log, consoleLine+line)
-		}
-	}
-}
-
-// shown replaces what a terminal would act on.
-func shown(r rune) rune {
-	if r == '\t' || unicode.IsGraphic(r) {
-		return r
-	}
-
-	return '?'
-}
-
 // endReason finds at the end of a supervisor's log why the workload ended. It
 // returns nil if someone asked for the end, or if there's no log or no reason.
 func endReason(log *os.File) error {
@@ -666,7 +639,7 @@ func endReason(log *os.File) error {
 
 	for line := range strings.Lines(string(data)) {
 		_, why, found := strings.Cut(line, errEnded.Error()+": ")
-		if found && !strings.HasPrefix(line, consoleLine) {
+		if found {
 			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
 		}
 	}

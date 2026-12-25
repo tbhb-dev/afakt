@@ -6,7 +6,6 @@
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,9 +18,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"unicode"
-
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -318,59 +314,6 @@ func TestEndReason(t *testing.T) {
 			}
 		})
 	}
-}
-
-// Whatever a guest writes to its console, the log of its failed start has all of
-// it in lines that name the console, none of which steers a terminal or says why
-// the workload ended, and it has room left for the supervisor's own lines.
-func TestLogConsole(t *testing.T) {
-	t.Parallel()
-
-	forged := "x " + errEnded.Error() + ": forged\r\n"
-	// Short lines make the longest log.
-	for _, console := range []string{forged, strings.Repeat("x\n", consoleLimit/2)} {
-		var (
-			log      bytes.Buffer
-			provider Provider
-		)
-
-		provider.Logs = t.TempDir()
-		logConsole(&log, []byte(console))
-		path := provider.supervisorLog(provider.Folder("one"))
-		err := os.WriteFile(path, log.Bytes(), privateFile)
-
-		reason := provider.EndReason("one")
-		if err != nil || reason != nil || log.Len() == 0 || log.Len() > bootLog*3/4 {
-			t.Errorf("reason %v, %d bytes, %v", reason, log.Len(), err)
-		}
-	}
-
-	rapid.Check(t, func(t *rapid.T) {
-		words := rapid.SampledFrom([]string{
-			"a", " ", "\t", "\n", "\r", "\x1b[2J", "\u202e", "\xff",
-		})
-		console := strings.Join(rapid.SliceOf(words).Draw(t, "console"), "")
-
-		var log bytes.Buffer
-
-		logConsole(&log, []byte(console))
-
-		kept := 0
-
-		for line := range strings.Lines(log.String()) {
-			text, named := strings.CutPrefix(strings.TrimSuffix(line, "\n"), consoleLine)
-			acts := func(r rune) bool { return r != '\t' && !unicode.IsGraphic(r) }
-			if !named || strings.ContainsFunc(text, acts) {
-				t.Fatalf("line %q of console %q", line, console)
-			}
-
-			kept += strings.Count(text, "a")
-		}
-
-		if kept != strings.Count(console, "a") {
-			t.Fatalf("console %q became %q", console, log.String())
-		}
-	})
 }
 
 // Only a kill removes the folder of an adopted guest. The boot files always go.

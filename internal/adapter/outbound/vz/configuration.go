@@ -61,11 +61,15 @@ func configuration(spec workload.Machine) (*vz.VirtualMachineConfiguration, erro
 }
 
 // console gives config a serial port, which is the guest's hvc0, and copies what
-// the guest writes there to to. end returns once to gets nothing anymore. Call it
-// once the VM is off.
+// the guest writes there to to, unless that's nil. end returns once to gets
+// nothing anymore. Call it once the VM is off.
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func console(config *vz.VirtualMachineConfiguration, to io.Writer) (end func(), _ error) {
+	if to == nil {
+		return func() {}, nil
+	}
+
 	output, input, err := os.Pipe()
 	if err != nil {
 		return nil, errors.Join(err)
