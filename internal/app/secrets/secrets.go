@@ -32,8 +32,8 @@ func Create(
 	})
 }
 
-// Check asks the provider whether the vendor accepts the value, for at most 2
-// minutes. Every error is a *port.SecretError.
+// Check gives the provider at most 2 minutes to validate the value. Every error
+// is a *port.SecretError.
 func Check(
 	ctx context.Context, provider port.SecretProvider, home string, value port.SecretValue,
 ) (port.SecretAccount, error) {

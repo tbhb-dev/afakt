@@ -146,7 +146,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil)))
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil))
 
 		return
 	}

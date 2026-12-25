@@ -70,12 +70,14 @@ Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for t
 
 A server that gets a stop signal waits up to a minute for a save that has started.
 
+The [command that runs agy](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy) deletes its temporary home when it exits or receives an interrupt or termination signal.
+
 ## Detection
 
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist. The message starts with `No afakt server answers on this computer`.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as`, with the name of the new secret and the command that uses it.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as`, or `the sign-in as` for `agy`, with the name of the new secret and the command that uses it.
 - **`server-timeout`:** no answer came within three and a half minutes. The message has the same words.
 - **`server-error` or [`version-mismatch`](server-older-than-afakt.md):** the client couldn't read the answer. The message has the same words.
 - **After Ctrl+C:** the message has them too, and the exit status is 2.
@@ -96,7 +98,7 @@ The server ends a check when its client leaves, and deletes the token's folder. 
 
 3. After `secret-not-found`, wait a minute, because a save can still be going on, and try once more. Then leave out `--secret` to sign in again. You can paste the same token.
 
-4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). afakt can't do that.
+4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). For an `agy` sign-in, look in your Google Account's settings. afakt can't revoke either.
 
 ### Not built yet
 

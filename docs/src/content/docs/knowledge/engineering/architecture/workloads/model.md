@@ -388,7 +388,7 @@ The spec takes its field names from a Kubernetes [pod](https://kubernetes.io/doc
 | --- | --- | --- |
 | Boundary | Containers share the host's kernel by default | Each workload has its own kernel |
 | Address | A pod has an IP address, and Docker can publish a port on the host | Neither exists |
-| Creation | Kubernetes starts a pod as soon as it creates it | `create` starts nothing, as in Docker |
+| Creation | Kubernetes starts a pod as soon as it creates it | `create` starts it too, unlike `docker create` (proposed) |
 | Cost of a created workload | A created Docker container doesn't use memory | It uses a virtual machine, and its lease runs |
 | Limits | The kernel of the host applies those of each container | The host applies only the size of the virtual machine |
 | HTTP probes | `httpGet` | None |

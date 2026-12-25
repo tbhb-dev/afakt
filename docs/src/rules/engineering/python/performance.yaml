@@ -8,11 +8,11 @@ x-afakt-scope: This standard covers start-up time, speed changes, and test cost 
 x-afakt-rules:
   python-performance-001:
     level: must
-    rule: Import a heavy dependency, such as an HTTP client or a parser, inside the function that uses it when only some commands need it.
+    rule: Import a heavy dependency, such as an HTTP client or a parser, with a `lazy` import at the top of the file when only some commands need it.
     reason: A command that doesn't need it doesn't pay for it.
     verification:
       - method: inspection
-        shows: Where only some commands need a package that takes long to load, its import is inside the function that calls it, and not at the top of the file.
+        shows: A slow package that only some commands need has a `lazy` import at the top of the file, as in `lazy import jsonschema`.
   python-performance-002:
     level: must
     rule: Keep a command's start-up path free of file, network, process, and environment work that its first output doesn't need.
@@ -34,20 +34,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: For each new cache or process pool, the pull request shows the time that it saves, and one named part of the code clears the cache or stops the pool.
-  python-performance-005:
-    level: must
-    rule: Follow the [efficiency standard](../efficiency.yaml) for loops and repeated reads.
-    reason: One standard sets the efficiency rules for the Go and Python code.
-    verification:
-      - method: inspection
-        shows: Loops and repeated reads in the change follow `efficiency-001` to `efficiency-005`, so that, for example, a list of items takes one request and not one for each item.
-  python-performance-006:
-    level: must
-    rule: Keep the count of test files that depend on a module at or below its recorded ceiling.
-    reason: A small change reruns a small share of the tests.
-    verification:
-      - method: inspection
-        shows: The test files whose imports lead to the module, directly or not, are no more than the ceiling that the repository records for it, and no change raises that ceiling.
   python-performance-007:
     level: must
     rule: Don't sleep in a test. Inject the clock and the wait.
@@ -62,6 +48,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The pull request lists the tests of the changed code that passed before the push, and the CI run on `main` covers every other test.
+x-afakt-retired-rules:
+  - python-performance-005
+  - python-performance-006
 x-afakt-relations:
   see-also:
     - ../python.yaml

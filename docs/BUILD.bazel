@@ -75,11 +75,23 @@ genrule(
 
 sidebar_configs()
 
+# Always write a build-time copy (or `null` when absent), so deleting rule-changes.json
+# can't leave a stale file behind in Bazel's output tree.
+genrule(
+    name = "rule_changes",
+    srcs = glob(
+        ["rule-changes.json"],
+        allow_empty = True,
+    ),
+    outs = ["rule-changes.build.json"],
+    cmd = "if [ -n '$(SRCS)' ]; then cp '$(SRCS)' $@; else printf 'null\\n' > $@; fi",
+)
+
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
 ) + glob(
-    # The jobs that publish the site write this file with page-dates.mjs.
+    # The jobs that publish the site write page-dates.json with page-dates.mjs.
     ["page-dates.json"],
     allow_empty = True,
 ) + [
@@ -87,7 +99,11 @@ SITE = glob(
     "package.json",
     "public/_headers",
     "public/favicon.svg",
+    # previews-build.yml builds the site for a change to these, and so checks a confirmation.
+    "rule-changes.mjs",
+    "rules-confirmed.json",
     "tsconfig.json",
+    ":rule_changes",
     ":schema",
     ":sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
@@ -512,6 +528,29 @@ js_test(
 )
 
 js_test(
+    name = "rule_changes_test",
+    size = "small",
+    data = ["rule-changes.mjs"],
+    entry_point = "rule-changes.test.mjs",
+)
+
+js_test(
+    name = "rule_drafts_test",
+    data = glob(["src/records/*.ts"]) + [
+        "rule-changes.mjs",
+        "src/components/Prose.astro",
+        "src/components/RuleDrafts.astro",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/astro",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+    ],
+    entry_point = "rule-drafts.test.mjs",
+)
+
+js_test(
     name = "page_title_test",
     size = "small",
     data = [
@@ -576,6 +615,7 @@ js_test(
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/colorjs.io",
         ":node_modules/mdast-util-to-string",
         ":node_modules/parse5",
         ":node_modules/react-docgen",

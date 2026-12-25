@@ -6,7 +6,7 @@ Description=Afakt worker
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=%h/.local/bin/afakt worker
+ExecStart=%h/.local/bin/afakt-worker
 EnvironmentFile=%h/.config/afakt/worker.env
 Restart=always
 RestartSec=10s

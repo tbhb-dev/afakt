@@ -53,7 +53,8 @@ func TestCheckTransition(t *testing.T) {
 func TestNeedsCheck(t *testing.T) {
 	t.Parallel()
 
-	if !secret.GitHubPackagesToken.NeedsCheck() || secret.ClaudeCodeOAuthToken.NeedsCheck() {
-		t.Error("only the packages token must be checked")
+	if !secret.GitHubPackagesToken.NeedsCheck() || !secret.CodexLogin.NeedsCheck() ||
+		secret.ClaudeCodeOAuthToken.NeedsCheck() {
+		t.Error("Codex and GitHub Packages secrets require a check. Claude tokens can skip it.")
 	}
 }

@@ -126,7 +126,7 @@ Canceling a sent `exec` before its answer arrives queues a notice. That call sti
 
 In `TestCancelNotices`, the guest stopped reading until the stream window filled. All 16 notices arrived when the guest resumed reading.
 
-Copying a repository can stall while the guest starts the command or reads the bundle, or while afakt waits for the exit status. The [copy fails after five minutes](repository-copy-fails.md#handling). Only tests call this code today.
+Copying a repository with `create --repo` can stall while the guest starts the command or reads the bundle, or while afakt waits for the exit status. The [copy fails after five minutes](repository-copy-fails.md#handling), and `create` deletes the workload because a timeout doesn't end Git in the guest.
 
 ### What to do
 

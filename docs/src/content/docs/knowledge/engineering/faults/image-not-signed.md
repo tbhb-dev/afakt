@@ -79,4 +79,4 @@ Look at the last run of the workflow `afakt-workload-agents.yml`, and run it aga
 
 ### Not built yet
 
-The plan is that the server passes the error on with these steps.
+The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-not-signed` with these steps. No workload command calls the route yet.

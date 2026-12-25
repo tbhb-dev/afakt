@@ -53,6 +53,7 @@ The command that fills the disk can lose its output. `exec` then fails, also if 
 The system disk holds 2 GiB, and it fills up from:
 
 - **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22.
+- **Codex's background server:** the first interactive `codex` puts a 500 MiB copy of the Codex package into the home folder. Only a trial outside a workload has shown this.
 - **Output,** but only a little: the guest keeps at most 16 MiB for each running command, and deletes it when the command ends.
 
 At `2d340b6f4`, a command that filled `/tmp` in a real workload reached the end of the disk after 7 seconds. In two tries, it had printed something before, and `exec` returned its output and status. In four other tries, it hadn't. `exec` then failed after 8 seconds, with an error about lost output, and the next command failed at once. An earlier build once took 66 seconds for that error. An `rm` of the large file got an error too, and had deleted the file all the same. After that, the workload worked again.
