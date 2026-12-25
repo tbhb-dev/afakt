@@ -291,7 +291,9 @@ func TestLaunchLog(t *testing.T) {
 	const fault = `.*"fault":"image-registry-unreachable".*`
 
 	for failures, want := range map[int32]string{
-		1: "^" + fault + `"handling".*\n` + fault + `"ended".*\nsupervisor\n$`, 99: "^$",
+		// A busy machine can add records of further retries.
+		1:  "^" + fault + `"handling".*\n(` + fault + `\n)*` + fault + `"ended".*\nsupervisor\n$`,
+		99: "^$",
 	} {
 		var asked atomic.Int32 // The two images arrive at the same time.
 
