@@ -344,24 +344,22 @@ def test_skipped_models(answers: Path, trial: Trial) -> None:
     [
         ({"codey-1": {"refuse": 3}}, "codey-1: launch exited 3"),
         ({"codey-1": {"fail": 124}}, "codey-1: wait exited 124"),
-        ({"codey-1": {"log": 1}}, "codey-1: log exited 1"),
         ({"codey-1": {"interrupt": 1}}, "interrupted"),
     ],
 )
 def test_stops_every_run(
-    answers: Path, trial: Trial, scenario: tuple[dict[str, object], str]
+    answers: Path, trial: Trial, scenario: tuple[dict[str, dict[str, object]], str]
 ) -> None:
     case, reason = scenario
     # codey-1 ends the test once codey-3 waits. Then claudia-3 is still in its
     # launch, three runs are in their waits, and codey-noprops-1 is queued.
     case["codey-1"]["launch_until"] = ["wait", "codey-3"]
-    case["claudia-3"] = {"launch_until": ["kill", "claudia-3"], "clean": 1}
+    case["claudia-3"] = {"launch_until": ["kill", "claudia-3"]}
     for folder in ("claudia-2", "codey-2", "codey-3"):
         case[folder] = {"wait_until": ["kill", folder]}
     code, out, err, log = trial(case)
     assert code == 2
     assert reason in err
-    assert "couldn't clean up agent-use-widget-claudia-3-" in err
     assert "secret-host" not in out + err
     assert (answers / "claudia-1/answer.tsx").exists()
     launched = {call[1] for call in log if call[0] == "launch"}

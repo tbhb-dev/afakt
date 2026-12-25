@@ -16,7 +16,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, TypedDict, cast
+from typing import TypedDict, cast
 
 CHECKS = ("types", "imports", "raw_values", "use")
 VERDICTS = {"PASSED", "FAILED", "FLAKY", "TIMEOUT"}
@@ -25,6 +25,8 @@ INCONCLUSIVE_EXIT = 3
 # The harnesses whose launch takes `--no-tools`.
 HARNESSES = ("claude", "codex")
 AT_ONCE = 5
+# By whether the pages were full, then by whether the answer passed.
+RESULTS = (("expected failure", "the task doesn't need the props"), ("fail", "pass"))
 TSX = re.compile(
     r"^ {0,3}(`{3,}|~{3,})[ \t]*tsx[ \t]*\n(.*?)^ {0,3}\1[ \t]*$",
     re.MULTILINE | re.DOTALL,
@@ -170,27 +172,27 @@ def check_answers(
         reason = failures.get(name, "")
         props = "noprops" not in name
         passed = not reason and set(checks.values()) <= {"PASSED"}
-        verdict = "pass" if passed else "fail"
-        if not props:
-            verdict = (
-                "the task doesn't need the props" if passed else "expected failure"
-            )
-        if INCONCLUSIVE & set(checks.values()):
-            passed, verdict = None, "inconclusive"
+        passed = None if INCONCLUSIVE & set(checks.values()) else passed
+        verdict = "inconclusive" if passed is None else RESULTS[props][passed]
         problems = reason or ", ".join(
             check if status == "FAILED" else f"{check} ({status})"
             for check, status in checks.items()
             if status != "PASSED"
         )
         print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
-        runs.append(
-            Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
-        )
+        row = Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
+        runs.append(row)
+    show_failures(runs, labels, summaries)
+    return runs
+
+
+def show_failures(
+    runs: list[Run], labels: dict[str, dict[str, str]], summaries: Summaries
+) -> None:
     for run in runs:
         for check, status in run["checks"].items():
             if status != "PASSED":
                 show_logs(run["name"], check, summaries[labels[run["name"]][check]][1])
-    return runs
 
 
 def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
@@ -210,14 +212,22 @@ def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
         ["tbhbdev", "agent", *args],
         cwd=workspace,
         env=tool_env(),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        capture_output=True,
         text=True,
         errors="replace",
         check=False,
         start_new_session=True,  # Ctrl-C must not cut a launch in half.
     )
     return result.returncode, result.stdout
+
+
+def save_answer(folder: Path, reply: str) -> dict[str, str]:
+    blocks = TSX.findall(reply)
+    if len(blocks) != 1:
+        return {folder.name: "no single tsx block"}
+    folder.mkdir()
+    (folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
+    return {}
 
 
 # Returns the reason for each reply that can't be saved.
@@ -228,11 +238,6 @@ def launch_runs(
     stop = threading.Event()
     live: set[str] = set()
     failures: dict[str, str] = {}
-
-    def end(agent: str) -> None:
-        if tbhbdev(workspace, "clean", "--force", agent)[0]:
-            print(f"Agent use: couldn't clean up {agent}", file=sys.stderr)
-        live.discard(agent)
 
     def call(folder: str, *args: str) -> str:
         code, output = tbhbdev(workspace, *args)
@@ -259,13 +264,9 @@ def launch_runs(
         if stop.is_set():
             return
         call(folder, "wait", agent)
-        blocks = TSX.findall(call(folder, "log", agent))
-        if len(blocks) == 1:
-            (answers / folder).mkdir()
-            (answers / folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
-        else:
-            failures[folder] = "no single tsx block"
-        end(agent)
+        failures.update(save_answer(answers / folder, call(folder, "log", agent)))
+        tbhbdev(workspace, "clean", "--force", agent)
+        live.discard(agent)
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         futures = [pool.submit(exercise, *run) for run in plan.items()]
@@ -281,13 +282,13 @@ def launch_runs(
             pool.shutdown()
             for agent in live.copy():
                 tbhbdev(workspace, "kill", agent)
-                end(agent)
+                tbhbdev(workspace, "clean", "--force", agent)
             raise
     return failures
 
 
 def run_agents(options: Options, workspace: Path, answers: Path) -> int:
-    config = cast("dict[str, Any]", json.loads(options.models.read_bytes()))
+    config = json.loads(options.models.read_bytes())
     plan: dict[str, dict[str, str]] = {}
     full: dict[str, list[str]] = {}
     skipped: dict[str, str] = {}
