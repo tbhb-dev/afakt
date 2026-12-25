@@ -178,7 +178,12 @@ func containerCreate(
 		return guestv1.ContainerCreateParams{}, errTtyNeedsStdin
 	}
 
-	params := image.Container(spec.Command)
+	var command []string // Without the person's words, nothing from the image starts.
+	if len(spec.Command) > 0 {
+		command = image.Command(spec.Command)
+	}
+
+	params := image.Container(command)
 	params.Stdin = spec.Streams.Input
 
 	if spec.Streams.Terminal != "" {
@@ -190,18 +195,19 @@ func containerCreate(
 	return params, nil
 }
 
-// checkImageConfig refuses image settings that the current guest can't apply,
-// so none is ignored silently.
+// checkImageConfig refuses an image whose user the current guest can't apply, so
+// none is changed silently. Root is the one exception: as in an image without a
+// user, its commands run as user 1000.
 func checkImageConfig(image imagedisk.Image) error {
-	if len(image.Entrypoint) > 0 {
-		return fmt.Errorf("ENTRYPOINT unsupported; omit --image: %w", workload.ErrUnsupported)
+	switch image.User {
+	case "", "1000", "1000:1000", "root", "0", "root:root", "0:0":
+		return nil
 	}
 
-	if image.User != "" && image.User != "1000" && image.User != "1000:1000" {
-		return fmt.Errorf("USER %q unsupported; use 1000: %w", image.User, workload.ErrUnsupported)
-	}
-
-	return nil
+	return fmt.Errorf(
+		"USER %q: afakt runs images only as user 1000 so far: %w",
+		image.User, workload.ErrUnsupported,
+	)
 }
 
 // recordUses says what the workload in dir uses of the cache: the VM image that

@@ -69,7 +69,7 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-A workload can't use an `agy` profile yet.
+**An `agy` sign-in lasts about an hour,** and afakt can't renew it yet. After that, the server refuses a workload's model requests with `sign-in-expired`.
 
 ## Arguments
 
