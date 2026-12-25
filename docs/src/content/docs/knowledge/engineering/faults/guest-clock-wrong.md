@@ -32,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-afakt sets a guest's clock once, right after the guest has signed in, and never again. From then on, only the guest's kernel counts the time.
+afakt sets a guest's clock right after the guest has signed in. If the guest answers too late, afakt sends the new time, until the guest takes it. The clock and the start of the container have 20 seconds together, or the workload doesn't start. After that, only the guest's kernel counts the time.
 
 ## Effect
 
@@ -52,7 +52,7 @@ With a network, some connections would fail, but not all:
 - **The Mac slept.** The guest's clock probably stands still during sleep. Nobody has tried this with afakt. [Another project](https://github.com/rderaison/bromure/issues/64) that uses the same framework from Apple measured it: after a sleep of 806 seconds, the guest was 804 seconds behind.
 - **Someone corrected the Mac's clock** after the workload had started, or the Mac did it by itself.
 
-Probability is 4, because laptops [sleep daily](mac-sleeps.md). From reading the code, afakt sets the clock only once.
+Probability is 4, because laptops [sleep daily](mac-sleeps.md). From reading the code, afakt sets the clock only at the start of a workload.
 
 A test at `34fcbfc18` checked both kinds of afakt's own certificates at other times, for the first two rows of the table. The other two rows say how certificates and signatures work in general.
 
