@@ -148,11 +148,12 @@ func (r runner) execute(
 	var out, stderr bytes.Buffer
 
 	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
-	load := func(_ context.Context, dir, tree, commit string, staged bool, pages []string) (
-		kblint.Report, *kb.Corpus, *kb.Corpus, error,
-	) {
+	load := func(
+		_ context.Context, dir, tree, commit string, staged bool, pages []string,
+		changed func(string) bool,
+	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 		if dir != "." || tree != "" || commit != "main" || !staged ||
-			!slices.Equal(pages, []string{oldPage}) {
+			!slices.Equal(pages, []string{oldPage}) || changed != nil {
 			t.Errorf("unexpected load inputs: %s %s %v %v", dir, commit, staged, pages)
 		}
 
@@ -202,9 +203,10 @@ func TestDirectoryOptions(t *testing.T) {
 
 		called := false
 		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
-		load := func(_ context.Context, dir, tree, base string, staged bool, pages []string) (
-			kblint.Report, *kb.Corpus, *kb.Corpus, error,
-		) {
+		load := func(
+			_ context.Context, dir, tree, base string, staged bool, pages []string,
+			_ func(string) bool,
+		) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
 			called = true
 
 			if ([3]string{dir, tree, base}) != [3]string{".", row.tree, row.base} || staged ||

@@ -32,6 +32,9 @@ const (
 	// Commands don't say what they changed, and only some harnesses send how
 	// long they ran.
 	recently = 5 * time.Second
+	// A schema finding is always about its own page, and checking all of them takes time.
+	othersNote = "On pages that didn't change, this covers links, relations, and IDs, " +
+		"but not fields and sections.\n"
 )
 
 var (
@@ -174,7 +177,7 @@ func (h hook) check(ctx context.Context, call hookCall) string {
 }
 
 func (h hook) text(ctx context.Context, root string, touched func(string) bool) string {
-	report, now, base, err := h.load(ctx, root, "", "", false, nil)
+	report, now, base, err := h.load(ctx, root, "", "", false, nil, touched)
 	if err != nil {
 		return "af kb check failed, so nothing checked your change: " + excerpt(err.Error()) +
 			"\nRun `bazel test //docs:kb_check_test` instead.\n"
@@ -182,7 +185,8 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 
 	findings, shown := arrange(report.Findings, touched)
 	if len(findings) == 0 {
-		return fmt.Sprintf("af kb check: no mistakes on any of %d %s.\n",
+		return fmt.Sprintf("af kb check: no mistakes. Checked the links, relations, "+
+			"and IDs of %d %s, and the fields and sections of the changed ones.\n",
 			report.Pages, cmdutil.Plural(report.Pages, "page"))
 	}
 
@@ -204,7 +208,7 @@ func (s summary) fit(shown int, root string) string {
 	for shown = min(shown, hookLimit/findingSize); ; {
 		s.Findings = all[:shown]
 
-		text := "af kb check: " + string(s.text()) + notShown(all[shown:], names, root)
+		text := "af kb check: " + string(s.text()) + othersNote + notShown(all[shown:], names, root)
 
 		switch {
 		case len(text) <= hookLimit || shown+names == 0:
