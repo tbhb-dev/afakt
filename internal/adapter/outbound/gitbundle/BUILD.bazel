@@ -15,7 +15,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/files"],
+    deps = ["//internal/driver/files"],
 )
 
 go_test(

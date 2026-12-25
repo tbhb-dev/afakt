@@ -108,7 +108,7 @@ func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config, folder 
 	ended := make(chan error, 1)
 
 	go func() {
-		ended <- runLocked(serverCtx, log, cfg, noLock{memoryLock{}}, nil, nil, nil, nil)
+		ended <- runLocked(serverCtx, log, cfg, noLock{memoryLock{}}, nil, nil, nil, nil, nil)
 	}()
 
 	client := serverapi.New(cfg.Version, func() (string, error) { return cfg.Server.Socket, nil })

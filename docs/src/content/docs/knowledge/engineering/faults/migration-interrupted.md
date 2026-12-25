@@ -80,7 +80,7 @@ The server exits. The next start tries the whole update again, and works once th
 
 ### What to do
 
-Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If you can't remove it, start the earlier version, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
+Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If only the new version's own step fails, you can start the earlier version instead, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
 
 ### Not built yet
 

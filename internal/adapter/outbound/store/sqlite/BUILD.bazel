@@ -40,7 +40,8 @@ go_library(
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/domain/port",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//vendor/modernc.org/sqlite",
     ],
 )

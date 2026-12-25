@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,8 +19,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -144,10 +149,10 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	//nolint:exhaustive // As in secretProviders.
-	claudeOnly := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: claude}
+	providers := secretProviders()
+	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
 
 	for range 2 {
 		select {
@@ -167,8 +172,8 @@ func startSignIns(
 	}
 }
 
-// checkKept expects this many values, and no home for a tool.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) {
+// checkKept returns the stored keys after checking the count and the sign-in folder.
+func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) []string {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
@@ -176,8 +181,10 @@ func checkKept(t *testing.T, state string, values port.SecretValueStore, count i
 
 	err := errors.Join(listErr, readErr)
 	if err != nil || len(keys) != count || len(homes) != 0 {
-		t.Errorf("values %v, homes %v: %v", keys, homes, err)
+		t.Fatalf("values %v, homes %v: %v", keys, homes, err)
 	}
+
+	return keys
 }
 
 // checkNoValue expects the made-up value in none of the texts, and in no file in state.
@@ -361,6 +368,144 @@ func TestSignInSurvivesRestart(t *testing.T) {
 
 	answer += checkRestart(t, &logs, state, values)
 	checkNoValue(t, state, logs.String(), answer)
+}
+
+func TestCodexSignIn(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	stop = sync.OnceValue(stop)
+
+	t.Cleanup(func() { requireOK(t, stop()) })
+
+	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	raw, claims := codexAuthJSON(expires.Unix())
+	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
+	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
+	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
+
+	var answers strings.Builder
+
+	expect := func(route, body string, wantStatus int, parts ...string) string {
+		t.Helper()
+
+		status, reply := send(route, body)
+		answers.WriteString(reply)
+
+		if status != wantStatus {
+			t.Fatalf("%s gave HTTP %d, want %d", route, status, wantStatus)
+		}
+
+		for _, part := range parts {
+			if !strings.Contains(reply, part) {
+				t.Fatalf("%s reply is missing %q", route, part)
+			}
+		}
+
+		return reply
+	}
+
+	const prefix = `{"name":"chat","type":"codex-login","value":"`
+
+	expect(createRoute, prefix+bad+`"}`, http.StatusUnprocessableEntity, "auth_mode")
+	expect(createRoute, prefix+encoded+`","skip_check":true}`, http.StatusUnprocessableEntity)
+	checkKept(t, state, values, 0)
+
+	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
+		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+	checkSavedCodex(t, state, record.ID, raw, values, expect)
+	requireOK(t, stop())
+
+	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
+		if strings.Contains(answers.String()+logs.String(), part) {
+			t.Fatal("a Codex sign-in value appeared in an answer or a log")
+		}
+	}
+}
+
+func checkSavedCodex(
+	t *testing.T, state, secretID, raw string, values port.SecretValueStore,
+	expect func(string, string, int, ...string) string,
+) {
+	t.Helper()
+
+	for _, key := range checkKept(t, state, values, 1) {
+		value, err := values.Get(t.Context(), key)
+		if err != nil || string(value) != raw {
+			t.Fatal("the stored file differs from the upload")
+		}
+	}
+
+	const (
+		profiles = "/api/v1/llm-profiles"
+		ref      = profiles + "/codex:trial"
+		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
+	)
+
+	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
+	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
+	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
+
+	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, database.Close()) })
+
+	_, err = database.ExecContext(t.Context(), expire, secretID)
+	requireOK(t, err)
+
+	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+}
+
+func codexAuthJSON(seconds int64) (string, string) {
+	const (
+		fields = `"account_id":"synthetic-account","refresh_token":"synthetic-refresh","id_token":"synthetic-id"`
+		header = `"auth_mode":"chatgpt","tokens":{"access_token":"e30.%s.dGVzdA",`
+	)
+
+	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
+
+	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
+}
+
+func TestCodexCheckExpiry(t *testing.T) {
+	t.Parallel()
+
+	provider := secretProviders()[secret.CodexLogin]
+
+	rapid.Check(t, func(run *rapid.T) {
+		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
+		rapid.SyncTest(run, func(run *rapid.T) {
+			now := time.Now()
+			want := now.Add(time.Duration(seconds) * time.Second)
+			raw, _ := codexAuthJSON(want.Unix())
+
+			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
+			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
+				run.Fatal("the provider did not return only the expected expiry")
+			}
+
+			raw, _ = codexAuthJSON(now.Unix())
+			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
+			failure, ok := errors.AsType[*port.SecretError](err)
+
+			const claim = "tokens.access_token.exp "
+
+			if !ok || failure.Code != port.SecretValueInvalid ||
+				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
+				run.Fatal("the provider did not reject an ended sign-in with a field error")
+			}
+		})
+	})
 }
 
 func TestSignInNeedsDisk(t *testing.T) {

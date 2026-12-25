@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -242,7 +243,7 @@ func (p *copyTestProcess) Wait() (workload.Exit, error) {
 func TestSendRepositoryLimit(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"start", "input", "wait", "cancel", killRefused} {
+	for _, mode := range []string{"start", "input", "wait", stepCancel, killRefused} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { checkCopyLimit(t, mode) })
@@ -279,7 +280,7 @@ func checkCopyLimit(t *testing.T, mode string) {
 	wantErr, wantTime := context.DeadlineExceeded, repositoryLimit
 
 	switch mode {
-	case "cancel":
+	case stepCancel:
 		timer := time.AfterFunc(time.Second, cancel)
 		defer timer.Stop()
 
@@ -329,5 +330,227 @@ func TestSendRepositoryError(t *testing.T) {
 	if !strings.HasSuffix(quoted, `\x1b[31m\u202e\nreason"`) ||
 		len(quoted) > repositoryErrorSize+16 {
 		t.Fatalf("unsafe or excessive guest diagnostic: %q", quoted)
+	}
+}
+
+const (
+	stepBundle, stepStderr, stepLaunch = "bundle", "stderr", "launch"
+	stepCopy, stepCancel, testWLID     = "copy", "cancel", "wl-test"
+	killFilesLeft, killOther           = "files-left", "other"
+)
+
+var (
+	errRepoStep   = errors.New("step failed")
+	errRepoLocked = errors.New("still locked")
+)
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errRepoStep }
+
+type killGuest struct {
+	port.Guest
+
+	killed atomic.Bool
+	alive  bool
+	err    error
+}
+
+func (g *killGuest) Kill(ctx context.Context) error {
+	g.killed.Store(true)
+	g.alive = ctx.Err() == nil
+
+	return g.err
+}
+
+type repoCase struct {
+	failStep, killMode, dir string
+	subCount                int
+	order                   []string
+	stderr                  bytes.Buffer
+	bundle                  *gitbundle.Bundle
+	guest                   killGuest
+	cancel                  context.CancelFunc
+}
+
+func killErrFor(mode string) error {
+	return map[string]error{killFilesLeft: workload.ErrFilesLeft, killOther: errRepoLocked}[mode]
+}
+
+func (tc *repoCase) makeBundle(context.Context, string) (*gitbundle.Bundle, error) {
+	tc.order = append(tc.order, stepBundle)
+	if tc.failStep == stepBundle {
+		return nil, errRepoStep
+	}
+
+	subs := make([]string, tc.subCount)
+	for i := range subs {
+		subs[i] = "sub\x1b[31m" + string(rune('a'+i))
+	}
+
+	file, err := os.CreateTemp(tc.dir, "bundle-*")
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	tc.bundle = &gitbundle.Bundle{
+		File: file, Size: 50_900_000, Source: "abc123", Commit: "def456",
+		Format: "sha1", Submodules: subs,
+	}
+
+	return tc.bundle, nil
+}
+
+func (tc *repoCase) send(
+	ctx context.Context, _ port.Guest, dir string, got *gitbundle.Bundle,
+) error {
+	tc.order = append(tc.order, "send")
+	if dir != workspaceDir || got != tc.bundle {
+		return errRepoLocked
+	}
+
+	switch tc.failStep {
+	case stepCancel:
+		tc.cancel()
+
+		return errors.Join(ctx.Err())
+	case stepCopy:
+		return errRepoStep
+	default:
+		return nil
+	}
+}
+
+func (tc *repoCase) steps() repositoryCreate {
+	return repositoryCreate{
+		makeBundle: tc.makeBundle, send: tc.send,
+		create: func(_ context.Context, launch func() error) (string, error) {
+			err := launch()
+			if err != nil {
+				return "", err
+			}
+
+			return testWLID, nil
+		},
+		launch: func(context.Context) (port.Guest, error) {
+			tc.order = append(tc.order, stepLaunch)
+			if tc.failStep == stepLaunch {
+				return nil, errRepoStep
+			}
+
+			return &tc.guest, nil
+		},
+	}
+}
+
+func TestCreateRepository(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	rapid.Check(t, func(run *rapid.T) { checkCreateRepository(run, dir) })
+
+	for sz, want := range map[int64]string{0: "0 B", 5120: "5.1 KB", 50_900_000: "50.9 MB", 1_200_000_000: "1.2 GB"} {
+		if got := bundleSize(sz); got != want {
+			t.Fatalf("bundleSize(%d) = %q, want %q", sz, got, want)
+		}
+	}
+}
+
+func checkCreateRepository(run *rapid.T, dir string) {
+	fix := new(repoCase)
+	fix.dir = dir
+	all := []string{"none", stepBundle, stepStderr, stepLaunch, stepCopy, stepCancel}
+	fix.failStep = rapid.SampledFrom(all).Draw(run, "fail")
+	fix.subCount = rapid.SampledFrom([]int{0, 1, 12}).Draw(run, "subs")
+	fix.killMode = rapid.SampledFrom([]string{"ok", killFilesLeft, killOther}).Draw(run, "kill")
+	fix.guest.err = killErrFor(fix.killMode)
+
+	ctx, cancel := context.WithCancel(run.Context())
+	defer cancel()
+
+	fix.cancel = cancel
+
+	var out io.Writer = &fix.stderr
+	if fix.failStep == stepStderr {
+		out = failingWriter{}
+	}
+
+	gotID, err := createRepository(ctx, "/repo", out, fix.steps())
+	if fix.bundle != nil {
+		_, statErr := fix.bundle.File.Stat()
+		if !errors.Is(statErr, os.ErrClosed) {
+			run.Fatalf("bundle file still open: %v", statErr)
+		}
+	}
+
+	checkCreateOutcome(run, fix, gotID, err)
+}
+
+func checkCreateOutcome(run *rapid.T, fix *repoCase, gotID string, err error) {
+	run.Helper()
+
+	if fix.failStep == "none" {
+		if err != nil || gotID != testWLID || fix.guest.killed.Load() ||
+			!slices.Equal(fix.order, []string{stepBundle, stepLaunch, "send"}) {
+			run.Fatalf("success: id=%q err=%v order=%v", gotID, err, fix.order)
+		}
+
+		checkRepositoryMessage(run, fix.stderr.String(), fix.subCount)
+
+		return
+	}
+
+	checkCreateFailure(run, fix, gotID, err)
+}
+
+func checkCreateFailure(run *rapid.T, fix *repoCase, gotID string, err error) {
+	run.Helper()
+
+	wantKill := fix.failStep == stepCopy || fix.failStep == stepCancel
+	if err == nil || gotID != "" || fix.guest.killed.Load() != wantKill {
+		run.Fatalf("%s: id=%q err=%v killed=%t", fix.failStep, gotID, err, fix.guest.killed.Load())
+	}
+
+	earlyStop := fix.failStep == stepBundle || fix.failStep == stepStderr
+	if earlyStop && (len(fix.order) != 1 || fix.stderr.Len() != 0) {
+		run.Fatalf("%s wrote %q or ran %v", fix.failStep, fix.stderr.String(), fix.order)
+	}
+
+	if wantKill {
+		checkKillError(run, fix, err)
+	}
+}
+
+func checkKillError(run *rapid.T, fix *repoCase, err error) {
+	run.Helper()
+
+	if !fix.guest.alive {
+		run.Fatalf("%s: kill got canceled context", fix.failStep)
+	}
+
+	wantErr, hint := killErrFor(fix.killMode), "'afakt workload delete --local "+testWLID+"'"
+	if wantErr != nil && (!strings.Contains(err.Error(), hint) || !errors.Is(err, wantErr)) {
+		run.Fatalf("%s/%s: unexpected error %v", fix.failStep, fix.killMode, err)
+	}
+}
+
+func checkRepositoryMessage(run *rapid.T, msg string, subCount int) {
+	run.Helper()
+
+	want := "Copying commit abc123 (50.9 MB), without its history.\n" +
+		"Only what's committed goes along. Everything else in the repository stays on this Mac.\n"
+	if !strings.HasPrefix(msg, want) || strings.Contains(msg, "\x1b") {
+		run.Fatalf("unexpected message: %q", msg)
+	}
+
+	rest := strings.TrimPrefix(msg, want)
+	expected, ok := map[int]string{0: "", 1: "Left out: 1 submodule (\"sub\\x1b[31ma\").\n"}[subCount]
+
+	if ok && rest != expected {
+		run.Fatalf("subCount %d: %q", subCount, rest)
+	} else if !ok && (!strings.HasPrefix(rest, "Left out: 12 submodules (") ||
+		!strings.HasSuffix(rest, ", and 2 more).\n") || strings.Count(rest, "sub\\x1b[31m") != 10) {
+		run.Fatalf("many submodules line: %q", rest)
 	}
 }

@@ -1,9 +1,9 @@
 ---
 type: Rules
 title: Required files
-description: The files that a repository needs for its kind and visibility.
+description: Retired, because afakt doesn't use the baseline manifest. The files that a repository needs for its kind and visibility.
 x-afakt-id: 01mamewh9veqk8s1prfkcg48b9
-x-afakt-rules-status: approved
+x-afakt-rules-status: retired
 x-afakt-scope: Repositories using the baseline manifest.
 x-afakt-rules:
   required-files-001:

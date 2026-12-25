@@ -8,6 +8,7 @@ afaktup
 afenc
 afixture
 agentrun
+agentstore
 ahosts
 AIAA
 AIVM

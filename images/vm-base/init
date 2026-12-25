@@ -54,7 +54,9 @@ umount /new
 # Never format a disk with data, wherever on the disk that is. The host can see
 # at once that a file has none, and says so. Otherwise, read the whole disk.
 [ "$scratch_blank" = 1 ] || /guest blank "$scratch"
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q "$scratch"
+# -F, because a restart finds the disk formatted, and nobody can answer a question
+# on the console.
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF "$scratch"
 mount -t ext4 "$scratch" /scratch
 mkdir /scratch/up /scratch/work /scratch/state /scratch/tmp
 mount -t overlay overlay -o lowerdir=/base,upperdir=/scratch/up,workdir=/scratch/work /new

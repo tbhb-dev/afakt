@@ -32,7 +32,7 @@ This page says what an attacker gets, and what limits it. It's for people who re
 | A worker | The same, for each workload on it. No value |
 | The database, read-only, or a backup of it | Names, types, accounts, and the audit log. No value |
 | The database, with writes | Also the power to point a profile at another secret of the right type. No value |
-| Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#vendors-tools) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, [tokens](access.md#tokens-for-private-images) that read private images (proposed). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) and the Claude token in a mode `0600` settings file inside the temporary home |
+| Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#vendors-tools) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, asking the server to download any version of the [private image](access.md#tokens-for-private-images) that the workflow ever signed into the user's cache (never the token or a link). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) and the Claude token in a mode `0600` settings file inside the temporary home |
 | The server process | Every value that it can read from the store, but none of other deployments |
 | The machine as administrator | Everything |
 

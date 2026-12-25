@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mapypag8frsscbsc69rxbvd2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person drops a launch that still waits for a slot
+  system: server
+  shall: take the launch out of the queue, and never start it
+x-afakt-reason: A mistake, or work that nobody needs any more, otherwise takes a slot from other work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  dropped:
+    method: test
+    level: part
+    shows: Of four waiting launches, a person drops the first and the last. The other two start, and the dropped ones don't, also after a restart of the server. Each shows who dropped it, and when.
+  just-started:
+    method: test
+    level: part
+    shows: A launch gets its slot while a person drops it. The answer says so, and the launch goes on. Another one that the person drops at that moment never starts.

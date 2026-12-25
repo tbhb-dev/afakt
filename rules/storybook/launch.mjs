@@ -17,9 +17,12 @@
 // the consumer's and replaces its project-level a11y settings, so an a11y
 // violation fails a story's test with axe's defaults whatever the
 // consumer's preview says. A story or a component can still set its own
-// `parameters.a11y` and `globals.a11y`. In build and test the directory is
+// `parameters.a11y` and `globals.a11y`. Its manager config imports the
+// consumer's, if there is one. In build and test the directory is
 // .afakt-storybook in the scratch copy of the project; in dev it's a
-// temporary directory of the run's own, outside the workspace.
+// temporary directory of the run's own, outside the workspace. Dev also gives
+// vite_layer.mjs the generated files (AFAKT_GENERATED), which the workspace
+// doesn't hold.
 //
 // The generated directory's node_modules links this module's packages, so
 // the generated config resolves them. In build and test, the project's own
@@ -152,7 +155,7 @@ function requireRenderers(root) {
   }
 }
 
-// The consumer's config file `name` (main or preview), whatever its
+// The consumer's config file `name` (main, manager or preview), whatever its
 // extension.
 function configFile(root, name) {
   const dir = join(root, CONFIG_DIR);
@@ -218,6 +221,14 @@ export default {
 };
 `,
   );
+  const manager = configFile(root, "manager");
+  if (manager !== null) {
+    // esbuild bundles the manager, and it takes paths, not file URLs.
+    writeFileSync(
+      join(gen, "manager.mjs"),
+      `import ${JSON.stringify(manager)};\n`,
+    );
+  }
   const preview = configFile(root, "preview");
   writeFileSync(
     join(gen, "preview.mjs"),
@@ -240,6 +251,10 @@ export default {
 };
 `,
   );
+  const scanned = [
+    ...(preview === null ? [] : [relative(root, preview).split(sep).join("/")]),
+    "**/*.stories.*",
+  ];
   writeFileSync(
     join(gen, "vitest.config.mjs"),
     `import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
@@ -248,6 +263,12 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [storybookTest({ configDir: ${JSON.stringify(gen)} })],
+  // Vite looks for packages to pre-bundle in these files before the run. One
+  // that it finds during the run reloads the page, and no story runs.
+  optimizeDeps: { entries: ${JSON.stringify(scanned)} },
+  // Vitest's own value is "test", with which React Aria renders every row of
+  // a long table.
+  define: { "process.env.NODE_ENV": JSON.stringify("development") },
   // Vitest's browser runner imports setup files outside the project by their
   // bare file path, which Vite's fs checks refuse even when allowed. This
   // server is the test's own, headless and gone when the test ends.
@@ -462,6 +483,25 @@ function linkWorkspaceNodeModules(workspace) {
   }
 }
 
+// Each generated file of `dev` as [its path in the workspace, its real path in
+// Bazel's output tree].
+function generatedFiles(workspace) {
+  const runfiles = process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES;
+  return (process.env.AFAKT_GENERATED ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((rlocation) => {
+      const path = relative("_main", rlocation);
+      const file = join(runfiles, rlocation);
+      if (!existsSync(file)) {
+        fail(
+          `generated file ${path} is missing; run bazel build on its target`,
+        );
+      }
+      return [join(realpathSync(workspace), path), realpathSync(file)];
+    });
+}
+
 function devOptions(args) {
   const options = {
     port: process.env.STORYBOOK_PORT ?? "6006",
@@ -613,6 +653,7 @@ async function dev(args) {
   if (!workspace) {
     fail("dev runs under `bazel run`, which sets BUILD_WORKSPACE_DIRECTORY");
   }
+  const generated = generatedFiles(workspace);
   linkWorkspaceNodeModules(workspace);
   const root = join(workspace, process.env.AFAKT_PACKAGE ?? "");
   requireRenderers(root);
@@ -629,6 +670,7 @@ async function dev(args) {
   await fallBackFrom(root, gen);
   writeConfig(root, gen, {
     allow: [workspace],
+    generated,
     base: options.base,
     clientPort: Number(options.port),
   });

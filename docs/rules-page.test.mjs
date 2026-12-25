@@ -64,7 +64,7 @@ try {
     assert.equal(await search.getByRole("status").textContent(), `${want.length} of the ${total} rules in this list`)
   }
   await topic.selectOption({ label: "Standards" })
-  assert.deepEqual(await ids(), [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
+  assert.deepEqual(await ids(), [2, 3, 4, 5, 6, 7, 8, 9].map(n => `standards-00${n}`))
   await topic.selectOption({ label: "Shell" })
   await level.selectOption("must")
   assert.deepEqual(await ids(), shell(2, 3, 4, 5, 6, 7, 9))
@@ -162,6 +162,18 @@ try {
   await page.waitForURL(`${design}ux-cli-human/#ux-cli-human-029`)
   assert.ok(await page.getByRole("heading", { name: "ux-cli-human-029", exact: true }).isVisible())
   assert.ok(await fits())
+  await accessible()
+
+  // Both lists link to the drafts, which the sidebar has below Rules. This build has no list of changes.
+  for (const catalog of [list, design]) {
+    await page.goto(catalog)
+    await page.getByRole("main").getByRole("link", { name: "Rule drafts" }).click()
+    await page.waitForURL(`${list}drafts/`)
+  }
+  assert.match(await page.getByRole("main").textContent(), /doesn't know which rules changed/)
+  assert.doesNotMatch(await page.getByRole("main").textContent(), /No rule has changed/)
+  const links = await page.locator("nav a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+  assert.equal(links[links.indexOf(`/${route}`) + 1], `/${route}drafts/`)
   await accessible()
 
   const noScript = await browser.newPage({ javaScriptEnabled: false })

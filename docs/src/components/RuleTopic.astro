@@ -3,7 +3,8 @@
 // Copyright Tony Burns
 
 import Prose from "./Prose.astro"
-import { verificationLabel, type topic } from "../records/rules"
+import { verificationLabel } from "../records/count"
+import type { topic } from "../records/rules"
 
 interface Props { topic: Awaited<ReturnType<typeof topic>> }
 const { topic: { scope, rules, exceptions, related } } = Astro.props

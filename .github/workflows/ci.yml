@@ -434,7 +434,7 @@ jobs:
           bazel test --config=ci
           //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/control:control_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
@@ -449,10 +449,11 @@ jobs:
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
+          //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
