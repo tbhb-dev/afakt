@@ -27,7 +27,7 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -62,6 +62,9 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 `--image REF`
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
 
+`--llm-profile NAME`
+: Let programs in the workload use a model through the afakt server, with the LLM profile `claude-code:NAME`. `NAME` is only the profile's name, such as `primary`. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. The credential never enters the workload.
+
 `--local`
 : Run the workload on this Mac, without a server. Required.
 
@@ -72,6 +75,8 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 
 `1`
 : The workload didn't start. The error has the reason, unless something killed the workload's supervisor. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it. `create` also refuses to start a workload when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `create` hasn't downloaded anything. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
+
+  With `--llm-profile`, `server-unreachable` means that no server answers, `profile-not-found` that it has no such profile, and `profile-not-ready` that it can't use the profile's secret. That last error ends with the reason, such as `secret-store-locked`.
 
 `2`
 : An interrupt or `SIGTERM` stopped `create`, which deleted the workload.

@@ -23,7 +23,8 @@ const (
 
 // LocalOptions are the settings of a new workload on this machine.
 type LocalOptions struct {
-	Image string // Empty means the default image.
+	Image      string // Empty means the default image.
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
 }
 
 // Local describes a workload on this machine.

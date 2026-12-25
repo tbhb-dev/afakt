@@ -197,6 +197,12 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 		return "", err
 	}
 
+	// The provider can't pass a profile on to the supervisor yet. Without this, the
+	// workload would start, and its agent would find no model.
+	if opts.LLMProfile != "" {
+		return "", fmt.Errorf("an LLM profile on a local workload: %w", workload.ErrUnsupported)
+	}
+
 	local, err := provider(ctx)
 	if err != nil {
 		return "", err

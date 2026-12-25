@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/errs"
@@ -280,4 +281,27 @@ func TestLostAnswer(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "saved") || len(received) != 3 {
 		t.Errorf("got %v after %d requests, want 3 and no word of saving", err, len(received))
 	}
+}
+
+// A server that never answers ends the request for a profile after 45 seconds.
+func TestSilentProfile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, begin := at(""), time.Now()
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+
+			go func() { _, _ = io.Copy(io.Discard, far) }()
+
+			return near, nil
+		}
+
+		_, err := client.ViewLLMProfile(t.Context(), "claude-code:primary")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 45*time.Second {
+			t.Errorf("it took %s", took)
+		}
+	})
 }
