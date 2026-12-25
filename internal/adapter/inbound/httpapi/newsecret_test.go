@@ -126,10 +126,14 @@ func (s *server) dial(t *testing.T) net.Conn {
 // send promises length bytes, sends body, and leaves after the answer. An answer that
 // never came has no status.
 func send(conn net.Conn, target string, length int, body string) (int, http.Header, string) {
+	return sendWith(conn, target, "Content-Length: "+strconv.Itoa(length), body)
+}
+
+// sendWith is send with the lines of a request's header.
+func sendWith(conn net.Conn, target, header, body string) (int, http.Header, string) {
 	defer func() { _ = conn.Close() }()
 
-	_, _ = fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n%s",
-		target, length, body)
+	_, _ = fmt.Fprintf(conn, "%s HTTP/1.1\r\nHost: a\r\n%s\r\n\r\n%s", target, header, body)
 
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	if err != nil {

@@ -35,12 +35,14 @@ go_test(
     name = "httpapi_test",
     srcs = [
         "health_test.go",
+        "llmprofiles_internal_test.go",
         "llmprofiles_test.go",
         "newsecret_test.go",
         "requests_test.go",
     ],
+    data = glob(["testdata/**"]),
+    embed = [":httpapi"],
     deps = [
-        ":httpapi",
         "//api/server/v1",
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
