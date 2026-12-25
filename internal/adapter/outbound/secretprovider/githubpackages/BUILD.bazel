@@ -7,31 +7,25 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "githubapp",
+    name = "githubpackages",
     srcs = [
-        "githubapp.go",
+        "account.go",
         "provider.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp",
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/port",
-        "//vendor/github.com/golang-jwt/jwt/v5:jwt",
     ],
 )
 
 go_test(
-    name = "githubapp_test",
-    srcs = [
-        "account_internal_test.go",
-        "githubapp_test.go",
-        "provider_test.go",
-    ],
+    name = "githubpackages_test",
+    srcs = ["provider_internal_test.go"],
     data = glob(["testdata/**"]),
-    embed = [":githubapp"],
+    embed = [":githubpackages"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/domain/port",
-        "//vendor/github.com/golang-jwt/jwt/v5:jwt",
     ],
 )
