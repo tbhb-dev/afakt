@@ -1,0 +1,146 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// A list of records under headings, with a search and filters. Without JavaScript, it shows every record and no filter.
+
+import { capital } from "../records/model"
+import Prose from "./Prose.astro"
+
+interface Row {
+  href: string
+  title: string
+  /** Text right after the link. */
+  note?: string
+  /** The small line below the title. */
+  facts: string[]
+  badge?: { variant: string; label: string }
+  /** Text that the search finds, but the row leaves out. */
+  search?: string
+  /** The row's values in each group of the filter. */
+  values: Record<string, string[]>
+}
+interface Props {
+  /** What the rows are, such as “requirements”. */
+  things: string
+  /** `name` is the group's name in the address, and `text` is what the page shows for a value. */
+  groups: { name: string; label: string; text: (value: string) => string }[]
+  /** A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading. */
+  sections: { path: string; level: number; title: string; href?: string; text?: string; rows: Row[] }[]
+}
+const { things, groups, sections } = Astro.props
+const all = sections.flatMap(({ rows }) => rows)
+const options = ({ name, text }: Props["groups"][number]) =>
+  [...Map.groupBy(all.flatMap(({ values }) => values[name] ?? []), value => value)]
+    .map(([value, same]) => ({ value, label: text(value), count: same.length }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+---
+<div class="catalog not-content" data-things={things} data-pagefind-ignore>
+  {all.length > 1 && (
+    <search hidden>
+      <label class="text">Search {things} <input type="search" name="q" autocomplete="off" /></label>
+      {groups.map(group => (
+        <fieldset name={group.name}>
+          <legend>{group.label}</legend>
+          {options(group).map(({ value, label, count }) => <label><input type="checkbox" name={group.name} {value} /> {label} <span>{count}</span></label>)}
+        </fieldset>
+      ))}
+      <button type="button">Clear filters</button>
+    </search>
+  )}
+  <div>
+    <p role="status"></p>
+    {sections.map(({ level, title, href, path, text, rows }) => {
+      const Heading = `h${Math.min(level, 6)}` as "h2"
+      return (
+        <section data-path={path}>
+          {level > 1 && <Heading>{href ? <a {href}>{capital(title)}</a> : title}</Heading>}
+          {text && <p>{text}</p>}
+          {rows.length > 0 && <ul>
+            {rows.map(row => (
+              <li data-path={path} data-values={JSON.stringify(row.values)} data-search={row.search}>
+                <a href={row.href}><Prose text={row.title} /></a>{row.note}
+                <p class="muted">
+                  {row.facts.map(fact => <span>{fact}</span>)}
+                  {row.badge && <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>}
+                </p>
+              </li>
+            ))}
+          </ul>}
+        </section>
+      )
+    })}
+  </div>
+</div>
+<script>
+  import { matches, read, write } from "../records/filter"
+
+  // A catalog with only one row has no filter.
+  const controls = document.querySelector<HTMLElement>(".catalog search")
+  if (controls) {
+    const { things } = document.querySelector<HTMLElement>(".catalog")!.dataset
+    const text = controls.querySelector<HTMLInputElement>("[name=q]")!
+    const names = [...controls.querySelectorAll("fieldset")].map(({ name }) => name)
+    const boxes = [...controls.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+    const clear = controls.querySelector("button")!
+    const result = document.querySelector<HTMLElement>(".catalog [role=status]")!
+    const rows = [...document.querySelectorAll<HTMLElement>(".catalog li")].map(element => {
+      const { path, values, search = "" } = element.dataset
+      return { element, path: path!, text: `${element.textContent} ${search}`, values: JSON.parse(values!) as Record<string, string[]> }
+    })
+    const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
+
+    const apply = () => {
+      const filter = { q: text.value, chosen: Object.fromEntries(names.map(name => [name, chosen(name)])) }
+      const shown = rows.filter(row => matches(row, filter))
+      for (const row of rows) row.element.hidden = !shown.includes(row)
+      // A system keeps its heading as long as one below it has a match.
+      for (const section of document.querySelectorAll<HTMLElement>(".catalog section")) section.hidden = !shown.some(({ path }) => path.startsWith(section.dataset.path!))
+      const query = write(filter)
+      clear.hidden = !query
+      result.textContent = !query ? "" : shown.length ? `${shown.length} of ${rows.length} ${things}` : `No ${things} match`
+      history.replaceState(null, "", location.pathname + query + location.hash)
+    }
+
+    const start = read(location.search, names)
+    text.value = start.q
+    for (const box of boxes) box.checked = start.chosen[box.name]!.includes(box.value)
+    // Wait for a pause in typing, so that a screen reader announces a search once.
+    let timer: number | undefined
+    text.addEventListener("input", () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(apply, 150)
+    })
+    for (const box of boxes) box.addEventListener("change", apply)
+    clear.addEventListener("click", () => {
+      text.value = ""
+      for (const box of boxes) box.checked = false
+      apply()
+      text.focus()
+    })
+    controls.hidden = false
+    apply()
+  }
+</script>
+<style>
+  .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
+  @media (min-width: 72rem) { .catalog:has(search) { grid-template-columns: 1fr 3fr; } }
+  [hidden] { display: none; }
+  search label { display: flex; align-items: center; min-block-size: var(--afakt-target-pointer); gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
+  search label span { margin-inline-start: auto; }
+  search .text { flex-direction: column; align-items: stretch; }
+  search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
+  fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
+  legend { padding: 0; font: var(--afakt-docs-text-h5); }
+  li a { color: var(--afakt-docs-text-accent); }
+  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); }
+  h2 { font: var(--afakt-docs-text-h2); }
+  h3 { font: var(--afakt-docs-text-h3); }
+  h4 { font: var(--afakt-docs-text-h4); }
+  h5, h6 { font: var(--afakt-docs-text-h5); }
+  :is(h2, h3, h4, h5, h6) a { color: inherit; }
+  section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  .muted, [role="status"], search span { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
+</style>

@@ -27,7 +27,7 @@ type Requirement = CollectionEntry<"requirements">
 const SYSTEMS = "/knowledge/engineering/systems/"
 
 /** `href` is the index of its requirements, and `page` is the page of the system itself. */
-type System = { id: string; path: string; title: string; description: string; state: string; href: string; page: string; part: { title: string; href: string; page: string }[] }
+type System = { id: string; path: string; title: string; description: string; state: string; href: string; page: string; part: { id: string; title: string; href: string; page: string }[] }
 
 /** Each system, with the ones that it's a part of. A system comes right before its own parts. */
 export async function systems(): Promise<System[]> {
@@ -39,7 +39,7 @@ export async function systems(): Promise<System[]> {
       const path = above ? `${above.path}${id}/` : ""
       const href = REQUIREMENTS + path
       const page = SYSTEMS + path
-      const system = { id, path, title, description, state, href, page, part: [...(above?.part ?? []), { title, href, page }] }
+      const system = { id, path, title, description, state, href, page, part: [...(above?.part ?? []), { id, title, href, page }] }
       return [system, ...partsOf(id, system)]
     })
   return partsOf()

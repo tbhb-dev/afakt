@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T03:13:44Z"
+  at: "2026-12-25T03:37:17Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -49,7 +49,7 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 Workloads have no copy, so any number of them can use one secret at once.
 
-![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. The next request, from workload 2, uses version 8. The item for version 7 goes later.](./refresh.d2)
+![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. From then on, new requests use version 8, starting with one from workload 2. Later, the item for version 7 goes.](./refresh.d2)
 
 - **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:

@@ -3,7 +3,7 @@
 
 import texts from "./texts.json" with { type: "json" }
 
-type Piece = { readonly key: string; readonly before?: string; readonly after?: string; readonly bare?: string }
+type Piece = { readonly key: string; readonly before?: string; readonly between?: string; readonly after?: string; readonly bare?: string }
 
 const pieces: Readonly<Record<string, readonly Piece[]>> = texts
 
@@ -16,9 +16,9 @@ export const withArticle = (system: string) => (system === "afakt" ? system : `t
  */
 export function text(type: string, data: object): string {
   let result = ""
-  for (const { key, before = "", after = "", bare } of pieces[type] ?? []) {
+  for (const { key, before = "", between = "", after = "", bare } of pieces[type] ?? []) {
     const field = key.split(".").reduce<any>((value, name) => value?.[name], data)
-    const value = [field].flat().filter(item => typeof item === "string").join(" and ")
+    const value = [field].flat().filter(item => typeof item === "string").join(between)
     if (!value) continue
     const lead = value === bare ? "" : before
     result += (result ? lead : lead.charAt(0).toUpperCase() + lead.slice(1)) + value + after
