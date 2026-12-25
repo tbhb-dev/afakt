@@ -122,11 +122,9 @@ func TestMigrations(t *testing.T) {
 	})
 }
 
-// It runs before the parallel tests. Beside them, its timeout damaged the lock
-// table of a PostgreSQL that preloads Apache AGE, as CI's does.
-//
-//nolint:paralleltest // See above.
 func TestMigrationLockTimeout(t *testing.T) {
+	t.Parallel()
+
 	path := emptySchema(t)
 	openStore(t, path)
 
