@@ -304,6 +304,28 @@ func TestCommands(t *testing.T) {
 	})
 }
 
+// A command that has been quiet for over an hour still takes its input, and its
+// reader gets all of a burst.
+func TestQuietCommand(t *testing.T) {
+	t.Parallel()
+
+	onBox(t, func(box *box) {
+		stream, burst := box.start("cat"), strings.Repeat("x", 4*big)
+
+		time.Sleep(70 * time.Minute)
+
+		go func() {
+			_, _ = io.WriteString(stream, burst)
+			_ = stream.CloseWrite()
+		}()
+
+		var out strings.Builder
+
+		code, err := stream.Copy(&out, io.Discard)
+		box.expect(fmt.Sprint(out.String() == burst, code, err), "true 7 <nil>")
+	})
+}
+
 // Twenty commands wait for a guest that pauses for 5 minutes, and each runs once.
 // Sixteen calls run at a time. Only a guest that's late for the streams loses
 // output, and then no command looks like a success.
