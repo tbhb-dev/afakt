@@ -17,11 +17,7 @@ import (
 
 // succeeded is what a run at now remembers, when nothing went wrong.
 func succeeded(now time.Time) update.Record {
-	var record update.Record
-
-	record.LastRun = now
-
-	return record
+	return update.Record{LastRun: now} //nolint:exhaustruct_v5 // Nothing went wrong.
 }
 
 // Whatever releases come, however runs fail, get interrupted or killed, and however
@@ -265,9 +261,14 @@ func TestUpdateAfterAStop(t *testing.T) {
 	}
 }
 
-// Each link moves only forwards. Afterwards there's nothing left to update.
+// Each link moves only forwards. Afterwards there's nothing left to update. Before
+// the first install, an update moves none.
 func TestUpdateMovesEachLink(t *testing.T) {
 	t.Parallel()
+
+	if _, err := on(newHost("", "")).Update(t.Context()); !errors.Is(err, update.ErrNotInstalled) {
+		t.Errorf("before an install: %v", err)
+	}
 
 	for _, test := range [][4]string{
 		{"v3", "v3", "v3", "v3"}, {"v1", "v3", newest, "v3"}, {"v3", "v1", "v3", newest},
@@ -280,14 +281,5 @@ func TestUpdateMovesEachLink(t *testing.T) {
 			host.updater != test[3] || checkErr != nil || status.Update {
 			t.Errorf("%q: %q, %v, then %+v, %v", test, version, err, status, checkErr)
 		}
-	}
-}
-
-func TestUpdateBeforeAnInstall(t *testing.T) {
-	t.Parallel()
-
-	_, err := on(newHost("", "")).Update(t.Context())
-	if !errors.Is(err, update.ErrNotInstalled) {
-		t.Errorf("before an install: %v", err)
 	}
 }

@@ -35,7 +35,6 @@ type Record struct {
 const (
 	firstWait = 10 * time.Minute
 	lastWait  = time.Hour
-	doublings = 3 // Enough to get from one to the other.
 )
 
 var (
@@ -79,11 +78,8 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 		// The version before stays until the next release, as a way back by hand.
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && u.waits(before):
-		//nolint:gosmopolitan // A person reads it.
-		until := before.RetryAt.Local().Format(time.TimeOnly)
-
-		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`,
-			ErrWaiting, until, before.Error)
+		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`, ErrWaiting,
+			before.RetryAt.Local().Format(time.TimeOnly), before.Error) //nolint:gosmopolitan // Read.
 	default:
 		return u.try(ctx, release, before)
 	}
@@ -127,7 +123,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 		failed.Failures = before.Failures
 	}
 
-	wait := min(firstWait<<min(failed.Failures, doublings), lastWait)
+	wait := min(firstWait<<min(failed.Failures, 3), lastWait)
 	failed.Failures++
 	failed.RetryAt = u.Now().UTC().Add(wait)
 
