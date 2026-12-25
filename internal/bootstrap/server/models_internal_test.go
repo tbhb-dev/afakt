@@ -22,8 +22,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
@@ -37,6 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -107,8 +112,8 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 
 // certify returns the settings of a server with a certificate for name, and a pool
 // that trusts it.
-func certify(t *testing.T, name string) (*tls.Config, *x509.CertPool) {
-	t.Helper()
+func certify(test rapid.TB, name string) (*tls.Config, *x509.CertPool) {
+	test.Helper()
 
 	var template x509.Certificate
 
@@ -117,10 +122,16 @@ func certify(t *testing.T, name string) (*tls.Config, *x509.CertPool) {
 
 	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
-	requireOK(t, errors.Join(keyErr, err))
+
+	err = errors.Join(keyErr, err)
+	if err != nil {
+		test.Fatal(err)
+	}
 
 	certificate, err := x509.ParseCertificate(der)
-	requireOK(t, err)
+	if err != nil {
+		test.Fatal(err)
+	}
 
 	config, roots := new(tls.Config), x509.NewCertPool()
 	config.Certificates = make([]tls.Certificate, 1)
@@ -618,7 +629,9 @@ func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, tol
 	var logs bytes.Buffer
 
 	answer, log := httptest.NewRecorder(), slog.New(slog.NewTextHandler(&logs, nil))
-	llmgateway.NewForwarder(llmupstream.New(dial, roots), log).Forward(
+	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
+		providerTimeout(faults.LogReporter{Log: log}))
+	forwarder.Forward(
 		t.Context(), answer, strings.NewReader(modelMessage), routeValue, llmgateway.Binding{
 			Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
 			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
@@ -698,4 +711,403 @@ func TestDialPublic(t *testing.T) {
 			t.Errorf("%s: %v, want %q", address, err, want)
 		}
 	}
+}
+
+const providerLimit = 4*time.Minute + 45*time.Second
+
+type modelTest interface {
+	rapid.TB
+	Context() context.Context
+}
+
+type providerReports []faults.Report
+
+func (r *providerReports) Report(_ context.Context, report faults.Report) {
+	*r = append(*r, report)
+}
+
+type preparedModel struct {
+	io.Reader
+
+	delay time.Duration
+}
+
+func (m *preparedModel) Read(data []byte) (int, error) {
+	time.Sleep(m.delay)
+	m.delay = 0
+
+	return m.Reader.Read(data) //nolint:wrapcheck // A reader's errors pass unchanged.
+}
+
+//nolint:nonamedreturns // Recovery records whether the HTTP handler aborted.
+func forwardModel(
+	ctx context.Context,
+	gateway *llmgateway.Forwarder,
+	answer http.ResponseWriter,
+	prepare time.Duration,
+) (cut bool) {
+	defer func() {
+		failure := recover()
+		if failure == nil {
+			return
+		}
+
+		err, ok := failure.(error)
+		if !ok || !errors.Is(err, http.ErrAbortHandler) {
+			panic(failure)
+		}
+
+		cut = true
+	}()
+
+	gateway.Forward(
+		ctx,
+		answer,
+		&preparedModel{strings.NewReader(modelMessage), prepare},
+		routeValue,
+		llmgateway.Binding{
+			Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "deadline"},
+		},
+	)
+
+	return false
+}
+
+type watchedModelConn struct {
+	net.Conn
+
+	closed func()
+}
+
+func (c watchedModelConn) Close() error {
+	err := c.Conn.Close()
+	c.closed()
+
+	return err //nolint:wrapcheck // A connection's errors pass unchanged.
+}
+
+func providerPipe(config *tls.Config, serve func(*tls.Conn)) net.Conn {
+	near, far := net.Pipe()
+
+	go func() {
+		defer func() { _ = far.Close() }()
+
+		serve(tls.Server(far, config))
+	}()
+
+	return near
+}
+
+func drainModel(conn *tls.Conn) bool {
+	request, err := http.ReadRequest(bufio.NewReader(conn))
+	if err != nil {
+		return false
+	}
+
+	_, err = io.Copy(io.Discard, request.Body)
+
+	return errors.Join(err, request.Body.Close()) == nil
+}
+
+func silentModel(ctx context.Context, conn *tls.Conn, state string, closed <-chan struct{}) {
+	switch state {
+	case "handshake":
+	case "write":
+		_ = conn.HandshakeContext(ctx)
+	default:
+		if !drainModel(conn) {
+			return
+		}
+
+		if state == "partial head" {
+			_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nX-Provider: "+hostile+"\r\n")
+		}
+	}
+
+	<-closed
+}
+
+func checkSilentRefusal(
+	test rapid.TB,
+	answer *httptest.ResponseRecorder,
+	logs string,
+	cut bool,
+	reports providerReports,
+	at time.Time,
+) {
+	test.Helper()
+
+	const body = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: upstream-timeout: ` +
+		`the model provider didn't start its answer in time"}}`
+
+	head := answer.Header()
+	if answer.Code != http.StatusGatewayTimeout || answer.Body.String() != body+"\n" ||
+		head.Get(
+			"Afakt-Llm-Gateway-Error",
+		) != "upstream-timeout" || head.Get("Content-Type") != "application/json" ||
+		head.Get("X-Should-Retry")+head.Get("Retry-After") != "" {
+		test.Errorf("answer %d %v %q", answer.Code, head, answer.Body)
+	}
+
+	if !strings.Contains(logs, "status=504 reason=upstream-timeout outcome=refused") {
+		test.Errorf("request log: %s", logs)
+	}
+
+	want := faults.Report{
+		Fault: faults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
+		Since: at, Tries: 1, Source: "llmgateway.forward",
+		LastError: "no response head within the time limit",
+	}
+	if cut || len(reports) != 1 || reports[0] != want {
+		test.Errorf("cut %v, reports %v, want %v", cut, reports, want)
+	}
+}
+
+func checkModelCancelled(test rapid.TB, cut bool, reports providerReports, logs string) {
+	test.Helper()
+
+	if !cut || len(reports) != 0 || !strings.Contains(logs, "outcome=cancelled") {
+		test.Errorf("caller left: cut %v, reports %v, log %s", cut, reports, logs)
+	}
+}
+
+func checkNextModel(test modelTest, gateway *llmgateway.Forwarder, reports *providerReports) {
+	test.Helper()
+
+	answer, count := httptest.NewRecorder(), len(*reports)
+	if forwardModel(test.Context(), gateway, answer, 0) || answer.Code != http.StatusOK ||
+		answer.Body.String() != "ok" || len(*reports) != count {
+		test.Errorf("next answer %d %q, reports %v", answer.Code, answer.Body, *reports)
+	}
+}
+
+// checkSilentProvider also sends a later request through the same forwarder.
+func checkSilentProvider(t modelTest, prepare, leave time.Duration, state string) {
+	t.Helper()
+
+	config, roots := certify(t, providerName)
+
+	var logs bytes.Buffer
+
+	var reports providerReports
+
+	dials, closed := 0, make(chan struct{})
+	peerCtx := t.Context()
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		dials++
+		if dials == 1 {
+			conn := providerPipe(
+				config,
+				func(peer *tls.Conn) { silentModel(peerCtx, peer, state, closed) },
+			)
+
+			return watchedModelConn{conn, sync.OnceFunc(func() { close(closed) })}, nil
+		}
+
+		return providerPipe(config, func(peer *tls.Conn) {
+			if drainModel(peer) {
+				_, _ = io.WriteString(
+					peer,
+					"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+				)
+			}
+		}), nil
+	}
+	gateway := llmgateway.NewForwarder(llmupstream.New(dial, roots),
+		slog.New(slog.NewTextHandler(&logs, nil)), providerTimeout(&reports))
+
+	ctx, cancel := context.WithTimeout(t.Context(), leave)
+	defer cancel()
+
+	answer, start := httptest.NewRecorder(), time.Now()
+
+	cut := forwardModel(ctx, gateway, answer, prepare)
+	if took := time.Since(start); took != min(leave, providerLimit) || dials != 1 {
+		t.Fatalf("%s after %v of preparation: took %v, dials %d", state, prepare, took, dials)
+	}
+
+	if leave < providerLimit {
+		checkModelCancelled(t, cut, reports, logs.String())
+	} else {
+		checkSilentRefusal(t, answer, logs.String(), cut, reports, start.Add(providerLimit))
+	}
+
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("the provider connection stayed open")
+	}
+
+	checkNextModel(t, gateway, &reports)
+
+	if dials != 2 {
+		t.Errorf("two requests used %d connections", dials)
+	}
+}
+
+func TestSilentProvider(t *testing.T) {
+	t.Parallel()
+
+	states := []string{"handshake", "write", "no head", "partial head"}
+	for _, state := range states {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(
+				t,
+				func(t *testing.T) { checkSilentProvider(t, 2*time.Minute, 5*time.Minute, state) },
+			)
+			synctest.Test(t, func(t *testing.T) { checkSilentProvider(t, 0, time.Minute, state) })
+		})
+	}
+
+	rapid.Check(t, func(r *rapid.T) {
+		prepare := rapid.IntRange(0, 120).Draw(r, "prepare")
+		leave := rapid.OneOf(rapid.IntRange(prepare+1, 284), rapid.IntRange(286, 300)).
+			Draw(r, "caller deadline")
+		state := rapid.SampledFrom(states).Draw(r, "blocked phase")
+		rapid.SyncTest(r, func(r *rapid.T) {
+			checkSilentProvider(
+				r,
+				time.Duration(prepare)*time.Second,
+				time.Duration(leave)*time.Second,
+				state,
+			)
+		})
+	})
+}
+
+func slowModel(peer *tls.Conn, delay int, gaps []int, stalls bool) {
+	if !drainModel(peer) {
+		return
+	}
+
+	time.Sleep(time.Duration(delay) * time.Second)
+
+	_, _ = io.WriteString(peer, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n")
+
+	if stalls {
+		_, _ = peer.Read(make([]byte, 1))
+
+		return
+	}
+
+	for _, gap := range gaps {
+		time.Sleep(time.Duration(gap) * time.Second)
+
+		_, _ = io.WriteString(peer, "1\r\nx\r\n")
+	}
+
+	_, _ = io.WriteString(peer, "0\r\n\r\n")
+}
+
+func checkSlowAnswer(test modelTest, prepare, head int, gaps []int, stalls bool) {
+	test.Helper()
+
+	config, roots := certify(test, providerName)
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		return providerPipe(
+			config,
+			func(peer *tls.Conn) { slowModel(peer, head-prepare, gaps, stalls) },
+		), nil
+	}
+
+	var logs bytes.Buffer
+
+	var reports providerReports
+
+	gateway := llmgateway.NewForwarder(llmupstream.New(dial, roots),
+		slog.New(slog.NewTextHandler(&logs, nil)), providerTimeout(&reports))
+	answer, start := httptest.NewRecorder(), time.Now()
+	cut := forwardModel(test.Context(), gateway, answer, time.Duration(prepare)*time.Second)
+
+	want, elapsed, outcome := strings.Repeat("x", 1+len(gaps)), head, "ok"
+	for _, gap := range gaps {
+		elapsed += gap
+	}
+
+	if stalls {
+		want, elapsed, outcome = "x", head+300, "cut-upstream"
+	}
+
+	if took := time.Since(start); cut != stalls || took != time.Duration(elapsed)*time.Second ||
+		answer.Code != http.StatusOK || answer.Body.String() != want || len(reports) != 0 ||
+		!strings.Contains(logs.String(), "outcome="+outcome) {
+		test.Errorf("answer %d %q after %v, cut %v, reports %v, log %s",
+			answer.Code, answer.Body, took, cut, reports, &logs)
+	}
+}
+
+func TestSlowAnswers(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) { checkSlowAnswer(t, 120, 284, []int{299}, false) })
+	synctest.Test(t, func(t *testing.T) { checkSlowAnswer(t, 20, 20, nil, true) })
+
+	rapid.Check(t, func(r *rapid.T) {
+		prepare := rapid.IntRange(0, 120).Draw(r, "prepare")
+		head := rapid.IntRange(prepare, 284).Draw(r, "head")
+		gaps := rapid.SliceOfN(rapid.IntRange(0, 299), 1, 5).Draw(r, "gaps")
+		rapid.SyncTest(r, func(r *rapid.T) { checkSlowAnswer(r, prepare, head, gaps, false) })
+	})
+}
+
+func TestNoTimeLeft(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var reports providerReports
+
+		dial := func(context.Context, string, string) (net.Conn, error) {
+			t.Error("dialed after preparation exhausted the budget")
+
+			return nil, os.ErrDeadlineExceeded
+		}
+		gateway := llmgateway.NewForwarder(llmupstream.New(dial, nil),
+			slog.New(slog.DiscardHandler), providerTimeout(&reports))
+
+		for _, prepare := range []time.Duration{providerLimit, providerLimit + time.Second} {
+			answer := httptest.NewRecorder()
+			if forwardModel(t.Context(), gateway, answer, prepare) ||
+				answer.Code != http.StatusRequestTimeout ||
+				answer.Header().Get("Afakt-Llm-Gateway-Error") != "request-timeout" ||
+				len(reports) != 0 {
+				t.Errorf("answer %d %v, reports %v", answer.Code, answer.Header(), reports)
+			}
+		}
+	})
+}
+
+func TestFailedDials(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var reports providerReports
+
+		dial := func(context.Context, string, string) (net.Conn, error) {
+			time.Sleep(10 * time.Second)
+
+			return nil, os.ErrDeadlineExceeded
+		}
+		gateway := llmgateway.NewForwarder(llmupstream.New(dial, nil),
+			slog.New(slog.DiscardHandler), providerTimeout(&reports))
+
+		for range 2 {
+			answer, start := httptest.NewRecorder(), time.Now()
+			if forwardModel(t.Context(), gateway, answer, 0) ||
+				time.Since(start) != 10*time.Second ||
+				answer.Code != http.StatusBadGateway ||
+				answer.Header().Get("Afakt-Llm-Gateway-Error") != "upstream-unreachable" ||
+				len(reports) != 0 {
+				t.Errorf(
+					"answer %d %v after %v, reports %v",
+					answer.Code,
+					answer.Header(),
+					time.Since(start),
+					reports,
+				)
+			}
+		}
+	})
 }

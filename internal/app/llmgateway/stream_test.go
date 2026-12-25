@@ -29,6 +29,8 @@ const token = "sk-ant-oat01-made-up-for-this-test-only" //nolint:gosec // Made u
 
 var errStatusLine = errors.New("malformed status line")
 
+func ignoreTimeout(context.Context) {}
+
 type provider func(context.Context, port.ModelRequest) (port.ModelResponse, error)
 
 func (p provider) Send(
@@ -76,7 +78,11 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 
 	var log bytes.Buffer
 
-	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.NewTextHandler(&log, nil)))
+	forwarder := llmgateway.NewForwarder(
+		upstream,
+		slog.New(slog.NewTextHandler(&log, nil)),
+		ignoreTimeout,
+	)
 	done := make(chan struct{})
 	handle := func(writer http.ResponseWriter, r *http.Request) {
 		defer close(done)
@@ -278,9 +284,8 @@ func blockedStates() map[string]blocked {
 	})
 
 	return map[string]blocked{
-		// The client has its own limits on the provider.
 		"request": {full, false, 5 * time.Minute},
-		"sending": {waits, true, 0},
+		"sending": {waits, true, 4*time.Minute + 45*time.Second},
 		"answer":  {silent, true, 0},
 		"caller":  {full, true, 5 * time.Minute},
 	}
@@ -308,7 +313,11 @@ func forwardBlocked(t *testing.T, state blocked, cancelAfter time.Duration) (tim
 		time.AfterFunc(cancelAfter, cancel)
 	}
 
-	forwarder := llmgateway.NewForwarder(state.upstream, slog.New(slog.DiscardHandler))
+	forwarder := llmgateway.NewForwarder(
+		state.upstream,
+		slog.New(slog.DiscardHandler),
+		ignoreTimeout,
+	)
 	writer := &caller{ //nolint:exhaustruct_v5 // No timer has started.
 		ResponseRecorder: httptest.NewRecorder(), request: request, expired: make(chan struct{}),
 	}
@@ -337,7 +346,7 @@ func TestForwardUnblocks(t *testing.T) {
 			latest := want + time.Second
 			if cancelAfter == 0 {
 				// The answer to a slow request has the same time to leave.
-				latest += state.limit
+				latest += 5 * time.Minute
 			}
 
 			synctest.Test(t, func(t *testing.T) {
@@ -348,4 +357,42 @@ func TestForwardUnblocks(t *testing.T) {
 			})
 		}
 	}
+}
+
+type lateBody struct {
+	io.Reader
+
+	closed bool
+}
+
+func (b *lateBody) Close() error {
+	b.closed = true
+
+	return nil
+}
+
+func TestLateHeadCloses(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		body := &lateBody{strings.NewReader("late"), false}
+		upstream := provider(
+			func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
+				<-ctx.Done()
+
+				return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
+			},
+		)
+		calls, answer := 0, httptest.NewRecorder()
+		gateway := llmgateway.NewForwarder(
+			upstream,
+			slog.New(slog.DiscardHandler),
+			func(context.Context) { calls++ },
+		)
+		gateway.Forward(t.Context(), answer, strings.NewReader(harness()), token, binding())
+
+		if !body.closed || calls != 1 || answer.Code != http.StatusGatewayTimeout {
+			t.Errorf("body closed %v, reports %d, status %d", body.closed, calls, answer.Code)
+		}
+	})
 }

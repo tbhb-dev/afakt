@@ -58,8 +58,9 @@ type ModelResponse struct {
 
 // ModelProvider sends model requests to their provider.
 type ModelProvider interface {
-	// Send returns the head of the provider's answer. It never sends a request
-	// twice, and returns a redirect without following it. The text of an error can
+	// Send returns the head of the provider's answer. The caller controls how long
+	// to wait for it through ctx. Send never sends a request twice, and returns a
+	// redirect without following it. The text of an error can
 	// quote the provider's bytes. Those of ErrModelCertificate and
 	// [*ModelAddressError] in its chain don't.
 	Send(ctx context.Context, scope ModelScope, request ModelRequest) (ModelResponse, error)

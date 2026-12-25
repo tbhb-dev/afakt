@@ -87,7 +87,11 @@ func startUpload(t *testing.T, forwarder *llmgateway.Forwarder, workload, part s
 func TestForwardLimitsMemory(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		forwarder := llmgateway.NewForwarder(provider(full), slog.New(slog.DiscardHandler))
+		forwarder := llmgateway.NewForwarder(
+			provider(full),
+			slog.New(slog.DiscardHandler),
+			ignoreTimeout,
+		)
 		claim := post(credential+beta+"Content-Length: 33554432\r\n", "")
 		open := make([]upload, 0, 18)
 
@@ -231,7 +235,7 @@ func TestRefusalWaitsForUpload(t *testing.T) {
 	other.Profile.Provider = llmprofile.OpenAIAPI
 
 	// Without a provider, sending would panic.
-	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler))
+	forwarder := llmgateway.NewForwarder(nil, slog.New(slog.DiscardHandler), ignoreTimeout)
 
 	got, _, _ := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		forwarder.Forward(r.Context(), w, r.Body, token, other)
