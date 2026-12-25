@@ -250,7 +250,7 @@ The workspace, home, and scratch disks are safe before any of that. The system d
 | --- | --- |
 | `early`, `bpf`, or the start of containerd fails | The guest powers off within seconds. The reason is on the console. The workload doesn't start |
 | `s6-svscan` gives up | The guest powers off |
-| PID 1 crashes | The kernel panics, and the virtual machine ends without a save. The workload is `lost` |
+| PID 1 crashes | The kernel panics and restarts, without a save. On a Mac, a restart after the sign-in fails, because the supervisor has emptied the boot files, and the workload is `lost` with `the VM failed`. Before the sign-in, the guest boots again, until the start fails after a minute |
 | The guest reboots | The host sees the restart or another boot ID, and destroys the virtual machine. The workload is `lost` (proposed) |
 | containerd hangs | The guest agent's calls to it time out. A `shutdown` still works, because the guest agent can empty the cgroups without containerd |
 | The guest agent hangs | Calls fail at their time limits, and the workload stays until somebody stops it. The files on the disks are then as after a power cut |
