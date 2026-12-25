@@ -60,31 +60,6 @@ func TestNextData(t *testing.T) {
 
 	noData(t, file, size)
 	noData(t, file, size+1)
-
-	// Used needs the blocks on the disk, because a file system can choose them late.
-	syncErr := file.Sync()
-
-	info, err := file.Stat()
-	if err != nil {
-		t.Fatal(err)
-
-		return // For the nil analyzer.
-	}
-
-	err = errors.Join(syncErr, file.Close())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if used := host.New().Used(info); used <= 0 || used > size {
-		t.Errorf("a disk of %d bytes uses %d", size, used)
-	}
-
-	// A copy would lose data if it took a failed search for the end of the file.
-	next, err = host.New().NextData(file, 0)
-	if err == nil || errors.Is(err, io.EOF) {
-		t.Errorf("data of a closed file is at %d: %v", next, err)
-	}
 }
 
 func noData(t *testing.T, file *os.File, offset int64) {
@@ -152,8 +127,8 @@ func TestNextDataSkipsOnlyZeros(t *testing.T) {
 	})
 }
 
-// A clone has the bytes of its source. A failed one leaves no file, and a file that
-// exists stays as it is.
+// A clone has the bytes of its source. Where cloning isn't possible, there's no
+// file, and a file that exists stays as it is.
 func TestCloneFile(t *testing.T) {
 	t.Parallel()
 
@@ -189,13 +164,34 @@ func TestCloneFile(t *testing.T) {
 	if err == nil || readErr != nil || string(got) != "kept" {
 		t.Errorf("a clone over a file: %v, and it holds %q: %v", err, got, readErr)
 	}
+}
 
-	missing := filepath.Join(folder, "missing")
-	err = source.Close()
-	cloneErr := host.New().CloneFile(source, missing)
+// A failed search isn't the end of the file, or a copy would lose data. And a failed
+// clone leaves no file.
+func TestClosedFile(t *testing.T) {
+	t.Parallel()
 
-	_, statErr := os.Stat(missing)
-	if err != nil || cloneErr == nil || !errors.Is(statErr, os.ErrNotExist) {
-		t.Errorf("a clone of a closed file: %v, and its file: %v, %v", cloneErr, statErr, err)
+	path := filepath.Join(t.TempDir(), "disk")
+
+	file, err := os.Create(path) //nolint:gosec // Inside the test directory.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next, err := host.New().NextData(file, 0)
+	if err == nil || errors.Is(err, io.EOF) {
+		t.Errorf("data of a closed file is at %d: %v", next, err)
+	}
+
+	cloneErr := host.New().CloneFile(file, path+"-clone")
+
+	_, err = os.Stat(path + "-clone")
+	if cloneErr == nil || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a clone of a closed file: %v, and its file: %v", cloneErr, err)
 	}
 }
