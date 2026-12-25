@@ -9,6 +9,11 @@ load("//images/af:test.bzl", "af_tests")
 
 repo_files()
 
+exports_files(
+    ["rootfs.sh"],
+    visibility = ["//images/workload-alpine:__pkg__"],
+)
+
 genrule(
     name = "revision",
     outs = ["revision.txt"],
