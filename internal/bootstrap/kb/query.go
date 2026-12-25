@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot"
 	"go.tbhb.dev/afakt/internal/domain/kb"
@@ -35,7 +37,15 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 
 		return names[0], nil
 	}
-	input := kbquery.Input{Corpus: nil, Filters: filters, Path: resolve, Texts: nil}
+	hasFolder := func(name string) bool {
+		info, err := os.Stat(filepath.Join(root, name))
+
+		return root == "" || err == nil && info.IsDir()
+	}
+	input := kbquery.Input{
+		Corpus: nil, Filters: filters, Relations: nil,
+		Path: resolve, HasFolder: hasFolder, Texts: nil,
+	}
 
 	_, err := kbquery.Run(input)
 	if err != nil {
@@ -56,7 +66,7 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 		return none, err
 	}
 
-	input.Corpus, input.Texts = loaded.now, texts
+	input.Corpus, input.Relations, input.Texts = loaded.now, loaded.schemas.relations, texts
 	answer, err := kbquery.Run(input)
 
 	return answer, errors.Join(err)
