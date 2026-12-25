@@ -6,7 +6,7 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T02:16:24Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -186,7 +186,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 
 - **These follow [Apple's rules for folders](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html).** afakt ignores variables such as `XDG_DATA_HOME` on macOS.
-- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again. Both folders, `afakt/` and `ID/`, have to belong to the user and have mode `0700`. Otherwise, the supervisor doesn't open the socket.
+- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. Go refuses a socket's path of more than 103 bytes, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again. Both folders, `afakt/` and `ID/`, have to belong to the user and have mode `0700`. Otherwise, the supervisor doesn't open the socket.
 
 ## Pause and end
 

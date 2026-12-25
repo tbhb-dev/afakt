@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/cmd/afakt/config",
         "//internal/cmd/afakt/factory",
+        "//internal/cmd/afakt/llm",
         "//internal/cmd/afakt/server",
         "//internal/cmd/afakt/version",
         "//internal/cmd/afakt/worker",

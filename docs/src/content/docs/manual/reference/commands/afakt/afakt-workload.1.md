@@ -120,7 +120,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : The control socket under the directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name under the state directory. Changing `TMPDIR` or the workload folder leaves this location unchanged. The supervisor restores a missing socket. Both folders under the temporary directory must belong to you and have mode `0700`.
 
 `~/Library/Logs/dev.afakt/`
-: Supervisor logs. `delete` removes a workload's log too. After a failed start, the log stays as `ID.failed.log`, where `ID` is the name that the workload's folder had. afakt keeps the last 5 of these, and `delete` doesn't remove them. They can hold what the virtual machine said about the failure. If you select a workload folder, they're in its `local/` subfolder.
+: Supervisor logs. If a download of an image needed more than one try, the workload's log starts with the reason. `delete` removes a workload's log too. After a failed start, the log stays as `ID.failed.log`, where `ID` is the name that the workload's folder had. afakt keeps the last 5 of these, and `delete` doesn't remove them. They can hold what the virtual machine said about the failure. If you select a workload folder, they're in its `local/` subfolder.
 
 `~/Library/Caches/dev.afakt/`
 : Downloaded images, and under `images/` the read-only disk of each container image. [`create`](afakt-workload-create.1.md) and `run` keep this folder under 50 GB.

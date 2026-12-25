@@ -17,6 +17,12 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
+    shows: stand-in
+  - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
+    shows: stand-in
+  - test: "internal/domain/watchdog/property_test.go#TestOneRestartAnHour"
+    shows: stand-in
   - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestScripts"
     shows: stand-in
   - test: "internal/domain/watchdog/watchdog_test.go#TestNext"
@@ -28,9 +34,11 @@ x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
   - file: internal/bootstrap/watchdog/watchdog.go
-    names: [Run, check, look]
+    names: [Run, check, restart, look, ask]
   - file: internal/domain/watchdog/watchdog.go
-    names: [Next]
+    names: [Next, NotRestarted]
+  - file: internal/driver/macos/service/launchd_darwin.go
+    names: [Process, Restart]
   - file: internal/adapter/outbound/llmlink/client.go
     names: [New, Send]
   - file: internal/adapter/inbound/llmproxy/serve.go
@@ -61,7 +69,7 @@ Requests have time limits of about 5 seconds, so a slow client can't hold the se
 
 None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
 
-The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
@@ -78,7 +86,9 @@ In both cases, the program's output says only that it's trying again. Once the s
 
 ### What afakt does
 
-Nothing. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+Nothing by itself. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+
+If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
 
@@ -89,4 +99,4 @@ Nothing. Docker doesn't restart an unhealthy container either. The script that u
 
 ### Not built yet
 
-The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour. Nobody has decided how long the supervisor should wait for the server.
+The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services, and that the server writes a stack dump before the restart. Nobody has decided how long the supervisor should wait for the server.

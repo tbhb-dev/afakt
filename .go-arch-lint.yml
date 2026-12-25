@@ -50,6 +50,9 @@ components:
   afakt_config: {in: internal/cmd/afakt/config}
   afakt_config_check: {in: internal/cmd/afakt/config/check}
   afakt_config_show: {in: internal/cmd/afakt/config/show}
+  afakt_llm: {in: internal/cmd/afakt/llm}
+  afakt_llm_profile: {in: internal/cmd/afakt/llm/profile}
+  afakt_llm_profile_create: {in: internal/cmd/afakt/llm/profile/create}
   afakt_workload: {in: internal/cmd/afakt/workload}
   afakt_workload_create: {in: internal/cmd/afakt/workload/create}
   afakt_workload_delete: {in: internal/cmd/afakt/workload/delete}
@@ -403,11 +406,13 @@ deps:
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_llmlink: {mayDependOn: [out_llmlink, domain]}
   out_vmimagetest: {canUse: [oci_registry]}
-  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow, out_registryhttp], canUse: [oci_registry, rapid]}
+  out_vmimage:
+    mayDependOn: [out_vmimage, out_vmimagetest, out_cow, out_registryhttp, s_faults]
+    canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control,
-                  supervisor, s_errs, domain, drv_files_host, s_files, s_guestconn, s_process, api]
+                  supervisor, s_errs, s_faults, domain, drv_files_host, s_files, s_guestconn, s_process, api]
     canUse: [oci_registry, winio, vsock, xsys, rapid]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}
@@ -424,7 +429,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, rapid]}
   s_safego: {mayDependOn: [s_safego]}
@@ -447,7 +452,7 @@ deps:
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
-  watchdog_entry: {mayDependOn: [boot_watchdog, s_program, watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service_host, s_program, watchdog_entry]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
@@ -464,13 +469,18 @@ deps:
                   out_serverapi, s_program, s_testkit, service]
     canUse: [cobra]
   afakt_root:
-    mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
+    mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
+                  afakt_workload, afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
     canUse: [cobra]
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
+  afakt_llm: {mayDependOn: [afakt_factory, afakt_llm_profile, cmdutil], canUse: [cobra]}
+  afakt_llm_profile: {mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil], canUse: [cobra]}
+  afakt_llm_profile_create:
+    mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil, domain]
+    canUse: [cobra]
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
                   afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
@@ -514,6 +524,7 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
+                  boot_watchdog, driver_service,  # Only a test runs the watchdog.
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, drv_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink, in_llmproxy]
