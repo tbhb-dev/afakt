@@ -425,8 +425,7 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 }
 
 func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value []byte) error {
-	next := record.Version + 1
-	key := port.SecretKey(s.deployment, record.ID, next)
+	key := port.SecretKey(s.deployment, record.ID, record.Version+1)
 
 	putErr := s.values.Put(ctx, key, value)
 	if putErr != nil {
@@ -440,7 +439,7 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 		}
 	}
 
-	return s.moveVersion(ctx, record.ID, record.Version, next)
+	return s.moveVersion(ctx, record.ID, record.Version, record.Version+1)
 }
 
 func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
