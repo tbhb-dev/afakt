@@ -78,7 +78,7 @@ Each error about this image starts with its name and says what to do:
 | `image-pull-failed` | The download failed for another reason, which the server's log has |
 | `image-cache-differs` | The server downloaded the image into [another cache](../../../../knowledge/engineering/faults/server-uses-another-cache.md) than the one that `create` reads |
 
-An error of the server's secret store, such as `secret-store-locked`, comes without the image's name.
+An error of the server's secret store, such as `secret-store-locked`, has the image's name too. Its text still says that the server didn't create a secret, and the advice in it applies.
 
 ## Arguments
 

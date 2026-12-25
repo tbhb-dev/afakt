@@ -40,6 +40,8 @@ The workload doesn't start from that image. Other images aren't affected. Severi
 
 The server and the command run with different values of `HOME`, and the command still reaches the server, such as through a socket that the key `server.socket` names for both. With the default socket, a command with another `HOME` doesn't find the server at all. Somebody can also delete the cache between the download and the start. Probability is 1, because it takes a setting that nobody needs for ordinary use.
 
+Reproduced at `5603c3700` on a Mac with a real server and command, a stand-in registry, and a command with a second `HOME` whose `server.socket` named the server's socket.
+
 ## Prevention
 
 None. The server's answer has no path, so the command learns of it only when the image isn't there.
