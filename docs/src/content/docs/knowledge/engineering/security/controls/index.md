@@ -63,6 +63,15 @@ These apply to workloads with an LLM profile.
 | [C12](credential-in-the-server.md) | Credential stays in the server | [G2](../guarantees/no-credentials.md) | [R9](../threats/model-credential-misuse.md) | Yes |
 | [C13](private-model-socket.md) | Private socket for model requests | None | [R9](../threats/model-credential-misuse.md) | Yes |
 
+## Copied repositories
+
+These apply to `create --repo`.
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C14](no-programs-from-a-repository.md) | No programs from a repository | None | [R10](../threats/repository-code-on-the-mac.md) | Yes |
+| [C15](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-to-the-model-provider.md) | In part |
+
 ## Inside the guest
 
 These settings slow an attacker down. A guest's root can undo them, so no guarantee rests on them.

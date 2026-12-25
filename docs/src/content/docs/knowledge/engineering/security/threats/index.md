@@ -25,8 +25,9 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R5](control-from-another-account.md) | Workload controlled from another account | Medium | `Unlikely` | Low | [C7](../controls/control-key.md) |
 | [R6](mac-exhaustion.md) | Mac exhausted by workloads | Low | `Likely` | Medium | [C11](../controls/fixed-machine-size.md) |
 | [R7](delayed-stop.md) | Stop delayed by a guest | Low | `Possible` | Low | [C9](../controls/stop-without-the-guest.md) |
-| [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md) |
+| [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md), [C15](../controls/only-the-checked-out-commit.md) |
 | [R9](model-credential-misuse.md) | Model credential misused | Medium | `Likely` | High | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
+| [R10](repository-code-on-the-mac.md) | Code from a repository run on the Mac | Critical | `Unlikely` | High | [C14](../controls/no-programs-from-a-repository.md) |
 
 ## Not registered
 

@@ -17,7 +17,7 @@ The model depends on these. Each page says what follows if the assumption is wro
 | ID | Assumption |
 | --- | --- |
 | [A1](one-person-per-account.md) | One person uses the Mac account that runs afakt |
-| [A2](no-secrets-in-guests.md) | The user doesn't paste or pipe secrets into a guest |
+| [A2](no-secrets-in-guests.md) | The user doesn't put secrets into a guest, by hand or in a commit that they copy |
 | [A3](hypervisor-isolation.md) | Apple's hypervisor isolates a guest from the Mac and from other guests |
 | [A4](registry-serves-published-images.md) | GitHub's container registry serves what afakt's CI published |
 | [A5](virtual-machine-process-sandbox.md) | Apple's virtual machine process stays in its sandbox |

@@ -19,7 +19,7 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 | --- | --- |
 | Application | `afakt workload --local` |
 | Business domain | Software development: a disposable Linux machine for commands that the user doesn't want to run on the Mac. With an LLM profile, programs in it can use a model |
-| Data classification | Internal without an LLM profile. A guest contains what the user types into it and what its commands write. With a profile, Restricted, because the server has the user's credential for the model provider |
+| Data classification | Internal by default. A guest contains what the user types into it and what its commands write. With `--repo`, Confidential, because the guest also has the files of a commit. With an LLM profile, Restricted, because the server has the user's credential for the model provider |
 | Regulatory requirements | None |
 | Criticality | Low |
 | User base | One person, at a terminal on their own Mac |
@@ -36,13 +36,13 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 
 - **The virtual machine is the security boundary.** A finding matters if it's a way out of the guest. The way out can lead to the Mac or another workload, or to a network. With an LLM profile, afakt allows requests to the model provider.
 - **A stop works without the guest's help.**
-- **afakt gives the guest no credential of the user.**
+- **afakt doesn't add a credential of the user to a guest.** The user can still put one there, for example in a commit that `create --repo` copies.
 
 ## Risk appetite
 
 - **Accepted:** code in a guest can do anything inside that guest, including becoming root.
 - **Accepted:** other processes of the user's own account can control the user's workloads. They already have the user's rights.
-- **Accepted:** a workload with an LLM profile can send anything that it can read to the model provider ([R8](../threats/data-sent-to-the-model-provider.md)).
+- **Accepted:** a workload with an LLM profile can send anything that it can read to the model provider ([R8](../threats/data-sent-to-the-model-provider.md)). That includes a copied repository.
 - **Accepted:** the server doesn't search the provider's answers for the credential ([A7](../assumptions/provider-keeps-the-credential.md)).
 
 ## Assumptions
