@@ -1,0 +1,11 @@
+{
+  "palette": {
+    "$type": "color",
+    "red": { "$value": { "colorSpace": "srgb", "components": [0.4, 0, 0] } }
+  },
+  "status": {
+    "$type": "color",
+    "mark": { "$value": { "colorSpace": "srgb", "components": [0.4, 0, 0] } }
+  },
+  "badge": { "$type": "color", "fg": { "$value": "{status.mark}" } }
+}
