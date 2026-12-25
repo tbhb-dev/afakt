@@ -165,7 +165,8 @@ func profileTests() []profileTest {
 	for name := range strings.FieldsSeq(`not-loaded unavailable--secret-store-locked
 		unavailable--secret-store-denied unavailable--secret-store-unavailable
 		unavailable--audit-unavailable needs-rotation--secret-needs-rotation
-		needs-rotation--secret-missing secret-deleted--secret-deleted`) {
+		needs-rotation--secret-missing secret-deleted--secret-deleted
+		ready--secret-refused not-loaded--secret-refused`) {
 		want := strings.ReplaceAll(`"state":"`+name+`"`, "--", `","state_reason":"`)
 		tests = append(tests, profileTest{
 			viewProfile + "codex:" + name, "", nil, 200, want, viewed + "codex:" + name,

@@ -21,7 +21,7 @@ export function buildSidebar(root) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) {
         const file = join(path, "_sidebar.yaml")
-        const settings = existsSync(file) ? parse(readFileSync(file, "utf8")) : {}
+        const settings = (existsSync(file) ? parse(readFileSync(file, "utf8")) : null) ?? {}
         if (settings.hidden) return []
         const label = settings.label ?? folderLabel(entry.name)
         const order = settings.order ?? Infinity

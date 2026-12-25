@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Security
-description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
+description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, security debt, and the traffic of agent harnesses.
 x-afakt-id: 01mamffka3e1fsscw6p5vb2gkc
 x-afakt-rules-status: approved
 x-afakt-scope: This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language. Language standards add rules for their own tools and don't replace these. Rule IDs use the prefix `security`.
@@ -104,6 +104,16 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Before the change merges, each departure from a rule here that it adds or keeps is an entry in `x-afakt-exceptions`, with the rule, how far it goes, and a reason or an issue.
+  security-013:
+    level: must
+    rule: Leave a harness and its traffic unaltered. Outside the workload, put the credential in place of the placeholder, and change nothing else in a request to a model provider or in its answer. Set nothing that changes how a harness talks to its provider, such as compression, retries, timeouts, or telemetry.
+    reason: People use harnesses with their own subscriptions, so a provider has to see the program that its maker built. If a check in afakt clashes with what a harness does, the check goes.
+    verification:
+      - method: test
+        program: //internal/bootstrap/server:server_test
+        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ, while an answer keeps every header, value, status, and byte of its body, and the gateway doesn't add any.
+      - method: inspection
+        shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
   - "`security-010`: `files.MakePrivate` and `files.OwnedDir` on Windows make a new folder first and set its access list right after. For that moment, the list of the folder above it applies, so another account that it lets in could open the new folder. afakt hasn't put anything there yet. Go's `os` package can't set a list, so a fix has to call Windows directly."
 x-afakt-relations:

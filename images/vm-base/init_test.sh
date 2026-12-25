@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# Runs the step of init that keeps a boot's certificates in memory, in a folder.
+set -eu
+
+init=$PWD/images/vm-base/init
+cd "$TEST_TMPDIR"
+mkdir new
+# The paths become relative, and mount only notes its arguments.
+sed -n '/^if \[ -e \/guestconn \]/,/^fi$/{s| /| ./|g;s|mount -t|echo >mounted -t|;p;}' "$init" >step
+grep -q 'cp .* ./new/run/afakt/' step
+
+# A host without certificates changes nothing.
+sh -eu step
+rmdir new
+mkdir new
+test ! -e mounted
+
+mkdir -m 700 guestconn
+(umask 077 && echo secret >guestconn/client.key)
+sh -eu step
+echo '-t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs ./new/run/afakt' | cmp - mounted
+cmp guestconn/client.key new/run/afakt/guestconn/client.key
+find new/run/afakt/guestconn \( -type d -perm 700 -o -type f -perm 600 \) >private
+printf 'new/run/afakt/%s\n' guestconn guestconn/client.key | cmp - private

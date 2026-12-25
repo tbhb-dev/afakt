@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:18:00Z"
+  at: "2026-12-25T03:37:17Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -45,7 +45,7 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one fails, and [can end the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2). OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
 
 Workloads have no copy, so any number of them can use one secret at once.
 
@@ -59,7 +59,7 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets a 403 with `secret-refused`, and the server runs a [check](providers.md#checks) of the stored value:
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again or the profile gets another one. The server also runs a [check](providers.md#checks) of the stored value:
 
 - **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
 - **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.

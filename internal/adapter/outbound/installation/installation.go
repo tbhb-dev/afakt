@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -44,7 +45,7 @@ func New(folders programs.Folders, driver programs.Driver) Installation {
 func (i Installation) Lock(ctx context.Context, waiting func()) (func(), error) {
 	path := filepath.Join(i.Root, "lock")
 
-	err := errors.Join(files.MakePrivate(i.Root), files.Create(path))
+	err := errors.Join(host.New().MakePrivate(i.Root), files.Create(path))
 	if err != nil {
 		return nil, fmt.Errorf("prepare %q: %w", i.Root, err)
 	}
@@ -76,7 +77,7 @@ func (i Installation) Lock(ctx context.Context, waiting func()) (func(), error) 
 func (i Installation) Staging() (string, error) {
 	folder := filepath.Join(i.Root, staging)
 
-	err := errors.Join(os.RemoveAll(folder), files.MakePrivate(folder))
+	err := errors.Join(os.RemoveAll(folder), host.New().MakePrivate(folder))
 	if err != nil {
 		return "", fmt.Errorf("empty %q: %w", folder, err)
 	}
@@ -148,7 +149,7 @@ func (i Installation) remove(version string) error {
 	away := filepath.Join(i.Root, staging, program.Removed+version)
 
 	// A cleanup that stopped may have left the same version there.
-	err = errors.Join(files.MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
+	err = errors.Join(host.New().MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
 	if err == nil {
 		err = os.Rename(folder, away)
 	}

@@ -7,12 +7,8 @@ load("@rules_go//go:def.bzl", "go_library")
 repo_files()
 
 go_library(
-    name = "workspace",
-    srcs = [
-        "doc.go",
-        "git.go",
-    ],
-    importpath = "go.tbhb.dev/afakt/internal/guest/workspace",
+    name = "files",
+    srcs = ["files.go"],
+    importpath = "go.tbhb.dev/afakt/internal/driver/files",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
 )

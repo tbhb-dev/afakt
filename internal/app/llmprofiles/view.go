@@ -32,7 +32,7 @@ func (s *Service) Get(
 		return llmprofile.View{}, fmt.Errorf("get LLM profile: %w", err)
 	}
 
-	return view, nil
+	return s.withRefusal(view), nil
 }
 
 // List returns the project's profiles, newest first. An empty secretID means all.
@@ -56,12 +56,29 @@ func (s *Service) List(
 // EvictSecret removes a secret's value from memory, also if it's still loading.
 func (s *Service) EvictSecret(secretID string) { s.memory.drop(secretID) }
 
+// NoteAnswer keeps for the profiles' states whether the provider refused this version
+// of the secret. The state itself stays, because a guest can provoke a refusal.
+func (s *Service) NoteAnswer(secretID string, version uint64, refused bool) {
+	s.memory.noteAnswer(loadKey{secretID, version}, refused)
+}
+
 // view tells the profile's state from its record and from memory alone.
 func (s *Service) view(record llmprofile.Record) llmprofile.View {
 	view, _ := viewAfter(record, record.CheckSecret())
 	if view.State == llmprofile.StateReady &&
 		!s.memory.has(loadKey{record.Profile.SecretID, record.SecretVersion}) {
 		view.State = llmprofile.StateNotLoaded
+	}
+
+	return s.withRefusal(view)
+}
+
+// withRefusal adds the reason if the provider refused a secret that's still in use.
+func (s *Service) withRefusal(view llmprofile.View) llmprofile.View {
+	record := view.Record
+	if view.Reason == "" &&
+		s.memory.wasRefused(loadKey{record.Profile.SecretID, record.SecretVersion}) {
+		view.Reason = llmprofile.ReasonSecretRefused
 	}
 
 	return view

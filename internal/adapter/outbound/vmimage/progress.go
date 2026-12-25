@@ -12,6 +12,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -89,11 +91,12 @@ func (m *meter) move(done int64, arrived bool) {
 	}
 }
 
-// transfer counts the bytes of a response and keeps the client's words out of
-// its errors.
+// transfer counts the bytes of a response, keeps the client's words out of its
+// errors, and names the fault of a download that stopped.
 type transfer struct {
 	ctx   context.Context //nolint:containedctx // It lives as long as the body.
 	body  io.ReadCloser
+	host  string
 	meter *meter
 }
 
@@ -106,9 +109,11 @@ func (t *transfer) Read(data []byte) (int, error) {
 		return count, nil
 	case errors.Is(err, io.EOF):
 		return count, io.EOF
+	case t.ctx.Err() != nil:
+		return count, classify(t.ctx, err)
 	}
 
-	return count, classify(t.ctx, err)
+	return count, errors.Join(faults.Wrap(faults.ImageDownloadSlow, t.host, classify(t.ctx, err)))
 }
 
 func (t *transfer) Close() error { return errors.Join(t.body.Close()) }

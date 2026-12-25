@@ -15,7 +15,7 @@ agent -> endpoint: CONNECT on the guest connection
 harness -> endpoint: TLS ends at the endpoint, request with a credential placeholder
 endpoint -> supervisor: POST /v1/llm/requests over the local pipe
 supervisor -> gateway: request carried by the supervisor connection
-gateway -> gateway: bind to the running launch, write the record, route
+gateway -> gateway: bind to the running launch, and write the record
 gateway -> gateway: check account, spend and model, then swap in the credential
 gateway -> provider: forward the request unchanged apart from credentials
 provider -> gateway: streamed response

@@ -40,6 +40,8 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 | `internal/guest/runtime` | Starts the container and each command with containerd's Go client, and stores and replays output |
 | `internal/guest/launch` | The launcher, which becomes the command in the container |
 
+The last three describe the guest in the [VM image that afakt boots](vm-images.md#in-the-first-iteration). On `main`, the guest's code already has the [new protocol](vm-control-api.md#in-the-first-iteration), which this path doesn't use yet.
+
 ## Find the workload
 
 Each workload has a folder in the [state directory](../../../../manual/reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:

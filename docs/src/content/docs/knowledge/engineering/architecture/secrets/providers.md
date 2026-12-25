@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T09:50:00Z"
+  at: "2026-12-25T01:20:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -123,7 +123,8 @@ type SecretPreparer interface {
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
-- **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
+- **The vendor's program runs as its maker built it.** afakt doesn't set its retries, time limits, or telemetry. After 2 minutes, the server ends a program that still runs, with the code `timeout` for the check.
+- **Otherwise, a check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
 - **`--no-check` skips the check of a new value,** which helps while the vendor is down.
 
 For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:

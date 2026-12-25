@@ -5,6 +5,7 @@ package runtime //nolint:testpackage // Tests the unexported cgroup steps.
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,7 +64,7 @@ func TestStopContainersTerminatesThenKills(t *testing.T) {
 
 	const grace = 200 * time.Millisecond
 
-	StopContainers(root, grace)
+	stopped := StopContainers(root, grace)
 
 	took := time.Since(start)
 	_ = cmd.Wait()
@@ -77,6 +78,11 @@ func TestStopContainersTerminatesThenKills(t *testing.T) {
 	killed, err := os.ReadFile(filepath.Join(root, "default", "cgroup.kill"))
 	if err != nil || string(killed) != "1" {
 		t.Fatalf("leftover cgroup wasn't killed: %q, %v", killed, err)
+	}
+
+	// A save must not go on while the listing still has a process.
+	if !errors.Is(stopped, errSurvived) {
+		t.Error("a listed process is no error:", stopped)
 	}
 
 	// The wait is bounded even though the listing never empties.
@@ -100,5 +106,9 @@ func TestStopContainersSparesRootCgroup(t *testing.T) {
 		t.Fatal("listed the root cgroup's processes", found)
 	}
 
-	StopContainers(root, time.Second) // It would end this test if it signaled the root cgroup.
+	// It would end this test if it signaled the root cgroup.
+	err = StopContainers(root, time.Second)
+	if err != nil {
+		t.Error(err)
+	}
 }

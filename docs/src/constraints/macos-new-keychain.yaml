@@ -4,7 +4,7 @@ sources:
   - resource: https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains
     title: 'TN3137: On Mac keychain APIs and implementations'
 x-afakt-id: 01majwd6cdexzvn2neqprvp38g
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
   fact: requires a provisioning profile in an app-like bundle to use the data protection keychain
