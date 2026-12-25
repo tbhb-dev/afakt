@@ -44,7 +44,7 @@ The command reads an empty input, and it has no terminal. `run` has no `-i` or `
 
 A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, `run` deletes the workload at once instead, without waiting for the command to end.
 
-The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
+The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does. An interrupt also goes to the programs that the command started, and a `SIGTERM` only to the command itself.
 
 A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
 
