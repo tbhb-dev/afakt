@@ -356,6 +356,8 @@ func TestTunnel(t *testing.T) {
 	})
 }
 
+const lostSession = "guest connection lost: the guest's kernel or its own program may have crashed"
+
 func TestEndedSession(t *testing.T) {
 	t.Parallel()
 
@@ -384,6 +386,10 @@ func TestEndedSession(t *testing.T) {
 					session.Send([]byte("{}")) == nil {
 					t.Errorf("ended: %v", guest.Err())
 				}
+
+				if (fmt.Sprint(guest.Err()) == lostSession) != (test.want == guestconn.ErrLost) {
+					t.Errorf("crash hint for %s: %v", name, guest.Err())
+				}
 			})
 		})
 	}
@@ -393,7 +399,7 @@ func TestFailedSignIn(t *testing.T) {
 	t.Parallel()
 
 	const late = "no sign-in from the guest within a minute: the VM image may not belong to this afakt, " +
-		"or the computer is busy (last attempt: "
+		"the computer may be busy, or the guest's kernel may have crashed (last attempt: "
 
 	for name, test := range map[string]struct {
 		act   func(context.Context, *testVM)
@@ -678,7 +684,7 @@ func TestMainProcess(t *testing.T) {
 		codes []int
 		want  string
 	}{
-		`"exited","code":7`: {[]int{7}, "guest connection lost"},
+		`"exited","code":7`: {[]int{7}, lostSession},
 		`"lost"`:            {nil, "the guest lost track of the workload's main process"},
 	} {
 		t.Run(ending, func(t *testing.T) {
