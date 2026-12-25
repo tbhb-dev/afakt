@@ -324,7 +324,8 @@ deps:
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, guest, s_guestconn, api]
+    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
+                  guest, s_guestconn, api]
     canUse: [rapid]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
@@ -536,8 +537,8 @@ deps:
                   out_releasebundle, out_releasefeed, out_releaselist]
     canUse: [semver]
   boot_workload:
-    mayDependOn: [api, in_guestconn, in_llmproxy, drv_files_host, out_llmlink, out_vmprovider, out_vmsandbox, s_files,
-                  s_guestconn, s_process]
+    mayDependOn: [api, in_guestconn, in_llmproxy, drv_files_host, out_llmlink, out_vmprovider, out_vmsandbox,
+                  supervisor, s_files, s_guestconn, s_process]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, out_stackdump, s_files, s_process]}
   boot_localworkload:
