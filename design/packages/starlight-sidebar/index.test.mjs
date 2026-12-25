@@ -81,6 +81,9 @@ try {
     page("z-last.md", `type: Architecture\nx-afakt-architecture-status: ${status}\n`)
     assert.deepEqual(buildSidebar(root).at(-2), { slug: "z-last", ...(badge && { badge }) }, status)
   }
+  page("z-last.md", "type: Architecture\nx-afakt-architecture-status: gone\n")
+  assert.throws(() => buildSidebar(root), /z-last\.md: No meaning for status "gone"/)
+  page("z-last.md")
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

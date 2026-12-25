@@ -271,7 +271,10 @@ jobs:
           git diff --cached --exit-code --stat -- vendor
       - name: Check Go BUILD files
         if: steps.choose.outputs.gazelle == 'true'
-        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
+        run: |
+          bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
+          bazel run --config=ci "$GO_ACTION_ENV" @afakt_rules_go//:gazelle -- \
+            -mode=diff -repo_root "$PWD/rules/go" "$PWD/rules/go"
       - name: Check JS BUILD files
         if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
