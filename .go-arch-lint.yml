@@ -309,7 +309,7 @@ deps:
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
-  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest]}
+  app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest], canUse: [rapid]}  # As in the domain.
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config, drv_folders, drv_folders_host], canUse: [toml, xsys]}
@@ -406,7 +406,7 @@ deps:
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
                   domain, guest, s_files, s_process]
-    canUse: [oci_registry, winio, vsock, xsys]
+    canUse: [oci_registry, winio, vsock, xsys, rapid]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}
   out_cloudhypervisor:
@@ -510,7 +510,7 @@ deps:
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
-                  out_llmupstream, out_egress, out_llmlink]
+                  out_llmupstream, out_egress, out_llmlink, in_llmproxy]
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_afaktup:
     mayDependOn: [app, driver_programs, driver_programs_host, out_bundlefetch, out_installation, out_releasebundle,

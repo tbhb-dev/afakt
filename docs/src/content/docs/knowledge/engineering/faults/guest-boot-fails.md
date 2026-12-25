@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLateSupervisorFindsBootFiles"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartKeepsLog"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartsKeepFewLogs"
@@ -72,7 +74,7 @@ A guest can also be late with its clock. At `34fcbfc18`, a stand-in that took 1.
 
 ## Prevention
 
-None.
+A launch that fails, such as during the fetch, frees the lock on the workload's folder at once. The next launch then starts its own supervisor, even if that one is late.
 
 ## Detection
 

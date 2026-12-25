@@ -4,6 +4,7 @@
 package kb_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -103,6 +104,49 @@ func TestPageDescriptions(t *testing.T) {
 		if page.Title() != row.wantTitle || page.Description() != row.wantSummary ||
 			!slices.Equal(page.Tags(), row.wantTags) {
 			t.Errorf("%v: got %q, %q, %q", page.Data, page.Title(), page.Description(), page.Tags())
+		}
+	}
+}
+
+//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
+func TestPageRelations(t *testing.T) {
+	t.Parallel()
+
+	const (
+		key     = "x-afakt-relations"
+		peer    = "peer.md"
+		address = "https://example.invalid/a/../b."
+	)
+
+	page := &kb.Page{Path: "a/b/page.md"}
+
+	for link, want := range map[string]string{
+		peer:            "a/b/peer.md",
+		"../c/one.yaml": "a/c/one.yaml",
+		".":             "a/b/index.md",
+		"..":            "a/index.md",
+		"../..":         "index.md",
+		address:         address,
+	} {
+		if got := page.Target(link); got != want {
+			t.Errorf("target %q: got %q, want %q", link, got, want)
+		}
+	}
+
+	for _, row := range []struct {
+		value any
+		want  map[string][]string
+	}{
+		{nil, map[string][]string{}},
+		{[]any{peer}, map[string][]string{}},
+		{
+			map[string]any{"near": []any{peer, 3, "..", address}, "far": peer},
+			map[string][]string{"near": {"a/b/peer.md", "a/index.md", address}},
+		},
+	} {
+		page.Data = map[string]any{key: row.value}
+		if got := page.Relations(); !reflect.DeepEqual(got, row.want) {
+			t.Errorf("%v: got %q, want %q", row.value, got, row.want)
 		}
 	}
 }
