@@ -712,13 +712,13 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 
 const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r","expiry":"2000-01-01T00:00:00Z"}}`
 
-const removedRecord, lostRead = "tombstone", "unreadable"
+const removedRecord, lostRead, lostAck = "tombstone", "unreadable", "ack"
 
 func TestRenewalRecovery(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
-		mode := rapid.SampledFrom([]string{"ack", lostRead, "saved", removedRecord}).
+		mode := rapid.SampledFrom([]string{lostAck, lostRead, "saved", removedRecord}).
 			Draw(draw, "fault")
 
 		synctest.Test(t, func(t *testing.T) { checkRenewal(t, mode) })
@@ -774,7 +774,7 @@ func checkRenewal(t *testing.T, mode string) {
 		t.Fatalf("version=%d, state=%s, error=%v", got.Version, got.State, err)
 	}
 
-	wantCalls := map[string]int{"ack": 1, lostRead: 1}[mode]
+	wantCalls := map[string]int{lostAck: 1, lostRead: 1}[mode]
 	if calls != wantCalls || homes.active.Load() != 0 {
 		t.Fatalf("renewals=%d, homes=%d", calls, homes.active.Load())
 	}
@@ -792,7 +792,7 @@ func seedRenewal(ctx context.Context, fix fixture, mode string) {
 	switch mode {
 	case lostRead:
 		fix.database.afterMove, fix.database.moveErr = errDown, errDown
-	case "ack":
+	case lostAck:
 		fix.database.moveErr = errDown
 	case removedRecord:
 		record.State = secret.Deleted

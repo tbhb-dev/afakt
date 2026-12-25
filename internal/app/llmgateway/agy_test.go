@@ -210,8 +210,9 @@ func TestGatewayAgyExpiry(t *testing.T) {
 
 			gateway.Serve(t.Context(), rec, reader, "workload", agyName)
 
+			code := rec.Header().Get("Afakt-Llm-Gateway-Error")
 			bad := item.offset < 0 && time.Since(start) != time.Minute ||
-				item.code == 403 && rec.Header().Get("Afakt-Llm-Gateway-Error") != "sign-in-not-renewed"
+				item.code == 403 && code != "sign-in-not-renewed"
 
 			if rec.Code != item.code || calls != item.calls || bad ||
 				strings.Contains(rec.Body.String()+logs.String(), agyRefresh) {
