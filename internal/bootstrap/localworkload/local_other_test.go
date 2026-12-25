@@ -6,11 +6,13 @@
 package localworkload_test
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -27,8 +29,13 @@ func TestUnsupported(t *testing.T) {
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
+	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 
-	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr} {
+	if !errors.Is(pullErr, port.ErrImagePull) {
+		t.Errorf("pull: %v", pullErr)
+	}
+
+	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr, pullErr} {
 		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
 			t.Fatalf("unexpected error: %v", err)
 		}

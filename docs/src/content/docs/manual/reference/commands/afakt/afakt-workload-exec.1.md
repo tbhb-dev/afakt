@@ -58,9 +58,17 @@ Some programs in the background keep running:
 - A program that starts with `setsid` gets none of these signals.
 - Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
-With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. `exec` handles a lost connection and a failure to read your input in the same way. If it hadn't sent the end yet, the error says that the command `got only a part of its input`.
+With `-i`, `exec` sends no more input after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. `exec` handles a lost connection and a failure to read your input in the same way. If it hadn't sent the end yet, the error says that the command `got only a part of its input`.
 
-If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. For a request that has already gone out, afakt queues a cancel notice until it can write it or the connection ends.
+If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, and a second signal ends it at once.
+
+In these cases, `COMMAND` can still be running when `exec` returns:
+
+- The workload doesn't answer in that second.
+- Both signals arrive within a millisecond.
+- Your Mac is so busy that the workload gets the request to start `COMMAND` over 0.1 seconds after the signal.
+
+When the client leaves before the supervisor gets an answer to a sent request, the supervisor queues a cancel notice until it can write it or the connection ends.
 
 After the workload reports that `COMMAND` runs, closing the terminal or a crash in afakt leaves the command running, and you lose the rest of its output. See [how `run` handles a disconnect](afakt-workload-run.1.md#interrupts-and-disconnects).
 
