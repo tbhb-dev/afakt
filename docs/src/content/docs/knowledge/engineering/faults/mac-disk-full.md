@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
@@ -27,6 +29,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/space.go
     names: [checkSpace]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [pullFailure]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, diskSize]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
@@ -57,6 +61,7 @@ Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working.
+- **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
 
 ## Cause
 
