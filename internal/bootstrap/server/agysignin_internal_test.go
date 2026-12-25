@@ -15,6 +15,21 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 )
 
+// checkAgyValue expects the file in the store, byte for byte.
+func checkAgyValue(t *testing.T, values *secretstoretest.Fake, file string) {
+	t.Helper()
+
+	keys, err := values.List(t.Context(), "")
+	requireOK(t, err)
+
+	for _, key := range keys {
+		kept, err := values.Get(t.Context(), key)
+		if err != nil || string(kept) != file {
+			t.Errorf("the server kept another file than agy wrote: %v", err)
+		}
+	}
+}
+
 // The first sign-in can come from a script that posts agy's file, not only from the command.
 func TestAgySignInThroughAPI(t *testing.T) {
 	t.Parallel()
@@ -54,21 +69,16 @@ func TestAgySignInThroughAPI(t *testing.T) {
 		"isn't a whole agy sign-in")
 	checkKept(t, state, values, 0)
 
-	var record struct{ ID string }
+	var record struct {
+		ID string `json:"id"`
+	}
 
-	created := expect(createRoute, upload(file+"\n", skip), http.StatusCreated, `"state":"unchecked"`)
+	uploaded := upload(file+"\n", skip)
+	created := expect(createRoute, uploaded, http.StatusCreated, `"state":"unchecked"`)
 	requireOK(t, json.Unmarshal([]byte(created), &record))
 	checkKept(t, state, values, 1)
 
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, err)
-
-	for _, key := range keys {
-		kept, err := values.Get(t.Context(), key)
-		if err != nil || string(kept) != file {
-			t.Errorf("the server kept another file than agy wrote: %v", err)
-		}
-	}
+	checkAgyValue(t, values, file)
 
 	const profiles = "/api/v1/llm-profiles"
 

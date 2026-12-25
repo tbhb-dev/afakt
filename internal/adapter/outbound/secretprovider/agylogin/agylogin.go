@@ -59,6 +59,8 @@ func (*Provider) Check(
 	context.Context, string, port.SecretValue,
 ) (port.SecretAccount, error) {
 	return port.SecretAccount{Name: "", Expires: time.Time{}}, &port.SecretError{
-		Code: port.SecretCheckFailed, Detail: "afakt can't check an agy sign-in yet", Granted: false,
+		Code:    port.SecretCheckFailed,
+		Detail:  "afakt can't check an agy sign-in yet",
+		Granted: false,
 	}
 }

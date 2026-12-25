@@ -29,8 +29,8 @@ var ErrInvalidSignIn = errors.New("invalid sign-in")
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
 	var file struct {
 		Token struct {
-			AccessToken  string    `json:"access_token"`
-			RefreshToken string    `json:"refresh_token"`
+			AccessToken  string    `json:"access_token"`  //nolint:tagliatelle // agy's name.
+			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
 			Expiry       time.Time `json:"expiry"`
 		} `json:"token"`
 	}

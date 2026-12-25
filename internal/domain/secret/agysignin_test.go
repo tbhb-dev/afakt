@@ -17,46 +17,61 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+// agyFile is a sign-in with these tokens, spoiled in one way, or not if spoil is empty.
+func agyFile(run *rapid.T, access, refresh, bad, spoil string) []byte {
+	const expiry = "expiry"
+
+	token := map[string]any{
+		"access_token": access, "refresh_token": refresh,
+		expiry: "2026-12-25T16:34:31.99+02:00", "unknown": 1,
+	}
+
+	switch spoil {
+	case "access", "refresh": // An empty bad character stands for an empty token.
+		token[spoil+"_token"] = strings.Repeat(access+bad+refresh, min(len(bad), 1))
+	case "missing":
+		delete(token, expiry)
+	case "type":
+		token[expiry] = access
+	}
+
+	value, err := json.Marshal(map[string]any{"token": token, "auth_method": "consumer"})
+	if err != nil {
+		run.Fatal(err)
+	}
+
+	if spoil == "cut" {
+		return value[:rapid.IntRange(0, len(value)-1).Draw(run, "length")]
+	}
+
+	return value
+}
+
 // A token that would split a header line is never accepted, and a refusal quotes nothing.
 func TestParseAgySignIn(t *testing.T) {
 	t.Parallel()
 
 	visible := rapid.StringMatching(`[!-~]{1,20}`)
+	bads := rapid.SampledFrom([]string{"", "\x00", "\t", "\n", "\r", " ", "\x7f", "\u0085", "é"})
+	spoils := rapid.SampledFrom([]string{"", "access", "refresh", "missing", "cut", "type"})
 
 	rapid.Check(t, func(run *rapid.T) {
 		access, refresh := visible.Draw(run, "access"), visible.Draw(run, "refresh")
-		bad := rapid.SampledFrom([]string{"", "\x00", "\t", "\n", "\r", " ", "\x7f", "\u0085", "é"}).
-			Draw(run, "bad")
-		spoil := rapid.SampledFrom([]string{"", "access", "refresh", "expiry", "cut", "type"}).
-			Draw(run, "spoil")
+		spoil := spoils.Draw(run, "spoil")
+		value := agyFile(run, access, refresh, bads.Draw(run, "bad"), spoil)
 
-		token := map[string]any{
-			"access_token": access, "refresh_token": refresh,
-			"expiry": "2026-12-25T16:34:31.99+02:00", "unknown": 1,
+		got, err := secret.ParseAgySignIn(value)
+		ends := time.Date(2026, 12, 25, 14, 34, 31, 990_000_000, time.UTC)
+
+		want := fmt.Sprint(access, refresh, ends, false, nil)
+		if spoil != "" {
+			want = fmt.Sprint("", "", time.Time{}, true, "invalid sign-in")
 		}
 
-		switch spoil {
-		case "access", "refresh": // An empty bad character stands for an empty token.
-			token[spoil+"_token"] = strings.Repeat(access+bad+refresh, min(len(bad), 1))
-		case "expiry":
-			delete(token, spoil)
-		case "type":
-			token["expiry"] = access
-		}
-
-		value, err := json.Marshal(map[string]any{"token": token, "auth_method": "consumer"})
-		if spoil == "cut" {
-			value = value[:rapid.IntRange(0, len(value)-1).Draw(run, "length")]
-		}
-
-		got, parsed := secret.ParseAgySignIn(value)
-		whole := spoil == "" && got.AccessToken == access && got.RefreshToken == refresh &&
-			got.Expiry.Equal(time.Date(2026, 12, 25, 14, 34, 31, 990_000_000, time.UTC))
-		refused := spoil != "" && errors.Is(parsed, secret.ErrInvalidSignIn) &&
-			parsed.Error() == "invalid sign-in" && got == secret.AgySignIn{}
-
-		if err != nil || !whole && !refused {
-			run.Fatalf("%q with %q: %v, %v", value, spoil, parsed, err)
+		have := fmt.Sprint(got.AccessToken, got.RefreshToken, got.Expiry.UTC(),
+			errors.Is(err, secret.ErrInvalidSignIn), err)
+		if have != want {
+			run.Fatalf("%q: %q, want %q", value, have, want)
 		}
 	})
 }
@@ -64,7 +79,9 @@ func TestParseAgySignIn(t *testing.T) {
 func TestAgySignInStaysHidden(t *testing.T) {
 	t.Parallel()
 
-	signIn := secret.AgySignIn{AccessToken: "marker-a", RefreshToken: "marker-r", Expiry: time.Now()}
+	signIn := secret.AgySignIn{
+		AccessToken: "marker-a", RefreshToken: "marker-r", Expiry: time.Unix(0, 0),
+	}
 
 	for _, verb := range "vsqxXdtbcoOUeEfFgG" {
 		for _, format := range []string{"%", "%+", "%#"} {

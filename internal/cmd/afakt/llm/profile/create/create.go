@@ -35,7 +35,9 @@ type signInText struct {
 }
 
 // signIns has the providers that a person can sign in to here.
-var signIns = map[llmprofile.Provider]signInText{ //nolint:gochecknoglobals // A table.
+//
+//nolint:exhaustive,gochecknoglobals // A table of the ones that can sign in here.
+var signIns = map[llmprofile.Provider]signInText{
 	llmprofile.ClaudeCode: {
 		missing: "There's no Claude sign-in yet",
 		question: "There's no Claude sign-in yet. To sign in, run this in another terminal, or " +
@@ -154,16 +156,11 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 			_, taken = used[next.String()]
 		}
 
-		again := line(next, found.Name)
-		if signIns[opts.Ref.Provider].fresh && opts.Secret == "" { // Don't point at an older sign-in.
-			again = strings.TrimSuffix(again, " --secret SECRET")
-		}
-
 		return failure("profile-exists", "The LLM profile %s exists already, with the secret "+
-			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), again)
+			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), opts.retry(next, found.Name))
 	}
 
-	if text, ok := signIns[opts.Ref.Provider]; ok && opts.Secret == "" && (usable == 0 || text.fresh) {
+	if text, ok := opts.signInText(usable); ok {
 		attempt := signIn{opts, text, server, false, false}
 		defer attempt.remind()
 
@@ -314,6 +311,23 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	}
 
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
+}
+
+// signInText says whether a person has to sign in, when usable secrets would fit.
+func (opts Options) signInText(usable int) (signInText, bool) {
+	text, known := signIns[opts.Ref.Provider]
+
+	return text, known && opts.Secret == "" && (usable == 0 || text.fresh)
+}
+
+// retry is line for another name. It doesn't point a fresh sign-in at an older one.
+func (opts Options) retry(next llmprofile.Ref, secretName string) string {
+	again := line(next, secretName)
+	if signIns[next.Provider].fresh && opts.Secret == "" {
+		return strings.TrimSuffix(again, " --secret SECRET")
+	}
+
+	return again
 }
 
 // signIn gets one token or sign-in from a person, and has the server save it.
