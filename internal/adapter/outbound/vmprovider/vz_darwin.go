@@ -102,10 +102,10 @@ func (plan boot) machine() (workload.Machine, error) {
 // that nobody asked for has [errEnded] and the reason, for [endReason] to find.
 //
 //coverage:ignore Only a supervisor process runs Serve.
-func Serve() error {
+func Serve(connect Connect) error {
 	stopping := newHalt()
 
-	err := serve(stopping)
+	err := serve(stopping, connect)
 	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func Serve() error {
 	return unasked(err, workload.VMExit{})
 }
 
-func serve(stopping *halt) error {
+func serve(stopping *halt, connect Connect) error {
 	// A polite signal is a forced stop, so boot children don't outlive us.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM)
@@ -190,7 +190,7 @@ func serve(stopping *halt) error {
 	defer closeSocket()
 
 	return stopping.see(room, func(ctx context.Context) error {
-		return plan.run(ctx, stopping, room, attached)
+		return plan.run(ctx, stopping, room, attached, connect)
 	})
 }
 
@@ -280,7 +280,7 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan *boot) run(
-	ctx context.Context, stopping *halt, room *reception, attached attachment,
+	ctx context.Context, stopping *halt, room *reception, attached attachment, connect Connect,
 ) error {
 	var err error
 
@@ -322,6 +322,14 @@ func (plan *boot) run(
 
 	if plan.Client != nil {
 		config.OnAttach = attached.start
+	}
+
+	if plan.Model != nil {
+		end, err := connect(plan.Spec.Labels[idLabel], *plan.Model, &config)
+		if err != nil {
+			return err
+		}
+		defer end() // After the guest's session, and before the VM is destroyed.
 	}
 
 	guest, err := supervisor.Start(ctx, vm.Guest(), config)

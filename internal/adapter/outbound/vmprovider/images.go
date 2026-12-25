@@ -50,6 +50,8 @@ type boot struct {
 	//exhaustruct:optional
 	Client *Client `json:"client,omitempty"`
 	//exhaustruct:optional
+	Model *Model `json:"model,omitempty"` // Nil without an LLM profile.
+	//exhaustruct:optional
 	Image imagedisk.Image `json:"-"` // The supervisor reads it from [imageSettings].
 }
 
