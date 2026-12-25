@@ -541,9 +541,14 @@ func TestServerLongSocket(t *testing.T) {
 func TestWorkerNameConfig(t *testing.T) {
 	t.Parallel()
 
-	lookup := func(k string) (string, bool) { v, ok := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}[k]; return v, ok }
+	lookup := func(k string) (string, bool) {
+		v, ok := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}[k]
+		return v, ok
+	}
 	for _, bad := range []map[string]string{
-		{"name": ""}, {"name": "Alpha"}, {"name": "alpha"},
+		{"name": ""},
+		{"name": "Alpha"},
+		{"name": "alpha"},
 		{"name": "alpha", "temporal-address": "127.0.0.1:7233"},
 		{"name": "alpha", "temporal-namespace": "ns"},
 	} {

@@ -9,7 +9,6 @@ repo_files()
 go_library(
     name = "workflow",
     srcs = [
-        "agent.go",
         "doc.go",
         "workload.go",
     ],
