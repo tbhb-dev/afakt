@@ -164,7 +164,7 @@ x-afakt-rules:
   go-testing-023:
     level: must
     rule: Where a test has to move a clock together with real I/O, which `synctest` doesn't allow, inject a small clock interface that the package defines, and document why.
-    reason: The test can move time while the I/O stays real, and the package doesn't need a clock library.
+    reason: The test can move time while the I/O stays real, and the package doesn't need a clock library. In a `synctest` bubble, the clock stands still while a goroutine blocks on real I/O.
     verification:
       - method: inspection
         shows: The code takes its clock through a small interface that the same package defines, and a comment says why a bubble doesn't work, or, where the exception allows a wait in real time, the test has a deadline and a comment on the boundary that it needs, and `synctest` tests cover the code's deadlines and quiet periods.
