@@ -62,7 +62,7 @@ No command saves a secret yet. Send a Claude token to the server with [`POST /ap
 : The command failed. If the message says that the profile exists now, don't create it again.
 
 `2`
-: An interrupt stopped the command. If the server had already created the profile, the message says so.
+: An interrupt stopped the command. The message says if the server has already created the profile, or may have.
 
 ## Failures
 
@@ -75,12 +75,12 @@ These happen before the command creates a profile:
 : Start the server with `afakt server start`.
 
 `profile-exists`
-: A profile has this name already. The message has a command with another name.
+: A profile has this name already. The message has a command with another name, unless yours has 62 or 63 characters.
 
 `secret-required`, `secret-not-found`, `secret-type-mismatch`
-: Choose one of the secrets in the message.
+: Choose one of the secrets in the message. It never repeats an unknown `SECRET`, in case you pasted a token there.
 
-`server-stopped` and `server-timeout` can happen at any time. If the message says that the server may have saved the request, run the same command again. When it fails with `profile-exists`, the first one worked.
+`server-stopped`, `server-timeout`, and `interrupted` can happen at any time. If the message says that the server may have saved something, run the same command again. When it fails with `profile-exists`, the first one worked.
 
 In these cases, the profile exists, but the server can't use its secret:
 

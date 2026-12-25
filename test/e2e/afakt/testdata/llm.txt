@@ -31,7 +31,7 @@ stderr '\Aerror: secret-required: .+: afakt llm profile create claude-code prima
 
 ! afakt llm profile create claude-code primary --secret work
 ! stdout .
-stderr '\Aerror: secret-not-found: The server has no secret work\. [^\n]+\n\z'
+stderr '\Aerror: secret-not-found: The server has no secret with that name or ID\. [^\n]+\n\z'
 
 stopservice
 
