@@ -32,11 +32,17 @@ afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. The command starts once `run` is ready to pass on what it prints. Standard output stays apart from standard error.
+Creates a workload with `COMMAND` as its main process, as `create` does. If the image has an `ENTRYPOINT`, `COMMAND` goes behind it, as its arguments. Then it waits for the command to end. The command starts once `run` is ready to pass on what it prints. Standard output stays apart from standard error.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
 With `--rm`, `run` deletes the workload once the command has ended, for whatever reason. A crash or a power loss can still leave it behind as `lost`. The next `run` deletes such a workload, with its files and its log, before it starts its own.
+
+`COMMAND` has the [network of a workload](afakt-workload.1.md#description), with or without an LLM profile:
+
+- It can connect to any public address on the internet over TCP, and send there everything that it can read in the workload.
+- It can't connect to your Mac or to private networks.
+- The image has to bring the programs and the CA roots that it needs.
 
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
 
@@ -72,7 +78,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
 
 ## Options
 
@@ -128,6 +134,12 @@ Run a command and don't keep anything:
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
 ```
 
+Clone a public repository into a new workload, with the Git of the Alpine image:
+
+```sh
+afakt workload run --local --rm -- sh -c 'git clone --depth 1 https://github.com/octocat/Hello-World.git /workspace/Hello-World && git -C /workspace/Hello-World log --oneline'
+```
+
 Pass standard input to a command:
 
 ```sh
@@ -144,6 +156,12 @@ Run a command in Debian:
 
 ```sh
 afakt workload run --local --rm --image debian:stable -- apt --version
+```
+
+Run an image with an entry point. Here, the entry point of `alpine/curl` runs `curl --version`:
+
+```sh
+afakt workload run --local --rm --image alpine/curl -- --version
 ```
 
 Keep the workload for ten minutes after the work is done, so that you can still read its files with `exec` from another terminal:

@@ -15,10 +15,82 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/app/kbcheck"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
+	builtin "go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
+
+//nolint:exhaustruct_v5 // The fixtures supply only citation and snapshot metadata.
+func TestCitationViews(t *testing.T) {
+	t.Parallel()
+
+	const (
+		name    = "rule.invalid-citation"
+		typeKey = "type"
+	)
+
+	set, err := kblint.NewSet(builtin.All()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rapid.Check(t, func(check *rapid.T) {
+		ruleID := rapid.StringMatching(`topic-[0-9]{3}`).Draw(check, "ID")
+		page := &kb.Page{Path: "guide.md", Citations: []kb.Citation{{ID: ruleID}}}
+		active := &kb.Page{Path: "docs/src/rules/topic.yaml", Data: map[string]any{
+			typeKey: "Rules", "x-afakt-rules": map[string]any{ruleID: map[string]any{}},
+		}}
+		retired := &kb.Page{Path: active.Path, Data: map[string]any{
+			typeKey: "Rules", "x-afakt-retired-rules": []any{ruleID},
+		}}
+		base := &kb.Corpus{Pages: []*kb.Page{page, active}}
+		index, worktree := active, retired
+
+		events := rapid.SliceOfN(rapid.SampledFrom([]string{"stage", "restore", "retire"}), 0, 8).
+			Draw(check, "events")
+		for _, event := range append([]string{"read"}, events...) {
+			index, worktree = stepCitationView(event, active, index, worktree, retired)
+			checkCitationViews(t, check, set, name, page, base, active, index, worktree)
+		}
+	})
+}
+
+func stepCitationView(
+	event string, active, index, worktree, retired *kb.Page,
+) (*kb.Page, *kb.Page) {
+	switch event {
+	case "stage":
+		return worktree, worktree
+	case "restore":
+		return index, active
+	case "retire":
+		return index, retired
+	default:
+		return index, worktree
+	}
+}
+
+func checkCitationViews(
+	t *testing.T, check *rapid.T, set *kblint.Set, name kblint.Name,
+	page *kb.Page, base *kb.Corpus, active, index, worktree *kb.Page,
+) {
+	t.Helper()
+
+	views := rapid.Permutation([]*kb.Page{active, index, worktree}).Draw(check, "views")
+	for _, view := range views {
+		request := input(page, view)
+		request.Base = base
+		findings := run(t, set, request).Findings
+
+		if (len(findings) == 0) != (view == active) ||
+			len(findings) > 0 && (len(findings) != 1 || findings[0].Rule != name) {
+			check.Fatalf("view %v: %+v", view.Data, findings)
+		}
+	}
+}
 
 const (
 	guide     = "Guide"

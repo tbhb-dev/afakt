@@ -3,6 +3,7 @@ bazel-*
 .worktrees/
 
 # Packages installed by //:vale_sync.
+.vale/.vale-config/
 .vale/Google/
 .vale/ai-tells/
 .vale/ai-tells-experimental/
@@ -17,8 +18,6 @@ bazel-*
 /design/agent-use/node_modules/
 /design/packages/*/node_modules/
 /.github/previews/node_modules/
-/design/storybook-static/
-/design/storybook-shots/
 /design/packages/tokens/tokens.css
 /design/packages/tokens/values.mjs
 /design/packages/tokens/values.json

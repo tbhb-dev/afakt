@@ -33,7 +33,11 @@ const (
 	signInFolder      = "sign-ins" // Beside the database.
 )
 
-// memoryLock is the lock of an in-memory SQLite database, which no other process shares.
+var errSharedFolder = errors.New(
+	"a second server needs its own AFAKT_STORAGE_ASSETS, port, and server.socket",
+)
+
+// memoryLock is the lock of a server without a folder, which no other process shares.
 type memoryLock struct{}
 
 func (memoryLock) Held(context.Context) error { return nil }
@@ -45,12 +49,12 @@ type noLock struct{ memoryLock }
 
 func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
 
-//nolint:ireturn // Returns SQLite, PostgreSQL, in-memory, or no lock.
-func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
-	if cfg.PostgresURL != "" {
-		return lockVia(ctx, log, cfg)
-	}
-
+// lockFolder takes the lock that keeps every other server off the folder with
+// server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
+// file of a server.db that it doesn't have.
+//
+//nolint:ireturn // The lock of a file, or of nothing.
+func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	if cfg.Folders.Store == "" {
 		return memoryLock{}, nil
 	}
@@ -64,13 +68,48 @@ func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 		return nil, fmt.Errorf("create workload state: %w", err)
 	}
 
-	//nolint:wrapcheck // Callers wrap with server context.
-	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
+	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
+	if errors.Is(err, port.ErrServerRunning) {
+		return nil, fmt.Errorf("%w: %w", err, errSharedFolder)
+	}
+
+	if err != nil {
+		return nil, err //nolint:wrapcheck // Callers wrap with server context.
+	}
+
+	return lock, nil
+}
+
+// takeLocks takes the lock of the folder, and then the one of the database in PostgreSQL,
+// so that a refused server reaches no database. The built-in database is in the folder and
+// has the same lock. It returns the lock of the database, and what releases both.
+//
+//nolint:ireturn // As lockFolder, or no lock.
+func takeLocks(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (port.ServerLock, func(), error) {
+	folder, err := lockFolder(ctx, log, cfg)
+	if err != nil {
+		return nil, func() {}, err
+	}
+
+	if cfg.PostgresURL == "" {
+		return folder, func() { _ = folder.Release() }, nil
+	}
+
+	database, err := lockVia(ctx, log, cfg)
+	if err != nil {
+		_ = folder.Release()
+
+		return nil, func() {}, err
+	}
+
+	return database, func() { _, _ = database.Release(), folder.Release() }, nil
 }
 
 // lockVia takes the lock over the direct address, or else over the only one.
 //
-//nolint:ireturn // As lockServer.
+//nolint:ireturn // As takeLocks.
 func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
@@ -150,21 +189,17 @@ func newCreator(
 // left there. If this server can't create secrets, it returns the reason instead: its
 // database is in PostgreSQL or in memory, another user could reach the folders, or the
 // folder failed for another reason that the log names. The caller holds the lock of the
-// database.
+// folder, so whatever is left there belongs to a dead server.
 func signInHomes(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 ) (vendortool.Homes, error) {
 	var none vendortool.Homes
 
-	if cfg.PostgresURL != "" {
-		if cfg.Folders.Store != "" {
-			warnLeft(ctx, log, cfg.Folders.Store)
+	if cfg.Folders.Store == "" {
+		if cfg.PostgresURL != "" {
+			return none, secrets.ErrPostgres
 		}
 
-		return none, secrets.ErrPostgres
-	}
-
-	if cfg.Folders.Store == "" {
 		return none, secrets.ErrMemoryDatabase
 	}
 
@@ -180,6 +215,10 @@ func signInHomes(
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
 		warnLeft(ctx, log, cfg.Folders.Store)
 
+		if cfg.PostgresURL != "" {
+			return none, secrets.ErrPostgres
+		}
+
 		if errors.Is(err, secrets.ErrOpenFolder) {
 			return none, secrets.ErrOpenFolder
 		}
@@ -192,11 +231,15 @@ func signInHomes(
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}
 
+	if cfg.PostgresURL != "" {
+		return none, secrets.ErrPostgres
+	}
+
 	return homes, nil
 }
 
 // warnLeft names the folder for vendors' tools if a crash left something there that this
-// server doesn't delete.
+// server doesn't delete, because another user could reach the folder.
 func warnLeft(ctx context.Context, log *slog.Logger, store string) {
 	folder := filepath.Join(store, signInFolder)
 

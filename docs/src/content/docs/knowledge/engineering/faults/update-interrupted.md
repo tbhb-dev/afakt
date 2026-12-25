@@ -15,6 +15,10 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/app/update/update_test.go#TestUpdateRuns"
+    shows: stand-in
+  - test: "internal/app/update/update_test.go#TestUpdateAfterAStop"
+    shows: stand-in
   - test: "internal/app/update/install_test.go#TestInstallAfterStops"
     shows: stand-in
   - test: "internal/adapter/outbound/installation/add_test.go#TestAddFinishesARepair"
@@ -23,11 +27,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/installation/installation_test.go#TestLockWaits"
     shows: stand-in
+  - test: "internal/adapter/outbound/installation/try_test.go#TestTryCheck"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/app/update/install.go
     names: [Install, apply]
+  - file: internal/app/update/update.go
+    names: [Update, try]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add, place, repair]
   - file: internal/adapter/outbound/installation/archive.go
@@ -36,6 +44,8 @@ x-afakt-code:
     names: [Staging, remove]
   - file: internal/driver/programs/programs.go
     names: [Point]
+  - file: internal/adapter/outbound/installation/try.go
+    names: [TryCheck]
 ---
 
 # Something interrupts an update by afaktup
@@ -68,7 +78,9 @@ None. If the stop came between the two links, a check says that there's an updat
 
 ### What afakt does
 
-The next run empties `staging` and starts again. If the new version was already in place, it repairs that and keeps the files that are fine.
+The next run empties `staging` and starts again. If the new version was already in place, `afaktup install` repairs that and keeps the files that are fine.
+
+The rules for unattended updates are in place too, but no command starts them yet. Such an update saves itself as failed before its work. After a crash or a power loss, the next run waits 10 minutes before it tries the same release, and longer after each further try. After Ctrl-C, it puts back the record from before and doesn't wait.
 
 ### What to do
 
@@ -76,4 +88,4 @@ Run `afaktup install` again.
 
 ### Not built yet
 
-The plan is that a new `afaktup` has to find a release before `updater` moves to it. For now, `afaktup` tries only the other programs.
+None.

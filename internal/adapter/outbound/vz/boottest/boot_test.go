@@ -54,6 +54,10 @@ const (
 	scratchSize = 2 << 30
 
 	consoleLimit = 64 << 10
+
+	// newScratch is what afakt adds for a scratch disk without data, so the guest
+	// doesn't read all of it before it formats it.
+	newScratch = " afakt.scratch.blank=1"
 )
 
 // machine describes a VM with a fresh scratch disk over the published files in
@@ -78,7 +82,6 @@ func machine(
 	host, credentials, err := guestconn.New()
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
-	image.WorkingDir = "/workspace" // This is a mount.
 	err = errors.Join(err, cloneErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
@@ -86,7 +89,7 @@ func machine(
 		t.Fatal(err)
 	}
 
-	args := "panic=1 afakt.packs=fuse"
+	args := "panic=1 afakt.packs=fuse" + newScratch
 	disks := []workload.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},
@@ -348,6 +351,7 @@ func TestDestroy(t *testing.T) {
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestScratchWithData(t *testing.T) {
 	spec, _ := machine(t, "")
+	spec.CommandLine = strings.Replace(spec.CommandLine, newScratch, "", 1)
 
 	const last = scratchSize - 1<<19
 

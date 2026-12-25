@@ -91,7 +91,7 @@ func TestTryPrograms(t *testing.T) {
 		// Starting afaktup or the README, or the folder beside them, fails each case.
 		scripts := map[string]script{
 			afakt: works, workload: works,
-			"afaktup": {"exit 1", programMode}, "README": {"exit 1", fileMode},
+			updater: {"exit 1", programMode}, "README": {"exit 1", fileMode},
 		}
 		maps.Copy(scripts, test.change)
 
@@ -108,4 +108,65 @@ func TestTryProgramsWithoutVersion(t *testing.T) {
 	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "of v1") {
 		t.Errorf("a version that isn't installed: %v", err)
 	}
+}
+
+// found is what afaktup check writes in an empty home folder.
+const found = `echo '{"schema_version":"v1","current":"","updater":"","newest":"v2","update":true}'; `
+
+func TestTryCheck(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable(updater) != updater {
+		t.Skip("a shell script is no program here")
+	}
+
+	const unchecked = "didn't find and verify"
+
+	for end, want := range map[string]string{
+		found + "exit 100":  "",
+		found + "exit 1":    "exit status 1",
+		"kill -9 $$":        "signal: killed",
+		"exit 0":            unchecked, // It does nothing, and reports success.
+		found + "exit 0":    unchecked,
+		"exit 100":          unchecked,
+		"echo {}; exit 100": unchecked,
+		`echo '{"schema_version":"v1","current":"v1","updater":"","newest":"v2","update":true}'; exit 100`: unchecked,
+	} {
+		inst := install(t)
+		saved := filepath.Join(inst.State(), "releases", "dev.json")
+
+		// It finds the state in its own home folder, and spoils it there.
+		script{
+			body: `[ "$*" = "check --json" ] || exit 2
+copy=$(find "$HOME" -name dev.json) && [ "$(cat "$copy")" = saved ] || exit 2
+echo spoiled >"$copy"
+` + end,
+			mode: programMode,
+		}.write(t, filepath.Join(inst.Folder("v1"), updater))
+		write(t, saved, "saved")
+
+		err := inst.TryCheck(t.Context(), "v1")
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", end, err)
+		}
+
+		got, readErr := os.ReadFile(saved) //nolint:gosec // The test's own file.
+		if readErr != nil || string(got) != "saved" {
+			t.Errorf("%s: the state is now %q, %v", end, got, readErr)
+		}
+	}
+}
+
+// The first install has no state yet.
+func TestTryCheckWithoutState(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable(updater) != updater {
+		t.Skip("a shell script is no program here")
+	}
+
+	inst := install(t)
+	script{body: found + "exit 100", mode: programMode}.
+		write(t, filepath.Join(inst.Folder("v1"), updater))
+	check(t, inst.TryCheck(t.Context(), "v1"))
 }

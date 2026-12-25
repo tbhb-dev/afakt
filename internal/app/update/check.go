@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Release is one listed release, for this system.
@@ -37,7 +38,8 @@ type Programs interface {
 	Updater() (string, error)
 	// UseCurrent tries version's programs, and then makes it the current one.
 	UseCurrent(ctx context.Context, version string) error
-	// UseUpdater makes version the updater.
+	// UseUpdater lets version's afaktup check for an update with a copy of the
+	// state, and then makes it the updater.
 	UseUpdater(ctx context.Context, version string) error
 	// LinkCommands adds the commands that a person types.
 	LinkCommands() error
@@ -50,6 +52,8 @@ type Folders interface {
 	Lock(ctx context.Context) (func(), error)
 	// Foreign returns the paths of the commands where something else is in the way.
 	Foreign() []string
+	// Has reports whether version is installed.
+	Has(version string) bool
 	// Clean removes what a stopped run left behind, and the versions that nothing
 	// uses, apart from next. What has to stay is no failure, so it only tells a
 	// person about that.
@@ -61,6 +65,8 @@ type Updater struct {
 	Releases Releases
 	Programs Programs
 	Folders  Folders
+	State    State
+	Now      func() time.Time
 }
 
 // Status is what a check finds.

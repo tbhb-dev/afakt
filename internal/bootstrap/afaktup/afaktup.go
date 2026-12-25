@@ -6,11 +6,13 @@ package afaktup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -20,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/app/update"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
@@ -63,8 +66,33 @@ func New(
 	here := installed{inst, notice}
 	updater.Programs, updater.Folders = here, here
 	updater.Releases = list{source, inst, notice}
+	updater.State = stateFile{filepath.Join(inst.State(), "last-run.json")}
+	updater.Now = time.Now
 
 	return updater, nil
+}
+
+// stateFile keeps the record of the last run.
+type stateFile struct{ path string }
+
+// Load returns an empty record for one that can't be read or makes no sense, so
+// that no file on an unattended host can stop the updates.
+func (s stateFile) Load() update.Record {
+	var saved, none update.Record
+
+	data, err := os.ReadFile(s.path)
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Failures < 0 {
+		return none
+	}
+
+	return saved
+}
+
+func (s stateFile) Save(record update.Record) error {
+	data, err := json.Marshal(record)
+
+	return errors.Join(err, fileshost.New().MakePrivate(filepath.Dir(s.path)),
+		files.Replace(s.path, data))
 }
 
 type list struct {
@@ -179,8 +207,13 @@ func (i installed) UseCurrent(ctx context.Context, version string) error {
 	return errors.Join(err)
 }
 
-func (i installed) UseUpdater(_ context.Context, version string) error {
-	return errors.Join(i.Use(installation.Updater, version))
+func (i installed) UseUpdater(ctx context.Context, version string) error {
+	err := i.TryCheck(ctx, version)
+	if err == nil {
+		err = i.Use(installation.Updater, version)
+	}
+
+	return errors.Join(err)
 }
 
 func (i installed) LinkCommands() error {

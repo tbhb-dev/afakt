@@ -60,15 +60,19 @@ const sync = `(() => {
     for (const element of document.querySelectorAll(".sl-markdown-content :is(table, .expressive-code pre):not([tabindex])")) {
       scrollers.observe(element)
     }
-    // Include Starlight’s platform-specific shortcut in the visible label’s accessible name.
+    // Separate Starlight’s platform-specific shortcut in the search button’s accessible name.
     const button = document.querySelector("site-search button[data-open-modal]")
-    const label = button?.querySelector("span[aria-hidden]")
-    if (!label) return
-    for (const part of button.querySelectorAll(":scope > .sl-hidden")) {
-      part.classList.replace("sl-hidden", "search-sr-only")
+    if (!button) return
+    const label = button.querySelector("span[aria-hidden]")
+    const labelText = label?.textContent?.trim()
+    const keyNodes = [...button.querySelectorAll("kbd > kbd")].filter(key => key.textContent?.trim())
+    const keys = keyNodes.map(key => key.textContent.trim())
+    if (labelText && keys.length) {
+      button.setAttribute("aria-label", labelText + ", " + keys.join(" "))
+      // Whitespace between flex children keeps layout unchanged while separating visible text for axe.
+      label.after(" ")
+      for (const key of keyNodes.slice(0, -1)) key.after(" ")
     }
-    label.removeAttribute("aria-hidden")
-    button.removeAttribute("aria-label")
   })
   const root = document.documentElement
   const colors = ${JSON.stringify({ light: light["docs.page.bg"], dark: dark["docs.page.bg"] })}

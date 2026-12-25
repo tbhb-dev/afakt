@@ -33,9 +33,14 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("install: %w", err)
 	}
 
-	current, err := u.apply(ctx, newest)
+	current, err := u.apply(ctx, newest, true)
 	if err == nil {
 		err = u.Programs.LinkCommands()
+	}
+
+	// The next update then tries at once. This claims none: only one that ran says so.
+	if err == nil && u.State.Load().Error != "" {
+		err = u.State.Save(Record{}) //nolint:exhaustruct_v5 // An empty one.
 	}
 
 	if err != nil {
@@ -49,13 +54,19 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 // finishes what a stopped run left. It returns the version whose afakt runs
 // afterwards, which can be newer than the list. The caller holds the lock.
 //
+// With repair, it downloads a version that's there anew. Without, it downloads only
+// one that isn't.
+//
 //nolint:wrapcheck // The caller names the release.
-func (u Updater) apply(ctx context.Context, release Release) (string, error) {
+func (u Updater) apply(ctx context.Context, release Release, repair bool) (string, error) {
 	u.Folders.Clean(release.Version())
 
-	err := release.Verify(ctx)
-	if err == nil {
-		err = release.Install(ctx)
+	wanted, err := u.wanted(release, repair)
+	if err == nil && wanted {
+		err = release.Verify(ctx)
+		if err == nil {
+			err = release.Install(ctx)
+		}
 	}
 
 	if err == nil {
@@ -71,6 +82,18 @@ func (u Updater) apply(ctx context.Context, release Release) (string, error) {
 	}
 
 	return u.Programs.Current()
+}
+
+// wanted reports whether to download release. A repair leaves out a release that no
+// link would lead to, such as one from a list that's older than the installation.
+func (u Updater) wanted(release Release, repair bool) (bool, error) {
+	if !repair {
+		return !u.Folders.Has(release.Version()), nil
+	}
+
+	current, updater, err := u.linked()
+
+	return current == release.Version() || moves(release, current, updater), err
 }
 
 // move makes a link lead to release if it's missing or leads to an older version.
