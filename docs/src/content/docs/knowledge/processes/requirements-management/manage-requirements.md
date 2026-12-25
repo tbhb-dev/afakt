@@ -133,8 +133,6 @@ Each record has its own ID, and it never changes. This prints a new one:
 bazelisk run //cmd/af -- kb generate-id
 ```
 
-For an agent, the ID is in the `id` field of a JSON object. [`af kb generate-id`](../../../manual/reference/commands/af/af-kb-generate-id.1.md) describes the output.
-
 ## Add a part of afakt
 
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.

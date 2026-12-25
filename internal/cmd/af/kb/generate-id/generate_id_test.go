@@ -21,17 +21,22 @@ import (
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-// execute runs the command as at this time, and writes to out.
-func execute(t *testing.T, format string, out io.Writer, milliseconds int64) error {
+// execute runs the command as at this time for an agent, and writes to out.
+func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) error {
 	t.Helper()
+
+	var flags *cmdutil.OutputFlags
 
 	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
 	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out},
 		func() (cmdutil.OutputMode, error) {
-			return cmdutil.OutputMode{Format: format, Agent: false}, nil
+			env := map[string]string{"AI_AGENT": "1"}
+
+			return flags.Mode(func(name string) string { return env[name] }, false)
 		},
 		func() time.Time { return time.UnixMilli(milliseconds) })
-	cmd.SetArgs([]string{}) // Cobra reads os.Args for nil.
+	flags = cmdutil.RegisterOutputFlags(cmd)
+	cmd.SetArgs(append([]string{}, args...)) // Cobra reads os.Args for nil.
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
 	return errors.Join(cmd.ExecuteContext(t.Context()))
@@ -69,7 +74,7 @@ func TestIDs(t *testing.T) {
 		for _, milliseconds := range []int64{earlier, earlier, later} {
 			var out bytes.Buffer
 
-			err := execute(t, cmdutil.ModePlain, &out, milliseconds)
+			err := execute(t, &out, milliseconds)
 			if err != nil || !line.Match(out.Bytes()) {
 				// The random digits stay out of the message, so rapid can shrink.
 				run.Logf("output %q, %v", out.String(), err)
@@ -86,16 +91,31 @@ func TestIDs(t *testing.T) {
 	})
 }
 
+func TestOnlyAnOptionMakesJSON(t *testing.T) {
+	t.Parallel()
+
+	for option, want := range map[string]bool{
+		"--json": true, "--format=json": true, "--json=false": false, "--plain": false,
+	} {
+		var out bytes.Buffer
+
+		err := execute(t, &out, 0, option)
+		if err != nil || strings.HasPrefix(out.String(), "{") != want {
+			t.Errorf("%s: %q, %v", option, out.String(), err)
+		}
+	}
+}
+
 func TestFailedWrite(t *testing.T) {
 	t.Parallel()
 
 	reader, closed := io.Pipe()
 	_ = reader.Close() // It never fails.
 
-	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
-		err := execute(t, format, closed, 0)
+	for _, option := range []string{"--plain", "--json"} {
+		err := execute(t, closed, 0, option)
 		if !errors.Is(err, io.ErrClosedPipe) {
-			t.Errorf("%s: %v", format, err)
+			t.Errorf("%s: %v", option, err)
 		}
 	}
 }

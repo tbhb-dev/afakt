@@ -29,21 +29,25 @@ func NewCmdGenerateID(
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "generate-id", "Print a new ID for a record"
 	cmd.Long = "Print a new ID for the x-afakt-id field of a record or page.\n" +
+		"The output is the ID alone, for agents too, unless an option asks for JSON.\n" +
 		"Exit 0 with the ID, and 1 for a wrong argument or a failed write."
 	cmd.Example = "  af kb generate-id"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		output, err := mode()
+		// mode checks the options. Its format doesn't count, because an agent or
+		// AFAKT_OUTPUT would turn the one ID to paste into JSON.
+		_, err := mode()
 		if err != nil {
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		id := typeid.Suffix(now())
+		newID := typeid.Suffix(now())
 
-		if output.Format == cmdutil.ModeJSON {
-			err = cmdutil.WriteJSON(deps.Stdout, report{SchemaVersion: "v1", ID: id})
+		if command.Flag(cmdutil.ModeJSON).Value.String() == "true" ||
+			command.Flag("format").Value.String() == cmdutil.ModeJSON {
+			err = cmdutil.WriteJSON(deps.Stdout, report{SchemaVersion: "v1", ID: newID})
 		} else {
-			_, err = fmt.Fprintln(deps.Stdout, id)
+			_, err = fmt.Fprintln(deps.Stdout, newID)
 		}
 
 		if err != nil {

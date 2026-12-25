@@ -39,7 +39,9 @@ The command doesn't read or write any file, so it works in any folder.
 : Write plain text.
 
 `--format FORMAT`
-: Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, and `plain` otherwise, even in a terminal.
+: Write `human`, `plain`, or `json`. `human` and `plain` both write the ID alone.
+
+Only `--json` or `--format json` writes JSON. Without them, the command writes the ID alone, for an agent too, and also when `AFAKT_OUTPUT` is `json`. An unknown value of `AFAKT_OUTPUT` is still an error if no option sets the format.
 
 ## JSON output
 
@@ -67,8 +69,8 @@ Print an ID.
 af kb generate-id
 ```
 
-Print it as plain text for a script, also when an agent runs the command.
+Print it in a JSON object.
 
 ```sh
-af kb generate-id --plain
+af kb generate-id --json
 ```
