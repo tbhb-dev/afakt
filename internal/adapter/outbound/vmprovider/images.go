@@ -334,11 +334,7 @@ func (from source) fetchPrivate(
 			". Start afakt server and this command with the same HOME."})
 	}
 
-	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
-	}
-
-	return digest, nil
+	return digest, errors.Join(err)
 }
 
 // naming puts image in front of the message of a coded error, which is all that a
