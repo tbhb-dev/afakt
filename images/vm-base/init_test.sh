@@ -29,3 +29,17 @@ echo '-t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs ./new/run/afakt' 
 cmp guestconn/client.key new/run/afakt/guestconn/client.key
 find new/run/afakt/guestconn \( -type d -perm 700 -o -type f -perm 600 \) >private
 printf 'new/run/afakt/%s\n' guestconn guestconn/client.key | cmp - private
+
+# step writes nothing when there is no console or a write fails, and succeeds.
+sed -n '/^step() {/,/^}$/p' "$init" >stepfn
+printf 'step missing %s/none\nstep full /dev/full\n' "$TEST_TMPDIR" >>stepfn
+sh -eu stepfn 2>err
+test ! -e none
+test ! -s err
+# Every step from the first disk mount to switch_root announces itself.
+for want in "mount base" "mount work check" "umount work check" \
+  "check scratch blank" "format scratch" "mount scratch" "mount overlay" \
+  "mount work" "bind state" "bind tmp" "copy guest" "copy guestconn" \
+  "move mounts" "switch_root"; do
+  grep -qF "step \"$want\"" "$init"
+done
