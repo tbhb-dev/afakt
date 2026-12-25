@@ -83,10 +83,12 @@ go_test(
         "//internal/app/llmgateway",
         "//internal/app/llmprofiles",
         "//internal/app/secrets",
+        "//internal/bootstrap/watchdog",
         "//internal/config",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/driver/service",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -92,7 +93,7 @@ func (s *serverSocket) dial(ctx context.Context) (net.Conn, error) {
 // connect returns a connection only to a server that runs as the supervisor's own
 // user, and sends nothing. It makes and changes no file.
 func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
-	err := files.CheckOwnedDir(filepath.Dir(s.path))
+	err := host.New().CheckOwnedDir(filepath.Dir(s.path))
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):

@@ -72,6 +72,23 @@ func attach(life io.Reader, discard, remove, turnOff func()) attachment {
 	return attachment{gone: gone, remove: remove, turnOff: turnOff, claimed: claimed}
 }
 
+// attachClient watches life for the command that waits for the main process. The
+// bool says at the end whether to delete the workload's folder: always for client's
+// Remove, and otherwise if the main process never started.
+func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *atomic.Bool) {
+	discard := new(atomic.Bool)
+	discard.Store(client.Remove)
+
+	return attach(life, func() {
+		discard.Store(true)
+		stopping.request(true, nil)
+	}, func() {
+		if client.Remove {
+			stopping.request(true, nil)
+		}
+	}, stopping.stop), discard
+}
+
 // start reports whether the main process may start.
 func (a attachment) start() bool {
 	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
@@ -206,11 +223,11 @@ func awaitExit(job net.Conn, next *uint64) (string, bool) {
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
-// full disk, it tries again until it works or the machine has ended.
-func keepExit(ended <-chan struct{}, dir string, status int) {
-	for logged := false; ; logged = true {
+// full disk, it tries again until it works, and a last time once over has closed.
+func keepExit(over <-chan struct{}, dir string, status int) {
+	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
-		if err == nil {
+		if err == nil || last {
 			return
 		}
 
@@ -219,8 +236,8 @@ func keepExit(ended <-chan struct{}, dir string, status int) {
 		}
 
 		select {
-		case <-ended:
-			return
+		case <-over:
+			last = true
 		case <-time.After(followDelay):
 		}
 	}

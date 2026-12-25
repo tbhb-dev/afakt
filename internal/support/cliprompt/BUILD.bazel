@@ -27,9 +27,15 @@ go_test(
     srcs = [
         "cliprompt_internal_test.go",
         "decoder_internal_test.go",
+        "extended_internal_test.go",
         "reader_internal_test.go",
         "secret_internal_test.go",
         "terminal_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     data = glob(["testdata/**"]),
     embed = [":cliprompt"],
@@ -37,5 +43,6 @@ go_test(
         "//internal/driver/terminal/host",
         "//vendor/github.com/creack/pty",
         "//vendor/golang.org/x/term",
+        "//vendor/pgregory.net/rapid",
     ],
 )

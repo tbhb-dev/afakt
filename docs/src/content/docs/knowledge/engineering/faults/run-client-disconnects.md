@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:25:38Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBusyGuest"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBeforeStart"
+  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestAbandonedRun"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
     shows: stand-in
@@ -49,7 +49,7 @@ The supervisor stops a main process that has started. Someone loses running work
 
 ## Cause
 
-A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. Probability is 4 because people close terminals all the time, as with [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
+A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
 ## Prevention
 

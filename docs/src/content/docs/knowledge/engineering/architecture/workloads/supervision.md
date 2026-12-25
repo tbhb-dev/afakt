@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:30:00Z"
+  at: "2026-12-25T01:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -363,6 +363,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **The supervisor still talks to an older guest,** the one in the [VM image that afakt boots](vm-images.md#in-the-first-iteration). The guest on `main` only speaks the [new protocol](vm-control-api.md#in-the-first-iteration). For that one, `internal/adapter/supervisor` has the supervisor's end, from the sign-in to the save of the disks. Only tests use this code yet, and one of them boots a real virtual machine on a Mac.
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to connect after the boot, and 1 second to power off after it has saved its disks.
+- **A stop during the boot** cancels it. Once the guest has connected, the workload's command may run already. The supervisor then gives the boot 2 seconds to finish, because only a guest that's ready can save. Without a save, the caller hears that the stop is unsaved, and the disks stay.
 - **The host doesn't store logs.** Output stays in the guest.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.

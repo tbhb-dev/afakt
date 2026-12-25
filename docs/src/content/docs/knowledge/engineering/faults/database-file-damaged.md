@@ -6,7 +6,7 @@ x-afakt-id: 01mafp2750edhvab9xs3zqt4a5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T03:14:33Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -20,7 +20,7 @@ x-afakt-relations:
   can-cause: [secrets-database-mismatch.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/sqlite/store.go
-    names: [Open]
+    names: [Open, address]
   - file: internal/bootstrap/server/store.go
     names: [openStore]
 ---
@@ -43,7 +43,7 @@ A failing disk, or another program that writes to the file. Reproduced by fillin
 
 ## Prevention
 
-SQLite's own protection against half-finished writes. afakt doesn't copy the file.
+SQLite's own protection against half-finished writes. The server also waits at each commit until the disk has it, so that a power loss doesn't undo what's saved. afakt doesn't copy the file.
 
 ## Detection
 
