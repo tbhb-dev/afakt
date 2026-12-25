@@ -232,7 +232,7 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 ## In the first iteration
 
 - **The limits on CPU, memory, and disks** are there, with fixed sizes.
-- **There's no network,** so traffic limits, breakers, and the block have nothing to do yet.
+- **There's no network beyond the model,** so traffic limits, breakers, and the block have nothing to do yet.
 - **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files.
 - **Time limits don't exist** for local workloads.
 

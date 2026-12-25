@@ -323,16 +323,16 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 ## In the first iteration
 
-- **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway runs on a Mac only, and no workload uses it yet.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is in `internal/bootstrap/workload`, and no supervisor calls it yet: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container.
+- **A workload has no secrets, and gets to its model at most.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
+- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`: `newModelProxy` is the proxy, `newModelDialer` connects the guest to it, and `allowModel` adds the name, the certificate, and the settings to a new container. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
-The first agent in a workload is going to need these parts (planned):
+An agent in a workload uses these parts:
 
-- **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
+- **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
-- **Each request has the LLM profile** that a person chose for the workload.
+- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and refuse to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
 
 ## Open questions
 

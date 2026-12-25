@@ -43,7 +43,7 @@ x-afakt-code:
 
 A workload has no network card. Its programs connect through tunnels in the [connection to the guest](guest-connection-breaks.md), and the supervisor connects to the real server. That one can be down, or the computer can lose its network or its name server.
 
-The parts for this are in place, but nothing starts them yet. Today, a workload has no network, and the supervisor's code refuses each tunnel. For requests to a model, there's [a page of its own](provider-unreachable.md).
+The parts for this are in place, but nothing starts them yet. Today, a workload gets to its model at most, and the supervisor refuses every other tunnel. For requests to a model, there's [a page of its own](provider-unreachable.md).
 
 ## Effect
 
@@ -65,7 +65,7 @@ The program sees its connection open and then break, such as with `connection re
 - afakt refuses the address, because it isn't public.
 - The workload already has 64 open connections, or has opened 64 in the last second.
 
-The supervisor's code doesn't log a reason yet either.
+Without an LLM profile, the supervisor doesn't log a reason either.
 
 ## Handling
 
