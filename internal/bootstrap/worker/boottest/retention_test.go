@@ -57,7 +57,8 @@ func TestBootOutlastsDownload(t *testing.T) {
 	var shared, attempt time.Duration
 
 	history := conn.GetWorkflowHistory(
-		ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+		ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+	)
 	for history.HasNext() {
 		event, err := history.Next()
 		check(t, err)
