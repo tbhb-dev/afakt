@@ -6,15 +6,15 @@ sidebar:
 description: Check a pull request before pushing.
 tags: [af, cli, docs]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.346
-    model: anthropic:claude-sonnet-5-6
+    model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:f5a58a94b466ffb8
-    at: "2026-12-24T03:10:00Z"
+    session: sha-256-64:209d5a61924cb24f
+    at: "2026-12-25T02:01:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

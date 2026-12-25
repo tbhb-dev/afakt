@@ -6,7 +6,7 @@ x-afakt-id: 01mamewh9af748yxgvawqbt84j
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T22:55:00Z"
+  at: "2026-12-25T02:01:00Z"
 ---
 
 # Frontmatter reference

@@ -6,15 +6,15 @@ sidebar:
 description: Find mistakes in knowledge base pages.
 tags: [af, cli, docs]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
-    harness: codex:0.177.1
-    model: openai:gpt-6.2-sol
-    effort: medium
-    surface: exec
-    session: sha-256-64:0433827744f245b7
-    at: "2026-12-23T11:47:04Z"
+    harness: claude-code:2.1.346
+    model: anthropic:claude-opus-5-6
+    effort: high
+    surface: sdk-cli
+    session: sha-256-64:209d5a61924cb24f
+    at: "2026-12-25T02:01:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -84,7 +84,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 : More than one page declares the same permanent ID (`x-afakt-id`). The finding shows the path of the other page. Assign a distinct ID to the newer page.
 
 `link.broken`
-: A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
+: A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites, to files that aren't pages, and in the comments of an MDX page.
 
 `page.bad-outline`
 : A heading or block is in the wrong place, or pages with this `type` don't have that section. The finding shows the right order. If more than one section is in the wrong order, only the first gets a finding.
