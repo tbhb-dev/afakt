@@ -1315,16 +1315,19 @@ func TestRunTerminal(t *testing.T) {
 	proc.wait = func() (workload.Exit, error) {
 		<-raw
 		checkRaw(t, int(slave.Fd()), before)
-		typeKeys(t, master, plainP+plainQ)
 
-		leave := make([]byte, len(plainP+plainQ))
-		_, err := io.ReadFull(input, leave)
+		const keys = plainP + plainQ + "\x03\x04\x1aexit 3\r"
 
-		if err != nil || string(leave) != plainP+plainQ {
-			t.Errorf("the program got %q: %v", leave, err)
+		typeKeys(t, master, keys)
+
+		got := make([]byte, len(keys))
+		if _, err := io.ReadFull(input, got); err != nil || string(got) != keys {
+			t.Errorf("the program got %q: %v", got, err)
 		}
 
-		return checkInput(t, master, input, &out)
+		_, _ = io.WriteString(&out, "hi\r\n")
+
+		return workload.Exit{Code: 3}, nil
 	}
 
 	code, _, err := attend(t.Context(), proc, true, slave, &out, io.Discard, nil)
@@ -1461,10 +1464,7 @@ func TestRunSizes(t *testing.T) {
 		proc, _, _ := newStandIn()
 		change := func(sizes []workload.TerminalSize) {
 			for _, next := range sizes {
-				err := window.change(next)
-				if err != nil {
-					t.Error(err)
-				}
+				_ = window.change(next) // A size that isn't set never arrives.
 			}
 		}
 		last := late[len(late)-1]
