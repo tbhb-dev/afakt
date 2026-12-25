@@ -48,15 +48,7 @@ func epoch() time.Time { return time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC) }
 func (f *fixture) served(role string) string {
 	f.t.Helper()
 
-	if role == metadata.ROOT {
-		return f.rootFile
-	}
-
-	if role != metadata.TIMESTAMP {
-		role = "*." + role
-	}
-
-	names, err := filepath.Glob(filepath.Join(f.dir, "metadata", role+".json"))
+	names, err := filepath.Glob(filepath.Join(f.dir, "metadata", "*"+role+".json"))
 	if err != nil || len(names) != 1 {
 		f.t.Fatal("want one file of", role, names, err)
 
@@ -111,6 +103,9 @@ func (f *fixture) expire(expired []bool) []time.Time {
 	return until
 }
 
+// stored is where the host has the file of role.
+func (f *fixture) stored(role string) string { return filepath.Join(f.state, role+".json") }
+
 // cache gives the host a state directory, empty or with the server's files, as
 // it has them when they have expired since it downloaded them.
 func (f *fixture) cache(cached bool) {
@@ -120,8 +115,7 @@ func (f *fixture) cache(cached bool) {
 
 	for _, role := range files() {
 		if cached {
-			path := filepath.Join(f.state, role+".json")
-			check(f.t, os.WriteFile(path, f.read(f.served(role)), 0o600))
+			check(f.t, os.WriteFile(f.stored(role), f.read(f.served(role)), 0o600))
 		}
 	}
 }
@@ -247,7 +241,7 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		// The host's own copy is wrong, and the server's is right.
 		until := list.expire(expired)
 		list.cache(true)
-		list.forge(filepath.Join(list.state, role+".json"))
+		list.forge(list.stored(role))
 
 		_, err := list.late("")
 		if err == nil || err.Error() != message(expired, until) {
