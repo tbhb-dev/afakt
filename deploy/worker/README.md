@@ -9,7 +9,11 @@ Run these commands from `deploy/worker`. Install the release binary as `~/.local
 
 Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PATH`. Give the worker account unattended read access to the Git repository and the `ghcr.io/tbhb-dev/afakt` package. On Linux use `/usr/bin/python3`. On Windows install Python for all users.
 
+### Choose a version
+
 Every two minutes the updater selects the highest numeric dev tag. To pin a version, write its full Git tag including the plus sign to `~/.config/afakt/pin` on Linux, `~/Library/Application Support/dev.afakt/pin` on macOS, or `$env:ProgramData\afakt\bin\pin` on Windows. Use UTF-8 without a byte order mark. An invalid pin stops updates. Remove the file to resume. Switching versions requires a retained release with a Cosign bundle. Older releases lack these bundles.
+
+### During an update
 
 The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If the old binary doesn't stay up either, the updater still installs the next newer release by itself.
 
