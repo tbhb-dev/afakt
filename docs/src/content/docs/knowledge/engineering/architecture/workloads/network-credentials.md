@@ -108,6 +108,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 - **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
 - **afakt never switches to another LLM profile by itself.** Picking one automatically may come later.
 - **A new version of the secret,** or a profile that somebody points to another secret, applies from the next request. The launch doesn't restart.
+- **To stop every profile,** end the server. [Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps.
 
 ### Settings in the guest
 

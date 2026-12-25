@@ -46,6 +46,8 @@ type plan struct {
 	deadline bool // The limit is the caller's deadline.
 	cancel   time.Duration
 	steps    []step // The last one repeats.
+
+	telemetry *faults.Telemetry //exhaustruct:optional
 }
 
 // GoString is how rapid prints a plan of a failed case.
@@ -181,6 +183,7 @@ func play(t *testing.T, run *rapid.T, called plan) *outcome {
 		defer cancel()
 
 		opts, start := options(done, called.allowed, called.limit), time.Now()
+		opts.Telemetry = called.telemetry
 
 		if called.deadline {
 			opts.Limit = hour

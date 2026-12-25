@@ -73,6 +73,8 @@ The terminal hides everything that arrives from the prompt until the command end
 
 ## After a suspected leak
 
+[Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps that work today. Once `afakt secret` exists:
+
 1. Revoke the value at the vendor. `afakt secret view` prints the address for its type.
 2. Run `afakt secret rotate` with a new value.
 3. Read the audit entries of the secret for uses that nobody expected.
