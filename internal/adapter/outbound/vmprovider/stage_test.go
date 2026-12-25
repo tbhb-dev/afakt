@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults/faultstest"
 )
 
 // A wrong digest fails the launch before the supervisor, and so any guest,
@@ -318,6 +320,25 @@ func TestLaunchLog(t *testing.T) {
 		if !regexp.MustCompile(want).Match(log) || named != (len(logs) == 0) {
 			t.Errorf("%d failures: %v, logs %q, %s", failures, err, logs, log)
 		}
+	}
+}
+
+// Each call of a launch's downloads gets to the telemetry of the provider.
+func TestLaunchTelemetry(t *testing.T) {
+	t.Parallel()
+
+	var spec workload.WorkloadSpec
+
+	provider := standInProvider(t, newFixtureRegistry(t), "exit 0")
+	telemetry, ended := faultstest.NewTelemetry(t)
+	provider.Telemetry, spec.ImageRef = telemetry, fixtureImage
+
+	_, err := provider.Launch(t.Context(), spec)
+	names := slices.Compact(slices.Sorted(slices.Values(ended())))
+
+	if !errors.Is(err, workload.ErrStopped) ||
+		!slices.Equal(names, []string{"vmimage.download", "vmimage.resolve"}) {
+		t.Errorf("got the spans %v and %v", names, err)
 	}
 }
 

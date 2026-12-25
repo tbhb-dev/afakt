@@ -43,6 +43,7 @@ type Fetcher struct {
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
 	Reporter  faults.Reporter   // Gets each fault. Fetches at the same time share it. Nil drops them.
+	Telemetry *faults.Telemetry // Records each call to the registry. Nil records nothing.
 	// Verify gets the digest that the reference stands for and the Sigstore bundles
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
@@ -100,7 +101,7 @@ func (f Fetcher) open(reference string) (*pull, error) {
 func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
-		Fault: fault, Reporter: p.Reporter,
+		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
 	}
 }
 
