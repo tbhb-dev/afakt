@@ -133,5 +133,3 @@ If memory was the reason, start fewer programs at once in the next workload, suc
 ### Not built yet
 
 A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. The plan is that they go on waiting, because [silence doesn't end a session](../architecture/workloads/supervision.md#unresponsive-guest). Nobody has decided whether they should say so.
-
-The guest in the VM image that afakt boots today ignores a cancel. The next image has the change.
