@@ -58,7 +58,7 @@ Between commands, the container stays up. Unless you gave [`create`](../../refer
 3. Your afakt server gets the request from the supervisor, with the workload's ID and the LLM profile. A program in the workload can't change either.
 4. There, the credential takes the place of the program's placeholder, and the request goes to the model provider. An answer comes back the same way.
 
-That way, the credential never enters the virtual machine or its supervisor. If the server stops, the workload keeps running, and its requests work again once the server is back.
+That way, afakt never gives the credential to the virtual machine or its supervisor. It doesn't check what a request contains, so a program can send the provider [everything that it can read](../../../knowledge/engineering/security/threats/data-sent-to-the-model-provider.md) in the workload. If the server stops, the workload keeps running, and its requests work again once the server is back.
 
 ## Why there's a supervisor for each workload
 
