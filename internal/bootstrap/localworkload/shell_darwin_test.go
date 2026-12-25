@@ -6,6 +6,7 @@ package localworkload //nolint:testpackage // Exercise the terminal lifecycle wi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -50,15 +51,25 @@ type shellProcess struct {
 func (p shellProcess) Stdin() io.WriteCloser        { return p.stdin }
 func (p shellProcess) Wait() (workload.Exit, error) { return p.wait() }
 
+// Signal can't kill the shell, so whoever tries has to say that it may go on.
+func (shellProcess) Signal(signal workload.Signal) error {
+	if signal == workload.Kill {
+		return io.ErrClosedPipe
+	}
+
+	return nil
+}
+
 const (
 	normalExit = "exit"
 	xterm      = "xterm"
+	canceled   = "canceled"
 )
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", "canceled"} {
+	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", canceled} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 
@@ -102,7 +113,7 @@ func checkShell(t *testing.T, scenario string) {
 				switch scenario {
 				case normalExit:
 					return checkInput(t, master, reader, stdout)
-				case "canceled":
+				case canceled:
 					cancel()
 					<-ctx.Done()
 
@@ -182,6 +193,11 @@ func checkShellResult(t *testing.T, scenario string, code int, err error, output
 	if scenario == normalExit && (code != 3 || err != nil || output != "hi\r\n") ||
 		scenario != normalExit && err == nil {
 		t.Fatalf("shell status %d, error %v, output %q", code, err, output)
+	}
+
+	// Nobody can reach a shell anymore whose afakt was told to end.
+	if (scenario == canceled) != strings.Contains(fmt.Sprint(err), stillRunning) {
+		t.Errorf("%s: %v", scenario, err)
 	}
 }
 

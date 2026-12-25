@@ -7,6 +7,7 @@ package vmprovider //nolint:testpackage // Exercise the private main process pro
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -235,19 +236,83 @@ func TestDisconnectBusyGuest(t *testing.T) {
 	}
 }
 
-// A command that goes before its main process starts leaves nothing to start.
-func TestDisconnectBeforeStart(t *testing.T) {
+// takesTerm sends to a guest that takes a signal once its main process has started,
+// which ends the process.
+func takesTerm(t *testing.T, starts <-chan time.Time, ended chan struct{}) sendFunc {
+	t.Helper()
+
+	return func(signal workload.Signal, deadline time.Time) bool {
+		select {
+		case <-starts:
+			if signal != workload.Terminate {
+				t.Errorf("signal %s", signal)
+			}
+
+			close(ended)
+
+			return true
+		case <-time.After(time.Until(deadline)):
+			return false
+		}
+	}
+}
+
+// A command that goes before its main process starts leaves nothing to start. If it
+// goes later, the process gets its signal once it runs, and a start that hangs ends
+// with the machine. Only --rm deletes the disks of a workload that may have run.
+func TestAbandonedRun(t *testing.T) {
 	t.Parallel()
 
-	life, lifeEnd := io.Pipe()
-	discarded := make(chan struct{})
-	attached := attach(life, func() { close(discarded) }, nil, nil)
+	const never = time.Hour
 
-	_ = lifeEnd.Close()
-	<-discarded
+	for name, test := range map[string]struct {
+		starts  time.Duration // Zero is before the command goes.
+		early   bool          // The command goes before it could start anything.
+		stopped time.Duration // When the machine ends without --rm.
+	}{
+		"before the start":     {early: true, stopped: 0},
+		"during a slow start":  {starts: disconnectGrace / 2, stopped: never},
+		"after the start":      {starts: 0, stopped: never},
+		"during a stuck start": {starts: never, stopped: disconnectGrace + killLimit},
+	} {
+		for _, remove := range []bool{true, false} {
+			t.Run(fmt.Sprint(name, ", --rm ", remove), func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					life, lifeEnd := io.Pipe()
+					stopping, ended := newHalt(), make(chan struct{})
+					attached, discard := attachClient(life, Client{Remove: remove}, stopping)
+					started := !test.early && attached.start()
+					want, began := test.stopped, time.Now()
 
-	if attached.start() {
-		t.Fatal("started")
+					if remove && test.stopped == never {
+						want = test.starts
+					}
+
+					go attached.abandon(takesTerm(t, time.After(test.starts), ended), ended)
+
+					_ = lifeEnd.Close()
+
+					select {
+					case <-stopping.stopped.Done():
+					case <-time.After(never):
+					}
+
+					took := time.Since(began)
+
+					synctest.Wait()
+
+					if took != want || started == test.early || attached.start() ||
+						discard.Load() != (remove || test.early) ||
+						(stopping.forced.Err() != nil) != (remove || test.early) {
+						t.Fatalf("stopped after %v, want %v, started %v, delete %v, forced %v",
+							took, want, started, discard.Load(), stopping.forced.Err())
+					}
+
+					time.Sleep(never) // Whatever still waits has given up by then.
+				})
+			})
+		}
 	}
 }
 
@@ -323,12 +388,13 @@ func TestFollowFailsGuest(t *testing.T) {
 }
 
 // A status that can't be written is written once there's space again. If the
-// machine ends first, the process counts as ended with an unknown status.
+// machine ends first, one last try is left. After that, the status is unknown.
 func TestKeepExit(t *testing.T) {
 	t.Parallel()
 
 	for name, want := range map[string]string{
 		"space again": "one exited 3 ;", "machine ends": "one lost - ;",
+		"space at the end": "one exited 3 ;",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -356,10 +422,12 @@ func TestKeepExit(t *testing.T) {
 				default:
 				}
 
-				if name == "machine ends" {
-					close(ended)
-				} else {
+				if name != "machine ends" {
 					allow(privateDir)
+				}
+
+				if name != "space again" {
+					close(ended)
 				}
 
 				<-kept
