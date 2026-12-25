@@ -116,3 +116,8 @@ x-afakt-rules:
 x-afakt-exceptions:
   - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
   - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - boundaries.yaml
+    - ../go.yaml

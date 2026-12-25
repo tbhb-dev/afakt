@@ -40,8 +40,14 @@ go_test(
         "export_test.go",
         "guard_test.go",
         "input_test.go",
+        "property_test.go",
         "serve_test.go",
         "violation_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=20",
+        "-rapid.nofailfile",
     ],
     embed = [":guestconn"],
     visibility = ["//:__pkg__"],
@@ -49,5 +55,6 @@ go_test(
         "//api/guest/v1",
         "//internal/domain/workload",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

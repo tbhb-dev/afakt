@@ -81,3 +81,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One short sentence can say what the module is for, and all its code serves that purpose.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - layout.yaml
+    - ../go/boundaries.yaml

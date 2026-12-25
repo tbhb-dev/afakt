@@ -12,7 +12,7 @@
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
@@ -177,27 +177,6 @@ filegroup(
     visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
 )
 
-CONVERT_RULES = [
-    ":node_modules/remark-gfm",
-    ":node_modules/remark-parse",
-    ":node_modules/unified",
-    ":node_modules/yaml",
-]
-
-# Goes away with the last Markdown standard.
-js_binary(
-    name = "convert_rules",
-    data = CONVERT_RULES,
-    entry_point = "convert-rules.mjs",
-)
-
-js_test(
-    name = "convert_rules_test",
-    size = "small",
-    data = CONVERT_RULES + ["convert-rules.mjs"],
-    entry_point = "convert-rules.test.mjs",
-)
-
 js_test(
     name = "cue_test",
     size = "medium",
@@ -209,6 +188,7 @@ js_test(
         ":node_modules/remark-parse",
         ":node_modules/unified",
         ":node_modules/yaml",
+        ":schema",
         ":shared_cue_schema",
         "@afakt_rules//pins:cue",
     ],
