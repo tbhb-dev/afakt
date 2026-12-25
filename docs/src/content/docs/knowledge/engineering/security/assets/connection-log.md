@@ -45,4 +45,4 @@ Never by afakt. `delete` keeps it, so that it's still there after an attack.
 
 Only the user can open the file. It never grows past 10 MiB. In 10 minutes, connections to the model get at most 100 lines, and so do all others. A guest that uses up those lines can hide what it tries next. The next line of the same kind has the number of connections without a line. If none follows, the log doesn't show that any are missing.
 
-The guest can cause a connection entry by [asking for a connection](../controls/one-kind-of-guest-request.md). Each model request that fails because the server stops answering also adds a line. These fault entries contain fixed messages and no text from the guest. They count toward the 10 MiB file limit and are outside the limit of 100 connection entries in 10 minutes.
+The guest can cause a connection entry only by asking for a connection ([C4](../controls/one-kind-of-guest-request.md)). Each model request that fails because the server stops answering also adds a line. These fault entries contain fixed messages and no text from the guest. They count toward the 10 MiB file limit and are outside the limit of 100 lines in 10 minutes.
