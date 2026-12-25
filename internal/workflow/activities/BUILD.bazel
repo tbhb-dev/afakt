@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/support/faults",
         "//vendor/go.temporal.io/sdk/activity",
         "//vendor/go.temporal.io/sdk/temporal",
     ],

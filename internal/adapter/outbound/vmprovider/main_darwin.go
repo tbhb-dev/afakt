@@ -80,14 +80,15 @@ func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *a
 func (a attachment) start() bool { return a.claimed.CompareAndSwap(false, true) }
 
 // abandon waits for the command to go. A main process that still runs then gets
-// TERM, and KILL after disconnectGrace. If it outlives that by killLimit, its
-// machine goes too. ended closes when the process has ended.
-func (a attachment) abandon(send sendFunc, ended <-chan struct{}) {
+// first (HUP for a terminal, TERM otherwise), and KILL after disconnectGrace. If
+// it outlives that by killLimit, its machine goes too. ended closes when the
+// process has ended.
+func (a attachment) abandon(first workload.Signal, send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
 	defer a.remove()
 
-	if insist(send, ended, workload.Terminate, disconnectGrace) ||
+	if insist(send, ended, first, disconnectGrace) ||
 		insist(send, ended, workload.Kill, killLimit) {
 		return
 	}
@@ -175,6 +176,7 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 // keepExit records the main process's status in dir. If that fails, such as on a
 // full disk, it tries again until it works, and a last time once over has closed.
 func keepExit(over <-chan struct{}, dir string, status int) {
+	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
 		if err == nil || last {

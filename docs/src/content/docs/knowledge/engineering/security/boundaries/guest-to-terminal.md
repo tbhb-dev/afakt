@@ -6,7 +6,7 @@ sidebar:
 description: "The output, the errors, and the exit status of each command."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsqfkxb6b3m9e7g8pkq
 x-afakt-label: TB3
 x-afakt-relations:
@@ -24,7 +24,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 
 ## What crosses
 
-The output, the errors, and the exit status of each command.
+The output, the errors, and the exit status of each command. In the other direction, input crosses to the commands that `run`, `exec`, and `shell` start. With `run -it` and `shell`, the terminal's size crosses too, and so does what the terminal itself replies to a program in the guest ([R3](../threats/misleading-terminal-output.md)).
 
 ## What protects it
 

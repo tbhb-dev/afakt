@@ -29,4 +29,7 @@ It's one zone, because these processes and the user's other programs all have th
 - `afakt` to the registry ([TB5](../boundaries/command-to-registry.md))
 - Supervisor to the server ([TB6](../boundaries/supervisor-to-server.md))
 - Server to the model provider ([TB7](../boundaries/server-to-model-provider.md))
+- Supervisor to the internet ([TB8](../boundaries/supervisor-to-internet.md))
+- Server to the registry ([TB9](../boundaries/server-to-registry.md))
+- Server to the token and signature services ([TB10](../boundaries/server-to-signature-services.md))
 - `afakt` to the telemetry collector ([TB11](../boundaries/command-to-telemetry-collector.md))

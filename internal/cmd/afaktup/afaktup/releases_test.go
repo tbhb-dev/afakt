@@ -5,11 +5,13 @@ package afaktup_test
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
@@ -18,9 +20,11 @@ import (
 
 // run checks a command of afaktup, with the releases of site and a home folder
 // that the caller has set. A failure writes want to standard error, and any other
-// exit status writes it to standard output. The other stream stays empty. If not,
-// the test ends, because each step builds on the ones before.
-func run(t *testing.T, site *releasetest.Site, code int, want string, args ...string) {
+// exit status writes it to standard output. The other stream stays empty, apart from
+// what install tells a person. If not, the test ends, because each step builds on
+// the ones before. It returns what install tells a person, or otherwise what the
+// command wrote to the stream with want.
+func run(t *testing.T, site *releasetest.Site, code int, want string, args ...string) string {
 	t.Helper()
 
 	var (
@@ -40,10 +44,32 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 		written, empty = empty, written
 	}
 
-	if got != code || !strings.Contains(written.String(), want) || empty.Len() != 0 {
+	told := code == 0 && slices.Contains(args, "install") && stdout.String() == want
+	if got != code || !strings.Contains(written.String(), want) || empty.Len() != 0 && !told {
 		t.Fatalf("%q: exit %d, %q, %q; want %d, %q", args, got, &stdout, &stderr, code, want)
 	}
+
+	if told {
+		return stderr.String()
+	}
+
+	return written.String()
 }
+
+// must ends a test that can't go on.
+func must(t *testing.T, errs ...error) {
+	t.Helper()
+
+	err := errors.Join(errs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+const afakt = "afakt"
+
+// command is where a person finds a command of afaktup.
+func command(home, name string) string { return filepath.Join(home, ".local", "bin", name) }
 
 func setHome(t *testing.T, home string) {
 	t.Helper()
@@ -53,50 +79,64 @@ func setHome(t *testing.T, home string) {
 	}
 }
 
-// link makes version the installed one, in the folder below home where an earlier
-// command left its state.
-func link(t *testing.T, home, version string) {
-	t.Helper()
-
-	var root string
-
-	err := filepath.WalkDir(home, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.Name() == "state" {
-			root = filepath.Dir(path)
-
-			return fs.SkipAll
-		}
-
-		return err
-	})
-
-	target := filepath.Join("versions", version)
-
-	err = errors.Join(err, os.Symlink(target, filepath.Join(root, "current")),
-		os.Symlink(target, filepath.Join(root, "updater")))
-	if err != nil {
-		t.Fatal(err)
+// bundle has shell scripts as programs, so that no test starts a copy of itself.
+func bundle(version string) map[string]string {
+	files := map[string]string{"LICENSE": "a text"}
+	for _, name := range []string{afakt, "afakt-server", "afakt-workload", "afaktup"} {
+		files[name] = "#!/bin/sh\n# " + name + "\necho " + version + "\n"
 	}
+
+	return files
 }
 
-// On Windows, the folder doesn't come from the environment. The test then ends at
-// its first step, before it publishes a release.
-//
-//nolint:paralleltest // It sets HOME.
-func TestCheck(t *testing.T) {
-	site, home := releasetest.New(t), t.TempDir()
+// installs checks that install prints version alone, and that the commands then lead
+// to its files. It returns their folder, and what install tells a person.
+func installs(t *testing.T, site *releasetest.Site, home, version string) (string, string) {
+	t.Helper()
+
+	told := run(t, site, 0, version+"\n", "install")
+	program, err := filepath.EvalSymlinks(command(home, afakt))
+	must(t, err)
+
+	for file, want := range bundle(version) {
+		//nolint:gosec // The test's own folder.
+		got, err := os.ReadFile(filepath.Join(filepath.Dir(program), file))
+		if err != nil || string(got) != want {
+			t.Errorf("%s beside afakt: %q, %v", file, got, err)
+		}
+	}
+
+	run(t, site, 0, "newest   "+version+"\n", "check", "--plain")
+
+	return filepath.Dir(program), told
+}
+
+// emptyHome sets a new home folder. On Windows, the folder doesn't come from the
+// environment. The test then ends here, before it can change the user's own files.
+func emptyHome(t *testing.T, site *releasetest.Site) string {
+	t.Helper()
+
+	home := t.TempDir()
 
 	setHome(t, "")
-	run(t, site, 1, "no absolute home folder", "check")
+	run(t, site, 1, "no absolute home folder", "install")
 	setHome(t, home)
+	t.Setenv("PATH", "/usr/bin:/bin") // This computer may have its own afakt.
+
+	return home
+}
+
+//nolint:paralleltest // It sets HOME.
+func TestCheck(t *testing.T) {
+	site := releasetest.New(t)
+	emptyHome(t, site)
 	run(t, site, 1, "could not download the release list", "check")
 
-	files := map[string]string{"afakt": "a program", "LICENSE": "a text"}
-	first := site.Publish(t, files, false).Version
+	first := site.Publish(t, bundle(site.Next()), false).Version
 	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",
 		"check", "--plain")
 
-	link(t, home, first)
+	run(t, site, 0, first+"\n", "install")
 	run(t, site, 0, "newest   "+first+"\n", "check", "--plain")
 
 	second := site.Publish(t, nil, false).Version
@@ -104,4 +144,95 @@ func TestCheck(t *testing.T) {
 
 	site.Publish(t, nil, true)
 	run(t, site, 1, "wrong signature", "check")
+}
+
+//nolint:paralleltest // It sets HOME.
+func TestInstall(t *testing.T) {
+	site := releasetest.New(t)
+	home := emptyHome(t, site)
+	first := site.Publish(t, bundle(site.Next()), false).Version
+
+	folder, _ := installs(t, site, home, first)
+
+	// The same command repairs a program that's damaged, and one that's gone.
+	must(t, os.WriteFile(filepath.Join(folder, afakt), nil, 0o600),
+		os.Remove(filepath.Join(folder, "afakt-server")))
+	installs(t, site, home, first)
+
+	second := site.Publish(t, bundle(site.Next()), false).Version
+	installs(t, site, home, second)
+
+	// After a move of the home folder, every link leads to the old one. Without its
+	// lock file, the first version can't go away, and that doesn't fail an install.
+	moved := filepath.Join(t.TempDir(), "moved")
+	must(t, os.Remove(filepath.Join(folder, "in-use")), os.Rename(home, moved),
+		os.RemoveAll(command(moved, "")))
+	setHome(t, moved)
+
+	_, told := installs(t, site, moved, second)
+	for _, want := range []string{"downloading " + second, "warning: keep", "isn't on PATH"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("a person doesn't see %q: %q", want, told)
+		}
+	}
+}
+
+// A release that can't be used leaves the afakt that works.
+//
+//nolint:paralleltest // It sets HOME.
+func TestInstallKeepsWhatWorks(t *testing.T) {
+	site := releasetest.New(t)
+	home := emptyHome(t, site)
+	first := site.Publish(t, bundle(site.Next()), false).Version
+
+	installs(t, site, home, first)
+
+	forged := site.Publish(t, bundle(site.Next()), true)
+	run(t, site, 1, "wrong signature", "install")
+
+	if slices.Contains(site.Downloads(), forged.Platforms["linux_amd64"].Digest) {
+		t.Error("it downloaded a bundle with a wrong signature")
+	}
+
+	files := bundle(site.Next())
+	delete(files, "afakt-workload")
+
+	third := site.Publish(t, files, false).Version
+	run(t, site, 1, "error: failure: install "+third+": afakt-workload of "+third, "install")
+
+	// Only afaktup has moved.
+	run(t, site, 100, "afakt    "+first+"\nafaktup  "+third+"\n", "check", "--plain")
+}
+
+// A list from 30 hours ago stands for a clock that is 30 hours fast.
+//
+//nolint:paralleltest // It sets HOME.
+func TestCheckShowsBothTimesOfAnExpiredList(t *testing.T) {
+	site := releasetest.New(t)
+	site.Age = 30 * time.Hour
+
+	setHome(t, t.TempDir())
+	site.Publish(t, nil, false)
+
+	form := regexp.MustCompile(`\(valid until (\S+Z), computer clock (\S+Z); check the clock`)
+
+	for _, mode := range []string{"--plain", "--json"} {
+		got := run(t, site, 1, "the release list has expired", "check", mode)
+		t.Logf("afaktup check %s: %s", mode, got)
+
+		times := form.FindStringSubmatch(got)
+		if times == nil {
+			t.Fatalf("%s: no two times in %q", mode, got)
+		}
+
+		until, untilErr := time.Parse(time.RFC3339, times[1])
+		clock, clockErr := time.Parse(time.RFC3339, times[2])
+
+		// A timestamp lasts one day, so this one ended 6 hours ago.
+		late := clock.Sub(until) - 6*time.Hour
+		if untilErr != nil || clockErr != nil || late < 0 || late > time.Minute ||
+			time.Since(clock).Abs() > time.Minute {
+			t.Fatalf("%s: wrong times in %q", mode, got)
+		}
+	}
 }

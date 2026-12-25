@@ -1,2 +1,0 @@
-go test fuzz v1
-string("{\"client_id\":\"test\",\"name\":\"Test App\"}")

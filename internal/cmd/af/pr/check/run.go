@@ -179,13 +179,15 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
 }
 
-// checkDocs checks the front matter if the branch changes a page or its schema.
+// checkDocs checks the knowledge base if the branch changes a page or its schema.
+// The second test finds invalid MDX and inline exceptions without a reason.
 func (c *checker) checkDocs(ctx context.Context, base string) {
 	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test", "//docs:records_test"))
+		c.report.add("knowledge base", "", err)
 	}
 }
 
@@ -219,10 +221,13 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the architecture and format tests, and the two Go linters
+// checkLint runs the fault handling, architecture and format tests, and the two Go linters
 // outside the hook.
 func (c *checker) checkLint(ctx context.Context, base string) error {
-	args := []string{"--keep_going", "//:go_arch_lint_test", "//:format_test"}
+	args := []string{
+		"--keep_going", "--skip_incompatible_explicit_targets",
+		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
+	}
 
 	if !c.hook {
 		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)

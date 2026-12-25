@@ -23,7 +23,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -75,7 +76,7 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := files.TryLock(lock, files.Exclusive)
+	held, err := host.New().TryLock(lock, files.Exclusive)
 	if err != nil || held == nil {
 		t.Fatal(err)
 
@@ -112,7 +113,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 
 	for name, use := range map[string]func(Provider, *guest){
 		"reap": func(_ Provider, handle *guest) {
-			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
+			lock, _ := host.New().TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
 
 			<-handle.done
@@ -180,7 +181,7 @@ func checkReleased(t *testing.T, path string, use func()) {
 		use()
 		calls.Add(1)
 
-		lock, err := files.TryLock(path, files.Exclusive)
+		lock, err := host.New().TryLock(path, files.Exclusive)
 		if err != nil || lock == nil {
 			t.Fatalf("the lock isn't free after %d copies: %v", seen, err)
 
@@ -253,7 +254,8 @@ func isOpenOn(number int, want *unix.Stat_t) bool {
 }
 
 // failedStart launches a workload whose supervisor runs script, and returns the
-// error and the path of the log that the error names.
+// error and the path of the log that the error names. If the image's download has
+// to try again on a busy machine, its records come first in that log.
 func failedStart(t *testing.T, provider Provider) (string, error) {
 	t.Helper()
 
@@ -292,7 +294,8 @@ func TestFailedStartKeepsLog(t *testing.T) {
 			info, statErr := os.Stat(path)
 
 			if !errors.Is(err, workload.ErrStopped) || errors.Join(readErr, statErr) != nil ||
-				string(data) != "serve: no virtualization\n" || info.Mode().Perm() != privateFile {
+				!strings.HasSuffix(string(data), "serve: no virtualization\n") ||
+				info.Mode().Perm() != privateFile {
 				t.Fatalf("launch: %v, log: %q, %v, %v", err, data, readErr, statErr)
 			}
 
@@ -355,7 +358,8 @@ func TestSlowStartKeepsLog(t *testing.T) {
 	path, err := failedStart(t, provider)
 	data, readErr := os.ReadFile(path) //nolint:gosec // The test's own directory.
 
-	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil || string(data) != "slow\n" {
+	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil ||
+		!strings.HasSuffix(string(data), "slow\n") {
 		t.Fatalf("launch: %v, log: %q, %v", err, data, readErr)
 	}
 }

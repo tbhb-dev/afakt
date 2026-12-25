@@ -48,6 +48,11 @@ export const Focus = {
 import { userEvent } from 'storybook/test'
 export const Open = {
   render: () => <Default />,
+  parameters: {
+    // Radix hides the page behind an open menu, and axe reports the hidden trigger.
+    // Storybook's Vitest runner mounts stories in an unnamed div under body rather than #storybook-root.
+    a11y: { context: { exclude: ['#storybook-root', 'body > [data-aria-hidden="true"]'] } },
+  },
   play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const button = canvasElement.querySelector('button')!
     button.focus()

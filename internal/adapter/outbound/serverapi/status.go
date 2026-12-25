@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	statusPath  = "/api/v1/server"
 	statusLimit = 4 * time.Second
 	maxStatus   = 4 << 10
 )
@@ -22,7 +23,7 @@ const (
 func (c *Client) ServerStatus(ctx context.Context) (port.ServerStatus, error) {
 	var status serverv1.ServerStatus
 
-	ask := call{http.MethodGet, "/api/v1/server", nil, statusLimit, maxStatus, false}
+	ask := call{http.MethodGet, statusPath, nil, statusLimit, maxStatus, false}
 	err := c.do(ctx, ask, &status)
 
 	return port.ServerStatus{

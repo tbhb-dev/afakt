@@ -23,6 +23,8 @@ import (
 const (
 	// requestTimeout is how long the caller has to send its whole request.
 	requestTimeout = 5 * time.Minute
+	// answerTimeout leaves time to refuse a silent provider before the harness leaves.
+	answerTimeout = 4*time.Minute + 45*time.Second
 	// writeTimeout is how long the caller has to take each piece of an answer.
 	writeTimeout = 5 * time.Minute
 	// routeLimit is how many characters of a path the log gets. The guest writes the path.
@@ -37,12 +39,15 @@ const (
 type Forwarder struct {
 	provider port.ModelProvider
 	log      *slog.Logger
+	timedOut func(context.Context)
 	memory   *bodyMemory
 }
 
 // NewForwarder returns a forwarder.
-func NewForwarder(provider port.ModelProvider, log *slog.Logger) *Forwarder {
-	return &Forwarder{provider, log, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
+func NewForwarder(
+	provider port.ModelProvider, log *slog.Logger, timedOut func(context.Context),
+) *Forwarder {
+	return &Forwarder{provider, log, timedOut, &bodyMemory{sync.Mutex{}, 0, map[string]int64{}}}
 }
 
 // Binding identifies the workload, profile and secret version approved for a request.
@@ -60,9 +65,10 @@ func (b Binding) profile() string {
 	return b.Profile.String()
 }
 
-// Forward reads the harness's request from message, sends it with token in place
-// of the harness's placeholder, and answers writer. It refuses a profile of another
-// provider than Claude Code, because each request goes to Anthropic.
+// Forward reads the harness's request from message, sends it to the host of the
+// profile's provider with the credential of secretValue in place of the harness's
+// placeholder, and answers writer. For Claude Code, secretValue is the token. For
+// Codex, it's the file auth.json. It refuses a profile of another provider.
 //
 // ctx must end with either the caller's request or the launch. When it ends,
 // every blocked call ends too. Forward then panics with [http.ErrAbortHandler],
@@ -70,7 +76,7 @@ func (b Binding) profile() string {
 // handler's own goroutine, once per response writer.
 func (f *Forwarder) Forward(
 	ctx context.Context, writer http.ResponseWriter, message io.Reader,
-	token string, binding Binding,
+	secretValue string, binding Binding,
 ) {
 	f.answer(ctx, writer, message, binding, func(out *callerWriter) *RefusalError {
 		reply := checkProvider(binding.Profile)
@@ -78,13 +84,19 @@ func (f *Forwarder) Forward(
 			return reply
 		}
 
-		return f.forward(ctx, out, message, func() (string, error) { return token, nil })
+		return f.forward(ctx, out, message, func() (string, error) { return secretValue, nil })
 	})
 }
 
-// checkProvider refuses a profile whose secret isn't for Anthropic.
+// providerHosts has the one host of each provider that the gateway can send to.
+var providerHosts = map[llmprofile.Provider]string{ //nolint:gochecknoglobals,exhaustive // Those it sends to.
+	llmprofile.ClaudeCode: "api.anthropic.com",
+	llmprofile.Codex:      "chatgpt.com",
+}
+
+// checkProvider refuses a profile of a provider without a host.
 func checkProvider(profile llmprofile.Ref) *RefusalError {
-	if profile.Provider == llmprofile.ClaudeCode {
+	if providerHosts[profile.Provider] != "" {
 		return nil
 	}
 
@@ -138,14 +150,15 @@ func (f *Forwarder) answer(
 }
 
 // forward sends the request on and streams the answer, or returns a refusal. The
-// caller has set the read deadline.
+// caller has set the read deadline, and checkProvider has passed the profile.
 func (f *Forwarder) forward(
-	ctx context.Context, out *callerWriter, message io.Reader, token func() (string, error),
+	ctx context.Context, out *callerWriter, message io.Reader,
+	secretValue func() (string, error),
 ) *RefusalError {
 	reserve, release := f.memory.open(out.binding.Scope.WorkloadID)
 	defer release()
 
-	request, err := Rebuild(message, token, reserve)
+	request, err := Rebuild(message, out.credential(secretValue), reserve)
 
 	abortOn(ctx.Err())
 
@@ -160,12 +173,36 @@ func (f *Forwarder) forward(
 	out.route, _, _ = strings.Cut(request.Target, "?")
 	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
-	response, err := f.provider.Send(ctx, out.binding.Scope, request)
+	deadline := out.started.Add(answerTimeout)
+
+	left := time.Until(deadline)
+	if left <= 0 {
+		return refused(os.ErrDeadlineExceeded)
+	}
+
+	upstream, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	scope := out.binding.Scope
+	scope.Host = providerHosts[out.binding.Profile.Provider]
+
+	timer := time.AfterFunc(left, cancel)
+	response, err := f.provider.Send(upstream, scope, request)
+	arrived := time.Now()
+	stopped := timer.Stop()
+
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
 	}
 
 	abortOn(ctx.Err())
+
+	if !stopped || !arrived.Before(deadline) {
+		f.timedOut(ctx)
+
+		return refusal(http.StatusGatewayTimeout, "upstream-timeout",
+			"the model provider didn't start its answer in time", nil)
+	}
 
 	if err != nil {
 		return unreachable(err)

@@ -15,7 +15,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
-	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -62,8 +61,8 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version:     version,
-		StartServer: launch(service.Server), WorkerRun: worker.Run,
-		LocalWorkloads: localworkload.Workloads{Telemetry: calls}, Server: newServer(),
+		StartServer: launch(service.Server), StartWorker: launch(service.Worker),
+		LocalWorkloads: localworkload.Workloads{Telemetry: calls}, Server: newServer(version),
 		Prompter: ask,
 	})
 
@@ -80,7 +79,8 @@ func record(
 		return nil, func() {}
 	}
 
-	calls, _ := faults.NewTelemetry(providers.Tracers, nil) // After an error, it's nil.
+	// After an error, it's nil.
+	calls, _ := faults.NewTelemetry(providers.Tracers, providers.Meters)
 
 	//nolint:contextcheck // A canceled command still sends what it did.
 	return calls, func() { providers.Stop(flushLimit) }
@@ -102,10 +102,10 @@ func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
 	return value, errors.Join(err)
 }
 
-// newServer returns a client for the server's socket in the configuration. It reads the
-// configuration once, and only when a command calls the server.
-func newServer() *serverapi.Client {
-	return serverapi.New(sync.OnceValues(func() (string, error) {
+// newServer returns this version's client for the server's socket in the configuration. It
+// reads the configuration once, and only when a command calls the server.
+func newServer(version string) *serverapi.Client {
+	return serverapi.New(version, sync.OnceValues(func() (string, error) {
 		// The port only matters to a server.
 		cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
 

@@ -38,9 +38,12 @@ type Runner func(context.Context, factory.LocalWorkloads, Options) error
 func NewCmdView(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "view ID", "Show one workload"
-	cmd.Long = "Show one local workload in detail: its state and why, its images, its disks " +
-		"and its folder. The command that it was created with may hold something private, " +
+	cmd.Long = "Show one local workload in detail: its state and why, its images, its disks, " +
+		"its folder and its log. The command that it was created with may hold something private, " +
 		"so it's hidden unless you add --show-command.\n\n" +
+		"LLM profile shows the saved provider and name, even if the server is down or " +
+		"the profile was deleted. It shows none if the workload started without a profile " +
+		"and unknown if the boot record is unreadable. JSON omits llm_profile in both cases.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload view --local ID\n  afakt workload view --local --show-command ID"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
@@ -118,6 +121,7 @@ func writeText(out io.Writer, found workload.LocalView) error {
 	row("Created", created)
 	row("Image", orUnknown(image))
 	row("VM image", orUnknown(found.VMImage))
+	row("LLM profile", profileName(found))
 	row("Command", commandLine(found))
 
 	for _, disk := range found.Disks {
@@ -125,6 +129,7 @@ func writeText(out io.Writer, found workload.LocalView) error {
 	}
 
 	row("Folder", cmdutil.Escape(found.Folder))
+	row("Log", cmdutil.Escape(found.Log))
 
 	for _, bad := range found.Damaged {
 		row("Damaged", cmdutil.Escape(bad.Record)+": "+cmdutil.Escape(bad.Reason))
@@ -155,6 +160,20 @@ func orUnknown(value string) string {
 	}
 
 	return cmdutil.Escape(value)
+}
+
+func profileName(found workload.LocalView) string {
+	for _, bad := range found.Damaged {
+		if bad.Record == "spec" {
+			return unknown
+		}
+	}
+
+	if found.LLMProfile == "" {
+		return "none"
+	}
+
+	return cmdutil.Escape(found.LLMProfile)
 }
 
 // commandLine quotes each argument, so that their ends show.

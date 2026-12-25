@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,19 +23,24 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const service = "--service=server"
 
 // manager is a service manager with one process for the server.
 type manager struct {
-	pid             int
-	broken, refuses error // What Process, and then Restart and Signal, fail with.
-	restarts, dumps int
+	pid                        int
+	broken, refuses            error // What Process, and then Restart and Signal, fail with.
+	processes, restarts, dumps int
 }
 
-func (m *manager) Process(context.Context, string) (int, error) { return m.pid, m.broken }
+func (m *manager) Process(context.Context, string) (int, error) {
+	m.processes++
+
+	return m.pid, m.broken
+}
 
 func (m *manager) Restart(_ context.Context, name string) error {
 	if name == "server" {
@@ -229,10 +235,10 @@ func TestRestartFails(t *testing.T) {
 	server, folder, services := hang(t)
 
 	for _, wrong := range []manager{
-		{1, nil, nil, 0, 0}, // It has started another process.
-		{0, nil, nil, 0, 0},
-		{services.pid, errors.ErrUnsupported, nil, 0, 0},
-		{services.pid, nil, errors.ErrUnsupported, 0, 0},
+		{1, nil, nil, 0, 0, 0}, // It has started another process.
+		{0, nil, nil, 0, 0, 0},
+		{services.pid, errors.ErrUnsupported, nil, 0, 0, 0},
+		{services.pid, nil, errors.ErrUnsupported, 0, 0, 0},
 	} {
 		log, err := check(t.Context(), server, folder, &wrong)
 		if err == nil || (wrong.restarts > 0) != (wrong.refuses != nil) ||
@@ -309,10 +315,10 @@ func TestDump(t *testing.T) {
 		event, dump string
 		calls       int // Of Signal, and of Restart.
 	}{
-		{manager{self, nil, nil, 0, 0}, 0, "dump-requested", name, 1},
-		{manager{self, nil, nil, 0, 0}, time.Hour, "dump-requested", "missing", 1},
-		{manager{self, nil, io.EOF, 0, 0}, 0, "dump-request-failed", name, 1},
-		{manager{1, nil, nil, 0, 0}, 0, "dump-request-failed", name, 0}, // Another process.
+		{manager{self, nil, nil, 0, 0, 0}, 0, "dump-requested", name, 1},
+		{manager{self, nil, nil, 0, 0, 0}, time.Hour, "dump-requested", "missing", 1},
+		{manager{self, nil, io.EOF, 0, 0, 0}, 0, "dump-request-failed", name, 1},
+		{manager{1, nil, nil, 0, 0, 0}, 0, "dump-request-failed", name, 0}, // Another process.
 	} {
 		folder, services := t.TempDir(), test.services
 		services.expect(t, serve(t, http.StatusOK, health(self)), folder, "", "answers")
@@ -358,11 +364,34 @@ func TestDamagedRecord(t *testing.T) {
 	}
 }
 
-// A check that can't save the restart doesn't do it, or each later one would.
+// An unsaved check reports what it saw without a dump or restart.
 func TestUnwritableFolder(t *testing.T) {
 	t.Parallel()
 
-	server, folder, services := hang(t)
+	t.Run("silent", func(t *testing.T) {
+		t.Parallel()
+
+		folder, services := t.TempDir(), new(manager)
+		services.pid = os.Getpid()
+		services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
+
+		server := serve(t, http.StatusInternalServerError, "")
+		expectUnsaved(t, server, folder, "silent", 5)
+		services.expect(t, server, folder, "answers", "silent")
+		expectUnsaved(t, server, folder, "silent", 1) // An unsaved second miss skips the dump.
+	})
+	t.Run("hangs", func(t *testing.T) {
+		t.Parallel()
+
+		server, folder, services := hang(t)
+		expectUnsaved(t, server, folder, "hangs", 2)
+		services.expect(t, server, folder, "silent", "restarted")
+	})
+}
+
+func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, count int) {
+	t.Helper()
+
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // A folder.
 
 	err := os.Chmod(folder, 0o500) //nolint:gosec // As above.
@@ -370,9 +399,37 @@ func TestUnwritableFolder(t *testing.T) {
 		t.Skipf("this user or system can still write to the folder: %v", err)
 	}
 
-	_, err = check(t.Context(), server, folder, services)
-	if !errors.Is(err, os.ErrPermission) || services.restarts > 0 {
-		t.Errorf("%v, and %d restarts", err, services.restarts)
+	want := map[string]any{
+		"level": "WARN", "event": "record-not-saved", "service": "watchdog",
+		"msg": "couldn't save the record", "afakt.server.state": state,
+		"process.pid": float64(os.Getpid()), "error": syscall.EACCES.Error(),
+	}
+
+	for range count {
+		var services manager
+
+		services.pid = os.Getpid()
+		before := services
+		log, err := check(t.Context(), server, folder, &services)
+
+		var entry map[string]any
+
+		decodeErr := json.Unmarshal([]byte(log), &entry)
+		delete(entry, "time")
+
+		if !errors.Is(err, os.ErrPermission) || decodeErr != nil ||
+			!maps.Equal(entry, want) || strings.Contains(log, ".new-") {
+			t.Errorf("unsaved %s: %v, decode: %v\n%s", state, err, decodeErr, log)
+		}
+
+		if services != before {
+			t.Errorf("unsaved %s called the service manager: %+v", state, services)
+		}
+	}
+
+	err = os.Chmod(folder, 0o700) //nolint:gosec // A folder.
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -391,7 +448,7 @@ func TestOtherCheck(t *testing.T) {
 	}
 
 	// Any lock of another check is enough, also one that others can share.
-	lock, err := files.TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
+	lock, err := host.New().TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
 	if err != nil {
 		t.Fatal(err)
 

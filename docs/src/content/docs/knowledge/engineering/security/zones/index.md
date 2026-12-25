@@ -21,6 +21,8 @@ Everything inside a zone has the same trust. Data that moves between zones cross
 | [Z3](user-account.md) | The user's account | Trusted |
 | [Z4](image-registry.md) | GitHub's container registry | External |
 | [Z5](model-provider.md) | Model provider | External |
+| [Z6](internet.md) | Internet | External |
+| [Z7](signature-services.md) | The token and signature services | External |
 | [Z8](telemetry-collector.md) | Telemetry collector | External |
 
 ---

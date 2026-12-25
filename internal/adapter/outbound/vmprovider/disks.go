@@ -16,8 +16,8 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
@@ -108,7 +108,7 @@ $b sleep 0.01
 done; return 1; }
 work=$(disk work); base=$(disk base)
 $b mount -t erofs -o ro $base /base
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q $work
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF $work
 $b umount /base
 $b umount /sys; $b umount /dev
 exec /init`

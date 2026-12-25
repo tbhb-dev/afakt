@@ -26,13 +26,17 @@ A secret provider is the Go code in `afakt server` that creates, checks, and ref
 
 ## The interface
 
-Each provider is a Go package with these three methods (proposed):
+Each provider is a Go package with the methods of `SecretProvider`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `SecretRefresher`, as only `agy`'s provider does so far.
 
 ```go
-// Provider creates, checks, and refreshes secrets of one type.
-type Provider interface {
+// SecretProvider creates and checks secrets of one type.
+type SecretProvider interface {
 	Create(ctx context.Context, home string, person Person, options Options) (Result, error)
 	Check(ctx context.Context, home string, value Value) (Account, error)
+}
+
+// SecretRefresher is a SecretProvider whose values change in use.
+type SecretRefresher interface {
 	Refresh(ctx context.Context, home string, value Value) (Result, error)
 }
 
@@ -45,9 +49,9 @@ type Person interface {
 
 - **`Person`** stands for whoever runs the command. `Show` gives them a line, `Open` a link with an optional code, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool.
-- **`Options`** has the client ID of a GitHub App, and whether there's a browser on the server's machine.
+- **`Options`** says whether there's a browser on the server's machine.
 - **`Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
-- **`Refresh`** is for types that [change in use](rotation.md#sign-ins-that-change-in-use), and `Check` for the others. The one that a type doesn't need returns `errors.ErrUnsupported`. If the folder has a newer sign-in from an interrupted refresh, `Refresh` returns that and doesn't run the tool.
+- **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. It returns an error if the tool didn't replace it.
 - **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
 
 ![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)
@@ -69,7 +73,7 @@ type SecretPreparer interface {
 
 **Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check, a refresh, or a `Prepare` has 2 minutes. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a `Prepare` has 2 minutes. A refresh has 45 seconds, less than the minute that a stopping server waits for a save. The server never writes an answer to the database.
 
 ## Vendors' tools
 
@@ -77,7 +81,7 @@ type SecretPreparer interface {
 
 1. Before the run, the server creates a folder that only its user can open, as the tool's temporary home. It's in `sign-ins`, beside the server's database, and never in the system's temporary folder. Disk encryption has to protect the bytes of a deleted file. On Linux, which has no secret store yet, it's in memory (proposed), under `$XDG_RUNTIME_DIR` or the service's runtime folder.
 2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
-3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. The variable's name is in the program itself, in versions 1.6.0 and 1.6.2.
+3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. Version 1.6.4 on Linux read and wrote the file with it.
 4. **A check or a refresh may connect only to the vendor's hosts,** because the tool has the real credential. afakt doesn't enforce that yet. A local proxy for both comes later.
 5. After the run, the server deletes the folder, but not before the store has the value.
 
@@ -94,10 +98,10 @@ type SecretPreparer interface {
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
 | `claude-code-oauth-token` | Nothing | [Runs `claude setup-token` and pastes the token](#claude) | The token |
-| `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
-| `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
+| `codex-login` | Nothing | Supplies a saved `auth.json` through the Unix socket | The original file |
+| `agy-login` | Nothing for a new sign-in, and [`agy models`](#renewing-agys-sign-in) for a refresh | [Runs `agy login` and pastes its file](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy), or a script sends the file through the Unix socket | The file `antigravity-oauth-token`, unchanged |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `github-app-key` (proposed) | Nothing | Passes the file from GitHub, and the client ID as an option | The key with its client ID |
+| `github-packages-token` | Nothing | Supplies a classic personal access token through the Unix socket | The token |
 
 - **Codex:** a real sign-in worked on a server without a browser, and the test stored it. The person first has to allow [device codes](https://learn.chatgpt.com/docs/auth) in ChatGPT's security settings.
 - **`agy`:** a real sign-in worked in a terminal on a Mac. A Linux server then used the stored files for a model request.
@@ -107,6 +111,16 @@ type SecretPreparer interface {
 **A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--no-browser` or `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
+- **The prompt of `afakt llm profile create` removes spaces and line breaks, and the server doesn't.** A terminal wraps a long token, so a paste at the prompt often has them, and Claude then checks the result. The API can skip that check. Without the line break, a token with the word `Store` on the next line looks like a whole token, and the server would save it. For `agy`, the prompt removes only line breaks, because a space can belong to a JSON text.
+
+### Renewing agy's sign-in
+
+**The provider has the installed `agy` renew its own sign-in, and never calls Google itself.** For now, only tests run this.
+
+- **Which `agy`:** from 1.6.4 up to, but not including, 2.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs Google's signature.
+- **What runs:** `Refresh` writes the saved file unchanged to `.gemini/antigravity-cli/antigravity-oauth-token` in the temporary home, and runs `agy models`. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
+- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if the file contains a whole sign-in of at most 32 KiB with another access token and a later end. That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the file.
+- **Never use `agy login --status` for this.** In a test with 1.6.4, it renewed without saving. Google may accept a refresh token only once, so the next use of the saved one can fail.
 
 ## Checks
 
@@ -115,17 +129,18 @@ type SecretPreparer interface {
 | Type | Check | Cost |
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
-| `codex-login`, `agy-login` | Not for a new value, because the vendor's tool wrote the file. Later, a [refresh](rotation.md#sign-ins-that-change-in-use) | None |
+| `codex-login` | Reads the file locally and records the access token's expiry | None |
+| `agy-login` | None yet. The server reads the tokens and their end time from the file, and saves it only with `skip_check` | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
-| `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to, and returns the App's name | None |
+| `github-packages-token` | The provider calls [GitHub](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) to check the account and scope. It asks for `tbhb-agent` with only `read:packages` and a date no more than 366 days away | None |
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
 - **The vendor's program runs as its maker built it.** afakt doesn't set its retries, time limits, or telemetry. After 2 minutes, the server ends a program that still runs, with the code `timeout` for the check.
 - **Otherwise, a check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
-- **`--no-check` skips the check of a new value,** which helps while the vendor is down.
+- A Claude token can skip its check. The server always checks a Codex sign-in locally, and it contacts GitHub directly to check a packages token. The owner can change that token's scopes later.
 
 For `claude-code-oauth-token`, afakt reads one JSON object per line from `--output-format stream-json` and applies this table:
 

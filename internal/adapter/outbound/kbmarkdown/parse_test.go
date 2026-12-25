@@ -72,8 +72,8 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// The expected outline follows the top-level children of the remark exporter
-// in docs/cue.test.ts for both Markdown and MDX without JSX.
+// The expected outline follows the top-level children of remark's tree for both
+// Markdown and MDX without JSX.
 func TestOutline(t *testing.T) {
 	t.Parallel()
 
@@ -180,16 +180,19 @@ func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 }
 
 func FuzzParse(f *testing.F) {
+	f.Add([]byte("type: Rules\ntitle: 'See `go-001`'\n"))
+	f.Add([]byte("---\ntitle: Guide\n---\n[`go-001`](topic.yaml#go-002)\n"))
 	f.Fuzz(func(t *testing.T, src []byte) {
 		checkFuzzPage(t, kbmarkdown.Parse("page.md", src))
 		checkFuzzPage(t, kbmarkdown.Parse("page.mdx", src))
+		checkFuzzPage(t, kbmarkdown.Parse(rulesPath, src))
 	})
 }
 
 func checkFuzzPage(t *testing.T, page *kb.Page) {
 	t.Helper()
 
-	src := page.Source
+	src := slices.Clip(page.Source)
 	for _, span := range page.Fields {
 		_ = src[span.Start:span.End]
 	}
@@ -199,6 +202,10 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 	}
 
 	checkFuzzOutline(t, page)
+
+	for _, citation := range page.Citations {
+		_ = src[citation.At.Start:citation.At.End]
+	}
 
 	for _, link := range page.Links {
 		raw := string(src[link.At.Start:link.At.End])

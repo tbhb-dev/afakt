@@ -42,13 +42,13 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one several times a year.
+afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
 
 Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
 ### The systemd unit
 
-Each supervisor gets a transient service from the [user's systemd manager](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html). The worker requests it, and doesn't have to be root for that.
+Each supervisor gets a transient service from the [user's systemd manager](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html). The worker requests it, which doesn't take root rights.
 
 | Setting | Reason |
 | --- | --- |
@@ -89,7 +89,7 @@ From the outside in, these layers surround the hypervisor process, and an ordina
 | afakt's launcher | Applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html) and a [seccomp](https://docs.kernel.org/userspace-api/seccomp_filter.html) filter, then becomes `cloud-hypervisor` |
 | `cloud-hypervisor` | Applies [filters for each of its threads](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/seccomp.md) and [its own Landlock rules](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/landlock.md) |
 
-**`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor reached the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
+**`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor connected to the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
 
 The launcher is `afakt-workload` in another mode, and not a separate program. The [launcher in a container](container-init.md#the-launcher) is a different one. This one has two steps, one outside and one inside of `bubblewrap`:
 
@@ -221,7 +221,7 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 | `$XDG_STATE_HOME/afakt/` | State files and logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
-| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder, and `afakt` prints a warning |
+| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder |
 
 These variables come from the [specification for base directories](https://specifications.freedesktop.org/basedir/latest/). A worker that runs as a system service takes `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` from [systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) instead.
 
@@ -317,8 +317,8 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 | --- | --- |
 | Boot, run something, and power off * | 20 of 20, and `cloud-hypervisor` exits with status 0 |
 | Add and remove a read-only and a writable disk | 20 of 20, and the contents match |
-| Freeze, then kill * | 20 of 20, each below 500 ms, and the cgroup is empty |
-| Kill the supervisor with `SIGKILL` * | The virtual machine is gone within 1 second, 20 of 20 |
+| Freeze, then destroy * | 20 of 20, each below 500 ms, and the cgroup is empty |
+| Kill the supervisor with `SIGKILL` * | The virtual machine disappears within 1 second, 20 of 20 |
 | Stop the worker's unit | The virtual machine runs on, 10 of 10 |
 | Make the hypervisor process go over its memory limit * | The kernel ends it, and the supervisor reports the reason |
 | Reboot the guest | `cloud-hypervisor` exits, 20 of 20 |
@@ -336,7 +336,9 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. Only its tests use it so far, and no command does. One of them boots a published guest through it, with the pinned `cloud-hypervisor`. That guest is from before the workload image became a disk, so it pulls the image through the test. It runs a command there and shuts the guest down. It destroys a second guest and kills the process that started a third. CI runs that test on `amd64` on `main`, and on a change that reaches it.
+The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. Only its tests use it so far, and no command does. One of them boots the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
+
+The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 
 - **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. Only the driver's tests start it.
 - **`afakt-workload check` doesn't exist yet.**

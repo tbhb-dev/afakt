@@ -11,7 +11,7 @@ mac: The user's Mac {
     supervisor: afakt-workload\n(one for each workload)
     cli: afakt
     terminal: Terminal
-    server: afakt-server\n(only with an LLM profile)
+    server: afakt-server
     cli -> supervisor: TB4 control socket, key for each workload
     cli -> terminal: guest output, unfiltered
     supervisor -> server: TB6 model requests
@@ -20,6 +20,8 @@ mac: The user's Mac {
 
 registry: Z4 GitHub's container registry\n(external)
 provider: Z5 Model provider\n(external)
+internet: Z6 Internet\n(external)
+services: Z7 Token and signature services\n(external)
 collector: Z8 Telemetry collector\n(external, only if the user chose one)
 
 guest -> mac.vm: TB1 virtual devices
@@ -27,4 +29,7 @@ guest -> mac.user.supervisor: TB2 one signed-in connection for each boot
 guest -> mac.user.cli: TB3 output, errors, exit status
 registry -> mac.user.cli: TB5 images, checked by digest
 mac.user.server -> provider: TB7 model requests with the credential
+mac.user.supervisor -> internet: TB8 connections to public addresses
+registry -> mac.user.server: TB9 private image, checked by signature
+mac.user.server -> services: TB10 checks of tokens and signers
 mac.user.cli -> collector: TB11 records of registry calls

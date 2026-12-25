@@ -39,6 +39,9 @@ func TestScripts(t *testing.T) {
 	params, _ := testkit.CommandScripts(
 		t, "afakt-watchdog", os.Getenv("AFAKT_WATCHDOG_TEST_BINARY"), scripts,
 	)
+	params.Condition = func(name string) (bool, error) {
+		return name == "unprivileged" && os.Getuid() > 0, nil
+	}
 
 	// Each script has a server.
 	params.Setup = func(env *testscript.Env) error {

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A command's input stops halfway
-description: After Ctrl-C on a pipeline, the input of a command ends, and the command takes a part for the whole.
+description: The program that writes a command's input fails, and the command takes a part for the whole.
 x-afakt-id: 01mamxm26defy9f0xm7d8app7q
 x-afakt-fault-status: draft
 generated:
@@ -9,21 +9,29 @@ generated:
   at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/bootstrap/localworkload/exec_test.go#TestInputEnd"
+    shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestQuietCommand"
+    shows: stand-in
+  - test: "internal/guest/runtime/input_linux_test.go#TestEndOfInput"
+    shows: stand-in
+  - test: "internal/guest/runtime/input_linux_test.go#TestInputCleanup"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/exec.go
-    names: [execute, feed, interrupt]
+    names: [follow, passInput, interrupt]
   - file: internal/guest/runtime/process_linux.go
     names: [takeInput]
+  - file: internal/guest/runtime/container_linux.go
+    names: [endInput]
   - file: internal/adapter/control/client.go
     names: [CloseWrite]
 ---
@@ -32,9 +40,9 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-`exec -i` sends data to a command, such as a file to save. Something stops it halfway. The command sees a normal end of its input, so it finishes as if it had everything.
+`exec -i` sends data to a command, such as a file to save. The program that writes the data stops halfway. The command sees a normal end of its input, so it finishes as if it had everything.
 
 ## Effect
 
@@ -42,28 +50,34 @@ A good file can end up replaced by a part of the new one. In a real workload, `c
 
 ## Cause
 
-- **Ctrl-C on a pipeline,** as in `make-data | afakt workload exec -i ID -- …`. The shell sends the signal to both programs. The first one ends at once, and `afakt` passes on the end of the input before the command gets the signal. It depends on the timing: in a real workload, the cut file replaced the good one in 15 of 36 tries.
+- **The program before `exec` fails by itself,** as `make-data` could in `make-data | afakt workload exec -i ID -- …`. The end of its output looks like any other, so `exec` passes it on. At `85c54be88`, with a process on the host in the workload's place, `(printf part; exit 1) | exec …` replaced a good file, and `exec` returned 0.
+- **Ctrl-C while a program in the background reads the input,** if a script started it with `&` or `setsid`, and it writes its whole output to a file. It goes on after the interrupt. Once the command itself has ended, the guest closes the input, and the program can take that for a normal end. Nobody has triggered this cause: it comes from reading the code.
 
-A test with real workloads at `00763aa28` caused this. Probability is 2, a guess, because it needs an interrupt at the right moment.
+Probability is 2, a guess, because the program has to fail halfway.
+
+Ctrl-C on a pipeline also ends the first program, and that end can reach `exec` before the signal does. In real workloads at `00763aa28`, before `exec` waited for the signal, a cut file replaced the good one in 15 of 36 tries.
 
 Only a message from `afakt` ends the input. A closed terminal, a killed `afakt`, or a pause of the guest doesn't end it. A long time without input doesn't matter either. At `2d340b6f4`, a real workload got all 200 MB in spite of a pause of 15 seconds.
 
 ## Prevention
 
-None.
+`exec` holds back the end of its input for 0.1 seconds. If an interrupt or a `SIGTERM` arrives by then, the command gets neither the end nor more input.
+
+The guest passes on the end of the input only after it has received that end from `afakt`, copied all the data and waited for the container to open the pipe. The VM image that afakt boots now can miss an end that arrives as the command starts. Without `-i`, the input ends at once. A command that reads its input can then wait forever. Press Ctrl-C to interrupt it. Check what the command already did before you run it again.
 
 ## Detection
 
 Look at the status of `exec`, and not at what the command did in the workload:
 
-- After Ctrl-C, it's 2, with `interrupted: the command in the workload ended`. That error doesn't say that the command may have saved a part.
+- After Ctrl-C, it's 2. If the command didn't get the end of its input, the error says that it `got only a part of its input`.
+- After the program before `exec` failed, the status of `exec` is the command's own, which can be 0. Only `set -o pipefail` shows the failure.
 - After something killed `afakt`, nothing reports it. The command then waits for more input, and doesn't take the part for the whole.
 
 ## Handling
 
 ### What afakt does
 
-If the connection ends, the guest leaves the input open, so the command doesn't see an end.
+After Ctrl-C, a lost connection, or a failure to read the input, `exec` reports an error, and the command doesn't see an end. When the program before it fails, `exec` can't tell, and does nothing.
 
 ### What to do
 
@@ -75,8 +89,10 @@ make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data
   afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
 ```
 
-After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+Run this in `bash` or `zsh`, because a plain `sh` may refuse `set -o pipefail`. After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+
+Before a second try, look for the old `cat` with `afakt workload exec --local "$id" -- ps`. If something killed `afakt`, it's still there and keeps `data.new` open. End it with `kill`, or use another name.
 
 ### Not built yet
 
-After Ctrl-C or a `SIGTERM`, the command should get the signal, and no end of the input. A bug can still [send that end](https://github.com/tbhb-dev/afakt/issues/1548) within 3 seconds of the signal.
+The plan is that the guest also ends the programs that an interrupted command left running, before it closes their input.

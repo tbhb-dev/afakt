@@ -39,7 +39,7 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
 
 	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
-		DNSNames:  []string{"api.anthropic.com"},
+		DNSNames:  []string{"api.anthropic.com", "chatgpt.com"},
 		NotBefore: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:  time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
 		IsCA:      true, BasicConstraintsValid: true,
@@ -90,7 +90,9 @@ func answer(reply string) play {
 }
 
 func scope() port.ModelScope {
-	return port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1}
+	return port.ModelScope{
+		WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "api.anthropic.com",
+	}
 }
 
 func model() port.ModelRequest {
@@ -247,8 +249,8 @@ func stuck(ctx context.Context, _, _ string) (net.Conn, error) {
 	return nil, ctx.Err() //nolint:wrapcheck // The test reads it.
 }
 
-// A request that can't finish ends when its time is up, or within a second of
-// the end of its context, whichever call it's blocked in.
+// An exchange stops on caller cancellation in every phase. Once the head
+// arrives, a silent body also stops at its own limit.
 //
 //nolint:gocognit // Each state runs with and without the cancel.
 func TestBlocked(t *testing.T) {
@@ -266,16 +268,20 @@ func TestBlocked(t *testing.T) {
 		script play
 		limit  time.Duration
 	}{
-		"dialing": {nil, 10 * time.Minute},
-		"writing": {func(net.Conn, *bufio.Reader) { time.Sleep(time.Hour) }, 10 * time.Minute},
-		"headers": {stall(""), 10 * time.Minute},
+		"dialing": {nil, 0},
+		"writing": {func(net.Conn, *bufio.Reader) { time.Sleep(time.Hour) }, 0},
+		"headers": {stall(""), 0},
 		"body":    {stall(chunked), 5 * time.Minute},
 	} {
 		for _, cancelled := range []bool{false, true} {
+			if !cancelled && test.limit == 0 {
+				continue
+			}
+
 			synctest.Test(t, func(t *testing.T) {
-				client := provider(t, test.script)
-				if test.script == nil {
-					client = llmupstream.New(stuck, nil)
+				client := llmupstream.New(stuck, nil)
+				if test.script != nil {
+					client = provider(t, test.script)
 				}
 
 				ctx, cancel := context.WithCancel(t.Context())
@@ -322,12 +328,15 @@ func TestConnectionReuse(t *testing.T) {
 		revised.SecretVersion++
 		secret := first
 		secret.SecretID = "other"
+		// Only the provider differs from first, which has an idle connection by then.
+		elsewhere := first
+		elsewhere.Host = "chatgpt.com"
 
 		for _, test := range []struct {
 			scope port.ModelScope
 			want  int32
 		}{
-			{first, 1}, {other, 2}, {first, 2}, {first, 3}, {revised, 4}, {secret, 5},
+			{first, 1}, {other, 2}, {first, 2}, {first, 3}, {elsewhere, 4}, {revised, 5}, {secret, 6},
 		} {
 			_, got, err := fetch(t.Context(), client, test.scope, model())
 
@@ -359,8 +368,15 @@ func TestNoRetryAfterWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, _, err = fetch(t.Context(), client, scope(), model())
-	if err == nil || connections.Load() != 1 {
+	// The peer closes after receiving bytes of this request. A second TLS
+	// write is needed so the failure happens during the write of the body.
+	request := model()
+	request.Header = append(request.Header, port.HeaderField{Name: "Content-Length", Value: "4"})
+	request.Body = []byte("body")
+
+	_, _, err = fetch(t.Context(), client, scope(), request)
+	if err == nil || !strings.Contains(err.Error(), "write the request") ||
+		connections.Load() != 1 {
 		t.Fatalf("connections %d, error %v", connections.Load(), err)
 	}
 }

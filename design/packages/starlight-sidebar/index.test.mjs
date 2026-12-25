@@ -31,13 +31,17 @@ try {
   write("flat/_sidebar.yaml", "flatten: true\n")
   page("flat/page.md", "sidebar: {order: 4}\n")
   page("flat/0001-workload-storage/index.md")
-  write("group/made-from-data/_sidebar.yaml", "link: true\n")
+  write("group/made-from-data/_sidebar.yaml", "link: true\npages: {drafts: Drafts}\n")
+  write("group/no-order/_sidebar.yaml", "link: true\n")
   page("z-last.md")
   page("z-last-child.md")
   const want = [
     { slug: "index", label: "Overview" },
     { slug: "first", label: "First" },
-    group("Renamed", [{ slug: "group" }, { label: "Made from data", link: "/group/made-from-data/" }]),
+    group("Renamed", [
+      { slug: "group" }, { label: "Made from data", link: "/group/made-from-data/" },
+      { label: "Drafts", link: "/group/made-from-data/drafts/" }, { label: "No order", link: "/group/no-order/" },
+    ]),
     { slug: "second" },
     { slug: "flat/page" },
     group("0001 Workload storage", [{ slug: "flat/0001-workload-storage" }]),
@@ -81,6 +85,9 @@ try {
     page("z-last.md", `type: Architecture\nx-afakt-architecture-status: ${status}\n`)
     assert.deepEqual(buildSidebar(root).at(-2), { slug: "z-last", ...(badge && { badge }) }, status)
   }
+  page("z-last.md", "type: Architecture\nx-afakt-architecture-status: gone\n")
+  assert.throws(() => buildSidebar(root), /z-last\.md: No meaning for status "gone"/)
+  page("z-last.md")
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

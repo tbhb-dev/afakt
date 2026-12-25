@@ -35,9 +35,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// Run starts the server with its resolved configuration.
-func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil)
+// Run returns what starts the server with its resolved configuration. With a pull
+// function and a cache folder, the server also pulls afakt's private image.
+func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {
+	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+		return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil, pull)
+	}
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
@@ -46,16 +49,11 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
-	dial llmupstream.Dial, roots *x509.CertPool,
+	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
 		return fmt.Errorf("%w", err)
-	}
-
-	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
-	if err != nil {
-		return err
 	}
 
 	lock, err := lockServer(ctx, log, cfg)
@@ -64,8 +62,21 @@ func run(
 	}
 
 	defer func() { _ = lock.Release() }()
-
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
+
+	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots, pull)
+}
+
+// runLocked is the part of run that needs the lock. The caller releases it.
+func runLocked(
+	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
+	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
+) error {
+	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return err
+	}
 
 	store, err := connectStore(ctx, cfg)
 	if err != nil {
@@ -79,18 +90,23 @@ func run(
 
 	defer func() { _ = store.Close() }()
 
+	files, err := databaseFiles(log, cfg, lock)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
 	service, err := startSecrets(ctx, log, store, lock, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	creator := secrets.NewCreator(service, providers, signInHomes(ctx, log, cfg))
+	creator := newCreator(ctx, log, cfg, service, providers)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if _, none := lock.(noLock); none {
-		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil)
+		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files, pull)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -100,7 +116,9 @@ func run(
 	defer stopWatch()
 
 	gateway := newGateway(log, profiles, dial, roots)
-	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway)
+	err = runServer(
+		serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files, pull,
+	)
 
 	return errors.Join(err, lockErr())
 }
@@ -139,6 +157,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 				err = stackdump.Write(file, time.Now())
 			}
 
+			// ast-grep-ignore: fault-handling-002 -- The server works without the dump, which only helps to find a cause.
 			if err != nil {
 				log.WarnContext(ctx, "no stack dump",
 					"event", "stack-dump-failed", "error", reason(err))
@@ -189,6 +208,8 @@ func runServer(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
+	files *ownFiles,
+	pull port.ImagePuller,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
 	if err != nil {
@@ -209,8 +230,8 @@ func runServer(
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
 	requests := new(httpapi.Requests)
-	stopModels := startModels(ctx, log, cfg, gateway, requests)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests)
+	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
+	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -227,24 +248,33 @@ func runServer(
 	return nil
 }
 
-// serve adds no routes for LLM profiles if profiles is nil.
+// serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
+// After SIGHUP, it ends at the first moment without a request.
 func serve(
-	ctx context.Context,
-	log *slog.Logger,
-	cfg config.Config,
-	checks httpapi.Checks,
-	secret []byte,
-	service *secrets.Service,
-	creator *secrets.Creator,
-	profiles *llmprofiles.Service,
-	requests *httpapi.Requests,
+	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks, secret []byte,
+	service *secrets.Service, creator *secrets.Creator, profiles *llmprofiles.Service,
+	requests *httpapi.Requests, files *ownFiles, pull port.ImagePuller,
 ) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Started with nohup, the server outlives its terminal.
+	if !signal.Ignored(syscall.SIGHUP) {
+		// Until stop, more such signals do nothing.
+		hangup, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+		defer stop()
+
+		// Once ctx has ended by itself, this changes nothing.
+		context.AfterFunc(hangup, func() { requests.Drain(cancel) })
+	}
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
+	addFileChecks(ctx, checks, cfg, files)
 	httpapi.RegisterAPI(ctx, mux, checks)
 	httpapi.RegisterSecrets(mux, log, service, os.Geteuid())
 
@@ -255,6 +285,14 @@ func serve(
 
 	if profiles != nil {
 		err = httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid())
+		if err != nil {
+			return err //nolint:wrapcheck // As above.
+		}
+	}
+
+	if pull != nil && cfg.Folders.Cache != "" {
+		err = httpapi.RegisterImagePulls(ctx, mux, log,
+			imagePullWithGrant(service, pull, cfg.Folders.Cache), os.Geteuid())
 		if err != nil {
 			return err //nolint:wrapcheck // As above.
 		}
@@ -279,7 +317,34 @@ func serve(
 		endpoints = append(endpoints, endpoint{unixNetwork, cfg.Server.Socket, routes})
 	}
 
-	return serveAll(ctx, log, endpoints, checks)
+	return serveAll(ctx, log, endpoints, checks, files)
+}
+
+func imagePullWithGrant(
+	service *secrets.Service, pull port.ImagePuller, cache string,
+) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, ref string) (string, error) {
+		grant, err := service.GrantImagePull(ctx, defaultProject)
+		if err != nil {
+			return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
+		}
+
+		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
+	}
+}
+
+// addFileChecks adds the checks of the server's own files. They use the context of the
+// service, because a server that stops deletes its socket, and that's no loss.
+func addFileChecks(
+	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownFiles,
+) {
+	for name, needed := range map[string]bool{
+		databaseCheck: onDisk(cfg), socketCheck: cfg.Server.Socket != "",
+	} {
+		if needed {
+			checks[name] = func(context.Context) bool { return files.present(service, name) }
+		}
+	}
 }
 
 func serviceChecks(

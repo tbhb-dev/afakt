@@ -1,10 +1,15 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Runs the step of init that keeps a boot's certificates in memory, in a folder.
+# Runs the step of init that keeps a boot's certificates in memory, in a folder,
+# and checks that init formats no disk with a question.
 set -eu
 
 init=$PWD/images/vm-base/init
+# A question on a console waits for good.
+all=$(grep -c 'mkfs\.ext4 ' "$init")
+forced=$(grep -c 'mkfs\.ext4 -qF ' "$init")
+test "$all" = "$forced"
 cd "$TEST_TMPDIR"
 mkdir new
 # The paths become relative, and mount only notes its arguments.

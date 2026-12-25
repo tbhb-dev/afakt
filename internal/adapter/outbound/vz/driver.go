@@ -8,9 +8,11 @@ package vz
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Code-Hex/vz/v4"
 
@@ -19,7 +21,16 @@ import (
 )
 
 // Driver runs VMs in this process, which needs the virtualization entitlement.
-type Driver struct{}
+type Driver struct {
+	// Console, if set, gives the guest a console and gets what it writes there,
+	// from one goroutine, until Destroy returns. It must not fail. The guest's init
+	// then has a terminal on its standard input, so a step there that asks a
+	// question waits for good.
+	Console io.Writer
+}
+
+// consoleDrain is how long the console's last output may take once the VM is off.
+const consoleDrain = 100 * time.Millisecond
 
 type machineVM struct {
 	machine   *vz.VirtualMachine
@@ -27,6 +38,7 @@ type machineVM struct {
 	destroyed atomic.Bool
 	ended     chan struct{}
 	exited    chan workload.VMExit
+	silence   func() // ends the console, once the VM is off
 	destroy   func() error
 }
 
@@ -37,11 +49,23 @@ func (Driver) Name() string { return "vz" }
 // connected.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
-func (Driver) Start(ctx context.Context, spec workload.Machine) (port.VM, error) {
+//coverage:ignore Only a real hypervisor runs a VM.
+func (d Driver) Start(ctx context.Context, spec workload.Machine) (_ port.VM, failure error) {
 	config, err := configuration(spec)
 	if err != nil {
 		return nil, err
 	}
+
+	silence, err := console(config, d.Console)
+	if err != nil {
+		return nil, err
+	}
+	// Once the machine runs, watch ends the console.
+	defer func() {
+		if failure != nil {
+			silence()
+		}
+	}()
 
 	machine, err := vz.NewVirtualMachine(config)
 	if err != nil {
@@ -70,7 +94,7 @@ func (Driver) Start(ctx context.Context, spec workload.Machine) (port.VM, error)
 
 	started := &machineVM{
 		machine: machine, guest: nil, destroyed: atomic.Bool{}, ended: make(chan struct{}),
-		exited: make(chan workload.VMExit, 1), destroy: nil,
+		exited: make(chan workload.VMExit, 1), silence: silence, destroy: nil,
 	}
 	started.destroy = sync.OnceValue(started.stop)
 
@@ -135,6 +159,8 @@ func (v *machineVM) stop() error {
 
 // watch sends the one exit. It reads the state after each notification,
 // because the framework discards one that the channel has no room for.
+//
+//coverage:ignore Only a real hypervisor runs a VM.
 func (v *machineVM) watch(states <-chan vz.VirtualMachineState, forget func()) {
 	defer forget()
 
@@ -159,6 +185,8 @@ func (v *machineVM) watch(states <-chan vz.VirtualMachineState, forget func()) {
 	}
 
 	v.exited <- exit
+
+	v.silence()
 
 	close(v.ended)
 }

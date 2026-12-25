@@ -38,7 +38,10 @@ var version = "dev"
 //go:embed testdata/*.txt
 var scripts embed.FS
 
-const isWindows = runtime.GOOS == "windows"
+const (
+	isWindows = runtime.GOOS == "windows"
+	isDarwin  = runtime.GOOS == "darwin"
+)
 
 func TestScripts(t *testing.T) {
 	t.Parallel()
@@ -54,7 +57,11 @@ func TestScripts(t *testing.T) {
 
 	services := installServices(t, release, params.Cmds)
 
+	older := "" // The configuration of an older server. Windows has no socket for one.
+
 	if !isWindows {
+		older = testkit.OldServer(t, "v0.0.1")
+
 		// A socket's path has a limit, and Bazel's own folder is too long for it.
 		root, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
 		if err != nil {
@@ -68,6 +75,7 @@ func TestScripts(t *testing.T) {
 
 	params.Setup = func(env *testscript.Env) error {
 		env.Setenv("AFAKT_NO_USER_CONFIG", "true")
+		env.Setenv("OLDER_SERVER", older)
 		env.Setenv("PROGRAM", binary) // For a shell, which can redirect a stream to the terminal.
 
 		service := new(serviceProcess)
@@ -233,6 +241,7 @@ type serviceProcess struct {
 	cancel context.CancelFunc
 	ended  <-chan error // Gets the result of reading the rest of the log.
 	stderr *bytes.Buffer
+	home   string
 }
 
 func (s *serviceProcess) kill() {
@@ -242,6 +251,11 @@ func (s *serviceProcess) kill() {
 		s.cancel()
 		_ = s.cmd.Wait()
 		s.cancel = nil
+	}
+
+	if s.home != "" {
+		_ = os.RemoveAll(s.home)
+		s.home = ""
 	}
 }
 
@@ -315,10 +329,28 @@ func (s *serviceProcess) start(
 	args = append(args, "--port=0", "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 G702 -- Test binary.
 	cmd.Dir = script.MkAbs(".")
+
+	home := script.MkAbs("home")
+	if !isWindows {
+		// On a Mac, HOME holds link.sock and server.sock, and a script folder
+		// can push them past 103 bytes.
+		if s.home == "" {
+			var err error
+
+			s.home, err = os.MkdirTemp("/tmp", "h")
+			if err != nil {
+				cancel()
+				script.Fatalf("home: %v", err)
+			}
+		}
+
+		home = s.home
+	}
+
 	cmd.Env = []string{
 		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
 		// On a Mac, the server keeps its database and socket under HOME.
-		"HOME=" + script.MkAbs("home"),
+		"HOME=" + home,
 	}
 
 	logs, err := cmd.StderrPipe()

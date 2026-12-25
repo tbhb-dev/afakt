@@ -29,8 +29,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -52,7 +53,7 @@ var (
 	// without being asked to.
 	errEnded    = errors.New("the workload ended")
 	errVMEnded  = errors.New("the VM ended by itself")
-	errVMFailed = errors.New("the VM failed")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // Provider keeps one private control socket per workload generation.
@@ -213,7 +214,7 @@ func (p Provider) supervisorLog(dir string) string {
 }
 
 func liveSupervisor(dir string) (bool, error) {
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if err != nil {
 		live := errors.Is(err, files.ErrLocked)
 		if live || errors.Is(err, os.ErrNotExist) {
@@ -321,7 +322,7 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 	}
 }
 
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // A local socket. ctx ends the dial and control.Call, and ask has a limit. The first write has none.
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	if len(handle.key) != control.KeySize {
 		return nil, workload.ErrStopped
@@ -522,11 +523,11 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
 	}
 
-	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
 		if err == nil {
-			go handle.monitor(dir)
+			go handle.monitor(dir) //nolint:contextcheck,gosec // The supervisor outlasts ctx.
 		}
 
 		return err
@@ -580,7 +581,8 @@ func (handle *guest) removeFiles(dir string) {
 
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string) {
-	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := host.New().
+		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
 	if err == nil {
 		handle.removeFiles(dir)
 
@@ -592,7 +594,7 @@ func (handle *guest) monitor(dir string) {
 
 // reap waits for the spawned supervisor and removes its boot assets. log is nil
 // for a managed one.
-func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.File) {
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock files.Lock, log *os.File) {
 	_ = cmd.Wait()
 
 	// The open file outlasts a supervisor that deletes its own log.
@@ -646,8 +648,9 @@ func endReason(log *os.File) error {
 }
 
 // explain replaces the error of a broken connection to a local workload with the
-// reason, if the workload has ended or does so in a moment. If it goes on without
-// an answer, only its deletion helps. An answer from its guest stays as it is.
+// reason, if the workload has ended or does so in a moment. A lost running
+// command keeps its error when the log has no reason. An answer from its guest
+// stays as it is.
 func (handle *guest) explain(ctx context.Context, err error) error {
 	answer, answered := errors.AsType[*control.Error](err)
 	if handle.owner.Generation != 0 || ctx.Err() != nil ||
@@ -655,16 +658,16 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 		return errors.Join(err)
 	}
 
-	ended := handle.exited(answerLimit)
+	if handle.exited(answerLimit) {
+		if handle.failure != nil {
+			return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
+		}
 
-	switch {
-	case ended && handle.failure != nil:
-		return fmt.Errorf("%w: %w", handle.failure, workload.ErrStopped)
-	case !ended && errors.Is(err, control.ErrNoReply):
-		record, _ := readBoot(handle.dir)
+		if errors.Is(err, control.ErrLost) {
+			return errors.Join(err)
+		}
 
-		return fmt.Errorf("%w: run 'afakt workload delete --local %s' to delete it and its data",
-			err, record.Spec.Labels[idLabel])
+		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)
 	}
 
 	return errors.Join(err)
@@ -694,7 +697,7 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	return nil
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, plan boot) error {
 	dir := handle.dir
 
 	err := discardBoot(dir)
@@ -753,7 +756,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 // inherit gives a supervisor the owner lock, and then the pipe of a command
 // that waits for it.
-func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
+func (p Provider) inherit(cmd *exec.Cmd, lock files.Lock) {
 	lock.ShareWith(cmd)
 
 	if p.client != nil {

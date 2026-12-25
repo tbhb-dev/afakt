@@ -27,7 +27,7 @@ x-afakt-relations:
 
 ## Attack
 
-This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http`. If the collector runs on the same Mac, another account can listen on its port while it's down. It then gets the records and the token for the collector. On the way to another computer, anyone on the network can read them too.
+This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://`. If the collector runs on the same Mac, another account can listen on its port while it's down. It then gets the records and the token for the collector. On the way to another computer, anyone on the network can read them too.
 
 ## Controls
 
@@ -35,4 +35,4 @@ Telemetry is off by default, and a record has a fixed set of fields ([C19](../co
 
 ## Residual
 
-With `http`, `afakt` can't tell the user's collector from another program. Use an `https` address if the collector needs a token. The records show which registries the user downloads from, and when.
+With `http://`, `afakt` can't tell the user's collector from another program. A certificate in OpenTelemetry's variables turns on encryption for such an address too. Use an `https://` address if the collector needs a token. The records show which registries the user downloads from, and when.

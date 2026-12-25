@@ -35,15 +35,14 @@ type Conn interface {
 	CloseWrite() error
 }
 
-// DialFunc opens a connection to a port of a name, outside the guest. The end
+// DialFunc opens a connection to a name or IP address outside the guest. The end
 // of ctx ends the attempt, not a connection that it has returned.
 type DialFunc func(ctx context.Context, name string, port uint16) (Conn, error)
 
 // Serve takes each connection of listener and joins it to what dial returns for
-// its destination, which is the connection's local address. It resets a
-// connection to an address without a name, and one that dial refuses or doesn't
-// open in time, and at once one over the limit of connections. It ends when the
-// listener is closed, which the end of ctx does.
+// its destination. It uses the name when known, or the local IP address. It
+// resets connections when the dial fails or the connection limit is reached.
+// It ends when the listener closes, which the end of ctx does.
 func Serve(ctx context.Context, listener net.Listener, names Names, dial DialFunc) {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
@@ -94,11 +93,11 @@ func forward(ctx context.Context, conn net.Conn, names Names, dial DialFunc) {
 
 	destination := local.AddrPort()
 
-	name, ok := names.Name(destination.Addr().Unmap())
-	if !ok {
-		reset(client)
+	address := destination.Addr().Unmap()
 
-		return
+	name, ok := names.Name(address)
+	if !ok {
+		name = address.String()
 	}
 
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)

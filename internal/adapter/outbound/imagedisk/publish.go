@@ -4,29 +4,36 @@
 package imagedisk
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
-const partial = ".partial"
+const (
+	partial = ".partial"
+	// lockFile stays in the folder, because Windows can't lock the folder itself.
+	lockFile = "lock"
+)
 
 // Cache is a folder of image disks.
 type Cache struct{ dir string }
 
 // Open makes the folder at dir if it isn't there, and removes the partial files that a run which
-// died left behind. A writer holds a lock on the folder, and while one does, Open removes none. The
-// folder can be locked on Linux and macOS only.
+// died left behind. A writer holds the folder's lock, and while one does, Open removes none.
 func Open(dir string) (Cache, error) {
-	err := os.MkdirAll(dir, 0o700) //nolint:mnd // Private.
+	name := filepath.Join(dir, lockFile)
+
+	err := errors.Join(os.MkdirAll(dir, 0o700), files.Create(name)) //nolint:mnd // Private.
 	if err != nil {
 		return Cache{}, errors.Join(err)
 	}
 
-	held, err := files.TryLock(dir, files.Exclusive)
+	held, err := host.New().TryLock(name, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return Cache{dir}, nil
 	}
@@ -47,16 +54,23 @@ func Open(dir string) (Cache, error) {
 
 // Publish writes the disk of the layers to name, read-only. It writes under a temporary name in the
 // same folder and renames, so two runs at once are safe, and only a whole disk ever has the name.
-func Publish(name string, layers ...Layer) error {
+// While another run cleans the folder, it waits until ctx ends.
+func Publish(ctx context.Context, name string, layers ...Layer) error {
 	// The layers' files wait next to the disk, because a host's /tmp can be in memory.
 	dir := filepath.Dir(name)
 
-	held, err := files.WaitLock(dir, files.Shared)
+	lock := filepath.Join(dir, lockFile)
+
+	err := files.Create(lock)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	// Closing the folder ends the lock.
+	held, err := host.New().WaitLock(ctx, lock, files.Shared)
+	if err != nil {
+		return errors.Join(err)
+	}
+
 	defer func() { _ = held.Unlock() }()
 
 	file, err := os.CreateTemp(dir, "*"+partial)

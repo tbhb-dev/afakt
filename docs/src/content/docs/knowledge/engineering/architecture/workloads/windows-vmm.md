@@ -289,12 +289,13 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk.
+The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but only its boot test calls it yet. That test ran by hand on Windows 11 with the guest for Hyper-V, as an account in the group. It takes disks with their footer, which `AddFooter` in the driver's package writes to a raw disk. As on macOS, the guest signs in with the certificates from its `initrd`.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
+- **The supervisor can't empty the `initrd` while the machine runs,** because Windows keeps the file open. It holds the guest's key. Deleting it at the sign-in works, and the driver accepts the missing file at the machine's end. The boot test does both.
 
 ## Open questions
 

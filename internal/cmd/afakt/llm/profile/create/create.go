@@ -26,9 +26,54 @@ import (
 // be waiting for an answer.
 const slowView = time.Second
 
-const question = "There's no Claude sign-in yet. To sign in, run this in another terminal, or on a " +
-	"computer with a browser: claude setup-token\n" +
-	"Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done): "
+// signInText is what differs between the sign-ins of the providers.
+type signInText struct {
+	missing, question, got, noun, done, unlisted, copied string
+	drops                                                string // What a paste loses.
+	skipCheck                                            bool
+	fresh                                                bool // Also if a secret would fit.
+}
+
+// signIns has the providers that a person can sign in to here.
+//
+//nolint:exhaustive,gochecknoglobals // A table of the ones that can sign in here.
+var signIns = map[llmprofile.Provider]signInText{
+	llmprofile.ClaudeCode: {
+		missing: "There's no Claude sign-in yet",
+		question: "There's no Claude sign-in yet. To sign in, run this in another terminal, or " +
+			"on a computer with a browser: claude setup-token\n" +
+			"Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done): ",
+		got: "Got the token, so don't paste it again. Checking it with one very short request " +
+			"to Claude, which can take 2 minutes.",
+		noun: "token",
+		done: "✓ Claude accepts the token.\n✓ Saved in your keychain as %q.",
+		unlisted: "If you made a token, Claude may still list it in your account's settings. " +
+			"Once this command has ended, don't paste it here.",
+		copied: "A copied token is still in your clipboard, and in the window where claude " +
+			"showed it. Copy something else, and close that window, when you're done.",
+		// claude can show the token on two lines, so a paste can have spaces inside.
+		drops: " \r\n", skipCheck: false, fresh: false,
+	},
+	llmprofile.Agy: {
+		missing: "A new agy profile needs a new sign-in",
+		question: "A new agy profile needs a sign-in of its own, which only afakt uses. To sign " +
+			"in, run this in another terminal on a computer with a browser:\n" +
+			`sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; ` +
+			`HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
+			`AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && ` +
+			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'` + "\n" +
+			`Paste the line that starts with {"token":, up to its last } (it stays hidden; ` +
+			"press Enter after pasting, or Ctrl+D when done): ",
+		got:  "Got the sign-in, so don't paste it again.",
+		noun: "sign-in",
+		done: "✓ Saved in your keychain as %q.\nNothing has checked the sign-in yet.",
+		unlisted: "If you signed in, Google may still list that sign-in in your account's " +
+			"settings. Once this command has ended, don't paste it here.",
+		copied: "A copied sign-in is still in your clipboard, and in the window where the " +
+			"command showed it. Copy something else, and close that window, when you're done.",
+		drops: "\r\n", skipCheck: true, fresh: true, // Spaces can belong to a JSON text.
+	},
+}
 
 // Options is one request to create an LLM profile.
 type Options struct {
@@ -47,7 +92,8 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "create LLM-PROVIDER NAME [--secret SECRET]", "Create an LLM profile"
 	cmd.Long = "Create an LLM profile, which is a name for one saved secret of an LLM provider. " +
 		"The server then loads the secret once, so macOS can ask.\n\nWithout a secret for " +
-		"claude-code, the command asks a person for a new Claude token, and saves it.\n\n" +
+		"claude-code, the command asks a person for a new Claude token, and saves it. A new " +
+		"agy profile without --secret always asks for a new sign-in.\n\n" +
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
@@ -112,11 +158,11 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 		}
 
 		return failure("profile-exists", "The LLM profile %s exists already, with the secret "+
-			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), line(next, found.Name))
+			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), opts.retry(next, found.Name))
 	}
 
-	if opts.canSignIn() && usable == 0 {
-		attempt := signIn{opts, server, false, false}
+	if text, ok := opts.signInText(usable); ok {
+		attempt := signIn{opts, text, server, false, false}
 		defer attempt.remind()
 
 		found, unfit = attempt.run(ctx)
@@ -220,14 +266,15 @@ func load(ctx context.Context, server factory.Server, profileID string, opts Opt
 
 	const text = "LLM profile %s exists now, but the server didn't say whether it's ready"
 
-	// The text of a coded error can say to run the command again, so it's left out.
-	if code, coded := cmdutil.ErrorCode(err); coded {
+	// The text of a coded error can say to run the command again, so it's left out. The one
+	// about versions doesn't, and only it names the server's process.
+	if code, coded := cmdutil.ErrorCode(err); coded && code != "version-mismatch" {
 		return failure(code, "The "+text+". Don't create it again. If the server has stopped, "+
 			"start it: afakt server start", opts.Ref)
 	}
 
 	if err != nil {
-		return fmt.Errorf("the "+text+": %w", opts.Ref, err)
+		return whole("the "+text+": %w", opts.Ref, err)
 	}
 
 	if llmprofile.State(profile.State) != llmprofile.StateReady {
@@ -249,8 +296,11 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	//nolint:exhaustive // The others have no advice of their own.
 	switch llmprofile.Reason(code) {
 	case llmprofile.ReasonSecretStoreLocked:
-		// The server also says this when nobody answered macOS in time.
-		advice = "Unlock your keychain, or choose Always Allow when macOS asks again. The " +
+		advice = "Its secret is saved, but your keychain is locked. Log in at the Mac, or run " +
+			"security unlock-keychain. The profile then works by itself"
+	case llmprofile.ReasonSecretStoreUnanswered:
+		advice = "Its secret is saved, but the keychain didn't answer in time. If the Mac shows " +
+			"a window about afakt, choose Always Allow there, or when it asks again. The " +
 			"profile then works by itself"
 	case llmprofile.ReasonSecretStoreDenied:
 		advice = "macOS refused access to its secret. Restart the server, use the profile again, " +
@@ -264,14 +314,27 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
 }
 
-func (opts Options) canSignIn() bool {
-	return opts.Secret == "" && opts.Ref.Provider == llmprofile.ClaudeCode
+// signInText says whether a person has to sign in, when usable secrets would fit.
+func (opts Options) signInText(usable int) (signInText, bool) {
+	text, known := signIns[opts.Ref.Provider]
+
+	return text, known && opts.Secret == "" && (usable == 0 || text.fresh)
 }
 
-// signIn gets one token from a person, and has the server save it.
+// retry is line for another name. It doesn't point a fresh sign-in at an older one.
+func (opts Options) retry(next llmprofile.Ref, secretName string) string {
+	if signIns[next.Provider].fresh && opts.Secret == "" {
+		return strings.TrimSuffix(line(next, ""), " --secret SECRET")
+	}
+
+	return line(next, secretName)
+}
+
+// signIn gets one token or sign-in from a person, and has the server save it.
 type signIn struct {
 	Options
 
+	text   signInText
 	server factory.Server
 	// The person may have a token to paste, and the server has it, or may have it.
 	asked, saved bool
@@ -283,20 +346,22 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	var none factory.Secret
 
 	if s.Prompter == nil {
-		return none, failure("no-terminal", "There's no Claude sign-in yet. Only a person at a "+
-			"terminal can sign in, without CI or another output format in the environment. A saved "+
-			"secret needs no terminal%s", line(s.Ref, ""))
+		return none, failure("no-terminal", "%s. Only a person at a terminal can sign in, without "+
+			"CI or another output format in the environment. A saved secret needs no terminal%s",
+			s.text.missing, line(s.Ref, ""))
 	}
 
 	name := string(s.Ref.Provider) + "-" + s.Ref.Name
 
-	_, err := s.server.PrepareSecret(ctx, name, string(s.Ref.Provider.SecretType()), false)
+	_, err := s.server.PrepareSecret(
+		ctx, name, string(s.Ref.Provider.SecretType()), s.text.skipCheck,
+	)
 	if err != nil {
 		return none, errors.Join(err)
 	}
 
 	s.asked = true
-	typed, err := s.Prompter.Secret(ctx, question)
+	typed, err := s.Prompter.Secret(ctx, s.text.question)
 
 	defer clear(typed)
 
@@ -307,35 +372,31 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	return s.save(ctx, name, typed)
 }
 
-// save has the server check and save the token. The token stays in the memory of the
+// save has the server save the token, and check it if it can. The token stays in the memory of the
 // prompt, because each copy would be one more to clear.
 func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
-	s.say("Got the token, so don't paste it again. Checking it with one very short request to " +
-		"Claude, which can take 2 minutes.")
+	s.say(s.text.got)
 
-	// claude can show the token on two lines, so a paste can have spaces inside.
-	token := slices.DeleteFunc(typed, func(char byte) bool { return char <= ' ' })
+	token := slices.DeleteFunc(typed, func(char byte) bool {
+		return strings.IndexByte(s.text.drops, char) >= 0
+	})
 	saved, err := s.server.CreateSecret(
-		ctx,
-		name,
-		string(s.Ref.Provider.SecretType()),
-		token,
-		false,
+		ctx, name, string(s.Ref.Provider.SecretType()), token, s.text.skipCheck,
 	)
 
 	code, coded := cmdutil.ErrorCode(err)
-	unsure := []string{"server-stopped", "server-timeout", "server-error"}
+	unsure := []string{"server-stopped", "server-timeout", "server-error", "version-mismatch"}
 	s.saved = !coded || slices.Contains(unsure, code)
 
 	switch {
 	case err != nil && s.saved:
-		return saved, whole("the server may have saved the token as %s. Once the server runs, "+
-			"try%s (%w)", name, line(s.Ref, name), err)
+		return saved, whole("the server may have saved the %s as %s. Once the server runs, "+
+			"try%s (%w)", s.text.noun, name, line(s.Ref, name), err)
 	case err != nil:
 		return saved, errors.Join(err)
 	}
 
-	s.say("✓ Claude accepts the token.\n✓ Saved in your keychain as \"" + name + "\".")
+	s.say(fmt.Sprintf(s.text.done, name))
 
 	return saved, nil
 }
@@ -347,12 +408,10 @@ func (s *signIn) remind() {
 	}
 
 	if !s.saved {
-		s.say("If you made a token, Claude may still list it in your account's settings. Once " +
-			"this command has ended, don't paste it here.")
+		s.say(s.text.unlisted)
 	}
 
-	s.say("A copied token is still in your clipboard, and in the window where claude showed it. " +
-		"Copy something else, and close that window, when you're done.")
+	s.say(s.text.copied)
 }
 
 func (s *signIn) say(line string) { _, _ = fmt.Fprintln(s.ErrOut, line) }

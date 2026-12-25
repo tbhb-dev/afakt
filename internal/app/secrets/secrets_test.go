@@ -29,7 +29,7 @@ func (p provider) Create(
 ) (port.SecretResult, error) {
 	return port.SecretResult{
 		Value:   port.NewSecretValue([]byte(madeUp)),
-		Account: port.SecretAccount{ClientID: "", Name: ""},
+		Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: time.Time{}, AccessExpires: time.Time{},
 	}, p(ctx)
 }
@@ -37,7 +37,13 @@ func (p provider) Create(
 func (p provider) Check(
 	ctx context.Context, _ string, _ port.SecretValue,
 ) (port.SecretAccount, error) {
-	return port.SecretAccount{ClientID: "", Name: "made-up"}, p(ctx)
+	return port.SecretAccount{Name: "made-up", Expires: time.Time{}}, p(ctx)
+}
+
+func (p provider) Refresh(
+	ctx context.Context, home string, _ port.SecretValue,
+) (port.SecretResult, error) {
+	return p.Create(ctx, home, nil, port.SecretOptions{Browser: false})
 }
 
 var (
@@ -84,7 +90,7 @@ func create(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	options := port.SecretOptions{ClientID: "", Browser: false}
+	options := port.SecretOptions{Browser: false}
 	result, err := secrets.Create(ctx, test.run, 0, "", nil, options)
 	took := time.Since(start)
 
@@ -162,6 +168,30 @@ func TestCheckTimeLimit(t *testing.T) {
 
 		if err == nil || err.Error() != "timeout" || time.Since(start) != 2*time.Minute {
 			t.Errorf("Check() error = %v after %s", err, time.Since(start))
+		}
+	})
+}
+
+func TestRefreshTimeLimit(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		hang := provider(func(context.Context) error {
+			time.Sleep(time.Hour)
+
+			return nil
+		})
+
+		result, err := secrets.Refresh(t.Context(), hang, "", port.NewSecretValue(nil))
+		took := time.Since(start)
+
+		// A late call still has to end inside the bubble.
+		time.Sleep(time.Hour)
+
+		if err == nil || err.Error() != "timeout" || took != 45*time.Second ||
+			result.Value.Reveal() != nil {
+			t.Errorf("Refresh() error = %v after %s", err, took)
 		}
 	})
 }

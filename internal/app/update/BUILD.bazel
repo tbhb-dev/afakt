@@ -8,13 +8,24 @@ repo_files()
 
 go_library(
     name = "update",
-    srcs = ["check.go"],
+    srcs = [
+        "check.go",
+        "install.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/app/update",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "update_test",
-    srcs = ["check_test.go"],
-    deps = [":update"],
+    srcs = [
+        "check_test.go",
+        "install_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
+    deps = [
+        ":update",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

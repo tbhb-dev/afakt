@@ -13,13 +13,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One span covers the whole run of a command, the entry point starts it, and its name is the path of the command.
-  python-observability-002:
-    level: must
-    rule: Use the shared [attribute naming rules](../observability.yaml).
-    reason: Consistent names let a query span components.
-    verification:
-      - method: inspection
-        shows: Each attribute has its name from the OpenTelemetry semantic conventions, or a lowercase dotted one under `afakt.` where they don't have any, as `observability-007` says.
   python-observability-003:
     level: must
     rule: Set only attributes from an allowlist, and never set a secret, a token, a file body, or an unbounded string.
@@ -64,18 +57,14 @@ x-afakt-rules:
         shows: A test runs the command with an in-memory exporter and compares every attribute of its span with the expected ones, so that an extra one fails it.
   python-observability-009:
     level: should
-    rule: Take the settings for export from the user configuration, and not from an environment variable that the command reads on its own.
-    reason: One place turns export on and off.
+    rule: Take the settings for export from the user configuration, and let no environment variable except `OTEL_EXPORTER_OTLP_ENDPOINT` override them.
+    reason: One place turns export on and off, and a host or a test run can still redirect it.
     verification:
       - method: inspection
-        shows: The settings for export arrive together with the user's other settings, and no telemetry code looks up an environment variable by itself.
-  python-observability-010:
-    level: must
-    rule: Follow the [observability standard](../observability.yaml) for names, units, and resource attributes.
-    reason: One standard sets the names for the Go and Python code.
-    verification:
-      - method: inspection
-        shows: The resource has a `service.name`, and each name and unit in the command's telemetry follows the rules of `observability` that apply to it, such as `observability-006` for the resource and `observability-007` for attributes.
+        shows: The settings for export arrive together with the user's other settings, and the only environment variable that telemetry code looks up is `OTEL_EXPORTER_OTLP_ENDPOINT`, whose address replaces the configured one.
+x-afakt-retired-rules:
+  - python-observability-002
+  - python-observability-010
 x-afakt-relations:
   see-also:
     - ../python.yaml

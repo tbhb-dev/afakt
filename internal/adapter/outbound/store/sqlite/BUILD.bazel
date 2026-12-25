@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "sqlite",
     srcs = [
+        "copy.go",
         "doc.go",
         "lock.go",
         "migration.go",
@@ -29,20 +30,32 @@ go_library(
         "migrations/0012_allow_profile_load_audit.up.sql",
         "migrations/0013_validate_profile_load_audit.up.sql",
         "migrations/0014_create_deployments.up.sql",
+        "migrations/0015_replace_github_secret_type.up.sql",
+        "migrations/0016_validate_github_secret_type.up.sql",
+        "migrations/0017_allow_image_pull_audit.up.sql",
+        "migrations/0018_validate_image_pull_audit.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/domain/port",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//vendor/modernc.org/sqlite",
     ],
+)
+
+filegroup(
+    name = "migrations",
+    srcs = glob(["migrations/*.sql"]),
+    visibility = ["//internal/bootstrap/server:__pkg__"],
 )
 
 go_test(
     name = "sqlite_test",
     srcs = [
+        "export_test.go",
         "store_internal_test.go",
         "store_test.go",
     ],
@@ -54,7 +67,9 @@ go_test(
     embed = [":sqlite"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )

@@ -36,7 +36,14 @@ const Example = (
   </DropdownMenu>
 )
 export const Default = () => <Example />
-export const Open = () => <Example defaultOpen />
+export const Open = {
+  render: () => <Example defaultOpen />,
+  parameters: {
+    // Radix hides the page behind an open menu, and axe reports the hidden trigger.
+    // Storybook's Vitest runner mounts stories in an unnamed div under body rather than #storybook-root.
+    a11y: { context: { exclude: ['#storybook-root', 'body > [data-aria-hidden="true"]'] } },
+  },
+}
 export const Disabled = () => <Example disabled />
 export const Hover = {
   render: () => <Default />,

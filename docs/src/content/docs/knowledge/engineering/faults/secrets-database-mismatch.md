@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
+  - test: "internal/app/secrets/imagepull_test.go#TestGrantImagePullFails"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/app/secrets/service.go
-    names: [Recover, sweep, grantGateway]
+    names: [Recover, sweep, grantHeld, GrantImagePull]
   - file: internal/app/llmprofiles/resolve.go
     names: [load]
 ---
@@ -42,7 +44,7 @@ Agents don't get the secrets that are missing on either side. Severity is 3, bec
 
 ## Cause
 
-- **The database is new or older:** someone restored a backup, or moved [a damaged database](database-file-damaged.md) away.
+- **The database is new or older:** someone restored a backup or [the copy from a `--try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), or moved [a damaged database](database-file-damaged.md) away.
 - **The values are missing:** someone deleted them from the keychain, or moved the database to another Mac.
 
 Reproduced at `8b067635d` with a real SQLite database and a stand-in for the keychain, in both directions. Probability is 2, a guess.
@@ -58,11 +60,13 @@ With a restored database, the server logs `kept a secret value without a record`
 - `secret-missing`, with `its secret has no stored value`
 - `profile-not-found`, because a new database has no LLM profiles either
 
+If the token for afakt's private image has no value, `POST /api/v1/image-pulls` fails with `image-token-missing`.
+
 ## Handling
 
 ### What afakt does
 
-The server starts, and looks only at values whose names have the ID of its own database. It keeps the unknown ones, because they may belong to a newer copy of the database. It deletes a value only if its own audit log shows that a create stopped halfway. A secret without a value keeps its old state in the database.
+The server starts, and looks only at values whose names have the ID of its own database. It keeps the unknown ones, because they may belong to a newer copy of the database. It deletes a value only if its own audit log shows that a create stopped halfway. A secret without a value keeps its old state in the database. The private image is no exception. If the newest token has no value, the server never falls back to an older one, because a person may have stored the newest to replace it.
 
 ### What to do
 

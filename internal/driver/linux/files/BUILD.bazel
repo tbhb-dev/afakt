@@ -10,6 +10,7 @@ go_library(
     name = "files",
     srcs = [
         "files_linux.go",
+        "locks_linux.go",
         "private_linux.go",
         "sparse_linux.go",
     ],

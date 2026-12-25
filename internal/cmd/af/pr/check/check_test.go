@@ -27,6 +27,10 @@ const sizePart, coveragePart = "size-part", "coverage-part"
 
 const hookFlag = "--hook"
 
+// What both ways of running the linters start with.
+const lintTests = "--keep_going --skip_incompatible_explicit_targets " +
+	"//:fault_handling_test //:go_arch_lint_test //:format_test"
+
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
 type scenario struct {
@@ -121,25 +125,25 @@ func TestCheck(t *testing.T) {
 			args: []string{hookFlag}, format: cmdutil.ModeJSON,
 			want: []string{
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
-				"bazelisk test --keep_going //:go_arch_lint_test //:format_test\n", `"base":"base","passed":true`,
+				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci", "cue_test"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test"},
 		},
-		"wrong front matter": {
-			pages: "docs/src/content/docs/a.md\n", fail: "cue_test", args: []string{hookFlag},
-			want: []string{"bazelisk test //docs:cue_test\n", "FAIL front matter\n", "PASS JS"},
+		"wrong knowledge base": {
+			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
+			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				"--repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
-			without: []string{"deleted.go", "testdata", "front matter"},
+			without: []string{"deleted.go", "testdata", "knowledge base"},
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},

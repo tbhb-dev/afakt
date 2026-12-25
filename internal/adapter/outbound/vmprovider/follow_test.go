@@ -8,6 +8,7 @@ package vmprovider //nolint:testpackage // Exercise the private wait for a guest
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,12 +17,16 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -78,6 +83,47 @@ func TestCommandGetsReason(t *testing.T) {
 			!errors.Is(awaited, workload.ErrStopped) {
 			t.Errorf("later: %v, awaited: %v, %v", later, awaited, err)
 		}
+	}
+}
+
+// Safety: only an attach that certainly never reached the guest says that the main
+// process didn't start.
+func TestFollowNotStarted(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, end := followed(t)
+	defer end()
+
+	go func() { // A supervisor that takes the request's start and hangs up.
+		conn, err := listener.Accept()
+		if err == nil {
+			_, _ = io.ReadFull(conn, make([]byte, control.KeySize+1))
+			_ = conn.Close()
+		}
+	}()
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for unstarted, ctx := range map[bool]context.Context{true: ended, false: t.Context()} {
+		life, lifeEnd, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		attached := handle.attach(lifeEnd, false)
+		followed := attached.Follow(ctx, nil, io.Discard, io.Discard)
+		_, waited := attached.Wait()
+		closed := attached.Close()
+		_, after := life.Read(make([]byte, 1)) // What a supervisor sees.
+		same := fmt.Sprint(followed) == fmt.Sprint(waited)
+
+		if errors.Is(followed, workload.ErrNotStarted) != unstarted ||
+			!same || closed != nil || !errors.Is(after, io.EOF) {
+			t.Error(unstarted, followed, waited, closed, after)
+		}
+
+		_ = life.Close()
 	}
 }
 
@@ -159,6 +205,38 @@ func (test awaitCase) check(t *testing.T, limit time.Duration) {
 	if !errors.Is(err, test.want) || took > test.took || took < test.took-askAgain {
 		t.Fatalf("%v after %v, want %v after %v", err, took, test.want, test.took)
 	}
+
+	if errors.Is(test.want, control.ErrNoReply) {
+		checkVersionAdvice(t, err)
+	}
+}
+
+func checkVersionAdvice(t *testing.T, err error) {
+	t.Helper()
+
+	if err == nil || !strings.Contains(err.Error(), "another version of afakt") ||
+		!strings.Contains(err.Error(), "afakt workload delete --local") {
+		t.Fatalf("missing version or delete advice: %v", err)
+	}
+}
+
+func TestAwaitNoReplyThenExits(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		handle := new(guest)
+		handle.done = make(chan struct{})
+
+		time.AfterFunc(askAgain+time.Millisecond, func() { close(handle.done) })
+
+		err := handle.answers(t.Context(), time.Minute, func(context.Context) error {
+			return control.ErrNoReply
+		})
+		if err == nil || !errors.Is(err, workload.ErrStopped) ||
+			strings.Contains(err.Error(), "version") || strings.Contains(err.Error(), "delete") {
+			t.Fatalf("want stopped without version/delete advice, got %v", err)
+		}
+	})
 }
 
 // Await gives up on a guest that takes the question and says nothing, leaves its
@@ -201,7 +279,8 @@ func play(conn net.Conn, command string) {
 		send(shared.ErrorOutput, []byte("err"))
 	case "copy":
 		frame, err := shared.ReadInput(conn)
-		for ; err == nil && frame.Channel == shared.Input; frame, err = shared.ReadInput(conn) {
+		// A new size is printed as it arrives.
+		for ; err == nil && frame.Channel != shared.EndOfInput; frame, err = shared.ReadInput(conn) {
 			send(shared.Output, frame.Payload)
 		}
 	case stalls:
@@ -235,7 +314,8 @@ func (p playedTunnel) WriteFrame(frame shared.Frame) error {
 type playedGuest struct {
 	control.Backend
 
-	signals chan guestv1.SignalParams
+	signals  chan guestv1.SignalParams
+	attached chan guestv1.AttachParams
 }
 
 //nolint:ireturn // It implements control.Backend.
@@ -248,9 +328,13 @@ func (*playedGuest) Exec(
 }
 
 //nolint:ireturn // It implements control.Backend.
-func (*playedGuest) Attach(
-	context.Context, guestv1.AttachParams,
+func (p *playedGuest) Attach(
+	_ context.Context, params guestv1.AttachParams,
 ) (guestv1.AttachResult, control.Tunnel, error) {
+	if p.attached != nil {
+		p.attached <- params
+	}
+
 	return guestv1.AttachResult{NextOffset: 0, Exited: false}, started("print 3"), nil
 }
 
@@ -280,17 +364,26 @@ func routed(t *testing.T) (*guest, *playedGuest, func()) {
 func route(t *testing.T, handle *guest, listener net.Listener) *playedGuest {
 	t.Helper()
 
-	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
+	played := &playedGuest{
+		Backend: nil, signals: make(chan guestv1.SignalParams, 1),
+		attached: make(chan guestv1.AttachParams, 2),
+	}
+	respond(t, handle, listener, played)
 
-	router, err := control.NewRouter(played, slog.New(slog.DiscardHandler))
+	return played
+}
+
+// respond has backend answer the requests to listener.
+func respond(t *testing.T, handle *guest, listener net.Listener, backend control.Backend) {
+	t.Helper()
+
+	router, err := control.NewRouter(backend, slog.New(slog.DiscardHandler))
 	if err != nil || listener == nil {
 		panic(fmt.Sprint("router: ", err))
 	}
 
 	go control.Accept(t.Context(), listener, handle.key, io.Discard,
 		func(conn net.Conn, _ byte) { router.Serve(t.Context(), conn) })
-
-	return played
 }
 
 // begin starts a command that has to start.
@@ -303,6 +396,16 @@ func (g *guest) begin(ctx context.Context, command workload.Command, out io.Writ
 	}
 
 	return proc
+}
+
+// exits waits for the main process, which has to end with this code.
+func exits(t *testing.T, proc *Attached, code int) {
+	t.Helper()
+
+	exit, err := proc.Wait()
+	if err != nil || exit.Code != code {
+		t.Fatalf("status %d, not %d: %v", exit.Code, code, err)
+	}
 }
 
 // Each of 20 commands at once gets its own input, output, and exit code.
@@ -344,31 +447,141 @@ func TestTaskAttach(t *testing.T) {
 
 	var out, stderr bytes.Buffer
 
-	proc := handle.attach(nil)
-	proc.Follow(t.Context(), &out, &stderr)
+	proc := handle.attach(nil, false)
 
-	exit, err := proc.Wait()
-	if err != nil || exit.Code != 3 {
-		t.Fatalf("status %d: %v", exit.Code, err)
+	err := proc.Follow(t.Context(), nil, &out, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exits(t, proc, 3)
+
+	if got := <-played.attached; got.TtySize != nil {
+		t.Fatalf("unexpected tty_size: %+v", got.TtySize)
 	}
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel()
 	proc.end(gone, 4, nil)
 
-	exit, err = proc.Wait()
-	if err != nil || exit.Code != 4 || out.String() != "out" || stderr.String() != "err" {
-		t.Fatalf("%q, %q, status %d: %v", &out, &stderr, exit.Code, err)
+	exits(t, proc, 4)
+
+	if out.String() != "out" || stderr.String() != "err" {
+		t.Fatalf("%q, %q", &out, &stderr)
+	}
+
+	err = proc.Resize(workload.TerminalSize{Rows: 1, Columns: 1})
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Errorf("resize without a terminal: %v", err)
 	}
 
 	err = proc.Signal(workload.Kill)
 	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
 		t.Fatalf("signal %+v: %v", got, err)
 	}
+
+	checkAttachTerminal(t, handle, played)
+}
+
+func checkAttachTerminal(t *testing.T, handle *guest, played *playedGuest) {
+	t.Helper()
+
+	term := handle.attach(nil, true)
+	size := workload.TerminalSize{Rows: 37, Columns: 91}
+
+	err := term.Follow(t.Context(), &size, io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := <-played.attached
+	if got.TtySize == nil || got.TtySize.Height != 37 || got.TtySize.Width != 91 {
+		t.Fatalf("attach tty_size: %+v", got.TtySize)
+	}
+
+	err = term.Stdin().Close()
+	if err != nil {
+		t.Errorf("close terminal stdin: %v", err)
+	}
+
+	exits(t, term, 3)
+}
+
+func mustCreate(t *testing.T, image imagedisk.Image, streams workload.Streams) []byte {
+	t.Helper()
+
+	var spec workload.WorkloadSpec
+
+	spec.Command, spec.Streams = []string{"sh"}, streams
+
+	params, err := containerCreate(image, spec)
+	if err == nil {
+		err = imagedisk.CheckCreate(params)
+	}
+
+	if err != nil {
+		t.Fatalf("streams %+v: %v", streams, err)
+	}
+
+	data, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return data
+}
+
+func TestContainerRequest(t *testing.T) {
+	t.Parallel()
+
+	var image imagedisk.Image
+
+	image.Digest = "sha256:" + strings.Repeat("a", 64)
+	image.WorkingDir, image.Env = "/src", []string{"A=1"}
+
+	wantPlain, err := json.Marshal(image.Container([]string{"sh"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ttyStream := workload.Streams{Input: true, Terminal: "xterm-256color"}
+
+	for name, test := range map[string]struct {
+		streams workload.Streams
+		want    string
+		absent  string
+	}{
+		"plain": {workload.Streams{Input: false, Terminal: ""}, string(wantPlain), ""},
+		"input": {workload.Streams{Input: true, Terminal: ""}, `"stdin":true`, `"env"`},
+		"tty":   {ttyStream, `"env":["TERM=xterm-256color"]`, ""},
+	} {
+		got := string(mustCreate(t, image, test.streams))
+		if !strings.Contains(got, test.want) ||
+			(test.absent != "" && strings.Contains(got, test.absent)) {
+			t.Fatalf("%s: %s", name, got)
+		}
+	}
+
+	var spec workload.WorkloadSpec
+
+	spec.Command = []string{"sh"}
+	spec.Streams = workload.Streams{Input: false, Terminal: "xterm-256color"}
+
+	_, err = containerCreate(image, spec)
+	if !errors.Is(err, errTtyNeedsStdin) {
+		t.Fatalf("tty without stdin: %v", err)
+	}
+
+	spec.Streams = workload.Streams{Input: true, Terminal: "xterm\x00"}
+	withNul, err := containerCreate(image, spec)
+
+	if err != nil || imagedisk.CheckCreate(withNul) == nil {
+		t.Fatalf("NUL TERM accepted: %v", err)
+	}
 }
 
 // The end of its input doesn't end a command with a terminal. Its signals go to it
-// alone.
+// alone, and so does a new size.
 func TestTaskTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -378,14 +591,27 @@ func TestTaskTerminal(t *testing.T) {
 		Size: &workload.TerminalSize{Rows: 24, Columns: 80},
 	}
 
-	proc := handle.begin(t.Context(), command, io.Discard)
-	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate))
+	const resized = `{"height":40,"width":120}`
+
+	printed, out := io.Pipe()
+	size := make([]byte, len(resized))
+
+	time.AfterFunc(stopLimit, func() { _ = out.Close() }) // A size that never comes.
+
+	proc := handle.begin(t.Context(), command, out)
+	err := errors.Join(proc.Stdin().Close(), proc.Signal(workload.Terminate),
+		proc.Resize(workload.TerminalSize{Rows: 40, Columns: 120}))
 	got := <-played.signals
 
 	select {
 	case <-proc.done:
 		t.Fatal("the command ended with its input")
 	case <-time.After(askAgain):
+	}
+
+	_, _ = io.ReadFull(printed, size)
+	if string(size) != resized {
+		t.Errorf("the new size is %q", size)
 	}
 
 	if err != nil || got.Signal != "TERM" || *got.TaskId != *proc.target.TaskId {
@@ -398,28 +624,36 @@ func TestTaskTerminal(t *testing.T) {
 func TestTaskFails(t *testing.T) {
 	t.Parallel()
 
+	const breakCmd = "break"
+
 	for name, test := range map[string]struct {
 		does string
 		act  func(handle *guest, proc *task, end, cancel func())
 		code int
 		want error
+		text string
 	}{
-		"guest lost": {"break", func(*guest, *task, func(), func()) {}, 0, control.ErrLost},
-		"workload ended": {"break", func(handle *guest, _ *task, end, _ func()) {
+		"guest lost": {breakCmd, func(*guest, *task, func(), func()) {}, 0, control.ErrLost, ""},
+		"workload ended": {breakCmd, func(handle *guest, _ *task, end, _ func()) {
 			_ = os.WriteFile(handle.logPath, []byte(endedLine), privateFile)
 
 			end()
-		}, 0, workload.ErrStopped},
+		}, 0, workload.ErrStopped, ""},
+		"workload ended without reason": {breakCmd, func(handle *guest, _ *task, end, _ func()) {
+			_ = os.WriteFile(handle.logPath, nil, privateFile)
+
+			end()
+		}, 0, control.ErrLost, "the connection to the guest was lost, and the command may still be running"},
 		"canceled while it writes": {stalls, func(_ *guest, proc *task, _, cancel func()) {
 			time.AfterFunc(askAgain, cancel)
 
 			// This is more than the sockets hold, so only the cancellation ends it.
 			_, _ = proc.Stdin().Write(make([]byte, 8<<20))
-		}, 0, context.Canceled},
+		}, 0, context.Canceled, ""},
 		"stopped here": {stalls, func(handle *guest, _ *task, _, cancel func()) {
 			handle.stops.Add(1)
 			cancel()
-		}, 137, nil},
+		}, 137, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -439,6 +673,7 @@ func TestTaskFails(t *testing.T) {
 
 			exit, err := proc.Wait()
 			if exit.Code != test.code || !errors.Is(err, test.want) ||
+				test.text != "" && !strings.Contains(fmt.Sprint(err), test.text) ||
 				time.Since(start) > stopLimit/2 {
 				t.Fatalf("status %d after %v: %v", exit.Code, time.Since(start), err)
 			}
@@ -447,21 +682,183 @@ func TestTaskFails(t *testing.T) {
 }
 
 // A supervisor that closes the connection without an answer isn't asked again,
-// because the command may have started. The error says how to delete the workload.
+// because the command may have started. The error says it may have run, and doesn't
+// blame another version or suggest deleting the workload.
 func TestTaskWithoutAnswer(t *testing.T) {
 	t.Parallel()
 
-	handle, listener, _ := followed(t)
-	closeAfter(listener, control.KeySize+1)
+	for name, run := range map[string]func(*guest) error{
+		"exec": func(handle *guest) error {
+			var command workload.Command
 
-	proc := handle.attach(nil)
-	proc.Follow(t.Context(), io.Discard, io.Discard)
+			command.Args = []string{"true"}
+			_, err := handle.Start(t.Context(), command, io.Discard, io.Discard)
 
-	_, err := proc.Wait()
-	if !errors.Is(err, control.ErrNoReply) ||
-		!strings.Contains(err.Error(), "run 'afakt workload delete --local one'") {
-		t.Fatal(err)
+			return err
+		},
+		"attach": func(handle *guest) error {
+			proc := handle.attach(nil, false)
+			_ = proc.Follow(t.Context(), nil, io.Discard, io.Discard)
+			_, err := proc.Wait()
+
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, _ := followed(t)
+			closeAfter(listener, control.KeySize+1)
+
+			err := run(handle)
+			if err == nil || !errors.Is(err, control.ErrNoReply) ||
+				!errors.Is(err, errMayHaveRun) ||
+				strings.Contains(err.Error(), "version") ||
+				strings.Contains(err.Error(), "delete") {
+				t.Fatal(err)
+			}
+		})
 	}
+}
+
+type failingGuest struct {
+	control.Backend
+
+	err error
+}
+
+//nolint:ireturn // It implements control.Backend.
+func (f *failingGuest) Exec(
+	context.Context, guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
+	return guestv1.ExecResult{}, nil, f.err
+}
+
+const codeMoment = "code"
+
+var errCodeMayRun = map[guestv1.ErrorCode]bool{ //nolint:gochecknoglobals // immutable test table
+	guestv1.ErrorCodeInvalidRequest:     false,
+	guestv1.ErrorCodeMethodNotFound:     false,
+	guestv1.ErrorCodeInvalidParams:      false,
+	guestv1.ErrorCodeNotFound:           false,
+	guestv1.ErrorCodeAlreadyExists:      false,
+	guestv1.ErrorCodeFailedPrecondition: false,
+	guestv1.ErrorCodeResourceExhausted:  false,
+	guestv1.ErrorCodeParseError:         true,
+	guestv1.ErrorCodeInternal:           true,
+	guestv1.ErrorCodeCancelled:          true,
+	guestv1.ErrorCodeDeadlineExceeded:   true,
+	guestv1.ErrorCodeUnavailable:        true,
+}
+
+// Only a refusal or a request that never left proves the command didn't run.
+func TestMayHaveRun(t *testing.T) {
+	t.Parallel()
+
+	//nolint:exhaustruct_v5 // test fixture
+	if mayHaveRun(errRefused) || !mayHaveRun(&control.Error{Code: -32099}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "not_sent"},
+		}) ||
+		mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "shutting_down"},
+		}) ||
+		!mayHaveRun(&control.Error{
+			Code: guestv1.ErrorCodeUnavailable, Data: guestv1.ErrorData{Reason: "unavailable"},
+		}) {
+		t.Fatal("refused, unsent, shutting down, or unknown code misclassified")
+	}
+
+	codes := []guestv1.ErrorCode{
+		guestv1.ErrorCodeInvalidRequest, guestv1.ErrorCodeMethodNotFound,
+		guestv1.ErrorCodeInvalidParams, guestv1.ErrorCodeNotFound,
+		guestv1.ErrorCodeAlreadyExists, guestv1.ErrorCodeFailedPrecondition,
+		guestv1.ErrorCodeResourceExhausted, guestv1.ErrorCodeParseError,
+		guestv1.ErrorCodeInternal, guestv1.ErrorCodeCancelled,
+		guestv1.ErrorCodeDeadlineExceeded, guestv1.ErrorCodeUnavailable,
+	}
+	moments := []string{codeMoment, "canceled", "too_large", "no_reply", "stopped"}
+
+	for _, code := range codes {
+		checkMayHaveRun(t, codeMoment, code, t.Fatalf)
+	}
+
+	rapid.Check(t, func(draw *rapid.T) {
+		checkMayHaveRun(t, rapid.SampledFrom(moments).Draw(draw, "moment"),
+			rapid.SampledFrom(codes).Draw(draw, codeMoment), draw.Fatalf)
+	})
+}
+
+func checkMayHaveRun(
+	t *testing.T, moment string, code guestv1.ErrorCode, fail func(string, ...any),
+) {
+	t.Helper()
+
+	handle, listener, end := followed(t)
+	ctx, cancel := context.WithCancel(t.Context())
+
+	defer cancel()
+
+	var command workload.Command
+
+	command.Args = []string{"true"}
+	want := startCase(t, handle, listener, end, cancel, &command, moment, code)
+
+	_, err := handle.Start(ctx, command, io.Discard, io.Discard)
+	if badMayHaveRun(err, want, moment, code) {
+		fail("%s %d: got %v, want mayHaveRun=%t", moment, code, err, want)
+	}
+}
+
+func startCase(
+	t *testing.T, handle *guest, listener *net.UnixListener, end, cancel func(),
+	command *workload.Command, moment string, code guestv1.ErrorCode,
+) bool {
+	t.Helper()
+
+	switch moment {
+	case codeMoment:
+		respond(t, handle, listener, &failingGuest{
+			Backend: nil,
+			err: &control.Error{
+				Code: code, Message: "m", Data: guestv1.ErrorData{Reason: "r"},
+			},
+		})
+
+		return errCodeMayRun[code]
+	case "canceled":
+		cancel()
+
+		return false
+	case "too_large":
+		command.Args = []string{strings.Repeat("x", shared.MaxMessage)}
+
+		return false
+	case "no_reply":
+		closeAfter(listener, control.KeySize+1)
+
+		return true
+	case "stopped":
+		end()
+		<-handle.done
+
+		return false
+	default:
+		return false
+	}
+}
+
+func badMayHaveRun(err error, want bool, moment string, code guestv1.ErrorCode) bool {
+	if err == nil || errors.Is(err, errMayHaveRun) != want {
+		return true
+	}
+
+	if moment == codeMoment && code == guestv1.ErrorCodeInternal &&
+		!strings.Contains(err.Error(), "the workload's system disk may be full") {
+		return true
+	}
+
+	return strings.Contains(err.Error(), "version") || strings.Contains(err.Error(), "delete")
 }
 
 // The supervisor refuses a command that the guest can't take, before it gets one.
@@ -488,5 +885,166 @@ func TestExecChecksCommand(t *testing.T) {
 		if (err == nil) != (test.want == "") || !strings.Contains(fmt.Sprint(err), test.want) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// slowGuest takes a while to start a command, also if nobody waits for that
+// anymore, as the real guest does. A signal waits for the start. One that comes
+// early overtakes the command, which the guest doesn't know yet.
+type slowGuest struct {
+	control.Backend
+	sync.Mutex
+
+	takes    time.Duration
+	reached  func(moment string)
+	commands map[string]time.Time // When each one starts that nobody has killed.
+	signals  int
+}
+
+const (
+	connected = "before the request"
+	sending   = "after the start of the request"
+	asked     = "after its arrival"
+	running   = "after the start of the command"
+)
+
+//nolint:ireturn // It implements control.Backend.
+func (g *slowGuest) Exec(
+	_ context.Context, params guestv1.ExecParams,
+) (guestv1.ExecResult, control.Tunnel, error) {
+	g.Lock()
+	takes, reached := g.takes, g.reached
+	g.commands[params.Id] = time.Now().Add(takes)
+	g.Unlock()
+
+	reached(asked)
+	time.Sleep(takes)
+	reached(running)
+
+	return guestv1.ExecResult{ExecId: params.Id, Started: true}, started(stalls), nil
+}
+
+func (g *slowGuest) Signal(
+	_ context.Context, params guestv1.SignalParams,
+) (guestv1.SignalResult, error) {
+	g.Lock()
+	defer g.Unlock()
+
+	g.signals++
+
+	start, ok := g.commands[*params.TaskId]
+	if !ok || time.Until(start) > g.takes/2 {
+		return guestv1.SignalResult{}, &control.Error{
+			Code: guestv1.ErrorCodeNotFound, Message: "no such task",
+			Data: guestv1.ErrorData{Reason: "no_such_task"},
+		}
+	}
+
+	time.Sleep(time.Until(start))
+
+	if params.Signal == "KILL" {
+		delete(g.commands, *params.TaskId)
+	}
+
+	return guestv1.SignalResult{}, nil
+}
+
+// tally counts the commands that live beside another one, and the signals.
+type tally struct{ live, signals int }
+
+func (g *slowGuest) beside(other *task) tally {
+	g.Lock()
+	defer g.Unlock()
+
+	if g.commands[*other.target.TaskId].IsZero() {
+		return tally{-1, g.signals}
+	}
+
+	return tally{len(g.commands) - 1, g.signals}
+}
+
+// Whenever a start is interrupted, its command is dead once Start has failed, and
+// another command lives. An interrupt after the start doesn't end the command.
+func TestInterruptedStart(t *testing.T) {
+	t.Parallel()
+
+	var command workload.Command
+
+	command.Args = []string{stalls}
+
+	handle, listener, _ := followed(t)
+
+	played := new(slowGuest)
+	played.commands, played.reached = make(map[string]time.Time), func(string) {}
+
+	respond(t, handle, listener, played)
+
+	other := handle.begin(t.Context(), command, io.Discard)
+
+	moments := rapid.SampledFrom([]string{connected, sending, asked, running})
+	times := rapid.Int64Range(0, int64(2*time.Millisecond))
+
+	rapid.Check(t, func(draw *rapid.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		chosen, takes := moments.Draw(draw, "at"), time.Duration(times.Draw(draw, "takes"))
+		after := time.Duration(times.Draw(draw, "after"))
+		later := func() { time.AfterFunc(after, cancel) }
+		// Before the request at once, so that none goes out.
+		interrupt := map[bool]func(){true: cancel, false: later}[chosen == connected]
+
+		played.Lock()
+		played.signals, played.takes = 0, takes
+		played.reached = func(moment string) {
+			if moment == chosen {
+				interrupt()
+			}
+		}
+		handle.dialed = func() { played.reached(connected); played.reached(sending) }
+		played.Unlock()
+
+		started, err := handle.Start(ctx, command, io.Discard, io.Discard)
+		if err != nil {
+			got := played.beside(other)
+			if !errors.Is(err, context.Canceled) || got.live != 0 ||
+				chosen == connected && got.signals > 0 {
+				draw.Fatalf("%v, %+v", err, got)
+			}
+
+			return
+		}
+
+		cancel()
+
+		_, err = started.Wait()
+
+		time.Sleep(10 * time.Millisecond) // A wrong signal would take a moment.
+
+		got := played.beside(other)
+		if !errors.Is(err, context.Canceled) || got != (tally{1, 0}) {
+			draw.Fatalf("%v, %+v", err, got)
+		}
+
+		_ = started.Signal(workload.Kill) // The next check notices if it goes on.
+	})
+}
+
+// A workload that says nothing can't hold up an interrupt.
+func TestInterruptedStartSilent(t *testing.T) {
+	t.Parallel()
+
+	handle, _, _ := followed(t) // Nobody accepts, so the requests wait.
+
+	ctx, cancel := context.WithTimeout(t.Context(), askAgain)
+	defer cancel()
+
+	var command workload.Command
+
+	_, err := handle.Start(ctx, command, io.Discard, io.Discard)
+
+	end, _ := ctx.Deadline()
+	if took := time.Since(end); !errors.Is(err, context.DeadlineExceeded) || took > 2*time.Second {
+		t.Fatalf("%v after %v", err, took)
 	}
 }

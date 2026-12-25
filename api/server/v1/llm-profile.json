@@ -14,6 +14,7 @@
       "enum": [
         "secret-store-locked",
         "secret-store-denied",
+        "secret-store-unanswered",
         "secret-store-unavailable",
         "audit-unavailable",
         "secret-needs-rotation",

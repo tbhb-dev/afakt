@@ -21,8 +21,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-var errUnanswered = errors.New("it's running and doesn't answer, " +
-	"so no command was started: try again later")
+var (
+	errUnanswered = errors.New("it's running and doesn't answer, " +
+		"so no command was started: try again later")
+	errMayHaveRun = errors.New("the command may have run in the workload, " +
+		"at least in part, so check what it did before you repeat it")
+)
 
 const askAgain = 100 * time.Millisecond // Between two questions to a silent guest.
 
@@ -80,13 +84,23 @@ func (g *guest) answers(
 		case answered:
 			return nil
 		case errors.Is(err, control.ErrNoReply):
-			return g.explain(ctx, err)
+			err = g.explain(ctx, err)
+			if errors.Is(err, workload.ErrStopped) {
+				return err
+			}
+
+			record, _ := readBoot(g.dir)
+
+			return fmt.Errorf("%w: it may be from another version of afakt: "+
+				"run 'afakt workload delete --local %s' to delete it and its data",
+				err, record.Spec.Labels[idLabel])
 		}
 	}
 }
 
-// Start starts a command. The end of ctx gives up its streams, and the command goes
-// on.
+// Start starts a command. If ctx ends before Start has returned, Start kills the
+// command, which takes up to a second. Later, the end of ctx only gives up the
+// command's streams, and the command goes on.
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
@@ -103,19 +117,57 @@ func (g *guest) Start(
 	}
 
 	if cmd.Size != nil {
-		params.TtySize = new(guestv1.TtySize)
-		params.TtySize.Height, params.TtySize.Width = int(cmd.Size.Rows), int(cmd.Size.Columns)
+		params.TtySize = new(ttySize(*cmd.Size))
 	}
 
 	proc := g.newTask()
 	proc.tty, proc.target.TaskId = cmd.TTY, &params.Id
 
 	err := proc.open(ctx, "exec", params, out, stderr)
+
+	if ctx.Err() != nil {
+		if err == nil || errors.Is(err, errMayHaveRun) {
+			proc.abandon(ctx)
+		}
+
+		return nil, errors.Join(ctx.Err())
+	}
+
 	if err != nil {
 		return nil, err
 	}
 
 	return proc, nil
+}
+
+// mayHaveRun reports whether an error of [guest.send] leaves open whether the
+// guest ran the request. Only a refusal or a request that never left proves it
+// didn't.
+func mayHaveRun(err error) bool {
+	if answer, ok := errors.AsType[*control.Error](err); ok {
+		if answer.Code == guestv1.ErrorCodeUnavailable &&
+			(answer.Data.Reason == "not_sent" || answer.Data.Reason == "shutting_down") {
+			return false
+		}
+
+		switch answer.Code {
+		case guestv1.ErrorCodeInvalidRequest, guestv1.ErrorCodeMethodNotFound,
+			guestv1.ErrorCodeInvalidParams, guestv1.ErrorCodeNotFound,
+			guestv1.ErrorCodeAlreadyExists, guestv1.ErrorCodeFailedPrecondition,
+			guestv1.ErrorCodeResourceExhausted:
+			return false
+		case guestv1.ErrorCodeParseError, guestv1.ErrorCodeInternal,
+			guestv1.ErrorCodeCancelled, guestv1.ErrorCodeDeadlineExceeded,
+			guestv1.ErrorCodeUnavailable:
+			return true
+		default:
+			return true
+		}
+	}
+
+	return !errors.Is(err, control.ErrNotSent) &&
+		!errors.Is(err, errRefused) &&
+		!errors.Is(err, workload.ErrStopped)
 }
 
 func (g *guest) Exec(
@@ -196,6 +248,39 @@ func (t *task) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 
+	return t.signal(ctx, sig)
+}
+
+// Resize goes between the parts of a long write to the task's input.
+func (t *task) Resize(size workload.TerminalSize) error {
+	if !t.tty {
+		return workload.ErrUnsupported
+	}
+
+	return errors.Join(t.stream.Resize(ttySize(size)))
+}
+
+// abandon kills a command that may be starting, within a second. The guest's signal
+// waits for the start. It can also overtake the request, and then finds no task. The
+// supervisor gives up a request in less than askAgain after its client has gone, so
+// the second signal finds the command, or there's none. ctx can have ended.
+func (t *task) abandon(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+
+	err := t.signal(ctx, workload.Kill)
+
+	answer, ok := errors.AsType[*control.Error](err)
+	if ok && answer.Data.Reason == "no_such_task" {
+		select {
+		case <-ctx.Done():
+		case <-time.After(askAgain):
+			_ = t.signal(ctx, workload.Kill)
+		}
+	}
+}
+
+func (t *task) signal(ctx context.Context, sig workload.Signal) error {
 	params := t.target
 	params.Signal = guestv1.SignalName(sig)
 
@@ -207,6 +292,10 @@ func (t *task) Signal(sig workload.Signal) error {
 	return errors.Join(conn.Close())
 }
 
+func ttySize(size workload.TerminalSize) guestv1.TtySize {
+	return guestv1.TtySize{Height: int(size.Rows), Width: int(size.Columns)}
+}
+
 // open sends the request that opens the task's streams, and copies the output
 // until the task has ended.
 func (t *task) open(
@@ -214,7 +303,19 @@ func (t *task) open(
 ) error {
 	conn, err := t.g.send(ctx, method, params)
 	if err != nil {
-		return t.g.explain(ctx, err)
+		if !mayHaveRun(err) {
+			return t.g.explain(ctx, err)
+		}
+
+		explained := t.g.explain(ctx, err)
+
+		answer, ok := errors.AsType[*control.Error](err)
+		if ok && answer.Code == guestv1.ErrorCodeInternal {
+			return fmt.Errorf("%w: the workload's system disk may be full: %w",
+				errMayHaveRun, explained)
+		}
+
+		return fmt.Errorf("%w: %w", errMayHaveRun, explained)
 	}
 
 	t.stream = control.NewStream(conn)

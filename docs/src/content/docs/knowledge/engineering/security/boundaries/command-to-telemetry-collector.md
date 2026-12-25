@@ -24,13 +24,16 @@ From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
 ## What crosses
 
-Only `create` and `run` send something, and only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. They send a record of each call to an image registry:
+Local `create` and `run` on a Mac send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
 
-- the host name of the registry, also of a private one
-- the operation, the number of tries, the result, and the times
+- the host name of the registry and its port, also of a private one
+- the operation, the number of tries, and the times
+- the result, with the kind of failure
 - the version of `afakt`
 
-What the user puts into OpenTelemetry's own variables goes along, such as a token for the collector. A record doesn't have the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything, because `afakt` makes all these calls before the guest starts.
+When the command ends, it also sends the durations of these calls. Each has its operation and result.
+
+What the user puts into OpenTelemetry's own variables goes along, such as a token for the collector. What `afakt` itself adds doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything, because `afakt` makes all these calls before the guest starts.
 
 ## What protects it
 

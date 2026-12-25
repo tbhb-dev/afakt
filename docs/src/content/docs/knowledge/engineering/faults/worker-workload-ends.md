@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-None.
+None. The record still says `idle`. Someone notices only that the workload no longer has an `afakt-workload` process.
 
 ## Handling
 

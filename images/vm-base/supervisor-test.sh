@@ -50,7 +50,8 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload; do
+  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
+    built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
       [[ -n $pids ]] || break
@@ -76,11 +77,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Fill a folder with all that a workload boots from. The VM image is the pinned
-# one, which people boot too.
+# Fill a folder with all that a workload boots from, and with the VM image in a
+# file of the inputs. People boot the pinned one too.
 prepare() {
   local digest
-  tar -C "$1" -xf "$inputs/pinned.tar"
+  tar -C "$1" -xf "$inputs/$2"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
   cp -R "$inputs/oci" "$1/oci"
@@ -91,7 +92,7 @@ prepare() {
   test -f "$1/oci/blobs/sha256/${digest#sha256:}"
   printf '%s\n' "$digest" >"$1/digest"
 }
-prepare "$dir"
+prepare "$dir" pinned.tar
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
@@ -124,22 +125,137 @@ workload() {
 }
 
 # --rm deletes the workload and ends its supervisor, which can take a moment.
+# A workload that didn't start leaves its log behind, which is meant to stay.
 cleaned() {
-  local attempt left
+  local folder=${1:-$assets} attempt left
   for ((attempt = 0; attempt < 50; attempt++)); do
-    left=$(ls -A "$assets/local" || true)
+    left=$(find "$folder/local" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
     left+=$(running afakt-workload)
     [[ -n $left ]] || return 0
     sleep 0.1
   done
-  echo "afakt left $left in $assets/local" >&2
+  echo "afakt left $left in $folder/local" >&2
   status=1
 }
 # afakt refuses to start a workload below 10 GiB, so show what this Mac has.
 df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
+workload 'exit 137' 137 '' \
+  'error: child-exit: child exited with status 137: if nobody killed the command, the workload may have run out of memory'
+# Standard input passes through -i when it closes before the VM finishes booting.
+got=0
+echo hi | AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload run --local -i --rm -- cat \
+  >"$dir/out" 2>"$dir/err" || got=$?
+if [[ $got != 0 || $(<"$dir/out") != hi || -s $dir/err ]]; then
+  printf 'afakt workload run -i cat: status %s, output "%s", errors "%s"\n' \
+    "$got" "$(<"$dir/out")" "$(<"$dir/err")" >&2
+  status=1
+fi
+echo 'afakt workload run -i cat: status 0'
 cleaned
+
+# Keep the main process alive until the exec command has started.
+main_ends_first() (
+  export AFAKT_STORAGE_ASSETS=$assets
+  local id got=0 err
+  id=$("$dir/afakt" workload create --local -- sh -c \
+    'while [ ! -f /workspace/go ]; do sleep 0.1; done') || return
+  "$dir/afakt" workload exec --local "$id" -- sh -c 'touch /workspace/go && exec sleep 60' \
+    </dev/null >"$dir/out" 2>"$dir/err" || got=$?
+  err=$(<"$dir/err")
+  "$dir/afakt" workload delete --local "$id" || return
+
+  printf 'afakt workload exec after the main process ends: status %s, errors "%s"\n' "$got" "$err"
+  [[ $got == 137 && $err == "error: main-process-ends-first: the workload's main process ended with status 0, and that ends every command in the workload" ]]
+)
+main_ends_first || status=1
+cleaned
+
+# exec names its folder itself, because a workload without a main process has none.
+starts_in_workspace() {
+  local id folder=
+  if ! id=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload create --local \
+    </dev/null 2>"$dir/err"); then
+    echo "afakt workload create: $(<"$dir/err")" >&2
+    status=1
+    return
+  fi
+  folder=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload exec --local "$id" -- pwd \
+    </dev/null 2>"$dir/err") || status=1
+  if [[ $folder != /workspace ]]; then
+    echo "afakt workload exec started in \"$folder\", errors \"$(<"$dir/err")\"" >&2
+    status=1
+  fi
+  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  echo "afakt workload exec pwd: $folder"
+}
+starts_in_workspace
+cleaned
+
+# Put one more step in front of the init's last one, as boot.sh does.
+change_init() (
+  cd "$1"
+  mkdir overlay
+  gzip -dc initrd | (cd overlay && cpio -idm init)
+  STEP=$2 awk '/^exec switch_root / { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
+    overlay/init >overlay/new
+  mv overlay/new overlay/init
+  chmod 755 overlay/init
+  (cd overlay && printf '%s\n' init | cpio -o -H newc | gzip -1) >>initrd
+  rm -r overlay
+)
+
+# Run a command in a workload whose guest's kernel panics, and expect its output,
+# status 125 and an error. The limit starts anew at the first output, which a
+# command prints before it brings the panic about.
+panicked() {
+  local phase=$1 limit=$2 output=$3 pattern=$4 command=$5 step=$6
+  local folder=$dir/$phase got=0 out err pid began since printed=
+  mkdir "$folder"
+  prepare "$folder" pinned.tar
+  change_init "$folder" "$step"
+
+  : >"$dir/out"
+  began=$SECONDS
+  since=$began
+  AFAKT_STORAGE_ASSETS=$folder "$dir/afakt" workload run --local --rm -- sh -c "$command" \
+    </dev/null >"$dir/out" 2>"$dir/err" &
+  pid=$!
+  # A connection that stays open mustn't hold up the tests after this one.
+  while kill -0 "$pid" 2>/dev/null; do
+    if [[ -z $printed && -s $dir/out ]]; then
+      printed=1
+      since=$SECONDS
+    fi
+    if ((SECONDS - since >= limit)); then
+      echo "panicked $phase: still running after ${limit}s" >&2
+      kill -KILL "$pid" 2>/dev/null || true
+      break
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || got=$?
+  out=$(<"$dir/out")
+  err=$(<"$dir/err")
+  printf 'panicked %s: status %s after %ss, %ss of them under the %ss limit, output "%s", errors "%s"\n' \
+    "$phase" "$got" "$((SECONDS - began))" "$((SECONDS - since))" "$limit" "$out" "$err"
+  if [[ $got != 125 || $out != "$output" || ! $err =~ $pattern ]]; then
+    status=1
+  fi
+  cleaned "$folder"
+}
+
+# The end of process 1 panics the guest's kernel. Early, it ends before the guest
+# program runs, at each boot. Late, the guest program ends once a command asks.
+# The kernel then restarts, but the boot files are gone by then, so macOS reports
+# that the VM failed. If the connection breaks first, the error names a crash.
+panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
+  true 'exec /bin/false'
+panicked late 30 panicking \
+  'ended: (the VM failed:.*kernel.*may have crashed|guest connection lost:.*kernel or its own program may have crashed)' \
+  'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
+  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {
@@ -182,7 +298,7 @@ hdiutil create -quiet -size 16g -type SPARSE -fs APFS -volname afakt-full "$dir/
 hdiutil attach -quiet -nobrowse -mountpoint "$volume" "$dir/full.sparseimage"
 assets=$volume/assets
 mkdir "$assets"
-prepare "$assets"
+prepare "$assets" pinned.tar
 settle 11 16
 kib=$(free "$volume")
 mkfile "$((kib - 9 * gib))k" "$volume/filler"
@@ -199,7 +315,7 @@ cleaned
 detach
 rm -f "$dir/full.sparseimage"
 
-# Run the named tests of one binary from its package directory.
+# Run the named tests of one binary from its package directory, with $assets.
 run() {
   local package=$1 binary=$2 pattern
   shift 2
@@ -208,17 +324,27 @@ run() {
     IFS='|'
     echo "$*"
   )
-  (cd "$root/$package" && AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
+  (cd "$root/$package" && AFAKT_VZ_TEST=$assets exec "$binary" -test.v \
     -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
   wait "$!" || status=$?
 }
 
 names=()
+assets=$dir
 df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
   TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage
+  TestPinnedImage TestRunMain
+# Both tests need the guest program of this commit, which confirms a save and the
+# end of an input, so they boot its image. The two runs are for the first test:
+# one workload ends on TERM, and the other one ignores it.
+assets=$dir/built
+mkdir "$assets"
+prepare "$assets" arm64.tar
+cp "$supervisor" "$assets/afakt-workload"
+export AFAKT_SAVE_RUNS=2
+run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"

@@ -1,0 +1,34 @@
+{
+  "color": {
+    "$type": "color",
+    "surface": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+    "line": {
+      "$root": {
+        "$value": { "colorSpace": "srgb", "components": [0.2, 0.2, 0.2] }
+      },
+      "strong": { "$value": "{color.line}" },
+      "focus": { "$value": "{color.line.$root}" }
+    }
+  },
+  "font": {
+    "weight": {
+      "strong": { "$type": "fontWeight", "$value": 600 }
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "measure": { "$value": { "value": 60, "unit": "ch" } }
+  },
+  "text": {
+    "heading": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": ["Inter", "sans-serif"],
+        "fontSize": { "value": 2, "unit": "rem" },
+        "fontWeight": "{font.weight.strong}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.2
+      }
+    }
+  }
+}

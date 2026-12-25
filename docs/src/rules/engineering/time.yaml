@@ -15,11 +15,11 @@ x-afakt-rules:
         shows: The code converts each time to Coordinated Universal Time (UTC) before it writes or sends it, so no file, record, or message has another offset.
   time-002:
     level: must
-    rule: Write a stored timestamp as a string with a `Z` suffix, such as `2026-12-08T10:00:00Z`, or as integer seconds since the Unix epoch when a protocol requires a number.
+    rule: Write a stored or sent timestamp as a string with a `Z` suffix, such as `2026-12-08T10:00:00Z`. Where a protocol requires a number, write an integer since the Unix epoch, in seconds or in the unit that the field's name ends in, such as `finished_at_ms`.
     reason: Every reader parses one unambiguous form.
     verification:
       - method: inspection
-        shows: Each time in a file or record is text that ends in `Z`, or a whole number of seconds where the protocol has a number field.
+        shows: Each time in a file, record, or message is text that ends in `Z`, or where the protocol has a number field, a whole number that counts from the Unix epoch, in seconds or in the unit at the end of the field's name.
   time-003:
     level: must
     rule: Create a stored timestamp through the one shared timestamp helper of the language, and don't format a clock reading in place.
@@ -29,11 +29,11 @@ x-afakt-rules:
         shows: Each language has one function that turns a time into stored text, and every place that stores a time calls it.
   time-004:
     level: must
-    rule: Measure a duration, timeout, or deadline with a monotonic clock, and never by subtracting wall-clock readings.
-    reason: A wall clock that steps backward leaves elapsed times and timeouts correct.
+    rule: Measure a timer, timeout, or deadline with a monotonic clock, and never by subtracting wall-clock readings. An age that's only shown to a person may come from a stored time.
+    reason: A wall clock that steps backward leaves timers, timeouts, and deadlines correct, while a displayed age compares a stored timestamp from an earlier process with the current time.
     verification:
       - method: inspection
-        shows: Both ends of each measured time, and each limit, come from a clock that never steps back, such as `time.Since` in Go, `time.monotonic` in Python, or `performance.now` in a browser.
+        shows: Both ends of each timer, timeout, and deadline come from a clock that never steps back, such as `time.Since` in Go, `time.monotonic` in Python, or `performance.now` in a browser, and any subtraction of a stored wall-clock time is only for an age that the program displays.
   time-005:
     level: should
     rule: Take the current time as a parameter or an injected clock in domain code.
@@ -53,11 +53,11 @@ x-afakt-rules:
         shows: Files, records, and JSON output have the time in Coordinated Universal Time (UTC), and the code that prints text for a person converts it.
   time-007:
     level: must
-    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time.
+    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time. In Go, give the line that needs `time.Local` a `nolint:gosmopolitan` comment with the reason.
     reason: A reader can tell which instant a displayed time means.
     verification:
       - method: inspection
-        shows: The printed time is in the zone from the operator's settings, or else in the computer's, and the name or offset of that zone is next to it.
+        shows: The printed time is in the zone from the operator's settings, or else in the computer's, the name or offset of that zone is next to it, and in Go, the line that needs `time.Local` has a `nolint:gosmopolitan` comment with the reason.
   time-008:
     level: must
     rule: Record an exception to this standard under Exceptions with its rule ID, scope, and reason.

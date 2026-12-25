@@ -47,7 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-`afakt` starts telemetry only if `OTEL_EXPORTER_OTLP_ENDPOINT` has an `http` or `https` URL. It has no default address. An address that isn't such a URL turns telemetry off.
+`afakt` starts telemetry only if `OTEL_EXPORTER_OTLP_ENDPOINT` has an `http` or `https` URL. There's no default address, and a broken one turns telemetry off. Local `create` and `run` on a Mac are the only commands that send records.
 
 A record has a fixed set of fields. The user's input fills one of them, with the host name of the registry. [The boundary](../boundaries/command-to-telemetry-collector.md) lists them all.
 
@@ -63,7 +63,8 @@ A record has a fixed set of fields. The user's input fills one of them, with the
 ## Limits
 
 - `afakt` accepts `http` for any address, also with a token in `OTEL_EXPORTER_OTLP_HEADERS`.
-- OpenTelemetry reads more variables by itself, and what they contain can go along. `OTEL_RESOURCE_ATTRIBUTES` is one of them.
+- OpenTelemetry reads more variables by itself, and what they contain can go along. `OTEL_RESOURCE_ATTRIBUTES` is one of them. Others can change how much `afakt` sends.
+- If a collector fails, `afakt` drops the records and says nothing.
 
 ## Source files
 

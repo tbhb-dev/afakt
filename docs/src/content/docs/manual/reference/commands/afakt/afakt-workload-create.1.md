@@ -27,7 +27,7 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -50,7 +50,7 @@ A `COMMAND` becomes the workload's main process. `create` prints the workload's 
 
 The command doesn't get any input, and you can't see what it prints. Use [`run`](afakt-workload-run.1.md) for that.
 
-If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID.
+If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID. With `--repo`, closing the terminal stops the launch or the copy and deletes the workload.
 
 ## Arguments
 
@@ -63,14 +63,27 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
 
 `--llm-profile NAME`
-: Let programs in the workload use a model through the afakt server, with the LLM profile `claude-code:NAME`. `NAME` is only the profile's name, such as `primary`. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. afakt never gives the workload the credential. The workload can't connect to anything but the model, so not to a repository or a package registry either. But its programs can send the model provider [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-to-the-model-provider.md), even to somebody else's account there. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
+: Let programs in the workload use a model through the afakt server. A plain `NAME`, such as `primary`, selects the Claude Code profile `claude-code:NAME`. `codex:NAME`, such as `codex:primary`, selects a Codex profile, and `agy:NAME`, such as `agy:primary`, selects an `agy` profile, though the server doesn't forward `agy` requests yet. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. afakt never gives the workload the credential. The workload can't connect to anything but the model, so not to a repository or a package registry either. But its programs can send the model provider [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md), even to somebody else's account there. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
 
-  The default image has no Claude Code. Choose an image that has it with `--image`.
+  The default image has no Claude Code, Codex, or `agy`. Choose an image that has the program with `--image`. For Codex, the image also needs `config.toml` and an inert `auth.json` that send requests to `https://llm.afakt.internal` with the placeholder. Leave `tokens.account_id` out of `auth.json`. The gateway adds the account header for the provider.
+
+  `codex exec` only starts in a Git repository. In an empty `/workspace`, add its own option for that: `codex exec --skip-git-repo-check "PROMPT"`. An interactive `codex` starts without it.
 
   The server has to run on this Mac, for as long as the workload uses the model. Give it the same `AFAKT_STORAGE_ASSETS` as `create`, which has to be an absolute path here. The profile can't change later.
 
 `--local`
 : Run the workload on this Mac, without a server. Required.
+
+`--repo PATH`
+: Copy the checked-out commit of the Git repository at `PATH` into `/workspace`. You can't combine this option with a `COMMAND` after `--`. Leave out the command and use [`exec`](afakt-workload-exec.1.md) or [`shell`](afakt-workload-shell.1.md) instead.
+
+  Everything in the checked-out commit goes into the workload, including any secret in it. The copy keeps the commit's ID in its message and its timestamp, on a new branch named `copy`. It leaves out the author's name and email address, the commit message, and the branch's name. Uncommitted, untracked, and ignored files, older commits, other branches, and the repository's settings stay on this Mac. Submodules are empty folders, and Git Large File Storage (LFS) files are only pointers.
+
+  With `--llm-profile`, any program in the workload can send everything in the copy to the model provider, even to somebody else's account. Programs in the workload can follow the repository's own settings. In the agent image, Claude Code starts its hooks and Model Context Protocol (MCP) servers without a question.
+
+  Requires Git 2.45.0 or newer on this Mac, and `sh` and `git` in the container image. Standard error shows the copied commit ID, the bundle size, and up to 10 quoted submodule paths that it left out. If the copy fails or a signal interrupts it, `create` deletes the workload and doesn't print an ID. If deleting it also fails, the error includes the workload's ID and the `delete` command.
+
+  With `--repo`, closing the terminal stops the launch or copy and deletes the workload, unlike `create` without `--repo`.
 
 ## Exit status
 
@@ -80,7 +93,7 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 `1`
 : The workload didn't start. The error has the reason, unless something killed the workload's supervisor. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it. `create` also refuses to start a workload when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `create` hasn't downloaded anything. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
-  With `--llm-profile`, `server-unreachable` means that no server answers, `profile-not-found` that it has no such profile, and `profile-not-ready` that it can't use the profile's secret. That last error ends with the reason, such as `secret-store-locked`.
+  With `--llm-profile`, `server-unreachable` means that no server answers, `profile-not-found` that it has no such profile, and `profile-not-ready` that it can't use the profile's secret. That last error ends with the reason, such as `secret-store-locked`. `model-socket-missing` means that the local `run` folder or `link.sock` is missing or not private to you, so restart the server with the same `AFAKT_STORAGE_ASSETS` as `create`. `version-mismatch` means that the server and `afakt` have different versions, and `afakt` can't read the server's answer. The message says what to do.
 
 `2`
 : An interrupt or `SIGTERM` stopped `create`, which deleted the workload.
@@ -105,6 +118,12 @@ Create a workload from Debian:
 id=$(afakt workload create --local --image debian:stable)
 ```
 
+Create a workload with a copy of the current repository's checked-out commit in `/workspace`:
+
+```sh
+id=$(afakt workload create --local --repo .)
+```
+
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md), [When something fails](../../../guides/when-something-fails.md)

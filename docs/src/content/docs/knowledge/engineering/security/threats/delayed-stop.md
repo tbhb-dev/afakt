@@ -6,7 +6,7 @@ sidebar:
 description: "A guest makes the user wait for a stop."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsnewd9e0extt1vyrmn
 x-afakt-label: R7
 x-afakt-threat-severity: low
@@ -35,4 +35,4 @@ A stop doesn't depend on the guest, because the supervisor stops the virtual mac
 
 ## Residual
 
-`shell` sends each key to the guest, including the interrupt key. If the guest stops answering, the user has to close the terminal or delete the workload from another one, because `shell` doesn't have a key of its own that ends the session.
+`shell` and `run -it` send each key to the guest, including the interrupt key. If the guest stops answering, Ctrl-P and then Ctrl-Q end a `shell`. The guest can still get the Ctrl-P. `run -it` doesn't have such keys, so the user has to close the terminal or delete the workload from another one.
