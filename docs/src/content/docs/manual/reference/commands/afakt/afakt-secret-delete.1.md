@@ -29,22 +29,19 @@ afakt-secret-delete - delete a secret and its value
 ## Synopsis
 
 ```text
-afakt secret delete NAME [--force] [--yes] [--dry-run] [--json]
+afakt secret delete NAME [--force] [--dry-run] [--json]
 ```
 
 ## Description
 
-Deletes every version of the value from the store and removes the secret from the list, after you confirm. You can't undo this. Entries in the audit log remain, and the name is free for a new secret.
+Deletes every version of the value from the store and removes the secret from the list. You can't undo this. Entries in the audit log remain, and the name is free for a new secret.
 
 While an LLM profile or a setting still uses the secret, `delete` refuses, unless you add `--force`. afakt can't revoke the value at the service. The command prints where you can do that.
 
 ## Options
 
 `--force`
-: Delete the secret even if something uses it. afakt stops using it at once, also for agents that are running. Requests that the service already has still finish, and the next model request of each agent fails. The server pauses those agents until you point their profile to another secret.
-
-`--yes`
-: Don't ask. Without a terminal, you have to add this option.
+: Delete the secret even if something uses it. afakt stops using it at once, also for running agents. Requests already at the service finish. The next model request of each agent fails, and the server pauses those agents until you point their profile to another secret.
 
 `--dry-run`
 : Show what uses the secret, and stop there.
@@ -63,14 +60,13 @@ While an LLM profile or a setting still uses the secret, `delete` refuses, unles
 
 ```console
 $ afakt secret delete openai-ci
-Delete openai-ci (openai-api-key)? You can't undo this. [y/N] y
 Deleted openai-ci.
 The key still works at OpenAI. Delete it at:
   https://platform.openai.com/api-keys
 ```
 
 ```console
-$ afakt secret delete codex-primary --yes
+$ afakt secret delete codex-primary
 error: secret-in-use: The profile codex:primary uses this secret.
 Point the profile to another secret first, or add --force.
 ```
@@ -79,9 +75,6 @@ Point the profile to another secret first, or add --force.
 
 `secret-in-use`
 : Change what the message lists, or use `--force`.
-
-`no-terminal`
-: The command can't ask you. Add `--yes`.
 
 ## See also
 
