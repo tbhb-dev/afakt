@@ -4,7 +4,6 @@
 package afaktwatchdog_test
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"os"
@@ -40,54 +39,62 @@ func TestMain(t *testing.T) {
 	}
 }
 
-// stuckLog takes no entry of the log until it's closed, like a disk that hangs. It
-// does take the line that says why the program ends.
-type stuckLog struct {
-	closed chan struct{}
-	last   string
-}
-
-func (l *stuckLog) Write(data []byte) (int, error) {
-	if bytes.HasPrefix(data, []byte("{")) {
-		<-l.closed
-
-		return 0, os.ErrClosed
-	}
-
-	l.last = string(data)
-
-	return len(data), nil
-}
-
-// The check hangs at its first entry, about a damaged record, before it asks a server.
+// Nothing takes the version, which stands for a check that hangs.
 func TestTimeLimit(t *testing.T) {
 	t.Parallel()
 
-	folder := t.TempDir()
-	record := filepath.Join(folder, "watchdog.json")
+	synctest.Test(t, func(t *testing.T) {
+		var stderr strings.Builder
 
-	err := os.WriteFile(record, []byte("{"), 0o600)
+		start := time.Now()
+		reader, stdout := io.Pipe()
+
+		status := afaktwatchdog.Main(t.Context(), "dev", []string{"--version"}, stdout, &stderr)
+		if took := time.Since(start); status != 1 || took != time.Minute ||
+			stderr.String() != "error: the check didn't end within 1m0s\n" {
+			t.Errorf("status %d after %v: %q", status, took, &stderr)
+		}
+
+		_ = reader.Close()
+	})
+}
+
+// stuck takes nothing until it's closed. An io.Pipe would let the error wait for the log in
+// a way that stops the test's clock.
+type stuck chan struct{}
+
+func (s stuck) Write([]byte) (int, error) {
+	<-s
+
+	return 0, os.ErrClosed
+}
+
+// The log and the error each wait a second for a reader. The record is damaged, so the
+// check has something to log. A signal ended it, so it asks no server.
+func TestNobodyReadsTheLog(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+
+	err := os.WriteFile(filepath.Join(folder, "watchdog.json"), []byte("{"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	synctest.Test(t, func(t *testing.T) {
-		start, stderr := time.Now(), &stuckLog{closed: make(chan struct{}), last: ""}
-
-		// The check ends as soon as its log does, so that it asks no server.
 		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		start, stderr := time.Now(), make(stuck)
+
 		status := afaktwatchdog.Main(ctx, "dev", []string{
 			"--service=afakt", "--address=127.0.0.1:1", "--folder=" + folder,
-		}, stderr, stderr)
-		took := time.Since(start)
-
-		cancel()
-		close(stderr.closed)
-
-		if status != 1 || took != time.Minute ||
-			stderr.last != "error: the check didn't end within 1m0s\n" {
-			t.Errorf("status %d after %v: %q", status, took, stderr.last)
+		}, io.Discard, stderr)
+		if took := time.Since(start); status != 1 || took != 2*time.Second {
+			t.Errorf("status %d after %v", status, took)
 		}
+
+		close(stderr)
 	})
 }
 

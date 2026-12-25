@@ -236,7 +236,7 @@ The sandbox contains these folders of the virtual machine:
 The other files of the workload, the control key, and the control socket stay outside.
 
 - **Hard links need one file system.** If the image cache is on another one, the start fails.
-- **The path of a Unix socket** has [107 bytes at most](https://man7.org/linux/man-pages/man7/unix.7.html).
+- **The path of a Unix socket** has 107 bytes at most in Go. [Linux takes 108](https://man7.org/linux/man-pages/man7/unix.7.html).
 
 ## Pause and end
 
@@ -256,11 +256,11 @@ Each is the worst of 20 tries. The kernel does the freeze alone, so it also work
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | x86_64 and Linux 7.0 or later | Version 8 of Landlock | Owner of the host |
-| The distribution's `bubblewrap` package. On Ubuntu, 25.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
+| The distribution's `bubblewrap` package. On Ubuntu, 26.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. Ubuntu 26.04 also has [Linux 7.0](https://packages.ubuntu.com/resolute/linux-image-generic). In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
 | `/dev/kvm` open to the user's systemd manager | A service gets its groups from the manager and not from the shell | An administrator, once |
 | [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login. `--local` doesn't need it | An administrator, once |
 
-An administrator sets up a worker with Ubuntu 25.04 or later like this:
+An administrator sets up a worker with Ubuntu 26.04 or later like this:
 
 ```sh
 sudo apt-get install bubblewrap

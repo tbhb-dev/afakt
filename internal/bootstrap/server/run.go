@@ -121,20 +121,24 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 
 	var file *os.File
 
-	err := prepareFolder(ctx, log, "stack dumps", folder)
-	if err == nil {
-		file, err = stackdump.Open(folder, time.Now())
+	opened := prepareFolder(ctx, log, "stack dumps", folder)
+	if opened == nil {
+		file, opened = stackdump.Open(folder, time.Now())
 	}
 
-	if err != nil {
-		log.WarnContext(ctx, "the server can't write stack dumps", "error", reason(err))
+	if opened != nil {
+		log.WarnContext(ctx, "the server can't write stack dumps", "error", reason(opened))
 	}
 
 	go func() {
 		defer close(ended)
 
 		for range signals {
-			err := stackdump.Write(file, time.Now()) // Fails without a file.
+			err := opened
+			if err == nil { // Without a file, it would collect the stacks for nothing.
+				err = stackdump.Write(file, time.Now())
+			}
+
 			if err != nil {
 				log.WarnContext(ctx, "no stack dump",
 					"event", "stack-dump-failed", "error", reason(err))

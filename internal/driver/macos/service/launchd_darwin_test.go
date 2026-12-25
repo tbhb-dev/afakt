@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -77,9 +78,34 @@ func TestNoSession(t *testing.T) {
 	}
 
 	_, err = driver.Enabled(t.Context(), "it")
-	if err == nil || !strings.Contains(err.Error(), "aren't signed in") {
-		t.Errorf("its status: %v", err)
+	_, processErr := driver.Process(t.Context(), "it")
+
+	for _, err := range []error{err, processErr} {
+		if err == nil || !strings.Contains(err.Error(), "aren't signed in") {
+			t.Errorf("its status: %v", err)
+		}
 	}
+}
+
+// Whatever launchctl prints: the driver returns a process that it names, or none if the
+// job's state says so, or it fails. The seeds have a job of each kind and changed formats.
+func FuzzProcess(f *testing.F) {
+	stopped := []string{"not running", "spawn scheduled", "spawning", "exited"}
+
+	f.Fuzz(func(t *testing.T, about string) {
+		driver, lines := service.New(), strings.Split(about, "\n")
+		driver.Run = func(context.Context, string, ...string) (string, error) { return about, nil }
+
+		pid, err := driver.Process(t.Context(), "it")
+		named := pid > 0 && slices.Contains(lines, "\tpid = "+strconv.Itoa(pid))
+		none := pid == 0 && slices.ContainsFunc(stopped, func(state string) bool {
+			return slices.Contains(lines, "\tstate = "+state)
+		})
+
+		if (err == nil) != (named || none) {
+			t.Errorf("process %d, %v, from %q", pid, err, about)
+		}
+	})
 }
 
 // exit returns the error of a program that ends with this status.
@@ -248,9 +274,7 @@ func TestLaunchd(t *testing.T) {
 		t.Error(err)
 	}
 
-	process(t, driver, name, old)
-
-	expectSignal(t, driver, name)
+	expectSignal(t, driver, name, process(t, driver, name, old))
 
 	err = driver.Disable(t.Context(), name)
 	if err != nil {
@@ -279,13 +303,17 @@ func enable(
 	}
 }
 
+// patience is how long a test waits for launchd. A busy Mac can start a job much later than
+// it should, so only a real failure takes this long.
+const patience = 2 * time.Minute
+
 // process waits for a process of the job that isn't the old one, and returns its ID.
 func process(t *testing.T, driver service.Driver, name string, old int) int {
 	t.Helper()
 
 	for start := time.Now(); ; {
 		pid, err := driver.Process(t.Context(), name)
-		if err != nil || time.Since(start) > 20*time.Second {
+		if err != nil || time.Since(start) > patience {
 			t.Fatalf("process %d after %d: %v", pid, old, err)
 		}
 
@@ -298,18 +326,39 @@ func process(t *testing.T, driver service.Driver, name string, old int) int {
 	}
 }
 
-// expectSignal sends the job signals until launchd has no process for the next one. The
-// first signal has to end the job.
-func expectSignal(t *testing.T, driver service.Driver, name string) {
+// expectSignal ends the job's process with a signal. Any other process gets none: this test
+// stands for one that isn't the job's, and it would end.
+func expectSignal(t *testing.T, driver service.Driver, name string, pid int) {
 	t.Helper()
 
-	for driver.Signal(t.Context(), name, "SIGHUP") == nil {
-		t.Log("sent a signal")
+	start := time.Now()
+	other := driver.Signal(t.Context(), name, os.Getpid(), syscall.SIGHUP)
+	err := driver.Signal(t.Context(), name, pid, syscall.SIGHUP)
+
+	// For a moment, launchd's own program has the process, and that starts as root.
+	for errors.Is(err, os.ErrPermission) && time.Since(start) < patience {
+		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when the job has it.
+		time.Sleep(100 * time.Millisecond)
+
+		err = driver.Signal(t.Context(), name, pid, syscall.SIGHUP)
 	}
 
-	pid, err := driver.Process(t.Context(), name)
-	if err != nil || pid != 0 {
-		t.Errorf("after the signal: process %d, %v", pid, err)
+	if err != nil || other == nil {
+		t.Fatalf("a signal to the job: %v, and to another process: %v", err, other)
+	}
+
+	for pid != 0 {
+		pid, err = driver.Process(t.Context(), name)
+		if err != nil || time.Since(start) > patience {
+			t.Fatalf("after the signal: process %d, %v", pid, err)
+		}
+
+		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a process ends.
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	if driver.Signal(t.Context(), name, pid, syscall.SIGHUP) == nil {
+		t.Error("a job without a process got a signal")
 	}
 }
 
@@ -320,13 +369,13 @@ func expectRuns(t *testing.T, first, last string) {
 
 	replaced := runs(first)
 
-	for start := time.Now(); runs(last) < 2 && time.Since(start) < 20*time.Second; {
+	for start := time.Now(); runs(last) < 2 && time.Since(start) < patience; {
 		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a program ran.
 		time.Sleep(100 * time.Millisecond)
 	}
 
 	if runs(last) < 2 || runs(first) != replaced {
-		t.Errorf("the job ran %d times, and the replaced one %d times after %d",
+		t.Fatalf("the job ran %d times, and the replaced one %d times after %d",
 			runs(last), runs(first), replaced)
 	}
 }
