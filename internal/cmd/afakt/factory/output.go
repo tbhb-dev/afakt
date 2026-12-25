@@ -40,3 +40,12 @@ func (deps Factory) ReadOutput(flags *cmdutil.OutputFlags, out io.Writer) (ReadO
 
 	return result, errors.Join(err)
 }
+
+// Interactive reports whether a command may ask questions: a person sees them on stderr
+// and can answer on stdin, and no agent runs the command.
+func Interactive(stdin *os.File, stderr io.Writer, getenv func(string) string) bool {
+	screen, ok := stderr.(*os.File)
+
+	return ok && term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(screen.Fd())) &&
+		!cmdutil.IsAgent(getenv)
+}

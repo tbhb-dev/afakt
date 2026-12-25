@@ -82,11 +82,21 @@ func (f *fake) ViewLLMProfile(_ context.Context, ref string) (profile, error) {
 func check(t *testing.T, server *fake, args string, status int, want string, created ...string) {
 	t.Helper()
 
-	var stdout, stderr strings.Builder
-
 	var deps factory.Factory
 
 	deps.Server = server
+
+	got, output := execute(t.Context(), deps, args)
+	if got != status || !strings.HasPrefix(output, want) || (got == 0 && output != want) ||
+		server.created != strings.Join(created, "") {
+		t.Errorf("%s: %d, %q, want %q, created %q", args, got, output, want, server.created)
+	}
+}
+
+// execute runs the command. It returns standard output and then standard error.
+func execute(ctx context.Context, deps factory.Factory, args string) (int, string) {
+	var stdout, stderr strings.Builder
+
 	cmd := create.NewCmdCreate(deps, create.Run)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs(strings.Fields(args))
@@ -94,13 +104,9 @@ func check(t *testing.T, server *fake, args string, status int, want string, cre
 	cmd.SetErr(&stderr)
 
 	//nolint:exhaustruct_v5 // Plain text is the default.
-	got := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, cmdutil.OutputMode{})
+	status := cmdutil.Exit(cmd.ExecuteContext(ctx), &stderr, cmdutil.OutputMode{})
 
-	output := stdout.String() + stderr.String()
-	if got != status || !strings.HasPrefix(output, want) || (got == 0 && output != want) ||
-		server.created != strings.Join(created, "") {
-		t.Errorf("%s: %d, %q, want %q, created %q", args, got, output, want, server.created)
-	}
+	return status, stdout.String() + stderr.String()
 }
 
 // Nothing here asks for a sign-in, also for the second profile with a secret.
@@ -146,7 +152,7 @@ func TestRefusals(t *testing.T) {
 		"error: secret-not-found: The server has no secret with that name or ID. "+names)
 	check(t, &fake{}, "agy primary --secret chat", 1, "error: secret-type-mismatch: "+
 		"The secret chat has the type codex-login, and agy needs agy-login. "+
-		"The server has no usable secret for agy yet\n")
+		"The server has no secret for agy yet. Only claude-code has a sign-in so far\n")
 }
 
 // Once the profile exists, or may exist, each failure says so.
@@ -155,9 +161,9 @@ func TestAfterCreate(t *testing.T) {
 
 	stopped := cmdutil.NewCodeError("server-stopped", "It may have saved it.")
 	check(t, &fake{failing: "create", err: stopped}, work, 1,
-		"error: server-stopped: It may have saved it.\n", saved)
+		"error: server-stopped: The server has the secret work, but maybe not the LLM ", saved)
 	check(t, &fake{failing: "create", err: context.Canceled}, work, 2,
-		"error: interrupted: the server may have saved the LLM profile claude-code:primary", saved)
+		"error: interrupted: the server has the secret work, and may have saved the LLM ", saved)
 	check(t, &fake{failing: "view of llm_profile_1", err: stopped}, work, 1,
 		"error: server-stopped: The "+unsure+". Don't create it again. ", saved)
 

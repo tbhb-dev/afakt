@@ -64,6 +64,7 @@ func TestScripts(t *testing.T) {
 
 	params.Setup = func(env *testscript.Env) error {
 		env.Setenv("AFAKT_NO_USER_CONFIG", "true")
+		env.Setenv("PROGRAM", binary) // For a shell, which can redirect a stream to the terminal.
 
 		service := new(serviceProcess)
 		env.Values["service"] = service

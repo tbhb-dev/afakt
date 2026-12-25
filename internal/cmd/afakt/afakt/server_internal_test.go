@@ -4,11 +4,27 @@
 package afakt
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/support/cliprompt"
 )
+
+// Commands end with status 2 after a cancel, and name the limit by its code.
+func TestPromptErrors(t *testing.T) {
+	t.Parallel()
+
+	_, canceled := errors.AsType[*cmdutil.CancelError](promptError(cliprompt.ErrCanceled))
+
+	code, _ := cmdutil.ErrorCode(promptError(cliprompt.ErrTooLong))
+	if !canceled || code != "secret-too-large" || promptError(nil) != nil {
+		t.Errorf("canceled %t, code %q", canceled, code)
+	}
+}
 
 func TestServerSocket(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "afakt.toml")

@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "create",
-    srcs = ["create.go"],
+    srcs = [
+        "create.go",
+        "signin.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/llm/profile/create",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -22,11 +25,15 @@ go_library(
 
 go_test(
     name = "create_test",
-    srcs = ["create_test.go"],
+    srcs = [
+        "create_test.go",
+        "signin_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":create",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
+        "//vendor/pgregory.net/rapid",
     ],
 )

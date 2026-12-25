@@ -85,6 +85,16 @@ type Server interface {
 	Watch(ctx context.Context) (context.Context, context.CancelFunc)
 }
 
+// Prompter asks a person questions at the terminal. After Ctrl+C or Ctrl+D, it returns a
+// [cmdutil.CancelError], and after the end of ctx, its cause.
+type Prompter interface {
+	// Confirm asks a yes-or-no question. Enter takes the default.
+	Confirm(ctx context.Context, question string, defaultYes bool) (bool, error)
+	// Secret returns hidden input. The caller has to clear it. Over 32 KiB, the error has
+	// the code secret-too-large.
+	Secret(ctx context.Context, prompt string) ([]byte, error)
+}
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	service.Streams
@@ -94,6 +104,8 @@ type Factory struct {
 	WorkerRun      service.Runner
 	LocalWorkloads LocalWorkloads
 	Server         Server
+	Prompter       Prompter
+	Interactive    bool // The command may ask questions.
 }
 
 var errLocal = errors.New("--local is required; server workloads are not available yet")

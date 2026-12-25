@@ -31,7 +31,7 @@ func TestSecret(t *testing.T) {
 		"no marks":             {[]string{"f\rg\r\nh\r\x04"}, "fgh", nil},
 		"marks, Ctrl+D":        {[]string{start + "i\rj" + end + "\x04"}, "ij", nil},
 		"two pastes":           {[]string{start + "k" + end + start + "l\rm" + end + "\r"}, "klm", nil},
-		"Ctrl+D in paste":      {[]string{start + "n\x04", "o\r" + end}, "n", nil},
+		"Ctrl+D in paste":      {[]string{start + "n\x04", "o\r" + end + "\r"}, "no", nil},
 		"pause in marks":       {[]string{start + "p\r", "q" + end + "\r"}, "pq", nil},
 		"pause without marks":  {[]string{"r\r", "s\x04"}, "rs", nil},
 		"pause in start mark":  {[]string{start[:4], start[4:] + "t\ru" + end + "\r"}, "tu", nil},

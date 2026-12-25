@@ -462,7 +462,7 @@ deps:
   api: {mayDependOn: [api]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, config,
-                  out_serverapi, s_program, s_testkit, service]
+                  out_serverapi, s_cliprompt, s_program, s_testkit, service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
@@ -476,7 +476,7 @@ deps:
   afakt_llm_profile: {mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil], canUse: [cobra]}
   afakt_llm_profile_create:
     mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil, domain]
-    canUse: [cobra]
+    canUse: [cobra, rapid]  # Its target is testonly, so only a test can use it.
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
                   afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
