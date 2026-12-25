@@ -12,7 +12,7 @@ x-afakt-rules:
     reason: A command that doesn't need it doesn't pay for it.
     verification:
       - method: inspection
-        shows: A slow package that only some commands need has a `lazy` import at the top of the file, as in `lazy import json`.
+        shows: A slow package that only some commands need has a `lazy` import at the top of the file, as in `lazy import jsonschema`.
   python-performance-002:
     level: must
     rule: Keep a command's start-up path free of file, network, process, and environment work that its first output doesn't need.

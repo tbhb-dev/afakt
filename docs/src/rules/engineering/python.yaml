@@ -142,7 +142,7 @@ x-afakt-rules:
         program: bazel test
         shows: The tests of each `pytest_test` target run every branch of the code that its `coverage` argument names.
       - method: inspection
-        shows: Each changed source file is among the code that the `coverage` argument of a `pytest_test` target in CI names.
+        shows: Each changed source file is among the code that the `coverage` argument of a `pytest_test` target in CI names, and a target with `coverage = None` doesn't count, because it doesn't measure any code.
   python-017:
     level: must
     rule: Justify each ignored `ruff` rule in a comment.

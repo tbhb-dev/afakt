@@ -61,6 +61,13 @@ x-afakt-rules:
         shows: "`ruff` doesn't find `verify=False` in a call of `requests` or `httpx` (`S501`), or a use of `ssl._create_unverified_context` (`S323`)."
       - method: inspection
         shows: No session or `ssl` context turns the check of certificates off after its creation, for example with `ssl.CERT_NONE`, and no child process gets a flag such as `--insecure`.
+  python-security-009:
+    level: must
+    rule: Give each outbound call a timeout.
+    reason: A hung peer can't hang the tool.
+    verification:
+      - method: inspection
+        shows: Each request, and each connection to another machine, has a `timeout` in seconds, which its call or its client sets.
   python-security-010:
     level: must
     rule: Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.yaml).
@@ -70,7 +77,6 @@ x-afakt-rules:
         shows: A workflow in `.github/workflows/` runs `pip-audit` for each `uv.lock` every day or more often, and downloads the advisories in that run.
 x-afakt-retired-rules:
   - python-security-006
-  - python-security-009
 x-afakt-relations:
   see-also:
     - ../python.yaml
