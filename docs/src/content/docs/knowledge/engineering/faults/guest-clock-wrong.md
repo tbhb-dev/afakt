@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A guest's clock is wrong
-description: The clock in a workload differs from the computer's, because afakt sets it once, when the workload starts.
+description: The clock in a workload differs from the computer's, because afakt sets it only when the workload starts.
 x-afakt-id: 01mamws916fn0t65e51dn6f3yq
 x-afakt-fault-status: draft
 generated:
