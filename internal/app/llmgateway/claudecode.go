@@ -90,12 +90,14 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set(gatewayError, r.Code)
 
-	if r.final {
+	switch {
+	case r.final:
 		writer.Header().Set("X-Should-Retry", "false")
-	}
-
-	if r.Code == gatewayBusy {
+	case r.Code == gatewayBusy:
 		writer.Header().Set("Retry-After", "1")
+	case r.Status == http.StatusServiceUnavailable:
+		// With 1 second, or without the field, Codex gives up within 30 seconds.
+		writer.Header().Set("Retry-After", "5")
 	}
 
 	writer.WriteHeader(r.Status)

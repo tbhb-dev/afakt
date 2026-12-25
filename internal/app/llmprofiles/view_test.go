@@ -6,6 +6,7 @@ package llmprofiles //nolint:testpackage // Shares its fixture with the tests th
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -19,7 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
-var errDatabase = errors.New("database is down")
+var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
 
 // wantGet expects this view of the fixture's profile, after so many reads in all.
 func (f *resolving) wantGet(

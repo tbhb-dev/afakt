@@ -6,7 +6,6 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -28,11 +27,19 @@ const (
 	secretID  = "secret"
 	named     = "claude-code:test"
 	pauseText = "after one minute"
-	lost      = "503|secret-store-unavailable"
-	rotate    = "403|secret-needs-rotation"
+	final     = "||false" // The harness ends its turn.
+	again     = "|5|"     // It tries again after 5 seconds.
+	deleted   = "403|secret-not-found" + final
+	missing   = "403|secret-missing" + final
+	rotate    = "403|secret-needs-rotation" + final
+	locked    = "503|secret-store-locked" + again
+	denied    = "503|secret-store-denied" + again
+	lost      = "503|secret-store-unavailable" + again
+	noData    = "503|database-unavailable" + again
+	noAudit   = "503|audit-unavailable" + again
 )
 
-var errDatabase = errors.New("database is down")
+var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
 
 // backing has one LLM profile and its secret. It stands in for the database, the
 // audit log, and the server's lock.
@@ -42,10 +49,10 @@ type backing struct {
 	port.SecretAuditLog
 	*secretstoretest.Fake
 
+	profiles                        *llmprofiles.Service
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
-	grants                          int
-	profiles                        *llmprofiles.Service
+	grants                          int // The audit entries.
 }
 
 func newBacking(t *testing.T) *backing {
@@ -55,6 +62,8 @@ func newBacking(t *testing.T) *backing {
 
 	back.Fake = secretstoretest.NewFake(0)
 	back.atProfile, back.atSecret = secret.Ready, secret.Ready
+	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
+	back.profiles = llmprofiles.New(&back, &back, service)
 
 	err := back.Put(t.Context(), port.SecretKey("d1", secretID, 1), []byte(token))
 	if err != nil {
@@ -89,7 +98,9 @@ func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 }
 
 func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
-	b.grants++
+	if b.auditErr == nil {
+		b.grants++
+	}
 
 	return b.auditErr
 }
@@ -108,10 +119,7 @@ func (b *backing) ask(
 	var logged bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
-	b.profiles = llmprofiles.New(b, b, secrets.New(b, b, b, b, log, "d1"))
-	gateway := llmgateway.NewGateway(
-		b.profiles, llmgateway.NewForwarder(upstream, log), project,
-	)
+	gateway := llmgateway.NewGateway(b.profiles, llmgateway.NewForwarder(upstream, log), project)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)
@@ -140,8 +148,8 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 	t.Helper()
 
 	// Without a provider, sending would panic.
-	_, body, line := b.ask(t, nil, profile, message, want+"||false")
-	_, code, _ := strings.Cut(want, "|")
+	_, body, line := b.ask(t, nil, profile, message, want)
+	code := strings.Split(want, "|")[1]
 
 	logged := profile
 	if code == "profile-invalid" {
@@ -181,27 +189,25 @@ func TestGatewayRefuses(t *testing.T) {
 	for name, test := range map[string]struct {
 		profile string
 		change  func(*backing)
-		want    string // The status and the code.
+		want    string // The status, the code, Retry-After, and X-Should-Retry.
 		paused  bool   // The load failed, and its error stays for the pause.
 	}{
-		"no name":           {"nonsense", nil, "403|profile-invalid", false},
-		"unknown provider":  {"other:test", nil, "403|profile-invalid", false},
-		"other provider":    {"openai-api:test", nil, "403|provider-unsupported", false},
-		"unknown profile":   {"claude-code:other", nil, "403|profile-not-found", false},
-		"deleted":           {named, first(secret.Deleted, nil), "403|secret-not-found", false},
-		"deleted in load":   {named, load("", secret.ErrNotFound), "403|secret-not-found", true},
+		"no name":           {"nonsense", nil, "403|profile-invalid" + final, false},
+		"unknown provider":  {"other:test", nil, "403|profile-invalid" + final, false},
+		"other provider":    {"openai-api:test", nil, "403|provider-unsupported" + final, false},
+		"unknown profile":   {"claude-code:other", nil, "403|profile-not-found" + final, false},
+		"deleted":           {named, first(secret.Deleted, nil), deleted, false},
+		"deleted in load":   {named, load("", secret.ErrNotFound), deleted, true},
 		"to rotate":         {named, first(secret.NeedsRotation, nil), rotate, false},
 		"to rotate in load": {named, load(secret.NeedsRotation, nil), rotate, true},
-		"missing":           {named, first(secret.Missing, nil), "403|secret-missing", false},
-		"missing in load":   {named, store(port.ErrSecretNotFound), "403|secret-missing", true},
-		"locked":            {named, store(port.ErrSecretStoreLocked), "503|secret-store-locked", true},
-		"denied":            {named, store(port.ErrSecretStoreDenied), "503|secret-store-denied", true},
+		"missing":           {named, first(secret.Missing, nil), missing, false},
+		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
+		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
+		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
 		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
-		"database":          {named, first(secret.Ready, errDatabase), lost, false},
-		"database in load":  {named, load(secret.Ready, errDatabase), lost, true},
-		"no audit": {
-			named, func(b *backing) { b.auditErr = errDatabase }, "503|audit-unavailable", true,
-		},
+		"database":          {named, first(secret.Ready, errDatabase), noData, false},
+		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
+		"no audit":          {named, func(b *backing) { b.auditErr = errDatabase }, noAudit, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -213,6 +219,22 @@ func TestGatewayRefuses(t *testing.T) {
 
 			back.wantRefusal(t, test.profile, message, test.want, test.paused)
 		})
+	}
+}
+
+// A locked store isn't asked again within the minute, and the agent still goes on.
+func TestGatewayRepeatsFailure(t *testing.T) {
+	t.Parallel()
+
+	back := newBacking(t)
+	back.Fail(port.ErrSecretStoreLocked)
+
+	for range 2 {
+		back.wantRefusal(t, named, harness(), locked, true)
+	}
+
+	if back.grants != 1 {
+		t.Errorf("the store was asked %d times, want once", back.grants)
 	}
 }
 

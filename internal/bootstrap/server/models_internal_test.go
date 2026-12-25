@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -275,6 +276,43 @@ func TestModelRequests(t *testing.T) {
 		strings.Contains(logs.String(), routeValue) {
 		t.Errorf("the cut: %v, then values %v, list %s, log %s", cutErr, keys, list, &logs)
 	}
+}
+
+// A locked database fails one request in words of its own, and the next one after the
+// lock works at once.
+func TestModelRequestsWithLockedDatabase(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+
+	next, dial, roots := standIn(t)
+	ask := supervisor(t, filepath.Join(state, "link.sock"))
+	_, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+
+	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
+	requireOK(t, err)
+
+	defer func() { requireOK(t, database.Close()) }()
+
+	other, err := database.Conn(ctx)
+	requireOK(t, err)
+
+	_, err = other.ExecContext(ctx, "BEGIN EXCLUSIVE")
+	requireOK(t, err)
+
+	const refusal = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
+		`database-unavailable: LLM profile claude-code:try: afakt can't read its database`
+
+	ask(http.StatusServiceUnavailable, refusal)
+
+	_, err = other.ExecContext(ctx, "ROLLBACK")
+	requireOK(t, errors.Join(err, other.Close()))
+
+	finish(t, next, ask(http.StatusOK, "one "))
+	requireOK(t, stop())
 }
 
 // serveModels answers model requests with the secret of claude-code:try until the
