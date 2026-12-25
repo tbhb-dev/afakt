@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -74,6 +75,42 @@ func TestContainer(t *testing.T) {
 
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A command that the guest would refuse never gets to a boot, also if only the
+// image's settings make its request too large.
+func TestCheckCommand(t *testing.T) {
+	t.Parallel()
+
+	const (
+		secret, good = "hunter2", "<nil>"
+		room         = 64<<10 - 400 // The rest is for the request around the word.
+	)
+
+	word := func(size int) []string { return []string{strings.Repeat("a", size)} }
+
+	for name, test := range map[string]struct {
+		command []string
+		env     int // The bytes of the image's variables.
+		want    string
+	}{
+		"a dash":     {[]string{"-x"}, 0, good},
+		"4096 words": {slices.Repeat(word(1), 4096), 0, good},
+		"room":       {word(room), 0, good},
+		"no room":    {word(room), 100, "size limit"},
+		"zero":       {[]string{secret + "\x00"}, 0, "a NUL in"},
+		"not UTF-8":  {[]string{secret + "\xff"}, 0, "UTF-8"},
+	} {
+		var image imagedisk.Image
+
+		image.Digest = "sha256:" + strings.Repeat("a", 64)
+		image.Env = []string{"A=" + strings.Repeat("b", test.env)}
+
+		text := fmt.Sprint(image.CheckCommand(test.command))
+		if !strings.Contains(text, test.want) || strings.Contains(text, secret) {
+			t.Errorf("%s: %s", name, text)
 		}
 	}
 }
