@@ -655,6 +655,8 @@ func deletion(workloadID string, err error) error {
 // runs beside the signals, because a guest may never answer it. A non-nil stdin
 // copies input once start succeeds. A keyboard is in raw mode from then until wait
 // returns, and Ctrl-C is a key of the process.
+//
+//nolint:gocognit // One loop over all that can happen to a main process.
 func wait(
 	proc port.Process, start func() error, stdin io.Reader,
 	signals <-chan os.Signal, grace time.Duration,
@@ -665,7 +667,15 @@ func wait(
 		done: make(chan struct{}), started: make(chan error, 1),
 	}
 
-	defer func() { err = errors.Join(err, state.close()) }()
+	defer func() {
+		if state.killTimer != nil {
+			state.killTimer.Stop()
+		}
+
+		if state.restore != nil {
+			err = errors.Join(err, state.restore())
+		}
+	}()
 
 	go state.run(start)
 
@@ -716,19 +726,6 @@ type mainWait struct {
 	started     chan error
 	restore     func() error // Set while the keyboard is in raw mode.
 	panicked    any          // What run panicked with, for wait to pass on.
-}
-
-// close ends the kill's timer, and gives a keyboard's terminal its old mode back.
-func (m *mainWait) close() error {
-	if m.killTimer != nil {
-		m.killTimer.Stop()
-	}
-
-	if m.restore == nil {
-		return nil
-	}
-
-	return m.restore()
 }
 
 func (m *mainWait) run(start func() error) {

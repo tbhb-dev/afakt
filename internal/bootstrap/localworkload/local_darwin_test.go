@@ -45,12 +45,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const (
-	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
-	panics        = "panic" // The scenario of a panic while run waits.
-	twice         = "second signal"
-	gone          = "terminal gone"
-)
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
@@ -1259,9 +1254,7 @@ type standIn struct {
 	signals chan workload.Signal
 }
 
-func (p standIn) Follow(
-	_ context.Context, size *workload.TerminalSize, out, _ io.Writer,
-) error {
+func (p standIn) Follow(_ context.Context, size *workload.TerminalSize, out, _ io.Writer) error {
 	return p.follow(size, out)
 }
 
@@ -1342,123 +1335,108 @@ func TestRunTerminal(t *testing.T) {
 	}
 }
 
+// checkMode fails the test if the terminal's mode isn't the one from before.
+func checkMode(t *testing.T, terminal *os.File, before *term.State) {
+	t.Helper()
+
+	now, err := term.GetState(int(terminal.Fd()))
+	if err != nil || !reflect.DeepEqual(before, now) {
+		t.Errorf("the terminal's mode changed: %v", err)
+	}
+}
+
 // However run returns, the terminal has its old mode again.
+//
+//nolint:cyclop,funlen,gocognit,goconst,tparallel // Each way that run ends.
 func TestRunRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{
-		"failed start", "lost workload", "slow start", twice, panics, gone,
+		"failed start", "lost workload", "slow start", "second signal", "panic", "terminal gone",
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 
-			checkRunRestores(t, scenario)
-		})
-	}
-}
+			master, slave := openShellPTY(t)
 
-//nolint:cyclop,funlen // Each way that run ends.
-func checkRunRestores(t *testing.T, scenario string) {
-	t.Helper()
-
-	master, slave := openShellPTY(t)
-	terminalFD := int(slave.Fd())
-
-	before, err := term.GetState(terminalFD)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	proc, raw, _ := newStandIn()
-	signals := make(chan os.Signal, 2)
-	stuck := make(chan struct{})
-
-	defer close(stuck)
-
-	proc.wait = func() (workload.Exit, error) {
-		<-raw
-		checkRaw(t, terminalFD, before)
-
-		return endRun(scenario, master, signals, stuck)
-	}
-
-	switch scenario {
-	case twice: // A size that waits for the program must not hold up run.
-		proc.resize = func(workload.TerminalSize) error {
-			raw <- struct{}{}
-
-			<-stuck
-
-			return nil
-		}
-	case "failed start":
-		proc.follow = func(*workload.TerminalSize, io.Writer) error { return io.ErrUnexpectedEOF }
-	case "slow start": // Ctrl-C twice while the guest starts the program.
-		proc.follow = func(*workload.TerminalSize, io.Writer) error {
-			during, stateErr := term.GetState(terminalFD)
-			if stateErr != nil || !reflect.DeepEqual(before, during) {
-				t.Errorf("terminal changed before the program ran: %v", stateErr)
+			before, err := term.GetState(int(slave.Fd()))
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			signals <- os.Interrupt
+			proc, raw, _ := newStandIn()
+			signals := make(chan os.Signal, 2)
+			stuck := make(chan struct{})
 
-			signals <- os.Interrupt
+			defer close(stuck)
 
-			<-stuck
+			proc.wait = func() (workload.Exit, error) {
+				<-raw
+				checkRaw(t, int(slave.Fd()), before)
 
-			return nil
-		}
+				switch scenario {
+				case "lost workload":
+					return workload.Exit{Code: 0}, io.ErrUnexpectedEOF
+				case "panic":
+					panic(scenario)
+				case "second signal":
+					signals <- syscall.SIGTERM
+
+					signals <- syscall.SIGTERM
+				case "terminal gone":
+					_ = master.Close()
+				}
+
+				<-stuck
+
+				return workload.Exit{Code: 0}, nil
+			}
+
+			switch scenario {
+			case "second signal": // A size that waits for the program must not hold up run.
+				proc.resize = func(workload.TerminalSize) error {
+					raw <- struct{}{}
+
+					<-stuck
+
+					return nil
+				}
+			case "failed start":
+				proc.follow = func(*workload.TerminalSize, io.Writer) error { return io.ErrUnexpectedEOF }
+			case "slow start": // Ctrl-C twice while the guest starts the program.
+				proc.follow = func(*workload.TerminalSize, io.Writer) error {
+					checkMode(t, slave, before)
+
+					signals <- os.Interrupt
+
+					signals <- os.Interrupt
+
+					<-stuck
+
+					return nil
+				}
+			}
+
+			var recovered any
+
+			func() {
+				defer func() { recovered = recover() }()
+
+				_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
+			}()
+
+			if (scenario == "panic") != (recovered == scenario) || scenario != "panic" && err == nil {
+				t.Fatalf("error %v, panic %v", err, recovered)
+			}
+
+			// The supervisor hangs up a program whose terminal is gone. run doesn't kill it.
+			if scenario != "terminal gone" {
+				checkMode(t, slave, before)
+			} else if !strings.HasPrefix(err.Error(), stoppedWaiting) || len(proc.signals) != 0 {
+				t.Fatalf("error %v, %d signals", err, len(proc.signals))
+			}
+		})
 	}
-
-	var recovered any
-
-	func() {
-		defer func() { recovered = recover() }()
-
-		_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
-	}()
-
-	if (scenario == panics) != (recovered == scenario) || scenario != panics && err == nil {
-		t.Fatalf("error %v, panic %v", err, recovered)
-	}
-
-	// The supervisor hangs up a program whose terminal is gone. run doesn't kill it.
-	if scenario == gone {
-		if !strings.HasPrefix(err.Error(), stoppedWaiting) || len(proc.signals) != 0 {
-			t.Fatalf("error %v, %d signals", err, len(proc.signals))
-		}
-
-		return
-	}
-
-	after, err := term.GetState(terminalFD)
-	if err != nil || !reflect.DeepEqual(before, after) {
-		t.Fatalf("terminal was not restored: %v", err)
-	}
-}
-
-// endRun brings about the end of run that scenario names, once it runs.
-func endRun(
-	scenario string, master io.Closer, signals chan<- os.Signal, stuck <-chan struct{},
-) (workload.Exit, error) {
-	var none workload.Exit
-
-	switch scenario {
-	case "lost workload":
-		return none, io.ErrUnexpectedEOF
-	case panics:
-		panic(scenario)
-	case twice:
-		signals <- syscall.SIGTERM
-
-		signals <- syscall.SIGTERM
-	case gone:
-		_ = master.Close()
-	}
-
-	<-stuck
-
-	return none, nil
 }
 
 // The program ends up with the window's last size, however many changes come
@@ -1496,20 +1474,17 @@ func TestRunSizes(t *testing.T) {
 		proc.wait = func() (workload.Exit, error) {
 			change(late)
 
-			var (
-				got  workload.TerminalSize
-				exit workload.Exit
-			)
+			var got workload.TerminalSize
 
 			for limit := time.After(time.Second); got != last; {
 				select {
 				case got = <-sent:
 				case <-limit:
-					return exit, fmt.Errorf("%w: got %v", errSize, got)
+					return workload.Exit{Code: 0}, fmt.Errorf("%w: got %v", errSize, got)
 				}
 			}
 
-			return exit, nil
+			return workload.Exit{Code: 0}, nil
 		}
 
 		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)

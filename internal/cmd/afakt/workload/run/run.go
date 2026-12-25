@@ -119,18 +119,16 @@ func checkFlags(
 
 // checkTerminal refuses -t without the input and the terminal that it needs.
 func checkTerminal(command *cobra.Command, input bool) error {
-	var err error
-
-	stdin, file := command.InOrStdin().(*os.File)
-
-	switch {
-	case !input:
-		err = cmdutil.FlagErrorFunc(command, errNoInput)
-	case !file || !term.IsTerminal(int(stdin.Fd())):
-		err = cmdutil.FlagErrorFunc(command, errNoTTY)
+	if !input {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoInput))
 	}
 
-	return errors.Join(err)
+	stdin, ok := command.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(stdin.Fd())) {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoTTY))
+	}
+
+	return nil
 }
 
 // tool marks err as afakt's own failure, unless it's an interruption.
