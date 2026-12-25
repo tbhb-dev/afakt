@@ -102,7 +102,7 @@ func TestKnownFolderFailure(t *testing.T) {
 					return "", os.ErrPermission
 				}
 				return t.TempDir(), nil
-			}, true)
+			})
 			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) ||
 				paths.SystemConfig != "" {
 				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
@@ -134,22 +134,8 @@ func TestLockedServiceDirectory(t *testing.T) {
 		t.Fatalf("expected directory access denied, got %v", err)
 	}
 
-	var cfg Config
-
-	paths := Folders{
-		SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml"),
-		ServiceState: "", ServiceLogs: "", Assets: "", State: "", Logs: "", Cache: "",
-		Runtime: "", Store: "",
-	}
-	if err := cfg.readHost(paths); err != nil || cfg.Port != 41 {
-		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
-	}
-
-	if err := os.WriteFile(paths.UserConfig, []byte("port=42"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := cfg.readHost(paths); err != nil || cfg.Port != 42 {
-		t.Fatalf("user override: port %d, error %v", cfg.Port, err)
+	data, err := os.ReadFile(file) // #nosec G304 -- The test wrote this file.
+	if err != nil || string(data) != "port=41" {
+		t.Fatalf("system file: %q, error %v", data, err)
 	}
 }

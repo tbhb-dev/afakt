@@ -288,6 +288,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **The published VM image doesn't run that code yet.** The containers that the commands start today have no network.
 - **s6 already runs, but only for a moment.** The initrd uses s6 and s6-rc to load the kernel modules and lock the kernel, and stops them before it hands over.
 - **containerd doesn't restart,** and nothing collects processes whose parent has ended.
+- **No program has an `oom_score_adj` of -1000.** The kernel never ends PID 1 for its memory. The container's memory limit keeps 384 MiB for containerd and the rest of the guest, or half of the memory if that's less. In tests with full memory, the kernel only ended programs in the container.
 - **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. Processes get 0.5 seconds after `TERM`.
 - **`delete` doesn't use it,** and destroys the virtual machine directly.
 

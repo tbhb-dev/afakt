@@ -12,6 +12,7 @@ go_library(
         "container_linux.go",
         "doc.go",
         "exec_linux.go",
+        "memory_linux.go",
         "process_linux.go",
         "settings_linux.go",
         "stop_linux.go",
@@ -62,6 +63,7 @@ go_test(
     srcs = [
         "exec_linux_test.go",
         "groups_linux_test.go",
+        "memory_linux_test.go",
         "process_linux_test.go",
         "settings_linux_test.go",
         "stop_linux_test.go",

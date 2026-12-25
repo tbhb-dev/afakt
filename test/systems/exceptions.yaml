@@ -110,12 +110,9 @@ internal/bootstrap/workload/system_linux_test.go: picks the host's hypervisor
 internal/bootstrap/workload/system_none.go: picks the host's hypervisor
 internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
 internal/config/config_darwin_test.go: finds the host's folders
-internal/config/config_linux_test.go: finds the host's folders
-internal/config/config_windows_test.go: finds the host's folders
 internal/config/folders_darwin.go: finds the host's folders
 internal/config/folders_linux.go: finds the host's folders
 internal/config/folders_linux_test.go: finds the host's folders
-internal/config/folders_other.go: finds the host's folders
 internal/config/folders_windows.go: finds the host's folders
 internal/config/folders_windows_test.go: finds the host's folders
 internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere
