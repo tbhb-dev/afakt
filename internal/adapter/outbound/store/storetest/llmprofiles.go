@@ -4,6 +4,7 @@
 package storetest
 
 import (
+	"context"
 	"reflect"
 	"slices"
 	"testing"
@@ -71,6 +72,24 @@ func LLMProfiles(t *testing.T, store profileStore, writer port.LLMProfileStore) 
 	checkProfile(t, store, duplicate, first)
 	checkProfileProviders(t, store, duplicate, first)
 	checkProfileIDs(t, store, duplicate)
+	checkUnavailable(t, store, duplicate)
+}
+
+// checkUnavailable ends the reads of a model request before they get an answer.
+func checkUnavailable(t *testing.T, store profileStore, known llmprofile.Profile) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	var key llmprofile.Lookup
+
+	key.Ref = known.Ref
+	_, err := store.ReadLLMProfile(ctx, known.ProjectID, key)
+	wantError(t, err, port.ErrDatabaseUnavailable)
+
+	_, err = store.ReadSecret(ctx, known.SecretID)
+	wantError(t, err, port.ErrDatabaseUnavailable)
 }
 
 func profileSecret(t *testing.T, store port.SecretStore, name string) secret.Secret {

@@ -220,11 +220,12 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
 | 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, it refused access, or afakt can't get the secret for another reason |
+| 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
-`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile, its secret, the secret store, and the audit log have `X-Should-Retry: false`.
+`profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Only a wrong placeholder gets a `401`. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. The ones about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
 When an error comes from the provider, the gateway passes it on unchanged. Only a `401` becomes `secret-refused`, and the log keeps the provider's status.
 
@@ -309,7 +310,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
-| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once |
+| A secret doesn't load for a request | For one minute, each request that needs it gets the same error, which says so, without another prompt or audit record. A new version of the secret ends this pause at once. After a failure of the database or the audit log, the next request tries again without a pause |
 | The provider is down | Its error goes to the harness |
 | afakt refuses the provider's address, certificate, or redirect | Requests get `502`. The server's log has [the reason](../../faults/provider-unreachable.md#detection). For an address, that's the name and the kind, such as `private address` |
 | Somebody deletes the secret | Requests that the gateway has already sent finish, and new ones fail. See [Deletion](../secrets/rotation.md#deletion) |

@@ -95,9 +95,9 @@ func unresolved(ref llmprofile.Ref, err error) *RefusalError {
 		}
 	}
 
-	reply := finalRefusal(found.status, found.code,
-		"LLM profile "+ref.String()+": "+found.problem+". "+retry)
-	reply.cause = err
+	reply := refusal(found.status, found.code,
+		"LLM profile "+ref.String()+": "+found.problem+". "+retry, err)
+	reply.final = found.status != down // What's down can come back by itself.
 
 	return reply
 }
@@ -119,6 +119,7 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
+	{port.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
 	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
 	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }

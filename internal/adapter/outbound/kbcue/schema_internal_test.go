@@ -80,6 +80,12 @@ func compileRepo(tb testing.TB, extra map[string][]byte) *Schema {
 	files := repoSchemas(tb)
 	maps.Copy(files, extra)
 
+	return compile(tb, files)
+}
+
+func compile(tb testing.TB, files map[string][]byte) *Schema {
+	tb.Helper()
+
 	schema, err := Compile(files, ruleSet(tb))
 	if err != nil || schema == nil {
 		tb.Fatal(err)
@@ -158,6 +164,27 @@ func TestCompileAndRecordFolders(t *testing.T) {
 
 	if !slices.Equal(schema.RecordFolders(), before) {
 		t.Fatal("RecordFolders exposed internal slice")
+	}
+}
+
+func TestRelations(t *testing.T) {
+	t.Parallel()
+
+	small := compile(t, map[string][]byte{
+		"docs/cue/a.cue": mustRead(t, "testdata/minimal.cue"),
+		"docs/cue/b.cue": []byte(
+			`package docs, relations: {"made-of": says: "is made of", "eats": {}}`,
+		),
+		typesFile: []byte(`{"properties":{"type":{"enum":["Guide"]}}}`),
+	})
+	if got := small.Relations(); !slices.Equal(got, []string{"eats", "made-of"}) {
+		t.Errorf("small schema: got %q", got)
+	}
+
+	// No file uses "superseded-by".
+	got := compileRepo(t, nil).Relations()
+	if !slices.Contains(got, "part-of") || !slices.Contains(got, "superseded-by") {
+		t.Errorf("repository: got %q", got)
 	}
 }
 
