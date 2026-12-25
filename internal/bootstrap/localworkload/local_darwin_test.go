@@ -211,6 +211,23 @@ func TestCreateRefusesCommand(t *testing.T) {
 	}
 }
 
+// A profile needs a link.sock that can exist, and create checks that before it makes
+// a folder or looks for the supervisor.
+func TestCreateRefusesLink(t *testing.T) {
+	t.Setenv("AFAKT_CONFIG", os.DevNull)
+
+	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 90)} {
+		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+		opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
+
+		_, err := (Workloads{}).Create(t.Context(), opts, nil)
+		if !errors.Is(err, os.ErrInvalid) {
+			t.Errorf("%s: %v", assets, err)
+		}
+	}
+}
+
 func TestCreateRefusesBadImage(t *testing.T) {
 	t.Parallel()
 

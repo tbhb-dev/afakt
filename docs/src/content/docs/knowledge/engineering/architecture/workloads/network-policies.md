@@ -319,8 +319,8 @@ There's one record for each connection. Requests inside a connection only show u
 
 ## In the first iteration
 
-- **A workload has no network,** so there's nothing to decide. [No network](../../security/guarantees/no-network.md) has the guarantee.
-- **When networking comes, the built-in deny list is its only rule.** All other addresses are open.
+- **A workload gets to its model at most,** and only if a person chose an LLM profile for it. There's nothing else to decide.
+- **When more of the network comes, the built-in deny list is its only rule.** All other addresses are open.
 - **Rows, Cedar, revisions, and audit records follow later.**
 - **For `--local`, the built-in deny list alone is the final design.**
 

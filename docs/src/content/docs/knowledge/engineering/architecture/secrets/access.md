@@ -129,7 +129,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 **`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes only a Claude token. For any other type, the answer is `type-unavailable`.
 
 1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
-2. The command runs that program. Then the person pastes the value.
+2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
 3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
 
 A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.

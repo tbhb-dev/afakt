@@ -39,7 +39,7 @@ Every model request of a workload goes through the server, so none gets out now.
 
 ### What still runs
 
-**Workloads go on without a model.** An agent in one [tries again for two or three minutes](../../../knowledge/engineering/faults/server-away-during-request.md) and then gives up, but commands that it started keep running. `afakt workload` doesn't connect its workloads to the server yet, so ending the server changes nothing for those.
+**Workloads go on without a model.** An agent in one [tries again for two or three minutes](../../../knowledge/engineering/faults/server-away-during-request.md) and then gives up, but commands that it started keep running.
 
 List the workloads, and delete each one that you don't trust:
 
@@ -85,7 +85,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
 
 ## Start again
 
-1. Delete the workloads that you don't trust.
+1. Delete the workloads that you don't trust. Any other one with an LLM profile gets its model back as soon as the server runs.
 
 2. Start the server, with its log in a file. If the command ends at once, the file says why:
 

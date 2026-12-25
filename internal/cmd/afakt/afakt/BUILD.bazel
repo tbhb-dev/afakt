@@ -23,6 +23,7 @@ go_library(
         "//internal/cmdutil",
         "//internal/cmdutil/service",
         "//internal/config",
+        "//internal/support/cliprompt",
         "//internal/support/program",
         "//vendor/github.com/spf13/cobra",
     ],
