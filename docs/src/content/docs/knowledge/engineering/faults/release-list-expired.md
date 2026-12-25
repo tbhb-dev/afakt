@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: check-release
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 1
@@ -44,7 +43,7 @@ New versions don't arrive, and a new computer can't install afakt. The installed
 - **Nobody signed the list again.** The job that signs it failed, or doesn't exist. The repository has a program for it, and no workflow that runs it.
 - **The computer's clock is wrong.** If it runs a day fast, each list looks expired.
 
-Reproduced at `00763aa28` with a list on a local web server, 24 hours after its signature. A list from 30 hours ago stood for a clock that's 30 hours fast. No command of `afaktup` checks for releases yet. Probability is 3, a guess, because a missed day is enough.
+Reproduced at `00763aa28` with a list on a local web server, 24 hours after its signature. A list from 30 hours ago stood for a clock that's 30 hours fast. Probability is 3, a guess, because a missed day is enough.
 
 ## Prevention
 

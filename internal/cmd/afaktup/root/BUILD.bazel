@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/cmd/afaktup/check",
         "//internal/cmd/afaktup/factory",
+        "//internal/cmd/afaktup/install",
         "//internal/cmd/afaktup/version",
         "//internal/cmdutil",
         "//vendor/github.com/spf13/cobra",

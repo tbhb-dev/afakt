@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: download-release
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 1
@@ -49,7 +48,7 @@ New versions don't arrive until the service answers again. The installed version
 
 ## Cause
 
-The computer is offline, a proxy or firewall blocks a service, or the service is down. Reproduced at `00763aa28` with the committed tests, which use local servers. No command of `afaktup` uses this code yet. Probability is 3, a guess, because laptops are often offline.
+The computer is offline, a proxy or firewall blocks a service, or the service is down. Reproduced at `00763aa28` with the committed tests, which use local servers. Probability is 3, a guess, because laptops are often offline.
 
 ## Prevention
 
