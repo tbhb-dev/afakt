@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
@@ -84,10 +85,19 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 // If some stay, the workload is still as usable as before, and the next call tries
 // again.
 func removeBoot(dir string) {
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := discardBoot(dir)
 	if err != nil {
 		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
 	}
+}
+
+// discardBoot empties the file with the guest's key, and deletes the boot files.
+func discardBoot(dir string) error {
+	boot := filepath.Join(dir, bootDir)
+
+	return errors.Join(
+		guestconn.DiscardInitrd(filepath.Join(boot, signedInitrd)), os.RemoveAll(boot),
+	)
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
@@ -234,6 +244,8 @@ func removeLocal(dir, log, socket string) error {
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
+
+	err = cmp.Or(err, discardBoot(dir))
 
 	for _, entry := range entries {
 		if entry.Name() != filepath.Base(log) {

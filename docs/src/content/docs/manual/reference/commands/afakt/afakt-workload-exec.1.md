@@ -36,7 +36,9 @@ Runs `COMMAND` in the workload's container and waits for it to finish. Its stand
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
-`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. The guest keeps all output on its [system disk](../../../explanation/workloads/storage.md#disks), so write large output to a file in `/workspace` instead.
+`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. If one of them keeps printing faster than you read, `exec` can take longer to return. Press Ctrl-C to leave.
+
+The guest holds up to 16 MiB of output that `exec` hasn't read yet. After that, the command waits. If the workload's [system disk](../../../explanation/workloads/storage.md#disks) is full, some output can be missing, and `exec` then fails.
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
@@ -50,9 +52,9 @@ A running workload can stop answering for a while, such as when your Mac is unde
 
 An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once.
 
-If the signal arrives while `exec` is still sending its request to the workload, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload received the command.
+If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
 
-If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload and counts toward its [limit](afakt-workload.1.md#known-limits). This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
+If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
 
 ## Arguments
 
@@ -60,7 +62,7 @@ If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the worklo
 : The ID that `afakt workload create` printed.
 
 `COMMAND`, `ARG`
-: The program to run and its arguments. Put `--` before them, so that `afakt` doesn't read their options as its own.
+: The program to run and its arguments. Put `--` before them, so that `afakt` doesn't read their options as its own. They must be UTF-8 without a zero byte, and take less than 64 KiB together. The limit for the number of words is 4,096.
 
 ## Options
 
@@ -74,7 +76,7 @@ If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the worklo
 
 `exec` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. An error can also say that the workload is from another version of `afakt`, with the command that deletes it. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 

@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:19Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -378,9 +378,8 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 Only `exec` and `shell` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
-- **`attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and its output stays in the guest.
-- **Logs have no size limit,** and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this.
-- **The call for a command ends after an hour,** and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this.
+- **The command `attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and nobody gets the rest of its output.
+- **Logs don't exist yet.** The guest holds up to 16 MiB of output for a slow reader, and then the command waits.
 - **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds.
 - **afakt's own failures** have the exit code 1, or 2 after an interrupt. With [`run`](../../../../manual/reference/commands/afakt/afakt-workload-run.1.md#exit-status), it's 125 instead of 1.
 

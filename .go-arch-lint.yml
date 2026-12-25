@@ -323,7 +323,8 @@ deps:
   control: {mayDependOn: [control, in_guestconn, api, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api]}
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, guest, s_guestconn, api]
+    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
+                  guest, s_guestconn, api]
     canUse: [rapid]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
@@ -414,9 +415,9 @@ deps:
     canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
-                  s_faults,
-                  domain, drv_files, drv_files_host, guest, s_guestconn, s_process, api]
+    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control,
+                  supervisor, s_errs, s_faults, domain, drv_files, drv_files_host, s_guestconn, s_process,
+                  api]
     canUse: [oci_registry, winio, vsock, xsys, rapid]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   out_vmsandbox: {canUse: [bpf, xsys]}
@@ -538,7 +539,7 @@ deps:
     canUse: [semver]
   boot_workload:
     mayDependOn: [api, in_guestconn, in_llmproxy, drv_files, drv_files_host, out_llmlink, out_vmprovider, out_vmsandbox,
-                  s_guestconn, s_process]
+                  supervisor, s_guestconn, s_process]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, drv_files, drv_files_host, out_stackdump, s_process]}
   boot_localworkload:
