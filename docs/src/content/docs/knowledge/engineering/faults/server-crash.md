@@ -6,7 +6,7 @@ x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
@@ -37,7 +37,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no jobs until the server starts again. Once agents run, their [model requests fail](server-away-during-request.md) too. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Only a [request that creates a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) does. It works only on a Mac for now, and only with the database on disk, so a crash doesn't lose the secrets that the server has already created. It can [interrupt a new one](secret-create-interrupted.md). Severity is 2.
+No API and no jobs until the server starts again. Once supervisors start the proxy for model requests, [those requests fail](server-away-during-request.md) too. None does that yet. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. None of the commands in afakt store anything there yet. Only a [request that creates a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) does. It works only on a Mac for now, and only with the database on disk, so a crash doesn't lose the secrets that the server has already created. It can [interrupt a new one](secret-create-interrupted.md). Severity is 2.
 
 ## Cause
 

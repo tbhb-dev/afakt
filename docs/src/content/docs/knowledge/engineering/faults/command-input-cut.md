@@ -6,7 +6,7 @@ x-afakt-id: 01mamxm26defy9f0xm7d8app7q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:10:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -80,7 +80,9 @@ make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data
   afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
 ```
 
-After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. That doesn't help after an hour, because the first command returns 0 then. Send large data in parts that take less time. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+Run this in `bash` or `zsh`, because a plain `sh` may refuse `set -o pipefail`. After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. That doesn't help after an hour, because the first command returns 0 then. Send large data in parts that take less time. If you aren't sure that everything arrived, compare the size of the file in the workload with the original.
+
+Before a second try, look for the old `cat` with `afakt workload exec --local "$id" -- ps`. It can still be there and write to `data.new`, and then both write to the same file. Wait until it's gone, or use another name.
 
 If a `shell` ignores the keyboard, close its terminal window and open a new `shell`. The old program still runs, and `ps` shows it. You can avoid this for long work: use `exec` with a program that doesn't read input, because its output goes on after an hour.
 

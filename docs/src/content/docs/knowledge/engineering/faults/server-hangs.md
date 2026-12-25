@@ -6,7 +6,7 @@ x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:01:45Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -67,7 +67,7 @@ The program `afakt-watchdog` notices this, but it isn't in a release or a servic
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
-Agents don't notice for a long time. A test paused the server's own code for 10 minutes, with Claude Code 2.1.330 on the other side:
+Agents don't notice for a long time. At `00763aa28`, a test paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the code of the supervisor's proxy. Stand-ins took the place of the provider, the keychain, and the guest connection:
 
 - **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
 - **An answer that had begun** ended after 5 minutes without a new piece.
@@ -82,10 +82,13 @@ Nothing. Docker doesn't restart an unhealthy container either. The script that u
 
 ### What to do
 
-1. Find the server's process number with `lsof -t -sTCP:LISTEN -i TCP:8080`.
-2. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
-3. If it's still there after 10 seconds, use `kill -9 PID`.
-4. Start the server again.
+These steps are for a Mac or Linux:
+
+1. Find the server's process number. On a Mac, `lsof -t -sTCP:LISTEN -i TCP:8080` prints it. On Linux, `ss -ltnp 'sport = :8080'` shows it as `pid`. If your server has another port, use that one.
+2. Run `ps -o stat= -p PID`. If the answer starts with `T`, something stopped the process, and `kill -CONT PID` lets it go on. If the server answers again, you're done.
+3. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report. A stopped process writes nothing until it goes on, so don't skip step 2.
+4. If it's still there after 10 seconds, use `kill -9 PID`.
+5. Start the server again.
 
 ### Not built yet
 

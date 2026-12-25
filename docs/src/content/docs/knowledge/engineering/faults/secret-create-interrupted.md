@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4je80shgkm4nssvx1q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: recover
@@ -71,7 +71,8 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says to run the command again, and doesn't mention that the secret may exist.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `It may have saved your request`, and to run the command again.
+- **`server-timeout`:** no answer came within three and a half minutes. This message says that the server may have saved the request, too.
 - **After Ctrl+C:** the client says only that something interrupted it.
 
 The server logs nothing about a request whose client left.

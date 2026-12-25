@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:56:03Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
@@ -68,4 +68,4 @@ To leave the command, press Ctrl-C once, or twice for `run`. An open `shell` pas
 
 ### Not built yet
 
-The plan has a time limit for a command that already runs. Nobody has decided whether a worker's cleanup should use force.
+The plan has no time limit for a command that already runs, as for [a silent guest](guest-stops-answering.md#not-built-yet). For a cleanup, the plan is that the worker [ends the supervisor by force](../architecture/workloads/supervision.md#dead-processes) if it doesn't answer within a second.

@@ -6,7 +6,7 @@ x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -76,4 +76,4 @@ Copy the workload's folder if you need its files, then run `delete`.
 
 ### Not built yet
 
-Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
+The plan is that the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and that the containers run on meanwhile. The health check then says whether containerd is ready. A containerd that hangs doesn't restart in the plan, but calls to it fail at their time limits.

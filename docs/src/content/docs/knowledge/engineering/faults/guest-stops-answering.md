@@ -6,7 +6,7 @@ x-afakt-id: 01mafncmq2ef8seskyc5aa5y1q
 x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6.2-sol
-  at: "2026-12-24T06:45:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -53,7 +53,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
-A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md).
+A workload's supervisor keeps one connection to its guest. A guest that has hung doesn't answer. Neither does one that's only paused and would recover. If the connection itself ends, that's [another fault](guest-connection-breaks.md). A workload that runs out of memory can end up here too. If the kernel ends a program and the guest still answers, that's [a page of its own](workload-memory-full.md).
 
 ## Effect
 
@@ -102,7 +102,7 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 ### What afakt does
 
-`exec` and `shell` ask the guest for an answer before they start anything. Without one after 60 seconds, they fail with status 1 and leave the workload running. If the guest answers and then hangs, they wait without a limit. `run` keeps trying for as long as the supervisor runs.
+`exec` and `shell` ask the guest for an answer before they start anything. Without one after 60 seconds, they fail with status 1 and leave the workload running. If the guest answers and then hangs, they wait without a limit. The guest gives each call [one hour](client-disconnects.md#cause), but a guest that hangs can't end anything itself. `run` keeps trying for as long as the supervisor runs.
 
 The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when the guest closes its connection, or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. If 16 new commands are already waiting for the guest, it drops the next one after 10 seconds, and that one asks again until its 60 seconds are over.
 
@@ -112,12 +112,12 @@ No command uses the [new kind of connection](guest-connection-breaks.md) yet. It
 
 Try again later. Ctrl-C ends an `exec` that's still waiting, but an open `shell` passes it on to the workload, so close that terminal window instead.
 
-A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path.
+A guest that doesn't recover needs `delete`, which removes the workload's files. Copy its folder first if you need them. `afakt workload view --local ID` prints its path. The files are in the disk image `work`, which [macOS can't open by itself](main-process-ends-first.md#what-to-do). If the workload still runs while you copy it, the copy is like a disk after a power cut. Files that a program was writing can be incomplete, and the newest ones can be missing.
 
-If memory was the reason, start fewer programs at once in the next workload, such as with `make -j4`.
+If memory was the reason, start fewer programs at once in the next workload, such as with `make -j2`.
 
 ### Not built yet
 
-A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. Nobody has decided what it should do.
+A command that already runs when the guest stops answering waits without a limit and without a message, and so does a new one whose question the guest still answered. The plan is that they go on waiting, because [silence doesn't end a session](../architecture/workloads/supervision.md#unresponsive-guest). Nobody has decided whether they should say so.
 
 The VM image that afakt boots today is from before the limit. The next one has it.

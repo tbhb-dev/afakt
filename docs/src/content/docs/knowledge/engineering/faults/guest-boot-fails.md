@@ -6,7 +6,7 @@ x-afakt-id: 01maff46vaefkrqhdjcg8nbaxt
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T15:03:32Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -45,7 +45,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [prepare, refused]
+    names: [prepare, refused, waitForJob]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [ownWorkspace]
   - file: internal/guest/rpc/session.go
     names: [operationTimeout]
   - file: internal/adapter/supervisor/guest.go
@@ -60,7 +62,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload. After it has connected, it has 1 second to set its clock.
+The guest has 60 seconds to connect to its supervisor, and `create` and `run` wait 90 seconds for the supervisor after the fetch. A guest that ends or needs longer than that doesn't become a workload. After it has connected, it has 1 second to set its clock, and then a minute to get the image ready.
 
 ## Effect
 
@@ -83,11 +85,13 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | Reason | What happened |
 | --- | --- |
 | `container did not start`, and the guest's own reason | The guest refused the container. The image may lack a folder |
+| `container did not start`, without a reason | None of 100 tries to run a first command in the container worked |
 | `the VM ended by itself` | The guest switched the virtual machine off |
 | `the VM failed` | macOS reported an error, as it does when something kills the virtual machine's process |
 | `the guest didn't connect within 1m0s` | The guest hangs while it starts. A guest whose kernel panics looks the same, because its virtual machine keeps running |
 | `the guest closed its connection` | The guest connected, and closed the connection before the workload was ready |
-| `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within a second. The computer is probably busy, or paused the guest |
+| `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within a second, or didn't get the image ready within a minute. If the log has a line that starts with `SyncClock`, the image is the cause. The computer is probably busy, or paused the guest |
+| `workspace owner was not set`, with the text of the line before | The container started, and then the guest needed more than a minute to give `/workspace` to its user |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.

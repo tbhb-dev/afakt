@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3z6e979c4h73t5zeh7m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -60,7 +60,7 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 
 ### What to do
 
-Wait until the limit starts over. Then start each agent again. `claude --continue` goes on with the last conversation in the same folder. Run fewer agents at once after that.
+Wait until the limit starts over. Then start each agent again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish. Run fewer agents at once after that.
 
 ### Not built yet
 

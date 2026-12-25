@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3znf8hsqckt6g7n8p0e
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:33:00Z"
+  at: "2026-12-25T02:59:00Z"
 x-afakt-fault-step: load-secret
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -64,11 +64,11 @@ A request that creates a secret gets `secret-store-locked`. After afakt's signat
 
 The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too. Requests for other secrets wait until then.
 
-After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. The server keeps a secret in memory until it stops, so this affects agents after a restart of the server.
+After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. This affects agents after a restart of the server, because until then the server keeps a secret in memory. The secret also leaves the memory when someone deletes the last LLM profile that uses it.
 
 ### What to do
 
-Log in at the Mac, or run `security unlock-keychain` as the server's user. You don't have to restart the server afterward. If the agent has given up by then, start it again. `claude --continue` goes on with the last conversation in the same folder.
+Log in at the Mac, or run `security unlock-keychain` as the server's user. The server can keep running. If the agent has given up by then, start it again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
 
 ### Not built yet
 
