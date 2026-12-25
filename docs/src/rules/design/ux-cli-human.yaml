@@ -106,7 +106,7 @@ x-afakt-rules:
         shows: The script for `afaktup` keeps errors apart from results, too.
       - method: test
         program: //test/e2e/release-list:release-list_test
-        shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty. The warning about a file that `release-list` keeps is on standard error, too.
+        shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty, and the warning about a file that `release-list` keeps is on standard error, too.
       - method: inspection
         shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and each message of a command that isn't a result, such as a warning or a hint, is on standard error, and never on standard output.
   ux-cli-human-014:
@@ -185,7 +185,9 @@ x-afakt-rules:
     reason: The name already says what goes, and a reader can still cancel anything beyond it.
     verification:
       - method: inspection
-        shows: A command that deletes or overwrites only what its arguments name, with what belongs only to those things, does so without a question. One that deletes or overwrites more changes nothing until a person says yes or passes the flag that stands for the yes. Without that flag, a run that can't ask changes nothing, and its error names the flag.
+        shows: A command that deletes or overwrites only what its arguments name, with what belongs only to it, does so without a question, and one that deletes or overwrites more changes nothing until a person says yes or passes a flag that stands for the yes.
+      - method: inspection
+        shows: Where a question is necessary but `ux-cli-human-022` doesn't allow it, a run without the flag that stands for the yes fails before it deletes or overwrites anything, and its error message includes the flag.
   ux-cli-human-025:
     level: must
     rule: Use a pager only when its output connects to a terminal.
