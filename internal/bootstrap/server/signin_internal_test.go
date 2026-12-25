@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -21,8 +22,10 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/service"
 )
 
 const (
@@ -30,6 +33,7 @@ const (
 	dryRunRoute = createRoute + "?dry_run=true"
 	newSignIn   = `{"name":"claude","type":"claude-code-oauth-token"`
 	private     = 0o700
+	tcpAddress  = "tcp-address" // A file.
 )
 
 func signIn() string {
@@ -94,7 +98,8 @@ func stateFolder(t *testing.T) string {
 }
 
 // startSignIns runs a whole server whose database is in state, or in memory. It returns
-// what sends a request, and what stops the server.
+// what sends a request, and what stops the server. It leaves the
+// server's TCP address in state.
 func startSignIns(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
 	dial llmupstream.Dial, roots *x509.CertPool,
@@ -118,7 +123,10 @@ func startSignIns(
 
 	for range 2 {
 		select {
-		case <-addresses:
+		case address := <-addresses:
+			if state != "" && address != cfg.Server.Socket {
+				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
+			}
 		case err := <-done:
 			t.Fatal(err)
 		}
@@ -237,6 +245,7 @@ func TestDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
 	t.Parallel()
 
@@ -245,6 +254,11 @@ func TestStopWaitsForSave(t *testing.T) {
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	slow := slowStore{values, make(chan struct{})}
 	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, nil, nil)
+
+	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
+	requireOK(t, err)
+
+	args := []string{"--service=server", "--address=" + string(address), "--folder=" + t.TempDir()}
 
 	created := make(chan int, 1)
 
@@ -255,7 +269,18 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
-	err := stop()
+	requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- stop() }()
+
+	<-time.After(time.Second) // The port closes at once, and the save takes 10 seconds.
+
+	for range 4 { // Three misses are a hang, and then the restart fails.
+		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	}
+
+	err = <-stopped
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("stop: %v, want the end of the time for requests", err)
 	}

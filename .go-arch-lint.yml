@@ -438,7 +438,7 @@ deps:
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
-  watchdog_entry: {mayDependOn: [boot_watchdog, s_program, watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service_host, s_program, watchdog_entry]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
@@ -502,7 +502,8 @@ deps:
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
-                  out_llmupstream, out_egress, out_llmlink]
+                  out_llmupstream, out_egress, out_llmlink,
+                  boot_watchdog, driver_service]  # Only a test runs the watchdog.
     canUse: [temporal_client]  # Only the worker runs workflows.
   boot_workload:
     mayDependOn: [in_llmproxy, out_llmlink, out_vmprovider, out_vmsandbox, s_files, s_process]
