@@ -58,7 +58,7 @@ func ConnectModel(
 		return nil, errors.Join(err, file.Close())
 	}
 
-	allowModel(&config.Create, certificate)
+	allowModel(&config.Create, model.Profile, certificate)
 	config.Dial = newModelDialer(log, proxy).Dial
 
 	ctx, cancel := context.WithCancel(context.Background())
