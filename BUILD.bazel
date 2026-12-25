@@ -732,6 +732,21 @@ diff_test(
     file2 = "@afakt_rules_go//:.golangci-root.yml",
 )
 
+# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
+sh_test(
+    name = "golangci_config_test",
+    srcs = ["golangci_config_test.sh"],
+    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
+    data = [
+        ".golangci.yml",
+        "@afakt_rules_go//private:golangci_fmt_tool",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 rules_smoke_tests(
     name = "rules_smoke",
     bazel_binaries = bazel_binaries,
@@ -794,21 +809,6 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
-)
-
-# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
-sh_test(
-    name = "golangci_config_test",
-    srcs = ["golangci_config_test.sh"],
-    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
-    data = [
-        ".golangci.yml",
-        "@afakt_rules_go//private:golangci_fmt_tool",
-    ],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
 )
 
 VALE_PACKAGES = {
