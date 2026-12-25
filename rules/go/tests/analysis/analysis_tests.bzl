@@ -105,10 +105,15 @@ def _go_targets_test(name, platform, names):
         ).contains_exactly(["targets.go"])
         env.expect.that_collection(
             [f.basename for f in target[OutputGroupInfo].windows_only.to_list()],
-        ).contains_exactly(["targets.go"])
+        ).contains_exactly(["windows.go"])
         env.expect.that_collection(
             [f.basename for f in target[OutputGroupInfo].unlinted.to_list()],
-        ).contains_exactly(["targets.go"])
+        ).contains_exactly(["skipped.go"])
+
+        # Every platform knows the files of every rule, and those of the child package.
+        env.expect.that_collection(
+            [f.basename for f in target[OutputGroupInfo].go_srcs.to_list()],
+        ).contains_exactly(["child.go", "skipped.go", "targets.go", "windows.go"])
 
     analysis_test(
         name = name,
@@ -119,11 +124,11 @@ def _go_targets_test(name, platform, names):
 
 # `built` is reached through its binary and `tested` through its test.
 def _test_go_targets_linux(name):
-    _go_targets_test(name, "linux_amd64", ["built_binary", "linux_test", "portable", "portable_test", "run", "tested_test"])
+    _go_targets_test(name, "linux_amd64", ["built_binary", "go_targets", "linux_test", "portable", "portable_test", "run", "tested_test"])
 
 # The rules for other systems drop out, but their sources stay known.
 def _test_go_targets_darwin(name):
-    _go_targets_test(name, "darwin_arm64", ["built_binary", "macos_test", "portable", "run", "tested_test"])
+    _go_targets_test(name, "darwin_arm64", ["built_binary", "go_targets", "macos_test", "portable", "run", "tested_test"])
 
 def _skip_macos_test(name, platform, names):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_cgo_test"], testonly = True)
