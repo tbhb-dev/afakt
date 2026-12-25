@@ -71,7 +71,7 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 ## Limits
 
 - Every file of the commit goes in. `afakt` doesn't search them for secrets ([A2](../assumptions/no-secrets-in-guests.md)).
-- After a `kill -9` of `create`, the workload can keep running with part of the copy.
+- After a `kill -9` of `create`, the workload can keep running, with a part of the copy or the whole copy.
 
 ## Source files
 
