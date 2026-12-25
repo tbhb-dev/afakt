@@ -431,6 +431,8 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 	if putErr != nil {
 		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
 			<-pending.Done
+
+			ctx = context.WithoutCancel(ctx)
 		}
 
 		_, err := s.values.Get(ctx, key)
@@ -443,11 +445,16 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 }
 
 func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return fmt.Errorf("move secret version: %w", err)
+	}
+
 	var value secret.Value
 
 	value.Version, value.State, value.Expiry = next, secret.Ready, secret.ExpiryUnknown
 
-	err := s.records.MoveSecretVersion(ctx, secretID, from, value)
+	err = s.records.MoveSecretVersion(ctx, secretID, from, value)
 	if err == nil {
 		return nil
 	}

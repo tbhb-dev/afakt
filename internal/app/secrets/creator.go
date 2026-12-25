@@ -13,7 +13,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const maxSecretBytes = 32 * 1024
@@ -342,10 +341,7 @@ func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err
 	}
 
 	if err != nil {
-		faults.LogReporter{Log: c.service.log}.Report(ctx, faults.Report{
-			Fault: faults.SignInNotRenewed, Subject: secretID, State: faults.Unresolved,
-			Since: time.Now(), Tries: 1, LastError: err.Error(), Source: "secrets.renew",
-		})
+		c.service.log.WarnContext(ctx, "sign-in-not-renewed", "secret_id", secretID, "error", err)
 	}
 
 	run.err = err
