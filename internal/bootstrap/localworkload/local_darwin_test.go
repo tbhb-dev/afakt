@@ -1347,7 +1347,7 @@ func checkMode(t *testing.T, terminal *os.File, before *term.State) {
 
 // However run returns, the terminal has its old mode again.
 //
-//nolint:cyclop,funlen,gocognit,goconst,tparallel // Each way that run ends.
+//nolint:cyclop,funlen,gocognit,goconst // Each way that run ends.
 func TestRunRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -1425,7 +1425,8 @@ func TestRunRestoresTerminal(t *testing.T) {
 				_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
 			}()
 
-			if (scenario == "panic") != (recovered == scenario) || scenario != "panic" && err == nil {
+			panics := scenario == "panic"
+			if panics != (recovered != nil) || !panics && err == nil {
 				t.Fatalf("error %v, panic %v", err, recovered)
 			}
 

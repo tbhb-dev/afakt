@@ -656,7 +656,7 @@ func deletion(workloadID string, err error) error {
 // copies input once start succeeds. A keyboard is in raw mode from then until wait
 // returns, and Ctrl-C is a key of the process.
 //
-//nolint:gocognit // One loop over all that can happen to a main process.
+//nolint:cyclop,gocognit // One loop over all that can happen to a main process.
 func wait(
 	proc port.Process, start func() error, stdin io.Reader,
 	signals <-chan os.Signal, grace time.Duration,
