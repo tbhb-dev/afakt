@@ -41,7 +41,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 4 | 8, critical | Reproduced | Stand in |
 
-A terminal closes, or `afakt` ends for another reason, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
+A terminal closes, or `afakt` ends for another reason, after the guest has answered the request from `exec` or `shell`. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. If the client leaves [before the answer arrives](guest-stops-answering.md#what-afakt-does), the supervisor queues a cancel notice for a sent `exec`. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 
