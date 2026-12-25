@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "kbmarkdown",
     srcs = [
+        "citations.go",
         "jsx.go",
         "parse.go",
     ],
@@ -28,6 +29,7 @@ go_library(
 go_test(
     name = "kbmarkdown_test",
     srcs = [
+        "citations_test.go",
         "jsx_test.go",
         "parse_test.go",
     ],
@@ -36,5 +38,6 @@ go_test(
     deps = [
         ":kbmarkdown",
         "//internal/domain/kb",
+        "//vendor/pgregory.net/rapid",
     ],
 )
