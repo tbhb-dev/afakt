@@ -43,7 +43,7 @@ No new workload starts from the private image, even if the image is already in t
 
 ## Cause
 
-The token has expired. Somebody can also have revoked it, or taken the account's access to the package away. A download link of the registry's storage that expires gives the same error. Probability is 3. That's a guess, because each token expires at some point. Reproduced on a Mac with the committed tests, whose registry is a stand-in and whose tokens are made up. No command of afakt calls the function yet.
+The token has expired. Somebody can also have revoked it, or taken the account's access to the package away. A download link of the registry's storage that expires gives the same error. Probability is 3. That's a guess, because each token expires at some point. Reproduced on a Mac with the committed tests, a stand-in registry, and a made-up token. No command of afakt calls the function yet.
 
 ## Prevention
 
@@ -57,7 +57,7 @@ The pull fails with `image-token-refused`, in afakt's own words, because the reg
 
 ### What afakt does
 
-The pull fails, and doesn't try with another token. If the registry refuses the sign-in, no part of the image arrives. If only its storage refuses a download, the parts that arrived before stay in the cache.
+The pull fails, and doesn't try with another token. A refused sign-in stops the pull before any part of the image arrives. If only its storage refuses a download, the parts that arrived before stay in the cache.
 
 ### What to do
 
