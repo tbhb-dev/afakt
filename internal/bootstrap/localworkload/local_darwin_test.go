@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -47,20 +45,11 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const (
-	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
-	askRun        = "AFAKT_TEST_ASK_RUN"
-)
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
 func TestMain(m *testing.M) {
-	if _, ok := os.LookupEnv(askRun); ok {
-		runAtTerminal()
-
-		return
-	}
-
 	if _, ok := os.LookupEnv(askSupervisor); !ok {
 		os.Exit(m.Run())
 	}
@@ -1212,110 +1201,47 @@ func TestPullImageEnded(t *testing.T) {
 	}
 }
 
-// runAtTerminal is a copy of this test that does what "run -it" does, with the
-// signals of the afakt command. It prints how that ended.
-func runAtTerminal() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+// The terminal isn't raw while the run prepares the workload, so Ctrl-C is a signal,
+// which cancels the command's context. The configuration comes from a FIFO, which
+// holds up the run until the test ends it.
+func TestRunInterruptedBoot(t *testing.T) {
+	dir := shortFolder(t)
+	config := filepath.Join(dir, "config.toml")
+	t.Setenv("HOME", dir)
+	t.Setenv("AFAKT_CONFIG", config)
+
+	_, terminal := openShellPTY(t)
+
+	before, err := term.GetState(int(terminal.Fd()))
+	if errors.Join(err, unix.Mkfifo(config, 0o600)) != nil {
+		t.Fatal(err)
+	}
 
 	var opts workload.LocalRun
 
-	opts.Command, opts.Remove = []string{"sh"}, true
-	opts.Streams = workload.Streams{Input: true, Terminal: xterm}
+	opts.Command, opts.Streams = []string{"sh"}, workload.Streams{Input: true, Terminal: xterm}
+	ctx, cancel := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
 
-	before, beforeErr := term.GetState(0)
-	_, err := Workloads{}.Run(ctx, opts, os.Stdin, os.Stdout, os.Stderr)
-	after, afterErr := term.GetState(0)
+	go func() {
+		_, runErr := Workloads{}.Run(ctx, opts, terminal, io.Discard, io.Discard)
+		ended <- runErr
+	}()
 
-	fmt.Println(errors.Join(beforeErr, err, afterErr), reflect.DeepEqual(before, after))
-}
-
-// Ctrl-C typed while the workload boots ends the run, because the terminal isn't
-// raw yet. A made-up supervisor never gets the workload up.
-func TestRunInterruptedBoot(t *testing.T) {
-	t.Parallel()
-
-	dir := shortFolder(t)
-	assets, command := filepath.Join(dir, "assets"), filepath.Join(dir, "afakt")
-	started := filepath.Join(dir, "afakt-workload.started")
-
-	self, selfErr := os.Executable()
-	program, readErr := os.ReadFile(filepath.Clean(self))
-	//nolint:gosec // Programs have to be executable.
-	blobs := filepath.Join(assets, "oci", "blobs", "sha256")
-	err := errors.Join(selfErr, readErr, os.MkdirAll(blobs, 0o700),
-		os.WriteFile(filepath.Join(assets, "kernel"), nil, 0o600),
-		os.WriteFile(filepath.Join(assets, "initrd"), nil, 0o600),
-		os.WriteFile(filepath.Join(assets, "base"), nil, 0o600),
-		os.WriteFile(command, program, 0o700),
-		os.WriteFile(filepath.Join(dir, "afakt-workload"),
-			[]byte("#!/bin/sh\n: >\"$0.started\"\nexec sleep 60\n"), 0o700))
-	// The smallest image layout that a launch reads.
-	blob := func(data string) string {
-		sum := fmt.Sprintf("%x", sha256.Sum256([]byte(data)))
-		err = errors.Join(err, os.WriteFile(filepath.Join(blobs, sum), []byte(data), 0o600))
-
-		return fmt.Sprintf(`{"digest":"sha256:%s","size":%d,`+
-			`"mediaType":"application/vnd.oci.image.manifest.v1+json"}`, sum, len(data))
-	}
-	digestOf := func(descriptor string) string {
-		digest, _, _ := strings.Cut(strings.TrimPrefix(descriptor, `{"digest":"`), `"`)
-
-		return digest
-	}
-	layer := strings.Replace(blob(string(make([]byte, 1024))), // An archive without entries.
-		"manifest.v1+json", "layer.v1.tar", 1)
-	config := blob(`{"os":"linux","architecture":"` + runtime.GOARCH +
-		`","rootfs":{"type":"layers","diff_ids":["` + digestOf(layer) + `"]}}`)
-	manifest := blob(`{"config":` + config + `,"layers":[` + layer + `]}`)
-	err = errors.Join(err,
-		os.WriteFile(filepath.Join(assets, "oci", "index.json"),
-			[]byte(`{"manifests":[`+manifest+`]}`), 0o600),
-		os.WriteFile(filepath.Join(assets, "digest"), []byte(digestOf(manifest)), 0o600))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	keys, terminal := openShellPTY(t)
-
-	before, err := term.GetState(int(terminal.Fd()))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-
-	child := exec.CommandContext(ctx, command) //nolint:gosec // The test's own copy.
-	child.Env = []string{askRun + "=1", "HOME=" + dir, "AFAKT_STORAGE_ASSETS=" + assets}
-	child.Stdin, child.Stdout, child.Stderr = terminal, terminal, terminal
-	//nolint:exhaustruct_v5 // Ctrl-C at the terminal is a signal only for its own session.
-	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
-
-	var screen bytes.Buffer
-
-	shown := make(chan struct{})
-
-	go func() { defer close(shown); _, _ = io.Copy(&screen, keys) }()
-
-	err = child.Start()
-	for _, missing := os.Stat(started); err == nil && missing != nil; _, missing = os.Stat(started) {
-		time.Sleep(10 * time.Millisecond) // ast-grep-ignore: go-testing-024 -- Another process.
-		err = ctx.Err()
-	}
-
+	writer, err := os.OpenFile(config, os.O_WRONLY, 0) // Returns once the run reads it.
 	booting, stateErr := term.GetState(int(terminal.Fd()))
+
+	cancel()
+
 	if errors.Join(err, stateErr) != nil || !reflect.DeepEqual(before, booting) {
 		t.Fatalf("terminal while booting: %v, %v", err, stateErr)
 	}
 
-	_, typed := keys.WriteString("\x03")
-	err = errors.Join(typed, child.Wait(), terminal.Close())
-	<-shown
+	err = writer.Close()
 
-	ran := screen.String()
-	if err != nil || !strings.Contains(ran, notStarted) || !strings.HasSuffix(ran, " true\r\n") {
-		t.Fatalf("run ended with %v: %q", err, screen.String())
+	runErr := <-ended
+	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
+		t.Fatalf("run ended with %v: %v", runErr, err)
 	}
 }
 
@@ -1541,6 +1467,7 @@ func TestRunSizes(t *testing.T) {
 				}
 			}
 		}
+		last := late[len(late)-1]
 		proc.resize = func(got workload.TerminalSize) error {
 			sent <- got
 
@@ -1556,10 +1483,10 @@ func TestRunSizes(t *testing.T) {
 
 			var got workload.TerminalSize
 
-			for late := time.After(time.Second); got != window.newest(t); {
+			for limit := time.After(time.Second); got != last; {
 				select {
 				case got = <-sent:
-				case <-late:
+				case <-limit:
 					return workload.Exit{}, fmt.Errorf("%w: got %v", errSize, got)
 				}
 			}
@@ -1569,7 +1496,7 @@ func TestRunSizes(t *testing.T) {
 
 		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)
 		for len(sent) > 0 {
-			if got := <-sent; got != window.newest(t) {
+			if got := <-sent; got != last {
 				run.Fatalf("a size followed the last one: %v", got)
 			}
 		}

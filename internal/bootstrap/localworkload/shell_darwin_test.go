@@ -718,18 +718,6 @@ func (r *resizing) resize(ctx context.Context, size workload.TerminalSize) error
 	return io.ErrClosedPipe
 }
 
-// newest is the window's size now.
-func (r *resizing) newest(t *testing.T) workload.TerminalSize {
-	t.Helper()
-
-	size, err := windowSize(int(r.slave.Fd()))
-	if err != nil {
-		t.Error(err)
-	}
-
-	return size
-}
-
 // arrives takes sizes until want. Only a resize that already ran can have an older one.
 func (r *resizing) arrives(ctx context.Context, want workload.TerminalSize) error {
 	var got workload.TerminalSize
