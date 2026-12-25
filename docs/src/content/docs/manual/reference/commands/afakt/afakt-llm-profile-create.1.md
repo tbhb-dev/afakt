@@ -60,7 +60,7 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 1. In another terminal, on a computer with a browser and `agy`, run the line below. It signs in from a temporary home folder, so your own `agy` keeps its sign-in. Then it prints the file that `agy` saved there:
 
    ```sh
-   sh -c 'd=$(mktemp -d) && HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"; rm -rf "$d"'
+   sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'
    ```
 
 2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. It takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
@@ -74,7 +74,7 @@ A workload can't use an `agy` profile yet.
 ## Arguments
 
 `LLM-PROVIDER`
-: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save a secret only for `agy` and `claude-code` so far.
+: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save sign-ins for `agy`, `claude-code`, and `codex`. For `codex`, [import a sign-in](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) first and pass its name with `--secret`.
 
 `NAME`
 : The name of the new profile. It has 1 to 63 lowercase letters, digits, and hyphens, and starts with a letter. No other profile of the same provider can have it.
@@ -157,7 +157,7 @@ In these cases, the profile exists, but the server can't use its secret:
 : You or macOS refused access to the secret. Restart the server. The next time something uses the profile, choose **Always Allow**.
 
 `secret-needs-rotation`
-: The provider no longer accepts the secret. Save a new one, and create a profile with another name.
+: The secret needs replacement. For `codex`, the saved access token has expired. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
 
 `secret-missing`, `secret-deleted`
 : The keychain no longer has the value. Save a new secret, and create a profile with another name.
@@ -197,6 +197,13 @@ Got the sign-in, so don't paste it again.
 Nothing has checked the sign-in yet.
 Profile agy:primary is ready.
 A copied sign-in is still in your clipboard, and in the window where the command showed it. Copy something else, and close that window, when you're done.
+```
+
+Use a saved Codex sign-in.
+
+```console
+$ afakt llm profile create codex primary --secret chat
+Profile codex:primary is ready.
 ```
 
 ## See also

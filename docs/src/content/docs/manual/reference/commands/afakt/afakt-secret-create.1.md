@@ -45,12 +45,12 @@ Your terminal shows links and questions, and never shows the value. The service 
 | Type | For | How |
 | --- | --- | --- |
 | `claude-code-oauth-token` | Claude Code with a Claude subscription | Sign-in in the browser of the server's machine, or a token that you paste |
-| `codex-login` | Codex with a ChatGPT subscription | Sign-in with a one-time code |
+| `codex-login` | Codex with a ChatGPT sign-in | Send the saved `auth.json` through the [server's Unix socket](#store-a-codex-sign-in-through-the-server) |
 | `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
 
-The server's machine needs the service's own tool for a sign-in or a check: `claude`, `codex`, or `agy`. For `codex-login`, first allow device codes in the security settings of ChatGPT.
+The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
 **On a server without a browser,** run `claude setup-token` on your own computer, and paste the token that it prints. You get that prompt over SSH, on a machine without a desktop, or with `--no-browser`.
 
@@ -69,7 +69,7 @@ The server's machine needs the service's own tool for a sign-in or a check: `cla
 : Print the link without opening it. For `claude-code-oauth-token`, ask for a token.
 
 `--skip-check`
-: Store a key or a Claude token in the `unchecked` state. The server requires a check for `github-packages-token`, including on a dry run.
+: Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login` and `github-packages-token`, including on a dry run.
 
 `--timeout DURATION`
 : Give up after this time, such as `5m`. The default is `15m`.
@@ -127,6 +127,18 @@ Read the key from another program, so that it's never on the screen or in the sh
 ```sh
 op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --stdin
 ```
+
+### Store a Codex sign-in through the server
+
+Sign in to ChatGPT with `codex login` in a separate Codex home that you use only for afakt. Set `cli_auth_credentials_store = "file"` in that home's `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as base64. Keep it out of shell history and terminal output.
+
+```sh
+jq -Rs '{name: "chat", type: "codex-login", value: @base64}' auth.json |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+afakt llm profile create codex primary --secret chat
+```
+
+Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server checks the file and records the access token's exact expiry. When it expires, import a new sign-in under a new name and point the profile to it. [See how to update the profile.](afakt-server-start.1.md#description)
 
 ### Store a GitHub packages token through the server
 

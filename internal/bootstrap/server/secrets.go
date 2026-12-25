@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -131,6 +132,7 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 	return map[secret.Type]port.SecretProvider{
 		secret.AgyLogin:             agylogin.New(),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+		secret.CodexLogin:           codexlogin.Provider{},
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 	}
 }

@@ -23,8 +23,12 @@ type keyWatch struct {
 	tail []byte // The end of the earlier reads.
 }
 
-// left reports whether the leave keys are complete with data.
+// left reports whether the leave keys are complete with data. A nil watch has none.
 func (w *keyWatch) left(data []byte) bool {
+	if w == nil {
+		return false
+	}
+
 	w.tail = append(w.tail, data...)
 	found := slices.ContainsFunc(leaveKeys, func(keys []byte) bool {
 		return bytes.Contains(w.tail, keys)

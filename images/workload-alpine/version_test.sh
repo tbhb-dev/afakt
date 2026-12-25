@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Ask each agent for its version as the run user. Check the home folder and the
-# settings for Claude Code's first start, and that the image names no source
-# repository: version_test.sh JQ IMAGE ARCH.
+# Ask each agent for its version as the run user. Check the home folder, the
+# settings for each agent's first start, that Codex's background server starts
+# and doesn't update itself, and that the image names no source repository:
+# version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST.
 set -euo pipefail
-jq=$1 image=$2 arch=${3%_v8}
+jq=$1 image=$2 arch=${3%_v8} codex_auth_test=$4
 
 blobs=$image/blobs/sha256
 digest=$("$jq" -er '.manifests[0].digest' "$image/index.json")
@@ -25,6 +26,10 @@ run() { docker run --rm --network none --user 1000:1000 --platform "linux/$arch"
 
 run cat /home/agent/.claude.json >"$TEST_TMPDIR/claude.json"
 "$jq" -e '.hasCompletedOnboarding and .projects["/workspace"].hasTrustDialogAccepted' "$TEST_TMPDIR/claude.json"
+run cat /etc/codex/config.toml >"$TEST_TMPDIR/codex.toml"
+grep -A1 -Fx '[projects."/workspace"]' "$TEST_TMPDIR/codex.toml" | grep -Fx 'trust_level = "trusted"'
+run cat /home/agent/.codex/auth.json >"$TEST_TMPDIR/codex-auth.json"
+bash "$codex_auth_test" "$jq" "$TEST_TMPDIR/codex-auth.json"
 run cat /home/agent/.gemini/antigravity-cli/antigravity-oauth-token >"$TEST_TMPDIR/agy-token"
 diff - "$TEST_TMPDIR/agy-token" <<'EOF'
 {"token":{"access_token":"placeholder","token_type":"Bearer","refresh_token":"placeholder","expiry":"2099-01-01T00:00:00Z"},"auth_method":"consumer"}
@@ -33,17 +38,19 @@ run bash -c '
   set -e
   pwd
   cd
-  stat -c "%n %u:%g %a" "$PWD" .claude.json \
+  stat -c "%n %u:%g %a" "$PWD" .claude.json .codex .codex/auth.json \
     .gemini .gemini/antigravity-cli .gemini/antigravity-cli/cache \
     .gemini/antigravity-cli/antigravity-oauth-token \
     .gemini/antigravity-cli/cache/onboarding.json \
     .gemini/antigravity-cli/settings.json
-  touch new .gemini/antigravity-cli/new .gemini/antigravity-cli/cache/new
+  touch new .codex/new .gemini/antigravity-cli/new .gemini/antigravity-cli/cache/new
 ' >"$TEST_TMPDIR/home"
 diff - "$TEST_TMPDIR/home" <<'EOF'
 /workspace
 /home/agent 1000:1000 755
 .claude.json 1000:1000 600
+.codex 1000:1000 700
+.codex/auth.json 1000:1000 600
 .gemini 1000:1000 700
 .gemini/antigravity-cli 1000:1000 700
 .gemini/antigravity-cli/cache 1000:1000 700
@@ -52,9 +59,14 @@ diff - "$TEST_TMPDIR/home" <<'EOF'
 .gemini/antigravity-cli/settings.json 1000:1000 600
 EOF
 
-run bash -c 'set -e; id -un; claude --version; codex --version; agy --version' >"$TEST_TMPDIR/versions"
+run bash -c 'set -e; id -un; claude --version; codex --version; agy --version; codex login status 2>&1' >"$TEST_TMPDIR/versions"
 cat "$TEST_TMPDIR/versions"
 grep -qx agent "$TEST_TMPDIR/versions"
 grep -qxE '[0-9]+\.[0-9]+\.[0-9]+ \(Claude Code\)' "$TEST_TMPDIR/versions"
 grep -qxE 'codex-cli [0-9]+\.[0-9]+\.[0-9]+' "$TEST_TMPDIR/versions"
 grep -qx '1.6.4' "$TEST_TMPDIR/versions"
+grep -qx 'Logged in using ChatGPT' "$TEST_TMPDIR/versions"
+
+# An interactive codex starts its background server from the image's package.
+# The brackets keep pgrep from finding this shell.
+run bash -c 'codex app-server daemon start && ! pgrep -f "daemon pid-update-loo[p]"'

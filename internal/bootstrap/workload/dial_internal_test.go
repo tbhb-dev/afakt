@@ -247,23 +247,36 @@ func TestDialPlaces(t *testing.T) {
 func TestAllowModel(t *testing.T) {
 	t.Parallel()
 
-	var params guestv1.ContainerCreateParams
+	for _, test := range []struct {
+		profile string
+		want    string
+	}{
+		{
+			profile: "claude-code:primary",
+			want: "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
+				"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem",
+		},
+		{
+			profile: "codex:primary",
+			want:    "CODEX_CA_CERTIFICATE=/.afakt/ca/afakt.pem",
+		},
+	} {
+		var params guestv1.ContainerCreateParams
 
-	allowModel(&params, []byte("certificate"))
+		allowModel(&params, test.profile, []byte("certificate"))
 
-	const want = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
-		"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
+		if strings.Join(*params.Env, " ") != test.want || *params.CaCertificate != "certificate" ||
+			!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
+			t.Errorf("%s: got %q, %q and %q", test.profile, *params.Env, *params.CaCertificate,
+				*params.Names)
+		}
 
-	if strings.Join(*params.Env, " ") != want || *params.CaCertificate != "certificate" ||
-		!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
-		t.Errorf("got %q, %q and %q", *params.Env, *params.CaCertificate, *params.Names)
-	}
+		params.Env = &[]string{"A=b"}
 
-	params.Env = &[]string{"A=b"}
+		allowModel(&params, test.profile, nil)
 
-	allowModel(&params, nil)
-
-	if strings.Join(*params.Env, " ") != want+" A=b" {
-		t.Errorf("got %q", *params.Env)
+		if strings.Join(*params.Env, " ") != test.want+" A=b" {
+			t.Errorf("%s: got %q", test.profile, *params.Env)
+		}
 	}
 }

@@ -70,6 +70,8 @@ Reproduced at `00763aa28` with `afakt server start` on Linux and stand-ins for t
 
 A server that gets a stop signal waits up to a minute for a save that has started.
 
+The [command that runs agy](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-agy) deletes its temporary home when it exits or receives an interrupt or termination signal.
+
 ## Detection
 
 The error depends on how far the client got:
