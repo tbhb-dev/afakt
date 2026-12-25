@@ -45,7 +45,12 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+const (
+	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+	panics        = "panic" // The scenario of a panic while run waits.
+	twice         = "second signal"
+	gone          = "terminal gone"
+)
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
@@ -1228,7 +1233,8 @@ func TestRunInterruptedBoot(t *testing.T) {
 		ended <- runErr
 	}()
 
-	writer, err := os.OpenFile(config, os.O_WRONLY, 0) // Returns once the run reads it.
+	//nolint:gosec // The test's own FIFO. The open returns once the run reads it.
+	writer, err := os.OpenFile(config, os.O_WRONLY, 0)
 	booting, stateErr := term.GetState(int(terminal.Fd()))
 
 	cancel()
@@ -1238,7 +1244,9 @@ func TestRunInterruptedBoot(t *testing.T) {
 	}
 
 	err = writer.Close()
-	if runErr := <-ended; err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
+	runErr := <-ended
+
+	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
 		t.Fatalf("run ended with %v: %v", runErr, err)
 	}
 }
@@ -1269,16 +1277,14 @@ func newStandIn() (standIn, chan struct{}, *io.PipeReader) {
 	reader, writer := io.Pipe()
 	raw := make(chan struct{}, 1)
 	proc := standIn{
-		shellProcess: shellProcess{
-			Process: nil, stdin: writer, wait: nil, killable: false,
-			resize: func(workload.TerminalSize) error {
-				select {
-				case raw <- struct{}{}:
-				default:
-				}
+		Process: nil, stdin: writer, wait: nil, killable: false,
+		resize: func(workload.TerminalSize) error {
+			select {
+			case raw <- struct{}{}:
+			default:
+			}
 
-				return nil
-			},
+			return nil
 		},
 		follow:  func(*workload.TerminalSize, io.Writer) error { return nil },
 		signals: make(chan workload.Signal, 8),
@@ -1319,7 +1325,9 @@ func TestRunTerminal(t *testing.T) {
 		typeKeys(t, master, keys)
 
 		got := make([]byte, len(keys))
-		if _, err := io.ReadFull(input, got); err != nil || string(got) != keys {
+		_, err := io.ReadFull(input, got)
+
+		if err != nil || string(got) != keys {
 			t.Errorf("the program got %q: %v", got, err)
 		}
 
@@ -1339,7 +1347,7 @@ func TestRunRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
 	for _, scenario := range []string{
-		"failed start", "lost workload", "slow start", "second signal", "panic", "terminal gone",
+		"failed start", "lost workload", "slow start", twice, panics, gone,
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
@@ -1349,6 +1357,7 @@ func TestRunRestoresTerminal(t *testing.T) {
 	}
 }
 
+//nolint:cyclop,funlen // Each way that run ends.
 func checkRunRestores(t *testing.T, scenario string) {
 	t.Helper()
 
@@ -1370,25 +1379,11 @@ func checkRunRestores(t *testing.T, scenario string) {
 		<-raw
 		checkRaw(t, terminalFD, before)
 
-		switch scenario {
-		case "lost workload":
-			return workload.Exit{}, io.ErrUnexpectedEOF
-		case "panic":
-			panic(scenario)
-		case "second signal":
-			signals <- syscall.SIGTERM
-			signals <- syscall.SIGTERM
-		case "terminal gone":
-			_ = master.Close()
-		}
-
-		<-stuck
-
-		return workload.Exit{}, nil
+		return endRun(scenario, master, signals, stuck)
 	}
 
 	switch scenario {
-	case "second signal": // A size that waits for the program must not hold up run.
+	case twice: // A size that waits for the program must not hold up run.
 		proc.resize = func(workload.TerminalSize) error {
 			raw <- struct{}{}
 
@@ -1406,6 +1401,7 @@ func checkRunRestores(t *testing.T, scenario string) {
 			}
 
 			signals <- os.Interrupt
+
 			signals <- os.Interrupt
 
 			<-stuck
@@ -1422,12 +1418,12 @@ func checkRunRestores(t *testing.T, scenario string) {
 		_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
 	}()
 
-	if (scenario == "panic") != (recovered == scenario) || scenario != "panic" && err == nil {
+	if (scenario == panics) != (recovered == scenario) || scenario != panics && err == nil {
 		t.Fatalf("error %v, panic %v", err, recovered)
 	}
 
 	// The supervisor hangs up a program whose terminal is gone. run doesn't kill it.
-	if scenario == "terminal gone" {
+	if scenario == gone {
 		if !strings.HasPrefix(err.Error(), stoppedWaiting) || len(proc.signals) != 0 {
 			t.Fatalf("error %v, %d signals", err, len(proc.signals))
 		}
@@ -1441,6 +1437,30 @@ func checkRunRestores(t *testing.T, scenario string) {
 	}
 }
 
+// endRun brings about the end of run that scenario names, once it runs.
+func endRun(
+	scenario string, master io.Closer, signals chan<- os.Signal, stuck <-chan struct{},
+) (workload.Exit, error) {
+	var none workload.Exit
+
+	switch scenario {
+	case "lost workload":
+		return none, io.ErrUnexpectedEOF
+	case panics:
+		panic(scenario)
+	case twice:
+		signals <- syscall.SIGTERM
+
+		signals <- syscall.SIGTERM
+	case gone:
+		_ = master.Close()
+	}
+
+	<-stuck
+
+	return none, nil
+}
+
 // The program ends up with the window's last size, however many changes come
 // before and after it runs. The real terminal and signals rule out a synctest bubble.
 func TestRunSizes(t *testing.T) {
@@ -1452,16 +1472,17 @@ func TestRunSizes(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		changes := rapid.SliceOfN(rapid.Make[workload.TerminalSize]().Filter(
-			func(size workload.TerminalSize) bool { return size.Rows > 0 && size.Columns > 0 }), 1, 5)
+			func(size workload.TerminalSize) bool { return size.Rows > 0 && size.Columns > 0 },
+		), 1, 5)
 		early, late := changes.Draw(run, "during the start"), changes.Draw(run, "while it runs")
 		sent := make(chan workload.TerminalSize, 64)
 		proc, _, _ := newStandIn()
+		last := late[len(late)-1]
 		change := func(sizes []workload.TerminalSize) {
 			for _, next := range sizes {
 				_ = window.change(next) // A size that isn't set never arrives.
 			}
 		}
-		last := late[len(late)-1]
 		proc.resize = func(got workload.TerminalSize) error {
 			sent <- got
 
@@ -1475,17 +1496,20 @@ func TestRunSizes(t *testing.T) {
 		proc.wait = func() (workload.Exit, error) {
 			change(late)
 
-			var got workload.TerminalSize
+			var (
+				got  workload.TerminalSize
+				exit workload.Exit
+			)
 
 			for limit := time.After(time.Second); got != last; {
 				select {
 				case got = <-sent:
 				case <-limit:
-					return workload.Exit{}, fmt.Errorf("%w: got %v", errSize, got)
+					return exit, fmt.Errorf("%w: got %v", errSize, got)
 				}
 			}
 
-			return workload.Exit{}, nil
+			return exit, nil
 		}
 
 		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)

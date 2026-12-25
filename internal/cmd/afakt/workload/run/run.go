@@ -60,12 +60,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	// A usage error is afakt's own failure too, or it would read as the command's.
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
-		err := checkFlags(requireLocal, command, args, opts)
-		if err == nil && tty {
-			err = checkTerminal(command, opts.Streams.Input)
-		}
-
-		return tool(err)
+		return tool(checkFlags(requireLocal, command, args, opts, tty))
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
 		return tool(cmdutil.FlagErrorFunc(command, err))
@@ -104,6 +99,7 @@ func checkFlags(
 	command *cobra.Command,
 	args []string,
 	opts workload.LocalRun,
+	tty bool,
 ) error {
 	err := require(command, args)
 	switch {
@@ -114,21 +110,27 @@ func checkFlags(
 		err = cmdutil.FlagErrorFunc(command, errCommand)
 	}
 
+	if err == nil && tty {
+		err = checkTerminal(command, opts.Streams.Input)
+	}
+
 	return errors.Join(err)
 }
 
 // checkTerminal refuses -t without the input and the terminal that it needs.
 func checkTerminal(command *cobra.Command, input bool) error {
-	if !input {
-		return cmdutil.FlagErrorFunc(command, errNoInput)
+	var err error
+
+	stdin, file := command.InOrStdin().(*os.File)
+
+	switch {
+	case !input:
+		err = cmdutil.FlagErrorFunc(command, errNoInput)
+	case !file || !term.IsTerminal(int(stdin.Fd())):
+		err = cmdutil.FlagErrorFunc(command, errNoTTY)
 	}
 
-	stdin, ok := command.InOrStdin().(*os.File)
-	if !ok || !term.IsTerminal(int(stdin.Fd())) {
-		return cmdutil.FlagErrorFunc(command, errNoTTY)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // tool marks err as afakt's own failure, unless it's an interruption.

@@ -261,6 +261,7 @@ func attend(
 		stdin, size = keyboard{file}, usableSize(int(file.Fd()))
 	}
 
+	//nolint:contextcheck // The terminal lasts as long as wait, not as the command's context.
 	return wait(proc, func() error {
 		return proc.Follow(context.WithoutCancel(ctx), size, stdout, stderr)
 	}, stdin, signals, termGrace)
@@ -664,15 +665,7 @@ func wait(
 		done: make(chan struct{}), started: make(chan error, 1),
 	}
 
-	defer func() {
-		if state.killTimer != nil {
-			state.killTimer.Stop()
-		}
-
-		if state.restore != nil {
-			err = errors.Join(err, state.restore())
-		}
-	}()
+	defer func() { err = errors.Join(err, state.close()) }()
 
 	go state.run(start)
 
@@ -683,7 +676,7 @@ func wait(
 		case startErr := <-state.started:
 			state.started = nil
 
-			attachErr := state.attach(startErr)
+			attachErr := state.attach(startErr == nil)
 			if attachErr != nil {
 				return 0, false, attachErr
 			}
@@ -725,6 +718,19 @@ type mainWait struct {
 	panicked    any          // What run panicked with, for wait to pass on.
 }
 
+// close ends the kill's timer, and gives a keyboard's terminal its old mode back.
+func (m *mainWait) close() error {
+	if m.killTimer != nil {
+		m.killTimer.Stop()
+	}
+
+	if m.restore == nil {
+		return nil
+	}
+
+	return m.restore()
+}
+
 func (m *mainWait) run(start func() error) {
 	defer close(m.done)
 	// A panic here would end afakt with the terminal still in raw mode.
@@ -754,17 +760,14 @@ func (m *mainWait) finish() (int, bool, error) {
 	return m.exit.Code, m.killed.Load(), errors.Join(m.waitErr)
 }
 
-func (m *mainWait) attach(startErr error) error {
-	if startErr != nil {
-		return nil
-	}
+func (m *mainWait) attach(running bool) error {
+	keys, terminal := m.stdin.(keyboard)
 
-	// Also after a signal: the program got it, and may go on.
-	if keys, ok := m.stdin.(keyboard); ok {
+	switch {
+	case !running: // Wait returns why.
+	case terminal: // Also after a signal: the program got it, and may go on.
 		return m.openKeyboard(keys)
-	}
-
-	if !m.interrupted && m.stdin != nil {
+	case !m.interrupted && m.stdin != nil:
 		m.input = passInput(m.stdin, m.proc.Stdin())
 		m.inputEnded = m.input.ended
 	}
@@ -775,7 +778,7 @@ func (m *mainWait) attach(startErr error) error {
 func (m *mainWait) openKeyboard(keys keyboard) error {
 	gone := make(chan error, 1)
 
-	restore, err := console(context.Background(), int(keys.Fd()), m.proc, false,
+	restore, err := console(context.Background(), int(keys.Fd()), m.proc, nil,
 		func(failed error) {
 			// A write fails once the program has ended, and its status says how.
 			if errors.Is(failed, errTerminalRead) {

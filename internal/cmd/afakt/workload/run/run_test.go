@@ -45,7 +45,7 @@ func (e ended) Run(
 	return e.code, e.err
 }
 
-func TestFlags(t *testing.T) {
+func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 	t.Parallel()
 
 	const usage = "error: usage: give a command, and put -- before it\n"

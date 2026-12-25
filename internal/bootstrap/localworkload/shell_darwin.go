@@ -92,7 +92,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 
 	var inputErr error
 
-	restore, err := console(ctx, terminalFD, proc, true, func(failed error) {
+	restore, err := console(ctx, terminalFD, proc, new(keyWatch), func(failed error) {
 		inputErr = failed
 		cancel(failed)
 	})
@@ -121,11 +121,11 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 }
 
 // console puts the terminal in raw mode, and passes its keys and window sizes to
-// proc until ctx ends. With leave, the leave keys end the input with errLeft. An
+// proc until ctx ends. With keys, the leave keys end the input with errLeft. An
 // input that ends by itself goes to failed. The returned function ends both and
 // restores the terminal.
 func console(
-	ctx context.Context, terminalFD int, proc port.Process, leave bool, failed func(error),
+	ctx context.Context, terminalFD int, proc port.Process, keys *keyWatch, failed func(error),
 ) (func() error, error) {
 	state, err := term.MakeRaw(terminalFD)
 	if err != nil {
@@ -139,7 +139,7 @@ func console(
 	go func() {
 		defer close(reading)
 
-		err := copyInput(ctx, terminalFD, proc.Stdin(), leave)
+		err := copyInput(ctx, terminalFD, proc.Stdin(), keys)
 		if err != nil && ctx.Err() == nil {
 			failed(err)
 		}
@@ -234,9 +234,9 @@ func killUnreachable(caller, shell context.Context, proc port.Process, err error
 var errTerminalRead = errors.New("read the terminal")
 
 // copyInput reads the terminal until ctx ends, a read or a write fails, or, with
-// leave, the user presses the leave keys. It doesn't write to dest itself: a write
+// keys, the user presses the leave keys. It doesn't write to dest itself: a write
 // waits for a shell that takes no input, and the leave keys can come after that.
-func copyInput(ctx context.Context, terminalFD int, dest io.Writer, leave bool) error {
+func copyInput(ctx context.Context, terminalFD int, dest io.Writer, keys *keyWatch) error {
 	// waitingReads is how many reads of the terminal can wait for the shell.
 	const waitingReads = 1024
 
@@ -244,10 +244,7 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer, leave bool) 
 
 	go func() { failed <- writeInput(ctx, reads, dest) }()
 
-	var (
-		buffer [4096]byte
-		keys   keyWatch
-	)
+	var buffer [4096]byte
 
 	for ctx.Err() == nil {
 		select {
@@ -265,7 +262,7 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer, leave bool) 
 			continue
 		}
 
-		if leave && keys.left(buffer[:count]) {
+		if keys.left(buffer[:count]) {
 			return errLeft
 		}
 
