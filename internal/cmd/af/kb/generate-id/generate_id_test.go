@@ -34,7 +34,7 @@ func execute(t *testing.T, format string, out io.Writer, milliseconds int64) err
 	cmd.SetArgs([]string{}) // Cobra reads os.Args for nil.
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
-	return cmd.ExecuteContext(t.Context())
+	return errors.Join(cmd.ExecuteContext(t.Context()))
 }
 
 // Each ID is one line that the knowledge base accepts. No two are the same, not
