@@ -170,12 +170,12 @@ That goes beyond a documented setting, so it's an open question below.
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
-| Start of the provider's answer | 10 minutes. Claude Code gives up after 5 |
+| Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
 | Idle connection of a harness | 60 seconds |
 | End of a launch | Its open requests end within 1 second |
 
-There's no limit on the length of an answer. Only the time limit of the launch ends it.
+An answer that keeps making progress can last for the rest of the launch, unless the caller leaves sooner.
 
 **The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
 
@@ -201,6 +201,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-not-found` | Somebody deleted the secret |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
+| 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
 | 413 `request-too-large`, 431 `head-too-large` | Too large |
 | 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
 | 502 `upstream-unreachable` | No connection to the provider, or an answer that the gateway can't read. afakt also refuses some addresses and certificates |
@@ -211,7 +212,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
-| 504 `upstream-timeout` | The provider's answer didn't start in time |
+| 504 `upstream-timeout` | The gateway began forwarding and timed out before it had a complete provider response head |
 
 `profile-out-of-credit` is a proposal. A problem with the LLM profile or its secret gets a `403`. Each `401` comes from the provider. The answers about the LLM profile and its secret have `X-Should-Retry: false`, which ends the agent's turn. Answers about the secret store, the database, and the audit log have `Retry-After: 5` instead, because those can come back by themselves.
 
