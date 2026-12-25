@@ -117,8 +117,7 @@ func TestCheckCreate(t *testing.T) {
 			image.Entrypoint = word(test.entry)
 		}
 
-		create := image.Container(image.Command(test.command))
-		text := fmt.Sprint(imagedisk.CheckCreate(create))
+		text := fmt.Sprint(imagedisk.CheckCreate(image.Container(image.Command(test.command))))
 		if !strings.Contains(text, test.want) || strings.Contains(text, secret) {
 			t.Errorf("%s: %s", name, text)
 		}

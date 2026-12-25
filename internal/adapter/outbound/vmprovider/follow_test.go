@@ -581,6 +581,9 @@ func TestContainerRequest(t *testing.T) {
 	}
 }
 
+// runUser is the user and group of every request.
+const runUser = "1000:1000"
+
 // The main process is the image's entry point and then the person's words. Without
 // words, the container is held open. The user is 1000, whichever form of root the
 // image names.
@@ -598,16 +601,18 @@ func TestContainerArguments(t *testing.T) {
 		image.Digest = "sha256:" + strings.Repeat("a", 64)
 		image.Entrypoint, image.Cmd = words.Draw(run, "entrypoint"), words.Draw(run, "cmd")
 		image.User = rapid.SampledFrom([]string{
-			"", "1000", "1000:1000", "root", "0", "root:root", "0:0",
+			"", "1000", runUser, "root", "0", "root:root", "0:0",
 		}).Draw(run, "user")
 		spec.Command = words.Draw(run, "words")
 
 		params, err := containerCreate(image, spec)
-		if err = errors.Join(err, checkImageConfig(image)); err != nil {
+
+		err = errors.Join(err, checkImageConfig(image))
+		if err != nil {
 			run.Fatal(err)
 		}
 
-		if params.User != "1000:1000" || params.Hold != (len(spec.Command) == 0) {
+		if params.User != runUser || params.Hold != (len(spec.Command) == 0) {
 			run.Fatalf("user %q, hold %t", params.User, params.Hold)
 		}
 
