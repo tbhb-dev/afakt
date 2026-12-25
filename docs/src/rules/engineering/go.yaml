@@ -156,7 +156,7 @@ x-afakt-rules:
       - method: inspection
         shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
 x-afakt-exceptions:
-  - "`go-009`: `main.go` and `main_test.go` in `rules/go/private/gomutants` may stay over the limits. Splitting them would take about three pull requests, for a tool that nobody changes otherwise."
+  - "`go-009`: `main.go` and `main_test.go` in `rules/go/private/gomutants` already exceeded the limits before tbhb-dev/afakt#1731, at 544 and 1,213 code lines. Splitting them would take about three pull requests."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/go.md
