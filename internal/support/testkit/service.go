@@ -4,11 +4,16 @@
 package testkit
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/netip"
 )
+
+var errStatus = errors.New("unexpected status")
 
 // ServiceLog is the entry that a service logs for each of its listeners.
 type ServiceLog struct {
@@ -46,4 +51,28 @@ func AwaitTCP(logs io.Reader) (ServiceLog, <-chan error, error) {
 
 		return entry, ended, nil
 	}
+}
+
+// Get returns what the service at address answers for path. Any status but 200 is
+// an error.
+func Get(ctx context.Context, address, path string) (string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+path, nil)
+	if err != nil {
+		return "", fmt.Errorf("request %s: %w", path, err)
+	}
+
+	//nolint:forbidigo // Only tests use testkit, and they can connect as they like.
+	var client http.Client
+
+	answer, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("get %s: %w", path, err)
+	}
+
+	body, err := io.ReadAll(answer.Body)
+	if answer.StatusCode != http.StatusOK {
+		err = fmt.Errorf("%w %s: %s", errStatus, answer.Status, body)
+	}
+
+	return string(body), errors.Join(err, answer.Body.Close())
 }

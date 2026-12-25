@@ -13,6 +13,7 @@ go_test(
     srcs = [
         "bundle_test.go",
         "programs_test.go",
+        "server_test.go",
     ],
     data = [
         "//:bundle",
@@ -35,5 +36,6 @@ go_test(
     deps = [
         "//internal/support/files",
         "//internal/support/program",
+        "//internal/support/testkit",
     ],
 )

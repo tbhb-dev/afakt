@@ -7,5 +7,5 @@ package docs
 #Common: {}
 #Record: {}
 generic: {}
-pages:   {Index: {}, Standard: {}}
+pages:   {Index: {}}
 records: {}

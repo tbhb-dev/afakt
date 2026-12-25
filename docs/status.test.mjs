@@ -55,6 +55,7 @@ assert.deepEqual(attributes({ type: "Term Alias", "x-afakt-term-alias-status": "
   { state: status("Term Alias", "retired"), updated: "2026-12-21" })
 assert.deepEqual(attributes({ type: "Procedure", "x-afakt-procedure-status": "wip", generated }),
   { state: status("Procedure", "wip"), updated: "2026-12-22" })
-assert.deepEqual(attributes({ type: "Standard", status: "active", generated: [generated] }),
-  { state: status("Standard", "active"), updated: undefined })
+assert.deepEqual(attributes({ type: "Reference", status: "stable", generated: [generated] }),
+  { state: status("Reference", "stable"), updated: undefined })
+assert.throws(() => status("Standard", "active"), /No meaning for status "active" on type "Standard"/)
 assert.deepEqual(missing, [], "Statuses without a meaning in @afakt/starlight-theme/status.mjs")

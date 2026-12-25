@@ -5,23 +5,15 @@
 import Prose from "./Prose.astro"
 import "./filter.css"
 import { filterStatus } from "../records/count"
-import { remainingTitle, verificationLabel, type topic, type unconverted } from "../records/rules"
+import { verificationLabel, type topic } from "../records/rules"
 
 interface Props {
   topics: Awaited<ReturnType<typeof topic>>[]
-  remaining: Awaited<ReturnType<typeof unconverted>>
 }
-const { topics, remaining } = Astro.props
+const { topics } = Astro.props
 const total = topics.flatMap(({ rules }) => rules).length
 ---
 <div class="rule-catalog" data-rule-catalog>
-  {remaining.length > 0 && (
-    <section>
-      <h2>{remainingTitle}</h2>
-      <p>The list below and its filters don't include their rules.</p>
-      <ul class="topic-links">{remaining.map(({ title, href }) => <li><a {href}>{title}</a></li>)}</ul>
-    </section>
-  )}
   <search class="catalog-filter not-content" aria-label="Filter rules" hidden>
     <form>
       <div class="rule-choices">
@@ -147,8 +139,6 @@ const total = topics.flatMap(({ rules }) => rules).length
   .rule-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
   .rule-catalog [hidden] { display: none; }
   .rule-catalog > * + * { margin-block-start: var(--afakt-docs-content-gap-y); }
-  .topic-links { columns: 14rem; list-style: none; padding: 0; }
-  .topic-links li { break-inside: avoid; }
   .rule-rows { list-style: none; padding: 0; }
   .rule-rows li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
   .rule-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-popover-gap); }

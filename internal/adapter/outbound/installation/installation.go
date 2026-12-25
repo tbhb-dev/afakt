@@ -85,6 +85,9 @@ func (i Installation) Staging() (string, error) {
 	return folder, nil
 }
 
+// State returns the folder of what afaktup remembers, which may be missing.
+func (i Installation) State() string { return filepath.Join(i.Root, "state") }
+
 // Folder returns the place of version, installed or not.
 func (i Installation) Folder(version string) string {
 	return filepath.Join(i.Root, versions, version)

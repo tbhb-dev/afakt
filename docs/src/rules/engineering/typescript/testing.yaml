@@ -112,3 +112,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `include` and `exclude` lists for coverage leave out only tests and test helpers.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../web.yaml
+    - boundaries.yaml
+    - service.yaml

@@ -13,7 +13,10 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-const relativeDir = "relative"
+const (
+	configHome = "XDG_CONFIG_HOME"
+	configDirs = "XDG_CONFIG_DIRS"
+)
 
 func requireOK(t *testing.T, err error) {
 	t.Helper()

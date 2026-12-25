@@ -52,6 +52,9 @@ func socketFolder(t *testing.T) string {
 }
 
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
+	// First, because a test that has the addresses can read the log.
+	err := l.Handler.Handle(ctx, record)
+
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {
 			if attr.Key == "address" {
@@ -62,7 +65,7 @@ func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 		})
 	}
 
-	return l.Handler.Handle(ctx, record) //nolint:wrapcheck // A test's handler.
+	return err //nolint:wrapcheck // A test's handler.
 }
 
 func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
