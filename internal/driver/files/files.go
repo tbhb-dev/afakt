@@ -6,8 +6,10 @@
 package files
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 )
 
 // ErrNoClone asks for a copy of the data, because a clone isn't possible here.
@@ -17,6 +19,7 @@ var ErrNoClone = errors.New("cloning isn't supported here")
 type FS interface {
 	Private
 	Disks
+	Locks
 }
 
 // Private keeps folders closed to other accounts.
@@ -47,4 +50,32 @@ type Disks interface {
 	CloneFile(source *os.File, dest string) error
 	// MarkSparse lets file have holes, for a system that stores every byte without it.
 	MarkSparse(file *os.File) error
+}
+
+// Locks locks files, and passes the locks to child processes. Both methods return
+// [os.ErrNotExist] when there's no file to lock.
+type Locks interface {
+	// TryLock takes the lock on the file at path without waiting. It returns
+	// [ErrLocked] when someone else holds it.
+	TryLock(path string, mode Mode) (Lock, error)
+	// WaitLock waits until it has the lock on the file at path, or until ctx ends.
+	// When ctx ends first, it returns that error and holds nothing.
+	WaitLock(ctx context.Context, path string, mode Mode) (Lock, error)
+}
+
+// Lock is a lock in hand. It ends when every process that holds it has let go.
+type Lock interface {
+	// Unlock releases the lock at once. On Linux and macOS, it also does so for any
+	// process that has a copy of it. So after ShareWith, use Close to leave the child
+	// its lock.
+	Unlock() error
+	// Close closes this process's copy of the lock, for use after handing it to a
+	// child. A forked process keeps a copy until it runs its program, so call Unlock
+	// when the lock has to be free on return.
+	Close() error
+	// ShareWith passes the lock to command, which then holds it for as long as it
+	// runs. Call it before command starts.
+	ShareWith(command *exec.Cmd)
+	// Stat describes the locked file, wherever its path leads by now.
+	Stat() (os.FileInfo, error)
 }

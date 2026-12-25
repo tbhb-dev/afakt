@@ -33,8 +33,10 @@ func inner(method, target, fields, body string) string {
 	return method + " " + target + " HTTP/1.1\r\n" + host + fields + "\r\n" + body
 }
 
-// given is the token of a request that needs one.
-func given() (string, error) { return token, nil }
+// given is the credential of a request that needs one.
+func given() (llmgateway.Credential, error) {
+	return llmgateway.Credential{Token: token, AccountID: ""}, nil
+}
 
 // unlimited has room for every body.
 func unlimited(int64) error { return nil }
@@ -218,7 +220,7 @@ func FuzzRebuild(f *testing.F) {
 		}
 
 		calls := 0
-		counted := func() (string, error) {
+		counted := func() (llmgateway.Credential, error) {
 			calls++
 
 			return given()

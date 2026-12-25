@@ -35,16 +35,18 @@ type ModelRequest struct {
 	// Target is the path and query.
 	Method, Target string
 	// Header holds the header lines in the order they're sent. One is Host, and
-	// the provider's name replaces its value.
+	// the host of the request's [ModelScope] replaces its value.
 	Header []HeaderField
 	Body   []byte
 }
 
 // ModelScope identifies the only requests that may share an upstream connection. A
-// request without a secret has only the workload's ID.
+// request without a secret has only the workload's ID and the host.
 type ModelScope struct {
 	WorkloadID, SecretID string
 	SecretVersion        uint64
+	// Host is the provider's, which the request goes to. It never comes from the guest.
+	Host string
 }
 
 // ModelResponse is the provider's answer. Body returns [io.EOF] only when the
@@ -58,8 +60,9 @@ type ModelResponse struct {
 
 // ModelProvider sends model requests to their provider.
 type ModelProvider interface {
-	// Send returns the head of the provider's answer. It never sends a request
-	// twice, and returns a redirect without following it. The text of an error can
+	// Send returns the head of the provider's answer. The caller controls how long
+	// to wait for it through ctx. Send never sends a request twice, and returns a
+	// redirect without following it. The text of an error can
 	// quote the provider's bytes. Those of ErrModelCertificate and
 	// [*ModelAddressError] in its chain don't.
 	Send(ctx context.Context, scope ModelScope, request ModelRequest) (ModelResponse, error)

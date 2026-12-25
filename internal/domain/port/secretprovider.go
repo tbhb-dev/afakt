@@ -20,7 +20,7 @@ type SecretProvider interface {
 	Create(
 		ctx context.Context, home string, person SecretPerson, options SecretOptions,
 	) (SecretResult, error)
-	// Check asks the vendor whether it accepts the value, and whose it is.
+	// Check validates a value and returns metadata about its account or expiry.
 	Check(ctx context.Context, home string, value SecretValue) (SecretAccount, error)
 }
 
@@ -53,8 +53,6 @@ type SecretQuestion struct {
 
 // SecretOptions are what a person chose for a new secret.
 type SecretOptions struct {
-	// ClientID is the client ID of a GitHub App. It isn't secret.
-	ClientID string
 	// Browser says that the server's machine can open a browser.
 	Browser bool
 }
@@ -70,7 +68,9 @@ type SecretResult struct {
 
 // SecretAccount is who a secret belongs to, as far as its type can tell.
 type SecretAccount struct {
-	ClientID, Name string
+	Name string
+	// Expires is the end date reported by the vendor, or zero if unknown.
+	Expires time.Time
 }
 
 // SecretValue holds the value of a secret. It formats, logs, and encodes as

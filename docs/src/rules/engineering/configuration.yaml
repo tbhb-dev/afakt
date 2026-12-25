@@ -322,14 +322,12 @@ x-afakt-rules:
         shows: The server refuses a folder that another server uses, whichever databases the two have, and changes none of the files there.
   configuration-038:
     level: must
-    rule: On Windows, save contexts beside the user file. Use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.
+    rule: On Windows, use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it.
     reason: Disks and other large data stay on the computer, even if the user's profile is on a network share.
     verification:
       - method: test
         program: //internal/config:config_test
         shows: Data, `state`, `cache`, and `logs` are in the known folder for local data, whatever `LOCALAPPDATA` and the `XDG_*` variables say.
-      - method: inspection
-        shows: Contexts are in the folder of the user file, and a local connection between programs of afakt is a named pipe.
   configuration-039:
     level: must
     rule: On Windows, keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders).
@@ -347,6 +345,20 @@ x-afakt-rules:
         shows: The path of the control socket fits the limit, and the sockets stay in one place whatever `TMPDIR` says.
       - method: inspection
         shows: The control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
+  configuration-041:
+    level: must
+    rule: On Windows, save contexts beside the user file.
+    reason: A person finds the contexts and the settings of the client in one folder.
+    verification:
+      - method: inspection
+        shows: From the first command that saves a context, the code writes it to the folder that has the user file.
+  configuration-042:
+    level: must
+    rule: On Windows, if `server.socket` names a path, make `afakt-server` listen on a Unix domain socket there. The path may have at most 107 bytes. Without the setting, the server starts with TCP alone. The control socket that a workload's supervisor opens is a separate one, and this rule says nothing about it.
+    reason: A client connects to the server's socket in the same way on every system. Windows has 108 bytes for the path, and one ends it.
+    verification:
+      - method: inspection
+        shows: On Windows, the server opens `server.socket` as a Unix domain socket and not as a named pipe, a path of more than 107 bytes is an error before that, and without the setting the server listens on TCP alone.
 x-afakt-exceptions:
   - Help and version skip configuration file discovery.
 x-afakt-relations:

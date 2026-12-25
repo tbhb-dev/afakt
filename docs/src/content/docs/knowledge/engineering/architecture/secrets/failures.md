@@ -34,7 +34,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 
 ## Store
 
-The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-locked` too.
+The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-unanswered`, because the keychain can be open, and the call can still finish later.
 
 The server doesn't stop when its store fails. `afakt secret list` and `view` still work, because they need only the database. `GET /readyz` reports the store as failed.
 
@@ -49,9 +49,9 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
-## Private images (proposed)
+## Private images
 
-A private image needs the server with `--local` too, even if the image is in the cache. Without the server, `afakt workload create --local` fails with `server-unreachable`. When the App can't read the image, the code is `token-refused`, and the message has the page where the App gets access.
+The server stores the token and pulls afakt's private image on `POST /api/v1/image-pulls`, checking the publishing workflow's signature on every pull. When there's no usable checked token, the code is `image-token-missing`. When GitHub refuses the token or `tbhb-agent` can't read the package, the code is `image-token-refused`, and the message tells the person to check access or store a replacement token under a new name. Missing images return `image-not-found`, invalid signatures return `image-not-signed`, and other failures return `image-pull-failed`. No command or worker gets a credential for images.
 
 ## Running agents
 
@@ -62,6 +62,7 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 | A refresh takes up to 60 seconds | None, the request waits | No |
 | A refresh takes longer | `503` | No |
 | Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
+| Store didn't answer in time, and the gateway doesn't have the value in memory | `503`, `secret-store-unanswered` | Yes |
 | Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
 | Secret's value missing from the store | `403`, `secret-missing` | Yes |

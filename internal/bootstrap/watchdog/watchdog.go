@@ -26,7 +26,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -41,7 +42,12 @@ const restartLimit = 40 * time.Second
 // miss in a row. Until then, the server has time to write the dump.
 const dumpLimit, missesBeforeDump = 10 * time.Second, 2
 
+// A check logs far fewer lines than this. Once it's done, a slow reader has this long to
+// take them.
+const mostLines, lastLines = 16, time.Second
+
 var (
+	errEmpty = errors.New("it has no state")
 	errUsage = errors.New("it needs --service, --address and --folder, and nothing else")
 	errOther = errors.New("the process that hangs isn't the service's")
 )
@@ -55,14 +61,51 @@ type Services interface {
 	Process(ctx context.Context, name string) (int, error)
 	// Restart ends the service's process, and starts a new one.
 	Restart(ctx context.Context, name string) error
-	// Signal sends the service's process the signal with this name.
-	Signal(ctx context.Context, name, signal string) error
+	// Signal sends the signal to the process with this ID, if it's the service's.
+	Signal(ctx context.Context, name string, pid int, signal os.Signal) error
+}
+
+// lines is a log that never waits for its reader, because the restart mustn't either. It
+// drops what doesn't fit.
+type lines chan []byte
+
+func (l lines) Write(line []byte) (int, error) {
+	select {
+	case l <- bytes.Clone(line):
+	default:
+	}
+
+	return len(line), nil
+}
+
+// follow passes the lines on to out until the caller calls what it returns. That waits for
+// the last ones, but not for long.
+func (l lines) follow(out io.Writer) func() {
+	written := make(chan struct{})
+
+	go func() {
+		defer close(written)
+
+		for line := range l {
+			_, _ = out.Write(line) // Nowhere is left to report it.
+		}
+	}()
+
+	return func() {
+		close(l)
+
+		select {
+		case <-written:
+		case <-time.After(lastLines): // Nobody reads a pipe that's full.
+		}
+	}
 }
 
 // Run does one check. It compares the server with the record that the last check
 // left in the folder, and leaves a new one. If the server hangs, it asks for a stack
 // dump, which it expects in the same folder, and then has services restart it, at most
-// once an hour. Its log goes to stderr. While another check runs, it does nothing.
+// once an hour. Its log goes to stderr, and nothing waits for somebody to read it. While
+// another check runs, it does nothing.
 func Run(ctx context.Context, args []string, stderr io.Writer, services Services) error {
 	flags := flag.NewFlagSet("afakt-watchdog", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // The caller reports the error.
@@ -83,7 +126,10 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 		return errUsage
 	}
 
-	log := slog.New(slog.NewJSONHandler(stderr, nil)).With("service", "watchdog")
+	entries := make(lines, mostLines)
+	defer entries.follow(stderr)()
+
+	log := slog.New(slog.NewJSONHandler(entries, nil)).With("service", "watchdog")
 
 	path := filepath.Join(*folder, "watchdog.json")
 
@@ -92,7 +138,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 		return err //nolint:wrapcheck // Has the path.
 	}
 
-	lock, err := files.TryLock(path+".lock", files.Exclusive)
+	lock, err := host.New().TryLock(path+".lock", files.Exclusive)
 	if err != nil {
 		if errors.Is(err, files.ErrLocked) {
 			return nil
@@ -124,29 +170,9 @@ func check(
 	ctx context.Context, log *slog.Logger, server netip.AddrPort, path string,
 	services Services, service string,
 ) error {
-	var last watchdog.Record
-
-	data, err := os.ReadFile(path) //nolint:gosec // The caller chose the folder.
-
-	switch {
-	case errors.Is(err, os.ErrNotExist): // The first check finds no record.
-	case err != nil:
-		return fmt.Errorf("read the record: %w", err)
-	default:
-		var record watchdog.Record
-
-		err = json.Unmarshal(data, &record)
-		if err != nil {
-			log.WarnContext(ctx, "the record is damaged, so this check starts a new one",
-				"event", "record-damaged", "error", err)
-
-			// The record can have some of the fields. The last restart may be a moment ago.
-			last.RestartedAt = time.Now().UTC()
-
-			break
-		}
-
-		last = record
+	last, err := recall(ctx, log, path)
+	if err != nil {
+		return err
 	}
 
 	next := look(ctx, server, last)
@@ -160,15 +186,34 @@ func check(
 	// Before the restart, so that no failure can lead to a second one within the hour.
 	err = write(path, next)
 	if err != nil {
+		if next.State == watchdog.Restarted {
+			next = next.NotRestarted(last)
+		}
+
+		// The write error names files. Only log a reason that contains no path.
+		reason := "file replacement failed"
+		if errors.Is(err, io.ErrShortWrite) {
+			reason = io.ErrShortWrite.Error()
+		}
+
+		if errno, ok := errors.AsType[syscall.Errno](err); ok {
+			reason = errno.Error()
+		}
+
+		log.WarnContext(ctx, "couldn't save the record", "event", "record-not-saved",
+			"afakt.server.state", string(next.State), "process.pid", next.PID, "error", reason)
+
 		return err
 	}
 
 	requestDump(ctx, log, services, service, next)
 
 	if next.State == watchdog.Restarted {
+		// Logs don't contain paths, so this names the option that has it.
 		dump := cmp.Or(stackdump.Newest(filepath.Dir(path), next.AnsweredAt), "missing")
 		log.WarnContext(ctx, "the server hangs", "event", "server-hung", "process.pid", next.PID,
-			"afakt.server.answered_at", next.AnsweredAt, "afakt.server.dump", dump)
+			"afakt.server.answered_at", next.AnsweredAt,
+			"afakt.server.dump", dump, "afakt.server.dump_folder", "the one in --folder")
 
 		next, err = restart(ctx, services, service, path, last, next)
 	}
@@ -179,6 +224,37 @@ func check(
 	}
 
 	return err
+}
+
+// recall returns the record that the last check left, or a new one.
+func recall(ctx context.Context, log *slog.Logger, path string) (watchdog.Record, error) {
+	var last, none watchdog.Record
+
+	data, err := os.ReadFile(path) //nolint:gosec // The caller chose the folder.
+	if errors.Is(err, os.ErrNotExist) {
+		return none, nil
+	}
+
+	if err != nil {
+		return none, fmt.Errorf("read the record: %w", err)
+	}
+
+	err = json.Unmarshal(data, &last)
+	if err == nil && last.State == "" { // Such as null, which is no error.
+		err = errEmpty
+	}
+
+	if err == nil {
+		return last, nil
+	}
+
+	log.WarnContext(ctx, "the record is damaged, so this check starts a new one",
+		"event", "record-damaged", "error", err)
+
+	// The damaged one can have some of the fields. The last restart may be a moment ago.
+	none.RestartedAt = time.Now().UTC()
+
+	return none, nil
 }
 
 func report(ctx context.Context, log *slog.Logger, last, next watchdog.Record) {
@@ -221,9 +297,10 @@ func requestDump(
 
 	err := checkProcess(ctx, services, service, now.PID)
 	if err == nil {
-		err = services.Signal(ctx, service, "SIGQUIT")
+		err = services.Signal(ctx, service, now.PID, syscall.SIGQUIT)
 	}
 
+	// ast-grep-ignore: fault-handling-002 -- The restart has to come, with or without a stack dump.
 	if err != nil {
 		log.WarnContext(ctx, "couldn't ask the server for a stack dump",
 			"event", "dump-request-failed", "process.pid", now.PID, "error", err)
@@ -295,7 +372,7 @@ func look(ctx context.Context, server netip.AddrPort, record watchdog.Record) wa
 // whether the port is closed. The port of a server that hangs is still open, because the
 // system takes its connections. With too many of them, it resets new ones.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // A probe with a limit of 5 seconds. Silence is what it looks for.
 func ask(ctx context.Context, server netip.AddrPort) (int, bool) {
 	//nolint:exhaustruct_v5 // Go's defaults for the rest.
 	client := http.Client{

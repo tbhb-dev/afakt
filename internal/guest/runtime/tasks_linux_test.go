@@ -82,6 +82,12 @@ func TestExec(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		subject, daemon, served := started(t, logs)
+		serve, command, handles := subject.Serve, new(running), 0
+		subject.Serve = func(id string, tunnel guestv1.ExecTunnel, task *hostconn.Task) error {
+			command, _ = task.Process.(*running)
+
+			return serve(id, tunnel, task)
+		}
 
 		for number := range 1000 {
 			test := [][3]string{
@@ -100,6 +106,14 @@ func TestExec(t *testing.T) {
 			}
 
 			synctest.Wait()
+
+			if command.handle != nil {
+				handles++
+			}
+
+			if command.handle.Close() == nil {
+				t.Fatal("the handle of a command was still open")
+			}
 		}
 
 		last := daemon.described
@@ -107,8 +121,8 @@ func TestExec(t *testing.T) {
 		seen := fmt.Sprint(last.Args, last.Cwd, last.User, last.NoNewPrivileges,
 			last.Capabilities, last.Terminal, last.ConsoleSize, " left ", left(subject, daemon))
 		if seen != `[/.afakt/bin/afakt-launch {"dir":"/usr","command":["printf out"]}]/`+
-			`{1000 1000 <nil> [1000] } true &{[] [] [] [] []} true &{24 80} left 1 0 1` {
-			t.Error("got", seen)
+			`{1000 1000 <nil> [1000] } true &{[] [] [] [] []} true &{24 80} left 1 0 1` || handles == 0 {
+			t.Error("got", seen, "with handles", handles)
 		}
 
 		daemon.exit(0)
@@ -239,7 +253,7 @@ func stopping(t *testing.T, subject *Workload) <-chan error {
 func TestStopFails(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct{ broken, signal string }{{"kill", ""}, {"wait", ""}, {"kill", "HUP"}} {
+	for _, test := range []struct{ broken, signal string }{{"kill", ""}, {"wait", ""}, {"kill", hangUp}} {
 		logs := t.TempDir()
 
 		synctest.Test(t, func(t *testing.T) {
@@ -251,6 +265,8 @@ func TestStopFails(t *testing.T) {
 			daemon.fails.Store(test.broken, syscall.EIO)
 			daemon.starting = func() error {
 				stopped = stopping(t, subject)
+				// The guest's own KILL misses: no handle opens for such a number.
+				subject.tasks["a"].Process.(*first).pid *= -1 //nolint:errcheck,forcetypeassert,nilaway // It's there.
 
 				return nil
 			}
@@ -266,7 +282,7 @@ func TestStopFails(t *testing.T) {
 			daemon.fails.Delete(test.broken)
 
 			if test.signal != "" {
-				signalCanceled(t, subject, daemon)
+				signalCanceled(t, subject)
 			}
 
 			stopAgain(t, subject, daemon, test.signal != "")
@@ -274,15 +290,28 @@ func TestStopFails(t *testing.T) {
 	}
 }
 
-func signalCanceled(t *testing.T, subject *Workload, daemon *first) {
+func signalCanceled(t *testing.T, subject *Workload) {
 	t.Helper()
+
+	if command := subject.tasks["a"]; command != nil { // The signal needs a handle.
+		command.Process.(*first).pid *= -1 //nolint:errcheck,forcetypeassert // The stand-in's.
+		_ = command.open()
+	}
 
 	_, failed := call(t, subject.Signal, `{"task_id":"a","signal":"HUP"}`)
 
-	signal, _ := daemon.sent.Load("a")
-	if failed != worked || signal != syscall.SIGHUP.String() {
-		t.Error("signaled", signal, failed)
+	if command := subject.tasks["a"]; failed == worked && command != nil {
+		process, _ := command.Process.(*first)
+		<-process.exited
+
+		if process.code == 0 {
+			t.Error("the process ended by itself")
+		}
+
+		return
 	}
+
+	t.Error("signaled", failed)
 }
 
 // stopAgain stops the workload twice. The first time, containerd ends the process,
@@ -373,7 +402,8 @@ func TestCanceledChild(t *testing.T) {
 		return nil
 	}
 
-	program := "sleep 60 & echo $! >" + group + "/cgroup.procs; exec sleep 60"
+	// With a session of its own, it doesn't get the KILL for the command.
+	program := "setsid sh -c 'echo $$ >" + group + "/cgroup.procs; exec sleep 60' & exec sleep 60"
 
 	go func() {
 		defer close(done)
@@ -476,65 +506,30 @@ func TestSignal(t *testing.T) {
 
 	_, _ = call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
 
-	ask(subject, container, "HUP")
+	ask(subject, container, hangUp)
 	ask(subject, task, "KILL")
 	<-served
-	ask(subject, `"task_id":"one"`, "WINCH")
+	ask(subject, `"task_id":"one"`, resized)
 
-	first, _ := daemon.sent.Load("main")
-	command, _ := daemon.sent.Load("a")
-	daemon.fails.Store("kill", syscall.EIO)
+	pipe, other, _ := os.Pipe()
+	defer func() { _ = other.Close() }()
 
-	ask(subject, container, "INT")
+	subject.main.handle = pipe // It's no process.
+
+	ask(subject, container, interrupt)
+
+	_ = pipe.Close() // As forget does.
+
+	ask(subject, container, interrupt)
 	daemon.exit(0)
 	<-served
-	ask(subject, container, "INT") // It has just ended.
+	ask(subject, container, interrupt) // It has just ended.
 
 	if got != "no_such_container,container_not_running,invalid_params,invalid_params,"+
 		"no_such_container,no_such_task,bad_signal,"+
-		"<nil>,<nil>,<nil>,signal the process: input/output error,<nil>," ||
-		first != syscall.SIGWINCH.String() || command != syscall.SIGKILL.String() {
-		t.Error("got", got, first, command)
+		"<nil>,<nil>,<nil>,signal the process: bad file descriptor,<nil>,<nil>," {
+		t.Error("got", got)
 	}
-}
-
-// The process ends while its signal is on the way. The ID stays in use until
-// that has arrived, so that it can't reach the next process with the ID.
-func TestSignalKeepsID(t *testing.T) {
-	t.Parallel()
-
-	logs := t.TempDir()
-
-	synctest.Test(t, func(t *testing.T) {
-		subject, daemon, served := started(t, logs)
-		during := ""
-		ask := func(program string) string {
-			_, answer := call(t, subject.Exec, fmt.Sprintf(request, "a", program))
-
-			return answer
-		}
-		daemon.killed = func() {
-			<-served
-			synctest.Wait() // Nothing more happens to the process.
-
-			during = ask("exit 0")
-		}
-
-		first := ask("exec sleep 60")
-		_, signaled := call(t, subject.Signal, `{"task_id":"a","signal":"KILL"}`)
-
-		synctest.Wait()
-
-		after := ask("exit 0")
-
-		<-served
-
-		if first != worked || signaled != worked || during != "task_exists" || after != worked {
-			t.Error("got", first, signaled, during, after)
-		}
-
-		daemon.exit(0)
-	})
 }
 
 // Signal and a repeated container.start wait for the start that runs.
@@ -572,7 +567,7 @@ func TestDuringStart(t *testing.T) {
 			_, other := call(t, subject.ContainerStart, `{"name":"main","task_id":"one"}`)
 			limited, cancel := context.WithTimeout(t.Context(), time.Minute)
 			_, late := subject.Signal(limited, guestv1.SignalParams{
-				UnderscoreMeta: nil, Container: new("main"), TaskId: nil, Signal: "INT",
+				UnderscoreMeta: nil, Container: new("main"), TaskId: nil, Signal: interrupt,
 			})
 
 			cancel()

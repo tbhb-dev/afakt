@@ -3,7 +3,7 @@
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
@@ -11,6 +11,7 @@ load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
 load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
@@ -85,7 +86,6 @@ repo_layout_test(
         "docs",
         "images",
         "internal",
-        "proto",
         "rules",
         "test",
         "third_party",
@@ -209,6 +209,7 @@ pytest_test(
         "renovate_validator_test.sh",
         "test_renovate.py",
         ":rule_files",
+        "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],
@@ -252,7 +253,7 @@ pytest_test(
     srcs = [
         ".golangci.yml",
         "test_crypto_imports.py",
-        ":repo_files",
+        ":all_files",
     ],
     args = ["test_crypto_imports.py"],
     coverage = ["test_crypto_imports"],
@@ -403,6 +404,17 @@ sh_test(
     size = "small",
     srcs = [".github/release/push-tag_test.sh"],
     data = [".github/release/push-tag.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "vm_images_test",
+    size = "small",
+    srcs = [".github/release/vm-images_test.sh"],
+    data = [
+        ".github/release/sign-image.sh",
+        ".github/release/vm-images.sh",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -600,6 +612,12 @@ exports_files([
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
 
+# The security pages name the tests that it runs with a real guest.
+exports_files(
+    [".github/workflows/vz.yml"],
+    visibility = ["//docs:__pkg__"],
+)
+
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
     [
@@ -702,6 +720,50 @@ test_suite(
     ],
 )
 
+# CI runs the unit tests of rules/go only if //:rules_tests has them. This file
+# names each one that it lacks.
+genquery(
+    name = "unlisted_rules_go_tests",
+    testonly = True,
+    expression = """kind("go_test rule", deps(@afakt_rules_go//:go_targets))
+        except tests(//:rules_tests)""",
+    scope = [
+        ":rules_tests",
+        "@afakt_rules_go//:go_targets",
+    ],
+)
+
+sh_test(
+    name = "rules_go_tests_listed_test",
+    size = "small",
+    srcs = ["rules_go_tests_listed_test.sh"],
+    args = ["$(rootpath :unlisted_rules_go_tests)"],
+    data = [":unlisted_rules_go_tests"],
+)
+
+# After a change to .golangci.yml, run
+# `cp .golangci.yml rules/go/.golangci-root.yml`.
+diff_test(
+    name = "rules_go_golangci_config_test",
+    file1 = ".golangci.yml",
+    file2 = "@afakt_rules_go//:.golangci-root.yml",
+)
+
+# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
+sh_test(
+    name = "golangci_config_test",
+    srcs = ["golangci_config_test.sh"],
+    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
+    data = [
+        ".golangci.yml",
+        "@afakt_rules_go//private:golangci_fmt_tool",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 rules_smoke_tests(
     name = "rules_smoke",
     bazel_binaries = bazel_binaries,
@@ -764,6 +826,28 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
+)
+
+# Refuses Go code that goes around internal/support/faults. It reads the files of
+# every system. Test files stay out: their exceptions are for go-testing-024.
+ast_grep_lint(
+    name = "fault_handling_scan",
+    srcs = [":repo_files"],
+    exclude_suffixes = ["_test.go"],
+    refuse_unused = True,
+    rule_dirs = ["@afakt_rules//lint/ast_grep:fault_handling_rules"],
+    suffixes = [".go"],
+)
+
+sh_test(
+    name = "fault_handling_test",
+    size = "small",
+    srcs = [":fault_handling_scan"],
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 VALE_PACKAGES = {

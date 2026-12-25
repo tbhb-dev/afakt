@@ -12,7 +12,7 @@ x-afakt-rules:
     reason: Tools can derive the reverse relationship.
     verification:
       - method: test
-        program: //docs:cue_test
+        program: //docs:kb_check_test
         shows: No page has a relation that the registry leaves out for its type, such as the reverse of one.
       - method: test
         program: //docs:records_test

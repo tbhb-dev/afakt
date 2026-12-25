@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package kbmarkdown reads YAML metadata and CommonMark with GFM and footnotes.
-// In MDX, JSX attributes are ignored when collecting links and headings.
+// In MDX, JSX attributes and comments are ignored when collecting links and headings.
 package kbmarkdown
 
 import (

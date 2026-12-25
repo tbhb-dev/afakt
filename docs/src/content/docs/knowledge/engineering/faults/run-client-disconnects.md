@@ -17,15 +17,17 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnect"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBusyGuest"
-    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestAbandonedRun"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestClientLeavesStart"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestRunRestoresTerminal"
+    shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main_darwin.go
-    names: [attach, abandon, insist, sender, release]
+    names: [attach, abandon, insist, sender]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve]
   - file: internal/bootstrap/localworkload/local_darwin.go
@@ -45,33 +47,35 @@ The terminal closes, something kills the caller, or its output pipe closes durin
 
 ## Effect
 
-The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, the supervisor keeps the files once the command has started, but the caller loses the remaining output and exit status.
+The supervisor stops a main process that has started. Someone loses running work, so severity is 4. With `--rm` the supervisor deletes the workload and its files. Without it, the supervisor keeps the files once the command may have started, but the caller loses the remaining output and exit status.
 
 ## Cause
 
-A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
+A connection to the terminal breaks or the caller crashes. A write to redirected output can also fail. People close terminals all the time, so probability is 4. It's the same for [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before the start, during it, and after it. They also interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
 ## Prevention
 
-The lifetime pipe and atomic gate prevent a main process from starting when the caller has already gone.
+The supervisor starts the main process only when `run` asks for its output, and never once the lifetime pipe has closed.
 
 ## Detection
 
-The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125. A second interrupt returns status 2. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
+The calling process is gone, so it can't give the command's exit status. If copying output fails and the caller is still running, `run` returns 125 with `write the command's output` and the reason, and the supervisor stops the main process, while [`exec`](client-disconnects.md) would return 1 and leave its command running. A second interrupt returns 2. The error is then `stopped waiting, so the workload stops its command`. In `list` and `view`, a kept workload is `exited`, or `lost` if the supervisor had to turn its virtual machine off. The supervisor's log then says `main process outlived its run command`.
 
 ## Handling
 
 ### What afakt does
 
-Before the gate opens, the supervisor discards the workload. After it opens, the supervisor sends `SIGTERM`, then `SIGKILL` after 10 seconds if the command hasn't ended. A guest that already runs 16 calls refuses both. The supervisor tries each one again every second until the guest takes it. If the command still runs 40 seconds after the caller has ended, the supervisor turns the virtual machine off. It asks the guest to save its disks first, but a guest with 16 open calls refuses that too.
+Closing the terminal of `run -t` ends it with `SIGHUP`, as a rule. Should its read of the terminal fail first, it returns `stopped waiting, so the workload stops its command: read the terminal` with the reason. It doesn't send a signal then.
 
-A workload without `--rm` then loses everything that runs in it, and what the guest hadn't written to its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
+If the caller goes before the main process starts, the supervisor discards the workload. Later, the command gets `SIGTERM` (or `SIGHUP` if it has a terminal), then `SIGKILL` after 10 seconds if it hasn't ended. What if the process is still starting? Then it gets its signal once it runs. After 40 seconds with a running command, or with a start that hangs, the supervisor turns the virtual machine off. Before that, the guest should save its disks.
 
-With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md).
+A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
+
+With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
 
 ### What to do
 
-Check `list --local` before starting the work again. Preserve the folder of a kept workload if it contains results. For work that must continue after a disconnect, use `create` with a main command and keep the workload ID.
+After a `kill -9`, `kill -HUP`, or `kill -QUIT` of `run -it`, the terminal is still in raw mode, so type `reset` there. Check `list --local` before starting the work again. Preserve the folder of a kept workload if it contains results. For work that must continue after a disconnect, use `create` with a main command and keep the workload ID.
 
 ### Not built yet
 

@@ -48,14 +48,17 @@
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
         },
-        "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
+        "tty": {
+          "description": "Give the main process a terminal. Requires stdin to be true.",
+          "type": "boolean"
+        },
         "stdin": {
           "description": "Keep the main process's input open. False gives it /dev/null.",
           "type": "boolean"
         },
         "security": {"$ref": "#/$defs/Security"},
         "names": {
-          "description": "The names that programs can look up. The guest makes up an address for each, and every other name doesn't exist. The host still decides about each connection.",
+          "description": "Names to give synthetic addresses before the container starts, including names of internal services. The guest assigns addresses for public names as programs look them up. The host decides whether to allow each connection.",
           "type": "array",
           "maxItems": 64,
           "items": {

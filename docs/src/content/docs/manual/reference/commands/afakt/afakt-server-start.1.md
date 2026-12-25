@@ -31,7 +31,7 @@ afakt-server-start - start the afakt server
 afakt server start [--port PORT] [--temporal-address ADDRESS]
                    [--temporal-namespace NAMESPACE] [--postgres-url URL]
                    [--postgres-direct-url URL] [--nats-url URL]
-                   [--no-user-config]
+                   [--no-user-config] [--try]
 ```
 
 ## Description
@@ -50,13 +50,21 @@ The routes for secrets, LLM profiles, and the server's status answer only on tha
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 
-`POST /api/v1/secrets` creates a secret from a Claude token that you have. The server checks the token with `claude` and keeps it in your login keychain. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`. When you stop the server while it saves a secret, it waits up to one minute for that.
+`POST /api/v1/secrets` stores a credential that you supply as base64 in the `value` field. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
+
+To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally and records the access token's exact expiry. An expired token gives status 422 with `value-invalid` during import. A profile using a saved sign-in shows `needs-rotation` when the token expires. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
+
+To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
+
+To store an `agy-login`, send the file of `agy`'s sign-in with `skip_check` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
+
+`POST /api/v1/image-pulls` downloads afakt's private image into your user's cache and answers with the signed SHA-256 digest (`digest`). Its body is `{"reference":"TAG_OR_DIGEST"}`, and it doesn't specify a package. The server checks the publishing workflow's signature on every pull before any part of the image arrives, and a pull can take up to 30 minutes. It never returns the token or a link. Every server on a Mac has this route, also one that starts without `afakt server start`. On Linux and Windows, it answers 404. Storing the token needs the built-in database on disk.
 
 An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you. A `ready` profile can have the `state_reason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. To stop them all, or after a token leaked, see [Stop all model use at once](../../../guides/workloads/stop-model-use.md).
 
 `PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secret_id","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `state_reason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
 
-On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
+On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
 Each folder and each database can have only one server at a time. At startup, the server first locks its folder for data, if it has one, with the file `server.db.lock`. It does that with `--postgres-url` too. On PostgreSQL, it then takes a session advisory lock on the database too. After that, it runs secret recovery, and checks the lock on the database at intervals while running. A second server exits with `server-already-running`, and the error says whether the folder or the database is in use. A server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues. The database has an ID, which is part of the name of each secret value. If the server can't read that ID, it logs an error and continues without secrets.
 
@@ -68,13 +76,15 @@ The lock on PostgreSQL needs a connection without a connection pooler, such as P
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
+On `SIGHUP`, the server goes on taking requests, and stops at the first moment when `requests` in its status is 0. If a request arrives while the server stops, it gets status 503. This way, a service manager can start another version without cutting off an answer. The server ignores more of these signals while it waits. Closing its terminal also sends `SIGHUP`, unless you started the server with `nohup`. Before the server listens, and once it has closed its sockets, the signal ends it at once.
+
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
 If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
 
-`GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
+`GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server listens for local model requests) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
-The `afakt workload` commands don't use the server yet. They run workloads on this computer with `--local`.
+The `afakt workload` commands run workloads on this computer with `--local`. They use the server only for `--llm-profile`.
 
 ## Options
 
@@ -99,13 +109,19 @@ The `afakt workload` commands don't use the server yet. They run workloads on th
 `--no-user-config`
 : Skip the system and user configuration files.
 
+`--try`
+: Start on a copy of the database, and stop once ready. This shows whether this version of the server works with your data. Another server can go on using the database meanwhile. The try changes `server.db` only if a killed server left `server.db-journal`. It then finishes that journal, as the next start would. Your stored data stays. The try ignores the other settings for services and addresses. It uses the built-in ones, a free port on `127.0.0.1`, and a socket of its own. It doesn't read the values of secrets. If the server isn't ready within a minute, the try fails. It needs a built-in database on disk, and doesn't work on Windows. See [Try another version](#try-another-version).
+
 ## Exit status
 
 `0`
-: The server stopped after an interrupt or a termination signal.
+: The server stopped after an interrupt, a termination signal, or `SIGHUP`. With `--try`, the server was ready.
 
 `1`
-: The server couldn't start, or it failed.
+: The server couldn't start, or it failed. With `--try`, it wasn't ready in time, or it stopped before that.
+
+`2`
+: You interrupted `--try` before the server was ready.
 
 ## Examples
 
@@ -144,6 +160,30 @@ pbpaste | tr -d '[:space:]' |
   curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
     --json @- http://localhost/api/v1/secrets
 ```
+
+### Try another version
+
+Before you change to another version of afakt, check that its server works with your database. The server that you have can keep running:
+
+```sh
+./new/afakt server start --try
+```
+
+This takes seconds. Run only one at a time for a database, because two would disturb each other. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
+
+```sh
+(
+  set -e
+  cd ~/Library/Application\ Support/dev.afakt/run
+  test -f server.db.previous || { echo 'server.db.previous is missing' >&2; exit 1; }
+  old=$(mktemp -d server.db.old.XXXXXX)
+  mv server.db "$old/"
+  if [ -e server.db-journal ]; then mv server.db-journal "$old/"; fi
+  mv server.db.previous server.db
+)
+```
+
+If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. To run the commands again, first move any files in the new folder back into `run`. Start the earlier version only after every step succeeds.
 
 ## Environment
 
@@ -196,6 +236,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/server.db`
 : The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
 
+`~/Library/Application Support/dev.afakt/run/server.db.previous`
+: The copy of the database from the last `--try` that succeeded. The next one replaces it.
+
+`~/Library/Application Support/dev.afakt/run/try/`
+: The files of a running `--try`, which deletes them at its end. If something killed it, the next one does.
+
 `~/Library/Application Support/dev.afakt/run/server.sock`
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.
 
@@ -208,13 +254,13 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/server-dump-TIME.txt`
 : The stack dump of the server that started at `TIME`, from the last `SIGQUIT`. The file is empty until then. At its start, a server deletes the empty ones and all but the newest four others. With `--postgres-url`, the dumps are here too. If the server can't create the file, it logs a warning and runs without it.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
+Only `AFAKT_STORAGE_ASSETS` moves the database, its copies, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
 
 On Linux and macOS, the server refuses a folder for `server.db` that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them. This also applies with `--postgres-url`, because the server locks that folder too.
 
 On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
 
-To erase the database, stop the server and delete `server.db`. Don't treat it like a leftover socket file, because afakt has no copy of its records.
+To erase the database, stop the server and delete `server.db`, `server.db-journal`, `server.db.previous`, and any `server.db.old.*` folders, because they have the same records. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
 
 The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/` and the ID of the database, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/`. A new database has another ID, so its server doesn't mention or delete the old items. Before you delete an item, [find out which server it belongs to](../../../../knowledge/engineering/faults/secrets-database-mismatch.md#what-to-do). If an item has the ID of the server's own database but no record there, the server keeps it, and logs a warning for it at each start.
 
@@ -222,4 +268,4 @@ The values of secrets stay in your login keychain after you delete the database.
 
 ## See also
 
-[afakt-server(1)](afakt-server.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md), [afakt.toml(5)](afakt.toml.5.md)
+[afakt-server(1)](afakt-server.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md), [afakt.toml(5)](afakt.toml.5.md), [When something fails](../../../guides/when-something-fails.md)

@@ -9,6 +9,9 @@ From the repository root, update the dependency with `go get` and run
 `go mod tidy`. If the update changes `golang.org/x/tools`, update it in
 `rules/go/go.mod` too and run `go mod tidy` in `rules/go`.
 
+Copy the `golang.org/x/tools` version and sum from `go.sum` to the root
+`MODULE.bazel`.
+
 Run `bash third_party/vendor.sh bazelisk` from the root. The script runs
 `go mod vendor` and replaces local changes under `vendor/`. It builds Gazelle
 in the separate `rules/go` workspace so it can regenerate BUILD files even

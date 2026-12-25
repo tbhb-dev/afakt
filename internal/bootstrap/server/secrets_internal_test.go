@@ -47,15 +47,15 @@ func TestSecondServerRefused(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = storeDir
 
-	err = tryServer(t, cfg)
+	err = tryStart(t, cfg)
 	if !errors.Is(err, port.ErrServerRunning) {
 		t.Fatalf("Run() = %v, want ErrServerRunning", err)
 	}
 }
 
-// tryServer returns why a server can't start. One that starts anyway ends soon, and with
+// tryStart returns why a server can't start. One that starts anyway ends soon, and with
 // the built-in database at once.
-func tryServer(t *testing.T, cfg config.Config) error {
+func tryStart(t *testing.T, cfg config.Config) error {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -65,7 +65,7 @@ func tryServer(t *testing.T, cfg config.Config) error {
 		cancel()
 	}
 
-	return Run(ctx, slog.New(slog.DiscardHandler), cfg)
+	return Run(nil)(ctx, slog.New(slog.DiscardHandler), cfg)
 }
 
 // lockModel knows which folders have a server.
@@ -108,7 +108,7 @@ func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
 	t.Helper()
 
 	if m.held[cfg.Folders.Store] != nil {
-		err := tryServer(t, cfg)
+		err := tryStart(t, cfg)
 		if !errors.Is(err, port.ErrServerRunning) {
 			run.Fatalf("a second server: %v, want ErrServerRunning", err)
 		}
@@ -118,7 +118,7 @@ func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
 
 	cfg.PostgresURL = nothingListens
 
-	err := tryServer(t, cfg)
+	err := tryStart(t, cfg)
 	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
 		run.Fatalf("no database for a free folder: %v", err)
 	}
@@ -167,7 +167,7 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	builtIn.PostgresURL, builtIn.PostgresDirectURL = "", ""
 	other.Folders.Store = t.TempDir()
 
-	err := tryServer(t, builtIn)
+	err := tryStart(t, builtIn)
 	if !errors.Is(err, port.ErrServerRunning) {
 		t.Errorf("same folder: %v, want ErrServerRunning", err)
 	}
@@ -176,7 +176,7 @@ func checkRefused(t *testing.T, cfg config.Config) {
 		return
 	}
 
-	err = tryServer(t, other)
+	err = tryStart(t, other)
 	if !errors.Is(err, port.ErrServerRunning) {
 		t.Errorf("same database: %v, want ErrServerRunning", err)
 	}
@@ -204,7 +204,7 @@ func TestPooledStart(t *testing.T) {
 		done := make(chan error, 1)
 
 		go func() {
-			done <- Run(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+			done <- Run(nil)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 
 			_ = writer.Close()
 		}()

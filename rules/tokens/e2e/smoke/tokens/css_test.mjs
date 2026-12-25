@@ -5,11 +5,18 @@
 // selectors (an at-rule and the rule inside it joined by " / "), and the
 // custom properties it declares.
 
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import json from "./values.json" with { type: "json" };
+import { dark, light } from "./values.mjs";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
-const css = readFileSync(join(runfiles, process.env.AFAKT_CSS), "utf8");
+// The prefix has its own smoke proof, and the browser uses prefixed names.
+const css = readFileSync(
+  join(runfiles, process.env.AFAKT_CSS),
+  "utf8",
+).replaceAll("--smoke-", "--");
 
 const blocks = new Map();
 for (const chunk of css.split(/\n\n/)) {
@@ -18,7 +25,10 @@ for (const chunk of css.split(/\n\n/)) {
     continue;
   }
   const decls = new Map(
-    [...chunk.matchAll(/^\s*(--[\w-]+): (.+);$/gm)].map((m) => [m[1], m[2]]),
+    [...chunk.matchAll(/^\s*(color-scheme|--[\w-]+): (.+);$/gm)].map((m) => [
+      m[1],
+      m[2],
+    ]),
   );
   blocks.set(headers.join(" / "), decls);
 }
@@ -46,8 +56,8 @@ function omits(key, prop) {
 }
 
 const DARK = "@media (prefers-color-scheme: dark)";
-const GRAY1_LIGHT = "oklch(99.09% 0 0)";
-const GRAY1_DARK = "oklch(17.8% 0 0)";
+const GRAY1_LIGHT = "#fcfcfc";
+const GRAY1_DARK = "#111111";
 
 // The default contexts (ocean, light) at :root: every kept token.
 declares(":root", "--color-surface", "var(--role-neutral-1)");
@@ -104,6 +114,29 @@ for (const theme of ["ocean", "forest"]) {
   );
 }
 
+declares(":root", "--shadow-low", "0px 1px 2px #00000033");
+for (const [selector, decls] of blocks) {
+  const mode =
+    selector.startsWith(DARK) || selector.includes('data-mode="dark"')
+      ? "dark"
+      : "light";
+  declares(selector, "color-scheme", mode);
+  expect(
+    decls.keys().next().value === "color-scheme",
+    `${selector} must start with color-scheme`,
+  );
+}
+for (const mode of ["light", "dark"]) {
+  const selector = `[data-mode="${mode}"]`;
+  declares(
+    selector,
+    "--pattern-hatch",
+    "linear-gradient(var( --color-surface, white), transparent)",
+  );
+  declares(selector, "--pattern-selected", "var(--pattern-hatch)");
+  declares(selector, "--pattern-active", "var(--pattern-selected)");
+}
+
 // Radix's blue 9 is the same in both modes, so no mode block declares it.
 omits('[data-mode="dark"]', "--palette-blue-9");
 
@@ -138,4 +171,20 @@ if (failures.length > 0) {
   console.error(`css_test:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`css_test: ${blocks.size} blocks as expected`);
+assert.deepEqual({ light, dark }, json);
+assert.equal(light["color.surface"], "#fcfcfc");
+assert.equal(dark["color.surface"], "#111111");
+for (const mode of [light, dark]) {
+  assert.equal(mode["z.content"], "0");
+  assert.equal(mode["color.white"], "#ffffff");
+  assert.equal(mode["color.veil"], "#00000033");
+  assert.equal(mode["shadow.low"], "0px 1px 2px #00000033");
+  assert.deepEqual(mode["text.body"], {
+    fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+    fontSize: "0.5rem",
+    fontWeight: "400",
+    letterSpacing: "0px",
+    lineHeight: "1.5",
+  });
+}
+console.log(`css_test: ${blocks.size} blocks and both values exports match`);

@@ -17,8 +17,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/port",
+        "//internal/driver/files",
         "//internal/driver/secret",
-        "//internal/support/files",
         "//internal/support/process",
         "//vendor/golang.org/x/mod/semver",
     ],

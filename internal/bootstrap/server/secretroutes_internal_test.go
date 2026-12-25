@@ -201,8 +201,8 @@ func serveSecrets(
 	done := make(chan error, 1)
 
 	go func() {
-		done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests))
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
+			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil), nil)
 	}()
 
 	t.Cleanup(func() {

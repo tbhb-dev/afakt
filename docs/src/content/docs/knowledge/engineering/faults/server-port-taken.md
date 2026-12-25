@@ -46,9 +46,9 @@ None.
 
 ## Detection
 
-The start fails in less than a second with `listen on 127.0.0.1:8080: … bind: address already in use`. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
+The start fails in less than a second with `bind: address already in use`, after `listen on` and the address. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
 
-If the other program is a server with the same data folder or the same database, the error is `server-already-running` instead. It says which of the two is in use.
+If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
 
 ## Handling
 
@@ -58,7 +58,9 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 
 ### What to do
 
-Find the program with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. If it isn't a server of yours, start afakt on another port with `--port`, or set `port` in the configuration file.
+`server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already, or stop it before you start another one with the same folder or database.
+
+For `address already in use`, find the program with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. If it isn't a server of yours, start afakt on another port with `--port`, or set `port` in the configuration file.
 
 ### Not built yet
 

@@ -37,17 +37,17 @@ func readRequest(conn io.Reader) string {
 	return raw.String()
 }
 
-// recordProvider returns the connections and the roots of a provider that sends each
-// request to seen, byte for byte, and answers it with what comes from replies.
+// recordProvider returns the connections and the roots of a provider at name that sends
+// each request to seen, byte for byte, and answers it with what comes from replies.
 func recordProvider(
-	t *testing.T, seen chan<- string, replies <-chan string,
+	t *testing.T, name string, seen chan<- string, replies <-chan string,
 ) (llmupstream.Dial, *x509.CertPool) {
 	t.Helper()
 
-	config, roots := certify(t, providerName)
+	config, roots := certify(t, name)
 
 	return func(_ context.Context, _, address string) (net.Conn, error) {
-		if address != providerName+":443" {
+		if address != name+":443" {
 			t.Errorf("connected to %s", address)
 		}
 
@@ -84,8 +84,8 @@ func TestHarnessUnaltered(t *testing.T) {
 	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+routeValue,
 		"Host: "+llmproxy.Name, "Host: "+providerName, "Connection: keep-alive\r\n", "")
 	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordProvider(t, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
+	dial, roots := recordProvider(t, providerName, seen, replies)
+	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")
 
 	for request, reply := range map[string]string{
 		string(recorded):         "401 Unauthorized\r\nContent-Length: 6\r\nSet-Cookie: a=b\r\n\r\ntheirs",

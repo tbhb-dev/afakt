@@ -12,7 +12,7 @@ import (
 )
 
 // The sixth migration is the one that the failure test stops.
-const latestMigration, failedMigration = 14, 6
+const latestMigration, failedMigration = 18, 6
 
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(

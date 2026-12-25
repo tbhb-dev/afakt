@@ -1,0 +1,60 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import "../terms/terms.css"
+import { nestHtml, termGroups } from "../terms/drafts"
+import type { Term } from "../terms/model"
+
+interface Props {
+  term: Term
+  /** Set on multi-term pages to lower subheadings, prefix anchors, and omit single-page search/markdown marks. */
+  prefix?: string
+}
+const { term, prefix } = Astro.props
+const single = prefix === undefined
+const groups = termGroups(term)
+// pagefind-ranking.mjs lists a term's own page first when a search is exactly one of its names.
+const names = single ? JSON.stringify([term.data.title, ...groups.flatMap(group => group.names.map(({ label }) => label))]) : undefined
+const id = (name: string) => single ? name : prefix + name
+const Heading = single ? "h2" : "h3"
+// Only single-term pages expose these as named region landmarks, so multi-term pages avoid duplicate landmark names.
+const Section = single ? "section" : "div"
+const markdown = single ? "" : undefined
+const body = single ? undefined : nestHtml(await Astro.slots.render("default"), prefix)
+// On single pages, the Markdown copy gets each element with data-markdown. Its description already has the definition.
+---
+<div
+  class="term-summary not-content"
+  data-pagefind-meta={single ? "names[data-names]" : undefined}
+  data-names={names}
+>
+  {term.replacements.map(next => <p data-markdown={markdown}>Use <a href={next.href}>{next.data.title}</a> instead.</p>)}
+  <p class="term-definition">{term.data.description}</p>
+  {groups.length > 0 && (
+    <dl data-markdown={markdown}>
+      {groups.map(({ title, names }) => (
+        <div><dt>{title}</dt>{names.map(({ label, note }) => <dd><span data-pagefind-weight={single ? "10" : undefined}>{label}</span>{note && <span class="term-note">: {note}</span>}</dd>)}</div>
+      ))}
+    </dl>
+  )}
+</div>
+{single ? <slot /> : <div class="term-body" set:html={body} />}
+{term.confusable.length > 0 && (
+  <Section data-markdown={markdown} class="term-confusable not-content" aria-labelledby={single ? id("not-the-same-as") : undefined}>
+    <Heading id={id("not-the-same-as")}>Not the same as</Heading>
+    <dl>{term.confusable.map(other => <div><dt><a href={other.href}>{other.data.title}</a></dt><dd>{other.data.description}</dd></div>)}</dl>
+  </Section>
+)}
+{term.data.sources.length > 0 && (
+  <Section data-markdown={markdown} class="term-sources not-content" aria-labelledby={single ? id("sources") : undefined}>
+    <Heading id={id("sources")}>Sources</Heading>
+    <ul>{term.data.sources.map(source => <li><a href={source.resource}>{source.title}</a></li>)}</ul>
+  </Section>
+)}
+{term.derivations.length > 0 && (
+  <Section data-markdown={markdown} class="term-sources not-content" aria-labelledby={single ? id("derived-from") : undefined}>
+    <Heading id={id("derived-from")}>Derived from</Heading>
+    <ul>{term.derivations.map(source => <li><a href={source.href}>{source.title}</a></li>)}</ul>
+  </Section>
+)}

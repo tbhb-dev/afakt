@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,12 +20,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
@@ -60,7 +67,7 @@ func (f fakeClaude) Check(
 ) (port.SecretAccount, error) {
 	f(home)
 
-	return port.SecretAccount{ClientID: "", Name: ""}, nil
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -143,10 +150,10 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	//nolint:exhaustive // As in secretProviders.
-	claudeOnly := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: claude}
+	providers := secretProviders()
+	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
 
 	for range 2 {
 		select {
@@ -166,8 +173,8 @@ func startSignIns(
 	}
 }
 
-// checkKept expects this many values, and no home for a tool.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) {
+// checkKept returns the stored keys after checking the count and the sign-in folder.
+func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) []string {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
@@ -175,8 +182,10 @@ func checkKept(t *testing.T, state string, values port.SecretValueStore, count i
 
 	err := errors.Join(listErr, readErr)
 	if err != nil || len(keys) != count || len(homes) != 0 {
-		t.Errorf("values %v, homes %v: %v", keys, homes, err)
+		t.Fatalf("values %v, homes %v: %v", keys, homes, err)
 	}
+
+	return keys
 }
 
 // checkNoValue expects the made-up value in none of the texts, and in no file in state.
@@ -283,7 +292,8 @@ func TestStopWaitsForSave(t *testing.T) {
 	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
 
-	args := []string{"--service=server", "--address=" + string(address), "--folder=" + t.TempDir()}
+	folder := t.TempDir()
+	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
 
 	created := make(chan int, 1)
 
@@ -308,6 +318,12 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	for range 4 { // Three misses are a hang, and then the restart fails.
 		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	}
+
+	// #nosec G304 -- As above.
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
+		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
 
 	// Only now, so that this time passes while the tests run that can't be parallel.
@@ -355,6 +371,144 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	checkNoValue(t, state, logs.String(), answer)
 }
 
+func TestCodexSignIn(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	stop = sync.OnceValue(stop)
+
+	t.Cleanup(func() { requireOK(t, stop()) })
+
+	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	raw, claims := codexAuthJSON(expires.Unix())
+	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
+	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
+	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
+
+	var answers strings.Builder
+
+	expect := func(route, body string, wantStatus int, parts ...string) string {
+		t.Helper()
+
+		status, reply := send(route, body)
+		answers.WriteString(reply)
+
+		if status != wantStatus {
+			t.Fatalf("%s gave HTTP %d, want %d", route, status, wantStatus)
+		}
+
+		for _, part := range parts {
+			if !strings.Contains(reply, part) {
+				t.Fatalf("%s reply is missing %q", route, part)
+			}
+		}
+
+		return reply
+	}
+
+	const prefix = `{"name":"chat","type":"codex-login","value":"`
+
+	expect(createRoute, prefix+bad+`"}`, http.StatusUnprocessableEntity, "auth_mode")
+	expect(createRoute, prefix+encoded+`","skip_check":true}`, http.StatusUnprocessableEntity)
+	checkKept(t, state, values, 0)
+
+	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
+		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+
+	var record struct {
+		ID string `json:"id"`
+	}
+
+	requireOK(t, json.Unmarshal([]byte(created), &record))
+	checkSavedCodex(t, state, record.ID, raw, values, expect)
+	requireOK(t, stop())
+
+	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
+		if strings.Contains(answers.String()+logs.String(), part) {
+			t.Fatal("a Codex sign-in value appeared in an answer or a log")
+		}
+	}
+}
+
+func checkSavedCodex(
+	t *testing.T, state, secretID, raw string, values port.SecretValueStore,
+	expect func(string, string, int, ...string) string,
+) {
+	t.Helper()
+
+	for _, key := range checkKept(t, state, values, 1) {
+		value, err := values.Get(t.Context(), key)
+		if err != nil || string(value) != raw {
+			t.Fatal("the stored file differs from the upload")
+		}
+	}
+
+	const (
+		profiles = "/api/v1/llm-profiles"
+		ref      = profiles + "/codex:trial"
+		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
+	)
+
+	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
+	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
+	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
+
+	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, database.Close()) })
+
+	_, err = database.ExecContext(t.Context(), expire, secretID)
+	requireOK(t, err)
+
+	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+}
+
+func codexAuthJSON(seconds int64) (string, string) {
+	const (
+		fields = `"account_id":"synthetic-account","refresh_token":"synthetic-refresh","id_token":"synthetic-id"`
+		header = `"auth_mode":"chatgpt","tokens":{"access_token":"e30.%s.dGVzdA",`
+	)
+
+	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
+
+	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
+}
+
+func TestCodexCheckExpiry(t *testing.T) {
+	t.Parallel()
+
+	provider := secretProviders()[secret.CodexLogin]
+
+	rapid.Check(t, func(run *rapid.T) {
+		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
+		rapid.SyncTest(run, func(run *rapid.T) {
+			now := time.Now()
+			want := now.Add(time.Duration(seconds) * time.Second)
+			raw, _ := codexAuthJSON(want.Unix())
+
+			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
+			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
+				run.Fatal("the provider did not return only the expected expiry")
+			}
+
+			raw, _ = codexAuthJSON(now.Unix())
+			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
+			failure, ok := errors.AsType[*port.SecretError](err)
+
+			const claim = "tokens.access_token.exp "
+
+			if !ok || failure.Code != port.SecretValueInvalid ||
+				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
+				run.Fatal("the provider did not reject an ended sign-in with a field error")
+			}
+		})
+	})
+}
+
 func TestSignInNeedsDisk(t *testing.T) {
 	temporary := socketFolder(t)
 	t.Setenv("TMPDIR", temporary)
@@ -365,7 +519,8 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "secret-store-unavailable") {
+		!strings.Contains(answer, "secret-store-unavailable") ||
+		!strings.Contains(answer, "only in memory") {
 		t.Errorf("create: %d %s", status, answer)
 	}
 
@@ -407,7 +562,7 @@ func TestServersShareFolder(t *testing.T) {
 
 	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
 	before, _ := filepath.Glob(files)
-	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil)
+	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil, nil)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
 	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
@@ -453,56 +608,99 @@ func TestSignInHomes(t *testing.T) {
 		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
 	}
 
-	const good, postgres = "good", "postgres"
+	const good, symlink = "good", "link"
 
-	for name, prepare := range map[string]func(store string) error{
-		good: func(string) error { return nil },
-		"link": func(store string) error {
+	cases := map[string]struct {
+		prepare  func(store string) error
+		noFolder bool
+		postgres string
+		wantErr  error
+	}{
+		good: {func(string) error { return nil }, false, "", nil},
+		symlink: {func(store string) error {
 			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
 
 			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
+		}, false, "", port.ErrSecretStoreUnavailable},
+		"open parent": {func(store string) error {
+			return open(filepath.Dir(store))
+		}, false, "", secrets.ErrOpenFolder},
+		"open parent of a link": {func(store string) error {
+			return errors.Join(
+				os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved),
+			)
+		}, false, "", secrets.ErrOpenFolder},
+		"postgres": {
+			func(string) error { return nil }, false, "postgres://db", secrets.ErrPostgres,
 		},
-		"open parent": func(store string) error { return open(filepath.Dir(store)) },
-		"open parent of a link": func(store string) error {
-			return errors.Join(os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved))
+		"postgres no folder": {
+			func(string) error { return nil }, true, "postgres://db", secrets.ErrPostgres,
 		},
-		postgres: func(string) error { return nil },
-	} {
+		"memory": {func(string) error { return nil }, true, "", secrets.ErrMemoryDatabase},
+	}
+
+	for name, test := range cases {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
 		requireOK(t, os.MkdirAll(left, private))
-		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), prepare(store)))
+		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), test.prepare(store)))
 
-		cfg, want := listenerConfig("", ""), "<nil>"
-		cfg.Folders.Store = store
+		cfg, want := listenerConfig("", ""), "{}"
+		if !test.noFolder {
+			cfg.Folders.Store = store
+		}
 
-		switch name {
-		case good:
+		cfg.PostgresURL = test.postgres
+
+		if name == good {
 			want = "{" + filepath.Dir(left) + "}"
-		case postgres:
-			cfg.PostgresURL = "postgres://db"
 		}
 
-		var logs bytes.Buffer
+		checkSignInCase(t, name, name == good, name == symlink, cfg, root, store, left, want,
+			test.wantErr)
+	}
+}
 
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		got := fmt.Sprint(signInHomes(t.Context(), log, cfg))
+func checkSignInCase(
+	t *testing.T, name string, isGood, isLink bool, cfg config.Config,
+	root, store, left, want string, wantErr error,
+) {
+	t.Helper()
 
-		_, err := os.Stat(left)
-		_, linkErr := os.Stat(store + "/link.sock")
+	var logs bytes.Buffer
 
-		deletes := slices.Contains([]string{good, postgres}, name)
-		if got != want || errors.Is(err, fs.ErrNotExist) != deletes || linkErr != nil {
-			t.Errorf("%s: got %s, want %s, and what's left: %v, %v", name, got, want, err, linkErr)
-		}
+	homes, gotErr := signInHomes(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), cfg)
+	if fmt.Sprint(homes) != want || !errors.Is(gotErr, wantErr) {
+		t.Errorf("%s: got %v, %v, want %s, %v", name, homes, gotErr, want, wantErr)
+	}
 
-		text := logs.String()
-		named := strings.Contains(text, "hold a token") &&
-			strings.Contains(text, filepath.Dir(left))
+	if isLink && errors.Is(gotErr, secrets.ErrOpenFolder) {
+		t.Errorf("%s: symlink must not report ErrOpenFolder: %v", name, gotErr)
+	}
 
-		if named == deletes || deletes != (text == "") {
-			t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
-		}
+	if gotErr != nil && strings.Contains(gotErr.Error(), root) {
+		t.Errorf("%s: error must not contain path: %v", name, gotErr)
+	}
+
+	deletes := isGood || (cfg.PostgresURL != "" && cfg.Folders.Store != "")
+	checkSignInLeft(t, name, deletes, cfg.Folders.Store != "", store, left, logs.String())
+}
+
+func checkSignInLeft(
+	t *testing.T, name string, deletes, hasStore bool, store, left, text string,
+) {
+	t.Helper()
+
+	_, err := os.Stat(left)
+	_, linkErr := os.Stat(store + "/link.sock")
+
+	if errors.Is(err, fs.ErrNotExist) != deletes || linkErr != nil {
+		t.Errorf("%s: left %v, link %v", name, err, linkErr)
+	}
+
+	named := strings.Contains(text, "hold a token") && strings.Contains(text, filepath.Dir(left))
+	if named != (!deletes && hasStore) || (deletes && text != "") {
+		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 	}
 }
 

@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Loads tokens_css's output in the pinned Chromium headless shell and reads
-// the computed --color-surface for each theme, data-mode and preferred
-// color scheme, and in a nested subtree. The expected color is step 1 of
-// the theme's neutral scale in the effective mode, built from the
-// committed palette files, so the check doesn't share Terrazzo's output
-// format.
+// Checks the surface, gradient and color scheme at the page root and both
+// nested modes. The expected colors come from the committed palettes.
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -26,8 +22,8 @@ const palettes = new Map(
 );
 function expected(theme, mode) {
   const scale = NEUTRAL[theme];
-  const [l, c, h] = palettes.get(`${scale}.${mode}`)["1"].$value.components;
-  return { css: `oklch(${l} ${c} ${h})`, name: `${scale} 1 ${mode}` };
+  const { hex } = palettes.get(`${scale}.${mode}`)["1"].$value;
+  return { css: hex, name: `${scale} 1 ${mode}` };
 }
 
 // playwright-core must be the release the pinned browsers belong to.
@@ -52,24 +48,37 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(
 );
 const { chromium } = await import("playwright-core");
 
-// The color an element's --color-surface computes to, and the color a
-// literal computes to, both as the browser serializes a background-color.
-async function surface(page, selector) {
-  return page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    el.style.backgroundColor = "var(--color-surface)";
-    return getComputedStyle(el).backgroundColor;
-  }, selector);
-}
-async function literal(page, color) {
-  return page.evaluate((value) => {
-    const probe = document.createElement("i");
-    probe.style.backgroundColor = value;
-    document.body.append(probe);
-    const got = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return got;
-  }, color);
+async function checkAppearance(page, selector, theme, mode) {
+  const want = expected(theme, mode);
+  const mismatch = await page.evaluate(
+    ({ selector, color, mode }) => {
+      const el = document.querySelector(selector);
+      el.style.backgroundColor = "var(--smoke-color-surface)";
+      el.style.backgroundImage = "var(--smoke-pattern-active)";
+      const probe = document.createElement("i");
+      probe.style.backgroundColor = color;
+      probe.style.backgroundImage = `linear-gradient(${color}, transparent)`;
+      document.body.append(probe);
+      const style = getComputedStyle(el);
+      const literal = getComputedStyle(probe);
+      const got = [
+        style.backgroundColor,
+        style.backgroundImage,
+        style.colorScheme,
+      ];
+      const expected = [literal.backgroundColor, literal.backgroundImage, mode];
+      probe.remove();
+      return got.every((value, i) => value === expected[i])
+        ? ""
+        : got.join(", ");
+    },
+    { selector, color: want.css, mode },
+  );
+  if (mismatch) {
+    failures.push(
+      `${selector}, ${theme} ${mode}: got ${mismatch}; expected ${want.name} and its gradient in ${mode}`,
+    );
+  }
 }
 
 const failures = [];
@@ -86,26 +95,18 @@ try {
           mode ? `data-mode="${mode}"` : "",
         ].join(" ");
         await page.setContent(
-          `<html ${attrs}><head><style>${css}</style></head><body><main data-theme="forest" data-mode="dark"></main></body></html>`,
+          `<html ${attrs}><head><style>${css}</style></head><body><main data-theme="forest" data-mode="light"></main><main data-theme="forest" data-mode="dark"></main></body></html>`,
         );
-        const want = expected(theme ?? "ocean", mode ?? scheme);
-        const got = await surface(page, "html");
-        const lit = await literal(page, want.css);
+        await checkAppearance(page, "html", theme ?? "ocean", mode ?? scheme);
+        for (const nestedMode of ["light", "dark"]) {
+          await checkAppearance(
+            page,
+            `main[data-mode="${nestedMode}"]`,
+            "forest",
+            nestedMode,
+          );
+        }
         cells += 1;
-        if (got !== lit) {
-          failures.push(
-            `prefers ${scheme}, ${attrs || "no attributes"}: --color-surface is ${got}; expected ${want.name}, ${lit}`,
-          );
-        }
-        // A subtree that carries both attributes switches on its own.
-        const nested = await surface(page, "main");
-        const nestedWant = expected("forest", "dark");
-        const nestedLit = await literal(page, nestedWant.css);
-        if (nested !== nestedLit) {
-          failures.push(
-            `prefers ${scheme}, ${attrs || "no attributes"}: a nested data-theme="forest" data-mode="dark" gets ${nested}; expected ${nestedWant.name}, ${nestedLit}`,
-          );
-        }
       }
     }
   }
@@ -118,5 +119,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `browser_test: --color-surface is right in ${cells} cells and their nested subtrees`,
+  `browser_test: surface, pattern and color scheme match in ${cells} contexts and both nested modes`,
 );
