@@ -12,4 +12,4 @@ func (f *Forwarder) Held() (int64, int) {
 }
 
 // CredentialOf reads a profile's secret value.
-var CredentialOf = credentialOf
+var CredentialOf = credentialOf //nolint:gochecknoglobals // For the fuzz test.

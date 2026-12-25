@@ -23,21 +23,23 @@ import (
 )
 
 const (
-	project   = "project"
-	secretID  = "secret"
-	named     = "claude-code:test"
-	pauseText = "after one minute"
-	final     = "||false" // The harness ends its turn.
-	again     = "|5|"     // It tries again after 5 seconds.
-	deleted   = "403|secret-not-found" + final
-	missing   = "403|secret-missing" + final
-	rotate    = "403|secret-needs-rotation" + final
-	locked    = "503|secret-store-locked" + again
-	denied    = "503|secret-store-denied" + again
-	unheard   = "503|secret-store-unanswered" + again
-	lost      = "503|secret-store-unavailable" + again
-	noData    = "503|database-unavailable" + again
-	noAudit   = "503|audit-unavailable" + again
+	project     = "project"
+	secretID    = "secret"
+	profileName = "test"
+	named       = "claude-code:" + profileName
+	codexName   = "codex:" + profileName
+	pauseText   = "after one minute"
+	final       = "||false" // The harness ends its turn.
+	again       = "|5|"     // It tries again after 5 seconds.
+	deleted     = "403|secret-not-found" + final
+	missing     = "403|secret-missing" + final
+	rotate      = "403|secret-needs-rotation" + final
+	locked      = "503|secret-store-locked" + again
+	denied      = "503|secret-store-denied" + again
+	unheard     = "503|secret-store-unanswered" + again
+	lost        = "503|secret-store-unavailable" + again
+	noData      = "503|database-unavailable" + again
+	noAudit     = "503|audit-unavailable" + again
 )
 
 var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
@@ -81,7 +83,8 @@ func (b *backing) ReadLLMProfile(
 ) (llmprofile.Record, error) {
 	var record llmprofile.Record
 
-	if projectID != project || key.Ref.Name != "test" || key.Ref.Provider.SecretType() != b.kind {
+	if projectID != project || key.Ref.Name != profileName ||
+		key.Ref.Provider.SecretType() != b.kind {
 		return record, llmprofile.ErrNotFound
 	}
 

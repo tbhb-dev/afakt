@@ -89,7 +89,7 @@ func (f *Forwarder) Forward(
 }
 
 // providerHosts has the one host of each provider that the gateway can send to.
-var providerHosts = map[llmprofile.Provider]string{ //nolint:gochecknoglobals // The table of hosts.
+var providerHosts = map[llmprofile.Provider]string{ //nolint:gochecknoglobals,exhaustive // Those it sends to.
 	llmprofile.ClaudeCode: "api.anthropic.com",
 	llmprofile.Codex:      "chatgpt.com",
 }
@@ -158,14 +158,7 @@ func (f *Forwarder) forward(
 	reserve, release := f.memory.open(out.binding.Scope.WorkloadID)
 	defer release()
 
-	request, err := Rebuild(message, func() (Credential, error) {
-		value, err := secretValue()
-		if err != nil {
-			return Credential{}, err
-		}
-
-		return credentialOf(out.binding.Profile, value)
-	}, reserve)
+	request, err := Rebuild(message, out.credential(secretValue), reserve)
 
 	abortOn(ctx.Err())
 

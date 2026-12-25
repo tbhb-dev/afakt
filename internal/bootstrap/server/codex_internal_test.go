@@ -83,26 +83,32 @@ func TestCodexReachesChatGPT(t *testing.T) {
 	}
 }
 
-// Each event reaches Codex before ChatGPT sends the next, a cut answer doesn't look
-// complete, and a WebSocket gets the status after which Codex goes on over HTTP.
-func TestCodexStream(t *testing.T) {
-	t.Parallel()
-
-	next := make(chan bool)
-	dial, roots := serveTLS(t, chatGPT, func(writer http.ResponseWriter, request *http.Request) {
+// events answers with two events, and waits for next before the second one. If next
+// then says to cut, the answer ends in the middle of the stream.
+func events(next <-chan bool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
 		_, _ = io.WriteString(writer, "data: one\n\n")
 		_ = http.NewResponseController(writer).Flush()
 
 		select {
 		case cut := <-next:
-			if cut { // The answer then ends in the middle of the stream.
+			if cut {
 				panic(http.ErrAbortHandler)
 			}
 
 			_, _ = io.WriteString(writer, "data: two\n\n")
 		case <-request.Context().Done():
 		}
-	})
+	}
+}
+
+// Each event reaches Codex before ChatGPT sends the next, a cut answer doesn't look
+// complete, and a WebSocket gets the status after which Codex goes on over HTTP.
+func TestCodexStream(t *testing.T) {
+	t.Parallel()
+
+	next := make(chan bool)
+	dial, roots := serveTLS(t, chatGPT, events(next))
 	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
 
 	const request = "POST /backend-api/codex/responses" + codexHead + "content-length: 2\r\n\r\n{}"

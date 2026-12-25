@@ -743,7 +743,9 @@ func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, tol
 		providerTimeout(faults.LogReporter{Log: log}))
 	forwarder.Forward(
 		t.Context(), answer, strings.NewReader(modelMessage), routeValue, llmgateway.Binding{
-			Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+			Scope: port.ModelScope{
+				WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+			},
 			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
 		},
 	)
@@ -878,7 +880,9 @@ func (m *modelTrial) ask(
 
 	message := &preparedModel{strings.NewReader(modelMessage), prepare}
 	m.gateway.Forward(ctx, answer, message, routeValue, llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+		Scope: port.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
 		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "deadline"},
 	})
 

@@ -33,32 +33,10 @@ func TestRebuildAccount(t *testing.T) {
 		"chatgpt-account-id: theirs", "CHATGPT-ACCOUNT-ID: placeholder", "X-Other: placeholder",
 	})
 
-	rapid.Check(t, func(t *rapid.T) {
-		lines := rapid.SliceOfN(line, 0, 6).Draw(t, "lines")
-		id := rapid.SampledFrom([]string{"", account}).Draw(t, "account")
-		swapped := slices.ContainsFunc(lines, func(line string) bool {
-			return strings.HasSuffix(line, ": Bearer placeholder")
-		})
-		want, named := []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}, false
-
-		for _, line := range lines {
-			name, value, _ := strings.Cut(line, ": ")
-			isAccount := strings.EqualFold(name, "ChatGPT-Account-ID")
-			named = named || isAccount
-
-			switch {
-			case value == "Bearer placeholder":
-				value = "Bearer " + token
-			case isAccount && swapped && id != "":
-				value = id
-			}
-
-			want = append(want, port.HeaderField{Name: name, Value: value})
-		}
-
-		if swapped && id != "" && !named {
-			want = append(want, port.HeaderField{Name: "ChatGPT-Account-ID", Value: id})
-		}
+	rapid.Check(t, func(trial *rapid.T) {
+		lines := rapid.SliceOfN(line, 0, 6).Draw(trial, "lines")
+		accountID := rapid.SampledFrom([]string{"", account}).Draw(trial, "account")
+		want, swapped := wantHeader(lines, accountID)
 
 		reads := 0
 		got, err := llmgateway.Rebuild(
@@ -66,14 +44,43 @@ func TestRebuildAccount(t *testing.T) {
 			func() (llmgateway.Credential, error) {
 				reads++
 
-				return llmgateway.Credential{Token: token, AccountID: id}, nil
+				return llmgateway.Credential{Token: token, AccountID: accountID}, nil
 			}, unlimited,
 		)
 
 		if err != nil || !slices.Equal(got.Header, want) || (reads > 0) != swapped {
-			t.Fatalf("got %+v after %d reads, %v, want %+v", got.Header, reads, err, want)
+			trial.Fatalf("got %+v after %d reads, %v, want %+v", got.Header, reads, err, want)
 		}
 	})
+}
+
+// wantHeader is what goes on for a request with these lines, and whether it needs the
+// credential.
+func wantHeader(lines []string, accountID string) ([]port.HeaderField, bool) {
+	swapped := slices.ContainsFunc(lines, func(line string) bool {
+		return strings.HasSuffix(line, ": Bearer placeholder")
+	})
+	added := swapped && accountID != ""
+	want := []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
+
+	for _, line := range lines {
+		name, value, _ := strings.Cut(line, ": ")
+
+		switch {
+		case value == "Bearer placeholder":
+			value = "Bearer " + token
+		case swapped && accountID != "" && strings.EqualFold(name, "ChatGPT-Account-ID"):
+			value, added = accountID, false
+		}
+
+		want = append(want, port.HeaderField{Name: name, Value: value})
+	}
+
+	if added {
+		want = append(want, port.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
+	}
+
+	return want, swapped
 }
 
 // codexBacking has codex:test with this auth.json.
@@ -111,7 +118,7 @@ func TestGatewayCodex(t *testing.T) {
 
 		return got, err
 	})
-	_, _, line := back.ask(t, upstream, "codex:test", post(credential, ""), "401|||")
+	_, _, line := back.ask(t, upstream, codexName, post(credential, ""), "401|||")
 
 	if sent != "chatgpt.com Bearer "+token+" "+account ||
 		!strings.Contains(line, " reason=secret-refused ") || strings.Contains(line, account) {
@@ -119,7 +126,7 @@ func TestGatewayCodex(t *testing.T) {
 	}
 
 	view, err := back.profiles.Get(t.Context(), project, llmprofile.Lookup{
-		ID: "", Ref: llmprofile.Ref{Provider: llmprofile.Codex, Name: "test"},
+		ID: "", Ref: llmprofile.Ref{Provider: llmprofile.Codex, Name: profileName},
 	})
 	if err != nil || view.Reason != llmprofile.ReasonSecretRefused {
 		t.Errorf("profile %+v, %v", view, err)
@@ -136,7 +143,7 @@ func TestGatewayCodexRefusesTheFile(t *testing.T) {
 	} {
 		// Without a provider, sending would panic.
 		_, body, line := codexBacking(t, authFile).ask(
-			t, nil, "codex:test", post(credential, ""), "403|secret-needs-rotation"+final,
+			t, nil, codexName, post(credential, ""), "403|secret-needs-rotation"+final,
 		)
 
 		if strings.Contains(body+line, "canary") {
@@ -147,7 +154,7 @@ func TestGatewayCodexRefusesTheFile(t *testing.T) {
 
 // FuzzCodexAuthFile checks that no file gives half a credential.
 func FuzzCodexAuthFile(f *testing.F) {
-	codex := llmprofile.Ref{Provider: llmprofile.Codex, Name: "test"}
+	codex := llmprofile.Ref{Provider: llmprofile.Codex, Name: profileName}
 
 	f.Fuzz(func(t *testing.T, authFile string) {
 		got, err := llmgateway.CredentialOf(codex, authFile)

@@ -63,8 +63,10 @@ func full(ctx context.Context, sent port.ModelRequest) (port.ModelResponse, erro
 
 func binding() llmgateway.Binding {
 	return llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "test"},
+		Scope: port.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profileName},
 	}
 }
 

@@ -32,8 +32,8 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 
 	var file struct {
 		Tokens struct {
-			AccessToken string `json:"access_token"`
-			AccountID   string `json:"account_id"`
+			AccessToken string `json:"access_token"` //nolint:tagliatelle // Codex's names.
+			AccountID   string `json:"account_id"`   //nolint:tagliatelle // Codex's names.
 		} `json:"tokens"`
 	}
 
@@ -44,6 +44,20 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 	}
 
 	return Credential{Token: file.Tokens.AccessToken, AccountID: file.Tokens.AccountID}, nil
+}
+
+// credential returns what reads the request's credential from its secret value.
+func (w *callerWriter) credential(
+	secretValue func() (string, error),
+) func() (Credential, error) {
+	return func() (Credential, error) {
+		value, err := secretValue()
+		if err != nil {
+			return Credential{}, err
+		}
+
+		return credentialOf(w.binding.Profile, value)
+	}
 }
 
 // setAccount gives every account line the value account, so that none of the guest's
