@@ -24,7 +24,7 @@ func TestNewTokenReachesWorkload(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	createProfile(t, state, values.Fake)
 
 	next, dial, roots := standIn(t)
@@ -47,6 +47,7 @@ func TestNewTokenReachesWorkload(t *testing.T) {
 
 	<-values.started
 	ask(http.StatusServiceUnavailable, `{"type":"error"`)
+	close(values.end)
 
 	_, secretID, _ := strings.Cut(<-created, `"id":"`)
 	secretID, _, _ = strings.Cut(secretID, `"`)

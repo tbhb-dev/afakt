@@ -5,13 +5,8 @@ package config
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 )
-
-const allowRelativeAssets = false
-
-const linuxFolders = true
 
 // Linux and Windows have no secret store yet, so they have no default socket.
 const defaultSocket = false
@@ -67,48 +62,4 @@ func xdg(lookup func(string) (string, bool), name, fallback, child string) strin
 	}
 
 	return ""
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	for _, system := range systemDirs(dirs) {
-		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// systemDirs returns the least important file first so later reads win.
-func systemDirs(raw string) []string {
-	var dirs []string
-
-	for dir := range strings.SplitSeq(raw, ":") {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-		}
-	}
-
-	if len(dirs) == 0 {
-		return []string{"/etc/xdg"}
-	}
-
-	slices.Reverse(dirs)
-
-	return dirs
 }
