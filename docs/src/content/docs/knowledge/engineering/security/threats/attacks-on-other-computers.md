@@ -42,6 +42,6 @@ The supervisor connects a guest only to public addresses ([C14](../controls/publ
 
 ## Residual
 
-Every public address is within reach, on each TCP port. afakt limits the number of open connections ([C4](../controls/one-kind-of-guest-request.md)). It doesn't limit how fast new ones follow or how much they transfer. If somebody complains about the traffic, the user's internet provider can close the connection.
+Every public address is within reach, on each TCP port. afakt limits the number of open connections ([C4](../controls/one-kind-of-guest-request.md)). A guest can still open hundreds of new ones for each second, and afakt doesn't limit how much they transfer. If somebody complains about the traffic, the user's internet provider can close the connection.
 
 Parts of the user's own site can have public addresses too. [C14](../controls/public-addresses-only.md) lists those that afakt doesn't refuse.

@@ -10,6 +10,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/view"
+	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -69,5 +70,35 @@ func TestRunShowsSavedProfile(t *testing.T) {
 			!strings.Contains(out.String(), "VM image:    unknown\nLLM profile: "+test.want+"\n") {
 			t.Fatalf("view with damaged record %q: %q, %v", test.record, out.String(), err)
 		}
+	}
+}
+
+func TestRunShowsLog(t *testing.T) {
+	t.Parallel()
+
+	var found workload.LocalView
+
+	found.State, found.Folder, found.Log = workload.LocalExited, "/work/one", "/logs/one\n.log"
+
+	var (
+		text    strings.Builder
+		jsonOut strings.Builder
+		opts    view.Options
+	)
+
+	opts.Out = &text
+
+	err := view.Run(t.Context(), lost{LocalWorkloads: nil, found: found}, opts)
+
+	wantText := "Folder:      /work/one\nLog:         /logs/one\\n.log\n"
+	if err != nil || !strings.Contains(text.String(), wantText) {
+		t.Fatalf("text view: %q, %v", text.String(), err)
+	}
+
+	opts.Out, opts.Output.Format = &jsonOut, cmdutil.ModeJSON
+
+	err = view.Run(t.Context(), lost{LocalWorkloads: nil, found: found}, opts)
+	if err != nil || !strings.Contains(jsonOut.String(), `"log":"/logs/one\n.log"`) {
+		t.Fatalf("json view: %q, %v", jsonOut.String(), err)
 	}
 }

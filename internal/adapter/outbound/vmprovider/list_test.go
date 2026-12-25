@@ -318,3 +318,25 @@ func checkView(t *testing.T, provider Provider, listed string) {
 		t.Fatalf("view: %+v, %v", view, err)
 	}
 }
+
+func TestViewLog(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		logs string
+	}{
+		{"chosen", ""},
+		{"default", t.TempDir()},
+	} {
+		provider, _ := localFolder(t)
+		provider.Logs = test.logs
+
+		view, err := provider.View("one")
+		want := provider.supervisorLog(provider.Folder("one"))
+
+		if err != nil || view.Log != want {
+			t.Errorf("%s: got %q, %v, want %q", test.name, view.Log, err, want)
+		}
+	}
+}
