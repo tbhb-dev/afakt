@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -745,19 +744,34 @@ func acceptKill(listener net.Listener, end func()) {
 	end()
 }
 
-const privateRepo = "tbhb-dev/afakt-workload-agents"
+const (
+	privateHost = "ghcr.io"
+	privateRepo = "tbhb-dev/afakt-workload-agents"
+	latest      = "latest"
+)
 
 // privateSite stands for GitHub's registry, with the private image for this computer.
+// In the end, only the registry itself may have seen credentials.
 func privateSite(t *testing.T) *vmimagetest.Private {
 	t.Helper()
 
 	registry := vmimagetest.New(t)
 	registry.Image(t, privateRepo, runtime.GOARCH)
 
-	return &vmimagetest.Private{
-		Registry: registry, Host: "ghcr.io", SignIn: "tbhb-agent:hunter2",
-		Realm: "https://ghcr.io/token", Fail: nil,
+	site := &vmimagetest.Private{
+		Registry: registry, Host: privateHost, SignIn: "tbhb-agent:hunter2",
+		Realm: "https://" + privateHost + "/token", Fail: nil,
 	}
+
+	t.Cleanup(func() {
+		for host, signedIn := range site.Asked() {
+			if signedIn != (host == privateHost) {
+				t.Errorf("%s got credentials: %t", host, signedIn)
+			}
+		}
+	})
+
+	return site
 }
 
 // Each pull checks the signature, while the cleanup of the cache has to wait. Only the
@@ -768,7 +782,7 @@ func TestPullImage(t *testing.T) {
 
 	site := privateSite(t)
 	manifest, layer := site.Registry.Image(t, privateRepo, runtime.GOARCH)
-	index := site.Registry.Tagged(privateRepo, "latest")
+	index := site.Registry.Tagged(privateRepo, latest)
 
 	var checked []string
 
@@ -792,7 +806,7 @@ func TestPullImage(t *testing.T) {
 	token := port.NewSecretValue([]byte("hunter2"))
 
 	for reference, want := range map[string]string{
-		"latest": all + " index", all: all + " index", one: one + " manifest",
+		latest: all + " index", all: all + " index", one: one + " manifest",
 	} {
 		checked = nil
 
@@ -813,21 +827,47 @@ func TestPullImage(t *testing.T) {
 	}
 }
 
-// Without a stand-in for the check, an unsigned image fails, and no part of it arrives.
+// Nothing stands in for the check of the signature here. An image without a good one
+// fails, and no part of it arrives.
 func TestPullImageUnsigned(t *testing.T) {
 	t.Parallel()
 
-	cache, token := t.TempDir(), port.NewSecretValue([]byte("hunter2"))
-	puller := imagePull{transport: privateSite(t), verify: nil}
+	for title, test := range map[string]struct {
+		reference string
+		gone      bool // The registry lists a signature, and answers 404 for it.
+		want      string
+	}{
+		"unsigned":       {reference: latest, gone: false, want: "image-not-signed"},
+		"lost signature": {reference: latest, gone: true, want: "image-not-signed"},
+		"no such image":  {reference: "v9", gone: false, want: "image-not-found"},
+	} {
+		cache, site := t.TempDir(), privateSite(t)
 
-	_, err := puller.pull(t.Context(), token, cache, "latest")
-	if !errors.Is(err, port.ErrImageUnsigned) {
-		t.Errorf("unsigned: %v", err)
-	}
+		if test.gone {
+			index := site.Registry.Tagged(privateRepo, latest)
+			lost := site.Registry.Sign(t, index, []byte("lost")).Digest.String()
+			site.Fail = func(req *http.Request) int {
+				if strings.HasSuffix(req.URL.Path, lost) {
+					return http.StatusNotFound
+				}
 
-	parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
-	if err != nil || len(parts) != 0 {
-		t.Errorf("the cache has %v: %v", parts, err)
+				return 0
+			}
+		}
+
+		token := port.NewSecretValue([]byte("hunter2"))
+
+		_, err := imagePull{transport: site, verify: nil}.pull(
+			t.Context(), token, cache, test.reference,
+		)
+		if err == nil || err.Error() != test.want {
+			t.Errorf("%s: %v, want %s", title, err, test.want)
+		}
+
+		parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+		if err != nil || len(parts) != 0 {
+			t.Errorf("%s: the cache has %v: %v", title, parts, err)
+		}
 	}
 }
 
@@ -861,7 +901,6 @@ func TestPullImageFailure(t *testing.T) {
 		"other port":    {realm: "https://ghcr.io:8443/token", want: pull + registryhttp.ErrOrigin.Error()},
 		"bad signature": {check: releasebundle.ErrSignature, want: unsigned},
 		"many":          {check: vmimage.ErrTooManySignatures, want: unsigned},
-		"gone":          {check: vmimage.ErrSignatureGone, want: unsigned},
 		"no root": {
 			check: fmt.Errorf("%w: %w", releasebundle.ErrTrustedRoot, full),
 			want:  pull + "Sigstore's trusted root can't be loaded",
@@ -884,15 +923,11 @@ func TestPullImageFailure(t *testing.T) {
 			) error {
 				return test.check
 			}}.pull(t.Context(), port.NewSecretValue([]byte(cmp.Or(test.token, "hunter2"))),
-				cache, cmp.Or(test.reference, "latest"))
+				cache, cmp.Or(test.reference, latest))
 			if err == nil || err.Error() != test.want {
 				t.Errorf("%s: %v, want %s", title, err, test.want)
 			}
 		})
-	}
-
-	if asked := site.Asked(); !maps.Equal(asked, map[string]bool{"ghcr.io": true}) {
-		t.Errorf("asked %v", asked)
 	}
 }
 
@@ -905,7 +940,7 @@ func TestPullImageEnded(t *testing.T) {
 	token := port.NewSecretValue([]byte("hunter2"))
 	puller := imagePull{transport: privateSite(t), verify: nil}
 
-	_, err := puller.pull(ctx, token, t.TempDir(), "latest")
+	_, err := puller.pull(ctx, token, t.TempDir(), latest)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("ended: %v", err)
 	}

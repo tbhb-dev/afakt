@@ -619,6 +619,8 @@ func (p imagePull) fetch(
 	)
 
 	host, _, _ := strings.Cut(workload.PrivateImage, "/")
+	// A user and a password travel in a header, which SignIn guards. A refresh token
+	// would be in a body, where nothing does.
 	credential.Username, credential.Password = imageAccount, string(token.Reveal())
 	fetcher.Cache, fetcher.Transport = cache, p.transport
 	fetcher.Credential = auth.StaticCredential(host, credential)
