@@ -78,9 +78,8 @@ func command(args ...string) guestv1.ExecParams {
 	}
 }
 
-// expect starts a process with exec or attach, and compares its output, its error
-// output, its exit code, and the error.
-func (g guest) expect(want, input, method string, params any) {
+// begin starts a process with exec or attach.
+func (g guest) begin(method string, params any) *control.Stream {
 	g.t.Helper()
 
 	stream, err := g.call(method, params)
@@ -88,6 +87,20 @@ func (g guest) expect(want, input, method string, params any) {
 		// A panic, because nilaway doesn't know that t.Fatal ends the test.
 		panic(fmt.Sprint("start a process: ", err))
 	}
+
+	return stream
+}
+
+// expect starts a process, and compares how it ends.
+func (g guest) expect(want, input, method string, params any) {
+	g.t.Helper()
+	g.expectEnd(want, input, g.begin(method, params))
+}
+
+// expectEnd sends a process its input, and compares its output, its error output, its
+// exit code, and the error.
+func (g guest) expectEnd(want, input string, stream *control.Stream) {
+	g.t.Helper()
 
 	var out, errs strings.Builder
 

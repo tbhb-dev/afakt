@@ -63,6 +63,10 @@ type process struct {
 
 func (proc *process) Stdin() io.WriteCloser          { return proc.input }
 func (proc *process) Signal(s workload.Signal) error { return proc.signal(s) }
+
+// Resize fails, because no command here has a terminal.
+func (*process) Resize(workload.TerminalSize) error { return workload.ErrUnsupported }
+
 func (proc *process) Wait() (workload.Exit, error) {
 	<-proc.done
 
