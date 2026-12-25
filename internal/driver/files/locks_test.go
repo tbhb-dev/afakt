@@ -357,23 +357,19 @@ func TestReplace(t *testing.T) {
 	folder := t.TempDir()
 	path := filepath.Join(folder, "file")
 
-	var before os.FileInfo // At first, there's none.
-
 	for _, want := range []string{"old", "new"} {
+		before, _ := os.Stat(path)      // At first, there's none.
+		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
+
 		err := files.Replace(path, []byte(want))
-		after, statErr := os.Stat(path)
+		after, _ := os.Stat(path)
 		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
 
-		// Whoever reads the old file must not see a part of the new data in it. SameFile
-		// also reports false when it can't read an ID, which it does late on Windows.
-		// So the file has to be the same as itself, and not the same as the old one.
-		written, known := os.SameFile(before, after), os.SameFile(after, after)
-		if errors.Join(err, statErr, readErr) != nil || string(got) != want || written == known {
-			t.Fatalf("Replace: %q, into the old file: %t, with an ID: %t, %v, %v, %v",
-				got, written, known, err, statErr, readErr)
+		// Whoever reads the old file must not see a part of the new data in it.
+		written := os.SameFile(before, after)
+		if errors.Join(err, readErr) != nil || string(got) != want || written {
+			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
 		}
-
-		before = after
 	}
 
 	taken := filepath.Join(folder, "taken")
