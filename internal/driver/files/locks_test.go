@@ -358,7 +358,9 @@ func TestReplace(t *testing.T) {
 	path := filepath.Join(folder, "file")
 
 	for _, want := range []string{"old", "new"} {
-		before, _ := os.Stat(path) // At first, there's none.
+		before, _ := os.Stat(path)      // At first, there's none.
+		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
+
 		err := files.Replace(path, []byte(want))
 		after, _ := os.Stat(path)
 		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
