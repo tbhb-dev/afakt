@@ -6,7 +6,7 @@ x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:18:00Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBusyGuest"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnectBeforeStart"
+  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestAbandonedRun"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
     shows: stand-in
