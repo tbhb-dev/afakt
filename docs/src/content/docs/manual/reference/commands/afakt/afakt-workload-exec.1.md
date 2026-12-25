@@ -34,10 +34,6 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
-`exec` needs a running workload. A lost workload can't run one, and the error gives the reason, if afakt knows it, and the `delete` command that removes it. While the images download, `exec` fails with `still booting`, so try again later. While the virtual machine boots, `exec` waits up to 60 seconds for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
-
-A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` waits up to 60 seconds for an answer. Then it fails and says that the workload is running and doesn't answer. It hasn't started `COMMAND`, and the workload keeps running, so try again later. Press Ctrl-C to stop waiting earlier.
-
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
 `exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. If one of them keeps printing faster than you read, `exec` can take longer to return. Press Ctrl-C to leave.
@@ -46,7 +42,15 @@ The guest holds up to 16 MiB of output that `exec` hasn't read yet. After that, 
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
-An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the command hasn't ended after 3 seconds, `exec` kills it. A second signal kills it at once.
+### Waiting for the workload
+
+`exec` needs a running workload. A lost workload can't run one, and the error gives the reason, if afakt knows it, and the `delete` command that removes it. While the images download, `exec` fails with `still booting`, so try again later. While the virtual machine boots, `exec` waits up to 60 seconds for it. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+
+A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` waits up to 60 seconds for an answer. Then it fails and says that the workload is running and doesn't answer. It hasn't started `COMMAND`, and the workload keeps running, so try again later. Press Ctrl-C to stop waiting earlier.
+
+### Interrupts and disconnects
+
+An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. After 3 seconds, `exec` kills a command that hasn't ended. A second signal kills it at once.
 
 If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
 

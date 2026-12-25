@@ -7,7 +7,7 @@ sidebar:
 description: Show the value of a secret to a person.
 tags: [afakt, cli, secrets]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -89,7 +89,7 @@ afakt secret reveal anthropic-ci --output - | wl-copy
 : The command needs a terminal for its question, or the output isn't a terminal. For a pipe, add `--output -`.
 
 `secret-missing`
-: The store has no value for this secret. Run [`afakt secret rotate`](afakt-secret-rotate.1.md).
+: The store has no value for this secret. Set one with [`afakt secret rotate`](afakt-secret-rotate.1.md).
 
 ## See also
 
