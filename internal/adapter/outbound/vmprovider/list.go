@@ -97,8 +97,17 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 
 	item.Image, _, _ = strings.Cut(record.Spec.ImageRef, "@")
 	item.CreatedAt = info.ModTime().UTC().Truncate(time.Second)
+	item.LLMProfile = savedProfile(record)
 
 	return item, nil
+}
+
+func savedProfile(record boot) string {
+	if record.Model == nil {
+		return ""
+	}
+
+	return record.Model.Profile
 }
 
 // state puts a saved exit status before a missing supervisor, so a workload stays

@@ -30,11 +30,12 @@ type LocalOptions struct {
 
 // Local describes a workload on this machine.
 type Local struct {
-	ID        string     `json:"id"`
-	State     LocalState `json:"state"`
-	ExitCode  *int       `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
-	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
-	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no
