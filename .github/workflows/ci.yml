@@ -115,9 +115,8 @@ jobs:
             sudo apt-get install --yes pgbouncer
           fi
 
-          # The image preloads Apache AGE, as the hosted servers do.
           db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
-            apache/age:release_PG18_1.8.0@sha256:47a0b054c3663a3e64a25fc0c5a982f1b58348019274b326a691cdf77f78eb58)
+            postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579)
           trap 'docker stop "$db"' EXIT
           for _ in {1..30}; do
             if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then
@@ -127,11 +126,8 @@ jobs:
           done
           port=$(docker port "$db" 5432/tcp)
           port=${port##*:}
-          # The image creates the extension in its default database, which hides
-          # what a database without it does.
-          docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_test
           # A server takes the whole database it's given, so its tests have their own.
-          docker exec "$db" createdb -h 127.0.0.1 -U postgres --template=template0 afakt_server_test
+          docker exec "$db" createdb -h 127.0.0.1 -U postgres afakt_server_test
 
           pooler=$(mktemp -d)
           echo '"postgres" ""' >"$pooler/users"
@@ -143,9 +139,9 @@ jobs:
           PATH="$PATH:/usr/sbin" pgbouncer --daemon "$pooler/ini"
           trap 'kill "$(<"$pooler/pid")"; docker stop "$db"' EXIT
 
-          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=afakt_test sslmode=disable"
+          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=postgres sslmode=disable"
           export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
-          export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/afakt_test/afakt_server_test}"
+          export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/dbname=postgres/dbname=afakt_server_test}"
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
             --test_env=AFAKT_TEST_PGBOUNCER --test_env=AFAKT_TEST_SERVER_POSTGRES --nocache_test_results \
             --test_arg=-test.v --test_output=all "$target" \
@@ -153,7 +149,12 @@ jobs:
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
-        run: bash .github/choose-jobs.sh hostile boot
+        run: bash .github/choose-jobs.sh hostile boot agents
+      - name: Test building the Alpine layer on tmpfs
+        if: steps.choose.outputs.agents == 'true'
+        run: >-
+          timeout -k 30s 10m bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results
+          --test_output=all //images/base-alpine:tmpfs_amd64_test
       # The hostile program and the guest's boot need what the launcher needs on
       # a real host. Their tests fail when anything is missing, so they never
       # pass by skipping.

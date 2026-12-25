@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -49,7 +50,9 @@ func TestRebuildAccount(t *testing.T) {
 			func() (llmgateway.Credential, error) {
 				reads++
 
-				return llmgateway.Credential{Token: token, AccountID: accountID}, nil
+				return llmgateway.Credential{
+					Token: token, AccountID: accountID, ExpiresAt: time.Time{},
+				}, nil
 			}, unlimited,
 		)
 

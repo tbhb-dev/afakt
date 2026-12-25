@@ -151,7 +151,7 @@ All traffic shares the guest connection, from the guest agent to the proxy. It's
 | A name lookup | `POST /dns-query` |
 | IP packets, later | `POST /.well-known/masque/ip/TARGET/PROTOCOL/` (proposed) |
 
-Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code for this, which nothing uses yet, answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
+Each connection is a request of its own. `200` means that the supervisor has connected, and `403` means that a rule refused it. The code on a Mac answers `502` for a refusal too. There's no second path to the server's services beside these requests, so the rules and limits on this page apply to them too.
 
 ### UDP streams
 
@@ -279,7 +279,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | TCP connections to the name server in the guest | 64. It closes any more at once. UDP has no limit |
 | Open connections to one name and port | 1,024, from the local port range |
 | Data in flight for each stream | 64 KiB |
-| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Refused connections to other names count toward neither |
+| Connections to the LLM gateway | 16 of the 64 streams. The host also allows at most 64 new ones in any second. Connections to other names count toward neither |
 | Connections to the MCP gateway, later | 16 more of the 64 (proposed) |
 | Looking up a name and connecting to it | 10 seconds for both together. With more than one address, each attempt gets a share of the time that's left |
 | A write that can't go on, in either direction | 2 minutes, then the stream resets. A connection to the model proxy has 5 minutes |
@@ -338,38 +338,44 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **Without an LLM profile, a workload has no network at all.** With one, it gets to `llm.afakt.internal`, and the host doesn't open any other connection for it. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+**A local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and with `--local` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
-**The guest already has the first step:**
+**The guest has its part:**
 
 - **The guest sets its network up once,** when the host's first `container.create` arrives and before the container exists. The name server starts first, then `/etc/resolv.conf` gets its address, `127.0.0.53`. The capture of connections comes last. In a test on Linux, the sign-in and these steps took less than 0.1 seconds together.
 - **It needs the loopback device.** `afakt-guest-init` brings that up before anything else in the network starts.
 - **If one part fails, the container doesn't start.** The error identifies the part, such as `container did not start: set up the network: the guest's name server did not start`. The guest's own text stays out of that message.
-- **The host sends the one name, and only for a workload with an LLM profile.** It refuses every other tunnel. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **The host sends names that need an address before the container starts.** Today that's `llm.afakt.internal`, and only for a workload with an LLM profile.
+- **Public names get an address when a program looks them up.** The guest's name server answers by itself, with a virtual IP address from `100.127.0.0/16` and `fd61:6661:6b74::/64`, and doesn't ask the host. It has room for 65,534 names until the virtual machine stops. Then a new name gets `SERVFAIL`.
+- **A connection to an address without a name** goes to the host with the address in place of the name.
+- **Tasks have no list of ports yet,** so a program can use every port.
 - **The network ends with the session.** A save doesn't wait for open connections.
 
-A program in the container sees this, each within milliseconds:
+A program in the container sees this:
 
 | Attempt | Result |
 | --- | --- |
-| A name that isn't on the host's list | The name doesn't exist |
-| An IP address, or a port that the host refuses | A connection that resets |
-| UDP | `operation not permitted` |
+| A lookup of a public name, also one that doesn't exist | A virtual IP address, at once |
+| A connection to a name that doesn't exist | A connection that resets |
+| An address or a name that the host refuses | A connection that resets |
+| A server that doesn't accept the connection | A connection that resets, after at most 10 seconds |
+| A lookup of another record type, such as `TXT`, `MX`, or `SRV` | No records |
+| A name under `localhost`, or one under `afakt.internal` that the host didn't send | The name server says that the name doesn't exist |
+| UDP to another computer | `operation not permitted` |
 
 **Programs of one workload can see each other's open connections** and their addresses. They share the network, so `/proc/net/tcp` shows the connections of all.
 
-Still planned for the first step:
+**The host connects each tunnel:**
 
-- **The code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
-- **The host connects tunnels to other servers.** IP streams and UDP come later.
-- **The built-in deny list is the only rule at first.** With `--local`, a person can also add `--allow-private ADDRESS:PORT` exceptions at launch for private IPv4 addresses (RFC 1918), except the host's own addresses. No server sends other rules.
-
-The connection to the model is there:
-
+- **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
-- **`modelDialer` decides.** This code in `internal/bootstrap/workload` accepts only this name on port 443, in this one spelling. It refuses everything else without a lookup, and the guest gets the same refusal each time. The reason is only in the log on the host.
-- **The log `ID.model.log` has a line for each connection to the model and each refusal of another kind,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
+- **`modelDialer` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **An idle connection has no time limit.** A write that can't go on resets the connection after 2 minutes, or 5 for the model.
+- **The log `ID.model.log` has a line for each connection, to the model or not, and each refusal of another kind,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 - **Refusals by an address rule or an internal name go to the supervisor's log,** with or without an LLM profile, and aren't repeated in `ID.model.log`. The first refusal of each target under a rule writes a warning line (`WARN refused a connection of the guest name=... port=... protocol=tcp rule="..." reason="..."`, prefixed with the timestamp) before returning the refusal to the guest. Each rule records at most 1,000 different targets. On target 1,001, it writes one line saying that the rule's list is full, and then nothing more for that rule. `afakt workload view --local ID` prints the log's full path in `Log` (and `log` in JSON). `delete` and `run --rm` remove this file.
+- **The supervisor's log also has a line for each other connection that the public dialer couldn't make,** including one to a name that doesn't exist. In any 10 minutes, it gets at most 100 of these lines, and `unlogged` in a line counts the ones that are missing before it.
+
+**Other parts of this page are still plans.** A lookup doesn't go to the host, which means that DNS over HTTPS, saved answers, and `NXDOMAIN` for a refused name don't exist yet. A query over UDP to another resolver fails, and one over TCP goes out like any connection. Rules, UDP, IP streams, and most of [what afakt records](#what-afakt-records) come later. The code in the guest runs in `afakt-guest-init`, which does the guest agent's work on this page. s6 and `afakt-guest-agent` come after that. Until then, a crash in this code ends the virtual machine, because `afakt-guest-init` is the first process of the guest.
 
 ## Open questions
 
