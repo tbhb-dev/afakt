@@ -173,7 +173,7 @@ func TestAnswers(t *testing.T) {
 
 	const limits = "Set-Cookie: a=b\r\nConnection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
 
-	away := strings.Replace(whole, "200 OK\r\n", "307 Away\r\nLocation: https://e.test/\r\n"+limits, 1)
+	away := strings.Replace(whole, "200 OK\r\n", "307 Go\r\nLocation: https://e.test\r\n"+limits, 1)
 
 	for name, test := range map[string]struct {
 		reply string
