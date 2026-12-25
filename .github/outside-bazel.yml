@@ -50,6 +50,8 @@ docs-latest.yml:
   Build the docs: Deploying; copies the site out of Bazel.
   Install Wrangler: Deploying.
   Deploy and check the address: Deploying.
+fuzz.yml:
+  Fuzz each target for a minute: Looks for new inputs, which no cached result can do; rules_go can't build for it.
 mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
