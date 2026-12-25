@@ -426,7 +426,7 @@ The host works out everything that depends on policy or on the image's configura
 | `names` | Up to 64 DNS names in lower case, up to 253 characters each, without a final dot | The names that programs can look up. The guest makes up an address for each, and every other name doesn't exist. The host still decides about each connection |
 | `ca_certificate` | PEM, up to 8,192 characters | The certificate of the workload's own authority, and nothing else. The container has it as `/.afakt/ca/afakt.pem`. The host checks it before sending, and the guest checks it again |
 
-**The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The guest ignores `names` so far. The other fields join with the code that applies them.
+**The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The other fields join with the code that applies them.
 
 Requests must include each field except `args`, `working_dir`, `image_env`, `env`, `resources`, `addons`, `names`, and `ca_certificate`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
 
@@ -507,6 +507,7 @@ The values mean:
 | `home_seed_too_large` | `-32003` | The image's home folder needs more than half the home disk |
 | `scratch_full` | `-32004` | No space for a writable layer or a volume |
 | `containerd_not_ready` | `-32006` | No containerd after 15 s |
+| `network_names`, `network_dns`, `network_resolver`, `network_capture`, `network_setup` | `-32603` | This part of the guest's network didn't start, or an unknown one with `network_setup`. A later call gets the same error, and there's no container |
 | `addon_not_ready`, `create_failed` | `-32603` | The add-on's check failed, or anything else |
 
 **The other calls** take the container's `name`. Their error codes are proposals:
@@ -1149,6 +1150,7 @@ At the host's end are sessions, network tunnels, calls on the control stream, an
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
 - **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
 - **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor's code serves `exec`, `attach`, `signal`, and `health` for the control socket, but no program or virtual machine uses that yet. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, containerd still sends it a signal, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
+- **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.
 - **A repeated `container.start`:** if the first request still runs, the same one waits for it. The answer is then `started: false` or the first one's error. The host drops a second answer to a start, even an error. It still expects the container's exit then.
 - **Starts during a shutdown:** the guest first refuses new starts and cancels the ones in progress. It ends each process that starts after that. Only then does it end all processes and save the disk, and `saved` has only `workspace`. A start that hangs is an error, so that a save can fail in time. It's an error too if containerd couldn't end the process of a failed start, because that may still run. Each new try to stop also tries again to end it.
