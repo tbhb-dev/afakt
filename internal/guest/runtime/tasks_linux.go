@@ -270,14 +270,15 @@ func (w *Workload) startExec(
 		return err //nolint:wrapcheck // Exec adds what was being done.
 	}
 
-	return begin(ctx, command)
+	return begin(ctx, command, nil)
 }
 
 // describe turns process 1 of the spec into the command, with the limits of the
 // container. It's the run user's, also beside a process 1 of another user.
 func (w *Workload) describe(ctx context.Context, spec *oci.Spec, params guestv1.ExecParams) error {
 	command, process := w.create, spec.Process
-	command.Hold, command.Args, command.Security.Main = false, &params.Command.Args, &w.create.Security.Exec
+	command.Hold, command.Tty = false, false
+	command.Args, command.Security.Main = &params.Command.Args, &w.create.Security.Exec
 	command.WorkingDir = new(cmp.Or(value(params.Command.Dir), value(w.create.WorkingDir), "/"))
 	command.Env = new(slices.Concat(value(w.create.Env), value(params.Command.Env)))
 

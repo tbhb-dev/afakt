@@ -181,7 +181,7 @@ func runCommand(t *testing.T, program string) *running {
 
 	command.Process = process
 
-	err = begin(t.Context(), command)
+	err = begin(t.Context(), command, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

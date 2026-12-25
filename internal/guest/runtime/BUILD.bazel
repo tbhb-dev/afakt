@@ -59,6 +59,7 @@ go_test(
     name = "runtime_test",
     srcs = [
         "groups_linux_test.go",
+        "main_linux_test.go",
         "memory_linux_test.go",
         "process_linux_test.go",
         "settings_linux_test.go",
@@ -83,6 +84,7 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
             "//vendor/github.com/containerd/containerd/v2/pkg/oci",
             "//vendor/github.com/containerd/errdefs",
+            "//vendor/github.com/creack/pty",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/pgregory.net/rapid",
@@ -98,6 +100,7 @@ go_test(
             "//vendor/github.com/containerd/containerd/v2/pkg/namespaces",
             "//vendor/github.com/containerd/containerd/v2/pkg/oci",
             "//vendor/github.com/containerd/errdefs",
+            "//vendor/github.com/creack/pty",
             "//vendor/github.com/opencontainers/runtime-spec/specs-go",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/pgregory.net/rapid",
