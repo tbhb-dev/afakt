@@ -22,6 +22,8 @@ x-afakt-code:
     names: [maxFrameBytes, maxFramesPerSecond]
   - file: internal/adapter/inbound/guestconn/session.go
     names: [maxStreams]
+  - file: internal/adapter/inbound/guestconn/control.go
+    names: [abandonedSet, maxAbandoned]
 x-afakt-values:
   - text: 64 KiB
     file: internal/support/guestconn/message.go
@@ -38,6 +40,9 @@ x-afakt-values:
   - text: "144"
     file: internal/adapter/inbound/guestconn/session.go
     code: "maxStreams = 144"
+  - text: 4,096 abandoned calls
+    file: internal/adapter/inbound/guestconn/control.go
+    code: "maxAbandoned = 4096"
 x-afakt-requirements:
   - id: message-size
     text: The host refuses a message over 64 KiB before it allocates memory for it.
@@ -66,6 +71,15 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/inbound/guestconn/control_test.go#TestBadMessages
         shows: stand-in
+  - id: unasked-answer
+    text: An answer that the host didn't ask for ends the session.
+    evidence:
+      - test: internal/adapter/inbound/guestconn/control_test.go#TestUnknownAnswersEndSession
+        shows: stand-in
+      - test: internal/adapter/inbound/guestconn/control_test.go#TestAbandonedLimit
+        shows: stand-in
+      - test: internal/adapter/inbound/guestconn/control_test.go#TestLateAndUnknownAnswers
+        shows: stand-in
 ---
 
 # Limits on guest messages (C6)
@@ -86,6 +100,8 @@ x-afakt-requirements:
 
 A message that doesn't fit its schema ends the session, and with it the workload. A frame over a limit does the same.
 
+An answer that the host didn't ask for also ends the session. Late ones are different: when the host has given up on a call because the guest was slow, it ignores one answer to that call. It remembers the last 4,096 abandoned calls.
+
 ## Requirements
 
 | What must be true | Tests |
@@ -95,6 +111,7 @@ A message that doesn't fit its schema ends the session, and with it the workload
 | A guest that breaks a limit on HTTP/2 frames loses its session. | `TestRawGuests`, `TestLimitsArePerSecond` |
 | The guest can have 144 streams open at a time. | None |
 | A message that doesn't fit its schema ends the session. | `TestBadMessages` |
+| An answer that the host didn't ask for ends the session. | `TestUnknownAnswersEndSession`, `TestAbandonedLimit`, `TestLateAndUnknownAnswers` |
 
 ## Limits
 
@@ -103,4 +120,4 @@ A message that doesn't fit its schema ends the session, and with it the workload
 
 ## Source files
 
-[`message.go`](../../../../../../../../internal/support/guestconn/message.go) and [`tunnel.go`](../../../../../../../../internal/support/guestconn/tunnel.go) read messages and output. [`guard.go`](../../../../../../../../internal/adapter/inbound/guestconn/guard.go) counts the frames, and [`session.go`](../../../../../../../../internal/adapter/inbound/guestconn/session.go) limits the streams.
+[`message.go`](../../../../../../../../internal/support/guestconn/message.go) and [`tunnel.go`](../../../../../../../../internal/support/guestconn/tunnel.go) read messages and output. [`guard.go`](../../../../../../../../internal/adapter/inbound/guestconn/guard.go) counts the frames, and [`session.go`](../../../../../../../../internal/adapter/inbound/guestconn/session.go) limits the streams. [`control.go`](../../../../../../../../internal/adapter/inbound/guestconn/control.go) matches the answers with the calls.
