@@ -42,6 +42,8 @@ If you close the terminal, the shell and what runs in it stay in the workload. T
 
 A `SIGTERM` to `afakt` kills the shell. Other programs that it started can stay.
 
+Ctrl-C or a `SIGTERM` before the shell has opened also kills it, [as for a command of `exec`](afakt-workload-exec.1.md#interrupts-and-disconnects).
+
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
 When you resize the window, programs in the shell get the new size.

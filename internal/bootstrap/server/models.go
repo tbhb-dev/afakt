@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
@@ -26,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
@@ -55,9 +57,20 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 func newGateway(
 	log *slog.Logger, profiles *llmprofiles.Service, dial llmupstream.Dial, roots *x509.CertPool,
 ) *llmgateway.Gateway {
-	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log)
+	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
+		providerTimeout(faults.LogReporter{Log: log}))
 
 	return llmgateway.NewGateway(profiles, forwarder, defaultProject)
+}
+
+func providerTimeout(reporter faults.Reporter) func(context.Context) {
+	return func(ctx context.Context) {
+		reporter.Report(ctx, faults.Report{
+			Fault: faults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
+			Since: time.Now(), Tries: 1, Source: "llmgateway.forward",
+			LastError: "no response head within the time limit",
+		})
+	}
 }
 
 // countedGateway counts each model request in requests until its answer ends, and

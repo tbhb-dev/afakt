@@ -27,6 +27,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPinnedImageGone"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -38,6 +40,8 @@ x-afakt-code:
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchVM, fetchContainer]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [PullImage, pullFailure]
 ---
 
 # The image registry doesn't answer
@@ -63,6 +67,7 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 - **The VM image** boots from the cache without the registry, once it's there.
 - **A container image by digest** does too, such as `--image debian@sha256:` with the rest of the digest.
 - **A container image by tag** always needs the registry.
+- **afakt's private image** always needs it too, even by digest, because each pull checks the signature again. The check also needs the public keys of `sigstore`. afakt saves a copy of them, and uses it while it's valid. No command pulls this image yet.
 
 ## Detection
 
@@ -79,6 +84,8 @@ These count as this fault:
 A registry that refuses the image, or doesn't have it, did answer. That's an error of the kind `failure`.
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
+
+For the private image, the error is `image-pull-failed` with a reason in afakt's own words, such as `the registry or the download failed` or `Sigstore's trusted root can't be loaded`.
 
 ## Handling
 
