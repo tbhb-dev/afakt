@@ -295,8 +295,10 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
         steps = [call for call in log if call[1] == agent and call[0] != "launched"]
         assert [call[0] for call in steps] == ["launch", "wait", "log", "clean"]
         assert steps[-1][2:] == ["--force", agent]
-    log = trial()[3]
+    code, _, err, log = trial({"codey-2": {"clean": 1}})
     assert len({call[1] for call in log if call[0] == "launch"}) == 16
+    stuck = [call[1] for call in log if "-codey-2-" in call[1]][-1]
+    assert (code, err) == (2, f"Agent use: couldn't clean {stuck}\n")
 
 
 @posix
@@ -342,7 +344,7 @@ def test_skipped_models(answers: Path, trial: Trial) -> None:
 @pytest.mark.parametrize(
     "scenario",
     [
-        ({"codey-1": {"refuse": 3}}, "codey-1: launch exited 3"),
+        ({"codey-1": {"refuse": 3, "kill": 1}}, "codey-1: launch exited 3"),
         ({"codey-1": {"fail": 124}}, "codey-1: wait exited 124"),
         ({"codey-1": {"interrupt": 1}}, "interrupted"),
     ],
@@ -354,17 +356,18 @@ def test_stops_every_run(
     # codey-1 ends the test once codey-3 waits. Then claudia-3 is still in its
     # launch, three runs are in their waits, and codey-noprops-1 is queued.
     case["codey-1"]["launch_until"] = ["wait", "codey-3"]
-    case["claudia-3"] = {"launch_until": ["kill", "claudia-3"]}
+    case["claudia-3"] = {"launch_until": ["kill", "claudia-3"], "clean": 1}
     for folder in ("claudia-2", "codey-2", "codey-3"):
         case[folder] = {"wait_until": ["kill", folder]}
     code, out, err, log = trial(case)
     assert code == 2
-    assert reason in err
     assert "secret-host" not in out + err
     assert (answers / "claudia-1/answer.tsx").exists()
     launched = {call[1] for call in log if call[0] == "launch"}
     assert cleaned(log) == launched
     assert len(launched) == 7  # Nothing starts after the failure.
+    [stuck] = [name for name in launched if "-claudia-3-" in name]
+    assert err == f"Agent use: couldn't clean {stuck}\nAgent use: {reason}\n"
     for agent in launched:
         steps = [call[0] for call in log if call[1] == agent]
         assert "clean" in steps[steps.index("launched") :]

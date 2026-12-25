@@ -76,7 +76,7 @@ def write_briefs(options: Options, answers: Path) -> None:
         print(options.answers / name)
 
 
-def tool_env() -> dict[str, str]:
+def bazel_env() -> dict[str, str]:
     env = {
         key: value
         for key, value in os.environ.items()
@@ -120,7 +120,7 @@ def test_answers(workspace: Path, labels: list[str]) -> Summaries:
         result = subprocess.run(  # nosec B603 B607
             [*command, f"--build_event_json_file={events}", *labels],
             cwd=workspace,
-            env=tool_env(),
+            env=bazel_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -182,17 +182,12 @@ def check_answers(
         print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
         row = Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
         runs.append(row)
-    show_failures(runs, labels, summaries)
-    return runs
-
-
-def show_failures(
-    runs: list[Run], labels: dict[str, dict[str, str]], summaries: Summaries
-) -> None:
     for run in runs:
+        name = run["name"]
         for check, status in run["checks"].items():
             if status != "PASSED":
-                show_logs(run["name"], check, summaries[labels[run["name"]][check]][1])
+                show_logs(name, check, summaries[labels[name][check]][1])
+    return runs
 
 
 def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
@@ -211,7 +206,7 @@ def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
     result = subprocess.run(  # nosec B603 B607
         ["tbhbdev", "agent", *args],
         cwd=workspace,
-        env=tool_env(),
+        env=bazel_env(),
         capture_output=True,
         text=True,
         errors="replace",
@@ -230,10 +225,10 @@ def save_answer(folder: Path, reply: str) -> dict[str, str]:
     return {}
 
 
-# Returns the reason for each reply that can't be saved.
+# Returns why each unsaved reply failed, and whether a run is left uncleaned.
 def launch_runs(
     component: str, workspace: Path, answers: Path, plan: dict[str, dict[str, str]]
-) -> dict[str, str]:
+) -> tuple[dict[str, str], bool]:
     suffix = secrets.token_hex(3)
     stop = threading.Event()
     live: set[str] = set()
@@ -246,6 +241,10 @@ def launch_runs(
             message = f"{folder}: {args[0]} exited {code}"
             raise ValueError(message)
         return output
+
+    def clean(agent: str) -> None:
+        if not tbhbdev(workspace, "clean", "--force", agent)[0]:
+            live.discard(agent)
 
     def exercise(folder: str, model: dict[str, str]) -> None:
         if stop.is_set():
@@ -265,8 +264,7 @@ def launch_runs(
             return
         call(folder, "wait", agent)
         failures.update(save_answer(answers / folder, call(folder, "log", agent)))
-        tbhbdev(workspace, "clean", "--force", agent)
-        live.discard(agent)
+        clean(agent)
 
     with ThreadPoolExecutor(AT_ONCE) as pool:
         futures = [pool.submit(exercise, *run) for run in plan.items()]
@@ -282,9 +280,12 @@ def launch_runs(
             pool.shutdown()
             for agent in live.copy():
                 tbhbdev(workspace, "kill", agent)
-                tbhbdev(workspace, "clean", "--force", agent)
+                clean(agent)
             raise
-    return failures
+        finally:
+            for agent in sorted(live):
+                print(f"Agent use: couldn't clean {agent}", file=sys.stderr)
+    return failures, bool(live)
 
 
 def run_agents(options: Options, workspace: Path, answers: Path) -> int:
@@ -306,7 +307,7 @@ def run_agents(options: Options, workspace: Path, answers: Path) -> int:
     answers.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(answers)
     write_briefs(options, answers)
-    failures = launch_runs(options.component, workspace, answers, plan)
+    failures, uncleaned = launch_runs(options.component, workspace, answers, plan)
     runs = check_answers(options, workspace, answers, failures)
     finish(options, answers, runs, skipped=skipped)
     passed = {run["name"]: run["passed"] for run in runs}
@@ -327,7 +328,7 @@ def run_agents(options: Options, workspace: Path, answers: Path) -> int:
         count = f"{len(skipped)} of {len(config['models'])}"
         print(f"Not a full pass: {count} models didn't run.")
     unsupported = any(why.startswith("no ") for why in skipped.values())
-    return exit_code(runs, failed=failed) or int(unsupported)
+    return 2 if uncleaned else exit_code(runs, failed=failed) or int(unsupported)
 
 
 def check_saved(options: Options, workspace: Path, answers: Path) -> int:
