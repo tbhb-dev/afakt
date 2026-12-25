@@ -12,7 +12,7 @@ import (
 	"path"
 )
 
-// ErrMigration means a migration failed, now or at an earlier open.
+// ErrMigration means a migration failed. It left nothing behind.
 var ErrMigration = errors.New("migrate database")
 
 // The errors of a database whose recorded version isn't this program's.
@@ -22,19 +22,6 @@ var (
 	)
 	ErrTooNew = errors.New("the database is newer than this afakt: run the newer version of afakt")
 )
-
-// Dirty reports a failed migration and how to clear its record.
-func Dirty(version int) error {
-	repair := "delete the row in schema_migrations"
-	if version > 1 {
-		repair = fmt.Sprintf("set schema_migrations to version %d and dirty false", version-1)
-	}
-
-	const advice = "%w: Dirty database version %d: fix the cause, " +
-		"check that it left nothing behind, then %s"
-
-	return fmt.Errorf(advice, ErrMigration, version, repair)
-}
 
 // Dialect is what differs between the databases when they migrate.
 type Dialect struct {
@@ -62,6 +49,7 @@ func Migrate(ctx context.Context, database *sql.DB, migrations fs.FS, dialect Di
 	}
 	defer func() { _ = transaction.Rollback() }()
 
+	// The column dirty is always false. It stays because databases in use have it.
 	const create = `CREATE TABLE IF NOT EXISTS schema_migrations
 		(version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL)`
 
@@ -86,8 +74,8 @@ func Migrate(ctx context.Context, database *sql.DB, migrations fs.FS, dialect Di
 	return nil
 }
 
-// apply runs the files that follow version and commits their record. A failed
-// file leaves only its record, so that later starts don't run it again.
+// apply runs the files that follow version, then records the last one. Any error
+// leaves the transaction uncommitted, so that the next start tries again.
 func apply(
 	ctx context.Context,
 	transaction *sql.Tx,
@@ -95,8 +83,6 @@ func apply(
 	files []string,
 	version int,
 ) error {
-	var failed error
-
 	for index, file := range files {
 		if index < version {
 			continue
@@ -107,43 +93,29 @@ func apply(
 			return fmt.Errorf("read migration: %w", err)
 		}
 
-		_, err = transaction.ExecContext(ctx, "SAVEPOINT migration")
+		_, err = transaction.ExecContext(ctx, string(body))
 		if err != nil {
-			return fmt.Errorf("%w", err)
+			return fmt.Errorf("%s: %w", path.Base(file), err)
 		}
-
-		version = index + 1
-
-		_, failed = transaction.ExecContext(ctx, string(body))
-		if failed == nil {
-			continue
-		}
-
-		failed = fmt.Errorf("%s: %w", path.Base(file), failed)
-
-		// Some errors end the whole transaction in SQLite. Without the savepoint,
-		// a record would then be on its own, outside of any transaction.
-		_, err = transaction.ExecContext(ctx, "ROLLBACK TO SAVEPOINT migration")
-		if err != nil {
-			return errors.Join(failed, err)
-		}
-
-		break
 	}
 
 	// TRUNCATE fails where PostgreSQL preloads Apache AGE without the extension.
 	_, err := transaction.ExecContext(ctx, "DELETE FROM schema_migrations")
 	if err == nil {
-		const insert = "INSERT INTO schema_migrations (version, dirty) VALUES ($1, $2)"
+		const insert = "INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)"
 
-		_, err = transaction.ExecContext(ctx, insert, version, failed != nil)
+		_, err = transaction.ExecContext(ctx, insert, len(files))
 	}
 
 	if err == nil {
 		err = transaction.Commit()
 	}
 
-	return errors.Join(failed, err)
+	if err != nil {
+		return fmt.Errorf("write migration record: %w", err)
+	}
+
+	return nil
 }
 
 // Querier is a database or one of its transactions.
@@ -154,20 +126,16 @@ type Querier interface {
 // Compare returns the recorded version, with an error unless it's latest. A
 // table without a record counts as version zero.
 func Compare(ctx context.Context, database Querier, latest int) (int, error) {
-	var (
-		version int
-		dirty   bool
-	)
+	var version int
 
-	const query = "SELECT version, dirty FROM schema_migrations"
+	// An older afakt could record a failed file, which it had undone, as dirty.
+	const query = "SELECT version - CASE WHEN dirty THEN 1 ELSE 0 END FROM schema_migrations"
 
-	err := database.QueryRowContext(ctx, query).Scan(&version, &dirty)
+	err := database.QueryRowContext(ctx, query).Scan(&version)
 
 	switch {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		err = fmt.Errorf("read migration record: %w", err)
-	case dirty:
-		err = fmt.Errorf("%w", Dirty(version))
 	case version < latest:
 		err = fmt.Errorf("%w (database %d, afakt %d)", ErrTooOld, version, latest)
 	case version > latest:

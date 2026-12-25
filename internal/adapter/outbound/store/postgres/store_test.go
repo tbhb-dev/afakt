@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,13 +113,57 @@ func TestProperties(t *testing.T) {
 func TestMigrations(t *testing.T) {
 	t.Parallel()
 
-	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+	storetest.Migrations(t, postgres.Migrations(), func(t *testing.T) (func() error, *sql.DB) {
 		t.Helper()
 
 		path := emptySchema(t)
 
 		return func() error { return open(t.Context(), path) }, storetest.OpenSQL(t, "pgx", path)
 	})
+}
+
+func TestMigrationLockTimeout(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	openStore(t, path)
+
+	database := storetest.OpenSQL(t, "pgx", path)
+
+	// Migration 12 changes a table that a reader still holds.
+	const rewind = "DROP TABLE deployments; UPDATE schema_migrations SET version = 11"
+
+	_, err := database.ExecContext(t.Context(), rewind)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := database.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = reader.Rollback() }()
+
+	_, err = reader.ExecContext(t.Context(), "SELECT FROM secret_audit_events")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const reason = "0012_allow_profile_load_audit.up.sql: " +
+		"ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
+
+	impatient := path + " lock_timeout=100"
+
+	err = open(t.Context(), impatient)
+	if err == nil || !strings.HasSuffix(err.Error(), "migrate database: "+reason) {
+		t.Fatalf("got %v, want %s", err, reason)
+	}
+
+	err = errors.Join(reader.Rollback(), open(t.Context(), impatient))
+	if err != nil {
+		t.Fatalf("the start after the lock ended: %v", err)
+	}
 }
 
 //nolint:ireturn // The contract takes the port.

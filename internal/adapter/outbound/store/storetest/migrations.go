@@ -6,13 +6,14 @@ package storetest
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"io/fs"
 	"regexp"
 	"strings"
 	"testing"
 )
 
-// The sixth migration is the one that the failure test stops.
-const latestMigration, failedMigration = 14, 6
+const latestMigration = 14
 
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(
@@ -25,9 +26,15 @@ var failure = regexp.MustCompile(
 type EmptyDatabase func(t *testing.T) (open func() error, database *sql.DB)
 
 // Migrations checks that opening records each migration once, and that a failed
-// one stops later opens.
-func Migrations(t *testing.T, empty EmptyDatabase) {
+// one leaves nothing behind, so that a later open works.
+func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 	t.Helper()
+
+	t.Run("numbers the files without gaps", func(t *testing.T) {
+		t.Parallel()
+
+		checkNumbers(t, migrations)
+	})
 
 	t.Run("records each migration once", func(t *testing.T) {
 		t.Parallel()
@@ -36,11 +43,11 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 		// A second run of any migration would fail: none tolerates its own work.
 		for range 2 {
 			must(t, open())
-			checkRecord(t, database, latestMigration, false)
+			checkRecord(t, database)
 		}
 	})
 
-	t.Run("stops at a failed migration", func(t *testing.T) {
+	t.Run("tries a failed migration again", func(t *testing.T) {
 		t.Parallel()
 
 		open, database := empty(t)
@@ -56,10 +63,26 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 			t.Fatalf("got %v, want an error like %s", err, failure)
 		}
 
-		checkFailure(t, database)
+		// The files before it worked, and don't stay either.
+		for _, table := range []string{"schema_migrations", "projects", "workload_execs"} {
+			checkAbsent(t, database, table)
+		}
+
 		execute(t, database, "DROP TABLE blocker")
-		checkRefusal(t, open(), "Dirty database version 6")
-		checkFailure(t, database)
+		must(t, open())
+		checkRecord(t, database)
+	})
+
+	t.Run("repeats what an older version marked as failed", func(t *testing.T) {
+		t.Parallel()
+
+		open, database := empty(t)
+		must(t, open())
+		execute(t, database, "DROP TABLE deployments")
+		execute(t, database, "UPDATE schema_migrations SET dirty = true")
+		must(t, open())
+		checkRecord(t, database)
+		execute(t, database, "SELECT id FROM deployments")
 	})
 }
 
@@ -87,6 +110,26 @@ func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
 	must(t, err)
 }
 
+// checkNumbers expects each file's number to be its place, which counts as its
+// version.
+func checkNumbers(t *testing.T, migrations fs.FS) {
+	t.Helper()
+
+	files, err := fs.Glob(migrations, "migrations/*")
+	must(t, err)
+
+	for index, file := range files {
+		want := fmt.Sprintf("migrations/%04d_", index+1)
+		if !strings.HasPrefix(file, want) {
+			t.Fatalf("got %s, want %s*", file, want)
+		}
+	}
+
+	if len(files) != latestMigration {
+		t.Fatalf("got %d files, want %d", len(files), latestMigration)
+	}
+}
+
 func checkRefusal(t *testing.T, err error, want string) {
 	t.Helper()
 
@@ -95,28 +138,20 @@ func checkRefusal(t *testing.T, err error, want string) {
 	}
 }
 
-// checkFailure expects the sixth migration to have left nothing but its record.
-func checkFailure(t *testing.T, database *sql.DB) {
-	t.Helper()
-
-	checkRecord(t, database, failedMigration, true)
-	checkAbsent(t, database, "workload_execs")
-	checkAbsent(t, database, "outbox_messages")
-}
-
-func checkRecord(t *testing.T, database *sql.DB, version int, dirty bool) {
+// checkRecord expects a database with every migration.
+func checkRecord(t *testing.T, database *sql.DB) {
 	t.Helper()
 
 	var (
-		gotVersion int
-		gotDirty   bool
+		version int
+		dirty   bool
 	)
 
 	const query = "SELECT version, dirty FROM schema_migrations"
-	must(t, database.QueryRowContext(t.Context(), query).Scan(&gotVersion, &gotDirty))
+	must(t, database.QueryRowContext(t.Context(), query).Scan(&version, &dirty))
 
-	if gotVersion != version || gotDirty != dirty {
-		t.Fatalf("recorded %d, dirty %t: want %d, dirty %t", gotVersion, gotDirty, version, dirty)
+	if version != latestMigration || dirty {
+		t.Fatalf("recorded %d, dirty %t: want %d", version, dirty, latestMigration)
 	}
 }
 

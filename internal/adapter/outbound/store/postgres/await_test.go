@@ -53,7 +53,7 @@ func TestAwaitRefusals(t *testing.T) {
 
 	for change, want := range map[string]error{
 		"SET version = 99": records.ErrTooNew,
-		"SET dirty = true": records.ErrMigration,
+		"SET dirty = true": records.ErrTooOld,
 		"SET version = 7":  records.ErrTooOld,
 	} {
 		t.Run(change, func(t *testing.T) {
