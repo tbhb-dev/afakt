@@ -74,15 +74,24 @@ genrule(
 
 sidebar_configs()
 
+# Always write a build-time copy (or `null` when absent), so deleting rule-changes.json
+# can't leave a stale file behind in Bazel's output tree.
+genrule(
+    name = "rule_changes",
+    srcs = glob(
+        ["rule-changes.json"],
+        allow_empty = True,
+    ),
+    outs = ["rule-changes.build.json"],
+    cmd = "if [ -n '$(SRCS)' ]; then cp '$(SRCS)' $@; else printf 'null\\n' > $@; fi",
+)
+
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
 ) + glob(
-    # The jobs that publish the site write these files with page-dates.mjs and rule-changes.mjs.
-    [
-        "page-dates.json",
-        "rule-changes.json",
-    ],
+    # The jobs that publish the site write page-dates.json with page-dates.mjs.
+    ["page-dates.json"],
     allow_empty = True,
 ) + [
     "astro.config.mjs",
@@ -93,6 +102,7 @@ SITE = glob(
     "rule-changes.mjs",
     "rules-confirmed.json",
     "tsconfig.json",
+    ":rule_changes",
     ":schema",
     ":sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",

@@ -8,7 +8,7 @@ import { draftTopics, unchanged, unknown, unpublished, type Drafts } from "../re
 const { count, end, topics, unapproved } = Astro.props as Drafts
 ---
 <div class="rule-drafts" data-pagefind-ignore>
-  {end ? <p>Confirm up to commit <a href={end.href}><code>{end.hash}</code></a>.</p> : <p><Prose text={unknown} /></p>}
+  {end ? <p>This page shows the rules of <code>main</code> at commit <a href={end.href}><code>{end.hash}</code></a>. A confirmation names this commit.</p> : <p><Prose text={unknown} /></p>}
   {count === 0 && <p>{unchanged}</p>}
   {topics.map(({ title, href, entries }) => (
     <section>
@@ -23,17 +23,18 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
             {entry.unpublished && <span><Prose text={unpublished} /></span>}
           </p>
           <dl>
-            {entry.fields.map(({ label, before, now }) => (<>
+            {entry.fields.map(({ label, note, before, now }) => (<>
               <dt>{label}</dt>
               <dd class="draft-values">
+                {note && <p class="draft-note">{note}</p>}
                 {(entry.both ? [["Before", before], ["Now", now]] as const : [["", now ?? before]] as const).map(([side, value]) => (
                   <div>
                     {side && <strong>{side}</strong>}
-                    {value ? (
+                    {value === undefined ? <p>Not there</p> : value.length === 0 ? <p>None</p> : (
                       <ul class:list={{ "draft-single": value.length === 1 }}>
                         {value.map(item => <li>{item.map((parts, i) => <>{i > 0 && <br />}<Prose {parts} /></>)}</li>)}
                       </ul>
-                    ) : <p>Not there</p>}
+                    )}
                   </div>
                 ))}
               </dd>
@@ -59,5 +60,6 @@ const { count, end, topics, unapproved } = Astro.props as Drafts
   .draft-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--afakt-docs-content-title-gap); }
   /* The grid spaces these, not the margin between the blocks of a page. */
   .draft-values > div { min-width: 0; margin-block-start: 0; }
+  .draft-note { grid-column: 1 / -1; margin-block: 0; }
   .draft-single { list-style: none; padding: 0; }
 </style>

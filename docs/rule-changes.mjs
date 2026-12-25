@@ -64,6 +64,15 @@ const published = Object.fromEntries(lines("ls-tree", "-r", "--name-only", histo
 const local = [...new Set([...Object.keys(published), ...paths])].filter(path => published[path] !== disk[path])
 if (local.length) changes.push({ files: Object.fromEntries(local.map(path => [path, [published[path] ?? null, disk[path] ?? null]])) })
 
+const known = new Set()
+const remember = (path, text) => {
+  known.add(path.slice(0, -5))
+  for (const [, id] of (text ?? "").matchAll(/^  ([a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9]{3}):/gm)) known.add(id)
+}
+for (const [path, text] of Object.entries(published)) remember(path, text)
+for (const { files } of changes) for (const [path, [a, b]] of Object.entries(files)) { remember(path, a); remember(path, b) }
+for (const name of Object.keys(except)) if (!known.has(name)) fail(`docs/rules-confirmed.json: "${name}" in except isn't a rule or a topic in these files.`)
+
 const checksum = createHash("sha256").update(JSON.stringify([Object.entries(disk), confirmedText])).digest("hex")
 writeFileSync("docs/rule-changes.json", JSON.stringify({ end: history[0], changes, since, checksum }) + "\n")
 console.log(`Wrote ${changes.length} changes to the rules up to ${history[0]} to docs/rule-changes.json.`)

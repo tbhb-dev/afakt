@@ -50,14 +50,15 @@ try {
   git("init", "-q", "-b", "main")
   for (const [key, value] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"]]) git("config", key, value)
   write(".gitignore", "/docs/rule-changes.json\n/docs/rules-confirmed.json\n")
-  rule("engineering/go", "a\n")
+  const [a1, a2, a3] = ["  go-002:\n    old\n  go-009:\n    a\n", "  go-009:\n    a2\n", "  go-009:\n    a3\n  go-010:\n    new\n"].map(s => `x-afakt-rules:\n${s}`)
+  rule("engineering/go", a1)
   rule("engineering/go/testing", "b\n")
   const start = commit("Start")
   const unrelated = (write("code.go", "package main\n"), commit("Code alone"))
   // A branch from before the merges.
   git("branch", "late")
-  const first = merge(11, () => rule("engineering/go", "a2\n"))
-  const plain = (rule("engineering/go", "a3\n"), commit("No number"))
+  const first = merge(11, () => rule("engineering/go", a2))
+  const plain = (rule("engineering/go", a3), commit("No number"))
   merge(12, () => git("mv", "docs/src/rules/engineering/go.yaml", "docs/src/rules/engineering/golang.yaml"))
   const end = git("rev-parse", "HEAD")
   publish()
@@ -65,9 +66,9 @@ try {
   confirm(start)
   assert.equal(output().end, end)
   assert.deepEqual(changes(), [
-    [11, { "engineering/go.yaml": ["a\n", "a2\n"] }],
-    ["commit", { "engineering/go.yaml": ["a2\n", "a3\n"] }],
-    [12, { "engineering/go.yaml": ["a3\n", null], "engineering/golang.yaml": [null, "a3\n"] }],
+    [11, { "engineering/go.yaml": [a1, a2] }],
+    ["commit", { "engineering/go.yaml": [a2, a3] }],
+    [12, { "engineering/go.yaml": [a3, null], "engineering/golang.yaml": [null, a3] }],
   ])
   assert.match(output().changes[0].day, /^\d{4}-\d\d-\d\d$/)
 
@@ -75,8 +76,18 @@ try {
   confirm(first, { "go-009": unrelated, "engineering/go/testing": plain })
   assert.deepEqual(output().since, { all: 1, "go-009": 0, "engineering/go/testing": 2 })
 
+  // A removed rule can be confirmed, and a new rule can stay open with a commit from before it existed.
+  confirm(start, { "go-002": first })
+  assert.equal(output().since["go-002"], 1)
+  confirm(end, { "go-010": start })
+  assert.equal(output().since["go-010"], 0)
+
   confirm(start, { "Go 9": start })
   refused(/"Go 9" in except is neither/)
+  confirm(start, { "go-109": start })
+  refused(/"go-109" in except isn't a rule or a topic/)
+  confirm(start, { "engineering/goo": start })
+  refused(/"engineering\/goo" in except isn't a rule or a topic/)
   const side = git("rev-parse", "pr-11")
   confirm(start, { "go-009": side })
   refused(/"go-009" names .* isn't a commit in the first-parent history/)

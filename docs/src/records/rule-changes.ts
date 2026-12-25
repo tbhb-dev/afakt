@@ -59,7 +59,9 @@ function newestFirst(entries: Entry[]) {
  */
 export function compare(output: string | undefined, files: Record<string, string>, confirmed: string) {
   if (output === undefined) return undefined
-  const { end, changes, since, checksum } = JSON.parse(output) as Output
+  const parsed = JSON.parse(output) as Output | null
+  if (parsed === null) return undefined
+  const { end, changes, since, checksum } = parsed
   const sorted = Object.entries(files).sort(([a], [b]) => a < b ? -1 : 1)
   if (createHash("sha256").update(JSON.stringify([sorted, confirmed])).digest("hex") !== checksum) return undefined
 

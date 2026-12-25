@@ -86,6 +86,7 @@ assert.deepEqual(order([two(rule, rule), two(later, rule), two(later, later)]), 
 
 const known = output([go(), go({ "go-001": later })], "{}", { all: 0 })
 assert.equal(compare(undefined, go(), "{}"), undefined)
+assert.equal(compare("null\n", go(), "{}"), undefined)
 assert.equal(compare(known, go(), "{}"), undefined, "A rule changed after the script ran.")
 assert.equal(compare(known, go({ "go-001": later }), '{"all":"x"}'), undefined, "The confirmation changed after the script ran.")
 
@@ -97,8 +98,8 @@ function write(file, text) {
   mkdirSync(dirname(join(root, file)), { recursive: true })
   writeFileSync(join(root, file), text)
 }
-function commit(subject, rules) {
-  if (rules) write("src/rules/engineering/go.yaml", topic(rules, { "x-afakt-rules-status": "draft" }))
+function commit(subject, rules, own = {}) {
+  if (rules) write("src/rules/engineering/go.yaml", topic(rules, { "x-afakt-rules-status": "draft", ...own }))
   git("add", "-A", "docs/src/rules")
   git("commit", "-qm", subject)
   git("fetch", "-q", ".", "+main:refs/remotes/origin/main")
@@ -111,6 +112,7 @@ for (const file of [...readdirSync("docs/src/records").map(name => `records/${na
 }
 symlinkSync(resolve("docs/node_modules"), join(root, "node_modules"))
 write("src/content/docs/guide.md", "---\ntitle: Guide\n---\n")
+write("src/rules/engineering/other.yaml", topic({ "other-001": rule }, { title: "Other topic" }))
 
 async function render(confirmed) {
   write("rules-confirmed.json", JSON.stringify(confirmed))
@@ -120,11 +122,11 @@ async function render(confirmed) {
   const config = await getViteConfig(vite, { root, configFile: false })({ command: "serve", mode: "test" })
   const server = await createServer({ ...config, configFile: false })
   try {
-    const { siteDrafts, draftsMarkdown } = await server.ssrLoadModule("/src/records/rule-drafts.ts")
+    const { drafts, siteDrafts, draftsMarkdown } = await server.ssrLoadModule("/src/records/rule-drafts.ts")
     const { default: RuleDrafts } = await server.ssrLoadModule("/src/components/RuleDrafts.astro")
     const content = siteDrafts()
     const html = await (await AstroContainer.create()).renderToString(RuleDrafts, { props: content })
-    return { count: content.count, html, markdown: await draftsMarkdown(content).text() }
+    return { drafts, count: content.count, html, markdown: await draftsMarkdown(content).text() }
   } finally {
     await server.close()
   }
@@ -132,30 +134,70 @@ async function render(confirmed) {
 
 git("init", "-q", "-b", "main")
 for (const [key, value] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"]]) git("config", key, value)
-const start = commit("Start", { "go-001": rule, "go-002": { ...rule, rule: "Read [the old guide](../../content/docs/gone.md)." } })
-commit("docs(rules): change (#11)", { "go-001": { ...rule, rule: "Do it well." }, "go-002": { ...rule, rule: "Read [the old guide](../../content/docs/gone.md)." } })
+const start = commit("Start", { "go-001": rule, "go-002": { ...rule, rule: "Read [the old guide](../../content/docs/gone.md)." } }, {
+  "x-afakt-relations": { "explained-by": ["../../content/docs/old-guide.md"] },
+})
+commit("docs(rules): change (#11)", { "go-001": { ...rule, rule: "Do it well." }, "go-002": { ...rule, rule: "Read [the old guide](../../content/docs/gone.md)." } }, {
+  "x-afakt-relations": { "explained-by": ["../../content/docs/guide.md"], "see-also": ["./other.yaml"] },
+})
 const end = commit("docs(rules): add and remove (#12)", {
   "go-001": { ...rule, rule: "Do it well." },
   "go-003": { ...rule, rule: "Read [the guide](../../content/docs/guide.md).", verification: [{ ...check, extra: "Kept." }] },
+}, {
+  "x-afakt-relations": { "explained-by": ["../../content/docs/guide.md"], "see-also": ["./other.yaml"] },
 })
 // Where the site's links resolve from.
 process.chdir(root)
 
-const { count, html, markdown } = await render({ all: start, except: {} })
-assert.equal(count, 3)
-for (const [text, on] of [[html, "html"], [markdown, "markdown"]]) {
-  for (const want of ["go-001", "go-002", "go-003", "Do it.", "Do it well.", "the old guide (../../content/docs/gone.md).",
-    "Kept.", "pull/11", "pull/12", end, "Before", "Now", "New", "Changed", "Removed", "Draft topics"]) {
-    assert.ok(text.includes(want), `${on}: ${want}`)
+const { drafts, count, html, markdown } = await render({ all: start, except: {} })
+assert.equal(count, 4)
+
+// Plain labels for every topic field; unknown fields and relation keys keep their own names.
+const fieldOf = (before, now) => drafts(output([before, now], "{}", { all: 0 }), now, "{}").topics[0].entries[0].fields[0]
+for (const [field, label] of Object.entries({ title: "Title", description: "Description", type: "Type", "x-afakt-id": "ID", "x-afakt-rules-status": "Status", "x-afakt-scope": "Scope", "x-afakt-exceptions": "Exceptions", "x-afakt-relations": "Relations", "x-afakt-retired-rules": "Retired rules", unknown: "unknown" })) {
+  assert.equal(fieldOf(go(undefined, { [field]: "old" }), go(undefined, { [field]: ["x"] })).label, label, field)
+}
+
+// List diffs for exceptions, retired rules, relations, and checks: added, removed, changed, duplicate, reordered.
+const texts = items => items.map(item => item.map(line => line.map(part => part.value ?? part.label.map(p => p.value).join("")).join("")).join(" — "))
+for (const [field, a, b, c, isRule] of [
+  ["x-afakt-exceptions", "One.", "Two.", "Three."],
+  ["x-afakt-retired-rules", "go-002", "go-003", "go-004"],
+  ["verification", { method: "inspection", shows: "One." }, { method: "inspection", shows: "Two." }, { method: "inspection", shows: "Three." }, true],
+  ["x-afakt-relations", "https://a.example", "https://b.example", "https://c.example"],
+]) {
+  const wrap = items => field === "x-afakt-relations" ? { "see-also": items } : items
+  const state = val => isRule ? go({ "go-001": { ...rule, [field]: val } }) : go(undefined, { [field]: val })
+  const fmt = x => field === "x-afakt-relations" ? `See also ${x}` : typeof x === "string" ? x : `Review — ${x.shows}`
+  for (const [name, before, now, note, wantB, wantN] of [
+    ["added", [a, b], [a, b, c], "2 others are the same.", [], [c]], ["removed", [a, b, c], [a, b], "2 others are the same.", [c], []],
+    ["changed", [a, b], [a, c], "1 other is the same.", [b], [c]], ["duplicate", [a, b], [a, a, b], "2 others are the same.", [], [a]],
+    ["reordered", [a, b], [b, a], "Only the order changed.", [a, b], [b, a]],
+  ]) {
+    const f = fieldOf(state(wrap(before)), state(wrap(now)))
+    assert.deepEqual({ note: f.note, before: texts(f.before), now: texts(f.now) }, { note, before: wantB.map(fmt), now: wantN.map(fmt) }, `${field}: ${name}`)
   }
 }
+const relF = fieldOf(go(undefined, { "x-afakt-relations": { "other-rel": ["https://a.example"] } }), go(undefined, { "x-afakt-relations": { "other-rel": ["https://b.example"] } }))
+assert.deepEqual([texts(relF.before), texts(relF.now)], [["other-rel https://a.example"], ["other-rel https://b.example"]])
+for (const [text, on] of [[html, "html"], [markdown, "markdown"]]) {
+  for (const want of ["go-001", "go-002", "go-003", "Do it.", "Do it well.", "the old guide (../../content/docs/gone.md).",
+    "Kept.", "pull/11", "pull/12", end, "Before", "Now", "New", "Changed", "Removed", "Draft topics", "Relations",
+    "Explained by ../../content/docs/old-guide.md", "A confirmation names this commit"]) {
+    assert.ok(text.includes(want), `${on}: ${want}`)
+  }
+  assert.doesNotMatch(text, /Confirm up to commit/, on)
+  assert.match(text, /shows the rules of .*main.* at commit/, on)
+}
+assert.match(html, /Explained by <a href="\/guide\/">Guide<\/a>[\s\S]*See also <a href="\/knowledge\/engineering\/rules\/other\/">Other topic<\/a>/)
+assert.match(markdown, /Explained by \[Guide\]\(\/guide\/index\.md\)[\s\S]*See also \[Other topic\]\(\/knowledge\/engineering\/rules\/other\/index\.md\)/)
 assert.match(html, /<a href="\/guide\/">the guide<\/a>/)
 assert.match(markdown, /\[the guide\]\(\/guide\/index\.md\)/)
 assert.match(markdown, /### \[go-001\]\(\/knowledge\/engineering\/rules\/go\/index\.md#go-001\)\n\nChanged · [\d-]+ · \[#11\]\([^)]+\)\n\n\*\*Rule\*\*\n\n- Before:\n  - Do it\.\n- Now:\n  - Do it well\./)
 assert.match(markdown, /^### go-002$/m, "A removed rule has no link.")
 
 const confirmed = await render({ all: start, except: { "go-001": end } })
-assert.equal(confirmed.count, 2)
+assert.equal(confirmed.count, 3)
 assert.doesNotMatch(confirmed.markdown, /go-001/)
 assert.match(confirmed.markdown, /go-002[\s\S]*go-003|go-003[\s\S]*go-002/)
 
