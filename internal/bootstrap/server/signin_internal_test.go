@@ -405,7 +405,8 @@ func TestServersShareFolder(t *testing.T) {
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	cfg.PostgresURL = nothingListens
 
-	log := slog.New(slog.NewTextHandler(&refused, nil))
+	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
+	before, _ := filepath.Glob(files)
 	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
@@ -416,6 +417,12 @@ func TestServersShareFolder(t *testing.T) {
 
 	_, err = os.Stat(home)
 	requireOK(t, err)
+
+	// An empty file for a stack dump is among them, and a server that starts deletes those.
+	after, _ := filepath.Glob(files)
+	if !slices.Equal(before, after) {
+		t.Errorf("the second server made %v of %v", after, before)
+	}
 
 	// There's no such profile, and only the first server can say so.
 	supervisor(t, cfg.Folders.Link)(http.StatusForbidden, `{"type":"error"`)

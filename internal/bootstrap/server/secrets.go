@@ -48,8 +48,7 @@ func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailabl
 
 // lockFolder takes the lock that keeps every other server off the folder with
 // server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
-// file of a server.db that it doesn't have. It comes first, so that a refused server
-// reaches no database.
+// file of a server.db that it doesn't have.
 //
 //nolint:ireturn // The lock of a file, or of nothing.
 func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
@@ -78,23 +77,36 @@ func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	return lock, nil
 }
 
-// lockDatabase takes the lock of the database in PostgreSQL. The built-in database is in
-// the folder, so the lock of the folder is also its own.
+// takeLocks takes the lock of the folder, and then the one of the database in PostgreSQL,
+// so that a refused server reaches no database. The built-in database is in the folder and
+// has the same lock. It returns the lock of the database, and what releases both.
 //
 //nolint:ireturn // As lockFolder, or no lock.
-func lockDatabase(
-	ctx context.Context, log *slog.Logger, cfg config.Config, folder port.ServerLock,
-) (port.ServerLock, error) {
-	if cfg.PostgresURL == "" {
-		return folder, nil
+func takeLocks(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (port.ServerLock, func(), error) {
+	folder, err := lockFolder(ctx, log, cfg)
+	if err != nil {
+		return nil, func() {}, err
 	}
 
-	return lockVia(ctx, log, cfg)
+	if cfg.PostgresURL == "" {
+		return folder, func() { _ = folder.Release() }, nil
+	}
+
+	database, err := lockVia(ctx, log, cfg)
+	if err != nil {
+		_ = folder.Release()
+
+		return nil, func() {}, err
+	}
+
+	return database, func() { _, _ = database.Release(), folder.Release() }, nil
 }
 
 // lockVia takes the lock over the direct address, or else over the only one.
 //
-//nolint:ireturn // As lockDatabase.
+//nolint:ireturn // As takeLocks.
 func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)

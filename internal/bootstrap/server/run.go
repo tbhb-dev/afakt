@@ -13,13 +13,19 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -52,18 +58,14 @@ func run(
 		return err
 	}
 
-	folder, err := lockFolder(ctx, log, cfg)
+	lock, release, err := takeLocks(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	defer func() { _ = folder.Release() }()
+	defer release()
 
-	lock, err := lockDatabase(ctx, log, cfg, folder)
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-	defer func() { _ = lock.Release() }()
+	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
 	store, err := connectStore(ctx, cfg)
 	if err != nil {
@@ -101,6 +103,57 @@ func run(
 	err = runServer(serveCtx, log, cfg, store, secret, service, creator, profiles, gateway)
 
 	return errors.Join(err, lockErr())
+}
+
+// catchDumps opens the file for stack dumps in the folder, and writes one at each SIGQUIT
+// until the caller calls what it returns. If it can't open the file, it still catches the
+// signal, because that would end the server. Without a folder, it does nothing.
+func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
+	if folder == "" {
+		return func() {}
+	}
+
+	// Logs don't contain paths.
+	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
+
+	signals, ended := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(signals, syscall.SIGQUIT) // First, because the watchdog may already ask.
+
+	var file *os.File
+
+	err := prepareFolder(ctx, log, "stack dumps", folder)
+	if err == nil {
+		file, err = stackdump.Open(folder, time.Now())
+	}
+
+	if err != nil {
+		log.WarnContext(ctx, "the server can't write stack dumps", "error", reason(err))
+	}
+
+	go func() {
+		defer close(ended)
+
+		for range signals {
+			err := stackdump.Write(file, time.Now()) // Fails without a file.
+			if err != nil {
+				log.WarnContext(ctx, "no stack dump",
+					"event", "stack-dump-failed", "error", reason(err))
+
+				continue
+			}
+
+			log.InfoContext(ctx, "wrote a stack dump",
+				"event", "stack-dump", "file.name", filepath.Base(file.Name()))
+		}
+	}()
+
+	return func() {
+		signal.Stop(signals)
+		close(signals)
+		<-ended
+
+		_ = file.Close()
+	}
 }
 
 func readWebhookSecret(path string) ([]byte, error) {
