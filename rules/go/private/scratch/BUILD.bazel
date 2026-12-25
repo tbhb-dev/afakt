@@ -19,8 +19,8 @@ go_library(
 go_test(
     name = "scratch_test",
     srcs = ["scratch_test.go"],
-    embed = [":scratch"],
     visibility = ["//tests:__subpackages__"],
+    deps = [":scratch"],
 )
 
 test_suite(

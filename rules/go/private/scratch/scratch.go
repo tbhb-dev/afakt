@@ -10,12 +10,24 @@ package scratch
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
+
+// The scratch copy is for the user who runs the tool.
+const (
+	dirMode  = 0o700
+	fileMode = 0o600
+)
+
+// manifestFields is the number of fields in a manifest line.
+const manifestFields = 3
+
+var errManifestLine = errors.New(`not <role>\t<source>\t<path>`)
 
 // Entry is a manifest line: the file's role in the unit, where it is in the
 // execution root and its path relative to the module directory.
@@ -39,18 +51,18 @@ const (
 func ReadManifest(name string) ([]Entry, error) {
 	data, err := os.ReadFile(name)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // It names the file.
 	}
 
 	var entries []Entry
 
 	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
 		fields := strings.Split(line, "\t")
-		if len(fields) != 3 {
-			return nil, fmt.Errorf("manifest line %q is not <role>\\t<source>\\t<path>", line)
+		if len(fields) != manifestFields {
+			return nil, fmt.Errorf("manifest line %q is %w", line, errManifestLine)
 		}
 
-		entries = append(entries, Entry{fields[0], fields[1], fields[2]})
+		entries = append(entries, Entry{Role: fields[0], Src: fields[1], Rel: fields[2]})
 	}
 
 	return entries, nil
@@ -75,18 +87,18 @@ type Work struct {
 func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 	goBin, err := filepath.Abs(goBin)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find the go command: %w", err)
 	}
 
 	if proxy != "" {
 		if proxy, err = filepath.Abs(proxy); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("find the module proxy: %w", err)
 		}
 	}
 
 	dir, err := os.MkdirTemp("", prefix)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("make the scratch directory: %w", err)
 	}
 	// Tools compare the paths they are given with ones they read back, so
 	// the directory is named the way the file system does.
@@ -94,7 +106,7 @@ func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 	if err != nil {
 		_ = os.RemoveAll(dir)
 
-		return nil, err
+		return nil, fmt.Errorf("resolve the scratch directory: %w", err)
 	}
 
 	w := &Work{Dir: resolved}
@@ -113,10 +125,10 @@ func New(prefix string, entries []Entry, goBin, proxy string) (*Work, error) {
 	}
 
 	for _, sub := range []string{"home", "tmp"} {
-		if err := os.Mkdir(filepath.Join(w.Dir, sub), 0o755); err != nil {
+		if err := os.Mkdir(filepath.Join(w.Dir, sub), dirMode); err != nil {
 			w.Close()
 
-			return nil, err
+			return nil, fmt.Errorf("fill the scratch directory: %w", err)
 		}
 	}
 
@@ -135,17 +147,17 @@ func (w *Work) Close() {
 func copyTree(entries []Entry, root string) error {
 	for _, e := range entries {
 		dest := filepath.Join(root, filepath.FromSlash(e.Rel))
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return err
+		if err := os.MkdirAll(filepath.Dir(dest), dirMode); err != nil {
+			return fmt.Errorf("copy the module: %w", err)
 		}
 
 		data, err := os.ReadFile(e.Src)
 		if err != nil {
-			return err
+			return err //nolint:wrapcheck // It names the file.
 		}
 
-		if err := os.WriteFile(dest, data, 0o644); err != nil {
-			return err
+		if err := os.WriteFile(dest, data, fileMode); err != nil {
+			return fmt.Errorf("copy the module: %w", err)
 		}
 	}
 
@@ -170,20 +182,22 @@ func pointSiblings(entries []Entry, mod string) error {
 
 	data, err := os.ReadFile(name)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the scratch go.mod: %w", err)
 	}
 
 	parent := filepath.ToSlash(filepath.Dir(mod)) + "/"
 
-	return os.WriteFile(
-		name,
-		[]byte(strings.ReplaceAll(string(data), "=> ../", "=> "+parent)),
-		0o644,
-	)
+	pointed := strings.ReplaceAll(string(data), "=> ../", "=> "+parent)
+	if err := os.WriteFile(name, []byte(pointed), fileMode); err != nil {
+		return fmt.Errorf("write the scratch go.mod: %w", err)
+	}
+
+	return nil
 }
 
 // Command is name run in dir with env, its output appended to out.
 func Command(name string, args []string, dir string, env []string, out *bytes.Buffer) *exec.Cmd {
+	//nolint:gosec,noctx // Bazel names the program, and no caller has a context yet.
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = env

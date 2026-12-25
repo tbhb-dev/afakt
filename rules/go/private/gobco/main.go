@@ -34,6 +34,15 @@ import (
 	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
+const (
+	// exitUsage is the status for arguments that the command can't use.
+	exitUsage = 2
+	// reportMode keeps the report from other users until Bazel takes it over.
+	reportMode = 0o600
+)
+
+var errNothingToInstrument = errors.New("gobco found nothing to instrument")
+
 func main() {
 	os.Exit(runMain(os.Args[1:], os.Stderr))
 }
@@ -72,18 +81,18 @@ func runMain(args []string, stderr *os.File) int {
 	fs.StringVar(&c.report, "report", "", "the report to write")
 
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return exitUsage
 	}
 
 	if c.gobco == "" || c.goBin == "" || c.manifest == "" || c.pkg == "" || c.report == "" {
 		_, _ = fmt.Fprintln(stderr, "gobco: -gobco, -go, -manifest, -pkg and -report are required")
 
-		return 2
+		return exitUsage
 	}
 
 	r, log, err := run(c)
 	if err == nil {
-		err = os.WriteFile(c.report, []byte(r.format()), 0o644)
+		err = os.WriteFile(c.report, []byte(r.format()), reportMode)
 	}
 
 	if err != nil {
@@ -97,10 +106,10 @@ func runMain(args []string, stderr *os.File) int {
 
 // condition is one entry of gobco's statistics file.
 type condition struct {
-	Start      string
-	Code       string
-	TrueCount  int
-	FalseCount int
+	Start      string `json:"Start"`
+	Code       string `json:"Code"`
+	TrueCount  int    `json:"TrueCount"`
+	FalseCount int    `json:"FalseCount"`
 }
 
 // result is a report: the outcomes reached of those there are, and a line
@@ -179,7 +188,7 @@ func times(n int) string {
 func run(c runConfig) (result, []byte, error) {
 	entries, err := scratch.ReadManifest(c.manifest)
 	if err != nil {
-		return result{}, nil, err
+		return result{}, nil, fmt.Errorf("read the manifest: %w", err)
 	}
 
 	if entries, err = buildable(entries); err != nil {
@@ -187,12 +196,12 @@ func run(c runConfig) (result, []byte, error) {
 	}
 
 	if c.gobco, err = filepath.Abs(c.gobco); err != nil {
-		return result{}, nil, err
+		return result{}, nil, fmt.Errorf("find gobco: %w", err)
 	}
 
 	w, err := scratch.New("gobco-", entries, c.goBin, c.proxy)
 	if err != nil {
-		return result{}, nil, err
+		return result{}, nil, fmt.Errorf("set up the scratch module: %w", err)
 	}
 	defer w.Close()
 
@@ -214,11 +223,11 @@ func run(c runConfig) (result, []byte, error) {
 
 	data, err := os.ReadFile(stats)
 	if errors.Is(err, fs.ErrNotExist) {
-		return result{}, out.Bytes(), fmt.Errorf("gobco found nothing to instrument in %s", c.pkg)
+		return result{}, out.Bytes(), fmt.Errorf("%w in %s", errNothingToInstrument, c.pkg)
 	}
 
 	if err != nil {
-		return result{}, out.Bytes(), err
+		return result{}, out.Bytes(), fmt.Errorf("read the statistics: %w", err)
 	}
 
 	var conds []condition
@@ -250,7 +259,7 @@ func buildable(entries []scratch.Entry) ([]scratch.Entry, error) {
 		if e.Role == scratch.RoleMut || e.Role == scratch.RoleTest {
 			match, err := ctx.MatchFile(filepath.Split(e.Src))
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("read the build constraints: %w", err)
 			}
 
 			if !match {

@@ -31,6 +31,14 @@ func main() {
 	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
+const (
+	// exitUsage is the status for arguments that the command can't use.
+	exitUsage = 2
+	// The SARIF is for the user who asked for it.
+	sarifDirMode = 0o700
+	sarifMode    = 0o600
+)
+
 // exitFound is the status govulncheck's text output exits with when the code
 // calls a vulnerable function.
 const exitFound = 3
@@ -67,13 +75,13 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&c.sarif, "sarif", "", "the SARIF file to write; none when empty")
 
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return exitUsage
 	}
 
 	if c.govulncheck == "" || c.goBin == "" || c.manifest == "" {
 		_, _ = fmt.Fprintln(stderr, "govulncheck: -govulncheck, -go and -manifest are required")
 
-		return 2
+		return exitUsage
 	}
 
 	found, err := run(c, stdout)
@@ -100,19 +108,25 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 func run(c runConfig, stdout io.Writer) (bool, error) {
 	entries, err := scratch.ReadManifest(c.manifest)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("read the manifest: %w", err)
 	}
 
 	if c.govulncheck, err = filepath.Abs(c.govulncheck); err != nil {
-		return false, err
+		return false, fmt.Errorf("find govulncheck: %w", err)
 	}
 
 	w, err := scratch.New("govulncheck-", entries, c.goBin, c.proxy)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("set up the scratch module: %w", err)
 	}
 	defer w.Close()
 
+	return render(c, w, stdout)
+}
+
+// render scans the scratch module once and renders that scan as SARIF, when
+// asked, and as text.
+func render(c runConfig, w *scratch.Work, stdout io.Writer) (bool, error) {
 	// In JSON mode govulncheck exits 0 whatever it finds, so a status other
 	// than 0 is a failed scan.
 	var scan bytes.Buffer
@@ -122,15 +136,9 @@ func run(c runConfig, stdout io.Writer) (bool, error) {
 
 	if c.sarif != "" {
 		var sarif bytes.Buffer
-		if err := govulncheck(
-			c,
-			w,
-			scan.Bytes(),
-			&sarif,
-			"-mode=convert",
-			"-format",
-			"sarif",
-		); err != nil {
+
+		err := govulncheck(c, w, scan.Bytes(), &sarif, "-mode=convert", "-format", "sarif")
+		if err != nil {
 			return false, fmt.Errorf("convert to SARIF: %w", err)
 		}
 
@@ -139,7 +147,7 @@ func run(c runConfig, stdout io.Writer) (bool, error) {
 		}
 	}
 
-	err = govulncheck(c, w, scan.Bytes(), stdout, "-mode=convert", "-format", "text")
+	err := govulncheck(c, w, scan.Bytes(), stdout, "-mode=convert", "-format", "text")
 
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == exitFound {
@@ -182,14 +190,18 @@ func writeSarif(name string, sarif []byte, prefix string) error {
 
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("encode the SARIF: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(name), sarifDirMode); err != nil {
+		return fmt.Errorf("write the SARIF: %w", err)
 	}
 
-	return os.WriteFile(name, append(out, '\n'), 0o644)
+	if err := os.WriteFile(name, append(out, '\n'), sarifMode); err != nil {
+		return fmt.Errorf("write the SARIF: %w", err)
+	}
+
+	return nil
 }
 
 // srcroot is the base of the locations in the module's own directory.

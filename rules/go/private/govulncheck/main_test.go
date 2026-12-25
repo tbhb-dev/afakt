@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -85,7 +86,8 @@ func fake(t *testing.T) {
 	t.Setenv("FAKE_TEXT_RC", "0")
 	t.Setenv(
 		"FAKE_SARIF",
-		`{"runs":[{"results":[{"locations":[{"physicalLocation":{"artifactLocation":{"uri":"go.mod","uriBaseId":"%SRCROOT%"}}}]}]}]}`,
+		`{"runs":[{"results":[{"locations":[{"physicalLocation":`+
+			`{"artifactLocation":{"uri":"go.mod","uriBaseId":"%SRCROOT%"}}}]}]}]}`,
 	)
 	t.Setenv("FAKE_SARIF_RC", "0")
 }
@@ -95,12 +97,12 @@ func config(t *testing.T) runConfig {
 	dir := t.TempDir()
 
 	goMod := filepath.Join(dir, "go.mod")
-	if err := os.WriteFile(goMod, []byte("module m\n"), 0o644); err != nil {
+	if err := os.WriteFile(goMod, []byte("module m\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	manifest := filepath.Join(dir, "manifest")
-	if err := os.WriteFile(manifest, []byte("mod\t"+goMod+"\tgo.mod\n"), 0o644); err != nil {
+	if err := os.WriteFile(manifest, []byte("mod\t"+goMod+"\tgo.mod\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -118,6 +120,7 @@ func config(t *testing.T) runConfig {
 	}
 }
 
+//nolint:paralleltest // fake changes the environment.
 func TestRunRendersOneScanTwice(t *testing.T) {
 	fake(t)
 	c := config(t)
@@ -194,6 +197,8 @@ func TestRunRejects(t *testing.T) {
 }
 
 func TestRunRejectsAMissingManifest(t *testing.T) {
+	t.Parallel()
+
 	c := config(t)
 
 	c.manifest = filepath.Join(t.TempDir(), "absent")
@@ -202,11 +207,12 @@ func TestRunRejectsAMissingManifest(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // fake changes the environment.
 func TestRunRejectsASarifThatCannotBeWritten(t *testing.T) {
 	fake(t)
 	c := config(t)
 	// A file where the SARIF's directory should be.
-	if err := os.WriteFile(filepath.Join(filepath.Dir(c.manifest), "out"), nil, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(filepath.Dir(c.manifest), "out"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -221,6 +227,8 @@ func TestRunRejectsASarifThatCannotBeWritten(t *testing.T) {
 }
 
 func TestMoveToRoot(t *testing.T) {
+	t.Parallel()
+
 	doc := []any{
 		map[string]any{
 			"uri":       "a.go",
@@ -233,27 +241,47 @@ func TestMoveToRoot(t *testing.T) {
 	}
 	moveToRoot(doc, "mod/")
 
-	want := `[map[uri:mod/a.go uriBaseId:%SRCROOT% x:map[uri:mod/b.go uriBaseId:%SRCROOT%]] map[uri:golang.org/x/text@v0.3.6/p.go uriBaseId:%GOMODCACHE%] map[uri:no-base.go] text]`
+	want := `[map[uri:mod/a.go uriBaseId:%SRCROOT% x:map[uri:mod/b.go uriBaseId:%SRCROOT%]] ` +
+		`map[uri:golang.org/x/text@v0.3.6/p.go uriBaseId:%GOMODCACHE%] map[uri:no-base.go] text]`
 	if got := fmt.Sprint(doc); got != want {
 		t.Errorf("got %s\nwant %s", got, want)
+	}
+}
+
+func runnerArgs(c runConfig) []string {
+	return []string{
+		"-govulncheck", c.govulncheck, "-go", c.goBin, "-manifest", c.manifest,
+		"-prefix", c.prefix, "-sarif", c.sarif,
+	}
+}
+
+// The scan's output and both conversions are good here, so only its exit
+// status keeps it from counting as "nothing found".
+func TestRunMainRejectsAFailedScan(t *testing.T) {
+	fake(t)
+	t.Setenv("FAKE_SCAN_RC", "1")
+	c := config(t)
+
+	var stdout, stderr bytes.Buffer
+
+	rc := runMain(runnerArgs(c), &stdout, &stderr)
+	if rc != 1 || !strings.Contains(stderr.String(), "govulncheck: scan:") {
+		t.Errorf("a failed scan exits %d: %s", rc, &stderr)
+	}
+
+	if stdout.Len() != 0 {
+		t.Errorf("a failed scan printed a report: %s", &stdout)
+	}
+
+	if _, err := os.Stat(c.sarif); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a failed scan left a SARIF: %v", err)
 	}
 }
 
 func TestRunMain(t *testing.T) {
 	fake(t)
 	c := config(t)
-	args := []string{
-		"-govulncheck",
-		c.govulncheck,
-		"-go",
-		c.goBin,
-		"-manifest",
-		c.manifest,
-		"-prefix",
-		c.prefix,
-		"-sarif",
-		c.sarif,
-	}
+	args := runnerArgs(c)
 
 	var stdout, stderr bytes.Buffer
 	if rc := runMain(args, &stdout, &stderr); rc != 0 {
@@ -267,25 +295,9 @@ func TestRunMain(t *testing.T) {
 	t.Setenv("FAKE_TEXT_RC", "3")
 	stderr.Reset()
 
-	if rc := runMain(
-		args,
-		io.Discard,
-		&stderr,
-	); rc != 1 ||
-		!strings.Contains(stderr.String(), "FAIL: the code calls vulnerable functions") {
+	rc := runMain(args, io.Discard, &stderr)
+	if rc != 1 || !strings.Contains(stderr.String(), "FAIL: the code calls vulnerable functions") {
 		t.Errorf("a vulnerability exits %d: %s", rc, &stderr)
-	}
-
-	t.Setenv("FAKE_SCAN_RC", "1")
-	stderr.Reset()
-
-	if rc := runMain(
-		args,
-		io.Discard,
-		&stderr,
-	); rc != 1 ||
-		!strings.Contains(stderr.String(), "govulncheck: scan:") {
-		t.Errorf("a failed scan exits %d: %s", rc, &stderr)
 	}
 
 	if rc := runMain(args[:4], io.Discard, io.Discard); rc != 2 {

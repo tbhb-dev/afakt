@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package scratch
+package scratch_test
 
 import (
 	"bytes"
@@ -10,13 +10,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
 func write(t *testing.T, dir, name, content string) string {
 	t.Helper()
 
 	p := filepath.Join(dir, name)
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -24,38 +26,47 @@ func write(t *testing.T, dir, name, content string) string {
 }
 
 func TestReadManifest(t *testing.T) {
+	t.Parallel()
+
 	name := write(t, t.TempDir(), "manifest", "mut\tbazel-out/a.go\tp/a.go\ndep\tq.go\tq/q.go\n")
 
-	got, err := ReadManifest(name)
+	got, err := scratch.ReadManifest(name)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := []Entry{{RoleMut, "bazel-out/a.go", "p/a.go"}, {RoleDep, "q.go", "q/q.go"}}
+	want := []scratch.Entry{
+		{Role: scratch.RoleMut, Src: "bazel-out/a.go", Rel: "p/a.go"},
+		{Role: scratch.RoleDep, Src: "q.go", Rel: "q/q.go"},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
 func TestReadManifestRejects(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
-	if _, err := ReadManifest(filepath.Join(dir, "missing")); err == nil {
+	if _, err := scratch.ReadManifest(filepath.Join(dir, "missing")); err == nil {
 		t.Error("a missing manifest was read")
 	}
 
-	if _, err := ReadManifest(write(t, dir, "bad", "mut\tonly-two\n")); err == nil {
+	if _, err := scratch.ReadManifest(write(t, dir, "bad", "mut\tonly-two\n")); err == nil {
 		t.Error("a line of two fields was read")
 	}
 }
 
 func TestNewCopiesTheModuleAndIsolatesGo(t *testing.T) {
+	t.Parallel()
+
 	src := t.TempDir()
-	entries := []Entry{
-		{RoleMod, write(t, src, "go.mod", "module m\n"), "go.mod"},
-		{RoleMut, write(t, src, "a.go", "package p\n"), "p/a.go"},
+	entries := []scratch.Entry{
+		{Role: scratch.RoleMod, Src: write(t, src, "go.mod", "module m\n"), Rel: "go.mod"},
+		{Role: scratch.RoleMut, Src: write(t, src, "a.go", "package p\n"), Rel: "p/a.go"},
 	}
 
-	w, err := New("scratch-test-", entries, filepath.Join("sdk", "bin", "go"), "")
+	w, err := scratch.New("scratch-test-", entries, filepath.Join("sdk", "bin", "go"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +94,19 @@ func TestNewCopiesTheModuleAndIsolatesGo(t *testing.T) {
 }
 
 func TestNewPointsReplaceAtSiblings(t *testing.T) {
+	t.Parallel()
+
 	src := t.TempDir()
-	entries := []Entry{
-		{RoleMod, write(t, src, "go.mod", "module m\n\nreplace s => ../s\n"), "go.mod"},
-		{RoleMod, write(t, src, "s.mod", "module s\n"), "../s/go.mod"},
+	entries := []scratch.Entry{
+		{
+			Role: scratch.RoleMod,
+			Src:  write(t, src, "go.mod", "module m\n\nreplace s => ../s\n"),
+			Rel:  "go.mod",
+		},
+		{Role: scratch.RoleMod, Src: write(t, src, "s.mod", "module s\n"), Rel: "../s/go.mod"},
 	}
 
-	w, err := New("scratch-test-", entries, "go", "")
+	w, err := scratch.New("scratch-test-", entries, "go", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,12 +125,14 @@ func TestNewPointsReplaceAtSiblings(t *testing.T) {
 }
 
 func TestNewKeepsGoModWithoutSiblings(t *testing.T) {
+	t.Parallel()
+
 	src := t.TempDir()
 	mod := "module m\n\nreplace s => ../s\n"
 
-	w, err := New(
+	w, err := scratch.New(
 		"scratch-test-",
-		[]Entry{{RoleMod, write(t, src, "go.mod", mod), "go.mod"}},
+		[]scratch.Entry{{Role: scratch.RoleMod, Src: write(t, src, "go.mod", mod), Rel: "go.mod"}},
 		"go",
 		"",
 	)
@@ -128,16 +147,22 @@ func TestNewKeepsGoModWithoutSiblings(t *testing.T) {
 }
 
 func TestNewRejectsAMissingSource(t *testing.T) {
-	entries := []Entry{{RoleMod, filepath.Join(t.TempDir(), "absent"), "go.mod"}}
-	if _, err := New("scratch-test-", entries, "go", ""); err == nil {
+	t.Parallel()
+
+	entries := []scratch.Entry{
+		{Role: scratch.RoleMod, Src: filepath.Join(t.TempDir(), "absent"), Rel: "go.mod"},
+	}
+	if _, err := scratch.New("scratch-test-", entries, "go", ""); err == nil {
 		t.Error("a missing source was copied")
 	}
 }
 
 func TestCommandCollectsOutput(t *testing.T) {
+	t.Parallel()
+
 	var out bytes.Buffer
 
-	cmd := Command("go", []string{"version"}, t.TempDir(), os.Environ(), &out)
+	cmd := scratch.Command("go", []string{"version"}, t.TempDir(), os.Environ(), &out)
 	if err := cmd.Run(); err != nil {
 		t.Skipf("no go command to run: %v", err)
 	}
@@ -148,7 +173,9 @@ func TestCommandCollectsOutput(t *testing.T) {
 }
 
 func TestEnviron(t *testing.T) {
-	env := Environ(
+	t.Parallel()
+
+	env := scratch.Environ(
 		[]string{"PATH=/usr/bin", "GOFLAGS=-mod=vendor", "CGO_ENABLED=1", "LANG=C"},
 		filepath.Join("sdk", "bin", "go"),
 		"w",
@@ -178,15 +205,15 @@ func TestEnviron(t *testing.T) {
 		}
 	}
 
-	if PathOf(env) != got["PATH"] {
-		t.Errorf("PathOf is %q", PathOf(env))
+	if scratch.PathOf(env) != got["PATH"] {
+		t.Errorf("PathOf is %q", scratch.PathOf(env))
 	}
 
-	if FileURL("/p/proxy") != "file:///p/proxy" {
-		t.Error(FileURL("/p/proxy"))
+	if scratch.FileURL("/p/proxy") != "file:///p/proxy" {
+		t.Error(scratch.FileURL("/p/proxy"))
 	}
 
-	if !strings.HasPrefix(FileURL(`C:\p\proxy`), "file:///") {
-		t.Error(FileURL(`C:\p\proxy`))
+	if !strings.HasPrefix(scratch.FileURL(`C:\p\proxy`), "file:///") {
+		t.Error(scratch.FileURL(`C:\p\proxy`))
 	}
 }
