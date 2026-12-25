@@ -38,6 +38,24 @@ This page says what an attacker gets, and what limits it. It's for people who re
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
 
+## The way of a Claude token
+
+With [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude), a new token goes through these places:
+
+| Place | How long the token is there |
+| --- | --- |
+| The terminal where the person runs `claude setup-token`, and the lines that it keeps | Until the person closes it. afakt doesn't read it |
+| The clipboard, and any program that keeps its history | Until the person copies something else |
+| The memory of the command | From the paste to the server's answer. The command clears the prompt's own copy, but not the ones that encode the request |
+| The server's Unix socket | During one request. The command first checks that the server runs as the same user |
+| The memory of the server | During the request, and later while a [grant](access.md#grants) uses it |
+| A settings file with mode `0600` in the [temporary home](providers.md#vendors-tools) | For the seconds of the [check](providers.md#checks) |
+| The login keychain | Until someone deletes it |
+
+Once the command has asked for a token, it reminds the person of the first two, also when something failed. It never shows the token, and no error or log has it.
+
+The terminal hides everything that arrives from the prompt until the command ends. If someone pastes a second time during the check, the command drops that, so it doesn't get into the shell or its history. A paste that arrives after the end goes to the shell.
+
 ## Protections
 
 - **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.

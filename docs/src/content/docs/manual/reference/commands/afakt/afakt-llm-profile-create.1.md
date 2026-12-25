@@ -4,7 +4,7 @@ title: afakt-llm-profile-create(1)
 sidebar:
   label: afakt llm profile create
   order: 1.6
-description: Create an LLM profile from a saved secret.
+description: Create an LLM profile from a saved secret or a new Claude sign-in.
 tags: [afakt, cli, secrets]
 status: stable
 updated: "2026-12-25"
@@ -22,7 +22,7 @@ generated:
 
 ## Name
 
-afakt-llm-profile-create - create an LLM profile from a saved secret
+afakt-llm-profile-create - create an LLM profile from a saved secret or a new Claude sign-in
 
 ## Synopsis
 
@@ -38,7 +38,20 @@ macOS can ask for your permission to use the secret. Choose **Always Allow**, or
 
 The command needs a running [`afakt server`](afakt-server-start.1.md) on the same computer. It finds the server through the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table), which has a default on a Mac. Saving a secret works only on a Mac so far.
 
-No command saves a secret yet. Send a Claude token to the server with [`POST /api/v1/secrets`](afakt-server-start.1.md#description) first.
+### Sign in to Claude
+
+If the server has no usable secret for `claude-code` and you leave out `--secret`, the command asks you to sign in to Claude:
+
+1. It asks the server whether it can check and save a token. If it can't, you learn that before you sign in.
+2. Run `claude setup-token` in another terminal, or on another computer with a browser. Copy the token that it shows at the end.
+3. Paste the token at the hidden prompt. Press Enter afterward, or Ctrl+D if Enter does nothing. The prompt takes up to 32 KiB, and it drops spaces and line breaks.
+4. The server checks the token with one short request to Claude, which can take 2 minutes. Then it saves the token in your keychain as `claude-code-NAME`, and the command creates the profile.
+
+From the prompt until the command ends, the terminal shows nothing that you type or paste, and the command drops it. Ctrl+C still ends the command, and Ctrl+Z does nothing. Once the command has ended, don't paste the token into that terminal, because your shell would show it.
+
+**The token stays in your clipboard and in the window where `claude` showed it.** Copy something else, and close that window. If a token shows up anywhere else on a screen, or in your shell's history, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code) and make a new one.
+
+The prompt needs a terminal for standard input and standard error. The command never shows it with `AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, or `CI` in its environment, or when `AFAKT_OUTPUT` is `plain` or `json`.
 
 ## Arguments
 
@@ -51,7 +64,7 @@ No command saves a secret yet. Send a Claude token to the server with [`POST /ap
 ## Options
 
 `--secret SECRET`
-: Use the saved secret with this name or ID. Without it, the command fails and lists the secrets that work with the provider.
+: Use the saved secret with this name or ID. Without it, the command fails and lists the secrets that work with the provider. If there's none for `claude-code`, it [asks you to sign in](#sign-in-to-claude).
 
 ## Exit status
 
@@ -62,7 +75,7 @@ No command saves a secret yet. Send a Claude token to the server with [`POST /ap
 : The command failed. If the message says that the profile exists now, don't create it again.
 
 `2`
-: An interrupt stopped the command. The message says if the server has already created the profile, or may have.
+: You pressed Ctrl+C, or Ctrl+D without a token. The message says if the server has already saved something, or may have.
 
 ## Failures
 
@@ -70,6 +83,24 @@ These happen before the command creates a profile:
 
 `usage`
 : The provider or the name is wrong.
+
+`no-terminal`
+: Signing in needs a person [at a terminal](#sign-in-to-claude). Use `--secret` with a saved secret.
+
+`tool-missing`, `tool-untested`
+: The server needs `claude` to check a token. Install the version in the message on the server's computer.
+
+`secret-exists`, `invalid-name`
+: The new secret can't have the name `claude-code-NAME`, because another one has it or it's too long. No command replaces the token of a secret yet. Choose another name for the profile, with at most 51 characters.
+
+`value-invalid`, `value-refused`, `secret-too-large`
+: That isn't a whole Claude token, or Claude refuses it. Run the command again, and copy the whole token.
+
+`check-failed`, `timeout`
+: The server couldn't check the token. Run the command again later. The same token still works.
+
+`secret-store-locked`, `secret-store-denied`
+: The server can't use your keychain. Log in at the Mac, or run `security unlock-keychain`. If macOS asks a question on the Mac's screen, choose **Always Allow**. Then run the command again.
 
 `server-unreachable`
 : Start the server with `afakt server start`.
@@ -80,7 +111,7 @@ These happen before the command creates a profile:
 `secret-required`, `secret-not-found`, `secret-type-mismatch`
 : Choose one of the secrets in the message. It never repeats an unknown `SECRET`, in case you pasted a token there.
 
-`server-stopped`, `server-timeout`, and `interrupted` can happen at any time. If the message says that the server may have saved something, run the same command again. When it fails with `profile-exists`, the first one worked.
+`server-stopped`, `server-timeout`, and `interrupted` can happen at any time. If the message says that the server may have saved something, run the same command again. When it fails with `profile-exists`, the first one worked. After a sign-in, the message has a command with `--secret` if the server saved the token, or may have saved it. Run that one, and you don't have to sign in again. It fails with `secret-not-found` if the server doesn't have the secret after all.
 
 In these cases, the profile exists, but the server can't use its secret:
 
@@ -101,9 +132,24 @@ In these cases, the profile exists, but the server can't use its secret:
 
 ## Examples
 
+Sign in to Claude:
+
 ```console
-$ afakt llm profile create claude-code primary --secret claude-code-primary
+$ afakt llm profile create claude-code primary
+There's no Claude sign-in yet. To sign in, run this in another terminal, or on a computer with a browser: claude setup-token
+Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done):
+Got the token, so don't paste it again. Checking it with one very short request to Claude, which can take 2 minutes.
+✓ Claude accepts the token.
+✓ Saved in your keychain as "claude-code-primary".
 Profile claude-code:primary is ready.
+A copied token is still in your clipboard, and in the window where claude showed it. Copy something else, and close that window, when you're done.
+```
+
+Use the same sign-in for a second profile:
+
+```console
+$ afakt llm profile create claude-code second --secret claude-code-primary
+Profile claude-code:second is ready.
 ```
 
 ## See also
