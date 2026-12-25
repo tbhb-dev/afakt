@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +60,7 @@ func TestFindRefusesRelativeEntries(t *testing.T) {
 			t.Setenv("GODEBUG", godebug)
 			t.Setenv("PATH", entry+":"+good)
 
-			_, err := find(t.Context())
+			_, err := ReadHead(t.Context(), root)
 			if !errors.Is(err, exec.ErrDot) || read(calls) != "" {
 				t.Errorf("%q %q: ran %q, error %v", entry, godebug, read(calls), err)
 			}
@@ -102,10 +104,11 @@ func TestFindRefusesOldVersions(t *testing.T) {
 		write(run, answer, text)
 		write(run, calls, "")
 
-		_, err := find(t.Context())
+		// An accepted Git fails too, because it answers rev-parse with its version.
+		_, err := ReadHead(t.Context(), folder)
 
 		refused := errors.Is(err, errVersion)
-		if refused == accepted || read(calls) != "version\n" {
+		if refused == accepted || refused != (read(calls) == "version\n") {
 			run.Fatalf("%q: called %q, error %v", text, read(calls), err)
 		}
 
@@ -129,28 +132,30 @@ func plain(t *testing.T, folder string, args ...string) (string, error) {
 		"GIT_AUTHOR_EMAIL=a@b.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b.invalid")
 	out, err := command.CombinedOutput()
 
-	return string(out), err
+	return strings.TrimSpace(string(out)), err
 }
 
 // do is plain for a command that has to work.
-func do(t *testing.T, folder string, args ...string) {
+func do(t *testing.T, folder string, args ...string) string {
 	t.Helper()
 
 	out, err := plain(t, folder, args...)
 	if err != nil {
 		t.Fatalf("git %v: %s: %v", args, out, err)
 	}
+
+	return out
 }
 
 // repository makes a repository with one commit, and gives the test a home of its
 // own, so that no setting of the person who runs it counts.
-func repository(t *testing.T) string {
+func repository(t *testing.T, format string) string {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	root := t.TempDir()
-	do(t, root, "init", "-q")
+	do(t, root, "init", "-q", "--object-format="+format)
 	do(t, root, "commit", "-q", "--allow-empty", "-m", "first")
 
 	return root
@@ -159,7 +164,7 @@ func repository(t *testing.T) string {
 // A repository's settings, its replacement objects and the caller's GIT_
 // variables don't change what Git does.
 func TestRunProtects(t *testing.T) {
-	root := repository(t)
+	root := repository(t, "sha1")
 	mark := filepath.Join(t.TempDir(), "mark")
 	ran := mark + "-ran"
 	write(t, mark, "#!/bin/sh\necho ran >>'"+ran+"'")
@@ -176,8 +181,8 @@ func TestRunProtects(t *testing.T) {
 	t.Setenv("GIT_DIR", t.TempDir()) // As in a Git hook of another repository.
 
 	// The remote's address starts a program, unless no protocol is allowed.
-	_, remote := found.run(t.Context(), root, "ls-remote", "origin")
-	text, err := found.run(t.Context(), root, "cat-file", "commit", "HEAD")
+	_, _, remote := found.run(t.Context(), root, "ls-remote", "origin")
+	text, _, err := found.run(t.Context(), root, "cat-file", "commit", "HEAD")
 
 	if remote == nil || read(ran) != "" || err != nil || !strings.HasSuffix(text, "\nsecond\n") {
 		t.Errorf("remote: %v; ran: %q; HEAD: %q, %v", remote, read(ran), text, err)
@@ -193,7 +198,7 @@ func TestRunProtects(t *testing.T) {
 }
 
 func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	root := repository(t)
+	root := repository(t, "sha1")
 
 	found, err := find(t.Context())
 	if err != nil {
@@ -201,7 +206,7 @@ func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 
 	read := func() error {
-		_, err := found.run(t.Context(), root, "rev-parse", "--verify", "HEAD")
+		_, err := found.head(t.Context(), root)
 
 		return err
 	}
@@ -233,6 +238,48 @@ func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 }
 
+// Git's answer and its error text stay within their limits in memory, and an
+// answer that's too long is refused.
+func TestRunLimitsOutput(t *testing.T) { //nolint:paralleltest // It counts allocations.
+	fake := filepath.Join(t.TempDir(), "git")
+	// The arguments are a size and a stream: 1 for an answer, 2 for an error.
+	write(t, fake, "#!/bin/sh\nhead -c \"$2\" /dev/zero >&$3\nexit $(($3 - 1))")
+
+	for _, size := range []int{outputBytes, outputBytes + 1, 32 << 20} {
+		out, _, err := runCounted(t, fake, size, "1")
+		if size == outputBytes && len(out) != size ||
+			size > outputBytes && (out != "" || !errors.Is(err, errAnswer)) {
+			t.Errorf("answer of %d bytes: %d kept, %.300v", size, len(out), err)
+		}
+
+		_, text, err := runCounted(t, fake, size, "2")
+		if len(text) != errorBytes {
+			t.Errorf("error of %d bytes: %d kept, %.300v", size, len(text), err)
+		}
+	}
+}
+
+// runCounted runs the fake Git, and checks how much the call allocated.
+func runCounted(t *testing.T, fake string, size int, stream string) (string, string, error) {
+	t.Helper()
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+
+	found := git{path: fake, env: nil}
+	out, text, err := found.run(t.Context(), "/", "x", strconv.Itoa(size), stream)
+
+	runtime.ReadMemStats(&after)
+
+	allocated := after.TotalAlloc - before.TotalAlloc
+	if allocated > 4<<20 {
+		t.Errorf("%d bytes on stream %s: %d allocated", size, stream, allocated)
+	}
+
+	return out, text, err
+}
+
 // A canceled call returns although a child of Git still holds its output. It
 // needs a real child process, so it runs in real time.
 func TestRunEndsWithChildHoldingOutput(t *testing.T) {
@@ -245,7 +292,7 @@ func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	_, err := git{path: fake, env: nil}.run(ctx, "/", "rev-parse")
+	_, _, err := git{path: fake, env: nil}.run(ctx, "/", "rev-parse")
 	took := time.Since(start)
 
 	// It took longer than the deadline, so the child did hold the output.
