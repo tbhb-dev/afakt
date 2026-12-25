@@ -103,3 +103,7 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/security.md
+  see-also:
+    - standards.yaml
+    - configuration.yaml
+    - go.yaml

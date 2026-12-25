@@ -242,3 +242,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: In the built site, the `html` element of every page has a `lang`, and no two pages have the same `title`.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - typescript.yaml
+    - typescript/layout.yaml
+    - observability.yaml
+    - security.yaml
+    - time.yaml

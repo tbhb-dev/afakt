@@ -72,3 +72,7 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Outside `cmd/`, `internal/cmd/`, `internal/bootstrap/`, and the adapters, no Go code reads the clock, and in other languages only the entry point does, so everything else gets the time from its caller.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - configuration.yaml

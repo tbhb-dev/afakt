@@ -96,3 +96,9 @@ x-afakt-rules:
         shows: For each documented failure of a changed command, the pull request has the path of the file with the expected result, such as `test/e2e/afakt/testdata/errors.txt`.
 x-afakt-exceptions:
   - "`errors-and-exit-codes-005`: OpenTelemetry records keep the standard attribute name `process.exit.code`, and a systemd property keeps `EXIT_CODE`. Their names belong to an external specification."
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - ../design/ux-cli-agent.yaml
+    - ../design/ux-cli-human.yaml

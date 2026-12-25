@@ -326,7 +326,7 @@ deps:
   in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
-  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
   out_imagecache: {mayDependOn: [out_imagecache, s_files]}
@@ -422,7 +422,7 @@ deps:
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
   s_errs: {mayDependOn: [s_errs]}
-  s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe]}
+  s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, rapid]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
