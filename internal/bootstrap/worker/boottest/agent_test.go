@@ -126,11 +126,13 @@ func TestAgentWorker(t *testing.T) {
 	}
 
 	// Submit to both queues in a mixed order before reading. The first launch came before polling.
-	wants, runs := []workload.AgentLaunch{early}, []client.WorkflowRun{run}
+	wants := []workload.AgentLaunch{early} //nolint:prealloc // There are only seven.
+	runs := []client.WorkflowRun{run}      //nolint:prealloc // There are only seven.
 
 	for _, name := range []string{agentBeta, agentBeta, agentAlpha, agentBeta, agentAlpha, agentAlpha} {
 		wants = append(wants, launchFor(name))
-		runs = append(runs, runAgent(ctx, conn, wants[len(runs)], workflow.AgentLauncher, 8*time.Minute))
+		runs = append(runs,
+			runAgent(ctx, conn, wants[len(runs)], workflow.AgentLauncher, 8*time.Minute))
 	}
 
 	for i, item := range runs {
@@ -225,6 +227,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 		check(t, checkCtx.Err())
 
 		lookedUp = id
+
 		return workload.LocalView{}, []error{os.ErrNotExist, nil, errAgentProbe}[presence]
 	}
 

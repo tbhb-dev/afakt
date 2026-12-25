@@ -31,7 +31,9 @@ type RunMain func(
 // Agent runs coding agents in workloads.
 type Agent struct {
 	Run RunMain
-	Log *slog.Logger `exhaustruct:"optional"` // Nil uses the default logger.
+	// Log gets the reason of a failed start. Nil uses the default logger.
+	//exhaustruct:optional
+	Log *slog.Logger
 }
 
 // Launch validates the request and runs its agent once. The caller's context
