@@ -77,7 +77,8 @@ func (f *found) platform(lookup folders.Lookup) {
 		}
 
 		// A path that's too long leaves the server without a default socket.
-		if socket := filepath.Join(f.Runtime, "server.sock"); (Resolver{}).CheckSocket(socket) == nil {
+		socket := filepath.Join(f.Runtime, "server.sock")
+		if (Resolver{}).CheckSocket(socket) == nil {
 			f.Socket = socket
 		}
 	}
