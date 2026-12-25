@@ -13,8 +13,17 @@ import (
 // PrivateMode gives a directory to its owner alone.
 const PrivateMode os.FileMode = 0o700
 
+// Lookup returns the value of an environment variable, and if it's set.
+type Lookup func(string) (string, bool)
+
 // Resolver is what each system's driver offers.
 type Resolver interface {
+	// HostConfigFiles lists where the host keeps config files, with the least
+	// important one first. A file may be missing.
+	HostConfigFiles(lookup Lookup) ([]string, error)
+	// AllowRelativeAssets says if a config file may name a relative folder for
+	// the assets.
+	AllowRelativeAssets() bool
 	// PrepareDirectory creates a private directory. Linux and macOS also refuse
 	// a symbolic link or another user's directory, and set the mode to 0700.
 	PrepareDirectory(path string) error
