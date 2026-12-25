@@ -412,7 +412,8 @@ func TestAbandonedTunnels(t *testing.T) {
 		}
 
 		for _, tun := range tunnels {
-			if _, err := io.Copy(io.Discard, tun.down); err == nil {
+			_, err := io.Copy(io.Discard, tun.down)
+			if err == nil {
 				t.Error("abandoned tunnel ended without an error")
 			}
 		}
@@ -424,6 +425,8 @@ func TestAbandonedTunnels(t *testing.T) {
 }
 
 func countGone(others []*upstream) int {
+	synctest.Wait()
+
 	count := 0
 
 	for _, other := range others {
@@ -455,7 +458,8 @@ func TestHalfClosedTunnelWaitsForAnswer(t *testing.T) {
 			_ = other.out.Close()
 		}()
 
-		if got, err := io.ReadAll(tun.down); err != nil || string(got) != "ok!" {
+		got, err := io.ReadAll(tun.down)
+		if err != nil || string(got) != "ok!" {
 			t.Fatalf("got %q, %v", got, err)
 		}
 	})(t)
@@ -474,17 +478,6 @@ func TestTunnelSlotsProperty(t *testing.T) {
 		cancel context.CancelFunc
 	}
 
-	taken := func(entries []slotEntry) int {
-		synctest.Wait()
-
-		others := make([]*upstream, len(entries))
-		for i, entry := range entries {
-			others[i] = entry.other
-		}
-
-		return len(entries) - countGone(others)
-	}
-
 	rapid.Check(t, func(run *rapid.T) {
 		kinds := rapid.SliceOfN(rapid.IntRange(0, 5), 1, 80).Draw(run, "kinds")
 		idxs := rapid.SliceOfN(rapid.IntRange(0, 69), len(kinds), len(kinds)).Draw(run, "idxs")
@@ -496,10 +489,14 @@ func TestTunnelSlotsProperty(t *testing.T) {
 
 			var entries []slotEntry
 
+			var others []*upstream
+
+			taken := func() int { return len(others) - countGone(others) }
+
 			for pos, kind := range kinds {
 				switch {
 				case kind == 0:
-					full := taken(entries) == 64
+					full := taken() == 64
 					ctx, cancel := context.WithCancel(t.Context())
 					tun := open(ctx, t, conn, "a:1")
 
@@ -513,7 +510,9 @@ func TestTunnelSlotsProperty(t *testing.T) {
 					} else {
 						go func() { _, _ = io.Copy(io.Discard, tun.down) }()
 
-						entries = append(entries, slotEntry{tun, <-machine.upstream, cancel})
+						other := <-machine.upstream
+						entries = append(entries, slotEntry{tun, other, cancel})
+						others = append(others, other)
 					}
 				case kind == 5:
 					waits := map[bool]time.Duration{false: time.Second, true: 2 * time.Minute}
@@ -533,7 +532,7 @@ func TestTunnelSlotsProperty(t *testing.T) {
 					}
 				}
 
-				if count := taken(entries); count > 64 {
+				if count := taken(); count > 64 {
 					t.Fatalf("taken %d > 64", count)
 				}
 			}
@@ -544,7 +543,7 @@ func TestTunnelSlotsProperty(t *testing.T) {
 
 			time.Sleep(2 * time.Minute)
 
-			if count := taken(entries); count != 0 {
+			if count := taken(); count != 0 {
 				t.Fatalf("still open: %d", count)
 			}
 
