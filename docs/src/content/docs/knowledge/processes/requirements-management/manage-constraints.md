@@ -50,12 +50,22 @@ Use something else in these cases:
 9. Set `x-afakt-constraint-status` to `draft`, run `bazel test //docs:records_test //docs:pinned_links_test`, and open a pull request.
 10. Write the [requirement](manage-requirements.md) that says what afakt does about it.
 
+### Approve a constraint
+
+An agent that didn't write the constraint does this, as the reviewer of the pull request that approves it. The maintainer can do it too.
+
+1. Open each link in `sources`, and find the fact there. A source that only mentions the topic isn't enough.
+2. Check that afakt can't change the limit. A choice in the design isn't a constraint.
+3. Check that the consequence follows from the fact, and that somebody has tried it or the source says it plainly. Try it yourself if neither is true.
+4. Compare `x-afakt-platforms` with the source, and look for a version that lifts the limit.
+5. Approve the pull request with the status `approved` if you didn't find a problem. Otherwise, say in the review what's missing.
+
 ### Check a constraint again
 
 1. Do this when the event in `x-afakt-look-again` happens.
 2. Try the limit on the new version.
 3. Add the new version to the consequence if nothing changed.
-4. Edit the fact if it changed. Then read each requirement that comes from it again.
+4. Edit the fact if it changed, and set the status to `draft`. Then read each requirement that comes from it again.
 5. Set the status to `retired` if the limit is gone, and keep the file. Retire each requirement that has no other origin.
 
 ## Done when
