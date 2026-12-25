@@ -26,7 +26,7 @@ export const collections = {
         z.object({ method: z.literal("test"), program: z.string(), shows: z.string() }),
         z.object({ method: z.literal("inspection"), shows: z.string() }),
       ])),
-    })),
+    })).default({}),
     "x-afakt-exceptions": paths.optional(),
     "x-afakt-relations": z.object({ "explained-by": paths.optional(), "see-also": paths.optional() }).optional(),
   }),

@@ -18,11 +18,14 @@ const browser = await chromium.launch()
 try {
   const topicsOf = area => readdirSync(`src/rules/${area}`, { recursive: true }).filter(file => file.endsWith(".yaml"))
     .map(file => ({ file, data: parse(readFileSync(join("src/rules", area, file), "utf8")) }))
-    .map(({ file, data }) => ({ file, title: data.title, rules: data["x-afakt-rules"] }))
+    .map(({ file, data }) => ({ file, title: data.title, status: data["x-afakt-rules-status"], rules: data["x-afakt-rules"] ?? {} }))
   const idsOf = topics => topics.flatMap(({ rules }) => Object.keys(rules)).sort()
   // Each section of a list is a topic, and nothing else has a section.
   const titles = topics => topics.map(({ title }) => title).sort()
-  const files = topicsOf("engineering")
+  const allFiles = topicsOf("engineering")
+  const retiredFiles = allFiles.filter(({ status }) => status === "retired")
+  assert.ok(retiredFiles.some(({ file }) => file === "required-files.yaml"))
+  const files = allFiles.filter(({ status }) => status !== "retired")
   const total = idsOf(files).length
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
   const errors = []
@@ -48,6 +51,7 @@ try {
   const note = (await page.locator(".page-attributes dd").last().textContent()).trim()
   assert.equal(note, `${total} rules in ${files.length} topics`)
   assert.deepEqual(await headings(), titles(files))
+  assert.deepEqual((await topic.locator("option").allTextContents()).slice(1).sort(), titles(files))
   assert.equal(await search.getByRole("status").textContent(), `${total} rules in this list`)
   assert.deepEqual((await ids()).sort(), idsOf(files))
   assert.ok(await fits())
@@ -142,9 +146,22 @@ try {
     assert.deepEqual(copied.filter(isTopic), want.map(([title, href]) => [`See also ${title}`, `${href}index.md`]), `${file}: copy`)
   }
 
+  // A retired topic stays reachable at its address and copy without obligations, levels, or verification text.
+  for (const retired of retiredFiles) {
+    const slug = retired.file.replace(/\.yaml$/, "")
+    await page.goto(`${list}${slug}/`)
+    assert.equal((await page.locator(".page-attributes .page-status-badge").textContent()).trim(), "Retired", `${slug}: status`)
+    assert.deepEqual(await page.locator(".rule-topic h2").evaluateAll(nodes =>
+      nodes.map(node => node.id).filter(id => !["scope", "exceptions", "related"].includes(id))), [], `${slug}: rule headings`)
+    assert.equal(await page.locator(".rule-topic .page-status-badge").count(), 0, `${slug}: level badges`)
+    assert.doesNotMatch(await page.locator(".rule-topic").textContent(), /Verified by/, `${slug}: verification`)
+    assert.ok(await fits(), `${slug}: fits`)
+    await accessible()
+  }
+
   // Design has a list of its own, with only its rules.
   const design = new URL("knowledge/design/rules/", server.resolvedUrls.local[0]).href
-  const designTopics = topicsOf("design")
+  const designTopics = topicsOf("design").filter(({ status }) => status !== "retired")
   await page.goto(design)
   await search.waitFor()
   assert.deepEqual((await ids()).sort(), idsOf(designTopics))
@@ -193,6 +210,15 @@ try {
   assert.match(copy("go/"), /^## go-013$/m)
   assert.match(copy("go/testing/"), /^## go-testing-025$/m)
   assert.doesNotMatch(copy("go/"), /^## go-testing-/m)
+  for (const retired of retiredFiles) {
+    const slug = retired.file.replace(/\.yaml$/, "")
+    const retiredCopy = copy(`${slug}/`)
+    assert.match(retiredCopy, /^\*\*Status:\*\* retired$/m, `${slug}: copy status`)
+    assert.match(retiredCopy, /^## Scope$/m, `${slug}: copy scope`)
+    assert.doesNotMatch(retiredCopy, /^## (?!Scope$|Exceptions$|Related$).+/m, `${slug}: copy rule headings`)
+    assert.doesNotMatch(retiredCopy, /\*\*(?:must|should)\*\*|\*\*Verified by\*\*/, `${slug}: copy obligations`)
+    assert.ok(!copy("").includes(`(${source}${slug}/index.md)`), `${slug}: omitted from list copy`)
+  }
   for (const text of [copy(""), copy("shell/")]) {
     assert.match(text, /Program `\/\/:shellcheck_test` — The `shellcheck` run/)
   }

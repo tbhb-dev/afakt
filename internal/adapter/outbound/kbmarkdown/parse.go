@@ -23,6 +23,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
+const yamlExt = ".yaml"
+
 // Parser reuses Goldmark parsers across sequential Parse calls.
 // It is not safe for concurrent use.
 type Parser struct {
@@ -40,8 +42,8 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 	page := new(kb.Page)
 	page.Path, page.Source = name, src
 
-	if path.Ext(name) == ".yaml" {
-		frontmatter(page, src, 0)
+	if path.Ext(name) == yamlExt {
+		p.frontmatter(page, src, 0)
 
 		return page
 	}
@@ -59,7 +61,7 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 
 	for line := range bytes.Lines(rest) {
 		if string(bytes.TrimRight(line, "\r\n")) == "---" {
-			if frontmatter(page, src[start:end], start) {
+			if p.frontmatter(page, src[start:end], start) {
 				p.markdown(page, end+len(line))
 			}
 
@@ -79,7 +81,7 @@ func Parse(name string, src []byte) *kb.Page {
 	return NewParser().Parse(name, src)
 }
 
-func frontmatter(page *kb.Page, src []byte, offset int) bool {
+func (p *Parser) frontmatter(page *kb.Page, src []byte, offset int) bool {
 	if bytes.ContainsAny(src, "\u0085\u2028\u2029") ||
 		bytes.Contains(bytes.ReplaceAll(src, []byte("\r\n"), nil), []byte("\r")) {
 		page.Unreadable = "Frontmatter contains unsupported line breaks."
@@ -90,7 +92,7 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 	var doc yaml.Node
 
 	err := yaml.Unmarshal(src, &doc)
-	if err == nil && path.Ext(page.Path) == ".yaml" &&
+	if err == nil && path.Ext(page.Path) == yamlExt &&
 		(len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode) {
 		page.Unreadable = "Record must be a YAML mapping."
 
@@ -111,8 +113,16 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 
 	page.Fields = make(map[string]kb.Span)
 	if len(doc.Content) > 0 {
-		f := fields{source: src, offset: offset, spans: page.Fields, line: 1, column: 1, cursor: 0}
-		f.visit(doc.Content[0], "")
+		scan := fields{
+			source: src,
+			offset: offset,
+			page:   page,
+			parser: p,
+			line:   1,
+			column: 1,
+			cursor: 0,
+		}
+		scan.visit(doc.Content[0], "", true)
 	}
 
 	return true
@@ -155,8 +165,12 @@ func (p *Parser) markdownParser(mdx bool) parser.Parser {
 }
 
 func (p *Parser) markdown(page *kb.Page, offset int) {
-	body := page.Source[offset:]
-	mdx := path.Ext(page.Path) == ".mdx"
+	root, body := p.parseMarkdown(page.Source[offset:], path.Ext(page.Path) == ".mdx")
+	collectElements(page, root, body, offset)
+}
+
+//nolint:ireturn // Goldmark exposes the parsed document as a node.
+func (p *Parser) parseMarkdown(body []byte, mdx bool) (ast.Node, []byte) {
 	markdownParser := p.markdownParser(mdx)
 	root := markdownParser.Parse(body)
 
@@ -168,7 +182,7 @@ func (p *Parser) markdown(page *kb.Page, offset int) {
 		}
 	}
 
-	collectElements(page, root, body, offset)
+	return root, body
 }
 
 func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
@@ -178,6 +192,12 @@ func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
 	_ = ast.Walk(root, func(element ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
+		}
+
+		for citation := range nodeCitations(element, body, false) {
+			citation.At.Start += offset
+			citation.At.End += offset
+			page.Citations = append(page.Citations, citation)
 		}
 
 		switch node := element.(type) {
@@ -294,6 +314,12 @@ func title(node ast.Node, body []byte) string {
 }
 
 func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off, pos int) {
+	index := linkIndex(dst, ref, pos)
+	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
+	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(doc.Source[off:]), At: span})
+}
+
+func linkIndex(dst text.SingleLineValue, ref *ast.ReferenceLink, pos int) text.Index {
 	index := dst.Index()
 	if ref != nil && len(ref.Value.Indices()) > 0 {
 		indices := ref.Value.Indices()
@@ -302,14 +328,14 @@ func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off
 		index = text.NewIndex(pos, pos)
 	}
 
-	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
-	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(doc.Source[off:]), At: span})
+	return index
 }
 
 type fields struct {
 	source               []byte
 	offset               int
-	spans                map[string]kb.Span
+	page                 *kb.Page
+	parser               *Parser
 	line, column, cursor int
 }
 
@@ -327,18 +353,23 @@ func (f *fields) start(node *yaml.Node) int {
 	return f.cursor
 }
 
-func (f *fields) visit(node *yaml.Node, key string) int {
+func (f *fields) visit(node *yaml.Node, key string, cite bool) int {
 	start := f.start(node)
 	end := start
 
 	switch node.Kind {
 	case yaml.MappingNode:
 		for i := 0; i < len(node.Content); i += 2 {
-			end = f.visit(node.Content[i+1], strings.TrimPrefix(key+"."+node.Content[i].Value, "."))
+			name := node.Content[i].Value
+			end = f.visit(
+				node.Content[i+1],
+				strings.TrimPrefix(key+"."+name, "."),
+				cite && !strings.ContainsAny(name, ".["),
+			)
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
-			end = f.visit(child, fmt.Sprintf("%s[%d]", key, i))
+			end = f.visit(child, fmt.Sprintf("%s[%d]", key, i), cite)
 		}
 	case yaml.DocumentNode, yaml.ScalarNode, yaml.AliasNode:
 		end = start + scalarLength(f.source[start:], node)
@@ -349,7 +380,12 @@ func (f *fields) visit(node *yaml.Node, key string) int {
 	}
 
 	if key != "" {
-		f.spans[key] = kb.Span{Start: f.offset + start, End: f.offset + end}
+		at := kb.Span{Start: f.offset + start, End: f.offset + end}
+		f.page.Fields[key] = at
+
+		if cite {
+			f.parser.fieldCitations(f.page, node, key, at)
+		}
 	}
 
 	return end
