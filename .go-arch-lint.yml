@@ -404,7 +404,7 @@ deps:
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
-  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
+  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf, rapid]}  # Only a test can use rapid.
   out_installation:
     mayDependOn: [out_installation, driver_programs, driver_programs_host, drv_files_host, s_files, s_program]
   out_releasetest: {mayDependOn: [out_releaselist, out_vmimagetest], canUse: [oci_registry]}
