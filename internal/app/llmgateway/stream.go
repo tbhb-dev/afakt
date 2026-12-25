@@ -29,7 +29,6 @@ const (
 	gatewayError     = "Afakt-Llm-Gateway-Error"
 	upstreamRedirect = "upstream-redirect"
 	upstreamFailed   = "upstream-unreachable"
-	credentialEcho   = "credential-echo" //nolint:gosec // A code, not a credential.
 )
 
 // Forwarder sends a harness's model requests to the provider and streams the
@@ -177,20 +176,14 @@ func (f *Forwarder) forward(
 			"the model provider refused the secret of LLM profile "+out.binding.Profile.String())
 	}
 
-	header := http.Header(response.Header)
-	for name := range header {
+	for name := range response.Header {
 		// Only the gateway says what the gateway did.
 		if strings.HasPrefix(strings.ToLower(name), "afakt-") {
-			delete(header, name)
+			delete(response.Header, name)
 		}
 	}
 
-	check := NewEchoCheck(token)
-	defer func() { out.reason = check.reason }()
-	//nolint:exhaustruct_v5 // Relay reads these alone.
-	check.Relay(out, &http.Response{
-		StatusCode: response.Status, Header: header, Body: response.Body,
-	})
+	relay(out, response)
 
 	return nil
 }
@@ -291,8 +284,6 @@ func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bo
 	switch {
 	case ctx.Err() != nil:
 		outcome = "cancelled"
-	case w.reason == credentialEcho:
-		outcome = credentialEcho
 	case !complete && w.writeFailed:
 		outcome = "cut-caller"
 	case !complete:
@@ -308,13 +299,8 @@ func (w *callerWriter) record(ctx context.Context, log *slog.Logger, complete bo
 		firstByte = w.firstByte.Sub(w.started).Milliseconds()
 	}
 
-	level := slog.LevelInfo
-	if w.reason == credentialEcho {
-		level = slog.LevelWarn
-	}
-
 	scope := w.binding.Scope
-	log.Log(ctx, level, "model request",
+	log.InfoContext(ctx, "model request",
 		"workload_id", scope.WorkloadID, "profile", w.binding.profile(),
 		"secret_id", scope.SecretID, "secret_version", scope.SecretVersion,
 		"route", w.route, "status", cmp.Or(w.upstream, w.status), "reason", w.reason,

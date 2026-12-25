@@ -21,4 +21,4 @@ x-afakt-verification:
   before-the-worker:
     method: test
     level: part
-    shows: Without any worker, the list still shows the launch as `queued` within ten seconds.
+    shows: The only worker is off. The list shows the launch as `queued` within ten seconds.
