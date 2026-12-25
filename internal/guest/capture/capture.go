@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -18,6 +20,9 @@ const Port = 15001
 const (
 	acceptDelay = 100 * time.Millisecond
 	dialTimeout = 30 * time.Second
+	// halfCloseTimeout is how long a connection waits with no bytes from the
+	// other side once one side has closed.
+	halfCloseTimeout = 30 * time.Second
 	// maxCaptured limits what guest programs can make one listener hold. A
 	// connection over it gets a reset.
 	maxCaptured = 1024
@@ -116,40 +121,80 @@ func forward(ctx context.Context, conn net.Conn, names Names, dial DialFunc) {
 
 // relay copies both ways until each side has ended. A failure in either
 // direction resets the client, so a cut answer doesn't look like a whole one.
+// Once one side has closed, the other has halfCloseTimeout between writes
+// before the connection is aborted, so a program that gave up on a silent
+// server frees its slot.
 func relay(ctx context.Context, client *net.TCPConn, upstream Conn) {
-	abort := func() {
-		reset(client)
+	relayWith(ctx, client, upstream, func() { reset(client) })
+}
+
+func relayWith(ctx context.Context, client, upstream Conn, resetClient func()) {
+	abort := sync.OnceFunc(func() {
+		resetClient()
 
 		_ = upstream.Close()
-	}
+	})
 
 	stop := context.AfterFunc(ctx, abort)
 	defer stop()
+
+	idle := time.AfterFunc(halfCloseTimeout, abort)
+	idle.Stop()
+
+	defer idle.Stop()
+
+	var halfClosed atomic.Bool
+
+	arm := func() {
+		halfClosed.Store(true)
+		idle.Reset(halfCloseTimeout)
+	}
+	touch := func() {
+		if halfClosed.Load() {
+			idle.Reset(halfCloseTimeout)
+		}
+	}
 
 	sent := make(chan struct{})
 
 	go func() {
 		defer close(sent)
 
-		pipe(upstream, client, abort)
+		pipe(upstream, client, arm, touch, abort)
 	}()
 
-	pipe(client, upstream, abort)
+	pipe(client, upstream, arm, touch, abort)
 	<-sent
 
 	_ = client.Close()
 	_ = upstream.Close()
 }
 
-func pipe(to Conn, from io.Reader, abort func()) {
-	_, err := io.Copy(to, from)
+func pipe(to Conn, from io.Reader, arm, touch, abort func()) {
+	_, err := io.Copy(touching{to, touch}, from)
 	if err == nil {
 		err = to.CloseWrite()
 	}
 
 	if err != nil {
 		abort()
+
+		return
 	}
+
+	arm()
+}
+
+type touching struct {
+	io.Writer
+
+	touch func()
+}
+
+func (t touching) Write(data []byte) (int, error) {
+	t.touch()
+
+	return t.Writer.Write(data) //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
 // reset closes a connection with a TCP reset.

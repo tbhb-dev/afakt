@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package capture_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/guest/capture"
+)
+
+type pipeConn struct{ r, w net.Conn }
+
+func (p pipeConn) Read(b []byte) (int, error)  { return p.r.Read(b) }  //nolint:wrapcheck // fake
+func (p pipeConn) Write(b []byte) (int, error) { return p.w.Write(b) } //nolint:wrapcheck // fake
+func (p pipeConn) CloseWrite() error           { return p.w.Close() }  //nolint:wrapcheck // fake
+func (p pipeConn) Close() error                { return errors.Join(p.r.Close(), p.w.Close()) }
+
+func pipePair() (pipeConn, pipeConn) {
+	r1, w1 := net.Pipe()
+	r2, w2 := net.Pipe()
+
+	return pipeConn{r1, w2}, pipeConn{r2, w1}
+}
+
+type closeCount struct {
+	capture.Conn
+
+	once sync.Once
+	done func()
+}
+
+func (c *closeCount) Close() error {
+	c.once.Do(c.done)
+
+	return c.Conn.Close() //nolint:wrapcheck // fake
+}
+
+func startRelay(ctx context.Context, client, upstream capture.Conn) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+
+		capture.Relay(ctx, client, upstream, func() { _ = client.Close() })
+	}()
+
+	return done
+}
+
+func TestAbandonedConnections(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var open atomic.Int64
+
+		dial := capture.Limit(func(context.Context, string, uint16) (capture.Conn, error) {
+			open.Add(1)
+
+			upstream, server := pipePair()
+
+			t.Cleanup(func() { _, _ = upstream.Close(), server.Close() })
+
+			//nolint:exhaustruct_v5 // sync.Once starts ready
+			return &closeCount{Conn: upstream, done: func() { open.Add(-1) }}, nil
+		})
+
+		for range 64 {
+			upstream, err := dial(t.Context(), model, 443)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			client, peer := pipePair()
+			startRelay(t.Context(), peer, upstream)
+
+			_ = client.Close()
+		}
+
+		time.Sleep(capture.HalfCloseTimeout - time.Nanosecond)
+		synctest.Wait()
+
+		_, err := dial(t.Context(), model, 443)
+		if open.Load() != 64 || !errors.Is(err, capture.ErrLimit) {
+			t.Fatalf("before timeout: %d open, %v", open.Load(), err)
+		}
+
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+
+		if got := open.Load(); got != 0 {
+			t.Fatalf("after timeout: %d still open", got)
+		}
+	})
+}
+
+func TestHalfCloseAndIdle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		client, peer := pipePair()
+		upstream, server := pipePair()
+		done := startRelay(t.Context(), peer, upstream)
+		_ = client.CloseWrite()
+
+		go func() {
+			for _, chunk := range []string{"ok", "!"} {
+				time.Sleep(capture.HalfCloseTimeout - time.Nanosecond)
+
+				_, _ = server.Write([]byte(chunk))
+			}
+
+			_ = server.Close()
+		}()
+
+		got, err := io.ReadAll(client)
+		if err != nil || string(got) != "ok!" {
+			t.Fatalf("half-close answer %q, %v", got, err)
+		}
+
+		<-done
+
+		idleClient, idlePeer := pipePair()
+		idleUp, idleServer := pipePair()
+		ctx, cancel := context.WithCancel(t.Context())
+		idleDone := startRelay(ctx, idlePeer, idleUp)
+
+		time.Sleep(2 * capture.HalfCloseTimeout)
+		synctest.Wait()
+
+		select {
+		case <-idleDone:
+			t.Fatal("idle open connection closed")
+		default:
+		}
+
+		cancel()
+
+		_, _, _ = idleClient.Close(), idleServer.Close(), <-idleDone
+	})
+}
+
+//nolint:cyclop,funlen,gocognit // single property loop
+func TestAbandonedSlotsProperty(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		kinds := rapid.SliceOfN(rapid.IntRange(0, 4), 1, 70).Draw(run, "kinds")
+		idxs := rapid.SliceOfN(rapid.IntRange(0, 69), len(kinds), len(kinds)).Draw(run, "idxs")
+		longs := rapid.SliceOfN(rapid.Bool(), len(kinds), len(kinds)).Draw(run, "longs")
+
+		synctest.Test(t, func(t *testing.T) {
+			var open atomic.Int64
+
+			servers := make(chan capture.Conn, 1)
+			dial := capture.Limit(func(context.Context, string, uint16) (capture.Conn, error) {
+				open.Add(1)
+
+				upstream, srv := pipePair()
+				servers <- srv
+
+				//nolint:exhaustruct_v5 // sync.Once starts ready
+				return &closeCount{Conn: upstream, done: func() { open.Add(-1) }}, nil
+			})
+
+			var pairs [][2]capture.Conn
+
+			for pos, kind := range kinds {
+				switch {
+				case kind == 0:
+					full := open.Load() == 64
+
+					upstream, err := dial(t.Context(), model, 443)
+					if full && !errors.Is(err, capture.ErrLimit) {
+						t.Fatalf("at 64: got %v", err)
+					}
+
+					if err == nil {
+						client, peer := pipePair()
+						startRelay(t.Context(), peer, upstream)
+
+						go func() { _, _ = io.Copy(io.Discard, client) }()
+
+						pairs = append(pairs, [2]capture.Conn{client, <-servers})
+					}
+				case kind == 4:
+					waits := map[bool]time.Duration{
+						false: time.Second, true: capture.HalfCloseTimeout,
+					}
+					time.Sleep(waits[longs[pos]])
+				case len(pairs) > 0:
+					pair := pairs[idxs[pos]%len(pairs)]
+
+					switch kind {
+					case 1:
+						_ = pair[0].CloseWrite()
+					case 2:
+						go func() { _, _ = pair[1].Write([]byte("x")) }()
+					case 3:
+						_ = pair[1].Close()
+					}
+				}
+
+				synctest.Wait()
+
+				if open.Load() > 64 {
+					t.Fatalf("open %d > 64", open.Load())
+				}
+			}
+
+			for _, pair := range pairs {
+				_ = pair[0].Close()
+			}
+
+			time.Sleep(capture.HalfCloseTimeout)
+			synctest.Wait()
+
+			if open.Load() != 0 {
+				t.Fatalf("still open: %d", open.Load())
+			}
+
+			for _, pair := range pairs {
+				_ = pair[1].Close()
+			}
+		})
+	})
+}
