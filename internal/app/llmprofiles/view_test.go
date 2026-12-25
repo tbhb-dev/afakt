@@ -6,7 +6,6 @@ package llmprofiles //nolint:testpackage // Shares its fixture with the tests th
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -262,8 +261,9 @@ func TestNotedAnswers(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		fix, revision, last := newResolving(t), uint64(1), map[loadKey]bool{}
+		fix, revision := newResolving(t), uint64(1)
 		used, current := fix.first, map[string]uint64{fix.first: 1, fix.second: 1}
+		last := map[string]map[uint64]bool{fix.first: {}, fix.second: {}}
 
 		for range rapid.IntRange(1, 12).Draw(run, "steps") {
 			one := rapid.SampledFrom([]string{fix.first, fix.second}).Draw(run, "secret")
@@ -278,17 +278,16 @@ func TestNotedAnswers(t *testing.T) {
 				fix.set(one, current[one], secret.Ready)
 			case "evict":
 				fix.svc.EvictSecret(one)
-				maps.DeleteFunc(last, func(key loadKey, _ bool) bool { return key.secretID == one })
+				clear(last[one])
 			default:
-				key := loadKey{one, rapid.Uint64Range(1, current[one]).Draw(run, "version")}
-				last[key] = rapid.Bool().Draw(run, "refused")
-				fix.svc.NoteAnswer(one, key.version, last[key])
+				version := rapid.Uint64Range(1, current[one]).Draw(run, "version")
+				last[one][version] = rapid.Bool().Draw(run, "refused")
+				fix.svc.NoteAnswer(one, version, last[one][version])
 			}
 
 			views, err := fix.svc.List(t.Context(), testProject, "")
 			if err != nil || views[0].State != llmprofile.StateNotLoaded ||
-				(views[0].Reason == llmprofile.ReasonSecretRefused) !=
-					last[loadKey{used, current[used]}] {
+				(views[0].Reason == llmprofile.ReasonSecretRefused) != last[used][current[used]] {
 				run.Fatalf("%s after the answers %v: %+v, %v", used, last, views, err)
 			}
 		}
