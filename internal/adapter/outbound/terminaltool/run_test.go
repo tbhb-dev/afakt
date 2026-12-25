@@ -98,6 +98,7 @@ func runInHelper(extra ...string) int {
 	}
 
 	in, out := os.NewFile(3, "in"), os.NewFile(4, "out")
+
 	args := append([]string{childArg, extra[0], strconv.Itoa(syscall.Getpgrp())}, extra[1:]...)
 
 	status, err := terminaltool.Run(context.Background(), in, out, path, args...)

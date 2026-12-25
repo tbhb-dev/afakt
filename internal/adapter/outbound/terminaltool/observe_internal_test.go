@@ -63,20 +63,7 @@ func checkObservation(t *testing.T, steps []int, cancelAt int, waitErr error) {
 				cancel(context.Canceled)
 			}
 
-			switch step {
-			case 1:
-				return true, nil
-			case 2:
-				wantErr = errTest
-
-				return false, errTest
-			}
-
-			if cancelAt != calls {
-				signals <- os.Interrupt
-			}
-
-			return false, nil
+			return stepResult(step, signals, cancelAt != calls, &wantErr)
 		})
 
 		_, got := runResult(ctx, gotObs, waitErr)
@@ -85,4 +72,22 @@ func checkObservation(t *testing.T, steps []int, cancelAt int, waitErr error) {
 			t.Fatalf("got=(%v,%v) want=%v cancelAt=%d", gotObs, got, wantErr, cancelAt)
 		}
 	})
+}
+
+func stepResult(step int, sigs chan<- os.Signal, send bool, wantErr *error) (bool, error) {
+	if step == 1 {
+		return true, nil
+	}
+
+	if step == 2 {
+		*wantErr = errTest
+
+		return false, errTest
+	}
+
+	if send {
+		sigs <- os.Interrupt
+	}
+
+	return false, nil
 }
