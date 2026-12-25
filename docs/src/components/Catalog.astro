@@ -119,11 +119,12 @@ const options = ({ name, text }: Props["groups"][number]) =>
       clear.hidden = !query
       result.textContent = !query ? "" : shown.length ? `${main} of ${total} ${things}${others}` : `No ${things} match`
       const address = privateSearch === undefined ? query : write({ ...filter, q: "" })
-      history.replaceState(null, "", location.pathname + address + location.hash)
+      // Going back or loading the page again brings the search back, also one that isn't in the address.
+      history.replaceState({ q: text.value }, "", location.pathname + address + location.hash)
     }
 
     const start = read(location.search, names)
-    text.value = start.q
+    text.value = history.state?.q ?? start.q
     for (const box of boxes) box.checked = start.chosen[box.name]!.includes(box.value)
     // Wait for a pause in typing, so that a screen reader announces a search once.
     let timer: number | undefined
