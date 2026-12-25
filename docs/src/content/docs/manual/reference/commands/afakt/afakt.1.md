@@ -77,7 +77,7 @@ These statuses apply to every command, unless its own page says otherwise.
 `2`
 : An interrupt stopped the command.
 
-A failed command prints one line on standard error, in the form `error: KIND: MESSAGE`. A wrong argument, option, or setting has the kind `usage`. Most other errors have the kind `failure`.
+A failed command prints one line on standard error, in the form `error: KIND: MESSAGE`. A wrong argument, option, or setting has the kind `usage`. A known fault has its own name as the kind, such as `image-registry-unreachable`. Most other errors have the kind `failure`.
 
 Error messages don't show credentials. `afakt` removes the user, the password, and everything after the path from each URL in a message. If it can't tell where a password ends, it shows `[hidden]` instead of the address. Some messages with `@`, `?`, or `#` become `invalid flag or value`, because those characters can mean that a password is in the text. That happens to an error of `afakt server` or `afakt worker`, and to an error of the kind `usage`. It also happens when `afakt` runs without a subcommand.
 
