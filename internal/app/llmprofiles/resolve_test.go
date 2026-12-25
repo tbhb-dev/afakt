@@ -319,17 +319,37 @@ func TestPausedErrorsAreMarked(t *testing.T) {
 		open()
 		check((<-dropped).err, port.ErrSecretStoreLocked, false)
 
-		fix.store.secretErr = errDatabase
+		fix.Fail(port.ErrSecretNotFound)
+
 		for range 2 { // From the load, and from memory.
-			check(fix.resolve(t.Context()).err, errDatabase, true)
+			check(fix.resolve(t.Context()).err, llmprofile.ErrSecretMissing, true)
+		}
+	})
+}
+
+// The first request after the database or the audit log is back works.
+func TestDatabaseFailuresDontPause(t *testing.T) {
+	t.Parallel()
+
+	fix := newResolving(t)
+	for want, failing := range map[error]*error{
+		port.ErrDatabaseUnavailable: &fix.store.secretErr,
+		secrets.ErrAuditUnavailable: &fix.auditErr,
+	} {
+		*failing = errDatabase
+		err := fix.resolve(t.Context()).err
+		wantErr(t, "Resolve", err, want)
+
+		*failing = nil
+
+		wantErr(t, "Resolve(after it)", fix.resolve(t.Context()).err, nil)
+
+		if errors.Is(err, ErrLoadPaused) {
+			t.Errorf("%v has a pause", err)
 		}
 
-		fix.store.secretErr = nil
-
-		time.Sleep(failurePause)
-		fix.Fail(port.ErrSecretNotFound)
-		check(fix.resolve(t.Context()).err, llmprofile.ErrSecretMissing, true)
-	})
+		fix.svc.EvictSecret(fix.first)
+	}
 }
 
 func TestResolveErrors(t *testing.T) {

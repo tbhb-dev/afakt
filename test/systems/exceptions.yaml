@@ -118,10 +118,8 @@ internal/config/folders_windows_test.go: finds the host's folders
 internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere
 internal/driver/secret/signature_darwin.go: picks a driver outside a host package
 internal/driver/secret/signature_other.go: picks a driver outside a host package
-internal/support/files/files_unix.go: locks, private folders and sparse files
-internal/support/files/files_windows.go: locks, private folders and sparse files
-internal/support/files/private_unix_test.go: locks, private folders and sparse files
-internal/support/files/private_windows_test.go: locks, private folders and sparse files
+internal/support/files/files_unix.go: locks, sockets and sparse files
+internal/support/files/files_windows.go: locks, sockets and sparse files
 internal/support/process/identity_darwin.go: identifies and ends processes
 internal/support/process/identity_linux.go: identifies and ends processes
 internal/support/process/identity_windows.go: identifies and ends processes

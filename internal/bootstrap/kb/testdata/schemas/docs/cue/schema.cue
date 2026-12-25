@@ -9,3 +9,4 @@ generic: frontmatter: {
 }
 pages: Index: generic
 records: {systems: #Record, requirements: #Record}
+relations: "made-of": {}
