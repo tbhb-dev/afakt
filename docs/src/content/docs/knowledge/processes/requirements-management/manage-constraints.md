@@ -44,7 +44,7 @@ Use something else in these cases:
 3. Write who sets the limit in `imposed-by`, such as `macOS`.
 4. Start `fact` with `allows`, `requires`, `doesn't provide`, or `forbids`. Then say what.
 5. Say in `x-afakt-consequence` what happens when afakt crosses the limit, and where you tried it. End it with a period.
-6. List the operating systems that have the limit in `x-afakt-platforms`. A limit of the Linux inside a workload counts for each system whose workloads run that kernel. Windows workloads with a GPU run Microsoft's.
+6. List the operating systems that have the limit in `x-afakt-platforms`. A limit of the Linux inside a workload counts for each system whose workloads run that kernel. The planned Windows workloads with a GPU run [Microsoft's](../../engineering/architecture/workloads/vm-images.md).
 7. In `x-afakt-look-again`, write which event could make it untrue, such as a new version of macOS.
 8. In `sources`, link the source in `resource`, and give it a `title`. A link to a file on GitHub needs the full commit SHA.
 9. Set `x-afakt-constraint-status` to `draft`, run `bazel test //docs:records_test //docs:pinned_links_test`, and open a pull request.

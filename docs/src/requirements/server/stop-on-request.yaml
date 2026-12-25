@@ -24,4 +24,4 @@ x-afakt-verification:
   long-request:
     method: test
     level: part
-    shows: One request would take two minutes, and another one ten seconds. The second one gets its answer. The first one loses its connection 30 seconds after the request to stop, and the server ends within 5 more seconds.
+    shows: One request has run for a minute and would take another two, and a second one needs ten more seconds. The second one gets its answer. The long one loses its connection 30 seconds after the request to stop, and the server ends within 5 more seconds.

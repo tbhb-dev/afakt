@@ -24,4 +24,4 @@ x-afakt-verification:
   sleep:
     method: test
     level: whole
-    shows: The connection breaks 15 seconds before the computer sleeps for ten minutes. A new one comes 10 seconds after it wakes up, and the build still runs. In a second try, no connection comes, and the workload ends 15 seconds after the computer wakes up.
+    shows: The connection breaks 15 seconds before the computer sleeps for ten minutes. A new one comes 10 seconds after it wakes up, the build still runs, and `exec` works again. In a second try, no connection comes, and the workload ends 15 seconds after the computer wakes up.
