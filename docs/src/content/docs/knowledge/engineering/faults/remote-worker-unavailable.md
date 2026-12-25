@@ -1,0 +1,71 @@
+---
+type: Fault
+title: A remote worker is unavailable
+description: A named worker never polls its Temporal queue, disconnects, or stops sending heartbeats during an agent launch.
+x-afakt-id: 01maq5r2w8e3n8p4d6t9v1y2z3
+x-afakt-fault-status: draft
+generated:
+  by: codex/gpt-6
+  at: "2026-12-25T20:09:25Z"
+x-afakt-fault-step: run
+x-afakt-fault-dormant: true
+x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
+x-afakt-fault-evidence: reproduced
+x-afakt-tests:
+  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentTimeouts"
+    shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSingleAttempt"
+    shows: stand-in
+x-afakt-relations:
+  handled-by: [../../../../../systems/worker.yaml]
+x-afakt-code:
+  - file: internal/workflow/agent.go
+    names: [AgentLauncher, RunAgent]
+  - file: internal/workflow/activities/agent.go
+    names: [AgentHarness, RunHarness]
+---
+
+# A remote worker is unavailable
+
+| System | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+
+An agent launch goes to one Temporal task queue, `agents/<name>`. A worker may stop polling that queue or stop sending heartbeats while a harness runs.
+
+## Effect
+
+The launch stays on the selected queue. If an attempt starts and then stops responding, the caller may have no exit status or output. Severity is 2 because work waits for the deadline and someone may need to reconnect the worker.
+
+## Cause
+
+- No worker polls the selected queue. A stopped worker or a mismatched queue name or namespace can leave a launch waiting.
+- The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
+
+The embedded Temporal test reproduces empty queues, a stalled runner and a missed heartbeat with short timeouts. Probability is 2, a guess.
+
+## Prevention
+
+The activity rejects a launch addressed to a different worker. Temporal allows one activity attempt, so a failure or timeout can't cause a retry.
+
+## Detection
+
+Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
+
+## Handling
+
+### What afakt does
+
+When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. The worker logs a warning if the workload remains or if the check can't confirm its removal. If Temporal loses the activity before it can return, there may be no workload ID in the result.
+
+### What to do
+
+Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
+
+### Not built yet
+
+The installed worker doesn't yet start polling for agent launches.
