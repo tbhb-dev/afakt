@@ -559,18 +559,21 @@ func TestServerLongSocket(t *testing.T) {
 
 	// Windows needs a volume, and 103 bytes fits on all three systems.
 	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+
 	server := config.Server{
 		API:                  loopbackIP,
 		Socket:               root + strings.Repeat("s", 103-len(root)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
 	}
-	if err := server.Validate(); err != nil {
+
+	err := server.Validate()
+	if err != nil {
 		t.Errorf("103 bytes: %v", err)
 	}
 
 	server.Socket += "12345"
 
-	err := server.Validate()
+	err = server.Validate()
 	if err == nil || !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
 
