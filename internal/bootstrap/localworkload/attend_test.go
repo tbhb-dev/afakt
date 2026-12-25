@@ -96,7 +96,7 @@ func TestAttachedCleanup(t *testing.T) {
 			defer cancel()
 
 			began := time.Now()
-			code, err = attend(ctx, attached, io.Discard, io.Discard)
+			code, err = attendHeadless(ctx, attached, io.Discard, io.Discard)
 			took = time.Since(began)
 		})
 

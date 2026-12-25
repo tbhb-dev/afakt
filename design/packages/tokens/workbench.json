@@ -9,52 +9,52 @@
     "gitDecoration.addedResourceForeground",
     "scmGraph.historyItemHoverAdditionsForeground"
   ],
-  "ansi.Black": [
+  "ansi.black": [
     "terminal.ansiBlack"
   ],
-  "ansi.Blue": [
+  "ansi.blue": [
     "terminal.ansiBlue"
   ],
-  "ansi.BrightBlack": [
+  "ansi.bright-black": [
     "terminal.ansiBrightBlack"
   ],
-  "ansi.BrightBlue": [
+  "ansi.bright-blue": [
     "terminal.ansiBrightBlue"
   ],
-  "ansi.BrightCyan": [
+  "ansi.bright-cyan": [
     "terminal.ansiBrightCyan"
   ],
-  "ansi.BrightGreen": [
+  "ansi.bright-green": [
     "terminal.ansiBrightGreen"
   ],
-  "ansi.BrightMagenta": [
+  "ansi.bright-magenta": [
     "terminal.ansiBrightMagenta"
   ],
-  "ansi.BrightRed": [
+  "ansi.bright-red": [
     "terminal.ansiBrightRed"
   ],
-  "ansi.BrightWhite": [
+  "ansi.bright-white": [
     "terminal.ansiBrightWhite"
   ],
-  "ansi.BrightYellow": [
+  "ansi.bright-yellow": [
     "terminal.ansiBrightYellow"
   ],
-  "ansi.Cyan": [
+  "ansi.cyan": [
     "terminal.ansiCyan"
   ],
-  "ansi.Green": [
+  "ansi.green": [
     "terminal.ansiGreen"
   ],
-  "ansi.Magenta": [
+  "ansi.magenta": [
     "terminal.ansiMagenta"
   ],
-  "ansi.Red": [
+  "ansi.red": [
     "terminal.ansiRed"
   ],
-  "ansi.White": [
+  "ansi.white": [
     "terminal.ansiWhite"
   ],
-  "ansi.Yellow": [
+  "ansi.yellow": [
     "terminal.ansiYellow"
   ],
   "badge": [

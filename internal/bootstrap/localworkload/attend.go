@@ -26,9 +26,9 @@ type attachedWorkload interface {
 	Close() error // Closes the pipe that the supervisor watches.
 }
 
-// attend starts the main process, waits until it or ctx ends, and removes the
+// attendHeadless starts the main process, waits until it or ctx ends, and removes the
 // workload. With a known exit status, an error is from the removal.
-func attend(
+func attendHeadless(
 	ctx context.Context, attached attachedWorkload, stdout, stderr io.Writer,
 ) (int, error) {
 	code := unknownStatus
