@@ -101,7 +101,7 @@ for (const [from, list, id] of [
 // The copy of a term has the text and links that the page adds around the term's own text, in the same order.
 const letters = text => text.replace(/[^\p{L}\p{N}]/gu, "")
 for (const [file, { data, tree, html }] of copies) {
-  if (!/^\/knowledge\/terms\/.+\/index\.md$/.test(file)) continue
+  if (!/^\/knowledge\/terms\/.+\/index\.md$/.test(file) || file === "/knowledge/terms/drafts/index.md") continue
   const blocks = nodes(html).find(node => node.childNodes?.some(hasClass("sl-markdown-content"))).childNodes
     .filter(({ tagName }) => tagName && !["script", "footer"].includes(tagName))
   const own = blocks.findIndex(hasClass("sl-markdown-content"))
@@ -120,6 +120,14 @@ for (const [file, { data, tree, html }] of copies) {
   assert.deepEqual(urls.slice(0, before.urls.length), before.urls, file)
   assert.deepEqual(urls.slice(urls.length - after.urls.length), after.urls, file)
 }
+const termDrafts = copies.get("/knowledge/terms/drafts/index.md")
+assert.ok(termDrafts, "/knowledge/terms/drafts/index.md")
+const draftsContainer = nodes(termDrafts.html).find(hasClass("term-drafts"))
+assert.ok(draftsContainer, "term-drafts container")
+const draftsHtmlLinks = nodes(draftsContainer).filter(({ tagName }) => tagName === "a").map(node => copyLink(attribute(node, "href")))
+const draftsMdLinks = nodes(termDrafts.tree).filter(({ type }) => type === "link").map(({ url }) => url)
+assert.deepEqual(draftsMdLinks, draftsHtmlLinks, "/knowledge/terms/drafts/index.md links")
+assert.ok(letters(toString(termDrafts.tree)).endsWith(letters(content(draftsContainer))), "/knowledge/terms/drafts/index.md text")
 assert.match(page("knowledge/terms/workspace-suspension"), /\n---\n\n- Also called: suspend: As a verb\.\n- Don't use: park\n\nafakt plans /)
 
 const around = html => marked(parse(html))

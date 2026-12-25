@@ -2,10 +2,14 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { join } from "node:path"
+import { globSync, readFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
+import { experimental_AstroContainer as AstroContainer } from "astro/container"
+import { getViteConfig } from "astro/config"
 import axe from "axe-core"
-import { preview } from "vite"
+import { createServer, preview } from "vite"
+import { read } from "./terms.mjs"
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
@@ -69,11 +73,88 @@ try {
   assert.ok(await page.getByRole("heading", { name: "Not the same as" }).isVisible())
   const sidebar = page.locator(".sidebar-content")
   assert.deepEqual(await sidebar.locator("[aria-current=page]").allTextContents().then(all => all.map(text => text.trim())), ["container image"])
+  const termNav = await sidebar.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+  assert.deepEqual(termNav.slice(termNav.indexOf("/knowledge/terms/"), termNav.indexOf("/knowledge/terms/") + 2), ["/knowledge/terms/", "/knowledge/terms/drafts/"])
   await page.goto(new URL("knowledge/engineering/architecture/", server.resolvedUrls.local[0]).href)
   assert.equal(await sidebar.getByText("Agent Client Protocol").count(), 0)
   assert.equal(await sidebar.locator('a[href="/knowledge/terms/"]').count(), 1)
+  const otherNav = await sidebar.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+  assert.equal(otherNav[otherNav.indexOf("/knowledge/terms/") + 1], "/knowledge/terms/drafts/")
   await page.goto(base + "link-generation/")
   assert.ok(await page.locator(".page-status-badge", { hasText: "Draft" }).first().isVisible())
+
+  // Draft terms page: exact terms from disk in title order, full text, matching links, unique IDs, sidebar, accessibility.
+  const norm = text => text.replaceAll("’", "'").replaceAll("‘", "'").replaceAll("“", '"').replaceAll("”", '"').replace(/\s+/g, " ").trim()
+  const compareTitles = (a, b) => a.localeCompare(b, "en", { sensitivity: "base", numeric: true })
+  const draftFiles = globSync("src/content/docs/knowledge/terms/*.md")
+    .map(file => ({ file, ...read(file.replaceAll("\\", "/"), readFileSync(file, "utf8")) }))
+    .filter(({ data }) => data["x-afakt-term-status"] === "draft")
+    .sort((a, b) => compareTitles(a.data.title, b.data.title))
+  assert.ok(draftFiles.length > 0)
+  await page.goto(base)
+  await page.getByRole("main").getByRole("link", { name: "Term drafts" }).click()
+  await page.waitForURL(base + "drafts/")
+  const draftsNav = await sidebar.locator("a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+  assert.deepEqual(draftsNav.slice(draftsNav.indexOf("/knowledge/terms/"), draftsNav.indexOf("/knowledge/terms/") + 2), ["/knowledge/terms/", "/knowledge/terms/drafts/"])
+  assert.deepEqual(await sidebar.locator("[aria-current=page]").allTextContents().then(all => all.map(text => text.trim())), ["Term drafts"])
+  assert.equal(norm(await page.locator(".page-attributes dd").last().textContent()), `${draftFiles.length} ${draftFiles.length === 1 ? "draft term" : "draft terms"}`)
+  const shownSlugs = await page.locator("[data-term-draft]").evaluateAll(nodes => nodes.map(node => node.dataset.termDraft))
+  assert.deepEqual(shownSlugs, draftFiles.map(({ file }) => file.split("/").at(-1).replace(/\.md$/, "")))
+  assert.equal(await page.locator(".term-drafts [data-pagefind-meta]").count(), 0)
+  const dupIds = await page.evaluate(() => {
+    const seen = new Set(), dupes = []
+    for (const { id } of document.querySelectorAll("[id]")) {
+      if (seen.has(id)) dupes.push(id)
+      seen.add(id)
+    }
+    return dupes
+  })
+  assert.deepEqual(dupIds, [], "duplicate IDs on /knowledge/terms/drafts/")
+  await page.evaluate(axe.source)
+  assert.deepEqual((await page.evaluate(() => axe.run())).violations.map(({ id, nodes }) => [id, nodes[0].html]), [], "drafts/")
+  const draftsMd = readFileSync("dist/knowledge/terms/drafts/index.md", "utf8")
+  for (const { file, data, text } of draftFiles) {
+    const slug = file.split("/").at(-1).replace(/\.md$/, "")
+    const article = page.locator(`[data-term-draft="${slug}"]`)
+    assert.equal(await article.locator("> h2 a").getAttribute("href"), `/knowledge/terms/${slug}/`)
+    assert.ok(norm(await article.locator(".term-definition").textContent()).includes(norm(data.description)), slug)
+    const bodyText = norm(await article.locator(".term-body").textContent())
+    assert.equal(bodyText, norm(text), `${slug} body text`)
+    const draftLinks = await article.locator(".term-body a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+    await page.goto(base + slug + "/")
+    const ownLinks = await page.locator(".sl-markdown-content a").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")))
+    assert.deepEqual(draftLinks, ownLinks, `${slug} body links`)
+    const ownMdLinks = [...readFileSync(`dist/knowledge/terms/${slug}/index.md`, "utf8").matchAll(/\]\(([^)]+)\)/g)].map(([, url]) => url)
+    for (const url of ownMdLinks) assert.ok(draftsMd.includes(`](${url})`), `${slug} markdown link ${url}`)
+    await page.goto(base + "drafts/")
+  }
+  await page.setViewportSize({ width: 375, height: 812 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "drafts/ mobile overflow")
+  await page.setViewportSize({ width: 1280, height: 900 })
+  console.log(`Term drafts: ${draftFiles.length} terms verified with matching text, links, unique IDs, sidebar, and axe.`)
+
+  // Small fixture: no draft terms, and nested heading/anchor rewriting in TermEntry.
+  const vite = await createServer({
+    ...(await getViteConfig({
+      root: process.cwd(),
+      server: { middlewareMode: true },
+      resolve: { alias: { yaml: resolve("node_modules/yaml/browser/index.js") } },
+      logLevel: "error",
+    }, { root: process.cwd(), configFile: false })({ command: "serve", mode: "test" })),
+    configFile: false,
+  })
+  try {
+    const { default: TermDrafts } = await vite.ssrLoadModule("/src/components/TermDrafts.astro")
+    const { nestHtml, nestMarkdown } = await vite.ssrLoadModule("/src/terms/drafts.ts")
+    const emptyHtml = await (await AstroContainer.create()).renderToString(TermDrafts, { props: { items: [] } })
+    assert.match(emptyHtml, /Every term is approved\./)
+    const nested = nestHtml('<h2 id="details">Details</h2><p>See <a href="#details">details</a> and <a href="/other/#x">other</a>.</p>', "alpha--")
+    assert.equal(nested, '<h3 id="alpha--details">Details</h3><p>See <a href="#alpha--details">details</a> and <a href="/other/#x">other</a>.</p>')
+    const nestedMd = nestMarkdown("## Details\n\nSee [details](#details) and [other](/other/index.md#x).", "alpha--")
+    assert.equal(nestedMd, '<a id="alpha--details"></a>\n\n### Details\n\nSee [details](#alpha--details) and [other](/other/index.md#x).')
+  } finally {
+    await vite.close()
+  }
 
   await page.goto(base)
   const search = await page.evaluate(async () => {
