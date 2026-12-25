@@ -206,7 +206,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 502 `upstream-unreachable` | No connection to the provider, or an answer that the gateway can't read. afakt also refuses some addresses and certificates |
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
-| 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
+| 503 `server-unavailable` | The model endpoint can't connect to the server. The message gives the command to start it, `afakt server start`, or to restart it if it's running |
 | 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store, or didn't answer its prompt. The store refused access. afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
@@ -332,7 +332,7 @@ An agent in a workload uses these parts:
 - **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
-- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and refuse to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
+- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and check that the local `run` folder and `link.sock` exist and belong to the current user, refusing to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
 
 ## Open questions
 

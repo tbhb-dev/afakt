@@ -30,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -42,7 +43,14 @@ const (
 	termGrace      = 10 * time.Second
 )
 
-var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+var (
+	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
+	errModelSocket = errors.New(
+		"the server's socket for model requests is missing, or not private to you. " +
+			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
+			"If that doesn't help, the server's log has the reason",
+	)
+)
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
@@ -102,7 +110,22 @@ func checkLink(path string) error {
 			os.ErrInvalid)
 	}
 
-	return errors.Join(config.CheckSocket(path))
+	err := config.CheckSocket(path)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = host.New().CheckOwnedDir(filepath.Dir(path))
+	if err != nil {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	owner, err := files.SocketOwner(path)
+	if err != nil || owner != os.Geteuid() {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	return nil
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes

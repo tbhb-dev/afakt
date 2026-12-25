@@ -23,6 +23,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
@@ -211,21 +212,85 @@ func TestCreateRefusesCommand(t *testing.T) {
 	}
 }
 
-// A profile needs a link.sock that can exist, and create checks that before it makes
+// A profile needs a usable link.sock, and create checks that before it makes
 // a folder or looks for the supervisor.
 func TestCreateRefusesLink(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", os.DevNull)
 
+	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
+
 	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 90)} {
 		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-
-		opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
 
 		_, err := (Workloads{}).Create(t.Context(), opts, nil)
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("%s: %v", assets, err)
 		}
 	}
+
+	for name, setup := range map[string]func(t *testing.T, run string) error{
+		"no run folder": func(*testing.T, string) error { return nil },
+		"no socket":     func(_ *testing.T, run string) error { return os.Mkdir(run, 0o700) },
+		"normal file": func(_ *testing.T, run string) error {
+			return errors.Join(os.Mkdir(run, 0o700),
+				os.WriteFile(filepath.Join(run, "link.sock"), nil, 0o600))
+		},
+		"open run folder": func(t *testing.T, run string) error {
+			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
+				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assets := shortFolder(t)
+			run := filepath.Join(assets, "run")
+
+			err := setup(t, run)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+			_, err = (Workloads{}).Create(t.Context(), opts, nil)
+			if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
+				t.Errorf("%s: %v", name, err)
+			}
+
+			for _, sub := range []string{"state", "local"} {
+				_, statErr := os.Stat(filepath.Join(assets, sub))
+				if !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("%s: %s folder error %v", name, sub, statErr)
+				}
+			}
+		})
+	}
+
+	run := filepath.Join(shortFolder(t), "run")
+
+	err := errors.Join(os.Mkdir(run, 0o700), listenLink(t, run))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = checkLink(filepath.Join(run, "link.sock"))
+	if err != nil {
+		t.Errorf("valid socket: %v", err)
+	}
+}
+
+func listenLink(t *testing.T, run string) error {
+	t.Helper()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), "unix", filepath.Join(run, "link.sock"))
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return nil
 }
 
 func TestCreateRefusesBadImage(t *testing.T) {

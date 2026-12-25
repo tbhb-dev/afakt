@@ -550,8 +550,8 @@ deps:
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, out_stackdump, s_files, s_process]}
   boot_localworkload:
-    mayDependOn: [domain, config, driver_diskspace, drv_files_host, out_vmprovider, s_faults, s_program,
-                  boot_localworkload]
+    mayDependOn: [domain, config, driver_diskspace, drv_files_host, out_vmprovider, s_faults, s_files,
+                  s_program, boot_localworkload]
     canUse: [pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}

@@ -72,7 +72,7 @@ Log entries go to standard error, one JSON object per line. The `listening` entr
 
 If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
 
-`GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, or `server.sock` is missing, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the file back, the server is ready again. If you deleted it, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
+`GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server listens for local model requests) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
 The `afakt workload` commands run workloads on this computer with `--local`. They use the server only for `--llm-profile`.
 
