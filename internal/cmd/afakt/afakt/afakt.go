@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
@@ -21,8 +22,13 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/support/cliprompt"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
+	"go.tbhb.dev/afakt/internal/support/telemetry"
 )
+
+// flushLimit is how long the end of a command may wait for the collector.
+const flushLimit = 500 * time.Millisecond
 
 // BuildInfo carries the stamped version.
 type BuildInfo struct{ Version string }
@@ -48,15 +54,36 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 		ask = prompter{session}
 	}
 
+	version := cmp.Or(build.Version, "dev")
+
+	calls, stop := record(ctx, version, os.LookupEnv)
+	defer stop()
+
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version:     cmp.Or(build.Version, "dev"),
+		Version:     version,
 		StartServer: launch(service.Server), WorkerRun: worker.Run,
-		LocalWorkloads: localworkload.Workloads{}, Server: newServer(),
+		LocalWorkloads: localworkload.Workloads{Telemetry: calls}, Server: newServer(),
 		Prompter: ask,
 	})
 
 	return root.Execute(ctx, cmd, args)
+}
+
+// record returns what records the calls of a command, and a function that sends the rest. If there's no collector, or
+// none that works, they do nothing, and the command goes on as usual.
+func record(
+	ctx context.Context, version string, lookup func(string) (string, bool),
+) (*faults.Telemetry, func()) {
+	providers, err := telemetry.New(ctx, "afakt", version, lookup)
+	if err != nil || providers == nil {
+		return nil, func() {}
+	}
+
+	calls, _ := faults.NewTelemetry(providers.Tracers, nil) // After an error, it's nil.
+
+	//nolint:contextcheck // A canceled command still sends what it did.
+	return calls, func() { providers.Stop(flushLimit) }
 }
 
 // prompter gives the errors of a session the codes and the exit status of a command.
