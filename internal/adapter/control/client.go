@@ -28,6 +28,8 @@ import (
 const requestID = "c_00000000000000000000000000"
 
 var (
+	// ErrNotSent is a call whose ctx had ended before it sent anything.
+	ErrNotSent = errors.New("the request wasn't sent")
 	// ErrNoReply is a supervisor that closed the connection without an answer.
 	ErrNoReply = errors.New("the workload closed the connection without an answer: " +
 		"it may be from another version of afakt")
@@ -82,7 +84,7 @@ func Call(ctx context.Context, conn net.Conn, method string, params, result any)
 	if err != nil {
 		_ = conn.Close()
 
-		return fmt.Errorf("the request wasn't sent: %w", err)
+		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 
 	closed := make(chan struct{})

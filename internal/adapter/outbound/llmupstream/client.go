@@ -26,9 +26,8 @@ import (
 const (
 	host = "api.anthropic.com"
 
-	// headerTimeout runs from the start of a request to the head of its answer.
-	headerTimeout = 10 * time.Minute
-	// pieceTimeout is the longest gap between two pieces of an answer.
+	// pieceTimeout bounds gaps in an answer so the gateway can log a cut
+	// upstream before the harness's own timeout cancels the request.
 	pieceTimeout = 5 * time.Minute
 	maxHeadBytes = 1 << 20
 )
@@ -104,31 +103,26 @@ func (c *Client) Send(
 		return none, err
 	}
 
-	deadline := time.Now().Add(headerTimeout)
-
 	conn := c.take(ctx, scope)
 	if conn != nil {
-		response, retry, err := c.exchange(ctx, scope, conn, deadline, head, request)
+		response, retry, err := c.exchange(ctx, scope, conn, head, request)
 		if !retry {
 			return response, err
 		}
 	}
 
-	conn, err = c.connect(ctx, deadline)
+	conn, err = c.connect(ctx)
 	if err != nil {
 		return none, err
 	}
 
-	response, _, err := c.exchange(ctx, scope, conn, deadline, head, request)
+	response, _, err := c.exchange(ctx, scope, conn, head, request)
 
 	return response, err
 }
 
-func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, error) {
-	dialing, cancel := context.WithDeadline(ctx, deadline)
-	defer cancel()
-
-	raw, err := c.dial(dialing, "tcp", host+":443")
+func (c *Client) connect(ctx context.Context) (*connection, error) {
+	raw, err := c.dial(ctx, "tcp", host+":443")
 	if err != nil {
 		return nil, fmt.Errorf("connect to the model provider: %w", err)
 	}
@@ -142,7 +136,7 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 		NextProtos: []string{"http/1.1"},
 	})
 
-	err = secured.HandshakeContext(dialing)
+	err = secured.HandshakeContext(ctx)
 	if err != nil {
 		_ = raw.Close()
 
@@ -162,7 +156,7 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 }
 
 func (c *Client) exchange(
-	ctx context.Context, scope port.ModelScope, conn *connection, deadline time.Time,
+	ctx context.Context, scope port.ModelScope, conn *connection,
 	head []byte, request port.ModelRequest,
 ) (port.ModelResponse, bool, error) {
 	var none port.ModelResponse
@@ -171,7 +165,8 @@ func (c *Client) exchange(
 
 	before := conn.raw.written
 
-	err := conn.raw.SetDeadline(deadline)
+	// Taking a pooled connection leaves a deadline from its idle probe.
+	err := conn.raw.SetDeadline(time.Time{})
 	if err == nil {
 		_, err = (&net.Buffers{head, request.Body}).WriteTo(conn.tls)
 	}
