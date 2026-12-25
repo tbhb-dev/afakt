@@ -41,13 +41,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: For each expected error, one `try` in `main` picks the exit code and writes the message, and the code below it doesn't write that message as well.
-  python-cli-006:
-    level: must
-    rule: Follow the [errors and exit codes standard](../errors-and-exit-codes.yaml).
-    reason: Callers can distinguish errors across commands.
-    verification:
-      - method: inspection
-        shows: "Each exit code means what `errors-and-exit-codes-001` says, the status of a child process passes through only if the help says so, and a failure is one line on standard error in the form `error: <code>: <message>`."
   python-cli-007:
     level: must
     rule: Read configuration and credentials in the command, and not while the command table exists.
@@ -76,8 +69,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A caller types a noun and then a verb after the name of the tool, as in `kb check`.
+x-afakt-retired-rules:
+  - python-cli-006
 x-afakt-relations:
   see-also:
     - ../python.yaml
     - ../language-choice.yaml
+    - ../errors-and-exit-codes.yaml
     - ../go/cli.yaml

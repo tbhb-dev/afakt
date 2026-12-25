@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Python
-description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
+description: Pinned, typed, linted, and tested Python scripts with explicit subprocess calls.
 x-afakt-id: 01mamf04xbfz992sj0km8ab6hh
 x-afakt-rules-status: approved
 x-afakt-scope: The standards for [layout](python/layout.yaml), [testing](python/testing.yaml), [boundaries](python/boundaries.yaml), [command-line tools](python/cli.yaml), [observability](python/observability.yaml), [security](python/security.yaml), and [performance](python/performance.yaml) build on this standard. The [language choice standard](language-choice.yaml) decides when to use Python at all.
@@ -102,13 +102,6 @@ x-afakt-rules:
         shows: The source files in `rules/python/private/` pass too.
       - method: inspection
         shows: In the changed source files of `.github/` and `deploy/`, each line that `bandit` reports has a `nosec` comment.
-  python-009:
-    level: must
-    rule: Respect the `import-linter` layer and forbidden-import contracts.
-    reason: Layers keep domain code free of process and network modules and keep dependencies pointing one way.
-    verification:
-      - method: inspection
-        shows: Each import that a change adds leads down the layers in `[tool.importlinter]`, or stays in one layer where the contract allows that, and it isn't on the list of a contract with the type `forbidden`.
   python-010:
     level: must
     rule: "Give each `__init__.py` a short docstring and nothing else: no imports, re-exports, or code."
@@ -116,13 +109,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Below its license header, an `__init__.py` has one docstring of a sentence or two, and no other statement follows.
-  python-011:
-    level: must
-    rule: Mirror the module path of `src` in `tests/unit` and `tests/integration`, omitting the top-level package folder, and move a module's tests with the module.
-    reason: A reader finds the tests of a module from its path alone.
-    verification:
-      - method: inspection
-        shows: The path of a test below `tests/unit/` or `tests/integration/` is that of its module below `src/<package>/`, with `test_` in front of the filename, and a module that moves takes its tests along.
   python-012:
     level: must
     rule: Don't start subprocesses or use the file system, network, or environment in a unit test. Fake the boundary.
@@ -149,7 +135,7 @@ x-afakt-rules:
         shows: Without blank lines, comments, and docstrings, a changed source file is at most 400 lines long, and a changed test file at most 800.
   python-015:
     level: must
-    rule: Keep branch coverage of `src` at 100%.
+    rule: Keep branch coverage of each source file at 100%.
     reason: Every branch of the source runs in a test.
     verification:
       - method: test
@@ -157,13 +143,6 @@ x-afakt-rules:
         shows: The tests of each `pytest_test` target run every branch of the code that its `coverage` argument names.
       - method: inspection
         shows: Each changed source file is among the code that the `coverage` argument of a `pytest_test` target in CI names.
-  python-016:
-    level: should
-    rule: Keep the count of test files that depend on a source module at or below its recorded ceiling, and lower the ceiling when the count drops.
-    reason: A small change reruns a large share of the tests when a module has a high test count.
-    verification:
-      - method: inspection
-        shows: The test files whose imports lead to a module are no more than the ceiling that the repository records for it, and a change to that ceiling only lowers it, to the count that the change leaves.
   python-017:
     level: must
     rule: Justify each ignored `ruff` rule in a comment.
@@ -185,6 +164,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: "Beside each `pragma: no cover`, and above each pattern in `exclude_also`, a comment says what keeps a test from running that code."
+x-afakt-retired-rules:
+  - python-009
+  - python-011
+  - python-016
 x-afakt-relations:
   see-also:
     - standards.yaml

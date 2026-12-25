@@ -1,7 +1,7 @@
 ---
 type: Rules
 title: Python security
-description: Start child processes from argument lists, check untrusted input, and keep secrets and file modes tight.
+description: Start child processes from argument lists, check untrusted input, and keep secrets out of logs.
 x-afakt-id: 01mamf04yaeygbdyd6pqtzzs09
 x-afakt-rules-status: approved
 x-afakt-scope: This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.yaml) sets the rules that apply to every language. The [Python standard](../python.yaml) sets the language version, typing, and lint rules that these rules build on.
@@ -44,13 +44,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The function that needs a secret gets it from the secret store right there, and no log call, span attribute, or exception text gets the value.
-  python-security-006:
-    level: must
-    rule: Create a file for a secret with mode `0o600`, and a directory for it with mode `0o700`.
-    reason: Other users on the host can't read it.
-    verification:
-      - method: inspection
-        shows: The file for a secret has the mode `0o600` from the call that creates it, before the secret is in it, and its folder has `0o700` in the same way.
   python-security-007:
     level: must
     rule: Join a path from untrusted input to a base directory, and refuse a result outside the base.
@@ -68,13 +61,6 @@ x-afakt-rules:
         shows: "`ruff` doesn't find `verify=False` in a call of `requests` or `httpx` (`S501`), or a use of `ssl._create_unverified_context` (`S323`)."
       - method: inspection
         shows: No session or `ssl` context turns the check of certificates off after its creation, for example with `ssl.CERT_NONE`, and no child process gets a flag such as `--insecure`.
-  python-security-009:
-    level: must
-    rule: Give each outbound call a timeout.
-    reason: A hung peer can't hang the tool.
-    verification:
-      - method: inspection
-        shows: Each request, and each connection to another machine, has a `timeout` in seconds, which its call or its client sets.
   python-security-010:
     level: must
     rule: Run `pip-audit` with fresh advisories in CI under the [known vulnerabilities standard](../vulnerabilities.yaml).
@@ -82,6 +68,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A workflow in `.github/workflows/` runs `pip-audit` for each `uv.lock` every day or more often, and downloads the advisories in that run.
+x-afakt-retired-rules:
+  - python-security-006
+  - python-security-009
 x-afakt-relations:
   see-also:
     - ../python.yaml
