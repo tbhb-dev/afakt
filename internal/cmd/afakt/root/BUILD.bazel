@@ -41,5 +41,6 @@ go_test(
         "//internal/config",
         "//internal/domain/workload",
         "//internal/support/faults",
+        "//vendor/github.com/spf13/cobra",
     ],
 )

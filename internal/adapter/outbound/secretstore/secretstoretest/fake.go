@@ -19,21 +19,28 @@ type Fake struct {
 	mu       sync.Mutex
 	items    map[string][]byte
 	failure  error
+	working  int // How many more calls work before failure counts.
 	maxBytes int
 }
 
 // NewFake returns an empty store for values of at most maxBytes, or of any
 // size if maxBytes is zero.
 func NewFake(maxBytes int) *Fake {
-	return &Fake{mu: sync.Mutex{}, items: map[string][]byte{}, failure: nil, maxBytes: maxBytes}
+	return &Fake{
+		mu: sync.Mutex{}, items: map[string][]byte{}, failure: nil, working: 0, maxBytes: maxBytes,
+	}
 }
 
 // Fail makes every later call fail with err, such as port.ErrSecretStoreLocked.
-func (f *Fake) Fail(err error) {
+func (f *Fake) Fail(err error) { f.FailAfter(0, err) }
+
+// FailAfter lets the next calls work, as many as working says, and makes every
+// later one fail with err. So an operation can fail in the middle.
+func (f *Fake) FailAfter(working int, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.failure = err
+	f.working, f.failure = working, err
 }
 
 // Put writes a new item.
@@ -42,10 +49,11 @@ func (f *Fake) Put(_ context.Context, key string, value []byte) error {
 	defer f.mu.Unlock()
 
 	_, exists := f.items[key]
+	err := f.call()
 
 	switch {
-	case f.failure != nil:
-		return f.failure
+	case err != nil:
+		return err
 	case f.maxBytes > 0 && len(value) > f.maxBytes:
 		return port.ErrSecretTooLarge
 	case exists:
@@ -63,10 +71,11 @@ func (f *Fake) Get(_ context.Context, key string) ([]byte, error) {
 	defer f.mu.Unlock()
 
 	value, exists := f.items[key]
+	err := f.call()
 
 	switch {
-	case f.failure != nil:
-		return nil, f.failure
+	case err != nil:
+		return nil, err
 	case !exists:
 		return nil, port.ErrSecretNotFound
 	}
@@ -79,11 +88,12 @@ func (f *Fake) Delete(_ context.Context, key string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if f.failure == nil {
+	err := f.call()
+	if err == nil {
 		delete(f.items, key)
 	}
 
-	return f.failure
+	return err
 }
 
 // List returns the keys that start with prefix, in order.
@@ -91,8 +101,9 @@ func (f *Fake) List(_ context.Context, prefix string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if f.failure != nil {
-		return nil, f.failure
+	err := f.call()
+	if err != nil {
+		return nil, err
 	}
 
 	var keys []string
@@ -106,7 +117,7 @@ func (f *Fake) List(_ context.Context, prefix string) ([]string, error) {
 	return keys, nil
 }
 
-// Status reports the size limit and the failure that Fail set.
+// Status reports the size limit and the failure that Fail or FailAfter set.
 func (f *Fake) Status(context.Context) (port.SecretValueStoreCapabilities, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -115,5 +126,16 @@ func (f *Fake) Status(context.Context) (port.SecretValueStoreCapabilities, error
 		GuardsPrograms: false, MayPrompt: false, MaxBytes: f.maxBytes,
 	}
 
-	return can, f.failure
+	return can, f.call()
+}
+
+// call counts one call, and returns its failure. The caller holds mu.
+func (f *Fake) call() error {
+	if f.working > 0 {
+		f.working--
+
+		return nil
+	}
+
+	return f.failure
 }

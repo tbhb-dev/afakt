@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afaktup/root",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/cmd/afaktup/check",
         "//internal/cmd/afaktup/factory",
         "//internal/cmd/afaktup/version",
         "//internal/cmdutil",
