@@ -48,6 +48,7 @@ go_test(
     name = "postgres_test",
     srcs = [
         "await_test.go",
+        "export_test.go",
         "store_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
@@ -55,9 +56,9 @@ go_test(
         "-rapid.checks=40",
         "-rapid.nofailfile",
     ],
+    embed = [":postgres"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":postgres",
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
         "//internal/domain/port",

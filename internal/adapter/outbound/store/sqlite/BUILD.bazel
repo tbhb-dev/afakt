@@ -55,6 +55,7 @@ filegroup(
 go_test(
     name = "sqlite_test",
     srcs = [
+        "export_test.go",
         "store_internal_test.go",
         "store_test.go",
     ],
