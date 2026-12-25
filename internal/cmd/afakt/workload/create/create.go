@@ -31,7 +31,7 @@ type Runner func(
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "create [--image REF] [-- COMMAND [ARG...]]", "Create a workload"
+	cmd.Use, cmd.Short = "create [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]", "Create a workload"
 	cmd.Long = "Create a local workload and print its ID. A command after -- is its main process, " +
 		"and the workload takes no more commands once that ends. Without one, it runs until deleted."
 	cmd.Example = "  afakt workload create --local\n  afakt workload create --local --image debian:stable -- sleep 600"
@@ -44,6 +44,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		return nil
 	})
 	factory.RequireLocal(cmd)
+	profile := factory.AddLLMProfile(cmd)
 
 	var opts workload.LocalOptions
 
@@ -59,8 +60,15 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		return err
 	}
 
-	local := deps.LocalWorkloads
+	local, server := deps.LocalWorkloads, deps.Server
 	cmd.RunE = func(command *cobra.Command, args []string) error {
+		var err error
+
+		opts.LLMProfile, err = factory.ReadyLLMProfile(command.Context(), server, *profile)
+		if err != nil {
+			return errors.Join(err)
+		}
+
 		return run(command.Context(), local, opts, args, command.OutOrStdout())
 	}
 

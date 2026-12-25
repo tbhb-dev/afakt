@@ -17,3 +17,6 @@ func Check(int) error { return errNoDriver }
 
 // Read returns an error, because Windows has no driver yet.
 func Read(int, time.Duration, []byte) (int, error) { return 0, errNoDriver }
+
+// KeepLines returns an error, because Windows has no driver yet.
+func KeepLines(int) error { return errNoDriver }

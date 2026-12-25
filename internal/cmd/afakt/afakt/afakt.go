@@ -7,6 +7,7 @@ package afakt
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/support/cliprompt"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -34,14 +36,43 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+
+	var ask factory.Prompter
+
+	if factory.Interactive(os.Stdin, stderr, os.Getenv) {
+		session := cliprompt.New(os.Stdin, stderr, func() { cancel(new(cmdutil.CancelError)) })
+		defer session.Close() // The last step, because it shows what someone pastes after it.
+
+		ask = prompter{session}
+	}
+
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version:     cmp.Or(build.Version, "dev"),
 		StartServer: launch(service.Server), WorkerRun: worker.Run,
 		LocalWorkloads: localworkload.Workloads{}, Server: newServer(),
+		Prompter: ask,
 	})
 
 	return root.Execute(ctx, cmd, args)
+}
+
+// prompter gives the errors of a session the codes and the exit status of a command.
+type prompter struct{ session *cliprompt.Session }
+
+func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
+	value, err := p.session.Secret(ctx, prompt)
+
+	switch {
+	case errors.Is(err, cliprompt.ErrCanceled):
+		err = new(cmdutil.CancelError)
+	case errors.Is(err, cliprompt.ErrTooLong):
+		err = cmdutil.NewCodeError("secret-too-large", "The input is over 32 KiB.")
+	}
+
+	return value, errors.Join(err)
 }
 
 // newServer returns a client for the server's socket in the configuration. It reads the
