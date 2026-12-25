@@ -15,6 +15,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 	"oras.land/oras-go/v2/content"
+	"oras.land/oras-go/v2/errdef"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
@@ -36,9 +37,14 @@ const (
 	signatureCount = 16
 )
 
-// ErrTooManySignatures means that nobody checked an image, because it has more
-// signatures than afakt reads.
-var ErrTooManySignatures = fmt.Errorf("the image has more than %d signatures", signatureCount)
+var (
+	// ErrTooManySignatures means that nobody checked an image, because it has more
+	// signatures than afakt reads.
+	ErrTooManySignatures = fmt.Errorf("the image has more than %d signatures", signatureCount)
+	// ErrSignatureGone means that the image is there, and a signature listed for it
+	// isn't.
+	ErrSignatureGone = errors.New("the registry lists a signature of the image and doesn't have it")
+)
 
 // Image fetches the linux image for arch that reference names, and puts its
 // blobs under layout/blobs/sha256, with an index that lists it. It returns the digest of the image's
@@ -158,6 +164,10 @@ func (p *pull) bundles(ctx context.Context, image ocispec.Descriptor) ([][]byte,
 
 	for _, desc := range listed {
 		bundle, found, err := p.bundle(ctx, desc, image.Digest)
+		if ctx.Err() == nil && errors.Is(err, errdef.ErrNotFound) {
+			return nil, ErrSignatureGone
+		}
+
 		if err != nil {
 			return nil, failed("read a signature", err)
 		}
