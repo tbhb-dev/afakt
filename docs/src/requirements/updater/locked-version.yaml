@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvtjge86rhf5e2g8g7n85
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person has locked a version
+  system: updater
+  shall: stay on that version until the person removes the lock
+x-afakt-reason: Somebody who looks for a fault, or waits for a fix, needs a version that doesn't change.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  new-release:
+    method: test
+    level: part
+    shows: With a locked version and automatic updates, a new release appears. The locked version stays.
+  lock-removed:
+    method: test
+    level: part
+    shows: After the person removes the lock, the newest release runs within 10 minutes.

@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvth0e92ayep01xc1776w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person installs afakt
+  system: updater
+  shall: install the newest release, and never replace a program with an older version
+x-afakt-reason: One command is then enough to set up a computer, and also to update or repair it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  clean-computer:
+    method: test
+    level: whole
+    shows: On a computer without afakt or developer tools, one command installs it. `afakt version` then prints the newest release.
+  newer-than-the-list:
+    method: test
+    level: part
+    shows: The installed `afakt` is newer than the newest release on the list. After `afaktup install`, it's still that version.
+  damaged-program:
+    method: test
+    level: part
+    shows: Somebody deletes one program of the installed release and changes another. After `afaktup install`, both are as released.

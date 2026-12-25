@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthafxnsn8rrd8f1tzyw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the list of releases has expired, or is older than one that the updater has seen
+  system: updater
+  shall: refuse the list, and say whether it has expired or is an older one
+x-afakt-reason: An attacker could otherwise hide a security fix by sending an old list.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  expired:
+    method: test
+    level: part
+    shows: The list is a day past its end. `afaktup check` fails, and the error has that time and the time on the computer.
+  older:
+    method: test
+    level: part
+    shows: After the updater has seen a list, a server sends the one before it. `afaktup check` fails and says that it's older.

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthkf7cvjmnj79ngx7w4
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an installation or an update starts
+  system: updater
+  shall: remove each version older than the current one that a running program doesn't need
+x-afakt-reason: A server or a workload can run for weeks on its version. Without a cleanup, each release would take up more of the disk.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  one-before:
+    method: test
+    level: part
+    shows: After an update, the version from before is still on the disk. The next update removes it if no program runs from it.
+  running-server:
+    method: test
+    level: part
+    shows: A server runs during two installations. It can still start another program of its own version.
+  server-has-ended:
+    method: test
+    level: part
+    shows: The server ends, and a person installs again. The folder of its old version doesn't exist any more.
