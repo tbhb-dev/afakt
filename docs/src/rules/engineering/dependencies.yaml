@@ -214,3 +214,9 @@ x-afakt-exceptions:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/dependencies.md
+  see-also:
+    - standards.yaml
+    - security.yaml
+    - go.yaml
+    - go/boundaries.yaml
+    - go/security.yaml

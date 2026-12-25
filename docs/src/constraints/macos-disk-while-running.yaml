@@ -4,7 +4,7 @@ sources:
   - resource: https://developer.apple.com/documentation/virtualization/vzusbmassstoragedevice
     title: VZUSBMassStorageDevice
 x-afakt-id: 01majv3faje6vr9r8pcgyr5a03
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
   fact: allows a running virtual machine to get another disk over USB, from macOS 15 on

@@ -69,9 +69,9 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 ### macOS
 
-The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person. `afakt-server` is still a plan. Today, the server is part of `afakt`, and the list contains that program.
+The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
 
-- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
+- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
 - **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.

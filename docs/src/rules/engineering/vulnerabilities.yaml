@@ -72,3 +72,7 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/vulnerabilities.md
+  see-also:
+    - dependencies.yaml
+    - security.yaml
+    - https://baseline.openssf.org/versions/2026-08-28

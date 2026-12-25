@@ -7,7 +7,7 @@ sidebar:
 description: Run a command in a new workload and return its exit status.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -27,12 +27,12 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
 ```
 
 ## Description
 
-Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. From the start, `run` passes on what the command prints, and keeps standard output apart from standard error. If `run` can't reach the workload's supervisor for a moment, it tries again every second, and then prints the rest.
+Creates a workload with `COMMAND` as its main process, as `create` does. Then it waits for the command to end. The command starts once `run` is ready to pass on what it prints. Standard output stays apart from standard error.
 
 `run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of the downloads there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them, but you can read the files [only while the command runs](afakt-workload.1.md#description).
 
@@ -44,13 +44,13 @@ The command reads an empty input, and it has no terminal. `run` has no `-i` or `
 
 A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, `run` deletes the workload at once instead, without waiting for the command to end.
 
-The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
+The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does. An interrupt also goes to the programs that the command started, and a `SIGTERM` only to the command itself.
 
 A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
 
 If `run` ends before the command does, for example because you closed the terminal, the supervisor stops the command. It does the same when the connection to `run` drops. If the command hasn't started yet, the supervisor deletes the workload, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later if it still runs. With `--rm`, the supervisor then deletes the workload. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
 
-A workload that's busy with 16 commands refuses these signals. The supervisor sends them again every second. If the command still runs 40 seconds after `run` ended or its connection broke, the supervisor sends the workload one more request to save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then. Every command in it ends, and `afakt` can't give you the exit status. You also lose writes that weren't on its disks yet. Its other files stay until you delete it.
+If the command still runs 40 seconds after `run` ended or its connection broke, the supervisor has the workload save its disks, and turns the virtual machine off. Without `--rm`, the workload is `lost` then. Every command in it ends, and `afakt` can't give you the exit status. If the save fails, you also lose writes that weren't on its disks yet. Its files stay until you delete it.
 
 ## Arguments
 
@@ -61,6 +61,9 @@ A workload that's busy with 16 commands refuses these signals. The supervisor se
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
+
+`--llm-profile NAME`
+: Let the command use a model through the afakt server, with the same rules and errors as [`create`](afakt-workload-create.1.md#options).
 
 `--local`
 : Run the workload on this Mac, without a server. Required.
@@ -88,7 +91,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 
 ## Known limits
 
-- The guest keeps everything that the command prints on its [system disk](../../../explanation/workloads/storage.md#disks). When that disk is full, `run` hangs until a second `Ctrl+C`. afakt has no limit for this output, and no command to read it later.
+- The guest holds up to 16 MiB of output that `run` hasn't read yet. After that, the command waits. You can't read the output again later. If the workload's [system disk](../../../explanation/workloads/storage.md#disks) is full, some output can be missing, and `run` then returns 125.
 - After a `kill -9` of `afakt` during the download of the images, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/` or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
 
 ## Examples

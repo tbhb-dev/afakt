@@ -13,11 +13,13 @@ go_test(
     srcs = [
         "bundle_test.go",
         "programs_test.go",
+        "server_test.go",
     ],
     data = [
         "//:bundle",
         "//cmd/afakt",  # keep: the test runs the programs
         "//cmd/afakt-server",  # keep
+        "//cmd/afakt-worker",  # keep
         "//cmd/afakt-workload",  # keep
         "//cmd/afakt-workload:sign.sh",
         "//cmd/afaktup",  # keep
@@ -29,11 +31,13 @@ go_test(
         "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
         "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
         "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
+        "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
         "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
     },
     rundir = ".",
     deps = [
         "//internal/support/files",
         "//internal/support/program",
+        "//internal/support/testkit",
     ],
 )

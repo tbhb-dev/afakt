@@ -6,9 +6,8 @@ x-afakt-id: 01mam1k3z6e979c4h73t5zeh7m
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T03:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -39,7 +38,7 @@ Every agent with that account stops, and nothing starts it again when the limit 
 
 ## Cause
 
-Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider. Nobody has compared the stand-in's answer with a real one from Anthropic. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider. Nobody has compared the stand-in's answer with a real one from Anthropic.
 
 ## Prevention
 
@@ -61,6 +60,8 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 ### What to do
 
 Wait until the limit starts over. Then start each agent again. `claude --continue` goes on with the last conversation in the same folder. Run fewer agents at once after that.
+
+If you can't explain the usage, or don't want to pay for more, [stop all model use](../../../manual/guides/workloads/stop-model-use.md).
 
 ### Not built yet
 

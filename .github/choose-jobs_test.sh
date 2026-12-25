@@ -17,7 +17,7 @@ cat >"$scratch/bazel" <<'MOCK'
 case "$*" in
 *signature_test*)
   echo //images/vm-base:vz.plist
-  grep -oE '//cmd/afakt(-server)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
+  grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
@@ -81,8 +81,8 @@ change .github/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/adapter/outbound/cloudhypervisor/vm.go kernel gazelle
 change internal/adapter/outbound/cloudhypervisor/vm_test.go kernel gazelle
-# A program beside the image that isn't in it.
-change images/vm-base/main.go gazelle
+# A test beside the image that isn't in it.
+change images/vm-base/containerd_osv_test.go gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change internal/adapter/outbound/vmimage/images.txt boot
@@ -156,6 +156,7 @@ change .github/release/macos-sign_test.sh binary mac
 change .github/release/bundle.py binary
 change cmd/afakt/BUILD.bazel binary mac gazelle gazelle_js
 change cmd/afakt-server/BUILD.bazel binary mac gazelle gazelle_js
+change cmd/afakt-worker/BUILD.bazel binary mac gazelle gazelle_js
 # In the root BUILD.bazel, only the rule that signs counts.
 printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >BUILD.bazel
 git add .

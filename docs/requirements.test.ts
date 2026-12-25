@@ -11,35 +11,39 @@ import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
 import { matches, read, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
-import { sentence } from "./src/records/sentence.ts"
 import { target } from "./src/records/target.ts"
+import { text } from "./src/records/text.ts"
 
 const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
-for (const { parts, sentence: want } of examples) assert.equal(sentence(parts), want)
+for (const { parts, sentence } of examples) assert.equal(text("Requirement", { "x-afakt-ears": parts }), sentence)
 
-const row = { text: "When a café closes, the delete command shall stop.", from: ["Need", "Threat"], status: "draft" }
-const all = { q: "", from: [], status: [] }
-for (const [filter, want] of [
-  [{}, true],
-  [{ q: "  DELETE cafe " }, true],
-  [{ q: "delete workload" }, false],
-  [{ from: ["Threat"] }, true],
-  [{ from: ["Constraint", "Need"] }, true],
-  [{ from: ["Constraint"] }, false],
-  [{ status: ["approved"] }, false],
-  [{ q: "stop", from: ["Need"], status: ["approved"] }, false],
-] as const) assert.equal(matches(row, { ...all, ...filter } as typeof all), want, JSON.stringify(filter))
+const row = { text: "When a café closes, the delete command shall re-create it.", values: { from: ["Need", "Threat"], status: ["draft"], empty: [] } }
+for (const [q, chosen, want] of [
+  ["", {}, true],
+  ["", { from: [], status: [] }, true],
+  ["  DELETE cafe ", {}, true],
+  ["re create", {}, true],
+  ["delete workload", {}, false],
+  ["", { from: ["Threat"] }, true],
+  ["", { from: ["Constraint", "Need"] }, true],
+  ["", { from: ["Constraint"] }, false],
+  ["", { status: ["approved"] }, false],
+  ["", { empty: ["critical"] }, false],
+  ["", { missing: ["critical"] }, false],
+  ["delete", { from: ["Need"], status: ["approved"] }, false],
+] as [string, Record<string, string[]>, boolean][]) assert.equal(matches(row, { q, chosen }), want, JSON.stringify([q, chosen]))
 
-const filter = { q: "a b", from: ["Need", "Threat"], status: ["draft"] }
-assert.deepEqual(read(write(filter)), filter)
-assert.equal(write({ ...all, q: "  " }), "")
+// The page names its groups, and the address keeps only those.
+const filter = { q: "a b", chosen: { "leads-to": ["cannot-start", "work-lost"], system: ["server"], tested: [] } }
+assert.equal(write(filter), "?q=a+b&leads-to=cannot-start&leads-to=work-lost&system=server")
+assert.deepEqual(read(`${write(filter)}&other=x`, ["leads-to", "system", "tested"]), filter)
+assert.equal(write({ q: "  ", chosen: { system: [] } }), "")
 
 for (const [counts, want] of [
-  [[18, 2, 51], "18 rules in 2 topics, and 51 topics with a page of their own"],
-  [[1, 1, 1], "1 rule in 1 topic, and 1 topic with a page of its own"],
-  [[18, 2, 0], "18 rules in 2 topics"],
-  [[0, 0, 2], "0 rules in 0 topics, and 2 topics with a page of their own"],
+  [[18, 2], "18 rules in 2 topics"],
+  [[1, 1], "1 rule in 1 topic"],
+  [[0, 0], "0 rules in 0 topics"],
 ] as const) assert.equal(listNote(...counts), want)
 for (const [counts, want] of [
   [[18, 18], "18 rules in this list"],

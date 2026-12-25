@@ -4,13 +4,21 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // The sixth migration is the one that the failure test stops.
 const latestMigration, failedMigration = 14, 6
+
+// failure is the whole error: the file, then the database's reason, and no SQL.
+var failure = regexp.MustCompile(
+	`^[a-z: ]+: migrate database: 0006_create_workload_execs\.up\.sql: [A-Za-z: ]+` +
+		`"?workload_execs_workload_id_created_at_idx"? already exists \([A-Z0-9 ]+\)$`,
+)
 
 // EmptyDatabase creates a database and returns how to open a store on it, with
 // a second connection to look at what the store left.
@@ -39,15 +47,37 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 		// The migration creates its table, then finds its index's name taken.
 		execute(t, database, "CREATE TABLE blocker (id integer)")
 
-		const taken = "workload_execs_workload_id_created_at_idx"
+		const index = "CREATE INDEX workload_execs_workload_id_created_at_idx ON blocker (id)"
 
-		execute(t, database, "CREATE INDEX "+taken+" ON blocker (id)")
-		checkRefusal(t, open(), taken)
+		execute(t, database, index)
+
+		err := open()
+		if err == nil || !failure.MatchString(err.Error()) {
+			t.Fatalf("got %v, want an error like %s", err, failure)
+		}
+
 		checkFailure(t, database)
 		execute(t, database, "DROP TABLE blocker")
 		checkRefusal(t, open(), "Dirty database version 6")
 		checkFailure(t, database)
 	})
+}
+
+type connection interface {
+	Connected(ctx context.Context) bool
+	Close() error
+}
+
+// Connected closes a store, and expects it to say that its database is gone.
+func Connected(t *testing.T, store connection) {
+	t.Helper()
+
+	before := store.Connected(t.Context())
+	must(t, store.Close())
+
+	if after := store.Connected(t.Context()); !before || after {
+		t.Fatalf("Connected() = %t while open, %t once closed", before, after)
+	}
 }
 
 func execute(t *testing.T, database *sql.DB, statement string, values ...any) {

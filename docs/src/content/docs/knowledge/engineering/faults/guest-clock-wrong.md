@@ -1,12 +1,12 @@
 ---
 type: Fault
 title: A guest's clock is wrong
-description: The clock in a workload differs from the computer's, because afakt sets it once, when the workload starts.
+description: The clock in a workload differs from the computer's, because afakt sets it only when the workload starts.
 x-afakt-id: 01mamws916fn0t65e51dn6f3yq
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:05:00Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
@@ -18,8 +18,6 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [prepare]
   - file: internal/adapter/supervisor/guest.go
     names: [syncClock]
   - file: internal/support/guestconn/credentials.go
@@ -34,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-afakt sets a guest's clock once, right after the guest has connected, and never again. From then on, only the guest's kernel counts the time.
+afakt sets a guest's clock right after the guest has signed in. If the guest answers too late, afakt sends the new time, until the guest takes it. The clock and the start of the container have 20 seconds together, or the workload doesn't start. After that, only the guest's kernel counts the time.
 
 ## Effect
 
@@ -54,7 +52,7 @@ With a network, some connections would fail, but not all:
 - **The Mac slept.** The guest's clock probably stands still during sleep. Nobody has tried this with afakt. [Another project](https://github.com/rderaison/bromure/issues/64) that uses the same framework from Apple measured it: after a sleep of 806 seconds, the guest was 804 seconds behind.
 - **Someone corrected the Mac's clock** after the workload had started, or the Mac did it by itself.
 
-Probability is 4, because laptops [sleep daily](mac-sleeps.md). From reading the code, afakt sets the clock only once. It also sends whole seconds, so a guest can start up to a second behind.
+Probability is 4, because laptops [sleep daily](mac-sleeps.md). From reading the code, afakt sets the clock only at the start of a workload.
 
 A test at `34fcbfc18` checked both kinds of afakt's own certificates at other times, for the first two rows of the table. The other two rows say how certificates and signatures work in general.
 

@@ -88,3 +88,14 @@ x-afakt-rules:
 x-afakt-exceptions:
   - A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason.
   - Record each exception with its rule ID, scope, and reason in `x-afakt-exceptions`, or under Exceptions on a Markdown standard. A Markdown standard without exceptions says so there.
+x-afakt-relations:
+  see-also:
+    - fault-handling.yaml
+    - vulnerabilities.yaml
+    - python/boundaries.yaml
+    - python/cli.yaml
+    - python/layout.yaml
+    - python/observability.yaml
+    - python/performance.yaml
+    - python/security.yaml
+    - python/testing.yaml

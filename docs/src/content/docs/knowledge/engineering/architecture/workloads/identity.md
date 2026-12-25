@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -186,7 +186,7 @@ These run on all three systems before a release that uses certificates:
 
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
-- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port. The code that makes and checks the two certificates is on the main branch, but nothing puts them into the boot files yet.
+- **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initramfs. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
 - **The supervisor of a local workload has no certificate.** On a Mac, the server takes model requests on a Unix socket that only its own user can open. It treats every program of that user as a supervisor. No supervisor connects yet. Certificates come with the worker.
 - **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
 

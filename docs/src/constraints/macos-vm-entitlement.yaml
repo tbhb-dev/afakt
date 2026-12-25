@@ -4,10 +4,10 @@ sources:
   - resource: https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization
     title: com.apple.security.virtualization
 x-afakt-id: 01majv3faaf1g881zd55cnam2z
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
-  fact: requires the entitlement `com.apple.security.virtualization` to start a virtual machine
+  fact: requires a program to have the entitlement `com.apple.security.virtualization` to start a virtual machine with the Virtualization framework
 x-afakt-consequence: A program without this entitlement in its signature can't start one.
 x-afakt-platforms:
   - macOS

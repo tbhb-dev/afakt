@@ -22,10 +22,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [enter, hasEnded]
-  - file: internal/guest/runtime/container_linux.go
-    names: [runJob]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [awaitCommand]
+  - file: internal/guest/runtime/workload_linux.go
+    names: [follow, report]
+  - file: internal/guest/runtime/process_linux.go
+    names: [await]
 ---
 
 # A main process ends while people use the workload

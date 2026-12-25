@@ -16,3 +16,6 @@ x-afakt-rules:
         shows: In the `.sh`, `.sh.tpl`, and `.yml` files below `rules/`, no `mktemp` or `mktemp -d` comes without an argument.
       - method: inspection
         shows: In every other script and workflow, and wherever `mktemp` has another option, its last argument is a path that ends in `XXXXXX`.
+x-afakt-relations:
+  see-also:
+    - standards.yaml

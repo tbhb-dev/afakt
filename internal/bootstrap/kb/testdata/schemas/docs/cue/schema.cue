@@ -7,5 +7,6 @@ generic: frontmatter: {
 	#Common
 	status?: string
 }
-pages: {Index: generic, Standard: generic}
-records: systems: #Record
+pages: Index: generic
+records: {systems: #Record, requirements: #Record}
+relations: "made-of": {}

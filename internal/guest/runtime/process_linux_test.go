@@ -28,9 +28,6 @@ import (
 
 const streamed = `{"name":"main","task_id":"one","tunnel":{"id":"out","input_id":"in"}}`
 
-// The errortype analyzer needs this to know how syscall.Errno is used.
-var _ error = syscall.Errno(0)
-
 // collect reads all of the output. It returns the length of stdout, then stderr,
 // how the output ended, and the exit code.
 func collect(t *testing.T, task *hostconn.Task) string {
@@ -177,17 +174,22 @@ func runCommand(t *testing.T, program string) *running {
 		t.Fatal(err)
 	}
 
-	process, exited, err := startTask(t.Context(), box{nil, daemon}, creator)
-	if err != nil {
-		t.Fatal(err)
+	process, err := box{nil, daemon}.NewTask(t.Context(), creator)
+	if err != nil || process == nil {
+		panic(err) // nilaway doesn't see that t.Fatal ends the test.
 	}
 
 	command.Process = process
 
+	err = begin(t.Context(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	t.Cleanup(command.discard)
 
 	go func() {
-		command.await(exited)
+		command.await(command.exited)
 		command.drain()
 		command.log.Close()
 	}()

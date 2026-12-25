@@ -1,12 +1,12 @@
 ---
 type: Fault
-title: A vendor's tool is missing or too new
+title: A vendor's tool is missing, too old, or too new
 description: afakt can't check a new secret, because it doesn't find a version of the vendor's program that it knows.
 x-afakt-id: 01mam1k3zcfg6byqf7zh9nak8v
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T12:50:00Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: create-secret
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -28,7 +28,7 @@ x-afakt-code:
     names: [Claude, Prepare]
 ---
 
-# A vendor's tool is missing or too new
+# A vendor's tool is missing, too old, or too new
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Nobody can add a secret of that type with a check, so agents that need it don't 
 
 ## Cause
 
-Nobody installed the program, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. Reproduced at `8b067635d` with a small script as the tool. No afakt command creates a secret yet, but on a Mac, `afakt-server` takes [requests to create one](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) over its socket.
+Nobody installed the program, nobody updated it, or it updated itself. afakt accepts `claude` from 2.1.346 up to, but not including, 2.2.0. New versions come out often, so probability is 3, a guess. An update can also come between a dry run and the request that creates the secret. At `00763aa28`, `afakt server start` on Linux refused a real `claude` 2.1.330 as too old, and a script that called itself 2.2.0 as too new. The keychain was a stand-in. On a Mac, [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude) creates such a secret. It asks the server about the program before the person signs in.
 
 ## Prevention
 
@@ -56,7 +56,7 @@ The error is `tool-missing: claude not found in`, followed by the folders, or `t
 
 ### What afakt does
 
-It looks for `claude` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `/usr/bin`, in this order. The first one counts, even if another folder has a version that fits. Without a version that fits, afakt doesn't store the secret. A request that skips the check doesn't need the tool.
+It looks for `claude` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and `/usr/bin`, in this order. The first one counts, even if another folder has a version that fits. Without a version that fits, afakt doesn't store the secret. The token still works, so you can use it for the next try. A request that skips the check doesn't need the tool.
 
 ### What to do
 

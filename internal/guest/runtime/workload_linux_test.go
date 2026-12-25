@@ -46,16 +46,18 @@ type first struct {
 	program string       // for a shell. The exit code 255 gets lost
 
 	starting  func() error       // how Start ends once the program runs
-	kill      context.CancelFunc // ends the program
+	kill      context.CancelFunc // ends the program, but not what it started
+	pid       int                // of the program
 	env       []string           // of the program, or nil for the one of this process
 	described *specs.Process     // what the last command was made with
 	records   *sync.Map          // the processes that aren't deleted, with their names
-	sent      *sync.Map          // the last signal for each name
 	// fails has what containerd answers to "kill" and "delete". With "wait", it
 	// hasn't noticed the end of a process, and loses the exit status.
 	fails *sync.Map
 	// killed is what else happens before containerd has answered a Kill.
 	killed func()
+	// deletes is what else happens before a Delete.
+	deletes func()
 }
 
 // errGone is containerd's answer for a process that has ended.
@@ -136,7 +138,7 @@ func (f *first) Exec(
 	command := &first{
 		exited: make(chan struct{}), pipes: pipes, records: f.records, killed: f.killed,
 		program: "cd " + request.Dir + "; " + request.Command[0], env: described.Env,
-		starting: f.starting, sent: f.sent, fails: f.fails,
+		starting: f.starting, fails: f.fails, deletes: f.deletes,
 	}
 	f.described = described
 	f.records.Store(command, name)
@@ -161,14 +163,10 @@ func (f *first) Start(ctx context.Context) error {
 	}
 
 	if f.program != "" {
-		lasting, kill := context.WithCancel(context.WithoutCancel(ctx))
-		f.kill = kill
-
-		// As containerd's shim, it has the pipes before the program starts.
-		out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
-		errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
-
-		go f.run(lasting, out, errs)
+		err := f.run(context.WithoutCancel(ctx))
+		if err != nil {
+			return err
+		}
 	}
 
 	if f.starting != nil {
@@ -181,22 +179,14 @@ func (f *first) Start(ctx context.Context) error {
 func (f *first) IO() cio.IO { return f.pipes } //nolint:ireturn // The client's interface.
 
 // Pid is 0 for a process that didn't start, as in containerd's client.
-func (f *first) Pid() uint32 {
-	if f.kill == nil {
-		return 0
-	}
-
-	return 1
-}
+func (f *first) Pid() uint32 { return uint32(f.pid) } //nolint:gosec // It fits.
 
 // Kill ends the program, whatever the signal.
-func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
-	name, known := f.records.Load(f)
+func (f *first) Kill(_ context.Context, _ syscall.Signal, _ ...client.KillOpts) error {
+	_, known := f.records.Load(f)
 	if !known || f.over() {
 		return errGone
 	}
-
-	f.sent.Store(name, signal.String())
 
 	err := f.fail("kill")
 	if err == nil && f.kill != nil {
@@ -212,6 +202,10 @@ func (f *first) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillO
 
 // Delete refuses a process that hasn't ended.
 func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.ExitStatus, error) {
+	if f.deletes != nil {
+		f.deletes()
+	}
+
 	if f.kill != nil && !f.over() {
 		return nil, io.ErrNoProgress
 	}
@@ -260,20 +254,40 @@ func (f *first) over() bool {
 	}
 }
 
-func (f *first) run(ctx context.Context, out, errs *os.File) {
+// run starts the program as runc does, in a session and a process group of its
+// own. So a signal to that group never reaches the test.
+func (f *first) run(ctx context.Context) error {
+	ctx, f.kill = context.WithCancel(ctx)
+
+	// As containerd's shim, it has the pipes before the program starts.
+	out, _ := os.OpenFile(f.pipes.Config().Stdout, os.O_WRONLY, 0)
+	errs, _ := os.OpenFile(f.pipes.Config().Stderr, os.O_WRONLY, 0)
+
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", f.program) //nolint:gosec // The test's own.
 	child.Stdout, child.Stderr = out, errs
 	child.Env = f.env
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
 
 	if f.input != nil {
 		child.Stdin = f.input
 	}
 
-	_ = child.Run()
-	_, _ = out.Close(), errs.Close()
-	_ = f.input.Close()
+	err := child.Start()
+	if err != nil {
+		return err //nolint:wrapcheck // As it is.
+	}
 
-	f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // Not negative.
+	f.pid = child.Process.Pid
+
+	go func() {
+		_ = child.Wait()
+		_, _ = out.Close(), errs.Close()
+		_ = f.input.Close()
+
+		f.exit(uint32(child.ProcessState.ExitCode())) //nolint:gosec // -1 after a signal.
+	}()
+
+	return nil
 }
 
 func (f *first) exit(code uint32) {
@@ -295,8 +309,7 @@ func workload(t *testing.T) (*Workload, *first, chan guestv1.ContainerExitedPara
 
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	daemon := &first{
-		exited: make(chan struct{}), records: new(sync.Map), sent: new(sync.Map),
-		fails: new(sync.Map),
+		exited: make(chan struct{}), records: new(sync.Map), fails: new(sync.Map),
 	}
 	ended := make(chan guestv1.ContainerExitedParams, 1)
 

@@ -6,9 +6,8 @@ x-afakt-id: 01mamyhpqmeyft348qzgd1yk34
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:20:00Z"
+  at: "2026-12-25T02:16:24Z"
 x-afakt-fault-step: listen
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
 x-afakt-fault-severity: 2
@@ -26,7 +25,7 @@ x-afakt-code:
   - file: internal/bootstrap/server/models.go
     names: [startModels, listenModels]
   - file: internal/bootstrap/workload/models.go
-    names: [connect]
+    names: [connect, ConnectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---
@@ -46,12 +45,12 @@ Every agent fails as if [the server were away](server-away-during-request.md), w
 ## Cause
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
-- **The path is too long.** A socket's path can have 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **The path is too long.** Go refuses a socket's path of more than 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
-- **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. This comes from reading the code.
+- **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. This comes from reading the code. `create --llm-profile` doesn't notice it, because it asks the server on another socket.
 - **The server has no lock on its database,** as with PgBouncer. It then takes no model requests. This comes from reading the code too.
 
-Nobody has seen any of these in use, so probability is a guess. No command starts a workload that sends model requests yet.
+Nobody has seen any of these in use, so probability is a guess.
 
 ## Prevention
 
@@ -61,7 +60,7 @@ None.
 
 The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. That's the wrong advice here. A second start fails with `server-already-running`.
 
-`/readyz` and `/healthz` still answer 200. If the socket was missing from the start, the server's log has `no model requests from local workloads` with the reason. If somebody deletes it later, the server doesn't log anything. The supervisor's log has `model requests don't reach the server`, with a reason such as `there's no link.sock, so no server runs here`.
+`/readyz` and `/healthz` still answer 200. If the socket was missing from the start, the server's log has `no model requests from local workloads` with the reason. If somebody deletes it later, the server doesn't log anything. The [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has `model requests don't reach the server`, with a reason such as `there's no link.sock, so no server runs here`.
 
 ## Handling
 

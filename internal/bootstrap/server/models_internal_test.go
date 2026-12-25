@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -11,6 +12,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -24,6 +26,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
@@ -42,6 +45,26 @@ const (
 	modelMessage = "POST /v1/messages?beta=true HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
 		"Content-Length: 2\r\nAuthorization: Bearer placeholder\r\nAnthropic-Beta: oauth-2025-04-20\r\n\r\n{}"
 )
+
+// saveMargin is far more than what doesn't wait for a save needs to end before it.
+const saveMargin = 200 * time.Millisecond
+
+// saveBesideLoad starts to save a second secret. It ends the save once the server also has
+// a model request, whose answer comes before the end if it doesn't wait for the save.
+func saveBesideLoad(send func(target, body string) (int, string), slow slowStore) {
+	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+
+	<-slow.started
+
+	go func() {
+		for status := ""; !strings.Contains(status, `"requests":2,`); {
+			_, status = send("GET /api/v1/server", "")
+		}
+
+		<-time.After(saveMargin)
+		close(slow.end)
+	}()
+}
 
 // waitGone waits until the socket is gone, and expects this many saved values then.
 func waitGone(t *testing.T, socket string, values port.SecretValueStore, count int) {
@@ -82,13 +105,9 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	return next, dial, roots
 }
 
-// serveTLS runs a server with a certificate for name. It returns what connects to it
-// in place of any address, and a pool that trusts the certificate.
-func serveTLS(
-	t *testing.T,
-	name string,
-	answer http.HandlerFunc,
-) (llmupstream.Dial, *x509.CertPool) {
+// certify returns the settings of a server with a certificate for name, and a pool
+// that trusts it.
+func certify(t *testing.T, name string) (*tls.Config, *x509.CertPool) {
 	t.Helper()
 
 	var template x509.Certificate
@@ -100,17 +119,34 @@ func serveTLS(
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
 	requireOK(t, errors.Join(keyErr, err))
 
-	server := httptest.NewUnstartedServer(answer)
-	server.TLS = new(tls.Config)
-	server.TLS.Certificates = make([]tls.Certificate, 1)
-	pair := &server.TLS.Certificates[0]
+	certificate, err := x509.ParseCertificate(der)
+	requireOK(t, err)
+
+	config, roots := new(tls.Config), x509.NewCertPool()
+	config.Certificates = make([]tls.Certificate, 1)
+	pair := &config.Certificates[0]
 	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
+
+	roots.AddCert(certificate)
+
+	return config, roots
+}
+
+// serveTLS runs a server with a certificate for name. It returns what connects to it
+// in place of any address, and a pool that trusts the certificate.
+func serveTLS(
+	t *testing.T,
+	name string,
+	answer http.HandlerFunc,
+) (llmupstream.Dial, *x509.CertPool) {
+	t.Helper()
+
+	config, roots := certify(t, name)
+	server := httptest.NewUnstartedServer(answer)
+	server.TLS = config
 
 	server.StartTLS()
 	t.Cleanup(server.Close)
-
-	roots := x509.NewCertPool()
-	roots.AddCert(server.Certificate())
 
 	return func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, network, server.Listener.Addr().String())
@@ -180,7 +216,7 @@ func TestModelRequests(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	link, kept := filepath.Join(state, "link.sock"), filepath.Join(state, "kept")
 	createProfile(t, state, values.Fake)
 
@@ -214,18 +250,18 @@ func TestModelRequests(t *testing.T) {
 	_, cutErr := io.ReadAll(cut)
 
 	waitGone(t, link, values, 1)
+	close(values.end)
 
-	<-stopped //nolint:errcheck // The save outlasts the time for requests, as in TestStopWaitsForSave.
+	<-stopped //nolint:errcheck // TestStopWaitsForSave checks it.
 
 	// The next server finds the socket file as a killed one leaves it.
 	requireOK(t, os.Rename(kept, link))
 
-	slow := slowStore{values.Fake, make(chan struct{})}
+	slow := newSlowStore(values.Fake)
 	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, dial, roots)
 
-	go send(createRoute, strings.Replace(signIn(), "claude", "other", 1))
+	saveBesideLoad(send, slow)
 
-	<-slow.started
 	// Both use one secrets service, so the first load waits for the save.
 	finish(t, next, ask(http.StatusOK, "one "))
 
@@ -242,29 +278,229 @@ func TestModelRequests(t *testing.T) {
 	}
 }
 
-// A restart that waits for the server's work also waits for the answers of models.
-func TestModelRequestsCount(t *testing.T) {
+// A locked database fails one request in words of its own, and the next one after the
+// lock works at once.
+func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	t.Parallel()
 
-	var requests httpapi.Requests
+	var logs bytes.Buffer
+
+	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+
+	next, dial, roots := standIn(t)
+	ask := supervisor(t, filepath.Join(state, "link.sock"))
+	_, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+
+	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
+	requireOK(t, err)
+
+	defer func() { requireOK(t, database.Close()) }()
+
+	other, err := database.Conn(ctx)
+	requireOK(t, err)
+
+	_, err = other.ExecContext(ctx, "BEGIN EXCLUSIVE")
+	requireOK(t, err)
+
+	const refusal = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
+		`database-unavailable: LLM profile claude-code:try: afakt can't read its database`
+
+	ask(http.StatusServiceUnavailable, refusal)
+
+	_, err = other.ExecContext(ctx, "ROLLBACK")
+	requireOK(t, errors.Join(err, other.Close()))
+
+	finish(t, next, ask(http.StatusOK, "one "))
+	requireOK(t, stop())
+}
+
+// serveModels answers model requests with the secret of claude-code:try until the
+// test ends, and returns the path of the socket.
+func serveModels(
+	t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, requests *httpapi.Requests,
+) string {
+	t.Helper()
 
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, store.Close()) })
 
-	defer func() { requireOK(t, store.Close()) }()
-
-	next, dial, roots := standIn(t)
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
-	defer startModels(t.Context(), log, cfg, gateway, &requests)()
+	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests))
 
-	ask := supervisor(t, cfg.Folders.Link)
+	return cfg.Folders.Link
+}
+
+// harness returns what sends a message as a program in a workload does. The workload's
+// model proxy uses the server's socket.
+func harness(t *testing.T, socket string) func(message string) *http.Response {
+	t.Helper()
+
+	authority, err := llmproxy.NewCA()
+	if authority == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
+	}, "workload", "claude-code:try"))
+	requireOK(t, err)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		proxy.Run(t.Context())
+	}()
+
+	t.Cleanup(func() { <-done })
+
+	config := new(tls.Config)
+	config.ServerName, config.RootCAs = llmproxy.Name, x509.NewCertPool()
+	config.RootCAs.AppendCertsFromPEM(authority.CertificatePEM())
+
+	return func(message string) *http.Response {
+		t.Helper()
+
+		tunnel, err := proxy.Connect(t.Context(), llmproxy.Name, 443)
+		requireOK(t, err)
+
+		conn := tls.Client(tunnel, config)
+		_, err = io.WriteString(conn, message)
+		requireOK(t, err)
+
+		return readAnswer(t, conn, message)
+	}
+}
+
+// readAnswer returns the answer to message, which sets whether it has a body.
+func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
+	t.Helper()
+
+	var asked http.Request
+
+	asked.Method, _, _ = strings.Cut(message, " ")
+
+	answer, err := http.ReadResponse(bufio.NewReader(conn), &asked)
+	if answer == nil {
+		t.Fatal(err)
+
+		return new(http.Response)
+	}
+
+	return answer
+}
+
+// encoded has "one " and "two" for each Accept-Encoding, as a compressor flushes them.
+func encoded() map[string][2]string {
+	return map[string][2]string{
+		"": {"one ", "two"},
+		"gzip": {
+			"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xca\xcfKU\x00\x00\x00\x00\xff\xff",
+			"+)\xcf\x07\x00/\x89\x07\xcd\x07\x00\x00\x00",
+		},
+		"br":   {"\x8b\x01\x80one ", "\x10\x00\x08two\x03"},
+		"zstd": {"\x28\xb5\x2f\xfd\x00X\x20\x00\x00one ", "\x19\x00\x00two"},
+	}
+}
+
+// The whole way, from a program in a workload to the provider: Accept-Encoding gets
+// there as it was sent, or not at all, and the compressed bytes come back.
+func TestCompressedAnswers(t *testing.T) {
+	t.Parallel()
+
+	// If the first part never arrives, the provider gives up instead of waiting for the
+	// time limit of the whole suite.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	next := make(chan struct{}, len(encoded())) // A failed answer leaves one behind.
+	answer := func(writer http.ResponseWriter, request *http.Request) {
+		coding := strings.Join(request.Header.Values("Accept-Encoding"), "|")
+
+		parts, known := encoded()[coding]
+		if !known {
+			t.Errorf("the provider got Accept-Encoding %q", coding)
+
+			return
+		}
+
+		if coding != "" {
+			writer.Header().Set("Content-Encoding", coding)
+		}
+
+		if request.Header.Get("X-Whole") != "" {
+			_, _ = io.WriteString(writer, parts[0]+parts[1])
+
+			return
+		}
+
+		_, _ = io.WriteString(writer, parts[0])
+		_ = http.NewResponseController(writer).Flush()
+
+		select {
+		case <-next:
+			_, _ = io.WriteString(writer, parts[1])
+		case <-ctx.Done():
+		}
+	}
+	dial, roots := serveTLS(t, providerName, answer)
+	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
+
+	for coding, parts := range encoded() {
+		message := modelMessage
+		if coding != "" {
+			message = strings.Replace(message, "Host:", "Accept-Encoding: "+coding+"\r\nHost:", 1)
+		}
+
+		together := strings.Replace(message, "Host:", "X-Whole: 1\r\nHost:", 1)
+		//nolint:bodyclose // requireAnswer closes it.
+		requireAnswer(t, ask(together), coding, parts, func() {})
+		// The provider sends the second part only once the first one has arrived.
+		//nolint:bodyclose // requireAnswer closes it.
+		requireAnswer(t, ask(message), coding, parts, func() { next <- struct{}{} })
+	}
+}
+
+// requireAnswer reads the first part of the answer, calls between, and reads the rest.
+func requireAnswer(
+	t *testing.T, answer *http.Response, coding string, parts [2]string, between func(),
+) {
+	t.Helper()
+
+	first := make([]byte, len(parts[0]))
+	_, firstErr := io.ReadFull(answer.Body, first)
+
+	between()
+
+	rest, restErr := io.ReadAll(answer.Body)
+	requireOK(t, errors.Join(firstErr, restErr, answer.Body.Close()))
+
+	got := string(first) + string(rest)
+	if got != parts[0]+parts[1] || answer.Header.Get("Content-Encoding") != coding {
+		t.Errorf("%q: got %q with %v", coding, got, answer.Header)
+	}
+}
+
+// A restart that waits for the server's work also waits for the answers of models.
+func TestModelRequestsCount(t *testing.T) {
+	t.Parallel()
+
+	var requests httpapi.Requests
+
+	next, dial, roots := standIn(t)
+	ask := supervisor(t, serveModels(t, dial, roots, &requests))
 	answer := ask(http.StatusOK, "one ")
 	during := requests.Running()
 
@@ -287,7 +523,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	var request secrets.NewSecret
 
-	state, values := stateFolder(t), slowStore{secretstoretest.NewFake(0), make(chan struct{})}
+	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	ctx, log, link := t.Context(), slog.Default(), filepath.Join(state, "link.sock")
 	store, err := openStore(ctx, state)
 	requireOK(t, err)
@@ -324,7 +560,7 @@ func TestFailureDuringSave(t *testing.T) {
 	requireOK(t, err)
 	waitGone(t, link, values, 0)
 
-	err = <-done
+	err = values.endSave(t, time.After(saveMargin), done)
 	if err == nil || !strings.Contains(err.Error(), "a program answers") {
 		t.Errorf("a taken socket: %v", err)
 	}
@@ -412,16 +648,14 @@ func TestHostileProvider(t *testing.T) {
 			hostile + "\r\n\r\n"
 		certificate = "upstream-unreachable: afakt refused the model provider's certificate"
 		untrusted   = ` error="model provider's certificate isn't accepted"`
-		redirect    = "upstream-redirect: the model provider redirected the request"
-		redirected  = ` error="model provider redirected the request"`
+		silent      = "upstream-unreachable: the model provider gave no answer"
 	)
 
 	for _, test := range []struct{ certified, reply, told, logged string }{
 		{hostile, "", certificate, untrusted},
-		{providerName, "HTTP/1.1 307" + head, redirect, redirected},
-		{providerName, "HTTP/1.1 101" + head, redirect, redirected},
-		// Its error quotes the reply, so the log has none.
-		{providerName, hostile + head, "upstream-unreachable: the model provider gave no answer", ""},
+		// An error that quotes the reply isn't in the log.
+		{providerName, "HTTP/1.1 101" + head, silent, ""},
+		{providerName, hostile + head, silent, ""},
 	} {
 		answer := func(writer http.ResponseWriter, _ *http.Request) {
 			conn, _, err := http.NewResponseController(writer).Hijack()

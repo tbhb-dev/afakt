@@ -28,4 +28,4 @@ x-afakt-verification:
   other-system:
     method: test
     level: part
-    shows: Only a Linux computer with an arm64 processor has a free slot. A launch that needs macOS waits for the Mac.
+    shows: Only a Linux computer with an arm64 processor has a free slot. A launch that needs macOS waits, and starts when the Mac has a free slot.

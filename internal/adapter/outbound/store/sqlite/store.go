@@ -6,13 +6,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 
 	_ "modernc.org/sqlite" // Register the database/sql driver.
-
-	sqlitemigrate "github.com/golang-migrate/migrate/v4/database/sqlite"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
@@ -22,14 +19,9 @@ type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	separator := "?"
-	if strings.Contains(path, "?") {
-		separator = "&"
-	}
-
-	path += separator + "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
-
-	store, err := records.Open(ctx, "sqlite", path, migrateDatabase)
+	store, err := records.Open(ctx, "sqlite", address(path), func(database *sql.DB) error {
+		return records.Migrate(ctx, database, migrations, records.Dialect{Lock: ""})
+	})
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -37,14 +29,21 @@ func Open(ctx context.Context, path string) (Store, error) {
 	return store, nil
 }
 
-// The driver borrows the store's connection, so nothing here closes it.
-func migrateDatabase(database *sql.DB) error {
-	var config sqlitemigrate.Config
-
-	driver, err := sqlitemigrate.WithInstance(database, &config)
-	if err != nil {
-		return fmt.Errorf("prepare migrations: %w", err)
+// address adds the settings of each connection to a path, which can have some of
+// its own.
+func address(path string) string {
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
 	}
 
-	return errors.Join(records.Migrate(migrations, driver))
+	// With these, a commit survives a power failure. Otherwise, SQLite doesn't wait
+	// for the end of its journal, or for the disk's own cache on macOS. The driver
+	// takes the first _synchronous, so that a test's path can turn it off.
+	const durable = "_synchronous=extra&_pragma=fullfsync(1)"
+
+	// Each transaction takes the write lock at its beginning, so that servers
+	// migrate in turn. One that read first and then wrote could fail at once.
+	return path + separator + durable +
+		"&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 }

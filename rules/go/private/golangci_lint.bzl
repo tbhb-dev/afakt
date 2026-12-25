@@ -39,6 +39,10 @@ GO_TOOLCHAIN = "@rules_go//go:toolchain"
 
 DEFAULT_RULE_KINDS = ["go_binary", "go_library", "go_test"]
 
+# golangci-lint can't type-check cgo code, and on macOS a test with this tag
+# reaches some. Its report is empty there, and only the other systems lint it.
+_SKIP_MACOS_TAG = "no-go-lint-macos"
+
 def _path(f):
     return f.path
 
@@ -212,6 +216,9 @@ def _lint(target, ctx):
     golangci_lint = action_binary(ctx)
 
     report = ctx.actions.declare_file(name + ".txt")
+    if _skipped(ctx):
+        ctx.actions.write(report, "")
+        return [report, covers]
     args = ctx.actions.args()
     args.add(golangci_lint)
     args.add(ctx.executable._report)
@@ -241,6 +248,9 @@ def _lint(target, ctx):
     )
     return [report, covers]
 
+def _skipped(ctx):
+    return _SKIP_MACOS_TAG in ctx.rule.attr.tags and ctx.attr._go_config[GoConfigInfo].goos == "darwin"
+
 def _in_module(target, ctx):
     if not hasattr(ctx.attr, "_go_mod"):
         return True
@@ -252,7 +262,9 @@ def _in_module(target, ctx):
 
 def _golangci_lint_aspect_impl(target, ctx):
     transitive = []
-    for attr in ("deps", "embed"):
+
+    # What a skipped test reaches is in its configuration, with cgo.
+    for attr in ("deps", "embed") if not _skipped(ctx) else ():
         for dep in getattr(ctx.rule.attr, attr, []) or []:
             if GolangciLintInfo in dep:
                 transitive.append(dep[GolangciLintInfo].reports)
@@ -310,7 +322,9 @@ def golangci_lint_aspect_factory(
 
     The aspect lints each matching target of the main repository, and
     follows `deps` and `embed` to lint the main-repository targets those
-    reach. Build `--aspects=//tools/lint:linters.bzl%golangci_lint
+    reach. On macOS it leaves out a go_test tagged `no-go-lint-macos`, which
+    is for a test with `pure = "off"` that reaches cgo code. Build
+    `--aspects=//tools/lint:linters.bzl%golangci_lint
     --output_groups=golangci_lint` for the reports, or wrap targets in a
     test made by `golangci_lint_test_factory`.
 

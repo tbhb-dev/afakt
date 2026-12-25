@@ -46,7 +46,7 @@ Ignore a relative path in an `XDG_*` variable. Create missing directories with m
 | Cached images | `$XDG_CACHE_HOME/afakt` | `~/.cache/afakt` |
 | Sockets | `$XDG_RUNTIME_DIR/afakt` | The `run` subdirectory of the state directory |
 
-For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` for state, logs, and sockets, respectively. Without a log directory, logs follow the state directory. When neither runtime variable supplies an absolute path, warn once on first socket use. Limit Linux socket paths to 107 bytes. A unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
+For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` for state, logs, and sockets, respectively. Without a log directory, logs follow the state directory. When neither runtime variable supplies an absolute path, put sockets in the `run` subdirectory of the state directory, with mode `0700` and without a warning. Limit Linux socket paths to 107 bytes. A unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
 
 ## Windows folders
 
@@ -107,7 +107,7 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `BUILD_WORKING_DIRECTORY` | `BUILD_WORKING_DIRECTORY` | Command override | `af` client | Folder where somebody typed `bazelisk run` | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
-| None | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`) | No |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`). Today only the client's local launches use it | No |
 | None | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | None | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 

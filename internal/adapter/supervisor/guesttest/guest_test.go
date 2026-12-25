@@ -50,6 +50,7 @@ type testVM struct {
 	started  chan guestv1.RequestId // of each container.start
 
 	until atomic.Pointer[time.Time] // when the guest reads again
+	room  int                       // how much arrives until then
 }
 
 func answer[P, R any](result R) func(context.Context, P) (R, error) {
@@ -76,6 +77,7 @@ func newMachine(t *testing.T) *testVM {
 	}
 
 	machine := &testVM{ //nolint:exhaustruct_v5 // the rest starts at zero
+		room:  200_000,
 		conns: make(chan net.Conn), gone: make(chan struct{}), credentials: credentials,
 		sequence: filepath.Join(t.TempDir(), "sequence"),
 		session:  make(chan *hostconn.Session, 1), started: make(chan guestv1.RequestId, 1),
@@ -136,10 +138,25 @@ func (m *testVM) dial(context.Context) (net.Conn, error) {
 			_ = near.Close()
 		}
 
-		return pausing{near, m}, nil
+		arrived := make(queue, m.room)
+
+		go func() { _, _ = io.Copy(arrived, near); close(arrived) }()
+
+		return pausing{near, m, arrived}, nil
 	case <-m.gone:
 		return nil, net.ErrClosed
 	}
+}
+
+// queue is a VM's buffer for what the guest hasn't read.
+type queue chan byte
+
+func (q queue) Write(data []byte) (int, error) {
+	for _, next := range data {
+		q <- next
+	}
+
+	return len(data), nil
 }
 
 // pausing is the guest's end of a connection, which reads nothing while the guest
@@ -148,13 +165,18 @@ type pausing struct {
 	net.Conn
 
 	machine *testVM
+	arrived queue
 }
 
 func (p pausing) Read(data []byte) (int, error) {
-	count, err := p.Conn.Read(data)
+	next, ok := <-p.arrived
 	time.Sleep(time.Until(*p.machine.until.Load()))
 
-	return count, err //nolint:wrapcheck // as it is
+	if !ok {
+		return 0, io.EOF
+	}
+
+	return copy(data, []byte{next}), nil
 }
 
 // raw connects as the guest does, and then sends data and nothing else.

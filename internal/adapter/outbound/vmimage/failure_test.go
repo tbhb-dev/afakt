@@ -25,6 +25,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var (
@@ -60,10 +61,12 @@ func TestClassify(t *testing.T) {
 		want        string
 		unreachable bool
 	}{
-		{wrap(registryhttp.ErrSilent), registryhttp.ErrSilent.Error(), true},
+		{wrap(faults.ErrSilent), faults.ErrSilent.Error(), true},
 		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
 		{wrap(registryhttp.ErrOrigin), registryhttp.ErrOrigin.Error(), false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
+		{answer(http.StatusRequestTimeout), "408 Request Timeout", true},
+		{answer(http.StatusTooManyRequests), "429 Too Many Requests", true},
 		{errdef.ErrNotFound, "not found", false},
 		{content.ErrMismatchedDigest, ErrMismatch.Error(), false},
 		{io.ErrUnexpectedEOF, ErrShort.Error(), false},
@@ -88,9 +91,9 @@ func TestClassify(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := classify(ctx, wrap(registryhttp.ErrSilent))
+	err := classify(ctx, wrap(faults.ErrSilent))
 	if !errors.Is(err, context.Canceled) ||
-		registryhttp.Unreachable(ctx, wrap(registryhttp.ErrSilent)) {
+		registryhttp.Unreachable(ctx, wrap(faults.ErrSilent)) {
 		t.Errorf("cancelled: %v", err)
 	}
 }
@@ -108,7 +111,7 @@ func TestProgress(t *testing.T) {
 	first := &meter{line: &line, total: 0, done: 0}
 	second := &meter{line: &line, total: 0, done: 0}
 	source := io.MultiReader(strings.NewReader("sizes"), iotest.ErrReader(wrap(errRaw)))
-	body := &transfer{ctx: t.Context(), body: io.NopCloser(source), meter: first}
+	body := &transfer{t.Context(), io.NopCloser(source), "ghcr.io", first}
 
 	// Nothing is written before the size of an image is known.
 	first.move(1, true)

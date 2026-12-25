@@ -132,7 +132,7 @@ A prototype on Windows created, paused, and destroyed virtual machines, and work
 
 ### Elevated shells
 
-`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` and `start` read it, because both can boot a virtual machine (proposed). `run`, `exec`, `shell`, `logs`, and `start -a` show text from the guest, so they always refuse. There's no flag for it, and a worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
+`afakt` refuses to start a workload from an administrator's shell, because the supervisor would inherit those rights. For throwaway machines and CI, the variable `AFAKT_ALLOW_ELEVATED=1` lifts that. Only `create` and `start` read it, because both can boot a virtual machine (proposed). `run`, `exec`, `shell`, `logs`, and `start -a` show text from the guest, so they always refuse. There's no flag for it. A worker ignores the variable. The level is then `elevated`, and `afakt` prints it at each start.
 
 ## Boot
 

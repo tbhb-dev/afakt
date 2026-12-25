@@ -6,7 +6,7 @@ x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:01:45Z"
+  at: "2026-12-25T04:36:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
@@ -16,6 +16,18 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestDump"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestNobodyReadsTheLog"
+    shows: stand-in
+  - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestReaderHasGone"
+    shows: stand-in
+  - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
+    shows: stand-in
+  - test: "internal/domain/watchdog/property_test.go#TestOneRestartAnHour"
     shows: stand-in
   - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestScripts"
     shows: stand-in
@@ -28,9 +40,15 @@ x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
   - file: internal/bootstrap/watchdog/watchdog.go
-    names: [Run, check, look]
+    names: [Run, check, requestDump, restart, look, ask]
+  - file: internal/bootstrap/server/run.go
+    names: [catchDumps]
+  - file: internal/adapter/outbound/stackdump/stackdump.go
+    names: [Open, Write, Newest]
   - file: internal/domain/watchdog/watchdog.go
-    names: [Next]
+    names: [Next, NotRestarted]
+  - file: internal/driver/macos/service/launchd_darwin.go
+    names: [Process, Restart, Signal]
   - file: internal/adapter/outbound/llmlink/client.go
     names: [New, Send]
   - file: internal/adapter/inbound/llmproxy/serve.go
@@ -61,7 +79,7 @@ Requests have time limits of about 5 seconds, so a slow client can't hold the se
 
 None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
 
-The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hangs`. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
 - **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
@@ -78,15 +96,18 @@ In both cases, the program's output says only that it's trying again. Once the s
 
 ### What afakt does
 
-Nothing. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+Nothing by itself. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+
+If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code, or if `--folder` isn't the folder of the server's database. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
 
 1. Find the server's process number with `lsof -t -sTCP:LISTEN -i TCP:8080`.
-2. Send the server `SIGQUIT`, with `kill -QUIT PID`. This ends it, along with its jobs. First, it writes what each part was doing to its log. Keep that for a bug report.
-3. If it's still there after 10 seconds, use `kill -9 PID`.
-4. Start the server again.
+2. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 5.
+3. Look in the folder for a `server-dump-*.txt` from the last minute, and keep it for a bug report. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
+4. End the server with `kill PID`, along with its jobs. It may still be saving a secret, so give it a minute before you use `kill -9 PID`.
+5. Start the server again.
 
 ### Not built yet
 
-The plan is that a [watchdog](../architecture/fdir/watchdog.md) has the service manager restart the server, at most once in an hour. Nobody has decided how long the supervisor should wait for the server.
+The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services. Nobody has decided how long the supervisor should wait for the server.

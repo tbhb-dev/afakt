@@ -14,7 +14,9 @@ x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+    shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/workload.yaml]
   can-cause: [main-process-ends-first.md, container-service-stops.md]
@@ -22,16 +24,18 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [machine, defaultMemory]
   - file: internal/guest/runtime/container_linux.go
-    names: [containerSpec, runJob]
-  - file: internal/guest/runtime/exec_linux.go
-    names: [awaitCommand]
+    names: [containerSpec]
+  - file: internal/guest/runtime/memory_linux.go
+    names: [guestMemory, memoryLimit]
+  - file: internal/guest/runtime/process_linux.go
+    names: [await]
 ---
 
 # A workload runs out of memory
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | None | 4 | 2 | 8, critical | Reproduced | No |
+| [Workload](../../../../../systems/workload.yaml) | None | 4 | 2 | 8, critical | Reproduced | Real guest |
 
 Every workload has 6 GiB of memory and no swap space. When its programs need more, the kernel in the guest kills one of them. That's a different limit from [the Mac's own memory](mac-memory-short.md).
 
@@ -41,17 +45,19 @@ The kernel kills the largest program, and that can be the build or the agent tha
 
 ## Cause
 
-A large build, a test run in parallel, or more than one command at once. No command has a limit of its own. They all share the memory of the workload, together with its main process and with the programs that the guest itself needs.
+A large build, a test run in parallel, or more than one command at once. No command has a limit of its own. They all share the limit of the container with its main process. The limit is 384 MiB below the memory of the guest, which needs the rest for its own programs.
 
 Reproduced at `00763aa28` with real workloads. A command from `exec` kept taking memory, and ended after two minutes with status 137. The main process and another command went on. When the main process of `run` did the same, `run` returned 137, and the workload was `exited`. Probability is 2, a guess, because nobody has seen it in use.
 
 ## Prevention
 
-None. There's no option for more memory.
+None. There's no option for more memory. The limit of the container only [keeps the guest answering](guest-stops-answering.md#prevention).
 
 ## Detection
 
-Status 137, without an error from afakt. The same status means that [the main process ended](main-process-ends-first.md), or that someone killed the command. The supervisor's log says nothing either. Some programs notice first and print `out of memory` themselves.
+Status 137, without an error from afakt. If a command started the program that the kernel killed, as a build starts a compiler, the command can return any status. Look for 137 or `Killed` in its output, because shells print that. A new command can be the largest program before it even runs. It then returns 137, or fails with `possibly OOM-killed`.
+
+The same status means that [the main process ended](main-process-ends-first.md), or that someone killed the command. The supervisor's log says nothing either. Some programs notice first and print `out of memory` themselves.
 
 ## Handling
 

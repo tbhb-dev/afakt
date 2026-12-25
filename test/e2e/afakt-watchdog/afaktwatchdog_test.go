@@ -6,12 +6,15 @@ package afaktwatchdog_test
 
 import (
 	"cmp"
+	"crypto/rand"
 	"embed"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -57,8 +60,48 @@ func TestScripts(t *testing.T) {
 			return // For the nil analyzer.
 		}
 
-		server.Close()
+		server.Config.Handler = http.NotFoundHandler()
 	}
 
 	testscript.Run(t, params)
+}
+
+// The check that finds a hang goes on to the restart even if the reader of its log has
+// gone. No service manager has this service, so the restart fails, and the record says so.
+func TestReaderHasGone(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(answer))
+	defer server.Close()
+
+	reader, log, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = log.Close() }()
+
+	_ = reader.Close()
+
+	folder := t.TempDir()
+	binary := testkit.Binary(t, os.Getenv("AFAKT_WATCHDOG_TEST_BINARY"))
+
+	for _, status := range []int{0, 0, 0, 1} { // It answers once, and then misses three.
+		//nolint:gosec // The program under test.
+		check := exec.CommandContext(t.Context(), binary, "--service="+rand.Text(),
+			"--address="+server.Listener.Addr().String(), "--folder="+folder)
+		check.Stderr = log
+
+		_ = check.Run() // The status says it all.
+		if got := check.ProcessState.ExitCode(); got != status {
+			t.Errorf("status %d, want %d", got, status)
+		}
+
+		server.Config.Handler = http.NotFoundHandler()
+	}
+
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json")) //nolint:gosec // Its own.
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"hangs",`) {
+		t.Errorf("the record: %s, %v", record, err)
+	}
 }

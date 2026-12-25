@@ -50,11 +50,7 @@ assert.match(status("RFC", "draft").meaning, /decision/)
 const marks = Object.entries(statuses).flatMap(([type, values]) =>
   Object.entries(values).filter(([, { mark }]) => mark).map(([value]) => `${type}: ${value}`))
 assert.deepEqual(marks, ["Architecture: wip", "Architecture: draft", "Architecture Overview: draft"], "Statuses with a mark in the sidebar")
-const generated = { at: "2026-12-22T19:00:00Z" }
-assert.deepEqual(attributes({ type: "Term Alias", "x-afakt-term-alias-status": "retired", updated: "2026-12-21" }),
-  { state: status("Term Alias", "retired"), updated: "2026-12-21" })
-assert.deepEqual(attributes({ type: "Procedure", "x-afakt-procedure-status": "wip", generated }),
-  { state: status("Procedure", "wip"), updated: "2026-12-22" })
-assert.deepEqual(attributes({ type: "Standard", status: "active", generated: [generated] }),
-  { state: status("Standard", "active"), updated: undefined })
+assert.deepEqual(attributes({ type: "Term Alias", "x-afakt-term-alias-status": "retired" }), { state: status("Term Alias", "retired") })
+assert.deepEqual(attributes({ type: "Reference", status: "stable" }), { state: status("Reference", "stable") })
+assert.throws(() => status("Standard", "active"), /No meaning for status "active" on type "Standard"/)
 assert.deepEqual(missing, [], "Statuses without a meaning in @afakt/starlight-theme/status.mjs")

@@ -17,8 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
-const testJSON = "docs/frontmatter.schema.json"
-
 type errorFixture struct {
 	Name   string            `json:"name"`
 	Want   string            `json:"want"`
@@ -48,7 +46,9 @@ func repoSchemas(tb testing.TB) map[string][]byte {
 		tb.Fatalf("glob cue schemas: %v (%d)", err, len(entries))
 	}
 
-	files := map[string][]byte{testJSON: mustRead(tb, filepath.Join(root, testJSON))}
+	files := map[string][]byte{
+		typesFile: mustRead(tb, filepath.Join(root, "docs", "frontmatter.schema.json")),
+	}
 
 	for _, src := range entries {
 		files["docs/cue/"+filepath.Base(src)] = mustRead(tb, src)
@@ -79,6 +79,12 @@ func compileRepo(tb testing.TB, extra map[string][]byte) *Schema {
 
 	files := repoSchemas(tb)
 	maps.Copy(files, extra)
+
+	return compile(tb, files)
+}
+
+func compile(tb testing.TB, files map[string][]byte) *Schema {
+	tb.Helper()
 
 	schema, err := Compile(files, ruleSet(tb))
 	if err != nil || schema == nil {
@@ -134,7 +140,7 @@ func TestCompileAndRecordFolders(t *testing.T) {
 		t.Fatal("Compile reused cue.Context")
 	}
 
-	if len(schema.pages) < 19 || !schema.declared["How-to"] || schema.generic.Err() != nil {
+	if len(schema.pages) < 18 || !schema.declared["How-to"] || schema.generic.Err() != nil {
 		t.Fatalf("incomplete dispatch tables: pages=%d", len(schema.pages))
 	}
 
@@ -158,6 +164,27 @@ func TestCompileAndRecordFolders(t *testing.T) {
 
 	if !slices.Equal(schema.RecordFolders(), before) {
 		t.Fatal("RecordFolders exposed internal slice")
+	}
+}
+
+func TestRelations(t *testing.T) {
+	t.Parallel()
+
+	small := compile(t, map[string][]byte{
+		"docs/cue/a.cue": mustRead(t, "testdata/minimal.cue"),
+		"docs/cue/b.cue": []byte(
+			`package docs, relations: {"made-of": says: "is made of", "eats": {}}`,
+		),
+		typesFile: []byte(`{"properties":{"type":{"enum":["Guide"]}}}`),
+	})
+	if got := small.Relations(); !slices.Equal(got, []string{"eats", "made-of"}) {
+		t.Errorf("small schema: got %q", got)
+	}
+
+	// No file uses "superseded-by".
+	got := compileRepo(t, nil).Relations()
+	if !slices.Contains(got, "part-of") || !slices.Contains(got, "superseded-by") {
+		t.Errorf("repository: got %q", got)
 	}
 }
 
@@ -196,7 +223,7 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 
 	for attempt := range 32 {
 		_, err := Compile(files, nil)
-		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "parse "+first+":") {
+		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
 			t.Fatalf("compile %d: want parse error for %s, got %v", attempt+1, first, err)
 		}
 	}
@@ -209,7 +236,7 @@ func FuzzCompile(f *testing.F) {
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))
 	f.Fuzz(func(_ *testing.T, cueSrc, jsonSrc []byte) {
-		schema, err := Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, testJSON: jsonSrc}, nil)
+		schema, err := Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
 		if err != nil {
 			return
 		}

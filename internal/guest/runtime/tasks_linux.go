@@ -71,6 +71,7 @@ func (w *Workload) launch(
 
 	w.tasks[task.id], task.cancel = task, cancel
 	task.settled, task.ended = make(chan struct{}), make(chan struct{})
+	task.deleting = make(chan struct{}, 1)
 
 	w.starts.Add(1)
 	w.mu.Unlock()
@@ -91,11 +92,23 @@ func (w *Workload) launch(
 	return task.failed
 }
 
-// forget deletes what's left of a task that has ended, and then frees its ID,
-// once no signal is on its way to it. If containerd refuses, it still has the ID,
-// and so does the task. containerd's record of a process 1 that ran stays until
-// the shutdown.
+// forget deletes what's left of a task that has ended, and then frees its ID and
+// closes its handle. If containerd refuses, it still has the ID, and the task
+// keeps both. containerd's record of a process 1 that ran stays until
+// the shutdown. A failed start and Stop can both do this to the same task, one
+// after the other: once its ID is free, its files can be another's.
 func (w *Workload) forget(ctx context.Context, task *running) {
+	task.deleting <- struct{}{}
+	defer func() { <-task.deleting }()
+
+	w.mu.Lock()
+	known := w.tasks[task.id] == task
+	w.mu.Unlock()
+
+	if !known {
+		return
+	}
+
 	var err error
 	if task.Process != nil && (task.failed != nil || !w.isMain(task)) {
 		_, err = task.Delete(ctx)
@@ -112,11 +125,9 @@ func (w *Workload) forget(ctx context.Context, task *running) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	for task.signals > 0 {
-		w.signaled.Wait()
-	}
-
 	delete(w.tasks, task.id)
+
+	_ = task.handle.Close() // It's an error without one.
 
 	if task == w.main && task.failed != nil {
 		w.main = nil // It can start again.
@@ -131,9 +142,9 @@ func (w *Workload) isMain(task *running) bool {
 	return task == w.main
 }
 
-// Signal signals process 1 or the first process of a command. If that still
-// starts, Signal waits for it. It also works after Stop. Once the signal is on
-// its way, Signal waits for containerd's answer, also after ctx has ended.
+// Signal signals process 1, or a command and what that started, unless it left
+// the command's process group. If the process still starts, Signal waits for it.
+// It also works after Stop, and does nothing once the process has ended.
 func (w *Workload) Signal(
 	ctx context.Context, params guestv1.SignalParams,
 ) (guestv1.SignalResult, error) {
@@ -158,42 +169,25 @@ func (w *Workload) Signal(
 		return result, missing
 	}
 
-	if !w.reserve(task) { // It has ended since then.
-		return result, missing
-	}
-	defer w.release(task)
+	signal := unix.SignalNum("SIG" + string(params.Signal))
 
-	// Cut off, it could still arrive once another process has the ID.
-	err = task.Kill(context.WithoutCancel(ctx), unix.SignalNum("SIG"+string(params.Signal)))
-	if err != nil && !errdefs.IsNotFound(err) { // It's not found once it has ended.
+	err = task.signal(signal, w.reach(task, signal))
+	if err != nil {
 		return result, fmt.Errorf("signal the process: %w", err)
 	}
 
 	return result, nil
 }
 
-// reserve keeps the ID of a task from other processes until release. It returns
-// false if the ID is free already.
-func (w *Workload) reserve(task *running) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	if task != w.main && task != w.tasks[task.id] {
-		return false
+// reach returns the flags for a signal. As from a terminal, INT is for the whole
+// process group. Process 1 decides itself how its children end otherwise, and a
+// new window size is only for the first process.
+func (w *Workload) reach(task *running, signal unix.Signal) int {
+	if signal == unix.SIGINT || signal != unix.SIGWINCH && !w.isMain(task) {
+		return unix.PIDFD_SIGNAL_PROCESS_GROUP
 	}
 
-	task.signals++
-
-	return true
-}
-
-func (w *Workload) release(task *running) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	task.signals--
-
-	w.signaled.Broadcast()
+	return 0
 }
 
 // find returns the task to signal, or nil, and the refusal for when it has no
@@ -241,9 +235,7 @@ func (w *Workload) startExec(
 		return err //nolint:wrapcheck // Exec adds what was being done.
 	}
 
-	command.exited, err = begin(ctx, command.Process)
-
-	return err
+	return begin(ctx, command)
 }
 
 // describe turns process 1 of the spec into the command, with the limits of the

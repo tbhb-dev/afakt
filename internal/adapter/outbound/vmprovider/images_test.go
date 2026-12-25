@@ -417,7 +417,8 @@ func TestFetchFailsTogether(t *testing.T) {
 	}
 }
 
-// The supervisor boots nothing from a folder that lacks a file.
+// The supervisor boots nothing from a folder that lacks a file. A command that the
+// guest can't take stops a launch even before that.
 func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	reg := newFixtureRegistry(t)
 	plan := reg.plan()
@@ -426,6 +427,13 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	err := prepareAssets(t.Context(), workload, plan, reg.from)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	plan.Spec.Command = slices.Repeat([]string{"a"}, 4097)
+
+	err = plan.makeImage(t.Context(), workload)
+	if err == nil || !strings.Contains(err.Error(), "the command, with ") {
+		t.Fatalf("too many words accepted: %v", err)
 	}
 
 	err = os.Remove(filepath.Join(workload, bootDir, "initrd"))
