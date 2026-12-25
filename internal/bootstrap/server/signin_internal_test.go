@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -376,6 +377,64 @@ func TestSignInNeedsDisk(t *testing.T) {
 	}
 }
 
+// While a server checks a token, one with the other kind of database on the same folder
+// refuses to start, whatever its own socket is, and leaves the first one's files alone.
+func TestServersShareFolder(t *testing.T) {
+	t.Parallel()
+
+	var logs, refused bytes.Buffer
+
+	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	homes, goOn := make(chan string), make(chan struct{})
+	send, stop := startSignIns(t, &logs, state, values, func(home string) {
+		homes <- home
+
+		<-goOn
+	}, dialPublic, nil)
+
+	created := make(chan int, 1)
+
+	go func() {
+		status, _ := send(createRoute, signIn())
+		created <- status
+	}()
+
+	home := <-homes
+
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+	cfg.PostgresURL = nothingListens
+
+	log := slog.New(slog.NewTextHandler(&refused, nil))
+	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil)
+
+	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
+	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+		refused.Len() != 0 {
+		t.Errorf("the second server: %v, log %s", err, &refused)
+	}
+
+	_, err = os.Stat(home)
+	requireOK(t, err)
+
+	// There's no such profile, and only the first server can say so.
+	supervisor(t, cfg.Folders.Link)(http.StatusForbidden, `{"type":"error"`)
+	close(goOn)
+
+	if status := <-created; status != http.StatusCreated {
+		t.Errorf("create: %d", status)
+	}
+
+	requireOK(t, stop())
+
+	lock, err := lockFolder(t.Context(), log, cfg)
+	requireOK(t, err)
+
+	if lock != nil {
+		requireOK(t, lock.Release())
+	}
+}
+
 func TestSignInHomes(t *testing.T) {
 	t.Parallel()
 
@@ -387,7 +446,7 @@ func TestSignInHomes(t *testing.T) {
 		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
 	}
 
-	const good = "good"
+	const good, postgres = "good", "postgres"
 
 	for name, prepare := range map[string]func(store string) error{
 		good: func(string) error { return nil },
@@ -400,7 +459,7 @@ func TestSignInHomes(t *testing.T) {
 		"open parent of a link": func(store string) error {
 			return errors.Join(os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved))
 		},
-		"postgres": func(string) error { return nil },
+		postgres: func(string) error { return nil },
 	} {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
@@ -413,7 +472,7 @@ func TestSignInHomes(t *testing.T) {
 		switch name {
 		case good:
 			want = "{" + filepath.Dir(left) + "}"
-		case "postgres":
+		case postgres:
 			cfg.PostgresURL = "postgres://db"
 		}
 
@@ -425,13 +484,16 @@ func TestSignInHomes(t *testing.T) {
 		_, err := os.Stat(left)
 		_, linkErr := os.Stat(store + "/link.sock")
 
-		if got != want || errors.Is(err, fs.ErrNotExist) != (name == good) || linkErr != nil {
+		deletes := slices.Contains([]string{good, postgres}, name)
+		if got != want || errors.Is(err, fs.ErrNotExist) != deletes || linkErr != nil {
 			t.Errorf("%s: got %s, want %s, and what's left: %v, %v", name, got, want, err, linkErr)
 		}
 
 		text := logs.String()
-		if named := strings.Contains(text, "hold a token") &&
-			strings.Contains(text, filepath.Dir(left)); named == (name == good) {
+		named := strings.Contains(text, "hold a token") &&
+			strings.Contains(text, filepath.Dir(left))
+
+		if named == deletes || deletes != (text == "") {
 			t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 		}
 	}

@@ -38,7 +38,7 @@ The server doesn't start. The other program isn't affected. Severity is 2, becau
 
 ## Cause
 
-Another program, or a second afakt server with a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
+Another program, or a second afakt server with a folder and a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
 
 ## Prevention
 
@@ -48,7 +48,7 @@ None.
 
 The start fails in less than a second with `listen on 127.0.0.1:8080: … bind: address already in use`. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
 
-If the other program is a server with the same database, the error is `server-already-running` instead.
+If the other program is a server with the same data folder or the same database, the error is `server-already-running` instead. It says which of the two is in use.
 
 ## Handling
 

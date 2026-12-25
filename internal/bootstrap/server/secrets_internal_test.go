@@ -17,12 +17,18 @@ import (
 	"testing"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
+
+// nothingListens is the address of a database that refuses every connection.
+const nothingListens = "postgres://127.0.0.1:1/db"
 
 type fakeLock struct{ err error }
 
@@ -41,9 +47,138 @@ func TestSecondServerRefused(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = storeDir
 
-	err = Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	err = tryServer(t, cfg)
 	if !errors.Is(err, port.ErrServerRunning) {
 		t.Fatalf("Run() = %v, want ErrServerRunning", err)
+	}
+}
+
+// tryServer returns why a server can't start. One that starts anyway ends soon, and with
+// the built-in database at once.
+func tryServer(t *testing.T, cfg config.Config) error {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	if cfg.PostgresURL == "" {
+		cancel()
+	}
+
+	return Run(ctx, slog.New(slog.DiscardHandler), cfg)
+}
+
+// lockModel knows which folders have a server.
+type lockModel struct{ held map[string]port.ServerLock }
+
+// take stands for the start of a whole server, whose Temporal service would never end.
+//
+//nolint:ireturn // As lockFolder.
+func (lockModel) take(run *rapid.T, cfg config.Config) port.ServerLock {
+	lock, err := lockFolder(run.Context(), slog.New(slog.DiscardHandler), cfg)
+	if err != nil {
+		run.Fatalf("a free folder: %v", err)
+
+		return memoryLock{} // For the nil analyzer.
+	}
+
+	return lock
+}
+
+// change starts a server on a free folder, or stops the one that has it.
+func (m lockModel) change(run *rapid.T, cfg config.Config) {
+	lock := m.held[cfg.Folders.Store]
+	if lock == nil {
+		m.held[cfg.Folders.Store] = m.take(run, cfg)
+
+		return
+	}
+
+	err := errors.Join(lock.Release(), m.take(run, cfg).Release())
+	if err != nil {
+		run.Fatal(err)
+	}
+
+	delete(m.held, cfg.Folders.Store)
+}
+
+// try starts a server that can't run: another one has the folder, or its own database is
+// away.
+func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
+	t.Helper()
+
+	if m.held[cfg.Folders.Store] != nil {
+		err := tryServer(t, cfg)
+		if !errors.Is(err, port.ErrServerRunning) {
+			run.Fatalf("a second server: %v, want ErrServerRunning", err)
+		}
+
+		return
+	}
+
+	cfg.PostgresURL = nothingListens
+
+	err := tryServer(t, cfg)
+	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+		run.Fatalf("no database for a free folder: %v", err)
+	}
+
+	err = m.take(run, cfg).Release()
+	if err != nil {
+		run.Fatal(err)
+	}
+}
+
+// Whatever happened before, a folder has one server at most, whichever databases the
+// servers have. A free folder is there for the next server at the first try, even right
+// after a stop or a failed start, and whoever has the other one.
+func TestOneServerPerFolder(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		folders, cfg := []string{t.TempDir(), t.TempDir()}, listenerConfig("127.0.0.1", "")
+		model := lockModel{map[string]port.ServerLock{}}
+
+		defer func() {
+			for _, lock := range model.held {
+				_ = lock.Release()
+			}
+		}()
+
+		for range rapid.IntRange(1, 20).Draw(run, "steps") {
+			cfg.Folders.Store = rapid.SampledFrom(folders).Draw(run, "folder")
+			cfg.PostgresURL = rapid.SampledFrom([]string{"", nothingListens}).Draw(run, "database")
+
+			if rapid.Bool().Draw(run, "change") {
+				model.change(run, cfg)
+			} else {
+				model.try(t, run, cfg)
+			}
+		}
+	})
+}
+
+// checkRefused expects no second server on the folder of cfg, nor on its database if the
+// first server could lock that.
+func checkRefused(t *testing.T, cfg config.Config) {
+	t.Helper()
+
+	builtIn, other := cfg, cfg
+	builtIn.PostgresURL, builtIn.PostgresDirectURL = "", ""
+	other.Folders.Store = t.TempDir()
+
+	err := tryServer(t, builtIn)
+	if !errors.Is(err, port.ErrServerRunning) {
+		t.Errorf("same folder: %v, want ErrServerRunning", err)
+	}
+
+	if cfg.PostgresDirectURL == "" {
+		return
+	}
+
+	err = tryServer(t, other)
+	if !errors.Is(err, port.ErrServerRunning) {
+		t.Errorf("same database: %v, want ErrServerRunning", err)
 	}
 }
 
@@ -59,6 +194,7 @@ func TestPooledStart(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(socketFolder(t), "link.sock")
+	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
 	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
@@ -93,13 +229,7 @@ func TestPooledStart(t *testing.T) {
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
 		}
 
-		if directURL != "" {
-			err := Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
-			if !errors.Is(err, port.ErrServerRunning) {
-				t.Errorf("second Run() = %v, want ErrServerRunning", err)
-			}
-		}
-
+		checkRefused(t, cfg)
 		stop()
 		requireOK(t, <-done)
 	}
@@ -190,7 +320,7 @@ func restart(t *testing.T, state string) {
 	serve := func(use func(sqlite.Store, *secrets.Service)) {
 		t.Helper()
 
-		lock, err := lockServer(t.Context(), log, cfg)
+		lock, err := lockFolder(t.Context(), log, cfg)
 		requireOK(t, err)
 
 		defer func() { requireOK(t, lock.Release()) }()

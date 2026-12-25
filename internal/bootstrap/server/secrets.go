@@ -30,7 +30,11 @@ const (
 	signInFolder      = "sign-ins" // Beside the database.
 )
 
-// memoryLock is the lock of an in-memory SQLite database, which no other process shares.
+var errSharedFolder = errors.New(
+	"a second server needs its own AFAKT_STORAGE_ASSETS, port, and server.socket",
+)
+
+// memoryLock is the lock of a server without a folder, which no other process shares.
 type memoryLock struct{}
 
 func (memoryLock) Held(context.Context) error { return nil }
@@ -42,12 +46,13 @@ type noLock struct{ memoryLock }
 
 func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
 
-//nolint:ireturn // Returns SQLite, PostgreSQL, in-memory, or no lock.
-func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
-	if cfg.PostgresURL != "" {
-		return lockVia(ctx, log, cfg)
-	}
-
+// lockFolder takes the lock that keeps every other server off the folder with
+// server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
+// file of a server.db that it doesn't have. It comes first, so that a refused server
+// reaches no database.
+//
+//nolint:ireturn // The lock of a file, or of nothing.
+func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	if cfg.Folders.Store == "" {
 		return memoryLock{}, nil
 	}
@@ -61,13 +66,35 @@ func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 		return nil, fmt.Errorf("create workload state: %w", err)
 	}
 
-	//nolint:wrapcheck // Callers wrap with server context.
-	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	if errors.Is(err, port.ErrServerRunning) {
+		return nil, fmt.Errorf("%w: %w", err, errSharedFolder)
+	}
+
+	if err != nil {
+		return nil, err //nolint:wrapcheck // Callers wrap with server context.
+	}
+
+	return lock, nil
+}
+
+// lockDatabase takes the lock of the database in PostgreSQL. The built-in database is in
+// the folder, so the lock of the folder is also its own.
+//
+//nolint:ireturn // As lockFolder, or no lock.
+func lockDatabase(
+	ctx context.Context, log *slog.Logger, cfg config.Config, folder port.ServerLock,
+) (port.ServerLock, error) {
+	if cfg.PostgresURL == "" {
+		return folder, nil
+	}
+
+	return lockVia(ctx, log, cfg)
 }
 
 // lockVia takes the lock over the direct address, or else over the only one.
 //
-//nolint:ireturn // As lockServer.
+//nolint:ireturn // As lockDatabase.
 func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
@@ -132,17 +159,11 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 // signInHomes returns the folders for vendors' tools, after it has deleted what a crash
 // left there. It returns nil if this server can't create secrets: its database is in
 // memory or in PostgreSQL, or another user could reach the folders. The caller holds
-// the lock of the database.
+// the lock of the folder, so whatever is left there belongs to a dead server.
 //
 //nolint:ireturn // A nil interface is what turns creation off.
 func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secrets.Homes {
 	if cfg.Folders.Store == "" {
-		return nil
-	}
-
-	if cfg.PostgresURL != "" {
-		warnLeft(ctx, log, cfg.Folders.Store)
-
 		return nil
 	}
 
@@ -165,11 +186,15 @@ func signInHomes(ctx context.Context, log *slog.Logger, cfg config.Config) secre
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}
 
+	if cfg.PostgresURL != "" {
+		return nil
+	}
+
 	return homes
 }
 
 // warnLeft names the folder for vendors' tools if a crash left something there that this
-// server doesn't delete.
+// server doesn't delete, because another user could reach the folder.
 func warnLeft(ctx context.Context, log *slog.Logger, store string) {
 	folder := filepath.Join(store, signInFolder)
 

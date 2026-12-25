@@ -52,11 +52,17 @@ func run(
 		return err
 	}
 
-	lock, err := lockServer(ctx, log, cfg)
+	folder, err := lockFolder(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
+	defer func() { _ = folder.Release() }()
+
+	lock, err := lockDatabase(ctx, log, cfg, folder)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
 	defer func() { _ = lock.Release() }()
 
 	store, err := connectStore(ctx, cfg)
