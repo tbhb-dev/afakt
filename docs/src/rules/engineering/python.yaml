@@ -111,11 +111,11 @@ x-afakt-rules:
         shows: Below its license header, an `__init__.py` has one docstring of a sentence or two, and no other statement follows.
   python-012:
     level: must
-    rule: A Python test of one function or module is a unit test unless it checks how the code works with a real external boundary. In unit tests, fake subprocesses, the file system, the network, and the environment.
+    rule: A Python test of one function or module is a unit test when it checks the behavior of that code. An integration test checks how the code works with a real external boundary. In unit tests, fake subprocesses, the file system, the network, and the environment.
     reason: Unit tests are fast and give the same result each time.
     verification:
       - method: inspection
-        shows: Each test of a function or module fakes every external boundary that the code uses except the real boundary whose behavior the test checks.
+        shows: A test of a function or module fakes each external boundary unless its assertions check how the code works with that boundary.
   python-013:
     level: must
     rule: Start an external program from a list of arguments, never with `shell=True`.
