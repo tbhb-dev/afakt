@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+env AFAKT_CONFIG=$WORK/broken.toml
+afakt-worker --version
+cmp stdout label
+! stderr .
+
+afakt-worker --help
+stdout '^  afakt-worker \[flags\]$'
+! stderr .
+
+! afakt-worker --unknown
+! stdout .
+stderr '^error: usage: unknown flag: --unknown$'
+
+! afakt-worker start
+! stdout .
+stderr '^error: usage: unknown command "start" for "afakt-worker"$'
+
+env AFAKT_CONFIG=
+! afakt-worker --port=65536
+! stdout .
+stderr '\Aerror: usage: --port must be [^\n]+\n\z'
+
+healthy afakt-worker
+stopservice
+
+-- broken.toml --
+port=
