@@ -35,8 +35,7 @@ type AgentHarness struct {
 
 // RunHarness validates the launch against this worker and runs it once.
 func (a AgentHarness) RunHarness(
-	ctx context.Context,
-	launch workload.AgentLaunch,
+	ctx context.Context, launch workload.AgentLaunch,
 ) (workload.AgentResult, error) {
 	var result workload.AgentResult
 
@@ -48,8 +47,6 @@ func (a AgentHarness) RunHarness(
 		result.Reason = "invalid-launch"
 	case launch.Worker != a.Worker:
 		result.Reason = "wrong-worker"
-	case a.Run == nil || a.View == nil:
-		result.Reason = "runner-unavailable"
 	}
 
 	if result.Reason != "" {
@@ -73,12 +70,6 @@ func (a AgentHarness) RunHarness(
 
 	result = a.Run(work, launch)
 	result.LaunchID, result.Worker = launch.LaunchID, a.Worker
-
-	if result.Reason == "workload-not-started" {
-		log := cmp.Or(a.Log, slog.Default()).With("launch", result.LaunchID)
-		log.WarnContext(ctx, "agent launch failed to start", "reason", result.Reason)
-		result.Reason = "launch-failed"
-	}
 
 	a.checkRemoval(ctx, result)
 

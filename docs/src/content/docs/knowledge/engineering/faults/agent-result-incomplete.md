@@ -61,7 +61,7 @@ The agent starts after the reader connects. The capture writers keep a fixed amo
 
 ## Detection
 
-If the exit status arrives and either output exceeds its limit, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null.
+If the exit status arrives and either output exceeds its limit, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload certainly didn't start, the worker's log has the reason under the launch ID, and the result has only a stable word.
 
 ## Handling
 

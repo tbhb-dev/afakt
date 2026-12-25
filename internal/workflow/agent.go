@@ -17,8 +17,7 @@ func WorkerQueue(name string) string { return "agents/" + name }
 
 // AgentLauncher schedules one [workload.AgentLaunch] on the workflow's own queue.
 func AgentLauncher(
-	ctx workflow.Context,
-	launch workload.AgentLaunch,
+	ctx workflow.Context, launch workload.AgentLaunch,
 ) (workload.AgentResult, error) {
 	const startToClose, scheduleToClose, heartbeat = 6 * time.Minute, 7 * time.Minute, time.Minute
 
@@ -31,9 +30,7 @@ func AgentLauncher(
 
 // RunAgent runs launch once on the workflow's queue with the supplied timeouts.
 func RunAgent(
-	ctx workflow.Context,
-	launch workload.AgentLaunch,
-	opts workflow.ActivityOptions,
+	ctx workflow.Context, launch workload.AgentLaunch, opts workflow.ActivityOptions,
 ) (workload.AgentResult, error) {
 	opts.TaskQueue = workflow.GetInfo(ctx).TaskQueueName
 	opts.WaitForCancellation = true

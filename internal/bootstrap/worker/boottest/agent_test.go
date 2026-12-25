@@ -59,11 +59,8 @@ func launchFor(target string) workload.AgentLaunch {
 
 //nolint:ireturn // Retain the SDK handle for the result and recorded history.
 func runAgent(
-	ctx context.Context,
-	conn client.Client,
-	launch workload.AgentLaunch,
-	entry any,
-	limit time.Duration,
+	ctx context.Context, conn client.Client,
+	launch workload.AgentLaunch, entry any, limit time.Duration,
 ) client.WorkflowRun {
 	var opts client.StartWorkflowOptions
 
@@ -128,25 +125,26 @@ func TestAgentWorker(t *testing.T) {
 		pollAgent(t, srv.GetDefaultClient(), workflow.AgentLauncher, &harness)
 	}
 
-	// Submit to both queues before reading the results, including the launch from before polling.
-	beta := launchFor(agentBeta)
-	runBeta := runAgent(ctx, conn, beta, workflow.AgentLauncher, 8*time.Minute)
+	// Submit to both queues in a mixed order before reading. The first launch came before polling.
+	wants, runs := []workload.AgentLaunch{early}, []client.WorkflowRun{run}
 
-	for i, item := range []client.WorkflowRun{runBeta, run} {
-		want := []workload.AgentLaunch{beta, early}[i]
+	for _, name := range []string{agentBeta, agentBeta, agentAlpha, agentBeta, agentAlpha, agentAlpha} {
+		wants = append(wants, launchFor(name))
+		runs = append(runs, runAgent(ctx, conn, wants[len(runs)], workflow.AgentLauncher, 8*time.Minute))
+	}
 
+	for i, item := range runs {
 		var got workload.AgentResult
 
-		check(t, item.Get(ctx, &got))
-
-		if got.LaunchID != want.LaunchID || got.Worker != want.Worker ||
+		want, err := wants[i], item.Get(ctx, &got)
+		if err != nil || got.LaunchID != want.LaunchID || got.Worker != want.Worker ||
 			got.Stdout != want.Worker ||
 			got.Stderr != want.Prompt ||
 			got.WorkloadID != "workload-"+want.Worker ||
 			got.Outcome != agentrun.Succeeded ||
 			got.ExitCode == nil ||
 			*got.ExitCode != 0 {
-			t.Fatalf("agent result: %+v", got)
+			t.Fatalf("agent result: %+v, %v", got, err)
 		}
 	}
 
@@ -154,10 +152,7 @@ func TestAgentWorker(t *testing.T) {
 }
 
 func assertAgentHistory(
-	ctx context.Context,
-	t *testing.T,
-	conn client.Client,
-	run client.WorkflowRun,
+	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
 ) {
 	t.Helper()
 
@@ -223,16 +218,14 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	var harness activities.AgentHarness
 
-	want.Outcome, want.Reason = agentrun.Failed, "launch-failed"
+	want.Outcome, want.Reason = agentrun.Failed, "workload-not-started"
 	harness.Worker = agentAlpha
 	harness.Log = slog.New(slog.NewTextHandler(&log, nil))
 	harness.View = func(checkCtx context.Context, id string) (workload.LocalView, error) {
 		check(t, checkCtx.Err())
 
 		lookedUp = id
-		err := []error{os.ErrNotExist, nil, errAgentProbe}[presence]
-
-		return workload.LocalView{}, err
+		return workload.LocalView{}, []error{os.ErrNotExist, nil, errAgentProbe}[presence]
 	}
 
 	harness.Run = func(work context.Context, _ workload.AgentLaunch) workload.AgentResult {
@@ -246,10 +239,6 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 		if mode == agentDeadline || mode == cancelRun {
 			<-work.Done()
-		}
-
-		if mode == bootFailure {
-			result.Reason = "workload-not-started"
 		}
 
 		return result
@@ -282,7 +271,6 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	entry := log.String()
 	if strings.Contains(entry, request.Prompt) ||
-		strings.Contains(entry, "workload-not-started") != (mode == bootFailure) ||
 		strings.Contains(entry, "workload remains") != (probe && presence == 1) ||
 		strings.Contains(entry, "removal could not be confirmed") != (probe && presence == 2) {
 		t.Fatalf("%s, workload %d: %s", mode, presence, entry)

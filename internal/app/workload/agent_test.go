@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -141,7 +142,9 @@ func TestAgentCapture(t *testing.T) {
 
 		var outputs [2][]byte
 
-		agent := workload.Agent{Run: func(
+		var log strings.Builder
+
+		agent := workload.Agent{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
 			_ context.Context, _ domain.LocalOptions, _ []string, stdout, stderr io.Writer,
 		) (string, int, error) {
 			outputs = writeAgentChunks(trial, [2]io.Writer{stdout, stderr})
@@ -149,6 +152,12 @@ func TestAgentCapture(t *testing.T) {
 			return "id", end.code, end.err
 		}}
 		result := agent.Launch(ctx, launch("go"))
+		// The reason of a failed start goes to the log. The word below has none of it.
+		unstarted := end.code < 0 && errors.Is(end.err, domain.ErrNotStarted)
+		if strings.Contains(log.String(), domain.ErrNotStarted.Error()) != unstarted {
+			trial.Fatalf("log of %v: %q", end.err, log.String())
+		}
+
 		checkAgentStatus(trial, result.ExitCode, end.code)
 		truncated := checkAgentOutput(trial, result, outputs)
 
