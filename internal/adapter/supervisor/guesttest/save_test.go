@@ -41,12 +41,14 @@ func save(
 	var got string
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, grace := newMachine(t), 0
+		var grace atomic.Int64
+
+		machine := newMachine(t)
 		machine.calls.Exec = hang
 		machine.calls.Shutdown = func(
 			_ context.Context, params guestv1.ShutdownParams,
 		) (guestv1.ShutdownResult, error) {
-			grace += *params.GraceMs
+			grace.Add(int64(*params.GraceMs))
 
 			time.Sleep(delay)
 
@@ -69,7 +71,7 @@ func save(
 		// Closing the port takes a millisecond.
 		took := time.Since(began).Truncate(time.Second / 10)
 		over := isOver(guest)
-		got = fmt.Sprint(took, over, grace, " ", err)
+		got = fmt.Sprint(took, over, grace.Load(), " ", err)
 
 		time.Sleep(time.Hour) // until nothing sleeps anymore
 	})
@@ -499,15 +501,18 @@ func TestWatchLogsClockRefusal(t *testing.T) {
 		guest, _ := machine.connect(t)
 
 		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
+		done := make(chan struct{})
 
-		go guest.Watch(ctx, 5*time.Second, &log)
+		go func() { defer close(done); guest.Watch(ctx, 5*time.Second, &log) }()
 
 		wallOffset.Add(int64(10 * time.Minute))
 		time.Sleep(26 * time.Second) // calls 2..6
 
 		wallOffset.Add(int64(10 * time.Minute))
 		time.Sleep(11 * time.Second) // calls 7..8
+
+		cancel()
+		<-done
 
 		want := "the guest refused its clock: settimeofday_failed\n" +
 			"the guest refused its clock: unknown_method\n"
