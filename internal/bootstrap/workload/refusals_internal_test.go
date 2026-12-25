@@ -292,25 +292,25 @@ func TestTwoWorkloadsAllowed(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	// Each workload's own exception passes policy (and stops at canceled ctx),
-	// while the other workload's exception is denied.
+	// Each workload's own exception passes policy, and the other's is denied.
+	// How an allowed connect ends depends on the system, so only ErrDenied counts.
 	for _, test := range []struct {
 		name   string
 		cfg    supervisor.Config
 		target netip.AddrPort
-		want   error
+		denied bool
 	}{
-		{"A own", cfgA, first, context.Canceled},
-		{"A other", cfgA, second, egress.ErrDenied},
-		{"B own", cfgB, second, context.Canceled},
-		{"B other", cfgB, first, egress.ErrDenied},
+		{"A own", cfgA, first, false},
+		{"A other", cfgA, second, true},
+		{"B own", cfgB, second, false},
+		{"B other", cfgB, first, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
 			_, err := test.cfg.Dial(ctx, test.target.Addr().String(), test.target.Port())
-			if !errors.Is(err, test.want) {
-				t.Errorf("%s: got %v, want %v", test.name, err, test.want)
+			if errors.Is(err, egress.ErrDenied) != test.denied {
+				t.Errorf("%s: got %v, want denied=%t", test.name, err, test.denied)
 			}
 		})
 	}

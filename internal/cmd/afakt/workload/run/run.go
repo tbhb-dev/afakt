@@ -40,7 +40,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
-		"  afakt workload run --local --rm --allow-private 10.0.0.5:5432 -- nc -z 10.0.0.5 5432\n" +
+		"  afakt workload run --local --rm --image alpine/curl --allow-private 10.0.0.5:80 -- http://10.0.0.5\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version\n" +
 		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
 		"  afakt workload run --local -it --rm -- sh"
