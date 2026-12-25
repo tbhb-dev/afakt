@@ -6,6 +6,7 @@ package localworkload //nolint:testpackage // Exercise the terminal lifecycle wi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -43,22 +44,34 @@ func (g shellGuest) Start(
 type shellProcess struct {
 	port.Process
 
-	stdin io.WriteCloser
-	wait  func() (workload.Exit, error)
+	stdin    io.WriteCloser
+	wait     func() (workload.Exit, error)
+	killable bool
 }
 
 func (p shellProcess) Stdin() io.WriteCloser        { return p.stdin }
 func (p shellProcess) Wait() (workload.Exit, error) { return p.wait() }
 
+// If Signal can't kill the shell, whoever tries has to say that it may go on.
+func (p shellProcess) Signal(signal workload.Signal) error {
+	if signal == workload.Kill && !p.killable {
+		return io.ErrClosedPipe
+	}
+
+	return nil
+}
+
 const (
 	normalExit = "exit"
 	xterm      = "xterm"
+	canceled   = "canceled"
+	killed     = "killed"
 )
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", "canceled"} {
+	for _, scenario := range []string{normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 
@@ -96,21 +109,32 @@ func checkShell(t *testing.T, scenario string) {
 
 			t.Cleanup(func() { stop(); _ = reader.Close(); _ = writer.Close() })
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				checkRaw(t, terminalFD, before)
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: scenario == killed,
+				wait: func() (workload.Exit, error) {
+					checkRaw(t, terminalFD, before)
 
-				switch scenario {
-				case normalExit:
-					return checkInput(t, master, reader, stdout)
-				case "canceled":
-					cancel()
-					<-ctx.Done()
+					switch scenario {
+					case normalExit:
+						return checkInput(t, master, reader, stdout)
+					case canceled:
+						cancel()
+						<-ctx.Done()
 
-					return workload.Exit{}, ctx.Err()
-				default:
-					return workload.Exit{}, io.ErrUnexpectedEOF
-				}
-			}}, nil
+						return workload.Exit{}, ctx.Err()
+					case killed:
+						cancel()
+						<-ctx.Done()
+
+						// The error of a cut stream says nothing about the cause.
+						return workload.Exit{}, io.ErrUnexpectedEOF
+					default:
+						return workload.Exit{}, io.ErrUnexpectedEOF
+					}
+				},
+			}, nil
 		},
 	}
 
@@ -182,6 +206,16 @@ func checkShellResult(t *testing.T, scenario string, code int, err error, output
 	if scenario == normalExit && (code != 3 || err != nil || output != "hi\r\n") ||
 		scenario != normalExit && err == nil {
 		t.Fatalf("shell status %d, error %v, output %q", code, err, output)
+	}
+
+	// This gives the exit status of an interrupted command.
+	if (scenario == canceled || scenario == killed) != errors.Is(err, context.Canceled) {
+		t.Errorf("%s has the wrong exit status: %v", scenario, err)
+	}
+
+	// Nobody can reach a shell anymore whose afakt was told to end.
+	if (scenario == canceled) != strings.Contains(fmt.Sprint(err), stillRunning) {
+		t.Errorf("%s: %v", scenario, err)
 	}
 }
 
@@ -284,16 +318,21 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 			reader, writer := io.Pipe()
 			_ = reader.Close()
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				_, err := master.WriteString("late\n")
-				if err != nil {
-					return workload.Exit{}, errors.Join(err)
-				}
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: false,
+				wait: func() (workload.Exit, error) {
+					_, err := master.WriteString("late\n")
+					if err != nil {
+						return workload.Exit{}, errors.Join(err)
+					}
 
-				<-ctx.Done()
+					<-ctx.Done()
 
-				return workload.Exit{Code: 3}, nil
-			}}, nil
+					return workload.Exit{Code: 3}, nil
+				},
+			}, nil
 		},
 	}
 
@@ -324,10 +363,15 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 
 			_, writer := io.Pipe()
 
-			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
-				checkRaw(t, terminalFD, before)
-				panic("wait")
-			}}, nil
+			return shellProcess{
+				Process:  nil,
+				stdin:    writer,
+				killable: false,
+				wait: func() (workload.Exit, error) {
+					checkRaw(t, terminalFD, before)
+					panic("wait")
+				},
+			}, nil
 		},
 	}
 
