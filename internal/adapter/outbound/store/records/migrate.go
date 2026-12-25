@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 )
 
 // ErrMigration means a migration failed, now or at an earlier open.
@@ -40,8 +41,6 @@ type Dialect struct {
 	// Lock is the statement that waits until no other server migrates. It's
 	// empty for SQLite, where the transaction waits as it begins.
 	Lock string
-	// ShowFile adds the text of a failed file to its error.
-	ShowFile bool
 }
 
 // Files lists the migrations in order. They're numbered from 1 without gaps, so
@@ -79,7 +78,7 @@ func Migrate(ctx context.Context, database *sql.DB, migrations fs.FS, dialect Di
 		return err
 	}
 
-	err = apply(ctx, transaction, migrations, files, version, dialect.ShowFile)
+	err = apply(ctx, transaction, migrations, files, version)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrMigration, err)
 	}
@@ -95,7 +94,6 @@ func apply(
 	migrations fs.FS,
 	files []string,
 	version int,
-	showFile bool,
 ) error {
 	var failed error
 
@@ -121,9 +119,7 @@ func apply(
 			continue
 		}
 
-		if showFile {
-			failed = fmt.Errorf("%w in line 0: %s", failed, body)
-		}
+		failed = fmt.Errorf("%s: %w", path.Base(file), failed)
 
 		// Some errors end the whole transaction in SQLite. Without the savepoint,
 		// a record would then be on its own, outside of any transaction.
