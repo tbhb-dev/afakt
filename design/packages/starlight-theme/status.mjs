@@ -120,13 +120,11 @@ export const statuses = {
   },
 }
 
-/** A page's status and last-change date. Knowledge base types have a status key of their own, and `generated.at`. */
+/** A page's status. Knowledge base types have a status key of their own. */
 export function attributes(data) {
   const key = `x-afakt-${data.type?.toLowerCase().replaceAll(" ", "-")}-status`
   const value = data.status ?? data[key]
-  // Older pages have a list in `generated`, and a list's own `at` is a function.
-  const at = Array.isArray(data.generated) ? undefined : data.generated?.at
-  return { state: value && status(data.type, value), updated: data.updated ?? at?.slice(0, 10) }
+  return { state: value && status(data.type, value) }
 }
 
 /** The label, badge variant and meaning for a page's status. Throws when the status has no meaning. */

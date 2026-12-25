@@ -199,6 +199,6 @@ linters:
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows DeviceIoControl for sparse file ranges with struct pointers
-      - path: '(^|/)internal/support/files/[^/]+\.go$'
+      - path: '(^|/)internal/driver/windows/files/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

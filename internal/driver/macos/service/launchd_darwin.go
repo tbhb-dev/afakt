@@ -143,6 +143,13 @@ func (d Driver) Restart(ctx context.Context, name string) error {
 	return err
 }
 
+// Signal implements [service.Driver].
+func (d Driver) Signal(ctx context.Context, name, signal string) error {
+	_, err := d.Run(ctx, launchctl, "kill", signal, d.target(name))
+
+	return err
+}
+
 // unload ends the job, and waits until launchd has forgotten it: launchd refuses to
 // load the job again before that.
 func (d Driver) unload(ctx context.Context, name string) error {

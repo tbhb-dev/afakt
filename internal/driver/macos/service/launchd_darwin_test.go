@@ -250,6 +250,8 @@ func TestLaunchd(t *testing.T) {
 
 	process(t, driver, name, old)
 
+	expectSignal(t, driver, name)
+
 	err = driver.Disable(t.Context(), name)
 	if err != nil {
 		t.Error(err)
@@ -293,6 +295,21 @@ func process(t *testing.T, driver service.Driver, name string, old int) int {
 
 		// ast-grep-ignore: go-testing-024 -- launchd doesn't say when a process starts.
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// expectSignal sends the job signals until launchd has no process for the next one. The
+// first signal has to end the job.
+func expectSignal(t *testing.T, driver service.Driver, name string) {
+	t.Helper()
+
+	for driver.Signal(t.Context(), name, "SIGHUP") == nil {
+		t.Log("sent a signal")
+	}
+
+	pid, err := driver.Process(t.Context(), name)
+	if err != nil || pid != 0 {
+		t.Errorf("after the signal: process %d, %v", pid, err)
 	}
 }
 
