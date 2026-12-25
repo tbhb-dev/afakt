@@ -265,7 +265,9 @@ Main containers without an image also get a default from the type (proposed). Fo
 2. A sidecar lets the next one start as soon as its startup probe passes. Without a probe, that's at once.
 3. All main containers start together.
 
-At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it. Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
+At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it.
+
+Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
 
 **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
 
@@ -289,7 +291,7 @@ Commands run as the run user, and a launch as the user from its profile. Both ar
 | `startup_probe` | Has the container started? | The next container waits for it |
 | `readiness_probe` | Is the container ready for work? | Shows in the status |
 
-A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. afakt has no HTTP probe, because the host has no route into the guest's network. `exec` with `curl` does the same. afakt has no liveness probe either, so a program that hangs doesn't restart by itself.
+A probe is either `exec`, a command that passes with exit code 0, or `tcp`, a port that has to accept a connection on localhost. The guest agent makes that connection. afakt has no HTTP probe, because the host has no route into the guest's network. `exec` with `curl` does the same. There's no liveness probe either, so a program that hangs doesn't restart by itself.
 
 Probe results come from the guest. afakt shows them and waits for them, but grants nothing because of one.
 

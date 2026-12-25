@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -44,10 +45,11 @@ func (m *manager) Restart(_ context.Context, name string) error {
 	return m.refuses
 }
 
-func (m *manager) Signal(ctx context.Context, name, signal string) error {
+func (m *manager) Signal(ctx context.Context, name string, pid int, signal os.Signal) error {
 	// A later end would make the gap to the next check too long for a third miss.
 	limit, ok := ctx.Deadline()
-	if ok && time.Until(limit) <= 10*time.Second && name == "server" && signal == "SIGQUIT" {
+	if ok && time.Until(limit) <= 10*time.Second &&
+		name == "server" && pid == m.pid && signal == syscall.SIGQUIT {
 		m.dumps++
 	}
 
@@ -243,6 +245,58 @@ func TestRestartFails(t *testing.T) {
 	services.expect(t, server, folder, "restarted", "silent", "silent", "hangs")
 }
 
+// A full pipe that nobody reads holds up neither the request for a dump nor the restart.
+func TestNobodyReadsTheLog(t *testing.T) {
+	t.Parallel()
+
+	folder, services := t.TempDir(), new(manager)
+	services.pid = os.Getpid()
+	services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
+
+	reader, log, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = errors.Join(reader.Close(), log.Close()) })
+
+	// No system's pipe holds this much, so this goes on until the test closes the reader.
+	go func() { _, _ = log.Write(make([]byte, 1<<20)) }()
+
+	_, err = reader.Read(make([]byte, 1)) // Once it has begun, nothing else gets in.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	args := []string{
+		service, "--folder", folder,
+		"--address", serve(t, http.StatusInternalServerError, "").Listener.Addr().String(),
+	}
+	ended := make(chan error, 1)
+
+	go func() {
+		var err error
+		for range 3 {
+			err = errors.Join(err, watchdog.Run(t.Context(), args, log, services))
+		}
+
+		ended <- err
+	}()
+
+	select {
+	case err := <-ended:
+		if err != nil || services.dumps != 1 || services.restarts != 1 {
+			t.Errorf("%v, now %+v", err, services)
+		}
+	case <-time.After(time.Minute): // The limit of one check.
+		t.Error("the check waits for its log")
+
+		_ = reader.Close()
+
+		<-ended //nolint:errcheck // Too late, whatever it says.
+	}
+}
+
 // The second miss asks only the process that hangs for a dump, and the third one restarts
 // it even if that failed. The log then names the dump that came after the last answer.
 func TestDump(t *testing.T) {
@@ -275,7 +329,8 @@ func TestDump(t *testing.T) {
 
 		if err != nil || services.dumps != test.calls || services.restarts != test.calls ||
 			!strings.Contains(second, `"event":"`+test.event+`"`) ||
-			!strings.Contains(third, `"afakt.server.dump":"`+test.dump+`"`) {
+			!strings.Contains(third, `"afakt.server.dump":"`+test.dump+
+				`","afakt.server.dump_folder":"the one in --folder"`) {
 			t.Errorf("%+v: %v, now %+v\n%s%s", test, err, services, second, third)
 		}
 	}
@@ -285,15 +340,23 @@ func TestDump(t *testing.T) {
 func TestDamagedRecord(t *testing.T) {
 	t.Parallel()
 
-	server, folder, services := hang(t)
+	for _, damaged := range []string{"{", "null", "{}"} {
+		server, folder, services := hang(t)
 
-	err := os.WriteFile(filepath.Join(folder, "watchdog.json"), []byte("{"), 0o600)
-	if err != nil {
-		t.Fatal(err)
+		err := os.WriteFile(filepath.Join(folder, "watchdog.json"), []byte(damaged), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		log, err := check(t.Context(), server, folder, services)
+		if err != nil || !strings.Contains(log, `"event":"record-damaged"`) {
+			t.Errorf("the record %s: %v\n%s", damaged, err, log)
+		}
+
+		answers := serve(t, http.StatusOK, health(services.pid))
+		services.expect(t, answers, folder, "down", "answers")
+		services.expect(t, server, folder, "answers", "silent", "silent", "hangs")
 	}
-
-	services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
-	services.expect(t, server, folder, "answers", "silent", "silent", "hangs")
 }
 
 // A check that can't save the restart doesn't do it, or each later one would.

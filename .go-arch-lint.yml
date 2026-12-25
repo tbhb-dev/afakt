@@ -449,7 +449,7 @@ deps:
 
   guest:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_safego, s_wire, s_guestrules]
-    canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
+    canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty, rapid]  # Only a test can use rapid.
 
   guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api], canUse: [containerd, rapid]}
 

@@ -79,4 +79,4 @@ After Ctrl-C in a real workload, this kept the good file in 20 of 20 tries. If y
 
 ### Not built yet
 
-Nobody has decided what Ctrl-C on a pipeline should do.
+After Ctrl-C or a `SIGTERM`, the command should get the signal, and no end of the input. A bug can still [send that end](https://github.com/tbhb-dev/afakt/issues/1548) within 3 seconds of the signal.

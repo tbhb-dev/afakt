@@ -30,6 +30,7 @@ go_test(
     srcs = ["launchd_darwin_test.go"],
     # A failure then prints its seed, and no file that ends with the test's folder.
     args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
     # launchd takes no job from a sandbox.
     tags = ["local"],
     target_compatible_with = ["@platforms//os:macos"],

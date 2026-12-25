@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "Guest to supervisor (TB2)"
 sidebar:
   order: 2
-description: "The sign-in, the answers and the output of the guest, and the requests that the supervisor refuses."
+description: "The sign-in, the answers and the output of the guest, and its requests for a connection."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
@@ -26,8 +26,8 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 
 ## What crosses
 
-The sign-in, answers to the supervisor's calls, and requests that the supervisor refuses. The output and exit status of each command also cross. In the other direction, the supervisor puts [the key of the boot](../assets/boot-key.md) into what the guest boots from.
+The sign-in, answers to the supervisor's calls, and requests for a connection. With an LLM profile, model requests and their answers cross too. The output and exit status of each command also cross. In the other direction, the supervisor puts [the key of the boot](../assets/boot-key.md) into what the guest boots from.
 
 ## What protects it
 
-One signed-in connection ([C5](../controls/one-connection-per-boot.md)), size and count limits ([C6](../controls/guest-message-limits.md)), and no accepted requests ([C4](../controls/one-kind-of-guest-request.md)). The supervisor has all the user's rights and no sandbox.
+One signed-in connection ([C5](../controls/one-connection-per-boot.md)), size and count limits ([C6](../controls/guest-message-limits.md)), and one kind of request ([C4](../controls/one-kind-of-guest-request.md)). The supervisor has all the user's rights and no sandbox.

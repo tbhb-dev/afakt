@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Workload architecture
 
-These pages describe how afakt runs workloads: the design we're building toward, and how the code on `main` works today. They're for people and agents who change that code. If you only want to use workloads, start with [How local workloads work](../../../../manual/explanation/workloads/index.md).
+These pages describe how afakt runs workloads: the planned design, and how the code on `main` works today. They're for people and agents who change that code. If you only want to use workloads, start with [How local workloads work](../../../../manual/explanation/workloads/index.md).
 
 ## How far along a page is
 
@@ -22,7 +22,7 @@ Each design page shows its status at the top:
 | Status | Meaning |
 | --- | --- |
 | In progress | Some decisions are still open. Don't build from it |
-| Draft | The design is settled, but the code doesn't match it yet |
+| Draft | The design is complete, but the code doesn't match it yet |
 | Approved | A review accepted the page, and the code matches it |
 | Retired | The page no longer applies. It stays so that old links work |
 

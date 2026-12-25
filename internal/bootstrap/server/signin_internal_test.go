@@ -282,7 +282,8 @@ func TestStopWaitsForSave(t *testing.T) {
 	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
 
-	args := []string{"--service=server", "--address=" + string(address), "--folder=" + t.TempDir()}
+	folder := t.TempDir()
+	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
 
 	created := make(chan int, 1)
 
@@ -307,6 +308,12 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	for range 4 { // Three misses are a hang, and then the restart fails.
 		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	}
+
+	// #nosec G304 -- As above.
+	record, err := os.ReadFile(filepath.Join(folder, "watchdog.json"))
+	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
+		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
 
 	// Only now, so that this time passes while the tests run that can't be parallel.
