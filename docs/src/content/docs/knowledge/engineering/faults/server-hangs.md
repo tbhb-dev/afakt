@@ -108,7 +108,7 @@ The check can miss a stuck request handler when the server still answers HTTP/2 
 
 The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead.
 
-On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with `afakt.server.state` set to `silent` and the same `process.pid`, the server hangs. If the log is a file on the same full disk, those entries are missing too.
+On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
 
 These cases escape it:
 
