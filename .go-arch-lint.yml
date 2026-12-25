@@ -515,7 +515,7 @@ deps:
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, driver_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink, in_llmproxy]
-    canUse: [temporal_client]  # Only the worker runs workflows.
+    canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
     mayDependOn: [app, driver_programs, driver_programs_host, out_bundlefetch, out_installation, out_releasebundle,
                   out_releasefeed, out_releaselist, s_files]

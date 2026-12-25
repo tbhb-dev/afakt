@@ -4,7 +4,7 @@ title: Database schema
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 x-afakt-id: 01mamhck8cedgtar4tzd94nc38
 x-afakt-rules-status: approved
-x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
+x-afakt-scope: Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name PgBouncer or a Go type apply to that tool and to any tool that does the same job. It doesn't cover the `schema_migrations` table, where the store records the version, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.yaml) covers stored times in files and payloads, and the [security standard](security.yaml) covers credentials in source and configuration. This page adds the database side of both.
 x-afakt-rules:
   database-001:
     level: must
@@ -205,7 +205,7 @@ x-afakt-rules:
   database-029:
     level: must
     rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: golang-migrate orders files by number, and no deploy runs a down file.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. It doesn't check the numbers, so a gap or a repeated number gives later files the wrong version. It never runs a down file.
     verification:
       - method: inspection
         shows: The name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, and no `.down.sql` file comes with it.
@@ -216,24 +216,10 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One short sentence can say what the whole file does, such as that it creates a table with its constraints and indexes.
-  database-031:
-    level: must
-    rule: Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file.
-    reason: golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/3d5d577b61933c0b7a28cad41058d42dc0c87abb/database/postgres/README.md)
-    verification:
-      - method: inspection
-        shows: If a file contains `CONCURRENTLY`, that statement is the only one in it.
-  database-032:
-    level: must
-    rule: Add an index to a table that already holds rows with `CREATE INDEX CONCURRENTLY`.
-    reason: A plain index build blocks writes to the table until it ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
-    verification:
-      - method: inspection
-        shows: Each `CREATE INDEX` on a table from an earlier migration has `CONCURRENTLY`, unless that table can't have rows yet in any database.
   database-033:
     level: must
     rule: Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration.
-    reason: "`VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)"
+    reason: "`VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. All files that a start applies share one transaction, so this helps only if an earlier start applied the first file. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)"
     verification:
       - method: inspection
         shows: Where `ALTER TABLE` adds a `check` constraint or a foreign key, `NOT VALID` stands at its end, and a file with a higher number has the `VALIDATE CONSTRAINT` for it.
@@ -261,7 +247,7 @@ x-afakt-rules:
   database-037:
     level: must
     rule: Put an `UPDATE` or `DELETE` of existing rows in its own migration file, apart from schema changes.
-    reason: A long data change in the same transaction holds the schema lock for its whole run.
+    reason: A long data change in the same transaction holds the schema lock for its whole run. All files that a start applies share one transaction. A separate file helps only if the two run at different starts.
     verification:
       - method: inspection
         shows: A file whose `UPDATE` or `DELETE` touches existing rows has no `CREATE`, `ALTER`, or `DROP` beside it.
@@ -282,11 +268,11 @@ x-afakt-rules:
         shows: The image in the CI step `Run store contracts on Postgres 18` has the major version from production, and `emptySchema` in the test creates its role without `SUPERUSER`.
   database-040:
     level: must
-    rule: Run migrations as the database's owner role over a direct Postgres connection that bypasses PgBouncer and any other connection pool.
-    reason: Migration tools such as golang-migrate hold a session advisory lock, which transaction pooling breaks.
+    rule: Run migrations as the database's owner role.
+    reason: The app role can't change the schema, and a new table gets its grants from the default privileges of the owner role.
     verification:
       - method: inspection
-        shows: The connection that applies the migrations logs in as the owner role, at an address where Postgres itself answers and not a pool.
+        shows: The connection that applies the migrations logs in as the owner role.
   database-041:
     level: must
     rule: Connect a service at run time as its app role, and never as the owner role or a superuser.
@@ -426,7 +412,7 @@ x-afakt-rules:
   database-060:
     level: must
     rule: Hold the server's lock on its database as a session advisory lock, over a direct connection that bypasses any connection pool.
-    reason: The lock has to start and end with one server's session. This is an exception for session state like the one for migrations in `database-040`, and `database-043` covers only pooled connections.
+    reason: The lock has to start and end with one server's session. `database-043` doesn't forbid it, because that rule covers only pooled connections.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
@@ -434,6 +420,16 @@ x-afakt-rules:
       - method: test
         program: //internal/bootstrap/server:server_test
         shows: With PgBouncer in its database address in the same CI step, a server takes the lock over the direct address and a second server doesn't start, but without `AFAKT_TEST_SERVER_POSTGRES` the test skips and still passes.
+  database-061:
+    level: must
+    rule: Create and drop each index in a migration without `CONCURRENTLY`.
+    reason: All files that a start applies share one transaction, and Postgres refuses to build or drop an index with `CONCURRENTLY` inside a transaction. A plain build blocks writes to the table until that transaction ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    verification:
+      - method: inspection
+        shows: No `CREATE INDEX` or `DROP INDEX` in a migration file has `CONCURRENTLY`, not even as the only statement of its file.
+x-afakt-retired-rules:
+  - database-031
+  - database-032
 x-afakt-exceptions:
   - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
   - "`database-012`: a singleton `schema_info` table stores one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row."
