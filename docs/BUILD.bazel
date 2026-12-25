@@ -433,7 +433,9 @@ CONTROL_CODE = [
     "//internal/bootstrap/server:repo_files",
     "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/bootstrap/workload:repo_files",
+    "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/telemetry:repo_files",
 ]
 
 js_test(
