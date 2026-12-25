@@ -82,6 +82,8 @@ func (m *machine) NewTask(
 	//nolint:gosec // The test's own script. Its arguments follow at the start.
 	child := exec.CommandContext(ctx, "/bin/sh", "-c", "exec >$0 2>$1 <${2:-/dev/null}; "+m.script)
 	child.Dir = m.folder
+	// As runc does. A signal to its process group then never reaches the test.
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
 
 	return &shell{nil, child, m, pipes, make(chan client.ExitStatus, 2)}, err
 }
@@ -131,7 +133,7 @@ func (*shell) CloseIO(context.Context, ...client.IOCloserOpts) error { return ni
 func (s *shell) IO() cio.IO { return s.pipes }
 
 // Pid is only asked for once the process has started.
-func (*shell) Pid() uint32 { return 1 }
+func (s *shell) Pid() uint32 { return uint32(s.Process.Pid) } //nolint:gosec // It fits.
 
 // The files where the processes list themselves that a save ends.
 const members, others = "job/cgroup.procs", "others/cgroup.procs"
