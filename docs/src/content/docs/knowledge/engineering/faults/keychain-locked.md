@@ -58,7 +58,7 @@ None.
 
 ## Detection
 
-If nothing else prevents it from creating secrets, the server answers a request for a new one with `secret-store-locked`. The message says that `the keychain is locked`, and that the server didn't create the secret. `afakt llm profile create` fails with the same code. If it has already created the profile, it says that the profile `exists now, but it isn't ready`, and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
+If nothing else prevents the server from creating secrets, a request for a new one fails with `secret-store-locked`. The message says that `the keychain is locked`, and that the server didn't create the secret. `afakt llm profile create` fails with the same code. If it has already created the profile, it says that the profile `exists now, but it isn't ready`, and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 
