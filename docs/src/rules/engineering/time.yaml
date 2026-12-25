@@ -53,11 +53,11 @@ x-afakt-rules:
         shows: Files, records, and JSON output have the time in Coordinated Universal Time (UTC), and the code that prints text for a person converts it.
   time-007:
     level: must
-    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time. In Go, give the line that needs `time.Local` a `nolint:gosmopolitan` comment with the reason.
+    rule: Show a time to a person in the operator's zone, or in the host zone when the operator sets none. Print the zone offset or name beside the time.
     reason: A reader can tell which instant a displayed time means.
     verification:
       - method: inspection
-        shows: The printed time is in the zone from the operator's settings, or else in the computer's, the name or offset of that zone is next to it, and in Go, the line that needs `time.Local` has a `nolint:gosmopolitan` comment with the reason.
+        shows: The printed time is in the zone from the operator's settings, or else in the computer's, and the name or offset of that zone is next to it.
   time-008:
     level: must
     rule: Record an exception to this standard under Exceptions with its rule ID, scope, and reason.
