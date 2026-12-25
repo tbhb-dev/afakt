@@ -30,9 +30,9 @@ func TestModelLogLines(t *testing.T) {
 
 		limit := rapid.IntRange(len(lastLine), 4000).Draw(run, "limit")
 		dialer := newModelDialer(limitedLogger(&out, limit), new(llmproxy.Proxy))
-		full := false
+		drawn, full := rapid.OneOf(names(), rapid.String()), false
 
-		for _, name := range rapid.SliceOfN(rapid.OneOf(names(), rapid.String()), 0, 40).Draw(run, "names") {
+		for _, name := range rapid.SliceOfN(drawn, 0, 40).Draw(run, "names") {
 			before := out.Len()
 			_, _ = dialer.Dial(t.Context(), name, 1)
 
