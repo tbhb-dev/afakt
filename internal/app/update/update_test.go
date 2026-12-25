@@ -66,7 +66,7 @@ func TestUpdateRuns(t *testing.T) {
 
 // step makes one run, checks what holds for it, and returns what waits afterwards.
 //
-//nolint:gocognit,gocyclo // One case for each way that a run can end.
+//nolint:cyclop,gocognit,gocyclo // One case for each way that a run can end.
 func step(run *rapid.T, host *host, want update.Record, how string) update.Record {
 	ctx, cancel := context.WithCancel(run.Context())
 	defer cancel()
