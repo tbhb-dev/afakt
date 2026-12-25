@@ -36,10 +36,11 @@ func TestInstallAfterStops(t *testing.T) {
 			install(run, host)
 		}
 
-		host.failAt = ""
+		// Even a release that's there gets downloaded, for a repair.
+		host.failAt, host.installed = "", false
 		install(run, host)
 
-		if !host.ready || host.current < newest || host.updater < newest {
+		if !host.installed || !host.ready || host.current < newest || host.updater < newest {
 			run.Fatalf("the run that nothing stopped left %+v", host)
 		}
 	})
@@ -88,18 +89,6 @@ func TestInstallMovesEachLink(t *testing.T) {
 			host.current != test.wantCurrent || host.updater != test.wantUpdater {
 			t.Errorf("%+v: %v, now %q and %q", test, err, host.current, host.updater)
 		}
-	}
-}
-
-// A repair downloads a release that's installed already.
-func TestInstallRepairs(t *testing.T) {
-	t.Parallel()
-
-	host := newHost(newest, newest)
-
-	version, err := on(host).Install(t.Context())
-	if err != nil || version != newest || !host.installed || !host.ready {
-		t.Errorf("%q, %v, %+v", version, err, host)
 	}
 }
 
