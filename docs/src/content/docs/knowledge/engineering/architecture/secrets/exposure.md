@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:39:16Z"
+  at: "2026-12-25T03:50:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -54,6 +54,8 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 - **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. On macOS, afakt checks who signed `claude` before running it, which proves the signer rather than harmless behavior.
 
 ## After a suspected leak
+
+[Stop all model use at once](../../../../manual/guides/workloads/stop-model-use.md) has the steps that work today. Once `afakt secret` exists:
 
 1. Revoke the value at the vendor. `afakt secret view` prints the address for its type.
 2. Run `afakt secret rotate` with a new value.

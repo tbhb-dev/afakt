@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3yzf5z9ykvv422wbv18
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T00:29:00Z"
+  at: "2026-12-25T03:50:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -58,6 +58,8 @@ The agent's program shows `secret-refused: the model provider refused the secret
 The LLM gateway replaces the provider's 401 with a 403, which tells the agent's program not to try again. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
 ### What to do
+
+If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
 
 Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
 
