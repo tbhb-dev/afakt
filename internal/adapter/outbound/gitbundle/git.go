@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -41,7 +42,15 @@ var (
 // git is the one Git that a call uses.
 type git struct {
 	path string   // Absolute.
+	dir  string   // When set, passed as --git-dir.
 	env  []string // Variables on top of the ones that run sets. Only tests use it.
+}
+
+// with returns a copy of g with extra variables appended to its environment.
+func (g git) with(extra ...string) git {
+	g.env = append(slices.Clone(g.env), extra...)
+
+	return g
 }
 
 // find looks for Git on PATH and checks its version, away from any repository.
@@ -56,7 +65,7 @@ func find(ctx context.Context) (git, error) {
 		return git{}, fmt.Errorf("find git: %w", err)
 	}
 
-	found := git{path: path, env: nil}
+	found := git{path: path, dir: "", env: nil}
 
 	out, _, err := found.run(ctx, "/", "version")
 	if err == nil {
@@ -86,8 +95,34 @@ func checkVersion(out string) error {
 // run runs a Git command in folder. It returns Git's standard output, and the
 // start of its error text if Git fails. The error has that text too.
 func (g git) run(ctx context.Context, folder, name string, args ...string) (string, string, error) {
+	var stdout bytes.Buffer
+
+	// The repository has a say in what Git prints. The one byte more shows that
+	// an answer is too long.
+	text, err := g.runTo(ctx, files.Limit(&stdout, outputBytes+1), folder, name, args...)
+	if err != nil {
+		return "", text, err
+	}
+
+	if stdout.Len() > outputBytes {
+		return "", "", fmt.Errorf("git %s: over %d bytes: %w", name, outputBytes, errAnswer)
+	}
+
+	return stdout.String(), "", nil
+}
+
+// runTo runs a Git command in folder and writes its standard output to stdout.
+// If Git fails, it returns the start of its error text, which is in err too.
+func (g git) runTo(
+	ctx context.Context, stdout io.Writer, folder, name string, args ...string,
+) (string, error) {
+	all := append([]string{name}, args...)
+	if g.dir != "" {
+		all = append([]string{"--git-dir", g.dir}, all...)
+	}
+
 	//nolint:gosec // The person's Git, with a fixed command and separate arguments.
-	command := exec.CommandContext(ctx, g.path, append([]string{name}, args...)...)
+	command := exec.CommandContext(ctx, g.path, all...)
 	command.Dir = folder
 	// In a Git hook, the caller's GIT_ variables point to another repository.
 	command.Env = append(slices.DeleteFunc(command.Environ(), isGitVariable),
@@ -103,29 +138,23 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 	command.Env = append(command.Env, g.env...)
 	command.WaitDelay = pipeDelay
 
-	var stdout, stderr bytes.Buffer
+	var stderr bytes.Buffer
 
-	// The repository has a say in what Git prints. The one byte more shows that
-	// an answer is too long.
-	command.Stdout = files.Limit(&stdout, outputBytes+1)
+	command.Stdout = stdout
 	command.Stderr = files.Limit(&stderr, errorBytes)
 	err := command.Run()
 
 	if ctx.Err() != nil {
-		return "", "", fmt.Errorf("git %s: %w", name, ctx.Err())
+		return "", fmt.Errorf("git %s: %w", name, ctx.Err())
 	}
 
 	if err != nil {
 		text := stderr.String()
 
-		return "", text, fmt.Errorf("git %s: %+q: %w", name, text, err)
+		return text, fmt.Errorf("git %s: %+q: %w", name, text, err)
 	}
 
-	if stdout.Len() > outputBytes {
-		return "", "", fmt.Errorf("git %s: over %d bytes: %w", name, outputBytes, errAnswer)
-	}
-
-	return stdout.String(), "", nil
+	return "", nil
 }
 
 // isGitVariable says whether an entry of an environment is for Git. Windows
