@@ -90,6 +90,7 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 	}()
 
 	exit, err := proc.Wait()
+	err = killUnreachable(ctx, proc, err)
 
 	cancel()
 
@@ -101,6 +102,16 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 	}
 
 	return exit.Code, err
+}
+
+// killUnreachable kills the shell if ctx ended the wait for it, such as after a
+// SIGTERM, because nobody can get back to it. It returns err, or why that failed.
+func killUnreachable(ctx context.Context, proc port.Process, err error) error {
+	if err != nil && ctx.Err() != nil && proc.Signal(workload.Kill) != nil {
+		return interruption(stillRunning)
+	}
+
+	return err
 }
 
 // Poll keeps an idle terminal read interruptible when the guest exits.
