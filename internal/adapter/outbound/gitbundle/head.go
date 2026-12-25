@@ -18,10 +18,12 @@ var errNoCommit = errors.New("there's no commit yet: make one first")
 // The errortype analyzer needs this to know how exec.ExitError is used.
 var _ error = (*exec.ExitError)(nil)
 
+const objectIDPattern = "[0-9a-f]{40}|[0-9a-f]{64}"
+
 // The two answers that head accepts. A folder with a line break in its name,
 // which Git prints as it is, doesn't match.
 var (
-	commitAnswer = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64})\n$")
+	commitAnswer = regexp.MustCompile("^(" + objectIDPattern + ")\n$")
 	folderAnswer = regexp.MustCompile("^(sha1|sha256)\n([^\r\n]+)\n$")
 )
 

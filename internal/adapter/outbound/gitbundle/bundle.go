@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -77,20 +76,9 @@ func (g git) bundle(ctx context.Context, head Head, parent string) (*Bundle, err
 	}
 	defer func() { _ = os.RemoveAll(temp) }()
 
-	iso := g.with("GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
-
-	_, _, err = iso.run(ctx, temp, "init", "-q", "--bare", "--template=",
-		"--object-format="+head.Format, "copy.git")
+	iso, err := g.bare(ctx, temp, head)
 	if err != nil {
 		return nil, err
-	}
-
-	iso.dir = filepath.Join(temp, "copy.git")
-
-	err = os.WriteFile(filepath.Join(iso.dir, "objects", "info", "alternates"),
-		[]byte(head.Objects+"\n"), 0o600) //nolint:mnd // Owner only.
-	if err != nil {
-		return nil, fmt.Errorf("write alternates: %w", err)
 	}
 
 	out, _, err := iso.run(ctx, temp, "log", "-1", "--no-walk", "--format=%T %ct", head.Commit)
@@ -146,7 +134,7 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 		return nil, fmt.Errorf("unlink bundle file: %w", err)
 	}
 
-	_, err = g.runTo(ctx, file, temp, "bundle", "create", "-q", "-", ref)
+	_, err = g.runTo(ctx, nil, file, temp, "bundle", "create", "-q", "-", ref)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +151,7 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 
 	var subs submodules
 
-	_, err = g.runTo(ctx, &subs, temp, "ls-tree", "-r", "-z", commit)
+	_, err = g.runTo(ctx, nil, &subs, temp, "ls-tree", "-r", "-z", commit)
 	if err != nil {
 		return nil, err
 	}

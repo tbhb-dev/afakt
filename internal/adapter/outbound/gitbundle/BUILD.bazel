@@ -12,6 +12,7 @@ go_library(
         "bundle.go",
         "git.go",
         "head.go",
+        "patch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
     visibility = ["//:__subpackages__"],
@@ -24,6 +25,7 @@ go_test(
         "bundle_internal_test.go",
         "git_internal_test.go",
         "head_internal_test.go",
+        "patch_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
