@@ -419,9 +419,16 @@ func TestImageSignatureOfCachedDigest(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got := fix.checked(errRefused)
+		ctx, cancel := context.WithCancel(t.Context())
+		got, refuse := fix.checked(errRefused), fix.fetcher.Verify
+		// The cancel comes during the check, and the refusal still counts.
+		fix.fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
+			cancel()
 
-		err = fix.image(t.Context(), t)
+			return refuse(ctx, digest, bundles)
+		}
+
+		err = fix.image(ctx, t)
 		if !errors.Is(err, errRefused) || !slices.Equal(*got, []string{desc.Digest.String()}) {
 			t.Errorf("cached %s: %v, checked %q", desc.MediaType, err, *got)
 		}
@@ -633,7 +640,7 @@ func TestImageSignIn(t *testing.T) {
 
 		credential.Username, credential.Password = user, password
 		fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
-		fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+		fix.fetcher.Credential = credential
 		fix.checked(nil)
 
 		err := fix.image(t.Context(), t)
@@ -648,50 +655,47 @@ func TestImageSignIn(t *testing.T) {
 	}
 }
 
-// A sign-in needs Verify and accepts only a user name and a password.
+// A sign-in needs Verify, takes only a user name and a password, and isn't for
+// Archive. Nothing leaves before a refusal.
 func TestSignInGuards(t *testing.T) {
 	t.Parallel()
 
-	fix, tokenAsked := newImageFixture(t), false
+	fix := newImageFixture(t)
 	site := &vmimagetest.Private{
 		Registry: fix.registry, Host: publicHost, SignIn: ":hunter2",
-		Realm: "https://" + publicHost + "/token",
-		Fail: func(r *http.Request) int {
-			tokenAsked = tokenAsked || r.URL.Path == "/token"
-
-			return 0
-		},
+		Realm: home + "/token", Fail: nil,
 	}
 
 	var cred, refresh, access auth.Credential
 
 	cred.Password, refresh.RefreshToken, access.AccessToken = "hunter2", "secret-r", "secret-a"
 	fix.reference, fix.fetcher.Transport = publicHost+"/"+imageRepo+":latest", site
-	fix.fetcher.Credential = auth.StaticCredential(publicHost, cred)
+	fix.fetcher.Credential = cred
 
-	err := fix.image(t.Context(), t)
-	if !errors.Is(err, vmimage.ErrNoVerify) || len(site.Asked()) != 0 {
-		t.Errorf("without Verify: %v, asked %v", err, site.Asked())
-	}
+	unchecked := fix.image(t.Context(), t)
 
 	fix.checked(nil)
 
-	for _, test := range []struct {
-		name string
-		cred auth.Credential
-		want error
-	}{
-		{"refresh token", refresh, vmimage.ErrCredential},
-		{"access token", access, vmimage.ErrCredential},
-		{"token as password", cred, nil},
-	} {
-		tokenAsked = false
-		fix.fetcher.Credential = auth.StaticCredential(publicHost, test.cred)
-		err := fix.image(t.Context(), t)
+	_, _, archive := fix.fetcher.Archive(t.Context(), fix.reference, imageArch, t.TempDir())
 
-		if !errors.Is(err, test.want) || (test.want != nil && tokenAsked) ||
-			strings.Contains(fmt.Sprint(err), "secret-") {
-			t.Errorf("%s: %v, tokenAsked %t", test.name, err, tokenAsked)
+	for _, test := range []struct {
+		cred      auth.Credential
+		got, want error
+	}{
+		{cred, unchecked, vmimage.ErrNoVerify},
+		{cred, archive, vmimage.ErrNoVerify},
+		{refresh, nil, vmimage.ErrCredential},
+		{access, nil, vmimage.ErrCredential},
+		{cred, nil, nil}, // Last, because only this one asks the registry.
+	} {
+		fix.fetcher.Credential = test.cred
+		if test.got == nil {
+			test.got = fix.image(t.Context(), t)
+		}
+
+		if !errors.Is(test.got, test.want) || (len(site.Asked()) == 0) != (test.want != nil) ||
+			strings.Contains(fmt.Sprint(test.got), "secret-") {
+			t.Errorf("%v, want %v, asked %v", test.got, test.want, site.Asked())
 		}
 	}
 }
@@ -759,7 +763,7 @@ func TestSignInTriesAgain(t *testing.T) {
 	fix.registry.Sign(t, fix.registry.Tagged(imageRepo, "latest"), []byte("bundle"))
 	fix.checked(nil)
 	fix.reference = publicHost + "/" + imageRepo + ":latest"
-	fix.fetcher.Credential = auth.StaticCredential(publicHost, credential)
+	fix.fetcher.Credential = credential
 
 	rapid.Check(t, func(run *rapid.T) {
 		var err error

@@ -209,7 +209,7 @@ Each failure has a name, and never quotes the registry, an address, or the token
 
 For the sign-in and the download, these rules hold:
 
-- **A sign-in needs the signature check,** and accepts only a user name and a password. A fetcher with a credential and no `Verify`, or with a refresh or access token, fails before it sends credentials.
+- **A sign-in needs the signature check,** and accepts only a user name and a password. A fetcher with a credential and no `Verify`, or with a refresh or access token, fails before any request. So does the fetch of a VM archive with a credential, because it never calls `Verify`.
 - **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
 - **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 

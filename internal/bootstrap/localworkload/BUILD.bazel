@@ -36,7 +36,6 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
             "//vendor/oras.land/oras-go/v2/errdef",
-            "//vendor/oras.land/oras-go/v2/registry/remote/auth",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/imagecache",
@@ -51,7 +50,6 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
             "//vendor/oras.land/oras-go/v2/errdef",
-            "//vendor/oras.land/oras-go/v2/registry/remote/auth",
         ],
         "//conditions:default": [],
     }),

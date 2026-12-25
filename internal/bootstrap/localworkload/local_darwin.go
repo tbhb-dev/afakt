@@ -26,7 +26,6 @@ import (
 
 	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
-	"oras.land/oras-go/v2/registry/remote/auth"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
@@ -626,17 +625,12 @@ func (p imagePull) fetch(
 	}
 
 	var (
-		signed     string
-		fetcher    vmimage.Fetcher
-		credential auth.Credential
+		signed  string
+		fetcher vmimage.Fetcher
 	)
 
-	host, _, _ := strings.Cut(workload.PrivateImage, "/")
-	// A user and a password travel in a header, which SignIn guards. A refresh token
-	// would be in a body, where nothing does.
-	credential.Username, credential.Password = imageAccount, string(token.Reveal())
 	fetcher.Cache, fetcher.Transport = cache, p.transport
-	fetcher.Credential = auth.StaticCredential(host, credential)
+	fetcher.Credential.Username, fetcher.Credential.Password = imageAccount, string(token.Reveal())
 	fetcher.Verify = func(ctx context.Context, digest string, bundles [][]byte) error {
 		signed = digest
 
@@ -652,6 +646,12 @@ func (p imagePull) fetch(
 
 	return signed, errors.Join(err)
 }
+
+// The errortype analyzer needs these to know how the package uses the types.
+var (
+	_ error = syscall.Errno(0)
+	_ error = (*fs.PathError)(nil)
+)
 
 // pullFailure says what went wrong in fixed words, because err can quote the
 // registry, a certificate, or an address.

@@ -37,9 +37,10 @@ const (
 )
 
 var (
-	// ErrNoVerify means that Credential was set without Verify.
+	// ErrNoVerify means that a sign-in has no signature check: Credential was set
+	// without Verify, or for Archive.
 	ErrNoVerify = errors.New("a sign-in needs a signature check")
-	// ErrCredential means that Credential returned a refresh or access token.
+	// ErrCredential means that Credential has a refresh or access token.
 	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
 )
 
@@ -55,7 +56,7 @@ type Fetcher struct {
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
 	// Credential signs in to the registry of the reference, and nowhere else.
-	Credential auth.CredentialFunc
+	Credential auth.Credential
 }
 
 // pull fetches from one repository.
@@ -86,12 +87,18 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	// oras-go would also sign in at another public host, or on another port. Every
 	// request goes through here, also those of a later try or after a redirect.
-	if f.Credential != nil {
+	if f.Credential != auth.EmptyCredential {
 		if f.Verify == nil {
 			return nil, ErrNoVerify
 		}
 
-		client.Credential = passwordOnly(f.Credential)
+		// A user and a password travel in a header, which SignIn guards. oras-go would
+		// send a refresh token in a body, and nothing looks there.
+		if f.Credential.RefreshToken != "" || f.Credential.AccessToken != "" {
+			return nil, ErrCredential
+		}
+
+		client.Credential = auth.StaticCredential(repo.Reference.Host(), f.Credential)
 		web := client.Client
 		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
 	}
@@ -117,23 +124,6 @@ func (f Fetcher) open(reference string) (*pull, error) {
 	}
 
 	return &pull{Fetcher: f, name: reference, repo: repo, meter: progress}, nil
-}
-
-// passwordOnly rejects credentials that oras-go would send in a request body or
-// use without SignIn inspecting them.
-func passwordOnly(fn auth.CredentialFunc) auth.CredentialFunc {
-	return func(ctx context.Context, host string) (auth.Credential, error) {
-		cred, err := fn(ctx, host)
-		if err != nil {
-			return auth.EmptyCredential, err
-		}
-
-		if cred.RefreshToken != "" || cred.AccessToken != "" {
-			return auth.EmptyCredential, ErrCredential
-		}
-
-		return cred, nil
-	}
 }
 
 // limits are the limits of one operation. fault is what it means if they pass.

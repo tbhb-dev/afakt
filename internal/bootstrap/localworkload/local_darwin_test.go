@@ -927,16 +927,37 @@ func TestPullImageFailure(t *testing.T) {
 	}
 }
 
+// A canceled pull returns no digest. The cancel comes before the first request, or
+// during a check that then fails.
 func TestPullImageEnded(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
+	for _, early := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	_, err := imagePull{transport: privateSite(t), verify: nil}.pull(
-		ctx, port.NewSecretValue([]byte("hunter2")), t.TempDir(), latest,
-	)
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("ended: %v", err)
+		checked := false
+		puller := imagePull{transport: privateSite(t), verify: func(
+			context.Context, string, [][]byte, string,
+		) error {
+			checked = true
+
+			cancel()
+
+			return releasebundle.ErrSignature
+		}}
+
+		if early {
+			cancel()
+		}
+
+		cache := t.TempDir()
+		digest, err := puller.pull(ctx, port.NewSecretValue([]byte("hunter2")), cache, latest)
+		parts, globErr := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+
+		if digest != "" || checked == early || !errors.Is(err, context.Canceled) ||
+			len(parts) != 0 || globErr != nil {
+			t.Errorf("early %t: %q, %v, checked %t, %v", early, digest, err, checked, parts)
+		}
 	}
 }

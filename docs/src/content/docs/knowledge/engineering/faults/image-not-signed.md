@@ -54,7 +54,7 @@ No new workload starts from that image, even if it's already in the cache. Runni
 - The registry lists a signature and doesn't have it anymore.
 - Somebody added signatures until the image had more than 16. Past that limit, afakt reads none of them.
 
-The probability is a guess, because nobody has seen it in use. Reproduced on Linux with the committed tests, whose registry is a stand-in. No command of afakt calls the function yet.
+The probability is a guess, because nobody has seen it in use. Reproduced on a Mac with the committed tests, whose registry is a stand-in. No command of afakt calls the function yet.
 
 ## Prevention
 

@@ -365,10 +365,6 @@ func fill(ctx context.Context, blob Blob, file *os.File, source Source) (bool, e
 
 // classify maps registry errors to the cache's transfer errors.
 func classify(ctx context.Context, err error) error {
-	if ctx.Err() == nil && errors.Is(err, ErrCredential) {
-		return ErrCredential
-	}
-
 	err = registryhttp.Classify(ctx, err)
 
 	switch {
