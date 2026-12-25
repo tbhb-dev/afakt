@@ -8,12 +8,12 @@ x-afakt-scope: This standard applies to all Go modules, internal packages, share
 x-afakt-rules:
   go-boundaries-001:
     level: must
-    rule: "Separate binary modules into four layers: `internal/cmd` (flag parsing and request/result translation), `internal/domain` (policies, requests, results, errors, and port interfaces), `internal/adapters` (SDK, git, process, and filesystem implementations), and `cmd/<binary>` / `internal/cmd/<binary>/<binary>` (wiring, IO binding, and `main`). `internal/cmd/<binary>` holds that binary's command tree, and `internal/cmdutil` holds command code that every binary shares."
+    rule: "Separate binary modules into layers: `internal/cmd` (flag parsing and request/result translation), `internal/domain` (policies, requests, results, errors, and port interfaces), `internal/app` (use cases), `internal/workflow` (Temporal workflows and activities), `internal/adapter` (SDK, git, process, and filesystem implementations), `internal/driver` (code for one operating system), `internal/config` (settings), `internal/support` (shared libraries), `internal/guest` (code that runs in the virtual machine), and `internal/bootstrap` / `cmd/<binary>` / `internal/cmd/<binary>/<binary>` (wiring, IO binding, and `main`). `internal/cmd/<binary>` holds that binary's command tree, and `internal/cmdutil` holds command code that every binary shares."
     reason: Layering isolates business policy from transport, SDK, and details of the command-line tool.
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Each Go package belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
+        shows: Each Go package outside `images/` and `third_party/` belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
       - method: inspection
         shows: In `rules/go`, which has no architecture check, the code that a change adds to a program is in the folder of its layer.
   go-boundaries-002:
@@ -39,13 +39,6 @@ x-afakt-rules:
         shows: No domain package imports a vendored library, because the domain has no `canUse` list.
       - method: inspection
         shows: No file under `internal/domain` imports `flag` or `net`.
-  go-boundaries-004:
-    level: must
-    rule: Put private packages under the module’s `internal/` directory.
-    reason: Go limits imports to callers within that tree.
-    verification:
-      - method: inspection
-        shows: A new package outside `internal/` is a program, a test, or a set of API types that other modules import.
   go-boundaries-005:
     level: must
     rule: Keep shared libraries independent of command packages.
@@ -58,12 +51,14 @@ x-afakt-rules:
         shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`, and no library in `rules/go` imports the package of a program.
   go-boundaries-006:
     level: must
-    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists.
+    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
     reason: Unclassified packages would bypass boundary enforcement.
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: Every Go file belongs to a component, and each of its imports is on that component's `mayDependOn` or `canUse` list.
+        shows: Apart from the code in `images/` and a package in `third_party/` that only keeps tools in `vendor/`, every Go file belongs to a component whose `mayDependOn` or `canUse` list has each import of the file.
+      - method: inspection
+        shows: The code in `images/`, where the test doesn't look, only tests an image.
       - method: inspection
         shows: Each component in a `.go-arch-lint.yml` has the path of one package or vendor root, and the file of `rules/go` has one for each package, vendor root, and test helper there, with both lists.
   go-boundaries-007:
@@ -90,13 +85,16 @@ x-afakt-rules:
         shows: A new fake is in `<pkg>test` below its package, a new harness is in a shared test package, a test that starts a built program is in `test/e2e`, and the `go_library` of each helper has `testonly = True`.
   go-boundaries-010:
     level: must
-    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`."
+    rule: "Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, and include all Go targets in `go_arch_lint_test`'s `srcs`, apart from the code that `go-boundaries-006` leaves out."
     reason: Implicit vendor access, or a target that the test never sees, would bypass boundary enforcement.
     verification:
       - method: inspection
-        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out no folder with Go code.
+        shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out only the code that `go-boundaries-006` leaves out.
+x-afakt-retired-rules:
+  - go-boundaries-004
 x-afakt-exceptions:
   - "`go-boundaries-001`: `faultgen` and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
+  - "`go-boundaries-001`: `internal/apigen` and `internal/prsize` are outside the layers. Each has the code of one repository tool, `apigen` or `af pr size`."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

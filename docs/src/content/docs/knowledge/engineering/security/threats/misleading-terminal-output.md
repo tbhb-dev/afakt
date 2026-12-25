@@ -6,7 +6,7 @@ sidebar:
 description: "Guest output controls the user's terminal."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsnfxfr1bq44y90esk9
 x-afakt-label: R3
 x-afakt-threat-severity: medium
@@ -38,4 +38,4 @@ None. An interactive shell needs control sequences to work, so `shell` has to pa
 
 ## Residual
 
-What an attacker can do depends on the user's terminal and its settings.
+What an attacker can do depends on the user's terminal and its settings. A reply that `afakt` doesn't read, such as one that arrives after a command has ended, goes to the user's own shell. That shell reads it as typed text.

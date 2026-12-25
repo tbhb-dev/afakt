@@ -166,7 +166,9 @@ func TestFirstBootGate(t *testing.T) {
 	unmarked, unmarkedErr := plan.firstBoot("", path)
 
 	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
-	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") {
+	// The script runs again after a restart, and nobody can answer on a console.
+	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") ||
+		!strings.Contains(local, "mkfs.ext4 -qF ") {
 		t.Fatal(err, local)
 	}
 

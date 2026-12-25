@@ -70,7 +70,7 @@ Each type has a [provider](providers.md) of the same name:
 | --- | --- | --- | --- | --- | --- |
 | `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication), or after the day when a person pasted the token | No | Unknown | LLM provider `claude-code` |
 | `codex-login` | The file `auth.json` | `exact` from the access token | No | In the saved value | LLM provider `codex` |
-| `agy-login` | The token files of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
+| `agy-login` | The file `antigravity-oauth-token` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | A classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) (proposed) |
 

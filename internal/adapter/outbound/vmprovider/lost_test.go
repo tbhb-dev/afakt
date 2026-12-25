@@ -430,3 +430,37 @@ func controlSocket(dir string) (*net.UnixListener, error) {
 
 	return listener, errors.Join(err)
 }
+
+// Safety: a run removes what a dead caller left, if that caller wanted nothing of
+// its workload. A live caller's folder stays.
+func TestRunDiscardsAbandoned(t *testing.T) {
+	t.Parallel()
+
+	var refused workload.WorkloadSpec
+
+	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
+
+	for _, remove := range []bool{true, false} {
+		provider, end := localFolder(t)
+		dir := provider.Folder("one")
+		record, err := readBoot(dir)
+		record.Client = &Client{Remove: remove}
+
+		err = errors.Join(err, writeBoot(dir, record))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // Beside a live one.
+		_, live := os.Stat(dir)
+
+		end()
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // After its death.
+		_, dead := os.Stat(dir)
+
+		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
+			t.Error(remove, live, dead)
+		}
+	}
+}

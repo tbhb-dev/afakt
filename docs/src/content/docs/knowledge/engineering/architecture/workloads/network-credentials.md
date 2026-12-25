@@ -55,7 +55,7 @@ Each secret has a [type](../secrets/types.md#types), such as `codex-login`. Each
 
 ## A model request
 
-A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
+A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. afakt uses those settings so it doesn't have to change the harness.
 
 ![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its LLM profile, and replaces the placeholder. The request with the secret goes to the model provider. The gateway passes the provider's answer on to the harness unchanged.](./network-credentials.d2)
 
@@ -98,7 +98,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 | --- | --- | --- | --- |
 | `claude-code` | `claude-code-oauth-token` | `api.anthropic.com` | `Authorization: Bearer` |
 | `codex` | `codex-login` | `chatgpt.com` | `Authorization: Bearer`, `ChatGPT-Account-Id` |
-| `agy` | `agy-login` | Google's hosts for agy | `Authorization: Bearer` |
+| `agy` | `agy-login` | `daily-cloudcode-pa.googleapis.com`, and `www.googleapis.com` for `/oauth2/v2/userinfo` | `Authorization: Bearer` |
 | `anthropic-api` | `anthropic-api-key` | `api.anthropic.com` | `x-api-key` |
 | `openai-api` | `openai-api-key` | `api.openai.com` | `Authorization: Bearer` |
 | `gemini-api` | `gemini-api-key` | `generativelanguage.googleapis.com` | `x-goog-api-key`, or `key` in the query |
@@ -117,6 +117,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 | Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
 | Codex with a sign-in | In `config.toml`: `openai_base_url` with the path `/backend-api/codex`, `chatgpt_base_url` with `/backend-api`, and `cli_auth_credentials_store = "file"`. An `auth.json` with placeholders, as described after this table |
 | Codex with an API key | `openai_base_url` with the path `/v1`, and the placeholder stored with `codex login --with-api-key` |
+| Antigravity (`agy`) | `CLOUD_CODE_URL=https://llm.afakt.internal`, `USER_INFO_OVERRIDE_URL=https://llm.afakt.internal/oauth2/v2/userinfo`, and `AGY_CA_CERT=/.afakt/ca/afakt.pem`. The first two are undocumented |
 | Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
 
 - **For a sign-in, the placeholder is a constant.** It says nothing about the account.
@@ -125,19 +126,13 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 
 **The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
 
-**agy has no such setting.** It always talks to Google's own hosts. For a launch with agy, the supervisor would have to pass connections to those names to the model endpoint (proposed):
-
-- Requests to the model go to the gateway, which adds the sign-in.
-- Google's answers go to agy unchanged. An [open question](#open-questions) covers what agy needs for that.
-- For other launches, these names are ordinary sites.
-
-That goes beyond a documented setting, so it's an open question below.
+**For `agy`, the gateway picks between two fixed hosts by path** (proposed). Requests to `/oauth2/v2/userinfo` go to `www.googleapis.com`, and every other path goes to `daily-cloudcode-pa.googleapis.com`. Both hosts get the real token in place of the placeholder, kept connections aren't shared between them, and Google's answer comes back unchanged.
 
 **The gateway isn't the only connection to a provider.** With open rules, a harness can also connect to the provider's hosts directly. In a test, Codex did so in 2 of 25 launches. It has only a placeholder there, and that doesn't open anything. A [rule](network-policies.md) can forbid such hosts.
 
 ### Every request passes
 
-**The gateway has no list of routes.** Any method and any path of a harness go to the fixed host of its LLM provider, as the harness wrote them.
+**The gateway has no list of routes.** Any method and any path of a harness go to the fixed host or hosts of its LLM provider, as the harness wrote them.
 
 - **If `Authorization` has the placeholder,** the token takes its place. A second such header gets it too, and the provider decides about that.
 - **A request without the placeholder** passes unchanged and never gets the token, even with another credential in it. It doesn't need the secret, so a locked store doesn't stop it.
@@ -346,8 +341,6 @@ An agent in a workload uses these parts:
 
 - **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
-- **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only. Without this, agy can't run in a workload.
-- **What does agy need to work with a placeholder sign-in, if Google's answers pass unchanged?** It asks Google for a new token itself, and has only a placeholder for that. It also reports usage, and asks for remote configuration and updates. There's no recommendation yet.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and leave its settings alone. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.

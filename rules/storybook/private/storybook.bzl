@@ -323,7 +323,7 @@ def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook
         **kwargs
     )
 
-def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kwargs):
+def storybook_dev(name, framework, node_modules, config_dir = ".storybook", generated = [], **kwargs):
     """A `bazel run` target that serves this package's Storybook with `storybook dev`.
 
     The server runs on the consumer's own sources in the workspace
@@ -342,6 +342,15 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
     remade each run, unless a directory or link of the consumer's own is
     there. Gitignore and bazelignore it, as for a local `pnpm install`.
 
+    The workspace holds no file that Bazel generates, so name those the
+    Storybook imports in `generated`. A relative import of one, such as
+    `./tokens.css` or `./tokens.json?url`, gets the file in Bazel's output
+    tree, even where the workspace has a file of the same name. Import it by
+    its whole name, extension included, from JavaScript or TypeScript: a CSS
+    `@import` or `url()` doesn't find it. Nothing is written into the
+    workspace for this. After `bazel build` of this target, the running
+    server reloads the files that changed.
+
     It listens on 127.0.0.1:6006 at `/` unless told otherwise, never opens
     a browser and never prompts, so it can run as a background job, and it
     stops the server and exits 0 on SIGINT or SIGTERM. Options come from
@@ -354,12 +363,15 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
         framework: One of `astro`, `html`, `react` or `web-components`.
         node_modules: The consumer's `npm_link_all_packages` target.
         config_dir: The config directory, relative to this package.
+        generated: Labels of the generated files the Storybook imports. `bazel
+            run` builds them.
         **kwargs: Passed to `js_binary`.
     """
     rel = _validated(framework, node_modules)
     env = dict(_ENV)
     env.update(_launcher_env(framework, config_dir, rel))
     env.update({
+        "AFAKT_GENERATED": " ".join(["$(rlocationpaths {})".format(label) for label in generated]),
         "AFAKT_PACKAGE": native.package_name(),
         "AFAKT_STORYBOOK_COMMAND": "dev",
     })
@@ -370,7 +382,7 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
             Label("//:launcher_data"),
             Label("//:node_modules"),
             node_modules,
-        ],
+        ] + generated,
         entry_point = Label("//:launcher"),
         env = env,
         patch_node_fs = False,

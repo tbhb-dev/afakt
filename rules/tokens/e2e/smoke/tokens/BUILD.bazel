@@ -33,14 +33,15 @@ filegroup(
 tokens_test(
     name = "tokens_test",
     srcs = TOKENS,
+    # The semantic colors alias roles, never a palette.
+    alias_rules = [{
+        "targets": "role.*",
+        "tokens": "color.*",
+    }],
     contrast = [
         {
             "background": "color.surface",
-            "foreground": "color.text",
-        },
-        {
-            "background": "color.surface",
-            "foreground": "color.text-muted",
+            "foreground": "color.text*",
         },
         {
             "background": "color.surface-raised",
