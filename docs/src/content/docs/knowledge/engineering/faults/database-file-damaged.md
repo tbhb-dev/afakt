@@ -57,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away. If there's a `server.db.previous` beside it, rename that copy to `server.db`. It has the data from before the last `--try`. Then start the server. If there's no database, it makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
+If there's a `server.db.previous` beside `server.db`, follow the steps in [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version), which stop the server first and move `server.db` and `server.db-journal` away together. That copy has the data from before the last `--try`. Keep the server stopped if any step fails. Without that copy, stop the server, and move `server.db` and `server.db-journal` away together by hand. Then start the server. If there's no database, it makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
 
 ### Not built yet
 

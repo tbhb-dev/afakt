@@ -6,6 +6,8 @@ load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//design:project.bzl", "design_project")
 
+# The build writes values.mjs, and values.d.mts declares its types.
+# gazelle:exclude values.mjs
 package(default_visibility = ["//design:__subpackages__"])
 
 js_binary(
@@ -33,7 +35,6 @@ design_project(
         "extension/dark.json",  # keep
         "extension/light.json",  # keep
         "index.ts",
-        "luminance.d.mts",
         "space.ts",
         "tokens.json",
         "values.d.mts",
@@ -41,6 +42,7 @@ design_project(
     assets = [
         "fonts.css",
         "tokens.css",
+        "values.mjs",  # keep
     ],
     declaration = True,
     emit_declaration_only = True,
@@ -60,10 +62,8 @@ filegroup(
 npm_package(
     name = "pkg",
     srcs = [
-        "luminance.mjs",
         "package.json",
         "values.json",
-        "values.mjs",
         ":editor_extension",  # keep
         ":fonts",  # keep
         ":tokens",
@@ -112,10 +112,10 @@ js_run_binary(
 js_test(
     name = "editor_test",
     data = [
-        "luminance.mjs",
         "tokens.json",
         "values.json",
         ":editor_extension",
+        "//design:node_modules/colorjs.io",
     ],
     entry_point = "editor.test.mjs",
 )

@@ -3,10 +3,12 @@
 
 // The tool behind @afakt_rules_tokens//:defs.bzl. It reads a DTCG 2025.10
 // resolver document and the token files it names with Terrazzo's parser,
-// pinned in this module, and runs one of three commands:
+// pinned in this module:
 //
 //   check <resolver> <options>      tokens_test: every file, every permutation
-//   css <resolver> <out> <options>  tokens_css: one CSS file of custom properties
+//   css <tree> <resolver> <out> <options>  tokens_css: CSS custom properties
+//   values <tree> <resolver> <json> <mjs> <options>  tokens_values: resolved values
+//   bundle <tree> <resolver> <out> <options>  tokens_bundle: standalone resolver
 //   radix <outdir> <scale>...       radix_palettes: DTCG files from @radix-ui/colors
 //
 // <options> is one JSON object, which the rules write.
@@ -31,7 +33,7 @@ import {
   RECOMMENDED_CONFIG,
 } from "@terrazzo/parser";
 import cssPlugin from "@terrazzo/plugin-css";
-import { makeCSSVar } from "@terrazzo/token-tools/css";
+import { makeCSSVar, transformCSSValue } from "@terrazzo/token-tools/css";
 import Color from "colorjs.io";
 
 // The $type values Terrazzo parses: the DTCG 2025.10 types plus Terrazzo's
@@ -612,12 +614,100 @@ const COLOR_SPACE_IDS = {
   xyz: "xyz-d65",
 };
 
+// DTCG writes a component that a color doesn't have, such as a gray's hue,
+// as "none", which colorjs.io takes as null.
 function toColor(value) {
   return new Color(
     COLOR_SPACE_IDS[value.colorSpace] ?? value.colorSpace,
-    value.components,
+    value.components.map((c) => (c === "none" ? null : c)),
     value.alpha ?? 1,
   );
+}
+
+function colorHex(value) {
+  return toColor(value).to("srgb").toString({ format: "hex", collapse: false });
+}
+
+// The CSS serializers use Color.js's compact hex inside composite values.
+function expandHex(css) {
+  return css.replace(/#[\da-f]{3,4}\b/gi, (hex) =>
+    hex.replace(/[\da-f]/gi, "$&$&"),
+  );
+}
+
+function writeOutput(path, contents) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, contents);
+}
+
+function valueCSS(token, tokens) {
+  const alias = token.aliasChain?.at(-1);
+  if (alias) {
+    // Terrazzo leaves a whole-token alias to 0 unresolved.
+    return valueCSS(tokens[alias], tokens);
+  }
+  if (token.$type === "color") {
+    return colorHex(token.$value);
+  }
+  const css = transformCSSValue(
+    { ...token, partialAliasOf: undefined },
+    { tokensSet: tokens, color: { legacyHex: true } },
+  );
+  if (token.$type === "typography") {
+    return Object.fromEntries(
+      Object.entries(css).map(([key, value]) => [
+        key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
+        value,
+      ]),
+    );
+  }
+  return ["border", "gradient", "shadow"].includes(token.$type)
+    ? expandHex(css["."] ?? css)
+    : css;
+}
+
+async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
+  const { resolution, parsed } = await load(resolverPath);
+  const resolver = parsed.resolver;
+  const mode = resolution.order.find(
+    (entry) =>
+      entry.type === "modifier" && entry.name === options.mode_modifier,
+  );
+  const values = {};
+  for (const context of ["light", "dark"]) {
+    const input = mode ? { [mode.name]: context } : {};
+    if (!resolver.isValidInput(input)) {
+      fail([
+        `${resolution.rel}: no valid token values for ${context}; check the modifier contexts and defaults`,
+      ]);
+    }
+    const tokens = resolver.apply(input);
+    values[context] = Object.fromEntries(
+      Object.entries(tokens).map(([id, token]) => [
+        id,
+        valueCSS(token, tokens),
+      ]),
+    );
+  }
+  const json = JSON.stringify(values, null, 2);
+  writeOutput(jsonPath, `${json}\n`);
+  writeOutput(mjsPath, `export const { light, dark } = ${json};\n`);
+}
+
+async function bundleCommand(resolverPath, [outPath]) {
+  const { resolution, parsed } = await load(resolverPath);
+  const { sets, modifiers, resolutionOrder } = parsed.resolver.source;
+  const bundled = resolution.doc;
+  for (const [name, set] of Object.entries(bundled.sets ?? {})) {
+    set.sources = sets[name].sources;
+  }
+  for (const [name, modifier] of Object.entries(bundled.modifiers ?? {})) {
+    modifier.contexts = modifiers[name].contexts;
+  }
+  bundled.resolutionOrder = bundled.resolutionOrder.map((entry, i) =>
+    /^#\/(sets|modifiers)\//.test(entry.$ref) ? entry : resolutionOrder[i],
+  );
+  writeOutput(outPath, `${JSON.stringify(bundled, null, 2)}\n`);
 }
 
 // A translucent foreground as it shows over an opaque background: each
@@ -633,12 +723,48 @@ function composite(foreground, background) {
   };
 }
 
-// One contrast pair in one permutation, through Terrazzo's
-// a11y/min-contrast rule: the problem, or null when the pair passes.
-// WCAG 2's ratio is for opaque colors, and the rule reads alpha as 1, so a
-// translucent foreground is first composited over the background. A
-// translucent background is refused: what shows through it isn't known.
-async function contrastProblem(pair, level, input, tokens, sources) {
+// The ids that a rule's patterns name: those that match a pattern without a
+// leading "!" and no pattern with one. "*" matches any characters, dots
+// included. A pattern that matches no id is a problem, as is one whose every
+// match is excluded, so a renamed token can't drop out of a rule unseen.
+function select(patterns, ids, where, problems) {
+  const globs = [patterns].flat().map((pattern) => {
+    const excludes = pattern.startsWith("!");
+    const source = (excludes ? pattern.slice(1) : pattern)
+      .split("*")
+      .map((part) => part.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"))
+      .join(".*");
+    return { pattern, excludes, regexp: new RegExp(`^${source}$`) };
+  });
+  const excluded = (id) => globs.some((g) => g.excludes && g.regexp.test(id));
+  const selected = new Set();
+  for (const { pattern, excludes, regexp } of globs) {
+    const matches = ids.filter(
+      (id) => regexp.test(id) && (excludes || !excluded(id)),
+    );
+    if (matches.length === 0) {
+      problems.push(`${where}: ${pattern} matches no token`);
+    }
+    if (!excludes) {
+      for (const id of matches) {
+        selected.add(id);
+      }
+    }
+  }
+  return selected;
+}
+
+// The WCAG 2 minimum ratios, for text and for large text.
+const MINIMUM_CONTRAST = {
+  AA: { text: 4.5, large: 3 },
+  AAA: { text: 7, large: 4.5 },
+};
+
+// One contrast pair in one permutation: the problem, or null when the pair
+// passes. WCAG 2's ratio is for opaque colors, so a translucent foreground
+// is first composited over the background. A translucent background is
+// refused: what shows through it isn't known.
+function contrastProblem(pair, level, input, tokens) {
   const where = `contrast pair ${pair.foreground} on ${pair.background}`;
   for (const id of [pair.foreground, pair.background]) {
     if (tokens[id]?.$type !== "color") {
@@ -649,56 +775,90 @@ async function contrastProblem(pair, level, input, tokens, sources) {
   if (bgAlpha < 1) {
     return `${where}: ${pair.background} has alpha ${bgAlpha}, and a translucent background's contrast depends on what lies behind it; pair the foreground with an opaque background (when ${label(input)})`;
   }
-  const fgAlpha = tokens[pair.foreground].$value.alpha ?? 1;
+  let foreground = tokens[pair.foreground].$value;
+  const fgAlpha = foreground.alpha ?? 1;
   let over = "";
   if (fgAlpha < 1) {
-    tokens = {
-      ...tokens,
-      [pair.foreground]: {
-        ...tokens[pair.foreground],
-        $value: composite(
-          tokens[pair.foreground].$value,
-          tokens[pair.background].$value,
-        ),
-      },
-    };
+    foreground = composite(foreground, tokens[pair.background].$value);
     over = ` (${pair.foreground} at alpha ${fgAlpha}, composited over ${pair.background})`;
   }
-  const config = defineConfig(
-    {
-      lint: {
-        rules: {
-          "a11y/min-contrast": [
-            "error",
-            {
-              level,
-              pairs: [
-                {
-                  foreground: pair.foreground,
-                  background: pair.background,
-                  largeText: Boolean(pair.large_text),
-                },
-              ],
-            },
-          ],
-        },
-      },
-    },
-    { cwd: pathToFileURL(`${process.cwd()}/`) },
+  const minimum = MINIMUM_CONTRAST[level][pair.large_text ? "large" : "text"];
+  const ratio = toColor(foreground).contrast(
+    toColor(tokens[pair.background].$value),
+    "WCAG21",
   );
-  const reports = [];
-  const logger = new Logger();
-  logger.error = (...entries) => reports.push(...entries);
-  await lintRunner({ tokens, sources, config, logger });
-  // The rule reports "Pair 1 failed; expected 4.5, got 3.18 (AA)", then the
-  // runner a count, labelled "lint".
-  const report = reports.find((r) => r.label !== "lint");
-  if (!report) {
+  if (ratio >= minimum) {
     return null;
   }
-  const detail = report.message.replace(/^Pair \d+ failed; /, "");
   const size = pair.large_text ? " for large text" : "";
-  return `${where} fails WCAG 2 ${level}${size}: ${detail}${over} (when ${label(input)})`;
+  // Rounded down, so a ratio just below the minimum doesn't read as it.
+  const shown = Math.floor(ratio * 100) / 100;
+  return `${where} fails WCAG 2 ${level}${size}: expected ${minimum}, got ${shown} (${level})${over} (when ${label(input)})`;
+}
+
+// A token's resolved value as one string: equal strings are equal values. A
+// color's hex only repeats its components, and its alpha is 1 when left out.
+function valueKey({ $type, $value }) {
+  return JSON.stringify([$type, $value], (_, value) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    const plain =
+      "colorSpace" in value
+        ? { ...value, alpha: value.alpha ?? 1, hex: undefined }
+        : value;
+    return Object.fromEntries(
+      Object.entries(plain).sort(([a], [b]) => a.localeCompare(b)),
+    );
+  });
+}
+
+// alias_rules, in every permutation: each token a rule names is an alias as
+// a whole, as written in the file that wins there; its direct target is one
+// the rule allows; and its value is that of no forbidden token. Patterns
+// that match nothing go to `unmatched`.
+function aliasProblems(rules, resolution, resolved, ids, unmatched) {
+  const problems = new Problems();
+  const written = resolved.map(({ input }) => resolution.tokens(input));
+  for (const [i, rule] of rules.entries()) {
+    const where = `alias_rules[${i}]`;
+    const named = select(rule.tokens, ids, where, unmatched);
+    const targets = select(rule.targets, ids, where, unmatched);
+    const forbidden = rule.not_values_of
+      ? [...select(rule.not_values_of, ids, where, unmatched)]
+      : [];
+    for (const [p, { input, tokens }] of resolved.entries()) {
+      const values = new Map(forbidden.map((id) => [valueKey(tokens[id]), id]));
+      for (const id of named) {
+        // A token the files don't write with a $value counts as no alias.
+        const source = written[p].get(id);
+        const file = source?.file ?? resolution.rel;
+        const target = aliasOf(source?.value);
+        if (target === undefined) {
+          problems.add(
+            file,
+            `${id} isn't an alias, which ${where} requires`,
+            input,
+          );
+        } else if (!targets.has(target)) {
+          problems.add(
+            file,
+            `${id} aliases ${target}, which ${where} doesn't allow`,
+            input,
+          );
+        }
+        const same = values.get(valueKey(tokens[id]));
+        if (same !== undefined) {
+          problems.add(
+            file,
+            `${id} has the value of ${same}, which ${where} doesn't allow`,
+            input,
+          );
+        }
+      }
+    }
+  }
+  return problems.list(resolved.length);
 }
 
 // Two-space JSON with each array of numbers on one line, or on a line of its
@@ -720,30 +880,45 @@ function formatJson(value) {
 
 // tokens_test.
 async function check(resolverPath, options) {
-  const { resolution, parsed, resolved } = await load(resolverPath);
-  const pairs = options.contrast ?? [];
+  const { resolution, resolved } = await load(resolverPath);
   const level = options.contrast_level ?? "AA";
-  const problems = [];
-  for (const { input, tokens } of resolved) {
-    for (const pair of pairs) {
-      const problem = await contrastProblem(
-        pair,
-        level,
-        input,
-        tokens,
-        parsed.sources,
-      );
-      if (problem) {
-        problems.push(`${resolution.rel}: ${problem}`);
-      }
-    }
-  }
+  // The structure check has shown that every permutation has the same ids.
+  const ids = Object.keys(resolved[0].tokens);
+  const unmatched = [];
+  const pairs = (options.contrast ?? []).flatMap((entry, i) => {
+    const where = `contrast[${i}]`;
+    const foregrounds = select(entry.foreground, ids, where, unmatched);
+    const backgrounds = [...select(entry.background, ids, where, unmatched)];
+    return [...foregrounds].flatMap((foreground) =>
+      backgrounds.map((background) => ({
+        foreground,
+        background,
+        large_text: entry.large_text,
+      })),
+    );
+  });
+  const aliases = aliasProblems(
+    options.alias_rules ?? [],
+    resolution,
+    resolved,
+    ids,
+    unmatched,
+  );
+  const contrast = resolved.flatMap(({ input, tokens }) =>
+    pairs
+      .map((pair) => contrastProblem(pair, level, input, tokens))
+      .filter((problem) => problem !== null),
+  );
+  const problems = [
+    ...unmatched.map((p) => `${resolution.rel}: ${p}`),
+    ...aliases,
+    ...contrast.map((p) => `${resolution.rel}: ${p}`),
+  ];
   if (problems.length > 0) {
     fail(problems);
   }
-  const count = Object.keys(resolved[0].tokens).length;
   console.log(
-    `tokens check: ${count} tokens, ${resolved.length} permutations, ${resolution.files.size} files, ${pairs.length} contrast pairs`,
+    `tokens check: ${ids.length} tokens, ${resolved.length} permutations, ${resolution.files.size} files, ${pairs.length} contrast pairs`,
   );
 }
 
@@ -760,7 +935,7 @@ function signature(token) {
 
 // The ids whose signature changes when only `name` changes: compared
 // between every two permutations that differ in that modifier alone.
-function varying(resolved, name) {
+function varying(resolved, name, refs) {
   const ids = new Set();
   for (const a of resolved) {
     for (const b of resolved) {
@@ -778,7 +953,59 @@ function varying(resolved, name) {
       }
     }
   }
+  // A string's var() computes in the scope where the string is declared,
+  // and aliases inherit that computed value. Redeclare both at each switch.
+  let size = -1;
+  while (size !== ids.size) {
+    size = ids.size;
+    for (const [id, targets] of refs) {
+      if (targets.some((target) => ids.has(target))) {
+        ids.add(id);
+      }
+    }
+  }
   return ids;
+}
+
+function cssReferences(resolution, resolved, prefix) {
+  const refs = new Map();
+  const problems = new Problems();
+  for (const { input, tokens } of resolved) {
+    const originals = resolution.tokens(input);
+    const properties = new Map(
+      Object.keys(tokens).map((id) => [makeCSSVar(id, { prefix }), id]),
+    );
+    for (const [id, token] of Object.entries(tokens)) {
+      const targets = refs.get(id) ?? [];
+      if (token.aliasChain?.length) {
+        targets.push(...token.aliasChain);
+      } else if (token.$type === "string") {
+        for (const [, property] of token.$value.matchAll(
+          /\bvar\(\s*(--[\w\p{L}-]+)\s*[,)]/giu,
+        )) {
+          if (properties.has(property)) {
+            targets.push(properties.get(property));
+          } else if (
+            prefix &&
+            property.startsWith(`--${prefix.toLowerCase()}-`)
+          ) {
+            problems.add(
+              originals.get(id)?.file ?? resolution.rel,
+              `${id} refers to ${property}, which no token defines`,
+              input,
+            );
+          }
+        }
+      }
+      if (targets.length) {
+        refs.set(id, targets);
+      }
+    }
+  }
+  if (problems.size) {
+    fail(problems.list(resolved.length));
+  }
+  return refs;
 }
 
 const scaleOf = (id) => id.slice(0, id.lastIndexOf("."));
@@ -789,10 +1016,10 @@ const scaleOf = (id) => id.slice(0, id.lastIndexOf("."));
 // of aliases, but partialAliasOf, for the parts of a composite value, only
 // the tokens they name, so their own aliases come from the next round.
 // Every var() a kept token writes then names a kept token.
-function keptScales(resolved, palette) {
+function keptScales(resolved, palette, cssRefs) {
   const scales = new Set();
   const refs = (token) => {
-    const ids = [...(token.aliasChain ?? [])];
+    const ids = [...(cssRefs.get(token.id) ?? [])];
     const add = (value) => {
       if (typeof value === "string") {
         ids.push(value);
@@ -891,24 +1118,25 @@ function cssBlocks(resolution, resolved, options) {
     modifiers.map((m) => [m.name, m.default]),
   );
   const ids = Object.keys(resolved[0].tokens).sort();
-  const usedScales = keptScales(resolved, options.palette);
+  const refs = cssReferences(resolution, resolved, options.prefix);
+  const usedScales = keptScales(resolved, options.palette, refs);
   const keep = ids.filter(
     (id) => !inGroup(id, options.palette) || usedScales.has(scaleOf(id)),
   );
-  const themeIds = theme ? varying(resolved, themeName) : new Set();
-  const modeIds = mode ? varying(resolved, modeName) : new Set();
   const only = (set) => keep.filter((id) => set.has(id));
+  const themeIds = theme ? only(varying(resolved, themeName, refs)) : [];
+  const modeIds = mode ? only(varying(resolved, modeName, refs)) : [];
 
   const t = `data-${themeName}`;
   const m = `data-${modeName}`;
   const notLight = `:not([${m}="${light}"])`;
   const media = "@media (prefers-color-scheme: dark)";
   const blocks = [{ selector: ":root", input: defaults, ids: keep }];
-  for (const name of themes) {
+  for (const name of themeIds.length ? themes : []) {
     blocks.push({
       selector: `[${t}="${name}"]`,
       input: { ...defaults, [themeName]: name },
-      ids: only(themeIds),
+      ids: themeIds,
     });
   }
   if (mode) {
@@ -917,21 +1145,21 @@ function cssBlocks(resolution, resolved, options) {
       media,
       selector: `:root${notLight}`,
       input: darkInput,
-      ids: only(modeIds),
+      ids: modeIds,
     });
     for (const name of themes) {
       blocks.push({
         media,
         selector: `[${t}="${name}"]${notLight}`,
         input: { ...darkInput, [themeName]: name },
-        ids: only(modeIds),
+        ids: modeIds,
       });
     }
     for (const context of [light, dark]) {
       blocks.push({
         selector: `[${m}="${context}"]`,
         input: { ...defaults, [modeName]: context },
-        ids: only(modeIds),
+        ids: modeIds,
       });
     }
     for (const name of themes) {
@@ -939,12 +1167,24 @@ function cssBlocks(resolution, resolved, options) {
         blocks.push({
           selector: `[${t}="${name}"][${m}="${context}"]`,
           input: { ...defaults, [themeName]: name, [modeName]: context },
-          ids: only(modeIds),
+          ids: modeIds,
         });
       }
     }
   }
-  return blocks.filter((b) => b.ids.length > 0);
+  return blocks.map((block) => ({
+    ...block,
+    scheme: mode && (block.input[modeName] === dark ? "dark" : "light"),
+  }));
+}
+
+function prepareBlock(block, css) {
+  const indent = block.media ? "    " : "  ";
+  const declarations = [block.scheme && `color-scheme: ${block.scheme};`, css]
+    .filter(Boolean)
+    .join(`\n${indent}`);
+  const rule = `${block.selector} {\n${indent}${declarations}\n${indent.slice(2)}}`;
+  return block.media ? `${block.media} {\n  ${rule}\n}` : rule;
 }
 
 // tokens_css.
@@ -961,13 +1201,13 @@ async function cssCommand(resolverPath, outPath, options) {
       }
     }
   }
-  const permutations = blocks.map((block) => ({
-    input: block.input,
-    include: block.ids,
-    prepare: block.media
-      ? (css) => `${block.media} {\n  ${block.selector} {\n    ${css}\n  }\n}`
-      : (css) => `${block.selector} {\n  ${css}\n}`,
-  }));
+  const permutations = blocks
+    .filter((block) => block.ids.length)
+    .map((block) => ({
+      input: block.input,
+      include: block.ids,
+      prepare: (css) => prepareBlock(block, css),
+    }));
   const filename = "tokens.css";
   const config = defineConfig(
     {
@@ -976,14 +1216,28 @@ async function cssCommand(resolverPath, outPath, options) {
         cssPlugin({
           filename,
           permutations,
-          // Terrazzo's own name, `--color-text`, behind the prefix:
-          // `--afakt-color-text`. Aliases' var()s use the same names.
-          ...(options.prefix
-            ? {
-                variableName: (token) =>
-                  makeCSSVar(token.id, { prefix: options.prefix }),
-              }
-            : {}),
+          legacyHex: true,
+          transform(token, options) {
+            if (
+              token.aliasChain?.length ||
+              !["border", "color", "gradient", "shadow"].includes(token.$type)
+            ) {
+              return undefined;
+            }
+            if (token.$type === "color" && token.$value.colorSpace === "srgb") {
+              return colorHex(token.$value);
+            }
+            const css = transformCSSValue(token, options);
+            if (typeof css === "string") {
+              return expandHex(css);
+            }
+            const gamuts = Object.entries(css);
+            return Object.fromEntries(
+              gamuts.map(([gamut, value]) => [gamut, expandHex(value)]),
+            );
+          },
+          variableName: (token) =>
+            makeCSSVar(token.id, { prefix: options.prefix }),
         }),
       ],
     },
@@ -1002,8 +1256,12 @@ async function cssCommand(resolverPath, outPath, options) {
     fail([`${resolution.rel}: ${error.message}`]);
   }
   const css = result.outputFiles.find((f) => f.filename === filename);
-  mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, css.contents);
+  // If no token varies with mode, the mode blocks only set color-scheme.
+  const schemeOnly = blocks
+    .filter((block) => block.scheme && !block.ids.length)
+    .map((block) => `\n${prepareBlock(block, "")}\n`)
+    .join("");
+  writeOutput(outPath, css.contents + schemeOnly);
 }
 
 // Radix Colors' exports, as a plain object to look scales up in by name.
@@ -1098,18 +1356,28 @@ async function main() {
     case "check":
       await check(args[0], JSON.parse(args[1] ?? "{}"));
       break;
-    case "css": {
-      // Run in the tree of srcs; the output path is the caller's.
-      const out = resolve(args[2]);
-      process.chdir(args[0]);
-      await cssCommand(args[1], out, {
-        theme_modifier: "theme",
-        mode_modifier: "mode",
-        light: "light",
-        dark: "dark",
-        palette: "palette",
-        ...JSON.parse(args[3] ?? "{}"),
-      });
+    case "css":
+    case "values":
+    case "bundle": {
+      const [tree, resolver, ...rest] = args;
+      const options = JSON.parse(rest.pop());
+      // Run in the tree of srcs, with outputs relative to the caller.
+      const outputs = rest.map((path) => resolve(path));
+      process.chdir(tree);
+      if (command === "css") {
+        await cssCommand(resolver, outputs[0], {
+          theme_modifier: "theme",
+          mode_modifier: "mode",
+          light: "light",
+          dark: "dark",
+          palette: "palette",
+          ...options,
+        });
+      } else if (command === "values") {
+        await valuesCommand(resolver, outputs, options);
+      } else {
+        await bundleCommand(resolver, outputs);
+      }
       break;
     }
     case "radix":

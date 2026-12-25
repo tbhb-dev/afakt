@@ -65,6 +65,7 @@ The workflow that publishes afakt's private image also signs it. The server turn
 - It covers the private image when the server downloads it. `create` and `run` don't check a signature ([C10](image-digests.md)).
 - A signature says who published an image, and not that it's the newest one. Someone who can move the tag can bring back an older image.
 - Whoever can change `main` of the publishing repository can sign an image.
+- If `sigstore` doesn't answer, the server uses the keys that it saved earlier, until they expire. It then misses a key that `sigstore` has withdrawn since.
 - The tests don't have a signature of the private image itself. `TestImageSignature` uses the signature of another afakt image.
 
 ## Source files

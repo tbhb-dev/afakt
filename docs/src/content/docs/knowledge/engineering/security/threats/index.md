@@ -25,15 +25,15 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R5](control-from-another-account.md) | Workload controlled from another account | Medium | `Unlikely` | Low | [C7](../controls/control-key.md) |
 | [R6](mac-exhaustion.md) | Mac exhausted by workloads | Low | `Likely` | Medium | [C11](../controls/fixed-machine-size.md) |
 | [R7](delayed-stop.md) | Stop delayed by a guest | Low | `Possible` | Low | [C9](../controls/stop-without-the-guest.md) |
-| [R8](data-sent-to-the-model-provider.md) | Data sent to the model provider by a guest | High | `Possible` | High | [C4](../controls/one-kind-of-guest-request.md) |
+| [R8](data-sent-out-by-a-guest.md) | Data sent out by a guest | High | `Possible` | High | None |
 | [R9](model-credential-misuse.md) | Model credential misused | Medium | `Likely` | High | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
+| [R10](attacks-on-other-computers.md) | Attacks on other computers by a guest | Medium | `Possible` | Medium | [C14](../controls/public-addresses-only.md) |
 | [R11](packages-token-misuse.md) | GitHub packages token misused | Medium | `Unlikely` | Low | [C16](../controls/packages-token-stays-with-github.md) |
 
 ## Not registered
 
 - **Root inside the guest.** No guarantee rests on anything inside the guest. Root there matters as a step toward [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
 - **Other processes of the user's account.** They can read a workload's key and stop its supervisor. The server also takes their model requests. A workload doesn't add to what they can do, because they already have the user's rights.
-- **Data sent out of a guest without an LLM profile.** That guest can't open a connection. Data gets out through the output that the user sees, or through [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
 
 ---
 

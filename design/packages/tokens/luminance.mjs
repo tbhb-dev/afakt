@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-export function linearRgb(hex) {
+function linearRgb(hex) {
   assert.match(hex, /^#[\da-f]{6}$/i)
   return hex.slice(1).match(/../g).map(pair => {
     const c = parseInt(pair, 16) / 255

@@ -34,7 +34,7 @@ afakt server start [OPTION...]
 
 ## Description
 
-`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. With `--try`, it only checks that this version works with a copy of your database, and keeps that copy as `server.db.previous`. On `SIGHUP`, the server stops at the first moment without a request. [Try another version](afakt-server-start.1.md#try-another-version) says how to go back to the copy.
+`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. With `--try`, it only checks that this version works with a copy of your database, and keeps that copy as `server.db.previous`. On `SIGHUP`, the server stops at the first moment without a request. To go back to the copy, follow the steps in [Try another version](afakt-server-start.1.md#try-another-version), which stop the server first and move `server.db` and `server.db-journal` away together.
 
 ## Commands
 

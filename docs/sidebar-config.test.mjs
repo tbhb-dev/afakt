@@ -19,5 +19,9 @@ const files = readdirSync(root, { recursive: true })
 assert.ok(files.length)
 vet(files)
 vet(["yaml:", "-"], "label: Example\norder: 1.5\nflatten: true\nhidden: false\n")
+vet(["yaml:", "-"], "link: true\npages: {drafts: Rule drafts}\n")
+for (const settings of ["pages: {drafts: Drafts}\n", "link: false\npages: {drafts: Drafts}\n"]) {
+  assert.throws(() => vet(["yaml:", "-"], settings), /link/, settings)
+}
 assert.throws(() => vet(["yaml:", "-"], "unknown: true\n"), /unknown.*not allowed/)
 console.log(`Validated ${files.length} sidebar configuration files with CUE`)

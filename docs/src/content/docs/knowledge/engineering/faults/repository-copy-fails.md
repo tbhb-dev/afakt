@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T08:58:29Z"
 x-afakt-fault-step: read-repository
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -28,9 +27,13 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/gitbundle/bundle_internal_test.go#TestMissingObject"
     shows: real-service
+  - test: "internal/adapter/outbound/gitbundle/outcomes_internal_test.go#TestBundleCleanup"
+    shows: stand-in
   - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepository"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/repository_test.go#TestCreateRepository"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
@@ -42,7 +45,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/bundle.go
     names: [New, Close, bundle, pack]
   - file: internal/bootstrap/localworkload/repository.go
-    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy]
+    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [Create, createWithRepository]
 ---
 
 # afakt can't copy a repository
@@ -51,7 +56,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. No command in afakt does this yet.
+To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. `afakt workload create --local --repo` uses this path.
 
 ## Effect
 
@@ -99,9 +104,9 @@ For an unpacking error, afakt reports the exit status and can show the end of Gi
 
 ### What afakt does
 
-afakt reports the error and keeps Git's ownership check. Canceling a call stops Git and removes the temporary folder. In the source repository, afakt runs only `git rev-parse`, which starts none of the programs named by the repository's settings. Bundle creation takes place in a bare repository with no remotes, refs, or settings from the source repository. Missing objects cause a failure without a fetch.
+afakt reports the error and keeps Git's ownership check. Canceling a call stops Git and the programs that it started, and removes the temporary folder. If something kills afakt without canceling the call, Git finishes its pack by itself and the temporary folder stays. In the source repository, afakt runs only `git rev-parse`, which starts none of the programs named by the repository's settings. Bundle creation takes place in a bare repository with no remotes, refs, or settings from the source repository. Missing objects cause a failure without a fetch.
 
-When reading the bundle fails, afakt tries to stop the command before closing its input. If the command won't stop, afakt drops the connection without sending the end of input. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After a failed copy, the caller must remove the workload.
+When reading the bundle fails, afakt tries to stop the command before closing its input. If the command won't stop, afakt drops the connection without sending the end of input. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After any failed or canceled copy, `create --repo` deletes the workload with an uncanceled context and doesn't print an ID. If deleting it leaves files behind or fails for another reason, `create` returns both errors with the workload's ID and `afakt workload delete --local ID`.
 
 ### What to do
 
@@ -117,4 +122,4 @@ For an unpacking failure, choose an image with `sh` and `git` or address the cau
 
 Nobody has decided on a time limit for Git. Only the caller's own limit ends a Git that hangs.
 
-Unpacking still needs a caller in `create`.
+The boot test on a Mac waits for a later change.

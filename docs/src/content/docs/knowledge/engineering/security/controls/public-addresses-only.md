@@ -1,0 +1,113 @@
+---
+type: Security Control
+title: "Public addresses only (C14)"
+sidebar:
+  order: 14
+description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks."
+tags: [afakt, security, controls]
+status: draft
+updated: "2026-12-25"
+x-afakt-id: 01maq9kra7eavtcp8r6gg0cpb1
+x-afakt-label: C14
+x-afakt-tested: automated
+x-afakt-relations:
+  satisfies:
+    - ../guarantees/no-private-networks.md
+  mitigates:
+    - ../threats/attacks-on-other-computers.md
+x-afakt-code:
+  - file: internal/adapter/outbound/egress/dialer.go
+    names: [Dial, resolve, control]
+  - file: internal/adapter/outbound/egress/policy.go
+    names: [Check, denied, interfaceNetworks]
+  - file: internal/bootstrap/workload/dial.go
+    names: [ConnectPublic]
+x-afakt-requirements:
+  - id: every-workload
+    text: Each local workload gets these checks, also one that has an LLM profile.
+    evidence:
+      - test: internal/bootstrap/workload/dial_internal_test.go#TestLocalEgress
+        shows: stand-in
+      - test: internal/adapter/outbound/vmprovider/images_test.go#TestBootConnect
+        shows: stand-in
+  - id: special-ranges
+    text: The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses.
+    evidence:
+      - test: internal/adapter/outbound/egress/policy_test.go#TestRanges
+        shows: stand-in
+      - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused
+        shows: stand-in
+  - id: hidden-addresses
+    text: An IPv4 address inside an IPv6 address gets the same answer as on its own.
+    evidence:
+      - test: internal/adapter/outbound/egress/policy_test.go#TestInnerAddresses
+        shows: stand-in
+  - id: own-networks
+    text: The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address.
+    evidence:
+      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworks
+        shows: stand-in
+      - test: internal/adapter/outbound/egress/policy_internal_test.go#TestNilOwnListsInterfaces
+        shows: stand-in
+      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksChange
+        shows: stand-in
+      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksFail
+        shows: stand-in
+  - id: whole-answer
+    text: One refused address in the answer for a name refuses the name.
+    evidence:
+      - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused
+        shows: stand-in
+  - id: checked-again
+    text: The check runs again on the address that the socket connects to.
+    evidence:
+      - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestControl
+        shows: stand-in
+  - id: internal-names
+    text: The supervisor refuses each name of afakt itself but the model's.
+    evidence:
+      - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestDialInternal
+        shows: stand-in
+---
+
+# Public addresses only (C14)
+
+| Satisfies | Mitigates | Tested |
+| --- | --- | --- |
+| [G1](../guarantees/no-private-networks.md) | [R10](../threats/attacks-on-other-computers.md) | Yes |
+
+## How it works
+
+When a guest requests a connection, the supervisor looks up the name itself. It then checks each address in the answer and refuses these:
+
+- private, loopback, link-local, and shared addresses
+- the metadata services of cloud providers
+- the ranges that the Internet Assigned Numbers Authority (IANA) keeps for special purposes
+- each network that the Mac has an interface in, even with public addresses
+
+One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses. No setting turns any of this off.
+
+These checks also apply to a guest that somebody took over, because the supervisor doesn't rely on the resolver inside the guest.
+
+## Requirements
+
+| What must be true | Tests |
+| --- | --- |
+| Each local workload gets these checks, also one that has an LLM profile. | `TestLocalEgress`, `TestBootConnect` |
+| The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses. | `TestRanges`, `TestDialRefused` |
+| An IPv4 address inside an IPv6 address gets the same answer as on its own. | `TestInnerAddresses` |
+| The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address. | `TestOwnNetworks`, `TestNilOwnListsInterfaces`, `TestOwnNetworksChange`, `TestOwnNetworksFail` |
+| One refused address in the answer for a name refuses the name. | `TestDialRefused` |
+| The check runs again on the address that the socket connects to. | `TestControl` |
+| The supervisor refuses each name of afakt itself but the model's. | `TestDialInternal` |
+
+## Limits
+
+- The supervisor looks up a name before it can check the address. A guest can make the Mac send a query for any name to its DNS server, which is often the router.
+- The router's own public address isn't refused. Neither are public IPv6 addresses in a part of the user's site where the Mac has no interface.
+- A connection takes the Mac's routes. If the Mac uses a virtual private network, a guest can connect through it to servers that only accept that network's users.
+- Every port of a public address is open to the guest.
+
+## Source files
+
+`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) gives each local workload this dialer.

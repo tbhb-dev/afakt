@@ -22,6 +22,7 @@ func TestJSXAttributes(t *testing.T) {
 		"<Example note={`[hidden](bad.md) ${{nested: `>${' } '}`}}\n# hidden`}>",
 		"<Example\n  flag\n  note={\n\n# hidden\n[hidden](bad.md)\n  }\n/>",
 		"<Example {...{note: '[hidden](bad.md)'}}>",
+		"{/* Don't `show\n\n[hidden](bad.md)\n\n## hidden\n\n~~~\n<Example note={ */}\n\n<Example>",
 	}
 	for _, tag := range cases {
 		t.Run(tag, func(t *testing.T) {
@@ -42,7 +43,7 @@ func TestJSXAmbiguity(t *testing.T) {
 
 	for _, prefix := range []string{
 		"a < b", "<Example", "<Example note={", "<Example note=\"",
-		"<Example # invalid", "\\<Example note={", "<Example\n\n>",
+		"<Example # invalid", "{/*", "\\<Example note={", "<Example\n\n>",
 		"`<Example note={`", "~~~\n<Example note={\n~~~",
 		"    <Example note={",
 	} {
@@ -73,8 +74,11 @@ func TestJSXCodeBoundary(t *testing.T) {
 		"~~~\n<Example note={\n~~~",
 		"`<Example note={`",
 		"\\<Example note={",
+		"~~~\n{/*\n~~~",
+		"`{/*`",
+		"\\{/*",
 	} {
-		src := "---\ntitle: Example\n---\n\n" + prefix + "\n\n## Visible\n[visible](good.md)\n}>\n"
+		src := "---\ntitle: Example\n---\n\n" + prefix + "\n\n## Visible\n[visible](good.md)\n}> */}\n"
 		assertMarkdown(t, kbmarkdown.Parse("page.mdx", []byte(src)), "good.md", "## Visible")
 	}
 }
@@ -125,6 +129,8 @@ func TestJSXLarge(t *testing.T) {
 		strings.Repeat("<", 1<<20),
 		"<Example note={" + strings.Repeat("<", 1<<20),
 		"<Example note=\"" + strings.Repeat("<", 1<<20),
+		strings.Repeat("{", 1<<20),
+		strings.Repeat("{/*", (1<<20)/len("{/*")),
 		strings.Repeat("<Example note={", (1<<20)/len("<Example note={")),
 	} {
 		src := []byte("---\ntitle: Example\n---\n" + body)

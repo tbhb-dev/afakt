@@ -6,7 +6,7 @@ sidebar:
 description: "The workspace disk and scratch disk of a workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
 x-afakt-label: AF3
 x-afakt-asset-class: internal
@@ -35,4 +35,4 @@ With the workload. After a crash, they stay until the user runs `delete`, or unt
 
 ## Controls
 
-Each workload has its own copies, which the host doesn't mount ([C3](../controls/separate-disks.md)).
+Each workload has its own copies, which the host doesn't mount ([C3](../controls/separate-disks.md)). A program in the workload can [send out](../threats/data-sent-out-by-a-guest.md) the files on them.

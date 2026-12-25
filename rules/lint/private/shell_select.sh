@@ -58,8 +58,9 @@ while IFS= read -r -d '' file; do
   if [[ $file == *.sh || $file == *.bash || $file == *.bats ]]; then
     scripts+=("$file")
   else
-    first_line=$(head -n 1 -- "$file")
-    if grep -Eq -- "$shebang" <<<"$first_line"; then
+    first_line=''
+    IFS= read -r first_line <"$file" || true
+    if [[ $first_line == '#!'* && $first_line =~ $shebang ]]; then
       scripts+=("$file")
     fi
   fi

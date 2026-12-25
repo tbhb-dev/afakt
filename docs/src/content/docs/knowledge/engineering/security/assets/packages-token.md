@@ -32,7 +32,7 @@ A classic token of the account `tbhb-agent`. The server uses it to download [afa
 
 ## Location
 
-The user's keychain, and the server's memory during a check or a download.
+The user's keychain, and the server's memory during a check or a download. It can stay in that memory afterward, because the server doesn't overwrite each copy.
 
 ## When it's destroyed
 

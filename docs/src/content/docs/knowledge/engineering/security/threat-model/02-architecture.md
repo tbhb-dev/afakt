@@ -22,7 +22,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | Component | Runs as | What it does |
 | --- | --- | --- |
 | `afakt` | The user's account | Fetches the images and checks them. Starts a supervisor for each workload and sends it commands. Writes the guest's output to the user's terminal |
-| `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection |
+| `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection. Connects the guest's programs to public addresses |
 | `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it |
 | Apple's virtual machine process | The user's account, in a macOS sandbox | Runs the guest and emulates its devices |
 | Guest | Its own Linux kernel | Runs containerd and one Alpine container. The user's commands run in that container |
@@ -30,9 +30,10 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 | GitHub's API | GitHub | Says whose a packages token is, and what it can do |
 | `sigstore` | The project behind it | Publishes the keys for checking who signed an image |
-| Model provider | Anthropic | Answers model requests |
+| Model provider | Anthropic or OpenAI | Answers model requests |
+| Servers on the internet | Anyone | Answer the programs in the guest |
 
-The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
+The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display. Its connections to the internet start in the supervisor.
 
 ## Layer mapping
 
@@ -54,7 +55,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Guest to the supervisor | One virtual socket connection for each boot, with Transport Layer Security (TLS) 1.3 and HTTP/2. The guest dials it. Each side accepts only the other one's certificate for this boot. The supervisor then closes the port |
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
-| `afakt-server` to the model provider | HTTPS to `api.anthropic.com`, with the user's credential |
+| `afakt-server` to the model provider | HTTPS to `api.anthropic.com` for Claude Code or `chatgpt.com` for Codex, with the user's credential |
+| Supervisor to the internet | TCP to public addresses. The programs in the guest choose the protocol and check the other side |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
 | `afakt-server` to the registry | HTTPS to `ghcr.io`, with the packages token |
 | `afakt-server` to GitHub's API | HTTPS to `api.github.com`, with the packages token |
@@ -64,8 +66,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 
 1. **Launch.** Registry → `afakt`, which checks digests → the workload's folder → supervisor → guest. The guest's kernel comes in this way.
 2. **Guest output.** Guest → supervisor, which reads and checks the frames → `afakt`, which reads them again → the user's terminal.
-3. **Guest requests.** Guest → supervisor. Without an LLM profile, the supervisor refuses each connection that the guest requests. The container image comes as a read-only disk.
-4. **Model requests.** With an LLM profile: guest → supervisor → `afakt-server`, which adds the credential → model provider. The answers come back the same way.
+3. **Guest requests.** Guest → supervisor, which looks up the name and checks each address → a public address. Answers take the same way back.
+4. **Model requests.** With an LLM profile: guest → supervisor → `afakt-server`, which adds the credential → model provider. Answers come back along the same path.
 5. **Private image.** Registry → `afakt-server`, which checks the signature → the image cache.
 6. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
 

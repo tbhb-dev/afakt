@@ -10,6 +10,7 @@ go_library(
     name = "folders",
     srcs = [
         "folders.go",
+        "local.go",
         "secure.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/folders",
