@@ -6,7 +6,7 @@ exec git init -q
 # A clean page, named relative to the working folder.
 stdin first.json
 af kb check --format hook
-stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, and IDs of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, IDs, and rule citations of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
 ! stderr .
 
 # A broken link in it.
@@ -33,7 +33,7 @@ cp mistyped.txt docs/src/content/docs/second.md
 stdin first.json
 af kb check --format hook
 stdout 'af kb check: 1 error and 0 advice on 1 page\.'
-stdout 'On pages that didn.t change, this covers links, relations, and IDs, but not fields and sections\.'
+stdout 'On pages that didn.t change, this covers links, relations, IDs, and rule citations, but not fields and sections\.'
 stdin second.json
 af kb check --format hook
 stdout 'af kb check: 2 errors and 0 advice on 2 pages\.'

@@ -35,19 +35,36 @@ var (
 	)
 )
 
-func codeCitations(node *ast.CodeSpan, body []byte) iter.Seq[kb.Citation] {
+func codeCitations(node *ast.CodeSpan, body []byte, linkedRule string) iter.Seq[kb.Citation] {
 	return func(yield func(kb.Citation) bool) {
 		for _, index := range node.Value.Indices() {
 			for _, match := range identifier.FindAllIndex(body[index.Start:index.Stop], -1) {
-				at := kb.Span{Start: index.Start + match[0], End: index.Start + match[1]}
-				id := body[at.Start:at.End]
+				span := kb.Span{Start: index.Start + match[0], End: index.Start + match[1]}
+				token := body[span.Start:span.End]
 
-				if ruleID.Match(id) && !yield(kb.Citation{ID: string(id), At: at, Key: ""}) {
+				if !ruleID.Match(token) {
+					continue
+				}
+
+				citation := kb.Citation{
+					ID: string(token), At: span, Key: "", InCode: string(token) != linkedRule,
+				}
+				if !yield(citation) {
 					return
 				}
 			}
 		}
 	}
+}
+
+func enclosingLinkRule(node ast.Node, body []byte, source string, sameTopic bool) string {
+	for parent := node.Parent(); parent != nil; parent = parent.Parent() {
+		if link, ok := parent.(*ast.Link); ok {
+			return linkRuleID(link.Destination.Str(body), source, sameTopic)
+		}
+	}
+
+	return ""
 }
 
 func nodeCitations(
@@ -56,7 +73,7 @@ func nodeCitations(
 	return func(yield func(kb.Citation) bool) {
 		switch node := element.(type) {
 		case *ast.CodeSpan:
-			codeCitations(node, body)(yield)
+			codeCitations(node, body, enclosingLinkRule(node, body, source, sameTopic))(yield)
 		case *ast.Link:
 			linkCitations(node, body, source, sameTopic, yield)
 		}
@@ -80,7 +97,9 @@ func linkCitations(
 		index.Start = index.Stop - len(rule)
 	}
 
-	yield(kb.Citation{ID: rule, At: kb.Span{Start: index.Start, End: index.Stop}, Key: ""})
+	yield(kb.Citation{
+		ID: rule, At: kb.Span{Start: index.Start, End: index.Stop}, Key: "", InCode: false,
+	})
 }
 
 func linkRuleID(destination, source string, sameTopic bool) string {
@@ -114,7 +133,7 @@ func codeLabelHasID(node *ast.Link, body []byte, rule string) bool {
 	found := false
 	_ = ast.Walk(node, func(child ast.Node, entering bool) (ast.WalkStatus, error) {
 		if code, ok := child.(*ast.CodeSpan); entering && ok {
-			for citation := range codeCitations(code, body) {
+			for citation := range codeCitations(code, body, "") {
 				if citation.ID == rule {
 					found = true
 
