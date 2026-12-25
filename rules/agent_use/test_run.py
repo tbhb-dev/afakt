@@ -220,8 +220,7 @@ def test_saved_answers(
     if code == 2:
         return
     for run in json.loads((answers / "result.json").read_bytes())["runs"]:
-        text = contents.get(run["name"], good[run["name"]])
-        words = dict(word.split("=") for word in text.split())
+        words = dict(word.split("=") for word in (good | contents)[run["name"]].split())
         assert run["checks"] == {check: words.get(check, "PASSED") for check in CHECKS}
 
 
@@ -255,9 +254,8 @@ def trial(
             | {"effort": "high", "stage": 2 if name == "big" else 1}
             for name, harness in harnesses.items()
         ]
-        config = {"runs": 3, "required": required, "without_props": 1}
-        text = json.dumps(config | {"models": models})
-        (tmp_path / "models.json").write_text(text, encoding="utf-8")
+        config = {"runs": 3, "required": required, "without_props": 1, "models": models}
+        (tmp_path / "models.json").write_text(json.dumps(config), encoding="utf-8")
         monkeypatch.setenv("TEST_CASE", json.dumps(case or {}))
         code = main(ARGS)
         log = (tmp_path / "calls").read_text().splitlines()
