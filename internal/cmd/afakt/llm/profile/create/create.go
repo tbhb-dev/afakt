@@ -154,8 +154,13 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 			_, taken = used[next.String()]
 		}
 
+		again := line(next, found.Name)
+		if signIns[opts.Ref.Provider].fresh && opts.Secret == "" { // Don't point at an older sign-in.
+			again = strings.TrimSuffix(again, " --secret SECRET")
+		}
+
 		return failure("profile-exists", "The LLM profile %s exists already, with the secret "+
-			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), line(next, found.Name))
+			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), again)
 	}
 
 	if text, ok := signIns[opts.Ref.Provider]; ok && opts.Secret == "" && (usable == 0 || text.fresh) {

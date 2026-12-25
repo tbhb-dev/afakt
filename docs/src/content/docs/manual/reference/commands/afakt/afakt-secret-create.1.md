@@ -46,7 +46,7 @@ Your terminal shows links and questions, and never shows the value. The service 
 | --- | --- | --- |
 | `claude-code-oauth-token` | Claude Code with a Claude subscription | Sign-in in the browser of the server's machine, or a token that you paste |
 | `codex-login` | Codex with a ChatGPT subscription | Sign-in with a one-time code |
-| `agy-login` | Antigravity with a Google Account | Sign-in with a code that you paste, and a plan that you pick |
+| `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
 | `github-packages-token` | Private images on GitHub | You paste a classic token with only `read:packages` |
 
@@ -145,6 +145,21 @@ With `afakt server start` running on a Mac with its built-in database on disk, r
 ```
 
 Bash hides your input. afakt contacts GitHub without a proxy to check the token at creation time, and GitHub lets the owner change its scopes later.
+
+### Store an agy sign-in through the server
+
+A script can save a sign-in too. Run `agy login --no-browser` with a home folder that you use only for afakt, and with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, so that `agy` writes a file. Send that file to the server as base64, with `skip_check` set to `true`:
+
+```sh
+jq -Rs '{name: "agy-primary", type: "agy-login", value: @base64, skip_check: true}' \
+  "$agy_home/.gemini/antigravity-cli/antigravity-oauth-token" |
+  curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
+afakt llm profile create agy primary --secret agy-primary
+```
+
+Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server needs no `agy` for this. It keeps the file unchanged, apart from space at both ends.
+
+The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens and their end time gets status 422 and `value-invalid`.
 
 ## Failures
 

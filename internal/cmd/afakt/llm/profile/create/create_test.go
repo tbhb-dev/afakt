@@ -348,8 +348,12 @@ func TestAgySignIn(t *testing.T) {
 	})
 }
 
-func TestAgyNoTerminal(t *testing.T) {
+func TestAgyRefusals(t *testing.T) {
 	t.Parallel()
+
+	taken := &fake{profiles: `{"provider":"agy","name":"primary","secret_name":"agy-primary"}`}
+	check(t, taken, "agy primary", 1, "error: profile-exists: The LLM profile agy:primary exists "+
+		"already, with the secret agy-primary. Choose another name: afakt llm profile create agy primary-2\n")
 
 	check(t, &fake{}, "agy primary", 1, "error: no-terminal: A new agy profile needs a new sign-in. ")
 }

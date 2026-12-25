@@ -52,7 +52,7 @@ To create a secret, the server checks the new value with the vendor's program, w
 
 ## Effect
 
-The person doesn't get an answer, and the secret may exist all the same. A second try with the same name then fails with `secret-exists`. afakt can't overwrite a secret, so this never costs an old one. Anthropic still accepts the new Claude token, even if afakt didn't keep it. Severity is 1, because one request shows what happened.
+The person doesn't get an answer, and the secret may exist all the same. A second try with the same name then fails with `secret-exists`. afakt can't overwrite a secret, so this never costs an old one. Anthropic still accepts the new Claude token, even if afakt didn't keep it, and Google may still list an `agy` sign-in. An `agy` sign-in has no check, so only its save can be interrupted. Severity is 1, because one request shows what happened.
 
 ## Cause
 
@@ -75,7 +75,7 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist. The message starts with `No afakt server answers on this computer`.
-- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as`, with the name of the new secret and the command that uses it.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says `the server may have saved the token as`, or `the sign-in as` for `agy`, with the name of the new secret and the command that uses it.
 - **`server-timeout`:** no answer came within three and a half minutes. The message has the same words.
 - **`server-error` or [`version-mismatch`](server-older-than-afakt.md):** the client couldn't read the answer. The message has the same words.
 - **After Ctrl+C:** the message has them too, and the exit status is 2.
@@ -96,7 +96,7 @@ The server ends a check when its client leaves, and deletes the token's folder. 
 
 3. After `secret-not-found`, wait a minute, because a save can still be going on, and try once more. Then leave out `--secret` to sign in again. You can paste the same token.
 
-4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). afakt can't do that.
+4. To give up the token, revoke it at [claude.ai/settings/claude-code](https://claude.ai/settings/claude-code). For an `agy` sign-in, look in your Google Account's settings. afakt can't revoke either.
 
 ### Not built yet
 

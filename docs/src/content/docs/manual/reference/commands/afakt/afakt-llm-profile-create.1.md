@@ -4,7 +4,7 @@ title: afakt-llm-profile-create(1)
 sidebar:
   label: afakt llm profile create
   order: 1.6
-description: Create an LLM profile from a saved secret or a new Claude sign-in.
+description: Create an LLM profile from a saved secret or a new sign-in.
 tags: [afakt, cli, secrets]
 status: stable
 updated: "2026-12-25"
@@ -22,7 +22,7 @@ generated:
 
 ## Name
 
-afakt-llm-profile-create - create an LLM profile from a saved secret or a new Claude sign-in
+afakt-llm-profile-create - create an LLM profile from a saved secret or a new sign-in
 
 ## Synopsis
 
@@ -53,10 +53,28 @@ From the prompt until the command ends, the terminal shows nothing that you type
 
 The prompt needs a terminal for standard input and standard error. The command never shows it with `AI_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, or `CI` in its environment, or when `AFAKT_OUTPUT` is `plain` or `json`.
 
+### Sign in to agy
+
+A new `agy` profile without `--secret` asks for a new sign-in, also if the server has another one. The sign-in is a separate one that only afakt uses:
+
+1. Run this in another terminal, on a computer with a browser and `agy`. It signs in from a temporary home folder, so your own `agy` keeps its sign-in, and then prints the file that `agy` saved there:
+
+   ```sh
+   sh -c 'd=$(mktemp -d) && HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"; rm -rf "$d"'
+   ```
+
+2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. The prompt takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
+
+3. The server saves the file unchanged in your keychain as `agy-NAME`, and the command creates the profile. **Nothing has checked the sign-in.** The secret has the state `unchecked`.
+
+The prompt has the same conditions as the [one for Claude](#sign-in-to-claude). The sign-in stays in your clipboard and in the window where the command showed it, so copy something else, and close that window.
+
+The LLM gateway doesn't send requests of `agy` yet, so a workload can't use the profile.
+
 ## Arguments
 
 `LLM-PROVIDER`
-: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save a secret only for `claude-code` so far.
+: One of `agy`, `anthropic-api`, `claude-code`, `codex`, `gemini-api`, and `openai-api`. The server can save a secret only for `agy` and `claude-code` so far.
 
 `NAME`
 : The name of the new profile. It has 1 to 63 lowercase letters, digits, and hyphens, and starts with a letter. No other profile of the same provider can have it.
@@ -64,7 +82,7 @@ The prompt needs a terminal for standard input and standard error. The command n
 ## Options
 
 `--secret SECRET`
-: Use the saved secret with this name or ID. Without it, the command fails and lists the secrets that work with the provider. If there's none for `claude-code`, it [asks you to sign in](#sign-in-to-claude).
+: Use the saved secret with this name or ID. Without it, a new `agy` profile [asks you to sign in](#sign-in-to-agy). For the other providers, the command fails and lists the secrets that work with the provider. If there's none for `claude-code`, it [asks you to sign in](#sign-in-to-claude).
 
 ## Exit status
 
@@ -75,7 +93,7 @@ The prompt needs a terminal for standard input and standard error. The command n
 : The command failed. If the message says that the profile exists now, don't create it again.
 
 `2`
-: You pressed Ctrl+C, or Ctrl+D without a token. Ctrl+C ends a check of a token, but the server finishes a save that has started. The message says if the server has already saved something, or may have.
+: You pressed Ctrl+C, or Ctrl+D without a token or a sign-in. Ctrl+C ends a check of a token, but the server finishes a save that has started. The message says if the server has already saved something, or may have.
 
 ## Failures
 
@@ -91,10 +109,10 @@ These happen before the command creates a profile:
 : The server needs `claude` to check a token. Install the version in the message on the server's computer.
 
 `secret-exists`, `invalid-name`
-: The new secret can't have the name `claude-code-NAME`, because another one has it or it's too long. No command replaces the token of a secret yet. Choose another name for the profile, with at most 51 characters.
+: The new secret can't have the name `claude-code-NAME` or `agy-NAME`, because another one has it or it's too long. No command replaces the value of a secret yet. Choose another name for the profile, with at most 51 characters for `claude-code` and 59 for `agy`.
 
 `value-invalid`
-: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else.
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line of the file.
 
 `value-refused`
 : Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.
@@ -167,6 +185,18 @@ Use the same sign-in for a second profile:
 ```console
 $ afakt llm profile create claude-code second --secret claude-code-primary
 Profile claude-code:second is ready.
+```
+
+Sign in to `agy`, where `...` stands for the lines that the steps above explain:
+
+```console
+$ afakt llm profile create agy primary
+...
+Got the sign-in, so don't paste it again.
+✓ Saved in your keychain as "agy-primary".
+Nothing has checked the sign-in yet.
+Profile agy:primary is ready.
+A copied sign-in is still in your clipboard, and in the window where the command showed it. Copy something else, and close that window, when you're done.
 ```
 
 ## See also
