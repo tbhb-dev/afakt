@@ -91,26 +91,26 @@ A scratch volume starts in the same way, with the files that the image has at it
 
 ## Sizes
 
-A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final. The rest of this section has the status of a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md).
+A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, as are the system disk, the default sizes, `resources.disks` with its flag, the rounding, and the limit of 10 GiB for the host. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons and the alternatives. Everything else here is a proposal.
 
 | Disk | Size | Who can change it |
 | --- | --- | --- |
 | System | 2 GiB | Nobody |
 | Workspace | 32 GiB by default | The spec |
 | Home | 16 GiB by default | The spec |
-| Scratch | 16 GiB by default | The spec |
+| Scratch | 64 GiB by default | The spec |
 
 The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults).
 
 ```json
 {
   "resources": {
-    "disks": {"workspace": "64GiB", "scratch": "32GiB", "home": "16GiB"}
+    "disks": {"workspace": "64GiB", "scratch": "128GiB", "home": "16GiB"}
   }
 }
 ```
 
-- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=32GiB`.
+- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=128GiB`.
 - **The order is** the flag, the spec, the configuration, and the default of afakt. Use the first source with a value.
 - **The worker's configuration has an upper limit** for each disk. A larger request fails, and the message gives the limit.
 - **Sizes are powers of two, from 2 GiB.** Another value rounds up, and `view` shows the result. Each size needs a template, as the next section explains.
@@ -335,12 +335,6 @@ A local workload has four disks: base, scratch, work, and the image. [Storage in
 
 ## Open questions
 
-The first four come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
-
-- **Does the guest get a system disk of its own?** Recommendation: yes. It's the only option that covers each way in which a container can fill a disk. A disk for `/tmp` alone doesn't, and the guest's own files in memory would use up the memory of the workload.
-- **Do all sizes go into `resources.disks`, with `--disk NAME=SIZE`?** Recommendation: yes.
-- **Do sizes round up to powers of two?** Recommendation: yes. Otherwise, each odd size needs a template of its own.
-- **Are 32, 16, and 16 GiB good defaults for workspace, home, and scratch?** Recommendation: yes, until there are measurements. The number that counts is the largest home folder of a real project, doubled.
 - **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as described. With random nonces, nobody could see which parts changed, but afakt would send the whole disk each time.
 - **Does a worker refuse to start with unencrypted swap?** Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
 - **Do warm machines get their scratch disk at boot?** containerd and the services of add-ons start then, and need their folders on it. Recommendation: yes, in the default size, as described. The other way is to start them late, after the disk has arrived. A machine from the pool would then be less ready, and the guest agent would have to hold back services.

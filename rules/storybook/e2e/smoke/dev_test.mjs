@@ -23,6 +23,10 @@
 // when the CSS file is deleted and an update when its new content is there, and
 // refuse to start when the file is missing.
 //
+// With the consumer's add-ons (AFAKT_SMOKE_ADDONS), the server must compile
+// src/Docs.mdx, which only addon-docs does, serve what that page imports, and
+// run the preset of the add-on in .storybook/addon.
+//
 // Usage: dev_test.mjs [--refusals] <dev binary> <launcher binary> <base> <file>...
 
 import { spawn } from "node:child_process";
@@ -406,6 +410,13 @@ async function checkGenerated() {
   if (!(await until(() => messages.length > 0))) {
     failures.push("generated: the HMR socket never connected");
   }
+  // A package that Vite first finds in the story's request makes it pre-bundle
+  // again and reload the page. That isn't the deletion's doing, so wait until
+  // the socket has been quiet.
+  for (let seen = -1, waits = 0; seen !== messages.length && waits < 10; waits += 1) {
+    seen = messages.length;
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
   const file = join(own.TEST_SRCDIR, css);
   // The server may serve from a generated file's directory, which a
   // neighbour that no module imports shows.
@@ -434,6 +445,30 @@ async function checkGenerated() {
 }
 if (generated.length > 0 && status === 200) {
   await checkGenerated().catch((error) => failures.push(`generated: ${error.stack}`));
+}
+async function checkAddons() {
+  if (!(await (await fetch(`${url}iframe.html`)).text()).includes('name="smoke-addon"')) {
+    failures.push("add-ons: the preset in .storybook/addon didn't run");
+  }
+  const page = await fetch(`${origin}${base}@fs${join(workspace, pkg, "src", "Docs.mdx")}?import`);
+  const body = await page.text();
+  if (page.status !== 200 || !body.includes("_createMdxContent")) {
+    failures.push(`add-ons: Docs.mdx didn't compile: ${page.status}\n${body.slice(0, 600)}`);
+    return;
+  }
+  const imports = [...body.matchAll(/(?:from|import) "(\/[^"]+)"/g)].map((match) => match[1]);
+  if (imports.length === 0) {
+    failures.push(`add-ons: Docs.mdx imports nothing:\n${body.slice(0, 600)}`);
+  }
+  for (const path of imports) {
+    const { status: got } = await fetch(`${origin}${path}`);
+    if (got !== 200) {
+      failures.push(`add-ons: ${path}, which Docs.mdx imports, answered ${got}`);
+    }
+  }
+}
+if (process.env.AFAKT_SMOKE_ADDONS === "1" && status === 200) {
+  await checkAddons().catch((error) => failures.push(`add-ons: ${error.stack}`));
 }
 // Each answer, or the error that came instead.
 async function answer(path) {

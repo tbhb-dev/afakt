@@ -86,9 +86,7 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 
 func newID(prefix string) string {
 	// A ULID is what a TypeID has after its prefix, in upper case.
-	id := strings.TrimPrefix(typeid.New(prefix, time.Now()), prefix+"_")
-
-	return prefix + "_" + strings.ToUpper(id)
+	return prefix + "_" + strings.ToUpper(typeid.Suffix(time.Now()))
 }
 
 // Call runs one method in the guest, and decodes the answer into result, which

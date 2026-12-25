@@ -33,3 +33,4 @@ The user's workloads.
 - Workload controlled from another account ([R5](../threats/control-from-another-account.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
 - GitHub packages token misused ([R11](../threats/packages-token-misuse.md))
+- Telemetry read by others ([R13](../threats/telemetry-read-by-others.md))

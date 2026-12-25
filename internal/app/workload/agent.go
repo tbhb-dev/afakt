@@ -4,9 +4,11 @@
 package workload
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -29,6 +31,9 @@ type RunMain func(
 // Agent runs coding agents in workloads.
 type Agent struct {
 	Run RunMain
+	// Log gets the reason of a failed start. Nil uses the default logger.
+	//exhaustruct:optional
+	Log *slog.Logger
 }
 
 // Launch validates the request and runs its agent once. The caller's context
@@ -63,6 +68,12 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 
 	truncated := len(stdout) > maxStdout || len(stderr) > maxStderr
 	result.Outcome, result.Reason = conclude(ctx, code, err, truncated)
+
+	// The result holds only a stable word, so this log has why the start failed.
+	if errors.Is(err, workload.ErrNotStarted) {
+		cmp.Or(a.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
+			"launch", launch.LaunchID, "reason", err)
+	}
 
 	return result
 }
