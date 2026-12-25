@@ -189,11 +189,9 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	}
 
 	now := time.Now()
-	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
-		expired := record.Expiry == secret.ExpiryExact && !now.Before(record.ExpiresAt)
 
-		return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
-			record.State == secret.Deleted || record.State == secret.Unchecked || expired
+	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
+		return imageTokenExcluded(record, projectID, now)
 	})
 	if len(tokens) == 0 {
 		return Grant{}, ErrNoImageToken
@@ -215,6 +213,13 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	}
 
 	return grant, err
+}
+
+func imageTokenExcluded(record secret.Secret, projectID string, now time.Time) bool {
+	expired := record.Expiry == secret.ExpiryExact && !now.Before(record.ExpiresAt)
+
+	return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
+		record.State == secret.Deleted || record.State == secret.Unchecked || expired
 }
 
 // Recover deletes the values that an interrupted Create left without a record.

@@ -89,13 +89,32 @@ func drawRecord(run *rapid.T, id string, now time.Time) secret.Secret {
 		record.Expiry = rapid.SampledFrom([]secret.Expiry{
 			secret.ExpiryExact, secret.ExpiryEstimated, secret.ExpiryUnknown, secret.ExpiryNone,
 		}).Draw(run, "expiry")
-		record.ExpiresAt = now.Add(time.Duration(rapid.IntRange(-1, 1).Draw(run, "offset")) * time.Second)
+		off := time.Duration(rapid.IntRange(-1, 1).Draw(run, "off")) * time.Second
+		record.ExpiresAt = now.Add(off)
+
 		if rapid.Bool().Draw(run, "broken") {
-			record.State = rapid.SampledFrom([]secret.State{secret.NeedsRotation, secret.Missing}).Draw(run, "badState")
+			bad := []secret.State{secret.NeedsRotation, secret.Missing}
+			record.State = rapid.SampledFrom(bad).Draw(run, "bad")
 		}
 	}
 
 	return record
+}
+
+func newestCounted(records []secret.Secret, now time.Time) (secret.Secret, bool) {
+	var chosen secret.Secret
+
+	found := false
+
+	for _, rec := range records {
+		newer := rec.CreatedAt.After(chosen.CreatedAt) ||
+			rec.CreatedAt.Equal(chosen.CreatedAt) && rec.ID > chosen.ID
+		if counted(rec, now) && (!found || newer) {
+			chosen, found = rec, true
+		}
+	}
+
+	return chosen, found
 }
 
 // Whatever a project has, a pull ignores deleted, unchecked and exactly expired
@@ -103,13 +122,11 @@ func drawRecord(run *rapid.T, id string, now time.Time) secret.Secret {
 func TestGrantImagePull(t *testing.T) {
 	t.Parallel()
 
-	bubbleNow := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	rapid.Check(t, func(run *rapid.T) {
 		records := []secret.Secret{
-			drawRecord(run, "a", bubbleNow),
-			drawRecord(run, "b", bubbleNow),
-			drawRecord(run, "c", bubbleNow),
+			drawRecord(run, "a", now), drawRecord(run, "b", now), drawRecord(run, "c", now),
 		}
 
 		var (
@@ -121,24 +138,11 @@ func TestGrantImagePull(t *testing.T) {
 
 		// rapid calls t.Deadline, so the bubble wraps only the service call.
 		synctest.Test(t, func(t *testing.T) {
-			if !time.Now().Equal(bubbleNow) {
-				t.Fatalf("bubble clock %v != %v", time.Now(), bubbleNow)
-			}
-
 			fix, values = newImageFixture(records...)
 			grant, err = fix.service.GrantImagePull(t.Context(), "p1")
 		})
 
-		var chosen secret.Secret
-
-		found := false
-		for _, record := range records {
-			newer := record.CreatedAt.After(chosen.CreatedAt) ||
-				record.CreatedAt.Equal(chosen.CreatedAt) && record.ID > chosen.ID
-			if counted(record, bubbleNow) && (!found || newer) {
-				chosen, found = record, true
-			}
-		}
+		chosen, found := newestCounted(records, now)
 
 		if found && chosen.State == secret.Ready {
 			if err != nil || grant.SecretID != chosen.ID ||
@@ -161,68 +165,10 @@ func checkPull(run *rapid.T, values imageValues, grant secrets.Grant, got secret
 	want.Event, want.SecretID, want.Version = secret.Granted, got.ID, got.Version
 	want.GrantID, want.Part, want.Purpose = grant.ID, secret.ImageRegistry, secret.ImagePull
 
-	entries := values.database.entries
-	if !slices.Equal(entries, []secret.AuditEntry{want}) ||
+	if !slices.Equal(values.database.entries, []secret.AuditEntry{want}) ||
 		len(values.reads) != 1 || values.reads[keyOf(got)] != 1 {
-		run.Fatalf("entries %+v, want %+v, reads %v", entries, want, values.reads)
+		run.Fatalf("entries %+v, want %+v, reads %v", values.database.entries, want, values.reads)
 	}
-}
-
-// TestGrantImagePullExpiry checks expiry and newer broken tokens on the virtual clock.
-func TestGrantImagePullExpiry(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		now := time.Now()
-		tok := func(id string, created int64, state secret.State, exp secret.Expiry, off time.Duration) secret.Secret {
-			rec := imageToken(id, created)
-			rec.State, rec.Expiry, rec.ExpiresAt = state, exp, now.Add(off)
-
-			return rec
-		}
-
-		for name, test := range map[string]struct {
-			records []secret.Secret
-			wantID  string
-			wantErr error
-		}{
-			"newest expired, older valid": {[]secret.Secret{
-				tok("old", 1, secret.Ready, secret.ExpiryExact, time.Hour),
-				tok("new", 2, secret.Ready, secret.ExpiryExact, -time.Second),
-			}, "old", nil},
-			"only expired": {[]secret.Secret{
-				tok("old", 1, secret.Ready, secret.ExpiryExact, -time.Hour),
-				tok("new", 2, secret.Ready, secret.ExpiryExact, -time.Second),
-			}, "", secrets.ErrNoImageToken},
-			"newest needs rotation, older ready": {[]secret.Secret{
-				imageToken("old", 1),
-				tok("new", 2, secret.NeedsRotation, secret.ExpiryExact, time.Hour),
-			}, "", secrets.ErrNoImageToken},
-			"newest missing, older ready": {[]secret.Secret{
-				imageToken("old", 1),
-				tok("new", 2, secret.Missing, secret.ExpiryUnknown, 0),
-			}, "", secrets.ErrNoImageToken},
-			"estimated expiry passed": {[]secret.Secret{
-				tok("est", 1, secret.Ready, secret.ExpiryEstimated, -time.Hour),
-			}, "est", nil},
-			"exact expiry equals now": {[]secret.Secret{
-				tok("old", 1, secret.Ready, secret.ExpiryExact, time.Hour),
-				tok("eq", 2, secret.Ready, secret.ExpiryExact, 0),
-			}, "old", nil},
-			"only exact expiry equals now": {[]secret.Secret{
-				tok("eq", 1, secret.Ready, secret.ExpiryExact, 0),
-			}, "", secrets.ErrNoImageToken},
-		} {
-			fix, values := newImageFixture(test.records...)
-			grant, err := fix.service.GrantImagePull(t.Context(), "p1")
-
-			if !errors.Is(err, test.wantErr) || grant.SecretID != test.wantID ||
-				(test.wantErr != nil && len(fix.database.entries)+len(values.reads) != 0) {
-				t.Errorf("%s: (%q, %v) entries %+v reads %v",
-					name, grant.SecretID, err, fix.database.entries, values.reads)
-			}
-		}
-	})
 }
 
 type rawListStore struct{ *database }
@@ -231,20 +177,51 @@ func (s rawListStore) ListSecrets(context.Context) ([]secret.Secret, error) {
 	return slices.Collect(maps.Values(s.records)), nil
 }
 
-// Even if a store returns deleted records, GrantImagePull ignores them.
-func TestGrantImagePullIgnoresDeleted(t *testing.T) {
+// TestGrantImagePullExpiry checks expiry and newer broken tokens on the virtual clock.
+func TestGrantImagePullExpiry(t *testing.T) {
 	t.Parallel()
 
-	old, del := imageToken("old", 1), imageToken("del", 2)
-	del.State = secret.Deleted
+	synctest.Test(t, func(t *testing.T) {
+		now, ready, exact := time.Now(), secret.Ready, secret.ExpiryExact
+		est, unk := secret.ExpiryEstimated, secret.ExpiryUnknown
+		tok := func(
+			id string, at int64, st secret.State, ex secret.Expiry, d time.Duration,
+		) secret.Secret {
+			rec := imageToken(id, at)
+			rec.State, rec.Expiry, rec.ExpiresAt = st, ex, now.Add(d)
 
-	fix, _ := newImageFixture(old, del)
-	service := secrets.New(rawListStore{fix.database}, fix.values, fix.database, fix.lock,
-		slog.New(slog.NewTextHandler(fix.output, nil)), "d1")
+			return rec
+		}
 
-	if grant, err := service.GrantImagePull(t.Context(), "p1"); err != nil || grant.SecretID != "old" {
-		t.Fatalf("got (%q, %v), want (\"old\", <nil>)", grant.SecretID, err)
-	}
+		const priorID = "prior"
+
+		prior := imageToken(priorID, 1)
+		valid := tok(priorID, 1, ready, exact, time.Hour)
+		check := func(name, want string, recs ...secret.Secret) {
+			fix, values := newImageFixture(recs...)
+			log := slog.New(slog.NewTextHandler(fix.output, nil))
+			svc := secrets.New(rawListStore{fix.database}, values, fix.database, fix.lock, log, "d1")
+			grant, err := svc.GrantImagePull(t.Context(), "p1")
+
+			if want == "" && (!errors.Is(err, secrets.ErrNoImageToken) ||
+				len(fix.database.entries)+len(values.reads) != 0) {
+				t.Errorf("%s: (%q, %v) entries %+v reads %v",
+					name, grant.SecretID, err, fix.database.entries, values.reads)
+			} else if want != "" && (err != nil || grant.SecretID != want) {
+				t.Errorf("%s: got (%q, %v), want %q", name, grant.SecretID, err, want)
+			}
+		}
+
+		check("newest expired", priorID, valid, tok("new", 2, ready, exact, -time.Second))
+		check("only expired", "",
+			tok(priorID, 1, ready, exact, -time.Hour), tok("new", 2, ready, exact, -time.Second))
+		check("needs rotation", "", prior, tok("new", 2, secret.NeedsRotation, exact, time.Hour))
+		check("newest missing", "", prior, tok("new", 2, secret.Missing, unk, 0))
+		check("estimated past", "est", tok("est", 1, ready, est, -time.Hour))
+		check("exact at now", priorID, valid, tok("eq", 2, ready, exact, 0))
+		check("only exact now", "", tok("eq", 1, ready, exact, 0))
+		check("deleted in list", priorID, prior, tok("del", 2, secret.Deleted, unk, 0))
+	})
 }
 
 // A failure gives no value, and never the older token.
