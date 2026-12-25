@@ -3,12 +3,14 @@ type: Constraint
 sources:
   - resource: https://docs.docker.com/engine/daemon/troubleshoot/
     title: Troubleshooting the Docker daemon, DNS resolver issues
+  - resource: https://docs.docker.com/engine/network/
+    title: Docker networking, DNS services
 x-afakt-id: 01majv3fb0e819y6vsp4hk0agf
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Docker
-  fact: doesn't provide containers with a DNS server on a loopback address from the system's settings
-x-afakt-consequence: Docker uses public DNS servers in its place. Questions from containers then go past a DNS server on the same system.
+  fact: doesn't provide containers on its default bridge network with a DNS server on a loopback address from the system's settings
+x-afakt-consequence: If the settings have no other server, Docker uses public ones. Questions from containers then go past a DNS server on the same system.
 x-afakt-platforms:
   - macOS
   - Linux

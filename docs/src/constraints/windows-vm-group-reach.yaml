@@ -4,7 +4,7 @@ sources:
   - resource: https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups
     title: Active Directory security groups, Hyper-V Administrators
 x-afakt-id: 01mafxg401e8hr7dh1d9wg9eaf
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Windows
   fact: allows a member of the Hyper-V Administrators group to control every virtual machine on the computer

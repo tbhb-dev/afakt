@@ -4,11 +4,11 @@ sources:
   - resource: https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains
     title: 'TN3137: On Mac keychain APIs and implementations'
 x-afakt-id: 01majv3fb8ffxrrw8bv6zfaddv
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: macOS
   fact: allows a background service outside a login session only the System keychain by default
-x-afakt-consequence: A service that keeps its secrets in a person's keychain has to run in that person's session.
+x-afakt-consequence: By default, a service that keeps its secrets in a person's keychain has to run in that person's session.
 x-afakt-platforms:
   - macOS
 x-afakt-look-again: A new major version of macOS
