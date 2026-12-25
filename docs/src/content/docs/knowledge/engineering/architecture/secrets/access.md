@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:44:00Z"
+  at: "2026-12-25T00:29:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:44:00Z"
+      at: "2026-12-25T00:29:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
