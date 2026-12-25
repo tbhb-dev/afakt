@@ -82,7 +82,6 @@ func guarded[T any](
 	}
 
 	result, err := safego.Run(ctx, task)
-
 	if err == nil {
 		return result, nil
 	}

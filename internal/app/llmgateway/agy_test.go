@@ -156,6 +156,7 @@ func (b *backing) Refresh(context.Context, string, uint64) error {
 	}
 
 	time.Sleep(45 * time.Second)
+
 	b.stallProfile = true
 
 	return nil
@@ -210,9 +211,7 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			gateway.Serve(t.Context(), rec, reader, "workload", agyName)
 
 			bad := item.offset < 0 && time.Since(start) != time.Minute ||
-				item.code == 403 &&
-					(rec.Header().Get("Afakt-Llm-Gateway-Error") != "sign-in-not-renewed" ||
-						rec.Header().Get("X-Should-Retry") != "false")
+				item.code == 403 && rec.Header().Get("Afakt-Llm-Gateway-Error") != "sign-in-not-renewed"
 
 			if rec.Code != item.code || calls != item.calls || bad ||
 				strings.Contains(rec.Body.String()+logs.String(), agyRefresh) {

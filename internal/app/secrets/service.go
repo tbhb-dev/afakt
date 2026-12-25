@@ -428,7 +428,6 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 	next := record.Version + 1
 	key := port.SecretKey(s.deployment, record.ID, next)
 	putErr := s.values.Put(ctx, key, value)
-
 	if putErr != nil {
 		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
 			<-pending.Done

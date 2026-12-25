@@ -712,13 +712,13 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 
 const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r","expiry":"2000-01-01T00:00:00Z"}}`
 
-const removedRecord = "tombstone"
+const removedRecord, lostRead = "tombstone", "unreadable"
 
 func TestRenewalRecovery(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
-		mode := rapid.SampledFrom([]string{"ack", "unreadable", "saved", removedRecord}).
+		mode := rapid.SampledFrom([]string{"ack", lostRead, "saved", removedRecord}).
 			Draw(draw, "fault")
 
 		synctest.Test(t, func(t *testing.T) { checkRenewal(t, mode) })
@@ -735,6 +735,7 @@ func checkRenewal(t *testing.T, mode string) {
 
 	vendor := provider(func(context.Context) error {
 		calls++
+
 		time.Sleep(time.Second)
 
 		return nil
@@ -750,7 +751,7 @@ func checkRenewal(t *testing.T, mode string) {
 	_ = creator.Refresh(leaving, "agy", 1)
 
 	err := creator.Refresh(ctx, "agy", 1)
-	if mode == "unreadable" {
+	if mode == lostRead {
 		if !errors.Is(err, errDown) || homes.active.Load() != 1 {
 			t.Fatal("uncertain move lost its result or home")
 		}
@@ -773,7 +774,8 @@ func checkRenewal(t *testing.T, mode string) {
 		t.Fatalf("version=%d, state=%s, error=%v", got.Version, got.State, err)
 	}
 
-	if calls > 1 || homes.active.Load() != 0 {
+	wantCalls := map[string]int{"ack": 1, lostRead: 1}[mode]
+	if calls != wantCalls || homes.active.Load() != 0 {
 		t.Fatalf("renewals=%d, homes=%d", calls, homes.active.Load())
 	}
 
@@ -788,7 +790,7 @@ func seedRenewal(ctx context.Context, fix fixture, mode string) {
 	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
 
 	switch mode {
-	case "unreadable":
+	case lostRead:
 		fix.database.afterMove, fix.database.moveErr = errDown, errDown
 	case "ack":
 		fix.database.moveErr = errDown
