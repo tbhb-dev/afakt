@@ -71,7 +71,7 @@ If the caller goes before the main process starts, the supervisor discards the w
 
 A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
-With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md).
+With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
 
 ### What to do
 

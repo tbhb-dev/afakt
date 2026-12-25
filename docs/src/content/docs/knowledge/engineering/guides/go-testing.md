@@ -61,7 +61,7 @@ Bazel runs the generated cases and the seeds of each fuzz target like any other 
 
 1. Add the binary to the `data` of the `go_test` target.
 2. Find it through `runfiles`.
-3. Start it with `testscript`, with a home folder, environment, and `PATH` of its own.
+3. Start it with a home folder, environment, and `PATH` of its own. Use `testscript` for a test that runs commands one after another and compares what they print. Use `os/exec` if a script can't do it, such as when the test kills the program in the middle of a migration.
 4. Compare each output stream and the exit status with what you expect.
 
 If the program calls another one, build a small helper and put it on that `PATH`.
@@ -99,7 +99,7 @@ find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec ca
 .bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
 ```
 
-Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
+Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. If ten or more of them can run, write tests until at least 80% do.
 
 On a Mac, these commands leave out the tests that use cgo. `bazelisk run //cmd/af -- pr check` counts them too.
 
