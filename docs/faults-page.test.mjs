@@ -213,6 +213,23 @@ try {
     assert.equal(await result.textContent(), found.length ? `${found.length - old} of ${active} faults${old ? ` and ${old} retired` : ""}` : "No faults match", words)
   }
   const pasted = "error: failure: server: listen on /tmp/example/s.sock: server-already-running: a program answers on this socket"
+  // Going back brings it back anyway, and so does loading the page again.
+  await fill(pasted)
+  const [first] = await listed()
+  await page.locator(`.catalog a[href="${first}"]`).click()
+  await page.waitForURL(new URL(first, list).href)
+  for (const again of [() => page.goBack(), () => page.reload()]) {
+    await again()
+    await result.filter({ hasText: / of / }).waitFor()
+    assert.equal(page.url(), list)
+    assert.equal(await search.inputValue(), pasted)
+    assert.equal((await listed())[0], first)
+  }
+  // The link to the page itself starts again with the whole list.
+  const [link] = await page.locator(`a[href="${new URL(list).pathname}"]:visible`).all()
+  await Promise.all([page.waitForEvent("load"), link.click()])
+  assert.equal(await search.inputValue(), "")
+  assert.deepEqual(await listed(), built.map(({ path }) => path))
   await page.goto(`${list}?${new URLSearchParams({ q: pasted, system: "server" })}`)
   await page.waitForURL(`${list}?system=server`)
   assert.equal(await search.inputValue(), pasted)
@@ -227,6 +244,7 @@ try {
 
   await fill("zzz")
   await result.filter({ hasText: "No faults match" }).waitFor()
+  await clear.click()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(list)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No sideways scroll on a phone")
