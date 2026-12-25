@@ -63,25 +63,20 @@ function asList(name: string, value: unknown): unknown[] | undefined {
 }
 
 function diffList(before: unknown[], now: unknown[]) {
-  const added = [...now]
-  const removed: unknown[] = []
-  let same = 0
-  for (const item of before) {
-    const index = added.findIndex(other => isDeepStrictEqual(item, other))
-    if (index === -1) removed.push(item)
-    else {
-      added.splice(index, 1)
-      same++
-    }
+  // For each old item that is still there, its place in the new list.
+  const kept: number[] = []
+  const removed = before.filter(item => {
+    const place = now.findIndex((other, i) => !kept.includes(i) && isDeepStrictEqual(item, other))
+    if (place !== -1) kept.push(place)
+    return place === -1
+  })
+  const added = now.filter((_, i) => !kept.includes(i))
+  // A place that doesn't rise means that items of both lists changed their order.
+  if (kept.some((place, i) => place < kept[i - 1]!)) {
+    return { before, now, note: removed.length || added.length ? "The order changed, and items changed, too." : "Only the order changed." }
   }
-  if (removed.length === 0 && added.length === 0 && !isDeepStrictEqual(before, now)) {
-    return { before, now, note: "Only the order changed." }
-  }
-  return {
-    before: removed,
-    now: added,
-    note: same ? `${same} ${same === 1 ? "other is" : "others are"} the same.` : undefined,
-  }
+  const same = kept.length
+  return { before: removed, now: added, note: same ? `${same} ${same === 1 ? "other is" : "others are"} the same.` : undefined }
 }
 
 function relationTarget(value: unknown, file: string, today: Map<string, Record<string, unknown>>, address?: string): InlinePart[] {

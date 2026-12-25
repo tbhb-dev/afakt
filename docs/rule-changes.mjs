@@ -67,7 +67,7 @@ if (local.length) changes.push({ files: Object.fromEntries(local.map(path => [pa
 const known = new Set()
 const remember = (path, text) => {
   known.add(path.slice(0, -5))
-  for (const [, id] of (text ?? "").matchAll(/^  ([a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9]{3}):/gm)) known.add(id)
+  for (const [, id] of (text ?? "").matchAll(/^  ["']?([a-z][a-z0-9]*(?:-[a-z0-9]+)*-[0-9]{3})['"]?:/gm)) known.add(id)
 }
 for (const [path, text] of Object.entries(published)) remember(path, text)
 for (const { files } of changes) for (const [path, [a, b]] of Object.entries(files)) { remember(path, a); remember(path, b) }

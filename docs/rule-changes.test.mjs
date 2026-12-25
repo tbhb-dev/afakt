@@ -50,7 +50,7 @@ try {
   git("init", "-q", "-b", "main")
   for (const [key, value] of [["user.name", "Test"], ["user.email", "test@example.com"], ["commit.gpgsign", "false"]]) git("config", key, value)
   write(".gitignore", "/docs/rule-changes.json\n/docs/rules-confirmed.json\n")
-  const [a1, a2, a3] = ["  go-002:\n    old\n  go-009:\n    a\n", "  go-009:\n    a2\n", "  go-009:\n    a3\n  go-010:\n    new\n"].map(s => `x-afakt-rules:\n${s}`)
+  const [a1, a2, a3] = ["  'go-002':\n    old\n  go-009:\n    a\n", "  go-009:\n    a2\n", "  go-009:\n    a3\n  \"go-010\":\n    new\n"].map(s => `x-afakt-rules:\n${s}`)
   rule("engineering/go", a1)
   rule("engineering/go/testing", "b\n")
   const start = commit("Start")

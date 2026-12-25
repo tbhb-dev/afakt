@@ -158,21 +158,24 @@ for (const [field, label] of Object.entries({ title: "Title", description: "Desc
   assert.equal(fieldOf(go(undefined, { [field]: "old" }), go(undefined, { [field]: ["x"] })).label, label, field)
 }
 
-// List diffs for exceptions, retired rules, relations, and checks: added, removed, changed, duplicate, reordered.
+// List diffs for exceptions, retired rules, relations, and checks. A case without wanted items wants both lists whole.
 const texts = items => items.map(item => item.map(line => line.map(part => part.value ?? part.label.map(p => p.value).join("")).join("")).join(" — "))
-for (const [field, a, b, c, isRule] of [
-  ["x-afakt-exceptions", "One.", "Two.", "Three."],
-  ["x-afakt-retired-rules", "go-002", "go-003", "go-004"],
-  ["verification", { method: "inspection", shows: "One." }, { method: "inspection", shows: "Two." }, { method: "inspection", shows: "Three." }, true],
-  ["x-afakt-relations", "https://a.example", "https://b.example", "https://c.example"],
+const mixed = "The order changed, and items changed, too."
+for (const [field, a, b, c, d, isRule] of [
+  ["x-afakt-exceptions", "One.", "Two.", "Three.", "Four."],
+  ["x-afakt-retired-rules", "go-002", "go-003", "go-004", "go-005"],
+  ["verification", { method: "inspection", shows: "One." }, { method: "inspection", shows: "Two." }, { method: "inspection", shows: "Three." }, { method: "inspection", shows: "Four." }, true],
+  ["x-afakt-relations", "https://a.example", "https://b.example", "https://c.example", "https://d.example"],
 ]) {
   const wrap = items => field === "x-afakt-relations" ? { "see-also": items } : items
   const state = val => isRule ? go({ "go-001": { ...rule, [field]: val } }) : go(undefined, { [field]: val })
   const fmt = x => field === "x-afakt-relations" ? `See also ${x}` : typeof x === "string" ? x : `Review — ${x.shows}`
-  for (const [name, before, now, note, wantB, wantN] of [
+  for (const [name, before, now, note, wantB = before, wantN = now] of [
     ["added", [a, b], [a, b, c], "2 others are the same.", [], [c]], ["removed", [a, b, c], [a, b], "2 others are the same.", [c], []],
     ["changed", [a, b], [a, c], "1 other is the same.", [b], [c]], ["duplicate", [a, b], [a, a, b], "2 others are the same.", [], [a]],
-    ["reordered", [a, b], [b, a], "Only the order changed.", [a, b], [b, a]],
+    ["reordered", [a, b], [b, a], "Only the order changed."],
+    ["swapped, one edited", [a, b, c], [b, a, d], mixed], ["swapped, one added", [a, b], [b, a, c], mixed],
+    ["swapped, one removed", [a, b, c], [b, a], mixed], ["one of a pair moved", [a, b, a, c], [a, a, b, d], mixed],
   ]) {
     const f = fieldOf(state(wrap(before)), state(wrap(now)))
     assert.deepEqual({ note: f.note, before: texts(f.before), now: texts(f.now) }, { note, before: wantB.map(fmt), now: wantN.map(fmt) }, `${field}: ${name}`)
