@@ -76,12 +76,7 @@ utils:
               - any:
                   - precedes: {stopBy: {matches: goes-on-after-a-success}, matches: leaves}
                   - precedes:
-                      # A heartbeat may keep its error for a later look, as in err = beat().
-                      stopBy:
-                        any:
-                          - {matches: goes-on-after-a-success}
-                          - {matches: works}
-                          - {kind: assignment_statement, regex: '^\w*[eE]rr = [\w.]+\('}
+                      stopBy: {any: [{matches: goes-on-after-a-success}, {matches: works}]}
                       matches: leaves-in-an-if
   takes-the-error:
     has:

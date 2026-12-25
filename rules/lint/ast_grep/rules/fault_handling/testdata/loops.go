@@ -306,19 +306,19 @@ func beatsUntilTheShutdown(ctx context.Context, ticker *time.Ticker) {
 	}
 }
 
-// The heartbeat returns a value, and a separate check ends the loop.
-func keepsTheErrorOfABeat(ctx context.Context, ticker *time.Ticker) {
-	for {
-		<-ticker.C
+// The second call can be the one that's tried again, so an assignment isn't work.
+func pingsUntilItIsReady(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
 
 		err := connect(ctx)
 		if err != nil {
 			continue
 		}
 
-		err = beat()
+		err = ping(ctx)
 
-		if draining() {
+		if ready() {
 			return
 		}
 	}
