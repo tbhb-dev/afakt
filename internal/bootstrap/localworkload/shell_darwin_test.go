@@ -229,17 +229,15 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	guest := newWaitingGuest()
+	guest, signals := newWaitingGuest(), make(chan os.Signal)
 
 	go func() {
 		<-guest.starting
-		cancel()
+
+		signals <- os.Interrupt
 	}()
 
-	_, err = interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, signals)
 	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
 		t.Fatalf("error %v", err)
 	}

@@ -284,13 +284,13 @@ func route(t *testing.T, handle *guest, listener net.Listener) *playedGuest {
 	t.Helper()
 
 	played := &playedGuest{Backend: nil, signals: make(chan guestv1.SignalParams, 1)}
-	supervise(t, handle, listener, played)
+	respond(t, handle, listener, played)
 
 	return played
 }
 
-// supervise has backend answer the requests to listener.
-func supervise(t *testing.T, handle *guest, listener net.Listener, backend control.Backend) {
+// respond has backend answer the requests to listener.
+func respond(t *testing.T, handle *guest, listener net.Listener, backend control.Backend) {
 	t.Helper()
 
 	router, err := control.NewRouter(backend, slog.New(slog.DiscardHandler))
@@ -589,7 +589,7 @@ func TestInterruptedStart(t *testing.T) {
 	played := new(slowGuest)
 	played.commands, played.reached = make(map[string]time.Time), func(string) {}
 
-	supervise(t, handle, listener, played)
+	respond(t, handle, listener, played)
 
 	other := handle.begin(t.Context(), command, io.Discard)
 

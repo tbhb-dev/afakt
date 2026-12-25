@@ -228,9 +228,11 @@ func (t *task) abandon(ctx context.Context) {
 
 	answer, ok := errors.AsType[*control.Error](err)
 	if ok && answer.Data.Reason == "no_such_task" {
-		time.Sleep(askAgain)
-
-		_ = t.signal(ctx, workload.Kill)
+		select {
+		case <-ctx.Done():
+		case <-time.After(askAgain):
+			_ = t.signal(ctx, workload.Kill)
+		}
 	}
 }
 

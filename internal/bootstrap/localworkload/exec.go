@@ -112,8 +112,8 @@ func guestSignal(sig os.Signal) workload.Signal {
 }
 
 // begin returns the result of start. A signal or the end of ctx cancels the start,
-// and begin then waits for it to clean up. A second signal ends that wait. If the
-// command has started all the same, begin kills it.
+// and begin then waits for it to clean up. If the command has started all the same,
+// begin kills it. A second signal ends either wait.
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func begin(
@@ -138,11 +138,13 @@ func begin(
 				return found.value, found.err
 			}
 
-			if found.err == nil {
-				_ = found.value.Signal(workload.Kill) // It bounds its own wait.
+			if found.err != nil {
+				return nil, interruption(maybeStarted)
 			}
 
-			return nil, interruption(maybeStarted)
+			started = async(func() (port.Process, error) {
+				return nil, errors.Join(context.Canceled, found.value.Signal(workload.Kill))
+			})
 		}
 
 		cancel()

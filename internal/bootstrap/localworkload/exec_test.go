@@ -343,6 +343,36 @@ func TestExecInterruptedDuringStart(t *testing.T) {
 	}
 }
 
+// A second signal also ends the wait for a kill that the workload doesn't answer.
+func TestInterruptedDuringKill(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		t.Helper()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		proc := killable{Process: nil, sent: make(chan workload.Signal)}
+		signals := make(chan os.Signal)
+
+		go func() {
+			signals <- os.Interrupt
+
+			synctest.Wait() // The kill waits now, because nobody takes it.
+
+			signals <- os.Interrupt
+		}()
+
+		_, err := begin(t.Context(), signals, cancel, func() (port.Process, error) {
+			<-ctx.Done()
+
+			return proc, nil
+		})
+		if sig := <-proc.sent; sig != workload.Kill || fmt.Sprint(err) != maybeStarted {
+			t.Errorf("signal %v, error %v", sig, err)
+		}
+	})
+}
+
 func (test startCase) check(t *testing.T, starts bool) {
 	t.Helper()
 
