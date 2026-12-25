@@ -56,7 +56,7 @@ afakt doesn't prevent it, and doesn't check the collector before a command start
 
 ## Detection
 
-The records are missing at the collector. `afakt` itself doesn't show it.
+None from `afakt`. The records are missing at the collector.
 
 ## Handling
 

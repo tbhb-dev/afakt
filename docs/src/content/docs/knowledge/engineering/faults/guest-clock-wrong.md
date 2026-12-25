@@ -64,7 +64,7 @@ For the two connections of afakt's own, the long validity of the certificates.
 
 ## Detection
 
-None from afakt. In the workload, a program may say that a certificate isn't valid yet.
+None from afakt. In the workload, a program may refuse a certificate that isn't valid yet. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
 
 ## Handling
 

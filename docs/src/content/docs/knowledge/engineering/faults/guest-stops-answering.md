@@ -96,7 +96,7 @@ The container has a memory limit of 384 MiB less than the guest's total, about 5
 
 ## Detection
 
-A new `exec` or `shell` prints nothing for 60 seconds. Then it says that the workload is running and doesn't answer. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. The second line can come late, by about a quarter of the silence. None of this names memory as the reason.
+A new `exec` or `shell` prints nothing for 60 seconds. Then it says `it's running and doesn't answer, so no command was started: try again later`. A command that already runs doesn't end, and doesn't print anything. `list` still shows the workload as `running`. The supervisor's log says `the guest doesn't answer: the workload keeps running`, and `the guest answers again` if it recovers. The second line can come late, by about a quarter of the silence. None of this names memory as the reason.
 
 A guest with the limit answers when memory runs out, and a program ends with status 137. [Another page](workload-memory-full.md) says how to recognize that.
 
