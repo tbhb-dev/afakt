@@ -220,7 +220,7 @@ Some IPv6 addresses contain an IPv4 address:
 
 The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses.
 
-A workload uses the afakt server only through internal names, so the server's addresses are there too. afakt reads these addresses again for each check, and if it can't list them, it refuses the connection.
+A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection.
 
 Some cases aren't covered:
 

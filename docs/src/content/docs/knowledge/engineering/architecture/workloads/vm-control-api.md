@@ -733,7 +733,7 @@ Bytes don't fit into 64 KiB messages. A slow command shouldn't hold up a `shutdo
 | Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
 | Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
 
-This time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. That also ends the input. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
+For a task and a port, the time starts when the guest's answer arrives. A task gets 60 seconds, so that a short pause of the guest doesn't cost it. If the output stream doesn't open in time, the command loses its output. That also ends the input. Without the input stream, the command runs without input. A transfer's tunnel can come as long as its call is open.
 
 | Status | Meaning |
 | --- | --- |

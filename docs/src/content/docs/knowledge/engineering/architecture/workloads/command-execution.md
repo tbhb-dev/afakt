@@ -304,7 +304,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | Property | Value |
 | --- | --- |
 | Name | `debug-` and an ID |
-| Image | afakt's [toolbox](container-images.md), with BusyBox, `strace`, `gdb`, `procps`, and `iproute2`. `--image` picks another. Both are read-only disks. Each boot [attaches the toolbox](container-images.md#downloads-that-remain-in-the-guest). Another image follows when somebody asks for it (proposed) |
+| Image | afakt's [toolbox](container-images.md), with BusyBox, `strace`, `gdb`, `procps`, and `iproute2`. `--image` picks another. Both are read-only disks. Each boot [attaches the toolbox](container-images.md#downloads-that-remain-in-the-guest) (proposed). Another image follows when somebody asks for it (proposed) |
 | User | Root, with the default 14 capabilities and `SYS_PTRACE` |
 | Processes | Sees and can trace those of the target. `-c` picks the target |
 | Files | Its own. Those of the target are in `/proc/1/root` |

@@ -42,13 +42,13 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one every three to five months.
+afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
 
 Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
 ### The systemd unit
 
-Each supervisor gets a transient service from the [user's systemd manager](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html). The worker requests it, without being root.
+Each supervisor gets a transient service from the [user's systemd manager](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html). The worker requests it, which doesn't take root rights.
 
 | Setting | Reason |
 | --- | --- |
@@ -89,7 +89,7 @@ From the outside in, these layers surround the hypervisor process, and an ordina
 | afakt's launcher | Applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html) and a [seccomp](https://docs.kernel.org/userspace-api/seccomp_filter.html) filter, then becomes `cloud-hypervisor` |
 | `cloud-hypervisor` | Applies [filters for each of its threads](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/seccomp.md) and [its own Landlock rules](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/landlock.md) |
 
-**`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor could connect to the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
+**`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor connected to the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
 
 The launcher is `afakt-workload` in another mode, and not a separate program. The [launcher in a container](container-init.md#the-launcher) is a different one. This one has two steps, one outside and one inside of `bubblewrap`:
 
