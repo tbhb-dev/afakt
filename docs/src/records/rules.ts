@@ -75,7 +75,7 @@ export async function topic({ id, data }: Rules) {
   return {
     path, href, title: data.title, description: data.description, state: data["x-afakt-rules-status"],
     scope: prose(data["x-afakt-scope"]),
-    rules: data["x-afakt-rules-status"] === "retired" ? [] : Object.entries(data["x-afakt-rules"]).sort(([a], [b]) => a.localeCompare(b)).map(([id, rule]) => ({
+    rules: Object.entries(data["x-afakt-rules"]).sort(([a], [b]) => a.localeCompare(b)).map(([id, rule]) => ({
       id, href: `${href}#${id}`, level: rule.level, rule: prose(rule.rule), reason: prose(rule.reason),
       verification: rule.verification.map(check => ({
         method: check.method, program: check.method === "test" ? check.program : undefined, shows: prose(check.shows),

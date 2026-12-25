@@ -11,6 +11,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,8 @@ type Site struct {
 
 	List string // The address of the signed list.
 	Root []byte // The list's first root file.
+	// Authority is the certificate of both servers, for another process.
+	Authority []byte
 	// Age is how long ago Publish signs the list.
 	Age time.Duration
 
@@ -60,9 +63,14 @@ func New(tb testing.TB) *Site {
 	server := httptest.NewTLSServer(http.FileServer(http.Dir(folder)))
 	tb.Cleanup(server.Close)
 
+	var certificate pem.Block
+
+	certificate.Type, certificate.Bytes = "CERTIFICATE", server.Certificate().Raw
+
 	return &Site{
 		Registry: vmimagetest.New(tb), List: server.URL, Root: root,
-		folder: folder, key: key, last: 0, Age: 0,
+		Authority: pem.EncodeToMemory(&certificate),
+		folder:    folder, key: key, last: 0, Age: 0,
 	}
 }
 

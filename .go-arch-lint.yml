@@ -78,6 +78,7 @@ components:
   afaktup_install: {in: internal/cmd/afaktup/install}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
+  afaktup_standin: {in: test/e2e/afaktup/standin}
   cmd_workload: {in: cmd/afakt-workload}
   workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
   cmd_watchdog: {in: cmd/afakt-watchdog}
@@ -545,7 +546,8 @@ deps:
   afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app, cmdutil], canUse: [cobra]}
   afaktup_install: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
-  afaktup_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  afaktup_e2e: {mayDependOn: [driver_programs_host, out_releasetest, s_testkit], canUse: [testscript]}
+  afaktup_standin: {mayDependOn: [afaktup, boot_afaktup, out_releasetest, s_program]}
 
   boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, out_kbcue, boot_kb]}
   boot_server:
