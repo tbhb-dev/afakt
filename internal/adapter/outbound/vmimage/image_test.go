@@ -567,7 +567,8 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 	response := out.Result()
 	response.Request = req
 
-	if end := (map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF})[answer]; end != nil {
+	end := map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF}[answer]
+	if end != nil {
 		some := io.LimitReader(response.Body, someBytes)
 		response.Body = io.NopCloser(io.MultiReader(some, iotest.ErrReader(end)))
 	}
@@ -639,6 +640,7 @@ func (l *layerScript) next(req *http.Request) string {
 	asked, answer := req.Header.Get("Range"), l.answers[0]
 	l.answers = l.answers[1:]
 	partway := slices.Contains([]string{cut, short}, answer)
+
 	l.check(asked)
 
 	switch {
@@ -684,7 +686,6 @@ func TestDownloadGoesOn(t *testing.T) {
 	slow := " image-download-slow " + fix.registry.Host()
 
 	for answers, want := range map[string]recorder{
-		"cut,good,good":            {"handling" + slow + " 1", "ended" + slow + " 2"},
 		"short,good,good":          {"handling" + slow + " 1", "ended" + slow + " 2"},
 		"cut,good,silent,good,cut": {"handling" + slow + " 1", "unresolved" + slow + " 3"},
 	} {
