@@ -25,6 +25,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/support/faults/http_test.go#TestSilence"
     shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/retention_test.go#TestBootOutlastsDownload"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [download-held-by-another.md]
@@ -32,7 +34,7 @@ x-afakt-code:
   - file: internal/support/faults/http.go
     names: [RoundTrip, ErrSilent]
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [silenceLimit, downloadLimit, place, body]
+    names: [silenceLimit, DownloadLimit, place, body]
   - file: internal/adapter/outbound/vmimage/progress.go
     names: [transfer]
   - file: internal/workflow/workload.go
@@ -67,7 +69,7 @@ A terminal shows the progress of each download. The `run` caller with redirected
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 2 hours for each attempt.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 7 hours for the whole boot, so one download can take its 6 hours. All parts of the images and all attempts share that time. After a failed download, it doesn't try again. Another attempt, such as after a worker that dies, gets what's left of the time.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
@@ -77,4 +79,4 @@ Wait, or cancel with Ctrl-C and try again on a faster connection.
 
 ### Not built yet
 
-A registry that sends one byte at a time can hold a `create` for 6 hours for each part, unless someone cancels it.
+A registry that sends one byte at a time can hold a `create` for 6 hours for each part, unless someone cancels it. A worker's create ends after 7 hours.
