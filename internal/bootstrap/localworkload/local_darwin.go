@@ -81,7 +81,7 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
-	local.Cache, local.Sockets = paths.Cache, paths.Runtime
+	local.Cache, local.Sockets, local.Link = paths.Cache, paths.Runtime, paths.Link
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {
@@ -89,6 +89,17 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	return local, nil
+}
+
+// checkLink refuses a link.sock that no server can have, before anything boots. The
+// supervisor could only log it.
+func checkLink(path string) error {
+	if path == "" {
+		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
+			os.ErrInvalid)
+	}
+
+	return errors.Join(config.CheckSocket(path))
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
@@ -200,6 +211,15 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	local, err := provider(ctx)
 	if err != nil {
 		return "", err
+	}
+
+	if opts.LLMProfile != "" {
+		err = checkLink(local.Link)
+		if err != nil {
+			return "", err
+		}
+
+		local.Profile = opts.LLMProfile
 	}
 
 	local.Binary, err = program.Find("afakt-workload")
