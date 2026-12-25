@@ -100,7 +100,7 @@ The HTTP API has a 5-second read and write limit, so a slow API client can't hol
 
 ## Detection
 
-The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write makes no progress for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout.
+The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout.
 
 The check can miss a stuck request handler when the server still answers HTTP/2 pings.
 

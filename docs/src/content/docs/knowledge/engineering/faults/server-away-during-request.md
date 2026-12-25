@@ -62,7 +62,7 @@ The agent's program shows ``server-unavailable: the afakt server can't be reache
 
 If the supervisor can't connect, it sends a 503. A connection that opens but [stops answering](server-hangs.md) can give a 504 with code `server-hung` before the response head.
 
-If the server closes the connection while a request is in flight, the request fails with a connection error. An interrupted answer ends with a read error. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
+When the server shuts down and closes the connection, pending requests end with a connection error. A caller reading an answer sees it break off. The supervisor never repeats a request that the server may have received. Once the server is back, the next request works without a workload restart.
 
 Claude Code tries 10 more times, and waits longer before each try:
 

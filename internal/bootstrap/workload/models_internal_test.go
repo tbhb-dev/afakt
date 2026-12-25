@@ -400,6 +400,7 @@ func TestFrozenUpload(t *testing.T) {
 
 	link := modelLink(func(context.Context) (net.Conn, error) {
 		client, peer := net.Pipe()
+
 		t.Cleanup(func() { _ = peer.Close() })
 
 		// Fill a small buffer, then stop reading and keep the connection open.

@@ -150,23 +150,22 @@ type socket struct {
 // if the ping can't be written. The socket times out before Go's ping timer.
 //
 //nolint:wrapcheck // Pass through the socket's errors.
-func (s *socket) Read(p []byte) (int, error) {
+func (s *socket) Read(data []byte) (int, error) {
 	err := s.SetReadDeadline(time.Now().Add(linkTimeout))
 	if err != nil {
 		return 0, err
 	}
 
-	return s.result(s.Conn.Read(p))
+	return s.checkTimeout(s.Conn.Read(data))
 }
 
-func (s *socket) Write(p []byte) (int, error) {
-	return s.result(s.Conn.Write(p))
+func (s *socket) Write(data []byte) (int, error) {
+	return s.checkTimeout(s.Conn.Write(data))
 }
 
 func (s *socket) stalled() bool { return s != nil && s.timedOut.Load() }
 
-//nolint:wrapcheck // Pass through errors other than a stalled socket.
-func (s *socket) result(moved int, err error) (int, error) {
+func (s *socket) checkTimeout(moved int, err error) (int, error) {
 	if moved == 0 && errors.Is(err, os.ErrDeadlineExceeded) {
 		s.timedOut.Store(true)
 

@@ -180,7 +180,7 @@ That goes beyond a documented setting, so it's an open question below.
 
 An answer that keeps making progress can last for the rest of the launch, unless the caller leaves sooner.
 
-Pending requests on a [frozen server connection](../../faults/server-hangs.md) fail together after about 30 seconds without incoming bytes or a write that makes no progress for 30 seconds. A later attempt can open a new connection and has its own timeout. An answer in progress ends incomplete.
+Pending requests on a [frozen server connection](../../faults/server-hangs.md) fail together after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. A later attempt can open a new connection and has its own timeout. An answer in progress ends incomplete.
 
 **The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
 
