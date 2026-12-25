@@ -6,7 +6,7 @@ sidebar:
 description: Design interactive terminal prompts that keep people moving and never block scripts or agents.
 tags: [design-system, command-line]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -27,7 +27,7 @@ Prompt only in human mode with terminal input and terminal error output. Check [
 | Kind | Default behavior | When to use |
 | --- | --- | --- |
 | Safe confirmation (`[Y/n]`) | Pressing Enter accepts the safe continuation. | Offering a helpful next step, such as starting a missing provider sign-in. |
-| Destructive confirmation (`[y/N]`) | Pressing Enter declines. Never bind destructive consent to bare Enter. | Deleting a workload or revoking a credential that has no undo. |
+| Destructive confirmation (`[y/N]`) | Pressing Enter declines. Never bind destructive consent to bare Enter. | Deleting or overwriting more than what the command names. |
 | Pause (`Press Enter`) | Wait for Enter on a terminal. | Resume after a manual step. Skip the pause in unattended runs. |
 | Secret input | Hide all input, including its length. | Paste a token or key directly into the terminal. |
 | Text input | Single-line input with optional validation and visible format hint. | Naming a new profile or resource interactively. |
@@ -35,10 +35,10 @@ Prompt only in human mode with terminal input and terminal error output. Check [
 
 ## Destructive confirmation layout
 
-Follow [Labels and actions](/knowledge/design/content/labels-and-actions/) and [Command-line messages](/knowledge/design/content/command-line/). Identify the target, state the effect, say when there's no undo, and default to safety.
+Follow [Labels and actions](/knowledge/design/content/labels-and-actions/) and [Command-line messages](/knowledge/design/content/command-line/). Identify the target, state the effect, say when there's no undo, and default to safety. A command that deletes only what it names, such as `afakt workload delete --local ID`, doesn't ask (`ux-cli-human-024`).
 
 ```text
-Delete local workload wl-01j9 and its disks? You can't undo this change. [y/N]
+Delete 3 exited workloads and their disks? You can't undo this change. [y/N]
 ```
 
 If the caller declines or sends end of input, don't write a receipt and exit with status `2`. If the command runs with `--dry-run`, preview the deletion and never prompt. Reject `--yes` combined with `--dry-run`.
@@ -56,7 +56,7 @@ Checking token...
 ✓ Token verified.
 ✓ Saved secret "primary".
 ✓ Profile claude-code:primary is ready.
-Try it: afakt workload run --local --llm claude-code:primary -- claude
+Try it: afakt workload run --local --llm-profile primary -- claude
 ```
 
 With `--secret primary`, the profile uses the stored credential. To replace its value, run `afakt secret rotate primary`.

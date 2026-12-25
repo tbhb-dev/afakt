@@ -4,7 +4,7 @@ title: Web
 description: Accessible and fast browser apps and static sites, served with safe headers.
 x-afakt-id: 01mamj1dr1es2awdde4051bajf
 x-afakt-rules-status: approved
-x-afakt-scope: "This standard applies to any web project in this repository, including React apps, static sites that the shared static file server sends, Storybook, and documentation sites. Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest. An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.yaml), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone. Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first."
+x-afakt-scope: "This standard applies to any web project in this repository, including React apps, static sites, Storybook, and documentation sites. Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest. An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.yaml), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone. Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first."
 x-afakt-rules:
   web-001:
     level: must
@@ -137,7 +137,7 @@ x-afakt-rules:
   web-024:
     level: must
     rule: Cap initial route assets at 200 KiB gzip JavaScript and 50 KiB gzip CSS.
-    reason: The check fails when the entry route grows past its limit, before a release. [Performance-budgets](https://web.dev/articles/performance-budgets-101)
+    reason: The first page opens without a long wait on a slow connection. [Performance-budgets](https://web.dev/articles/performance-budgets-101)
     verification:
       - method: inspection
         shows: After gzip, all scripts that the browser loads to open the entry route of the production build take at most 200 KiB together, and all style sheets at most 50 KiB.
@@ -196,7 +196,7 @@ x-afakt-rules:
   web-034:
     level: must
     rule: Publish a web project as its build output directory alone, with no server code in the project.
-    reason: The shared static file server can send any project the same way, and a service with its own standard handles each request that needs code.
+    reason: Any host for static files can serve the project, and a service with its own standard handles each request that needs code.
     verification:
       - method: inspection
         shows: The deployment uploads the folder that the build writes, with at most a version file added, and neither the project nor the deployment's configuration has code that answers requests, such as a `main` script in a Wrangler file.
@@ -209,11 +209,11 @@ x-afakt-rules:
         shows: The deployed site sends a file with a hash in its name with `immutable` and a `max-age` of a year, and its HTML and version files with `no-cache`.
   web-036:
     level: must
-    rule: Submit each user action through a `<form>` element, a React Router `Form`, or a fetcher, with a label for each field.
-    reason: Native forms give keyboard submission and accessible names, and a static page's form still works before scripts load. [Forms](https://react.dev/reference/react-dom/components/form)
+    rule: Submit each user action through a `<form>` element, a React Router `Form`, or a fetcher.
+    reason: Native forms give keyboard submission, and a static page's form still works before scripts load. [Forms](https://react.dev/reference/react-dom/components/form)
     verification:
       - method: inspection
-        shows: Whatever a person sends goes through the submission of a `<form>`, a React Router `Form`, or a fetcher, and each field in it has a label.
+        shows: Whatever a person sends goes through the submission of a `<form>`, a React Router `Form`, or a fetcher.
   web-037:
     level: must
     rule: Give each route with a loader a pending state marked `role="status"` and an error element that states what failed and what to do next.
@@ -227,7 +227,7 @@ x-afakt-rules:
     reason: Support can find the trace, and the page doesn't reveal internal details.
     verification:
       - method: inspection
-        shows: When a request fails, the page shows its own words and the request ID that the server sent, if any, and no stack, raw response body, or credential.
+        shows: When a request fails, the page shows its own words or a field that the API's contract calls safe to show, with the request ID that the server sent, if any, and no stack, raw response body, or credential.
   web-039:
     level: should
     rule: Keep Vite's default `build.target` unless the project README lists the browsers that need another target.
@@ -242,6 +242,15 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: In the built site, the `html` element of every page has a `lang`, and no two pages have the same `title`.
+x-afakt-retired-rules:
+  - web-009
+  - web-010
+  - web-011
+  - web-018
+  - web-020
+  - web-021
+  - web-027
+  - web-030
 x-afakt-relations:
   see-also:
     - standards.yaml

@@ -92,7 +92,7 @@ x-afakt-rules:
         shows: A file that takes standard output gets the whole result, and no part of the result is on standard error.
   ux-cli-human-013:
     level: must
-    rule: Write error diagnostics to standard error.
+    rule: Write diagnostics, such as errors and warnings, to standard error.
     reason: Diagnostics can appear even when the result goes to a file.
     verification:
       - method: test
@@ -181,11 +181,11 @@ x-afakt-rules:
         shows: For each question, the `--help` text has a flag that answers it, and a run with that flag doesn't ask.
   ux-cli-human-024:
     level: must
-    rule: Require explicit confirmation before a destructive action.
-    reason: A reader can cancel before the command makes changes.
+    rule: Ask for confirmation when, and only when, a command deletes or overwrites more than what it names.
+    reason: The name already says what goes, and a reader can still cancel anything beyond it.
     verification:
       - method: inspection
-        shows: A command that deletes or overwrites data changes nothing until a person says yes to its question or passes a flag that stands for the yes.
+        shows: A command that deletes only what its arguments name, such as `afakt workload delete --local ID`, does so without a question, and one that deletes or overwrites more changes nothing until a person says yes or passes a flag that stands for the yes.
   ux-cli-human-025:
     level: must
     rule: Use a pager only when its output connects to a terminal.
@@ -209,7 +209,7 @@ x-afakt-rules:
         shows: With standard error in a file, a long operation writes its progress there in whole lines, without a carriage return.
   ux-cli-human-028:
     level: must
-    rule: "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, such as `--llm claude-code:primary`, or where a convention exists already, such as for an image reference."
+    rule: "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, such as `--base origin/main`, or where a convention exists already, such as for an image reference."
     reason: Separate arguments don't need a syntax of their own, and a shell can quote and complete each value.
     verification:
       - method: inspection
@@ -230,6 +230,8 @@ x-afakt-rules:
         shows: "`CheckTree` accepts the names in `afaktup` as well."
       - method: inspection
         shows: No flag, help text, manual page, or message says `gateway` for the LLM gateway without `LLM` or `llm` before it, and neither does the name of a command in a program without `CheckTree` or a word that a change adds to its lists.
+      - method: inspection
+        shows: The page of a planned command also calls the LLM gateway `llm`, and may use words that the lists of `CheckTree` don't have yet, because the change that builds the command adds them.
 x-afakt-relations:
   see-also:
     - ../engineering/standards.yaml
