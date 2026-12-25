@@ -15,9 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestViewFails"
-    shows: stand-in
-  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestCreateFails"
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -30,7 +28,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
     names: [Start]
   - file: internal/cmd/afakt/llm/profile/create/create.go
-    names: [Run, unknown]
+    names: [Run, load]
 ---
 
 # The server process crashes

@@ -75,7 +75,7 @@ These happen before the command creates a profile:
 : Start the server with `afakt server start`.
 
 `profile-exists`
-: A profile has this name already. The message has a command with a free name.
+: A profile has this name already. The message has a command with another name.
 
 `secret-required`, `secret-not-found`, `secret-type-mismatch`
 : Choose one of the secrets in the message.

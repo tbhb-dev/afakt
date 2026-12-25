@@ -471,7 +471,7 @@ deps:
   afakt_llm_profile: {mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil], canUse: [cobra]}
   afakt_llm_profile_create:
     mayDependOn: [afakt_factory, afakt_llm_profile_create, cmdutil, domain]
-    canUse: [cobra, rapid]  # Only its test uses rapid.
+    canUse: [cobra]
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
                   afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,

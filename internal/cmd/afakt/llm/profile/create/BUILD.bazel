@@ -28,7 +28,5 @@ go_test(
         ":create",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
-        "//internal/domain/llmprofile",
-        "//vendor/pgregory.net/rapid",
     ],
 )

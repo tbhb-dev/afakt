@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
-  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestNotReady"
+  - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
