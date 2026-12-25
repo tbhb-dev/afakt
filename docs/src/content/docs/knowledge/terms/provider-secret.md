@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The secret types exist today, and afakt plans for an [LLM profile](../engineering/architecture/workloads/network-credentials.md#profiles) to bind each provider to a secret of its required type. In the design, the [LLM gateway](llm-gateway.md) supplies the credential outside the workload, which receives only a placeholder. A [usage credential](usage-credential.md) reads the provider's usage and cost reports.
+An [LLM profile](llm-profile.md) pairs a provider with a secret of its required type. The [LLM gateway](llm-gateway.md) supplies the credential outside the workload, which receives only a placeholder. A [usage credential](usage-credential.md) reads the provider's usage and cost reports.
