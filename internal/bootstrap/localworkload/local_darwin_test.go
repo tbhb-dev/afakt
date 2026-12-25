@@ -24,6 +24,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -446,7 +447,7 @@ func TestPinnedImage(t *testing.T) {
 
 	var (
 		workloads      Workloads
-		opts           workload.LocalOptions
+		run            workload.LocalRun
 		stdout, stderr bytes.Buffer
 	)
 
@@ -460,7 +461,9 @@ func TestPinnedImage(t *testing.T) {
 		}
 	}()
 
-	code, err := workloads.Run(ctx, opts, strings.Fields("echo booted"), false, &stdout, &stderr)
+	run.Command = strings.Fields("echo booted")
+
+	code, err := workloads.Run(ctx, run, nil, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "booted\n" {
 		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}
@@ -718,18 +721,17 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 
 	command.Args = shellArgs(`trap "exit 3" INT; echo; while :; do sleep 0.05; done`)
 
-	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
+	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	code, _, err := wait(proc, func() {
+	code, _, err := wait(proc, func() error {
 		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
 
 		signals <- os.Interrupt
-	}, signals, termGrace)
+
+		return nil
+	}, nil, signals, termGrace)
 	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
 		t.Fatal(code, err)
 	}
@@ -746,7 +748,6 @@ func TestWait(t *testing.T) {
 
 	go func() {
 		lines := bufio.NewReader(reader)
-		// One line says the trap is set, and the next that it ran.
 		for range 2 {
 			_, _ = lines.ReadString('\n')
 
@@ -760,14 +761,15 @@ func TestWait(t *testing.T) {
 
 	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
 
-	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
+	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, _, err = wait(proc, func() { <-t.Context().Done() }, signals, termGrace)
+	_, _, err := wait(proc, func() error {
+		<-t.Context().Done()
+
+		return nil
+	}, nil, signals, termGrace)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -776,19 +778,72 @@ func TestWait(t *testing.T) {
 	reader, writer = io.Pipe()
 	command.Args = shellArgs(`trap "" TERM; echo; exec sleep 60`)
 
-	proc, err = guest.Start(t.Context(), command, writer, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
+	proc = mustProc(guest.Start(t.Context(), command, writer, io.Discard))
 
 	termSignals := make(chan os.Signal, 1)
 
 	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
 
-	code, killed, err := wait(proc, func() {}, termSignals, 100*time.Millisecond)
+	code, killed, err := wait(proc, func() error { return nil },
+		nil, termSignals, 100*time.Millisecond)
 	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
 		<-guest.sent != workload.Kill {
 		t.Fatalf("status %d, killed %t, error %v", code, killed, err)
+	}
+}
+
+//nolint:ireturn // Guest.Start returns port.Process.
+func mustProc(proc port.Process, err error) port.Process {
+	if err != nil || proc == nil {
+		panic(err)
+	}
+
+	return proc
+}
+
+// TestRunInput checks -i alone when a pipe closes before start, and on read error.
+func TestRunInput(t *testing.T) {
+	t.Parallel()
+
+	pipeR, pipeW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = pipeR.Close() })
+
+	_, _ = io.WriteString(pipeW, "hello\n")
+	_ = pipeW.Close()
+
+	inR, inW := io.Pipe()
+	//nolint:exhaustruct_v5 // Test double sets only used fields.
+	proc := shellProcess{stdin: inW, wait: func() (workload.Exit, error) {
+		data, readErr := io.ReadAll(inR)
+		if readErr != nil || string(data) != "hello\n" {
+			return workload.Exit{Code: 0}, fmt.Errorf("got %q: %w", data, readErr)
+		}
+
+		return workload.Exit{Code: 0}, nil
+	}}
+
+	code, _, err := wait(proc, func() error { return nil }, pipeR, nil, termGrace)
+	if err != nil || code != 0 {
+		t.Fatalf("code %d, err %v", code, err)
+	}
+
+	guest, _ := newExecGuest(t)
+	//nolint:exhaustruct_v5 // Only Args is needed.
+	started := mustProc(guest.Start(
+		t.Context(), workload.Command{Args: []string{"sleep", "30"}}, io.Discard, io.Discard,
+	))
+
+	_, _, err = wait(
+		started, func() error { return nil },
+		iotest.ErrReader(io.ErrUnexpectedEOF), nil, termGrace,
+	)
+	if err == nil || !strings.Contains(err.Error(), "read standard input") ||
+		<-guest.sent != workload.Kill {
+		t.Fatalf("read error: %v", err)
 	}
 }
 
