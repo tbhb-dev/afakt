@@ -106,7 +106,8 @@ mac_signing() {
   after=$(signature_rule HEAD) || true
   [[ $before == "$after" ]] || return 0
   paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
-    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server + $signed)" || return 0
+    buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
+    //cmd/afakt-worker:afakt-worker + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
@@ -140,7 +141,8 @@ needs() {
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt-server + //test/e2e/afakt:afakt_test + //cmd/afakt-workload:signed +
+      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
+        //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/vz:vz_test +

@@ -62,6 +62,8 @@ go_test(
         "store_internal_test.go",
         "temporal_internal_test.go",
     ],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
     embed = [":server"],
     tags = [
         "no-remote-cache-upload",
@@ -85,5 +87,6 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//vendor/pgregory.net/rapid",
     ],
 )

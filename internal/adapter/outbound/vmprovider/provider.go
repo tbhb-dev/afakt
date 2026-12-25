@@ -553,19 +553,19 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
-// removeFiles removes the boot assets of a managed guest. Without a manager, it
-// removes the whole directory, unless that's to be kept and no kill asked for it.
+// removeFiles removes the boot assets, which a killed supervisor leaves. Without a
+// manager, it removes the whole directory, unless that's to be kept and no kill
+// asked for it.
 func (handle *guest) removeFiles(dir string) {
-	if handle.owner.Generation == 0 {
-		if !handle.keep.Load() || handle.kills.Load() > 0 {
-			handle.left = removeLocal(dir, handle.logPath, handle.socket)
-		}
+	if handle.owner.Generation != 0 {
+		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
+	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
+		handle.left = removeLocal(dir, handle.logPath, handle.socket)
 
 		return
 	}
 
-	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
-	_ = os.RemoveAll(filepath.Join(dir, bootDir))
+	removeBoot(dir)
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
