@@ -4,7 +4,7 @@ sources:
   - resource: https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html
     title: systemd.kill, KillMode
 x-afakt-id: 01majv3fa7endbzrxjpr1azv8m
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: systemd
   fact: requires a separate unit by default for a program that keeps running after its service stops

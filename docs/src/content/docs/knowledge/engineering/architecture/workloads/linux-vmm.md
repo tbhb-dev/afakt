@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T02:24:51Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -107,7 +107,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
   /launcher confine-hypervisor <options>
 ```
 
-- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. Ubuntu [refuses user namespaces to programs without an AppArmor profile](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), and its profile covers that path alone.
+- **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. From 24.04 on, Ubuntu [gives a program without an AppArmor profile no capabilities in a user namespace](https://documentation.ubuntu.com/release-notes/24.04/). From 25.04 on, it has a profile for that path alone.
 - **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
 - **`--die-with-parent`** ends everything in the sandbox when the supervisor ends.
