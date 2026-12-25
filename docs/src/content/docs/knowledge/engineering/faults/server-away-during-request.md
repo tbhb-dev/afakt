@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -47,7 +46,7 @@ The agent tries for two or three minutes and then gives up. An answer that had b
 
 ## Cause
 
-[A crash of the server](server-crash.md), an update, or [a restart of PostgreSQL](postgresql-down.md), which makes the server stop itself. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. No afakt command starts this path yet. It needs a supervisor that takes model requests.
+[A crash of the server](server-crash.md), an update, or [a restart of PostgreSQL](postgresql-down.md), which makes the server stop itself. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
 
 ## Prevention
 
@@ -55,7 +54,7 @@ None.
 
 ## Detection
 
-The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. The program shows that only when it gives up. When the server stops in the middle of a request, the program sees only a broken connection. If the server is running, [its socket for model requests is missing](model-socket-missing.md).
+The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. The program shows that only when it gives up. Before that, `model requests don't reach the server` is already in the [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). When the server stops in the middle of a request, the program sees only a broken connection. If the server is running, [its socket for model requests is missing](model-socket-missing.md).
 
 ## Handling
 

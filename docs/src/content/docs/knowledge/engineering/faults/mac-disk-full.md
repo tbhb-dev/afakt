@@ -58,7 +58,7 @@ Other parts of afakt meet a full disk too:
 
 ## Cause
 
-Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB, which nothing deletes. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
 
 ## Prevention
 
@@ -76,7 +76,7 @@ The [watchdog](../architecture/fdir/watchdog.md) can't save its record on a full
 
 `create` and `run` refuse to start another workload until the disk has 10 GiB free again, and running workloads go on. If afakt can't read the free space, it refuses too, with the reason and without the name of this fault.
 
-The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. afakt never frees space on a full disk itself.
+The supervisor saves the exit status of a main process in a new file, and then renames it into place in one step, so nobody reads half a status. If that fails, it tries again every second. It stops once that works or the virtual machine has ended. In the second case, `list` and `view` show the workload as `lost` and its exit status as `unknown`. `run` gets the status from the guest and not from the file, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. The log of a workload's connections loses the lines that it can't write, and the connections go on. If the supervisor can't make that file, the workload doesn't start. Both come from reading the code. afakt never frees space on a full disk itself.
 
 `afaktup` deletes what it unpacked and fails with `no space left on device`. It doesn't check the free space first. Moving a link to a version that's already there still worked.
 

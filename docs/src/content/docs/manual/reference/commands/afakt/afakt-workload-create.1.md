@@ -63,7 +63,9 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
 
 `--llm-profile NAME`
-: Let programs in the workload use a model through the afakt server, with the LLM profile `claude-code:NAME`. `NAME` is only the profile's name, such as `primary`. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. The credential never enters the workload.
+: Let programs in the workload use a model through the afakt server, with the LLM profile `claude-code:NAME`. `NAME` is only the profile's name, such as `primary`. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. The credential never enters the workload, and the workload can't connect to anything but the model. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
+
+  The server has to run on this Mac, for as long as the workload uses the model. Give it the same `AFAKT_STORAGE_ASSETS` as `create`, which has to be an absolute path here. The profile can't change later.
 
 `--local`
 : Run the workload on this Mac, without a server. Required.

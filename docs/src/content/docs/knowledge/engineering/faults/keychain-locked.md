@@ -42,7 +42,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 ## Effect
 
-Nobody can create a secret, and the server can't load one that isn't in its memory. Once agents run, those that need such a secret can't send model requests. Severity is 2 for that reason.
+Nobody can create a secret, and the server can't load one that isn't in its memory. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload. Severity is 2 for that reason.
 
 ## Cause
 
@@ -54,7 +54,7 @@ None.
 
 ## Detection
 
-A request that creates a secret gets `secret-store-locked`. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. Later, an agent's program would show `secret-store-locked`, with `the secret store is locked`.
+A request that creates a secret gets `secret-store-locked`. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `secret store unavailable` at each start, because afakt has no store for secrets there yet. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 

@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -49,7 +48,7 @@ Agents wait, and then stop. When the provider is back, a person has to start the
 
 ## Cause
 
-An outage at the provider, or a broken network between it and the server. Providers have outages from time to time, so probability is 3, a guess. Something on the way can also replace the provider. A name server that filters, or software for a private network, sometimes answers with an address that isn't public, and a program that decrypts traffic shows its own certificate. Reproduced at `8b067635d` with a stand-in for the provider and a simulated clock, and at `00763aa28` with Claude Code 2.1.330 in real time. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+An outage at the provider, or a broken network between it and the server. Providers have outages from time to time, so probability is 3, a guess. Something on the way can also replace the provider. A name server that filters, or software for a private network, sometimes answers with an address that isn't public, and a program that decrypts traffic shows its own certificate. Reproduced at `8b067635d` with a stand-in for the provider and a simulated clock, and at `00763aa28` with Claude Code 2.1.330 in real time.
 
 ## Prevention
 

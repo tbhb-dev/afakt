@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -39,7 +38,7 @@ Every agent with that account stops, and nothing starts it again when the limit 
 
 ## Cause
 
-Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider. Nobody has compared the stand-in's answer with a real one from Anthropic. `afakt server start` runs the LLM gateway on a Mac, but no workload uses it yet.
+Parallel agents, or one long run. People can use the same account without afakt too. Probability is 3, a guess, because heavy use gets there from time to time. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider. Nobody has compared the stand-in's answer with a real one from Anthropic.
 
 ## Prevention
 
