@@ -54,7 +54,7 @@ None. Without a main command, `create` starts a process that never ends.
 
 ## Detection
 
-The killed command returns 137 without an error. That looks the same as [a lack of memory](workload-memory-full.md). The next `exec` says `its main process has ended with status 0`, or another status, and `list` shows the workload as `exited`.
+The killed command returns 137 without an error. That looks the same as [a lack of memory](workload-memory-full.md). The next `exec` says `its main process has ended with status` and the number, and `list` shows the workload as `exited`.
 
 ## Handling
 

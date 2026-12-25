@@ -122,4 +122,4 @@ afakt workload exec --local ID -- cat /workspace/result
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-list(1)](afakt-workload-list.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-list(1)](afakt-workload-list.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md), [When something fails](../../../guides/when-something-fails.md)

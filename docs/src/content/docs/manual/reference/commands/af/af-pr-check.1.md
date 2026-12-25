@@ -76,7 +76,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
 `front matter`
 : `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.

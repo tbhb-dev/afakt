@@ -45,7 +45,7 @@ None.
 
 ## Detection
 
-None from afakt.
+None from afakt. Someone notices that the Mac is slow. macOS can show a window that says `Your system has run out of application memory`.
 
 ## Handling
 

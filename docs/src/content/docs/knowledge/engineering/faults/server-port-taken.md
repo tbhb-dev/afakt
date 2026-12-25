@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-The start fails in less than a second with `listen on 127.0.0.1:8080: … bind: address already in use`. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
+The start fails in less than a second with `bind: address already in use`, after `listen on` and the address. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
 
 If the other program is a server with the same database, the error is `server-already-running` instead.
 
