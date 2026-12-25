@@ -26,9 +26,51 @@ import (
 // be waiting for an answer.
 const slowView = time.Second
 
-const question = "There's no Claude sign-in yet. To sign in, run this in another terminal, or on a " +
-	"computer with a browser: claude setup-token\n" +
-	"Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done): "
+// signInText is what differs between the sign-ins of the providers.
+type signInText struct {
+	missing, question, got, noun, done, unlisted, copied string
+	drops                                                string // What a paste loses.
+	skipCheck                                            bool
+	fresh                                                bool // Also if a secret would fit.
+}
+
+// signIns has the providers that a person can sign in to here.
+var signIns = map[llmprofile.Provider]signInText{ //nolint:gochecknoglobals // A table.
+	llmprofile.ClaudeCode: {
+		missing: "There's no Claude sign-in yet",
+		question: "There's no Claude sign-in yet. To sign in, run this in another terminal, or " +
+			"on a computer with a browser: claude setup-token\n" +
+			"Paste the token (it stays hidden; press Enter after pasting, or Ctrl+D when done): ",
+		got: "Got the token, so don't paste it again. Checking it with one very short request " +
+			"to Claude, which can take 2 minutes.",
+		noun: "token",
+		done: "✓ Claude accepts the token.\n✓ Saved in your keychain as %q.",
+		unlisted: "If you made a token, Claude may still list it in your account's settings. " +
+			"Once this command has ended, don't paste it here.",
+		copied: "A copied token is still in your clipboard, and in the window where claude " +
+			"showed it. Copy something else, and close that window, when you're done.",
+		// claude can show the token on two lines, so a paste can have spaces inside.
+		drops: " \r\n", skipCheck: false, fresh: false,
+	},
+	llmprofile.Agy: {
+		missing: "A new agy profile needs a new sign-in",
+		question: "A new agy profile needs a sign-in of its own, which only afakt uses. To sign " +
+			"in, run this in another terminal on a computer with a browser:\n" +
+			`sh -c 'd=$(mktemp -d) && HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
+			`AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && ` +
+			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"; rm -rf "$d"'` + "\n" +
+			`Paste the line that starts with {"token":, up to its last } (it stays hidden; ` +
+			"press Enter after pasting, or Ctrl+D when done): ",
+		got:  "Got the sign-in, so don't paste it again.",
+		noun: "sign-in",
+		done: "✓ Saved in your keychain as %q.\nNothing has checked the sign-in yet.",
+		unlisted: "If you signed in, Google may still list that sign-in in your account's " +
+			"settings. Once this command has ended, don't paste it here.",
+		copied: "A copied sign-in is still in your clipboard, and in the window where the " +
+			"command showed it. Copy something else, and close that window, when you're done.",
+		drops: "\r\n", skipCheck: true, fresh: true, // Spaces can belong to a JSON text.
+	},
+}
 
 // Options is one request to create an LLM profile.
 type Options struct {
@@ -47,7 +89,8 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "create LLM-PROVIDER NAME [--secret SECRET]", "Create an LLM profile"
 	cmd.Long = "Create an LLM profile, which is a name for one saved secret of an LLM provider. " +
 		"The server then loads the secret once, so macOS can ask.\n\nWithout a secret for " +
-		"claude-code, the command asks a person for a new Claude token, and saves it.\n\n" +
+		"claude-code, the command asks a person for a new Claude token, and saves it. A new " +
+		"agy profile without --secret always asks for a new sign-in.\n\n" +
 		"LLM providers: " + providers() + "\n\n" +
 		"Exit status: 0 if the profile is ready or on help, 1 on failure, 2 on an interrupt."
 	cmd.Example = "  afakt llm profile create claude-code primary"
@@ -115,8 +158,8 @@ func Run(ctx context.Context, server factory.Server, opts Options) error {
 			"%s. Choose another name%s", opts.Ref, cmdutil.Escape(secretName), line(next, found.Name))
 	}
 
-	if opts.canSignIn() && usable == 0 {
-		attempt := signIn{opts, server, false, false}
+	if text, ok := signIns[opts.Ref.Provider]; ok && opts.Secret == "" && (usable == 0 || text.fresh) {
+		attempt := signIn{opts, text, server, false, false}
 		defer attempt.remind()
 
 		found, unfit = attempt.run(ctx)
@@ -268,14 +311,11 @@ func notReady(ref llmprofile.Ref, profile factory.LLMProfile) error {
 	return failure(code, "The LLM profile %s exists now, but it isn't ready. %s", ref, advice)
 }
 
-func (opts Options) canSignIn() bool {
-	return opts.Secret == "" && opts.Ref.Provider == llmprofile.ClaudeCode
-}
-
-// signIn gets one token from a person, and has the server save it.
+// signIn gets one token or sign-in from a person, and has the server save it.
 type signIn struct {
 	Options
 
+	text   signInText
 	server factory.Server
 	// The person may have a token to paste, and the server has it, or may have it.
 	asked, saved bool
@@ -287,20 +327,22 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	var none factory.Secret
 
 	if s.Prompter == nil {
-		return none, failure("no-terminal", "There's no Claude sign-in yet. Only a person at a "+
-			"terminal can sign in, without CI or another output format in the environment. A saved "+
-			"secret needs no terminal%s", line(s.Ref, ""))
+		return none, failure("no-terminal", "%s. Only a person at a terminal can sign in, without "+
+			"CI or another output format in the environment. A saved secret needs no terminal%s",
+			s.text.missing, line(s.Ref, ""))
 	}
 
 	name := string(s.Ref.Provider) + "-" + s.Ref.Name
 
-	_, err := s.server.PrepareSecret(ctx, name, string(s.Ref.Provider.SecretType()), false)
+	_, err := s.server.PrepareSecret(
+		ctx, name, string(s.Ref.Provider.SecretType()), s.text.skipCheck,
+	)
 	if err != nil {
 		return none, errors.Join(err)
 	}
 
 	s.asked = true
-	typed, err := s.Prompter.Secret(ctx, question)
+	typed, err := s.Prompter.Secret(ctx, s.text.question)
 
 	defer clear(typed)
 
@@ -311,20 +353,16 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	return s.save(ctx, name, typed)
 }
 
-// save has the server check and save the token. The token stays in the memory of the
+// save has the server save the token, and check it if it can. The token stays in the memory of the
 // prompt, because each copy would be one more to clear.
 func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
-	s.say("Got the token, so don't paste it again. Checking it with one very short request to " +
-		"Claude, which can take 2 minutes.")
+	s.say(s.text.got)
 
-	// claude can show the token on two lines, so a paste can have spaces inside.
-	token := slices.DeleteFunc(typed, func(char byte) bool { return char <= ' ' })
+	token := slices.DeleteFunc(typed, func(char byte) bool {
+		return strings.IndexByte(s.text.drops, char) >= 0
+	})
 	saved, err := s.server.CreateSecret(
-		ctx,
-		name,
-		string(s.Ref.Provider.SecretType()),
-		token,
-		false,
+		ctx, name, string(s.Ref.Provider.SecretType()), token, s.text.skipCheck,
 	)
 
 	code, coded := cmdutil.ErrorCode(err)
@@ -333,13 +371,13 @@ func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.S
 
 	switch {
 	case err != nil && s.saved:
-		return saved, whole("the server may have saved the token as %s. Once the server runs, "+
-			"try%s (%w)", name, line(s.Ref, name), err)
+		return saved, whole("the server may have saved the %s as %s. Once the server runs, "+
+			"try%s (%w)", s.text.noun, name, line(s.Ref, name), err)
 	case err != nil:
 		return saved, errors.Join(err)
 	}
 
-	s.say("✓ Claude accepts the token.\n✓ Saved in your keychain as \"" + name + "\".")
+	s.say(fmt.Sprintf(s.text.done, name))
 
 	return saved, nil
 }
@@ -351,12 +389,10 @@ func (s *signIn) remind() {
 	}
 
 	if !s.saved {
-		s.say("If you made a token, Claude may still list it in your account's settings. Once " +
-			"this command has ended, don't paste it here.")
+		s.say(s.text.unlisted)
 	}
 
-	s.say("A copied token is still in your clipboard, and in the window where claude showed it. " +
-		"Copy something else, and close that window, when you're done.")
+	s.say(s.text.copied)
 }
 
 func (s *signIn) say(line string) { _, _ = fmt.Fprintln(s.ErrOut, line) }

@@ -144,10 +144,10 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	//nolint:exhaustive // As in secretProviders.
-	claudeOnly := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: claude}
+	providers := secretProviders()
+	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, claudeOnly, dial, roots) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots) }()
 
 	for range 2 {
 		select {

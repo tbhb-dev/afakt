@@ -4,9 +4,11 @@
 package create_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -207,26 +209,33 @@ func TestSlowView(t *testing.T) {
 type person struct {
 	fake
 
-	typed []byte // The memory of the hidden prompt.
-	sent  string // The new secret.
+	paste, listed string //exhaustruct:optional // listed has the server's secrets.
+	typed         []byte // The memory of the hidden prompt.
+	sent          string // The new secret.
+	skips         string //exhaustruct:optional // Whether each request skips the check.
 }
 
-func (*person) Secrets(context.Context) ([]factory.Secret, error) { return nil, nil }
+func (p *person) Secrets(context.Context) ([]factory.Secret, error) {
+	return answer[[]factory.Secret](&p.fake, "secrets", "["+p.listed+"]")
+}
 
-func (p *person) PrepareSecret(context.Context, string, string, bool) (string, error) {
+func (p *person) PrepareSecret(_ context.Context, _, _ string, skip bool) (string, error) {
+	p.skips += fmt.Sprint(skip, " ")
+
 	return answer[string](&p.fake, "prepare", `""`)
 }
 
 func (p *person) CreateSecret(
-	_ context.Context, name, kind string, value []byte, _ bool,
+	_ context.Context, name, kind string, value []byte, skip bool,
 ) (factory.Secret, error) {
 	p.sent += name + " " + kind + " " + string(value)
+	p.skips += fmt.Sprint(skip, " ")
 
 	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
 }
 
 func (p *person) Secret(context.Context, string) ([]byte, error) {
-	p.typed = []byte(pasted)
+	p.typed = []byte(cmp.Or(p.paste, pasted))
 	_, err := answer[string](&p.fake, "ask", `""`)
 
 	return p.typed, err
@@ -264,6 +273,7 @@ func TestSignIn(t *testing.T) {
 			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
 			"sent something else": person.sent != "" &&
 				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
+			"skipped a check":       strings.Contains(person.skips, "true"),
 			"wrong status":          (status == 0) != has(done) || (status == 2) != has("error: interrupted: "),
 			"didn't say it's busy":  (person.sent != "") != has("so don't paste it again. Checking it"),
 			"wrong about clipboard": (person.typed != nil) != has("in your clipboard"),
@@ -275,4 +285,71 @@ func TestSignIn(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A new agy profile asks for a sign-in of its own, also while an older one would fit, such as
+// after its access token ends. What the server gets is what agy wrote, and nobody sees it.
+func TestAgySignIn(t *testing.T) {
+	t.Parallel()
+
+	failed := cmdutil.NewCodeError("value-invalid", "It failed.")
+
+	rapid.Check(t, func(run *rapid.T) {
+		text := rapid.StringMatching(`[ -~é]{0,20}`).Draw(run, "text")
+		value, err := json.Marshal(map[string]any{
+			"token": map[string]string{"access_token": "marker", "unknown": text}, "new": text,
+		})
+		wrapped := string(value)
+
+		for range rapid.IntRange(0, 3).Draw(run, "wraps") {
+			at := rapid.IntRange(1, len(wrapped)-1).Draw(run, "at")
+			wrapped = wrapped[:at] + "\r\n" + wrapped[at:]
+		}
+
+		state := rapid.SampledFrom([]string{"ready", "unchecked", "needs-rotation"}).Draw(run, "state")
+		step := rapid.SampledFrom([]string{"", "prepare", "ask", "check"}).Draw(run, "step")
+		named := rapid.Bool().Draw(run, "with --secret")
+
+		var out strings.Builder
+
+		//nolint:exhaustruct_v5 // The command fills the rest.
+		person := &person{
+			view: ready, profiles: `{"provider":"agy","name":"primary","secret_name":"agy-primary"}`,
+			failing: step, err: failed, paste: wrapped,
+			listed: `{"id":"secret_9","name":"agy-primary","type":"agy-login","state":"` + state + `"}`,
+		}
+		opts := create.Options{
+			Ref:    llmprofile.Ref{Provider: llmprofile.Agy, Name: "second"},
+			Secret: "", Out: &out, ErrOut: &out, Prompter: person,
+		}
+
+		want, skips := "agy-second agy-login "+string(value), "true true "
+
+		if named {
+			opts.Secret, want, skips = "agy-primary", "", ""
+		}
+
+		if step == "prepare" || step == "ask" {
+			want = ""
+		}
+
+		if !named && (step == "prepare" || step == "ask") {
+			skips = "true "
+		}
+
+		failure := create.Run(context.Background(), person, opts)
+
+		output := out.String()
+		if err != nil || person.sent != want || person.skips != skips ||
+			(failure == nil) != (named || step == "") || strings.Contains(output, "marker") ||
+			strings.Contains(output, "Nothing has checked") != (!named && step == "") {
+			run.Errorf("%v, sent %q, %q, %q", failure, person.sent, person.skips, output)
+		}
+	})
+}
+
+func TestAgyNoTerminal(t *testing.T) {
+	t.Parallel()
+
+	check(t, &fake{}, "agy primary", 1, "error: no-terminal: A new agy profile needs a new sign-in. ")
 }
