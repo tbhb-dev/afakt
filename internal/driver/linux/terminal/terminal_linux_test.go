@@ -5,7 +5,9 @@ package terminal_test
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -14,6 +16,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/linux/terminal"
 )
+
+var _ error = unix.Errno(0)
 
 // TestSignal needs a real signal, because only the system can end a wait early. It
 // sends them until the read returns, which without one takes an hour.
@@ -52,5 +56,74 @@ func TestSignal(t *testing.T) {
 	err = <-done
 	if err != nil {
 		t.Errorf("a signal ended the read with %v", err)
+	}
+}
+
+func TestCheckChild(t *testing.T) {
+	t.Parallel()
+
+	if terminal.ChildSignal() != unix.SIGCHLD {
+		t.Fatalf("ChildSignal() = %v", terminal.ChildSignal())
+	}
+
+	for _, child := range []*os.Process{nil, {Pid: 0}, {Pid: -1}} {
+		ended, err := terminal.CheckChild(child)
+		if ended || !errors.Is(err, unix.EINVAL) {
+			t.Fatalf("CheckChild(%+v) = (%v, %v)", child, ended, err)
+		}
+	}
+
+	target := exec.CommandContext(t.Context(), "/bin/sh", "-c", "sleep 60")
+	other := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 7")
+
+	must(t, target.Start())
+	t.Cleanup(func() { _ = target.Process.Kill(); _ = target.Wait() })
+	must(t, other.Start())
+	waitState(t, other.Process.Pid, unix.WEXITED, 1)
+	assertChildCheck(t, target.Process, false)
+	must(t, target.Process.Signal(unix.SIGSTOP))
+	waitState(t, target.Process.Pid, unix.WSTOPPED, 5)
+	assertChildCheck(t, target.Process, false)
+	assertChildCheck(t, other.Process, true)
+
+	err := other.Wait()
+	if err == nil || other.ProcessState.ExitCode() != 7 {
+		t.Fatalf("other.Wait() = %v (exit %d)", err, other.ProcessState.ExitCode())
+	}
+}
+
+func assertChildCheck(t *testing.T, child *os.Process, wantEnded bool) {
+	t.Helper()
+
+	ended, err := terminal.CheckChild(child)
+	if ended != wantEnded || err != nil {
+		t.Fatalf("CheckChild(%d) = (%v, %v), want (%v, nil)", child.Pid, ended, err, wantEnded)
+	}
+}
+
+func waitState(t *testing.T, pid, flags int, want int32) {
+	t.Helper()
+
+	var info unix.Siginfo
+
+	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, flags|unix.WNOWAIT, nil)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+
+		if err != nil || info.Code != want {
+			t.Fatalf("waitid(%d) = (%d, %v), want %d", pid, info.Code, err, want)
+		}
+
+		return
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
 
 	"golang.org/x/term"
 
+	"go.tbhb.dev/afakt/internal/driver/terminal/host"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -61,22 +63,67 @@ func Run(
 	cmd.Cancel = func() error { return process.Terminate(cmd.Process) }
 	cmd.WaitDelay = terminationGrace
 
-	runErr := cmd.Run()
+	startErr := cmd.Start()
+	if startErr != nil {
+		return 0, fmt.Errorf("run terminal program: %w", startErr)
+	}
+
+	var observeErr error
+
+	if childSig := host.ChildSignal(); childSig != nil {
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, childSig)
+
+		observeErr = observeChild(ctx, cmd.Process, signals, host.CheckChild)
+		signal.Stop(signals)
+	}
+
+	return runResult(ctx, observeErr, cmd.Wait())
+}
+
+func observeChild(
+	ctx context.Context,
+	child *os.Process,
+	signals <-chan os.Signal,
+	check func(*os.Process) (bool, error),
+) error {
+	for {
+		if ctx.Err() != nil {
+			return nil //nolint:nilerr // Stop observing on cancellation; cmd.Wait reports the cause.
+		}
+
+		ended, err := check(child)
+		if ended || err != nil {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-signals:
+		}
+	}
+}
+
+func runResult(ctx context.Context, observeErr, waitErr error) (int, error) {
+	if observeErr != nil {
+		observeErr = fmt.Errorf("observe terminal program: %w", observeErr)
+	}
 
 	cause := context.Cause(ctx)
 	if cause != nil {
-		return 0, cause //nolint:wrapcheck // Return the caller's cancellation cause unchanged.
+		return 0, errors.Join(cause, observeErr)
 	}
 
-	if child, ok := errors.AsType[*exec.ExitError](runErr); ok {
-		return exitStatus(child.ProcessState), nil
+	if child, ok := errors.AsType[*exec.ExitError](waitErr); ok {
+		return exitStatus(child.ProcessState), observeErr
 	}
 
-	if runErr != nil {
-		return 0, fmt.Errorf("run terminal program: %w", runErr)
+	if waitErr != nil {
+		return 0, errors.Join(observeErr, fmt.Errorf("run terminal program: %w", waitErr))
 	}
 
-	return 0, nil
+	return 0, observeErr
 }
 
 func exitStatus(state *os.ProcessState) int {
