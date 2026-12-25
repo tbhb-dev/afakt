@@ -69,7 +69,7 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 	// ast-grep-ignore: fault-handling-003 -- Waits for the server to migrate the database, up to the caller's limit.
 	for {
 		err := checkVersion(bounded, database, latest)
-		if err == nil || final(err) {
+		if err == nil || errors.Is(err, records.ErrTooNew) {
 			return err
 		}
 
@@ -89,10 +89,6 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 		case <-time.After(pollInterval):
 		}
 	}
-}
-
-func final(err error) bool {
-	return errors.Is(err, records.ErrTooNew) || errors.Is(err, records.ErrMigration)
 }
 
 func checkVersion(ctx context.Context, database *sql.DB, latest int) error {
@@ -155,7 +151,7 @@ func Connect(ctx context.Context, address, passwordFile string) (Store, error) {
 
 	// Schema errors carry no address, and the operator has to act on them.
 	store, err := Open(ctx, address)
-	if final(err) {
+	if errors.Is(err, records.ErrTooNew) || errors.Is(err, records.ErrMigration) {
 		return Store{}, err
 	}
 
