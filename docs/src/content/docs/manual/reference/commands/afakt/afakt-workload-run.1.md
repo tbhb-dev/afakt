@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i] -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -38,9 +38,11 @@ Creates a workload with `COMMAND` as its main process, as `create` does. Then it
 
 With `--rm`, `run` deletes the workload once the command has ended, for whatever reason.
 
-The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
+Without `-i`, the command reads an empty input. Pass `-i` to forward standard input. The command has no terminal, and `run` has no `-t` yet.
 
 ### Interrupts and disconnects
+
+With `-i`, `Ctrl+C` is still a signal, and a read error on standard input ends the command.
 
 A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the [supervisor](afakt-workload.1.md#description) stops the command as after a disconnect. With `--rm`, `run` deletes the workload at once instead, without waiting for the command to end.
 
@@ -58,6 +60,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 : The main process and its arguments, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
 
 ## Options
+
+`-i`, `--interactive`
+: Pass standard input to the command.
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
@@ -103,6 +108,12 @@ Run a command and don't keep anything:
 
 ```sh
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
+```
+
+Pass standard input to a command:
+
+```sh
+echo hi | afakt workload run --local -i --rm -- cat
 ```
 
 Run a command in Debian:

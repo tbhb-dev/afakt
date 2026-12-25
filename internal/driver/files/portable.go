@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -63,6 +64,17 @@ func Create(path string) error {
 	return wrap("create the lock", err)
 }
 
+// Place moves the file at from to the unused name to, on the same file system. It
+// returns [os.ErrExist] and keeps both files when to is taken.
+func Place(from, to string) error {
+	err := os.Link(from, to) // Unlike a rename, a link never replaces.
+	if err == nil {
+		err = os.Remove(from)
+	}
+
+	return wrap("place", err)
+}
+
 // Replace writes data to path. A reader sees the old file or the whole new one. On
 // Linux and macOS, only this account can read it. On Windows, it gets the rights of
 // its folder, which the files driver can close. The name of the temporary file starts
@@ -85,6 +97,49 @@ func Replace(path string, data []byte) error {
 	}
 
 	return wrap("replace", err)
+}
+
+// Limit returns a writer that forwards at most limit bytes to to, then discards
+// input while still reporting success. It caps what a guest's console output can
+// take of the host's disk. It isn't safe for concurrent use.
+func Limit(to io.Writer, limit int) io.Writer { return &limited{to: to, left: limit} }
+
+type limited struct {
+	to   io.Writer
+	left int
+}
+
+func (l *limited) Write(data []byte) (int, error) {
+	kept := min(len(data), l.left)
+	l.left -= kept
+
+	_, err := l.to.Write(data[:kept])
+	if err != nil {
+		return 0, wrap("write", err)
+	}
+
+	return len(data), nil
+}
+
+// SocketOwner returns the user ID that owns the Unix socket at path, which owner
+// reads from the file's description. Any other file, also a symbolic link to a
+// socket, gives [os.ErrInvalid]. An unknown owner gives [errors.ErrUnsupported].
+func SocketOwner(path string, owner func(os.FileInfo) (int, bool)) (int, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, wrap("inspect socket", err)
+	}
+
+	if info.Mode().Type() != os.ModeSocket {
+		return 0, fmt.Errorf("%q isn't a socket: %w", path, os.ErrInvalid)
+	}
+
+	user, known := owner(info)
+	if !known {
+		return 0, wrap("find the owner of the socket", errors.ErrUnsupported)
+	}
+
+	return user, nil
 }
 
 func wrap(what string, err error) error {
