@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:47:00Z"
+  at: "2026-12-25T03:37:17Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -45,7 +45,7 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one fails, and [can end the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2). OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
 
 Workloads have no copy, so any number of them can use one secret at once.
 

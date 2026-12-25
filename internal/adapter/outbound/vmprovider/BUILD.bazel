@@ -47,6 +47,7 @@ go_library(
         "//internal/adapter/outbound/vmimage",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/driver/files/host",
         "//internal/guest/rpc",
         "//internal/support/files",
         "//internal/support/process",

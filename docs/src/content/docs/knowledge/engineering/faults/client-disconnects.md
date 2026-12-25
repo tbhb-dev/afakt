@@ -5,8 +5,8 @@ description: The terminal closes, or afakt fails or is killed, and the command k
 x-afakt-id: 01mafncqg5ffavp5d88ppb62v8
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-24T03:25:38Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: cannot-stop
 x-afakt-fault-response: none
@@ -45,7 +45,7 @@ Whoever started the command can't see the rest of its output or its exit status.
 
 ## Cause
 
-- **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` passes on neither from outside the terminal.
+- **The terminal closes, or something kills `afakt` outright.** `exec` passes on only Ctrl-C and `SIGTERM`. `shell` kills its shell after a `SIGTERM`, but not after the terminal closes.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write. The same happens when the Mac's disk is full, as in `exec ID -- COMMAND > file`.
 - **Ctrl-C on a command that started others.** The signal goes to the first process only.
 - **The command prints a lot after an hour.** The guest gives each call one hour. After that, the output goes on only for as long as `afakt` keeps up with it. Otherwise the guest closes the connection. `run` connects again, but `exec` and `shell` don't.

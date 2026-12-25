@@ -16,8 +16,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const privateDir = 0o700
-
 // Tells the errortype analyzer that unix.Errno is compared by value.
 var _ error = unix.Errno(0)
 
@@ -130,44 +128,4 @@ func SocketOwner(path string) (int, error) {
 	}
 
 	return int(stat.Uid), nil
-}
-
-// OwnedDir makes folder unless it exists, and refuses one that's a link, that
-// another account owns, or that others can open. Its parent must exist.
-func OwnedDir(folder string) error {
-	err := os.Mkdir(folder, privateDir)
-	if err != nil && !errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("make folder: %w", err)
-	}
-
-	return CheckOwnedDir(folder)
-}
-
-// CheckOwnedDir refuses what [OwnedDir] refuses, and a missing folder. It makes
-// and changes nothing.
-func CheckOwnedDir(folder string) error {
-	dir, err := unix.Open(folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return fmt.Errorf("open folder %q: %w", folder, err)
-	}
-	defer func() { _ = unix.Close(dir) }()
-
-	var stat unix.Stat_t
-
-	err = unix.Fstat(dir, &stat)
-	if err != nil {
-		return fmt.Errorf("inspect folder %q: %w", folder, err)
-	}
-
-	if int(stat.Uid) != os.Geteuid() || os.FileMode(stat.Mode).Perm() != privateDir {
-		return fmt.Errorf("%q must belong to you and have mode 0700: %w", folder, os.ErrPermission)
-	}
-
-	return nil
-}
-
-// MakePrivate makes folder, or closes it to every other account if it exists.
-func MakePrivate(folder string) error {
-	//nolint:gosec // A folder needs the search bit.
-	return errors.Join(os.MkdirAll(folder, privateDir), os.Chmod(folder, privateDir))
 }

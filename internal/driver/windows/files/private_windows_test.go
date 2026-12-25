@@ -4,21 +4,26 @@
 package files_test
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/windows/files"
 )
 
 // Three rules are left, for SYSTEM, Administrators and this account, and what's made
-// inside inherits them. A second call changes nothing.
-func TestMakePrivate(t *testing.T) {
+// inside inherits them. Both functions make a folder, and a second call changes nothing.
+func TestPrivateFolder(t *testing.T) {
 	t.Parallel()
 
-	folder := filepath.Join(t.TempDir(), "state")
+	var driver files.FS
+
+	root := t.TempDir()
 
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -38,8 +43,12 @@ func TestMakePrivate(t *testing.T) {
 	account := rule[strings.LastIndex(rule, ";;;"):]
 	want := []string{"(A;OICI;FA;;;SY)", "(A;OICI;FA;;;BA)", "(A;OICI;FA" + account}
 
-	for range 2 {
-		err = files.MakePrivate(folder)
+	for call, closes := range []func(string) error{
+		driver.MakePrivate, driver.MakePrivate, driver.OwnedDir, driver.OwnedDir,
+	} {
+		folder := filepath.Join(root, strconv.Itoa(call/2))
+
+		err = closes(folder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,6 +69,38 @@ func TestMakePrivate(t *testing.T) {
 			if !strings.Contains(got, rule) {
 				t.Errorf("the folder's rules are %s, without %s", got, rule)
 			}
+		}
+	}
+}
+
+func TestOwnedDirRefuses(t *testing.T) {
+	t.Parallel()
+
+	var driver files.FS
+
+	root := t.TempDir()
+	file, link := filepath.Join(root, "file"), filepath.Join(root, "link")
+	refused := map[string]error{
+		file:                                os.ErrPermission,
+		link:                                os.ErrPermission,
+		filepath.Join(root, "no", "parent"): os.ErrNotExist,
+	}
+
+	err := os.WriteFile(file, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.Symlink(t.TempDir(), link)
+	if err != nil {
+		t.Logf("this account can't make links: %v", err)
+		delete(refused, link)
+	}
+
+	for path, want := range refused {
+		err = driver.OwnedDir(path)
+		if !errors.Is(err, want) {
+			t.Errorf("%s: got %v, want %v", path, err, want)
 		}
 	}
 }

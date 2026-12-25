@@ -1,29 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package files_test
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
-	"testing/fstest"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/linux/files"
 )
 
 // A new folder and one that was open both end up closed to other accounts.
 func TestMakePrivate(t *testing.T) {
 	t.Parallel()
 
+	var driver files.FS
+
 	folder := filepath.Join(t.TempDir(), "state")
 
 	for range 2 {
-		err := files.MakePrivate(folder)
+		err := driver.MakePrivate(folder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -50,31 +48,27 @@ func TestMakePrivate(t *testing.T) {
 func TestOwnedDir(t *testing.T) {
 	t.Parallel()
 
+	var driver files.FS
+
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
-	missing := files.CheckOwnedDir(dir)
+	missing := driver.CheckOwnedDir(dir)
 
 	_, err := os.Lstat(dir)
 	if !errors.Is(missing, os.ErrNotExist) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("expected refusal of a missing folder, which stays missing", missing, err)
 	}
 
-	err = errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
+	err = errors.Join(driver.OwnedDir(dir), os.Symlink(dir, link))
 
-	orphan := files.OwnedDir(filepath.Join(dir, "no", "parent"))
-	if err != nil || files.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
+	orphan := driver.OwnedDir(filepath.Join(dir, "no", "parent"))
+	if err != nil || driver.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
 		t.Fatal("expected refusal of a symbolic link and of a missing parent", err, orphan)
-	}
-
-	// Only the file system's own description says what's allocated.
-	described, err := fs.Stat(fstest.MapFS{}, ".")
-	if err != nil || files.Used(described) != 0 {
-		t.Fatal("expected no use for an entry without a description", err)
 	}
 
 	//nolint:gosec // Check that a directory open to others fails.
 	err = os.Chmod(dir, 0o755)
-	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
+	if err != nil || !errors.Is(driver.OwnedDir(dir), os.ErrPermission) {
 		t.Fatal("expected refusal of a shared directory", err)
 	}
 }
