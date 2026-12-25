@@ -95,7 +95,7 @@ type Factory struct {
 
 	Version        string
 	StartServer    service.Handler
-	WorkerRun      service.Runner
+	StartWorker    service.Handler
 	LocalWorkloads LocalWorkloads
 	Server         Server
 	Prompter       Prompter // It's nil if the command may ask no questions.

@@ -15,7 +15,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
-	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -62,7 +61,7 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version:     version,
-		StartServer: launch(service.Server), WorkerRun: worker.Run,
+		StartServer: launch(service.Server), StartWorker: launch(service.Worker),
 		LocalWorkloads: localworkload.Workloads{Telemetry: calls}, Server: newServer(version),
 		Prompter: ask,
 	})

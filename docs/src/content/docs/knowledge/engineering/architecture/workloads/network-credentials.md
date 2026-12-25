@@ -40,7 +40,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | Key for signing commits | Server | Server, in the steps after a run | Never |
 | For reports about usage and cost | Server | Server, for its own reports | Never |
 | For other services, later | Server | Server (proposed) | Never. A placeholder |
-| For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it. afakt plans to use it for [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
+| For pulling private images: a GitHub packages token | Server | The server checks it with GitHub before storing it, and uses it on `POST /api/v1/image-pulls` on a Mac. No command or worker gets it. See [image pulls](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
 | Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
@@ -348,7 +348,7 @@ An agent in a workload uses these parts:
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only. Without this, agy can't run in a workload.
 - **What does agy need to work with a placeholder sign-in, if Google's answers pass unchanged?** It asks Google for a new token itself, and has only a placeholder for that. It also reports usage, and asks for remote configuration and updates. There's no recommendation yet.
-- **What does Codex need to work with a placeholder sign-in, if its answers pass unchanged?** The answer of `wham/accounts/check` contains the real account ID, and could send Codex to another host. In the guest, the account ID and the tokens are placeholders. There's no recommendation yet.
+- **What does Codex need to work with a placeholder sign-in, if its answers pass unchanged?** The answer of `wham/accounts/check` contains the real account ID, and could send Codex to another host. In the guest, the account ID and the tokens are placeholders. A trial of Codex 0.180.0 with a stand-in for ChatGPT found that a placeholder account ID ends each turn with `selected workspace missing from routing discovery`, because Codex looks for its own ID in that answer. Without an account ID in `auth.json`, Codex skipped the check and finished its turn, and the gateway added the header. The stand-in can't show what ChatGPT itself answers. Recommendation: leave the account ID out.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and leave its settings alone. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
