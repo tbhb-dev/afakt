@@ -71,7 +71,7 @@ A server that gets a stop signal waits up to a minute for a save that has starte
 The error depends on how far the client got:
 
 - **`server-unreachable`:** it never connected, so the secret doesn't exist.
-- **`server-stopped`:** the client had connected, and got no answer or only a part of one. The message says to run the command again, and doesn't mention that the secret may exist.
+- **`server-stopped`:** the client had connected, but the answer was missing or incomplete. The message says to run the command again, and doesn't mention that the secret may exist.
 - **After Ctrl+C:** the client says only that something interrupted it.
 
 The server logs nothing about a request whose client left.
