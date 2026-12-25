@@ -205,7 +205,7 @@ x-afakt-rules:
   database-029:
     level: must
     rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. At run time, it doesn't check the numbers, so a gap or a repeated number would give later files the wrong version. It never runs a down file.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. A gap or a repeated number would give later files the wrong version, and the server doesn't check for that. It never runs a down file.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
