@@ -207,7 +207,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, or the store refused access. `secret-store-unavailable` means another reason |
+| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | A person has to open the secret store, or the store refused access. `secret-store-unavailable` means that afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |
