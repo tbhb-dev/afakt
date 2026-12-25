@@ -24,12 +24,12 @@ afakt records each decision as its own file, as the [guide on decision records](
 
 - Temporal workflows run every stage from the start, with no stand-in loops.
 - Each agent launch runs in a microVM: vz on macOS, `cloud-hypervisor` on Linux, and Host Compute Service (HCS) on Windows. The driver interface and the shared amd64 kernel keep Firecracker possible later.
-- A workload supervisor, `afakt-workload`, runs each workload in its own process. The VM keeps running when a worker restarts.
+- A workload supervisor, `afakt-workload`, runs each workload in its own process. The VM is to keep running when a worker restarts.
 - The supervisor splits into `afakt-workload` and a confined child, `afakt-workload-proxy`, that reads everything the guest sends. macOS confines the child with a custom sandbox profile.
 - Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
 - A workload is one microVM with one or more containers in it. The containers share its network and workspace, and they start and end with it.
-- A worker is always the program `afakt-worker`. The server never starts one. On the server's own machine, a worker joins with a grant and gets its identity like any other.
+- A worker is always the program `afakt-worker`. The server never starts one. On the server's own machine, a worker is to join with a grant and get its identity like any other.
 - A workspace parks once its workload has been idle for the park delay. Parking ends the workload, and resuming the workspace makes a new one.
 
 ## Network and credentials

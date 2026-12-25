@@ -18,13 +18,13 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a grant, so workers don't join a server today. Each release has the program `afakt-worker`, but `afakt worker start` still runs the worker inside `afakt`.
+On `main`, no worker joins a server or runs a workload, because worker enrollment, launcher activities, and supervisor adoption don't exist yet. Each release has the program `afakt-worker`, but `afakt worker start` still runs the worker inside `afakt`.
 
 ## Embedded mode
 
 One machine runs one `afakt-server`, which embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. Embedded mode is always one server.
 
-If the machine is to run workloads, an `afakt-worker` runs beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
+In the planned design, a machine that runs workloads has an `afakt-worker` beside the server, with a workload supervisor for each workload. The server never starts a worker. A person creates a grant on the server and gives it to the worker, which then [joins like any other](workloads/identity.md#identities). A workload with `--local` doesn't need a worker.
 
 Before worker enrollment exists, the planned first remote run in [Agent execution on other hosts](workloads/remote-agents.md) connects the server Mac to Apple Silicon worker Macs over two OpenSSH reverse forwards per worker: one for the built-in Temporal frontend on loopback, and one for the server's private `link.sock`. None of the remote execution or forwarding pieces exist on `main` yet.
 
@@ -41,7 +41,7 @@ Before worker enrollment exists, the planned first remote run in [Agent executio
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. How to install supervisors as services and hand them over in a worker upgrade is open.
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. As planned, a worker restart leaves the supervisor running. How to install supervisors as services and hand them over in a worker upgrade is open.
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Workers run directly on their hosts, not in containers, because they start light
 | Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
-A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. As planned, it joins with a single-use, short-lived grant, then keeps an enrollment key and renews its certificate over the worker link.
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 

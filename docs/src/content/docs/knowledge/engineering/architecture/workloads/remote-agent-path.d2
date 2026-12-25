@@ -3,37 +3,39 @@
 
 shape: sequence_diagram
 
-caller: Caller (curl on server host)
+caller: curl
 server: afakt-server
-temporal: Built-in Temporal
-worker: afakt-worker (alpha)
+temporal: Temporal
+worker: afakt-worker
 supervisor: afakt-workload
-guest: Workload guest (claude)
+guest: VM with Claude
 provider: Model provider
 
-caller -> server: POST /api/v1/agent-launch-requests
-server -> server: check peer UID, validate body,\nverify claude-code profile is ready
-server -> temporal: ExecuteWorkflow AgentLauncher\non queue agents/alpha
-server -> caller: 202 launch_id and Location header
+caller -> server: POST a prompt
+server -> server: check the caller, the\nrequest, and the profile
+server -> temporal: start AgentLauncher\non agents/alpha
+server -> caller: 202 with launch ID
 
-worker -> temporal: poll queue agents/alpha
-temporal -> worker: start AgentLauncher,\nschedule RunHarness once
-worker -> supervisor: run attached workload\nwith image digest and prompt
-supervisor -> guest: boot VM and run\nclaude -p PROMPT
+worker -> temporal: poll agents/alpha
+temporal -> worker: RunHarness, once
+worker -> supervisor: run image\nwith prompt
+supervisor -> guest: boot, then\nclaude -p PROMPT
 
-guest -> supervisor: model request with placeholder\nover guest connection
-supervisor -> server: HTTP/2 message/http\nover forwarded link.sock
-server -> server: check peer UID, look up profile,\nswap in real credential
-server -> provider: HTTPS request with credential
+guest -> supervisor: model request\nwith placeholder
+supervisor -> server: forward over\nlink.sock
+server -> server: swap in the\nreal credential
+server -> provider: HTTPS request
 provider -> server: streamed response
-server -> supervisor: response unchanged
-supervisor -> guest: response unchanged
+server -> supervisor: response
+supervisor -> guest: response
 
-guest -> supervisor: stdout, stderr, exit status
-supervisor -> worker: bounded output, status,\nand confirm VM removal
-worker -> temporal: RunHarness result -> workflow result
+guest -> supervisor: output and\nexit status
+supervisor -> worker: output, status,\nVM removed
+worker -> temporal: result
 
-caller -> server: "GET /api/v1/agent-launches/{id}/result"
-server -> temporal: wait up to 2 s for workflow result
-temporal -> server: AgentResult (or still running)
-server -> caller: 202 running, or 200 final JSON
+poll: Loop until the run has ended {
+  caller -> server: GET the result
+  server -> temporal: wait up to 2 s
+  temporal -> server: result, or\nstill running
+  server -> caller: 202 running,\nor 200 result
+}
