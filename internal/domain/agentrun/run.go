@@ -55,12 +55,12 @@ type Request struct {
 	Effort  string // Empty leaves it to the harness.
 	Prompt  string
 	Checks  []string      // Commands that run after the agent.
-	Timeout time.Duration // For the agent and its checks together.
+	Timeout time.Duration // One limit for the agent and the checks.
 }
 
 // Launch is what's kept about a run from its start.
 //
-//nolint:tagliatelle // The file has the names of the plan for agent runs.
+//nolint:tagliatelle // afakt's files use snake_case (naming-004).
 type Launch struct {
 	SchemaVersion  string   `json:"schema_version"`
 	ID             string   `json:"id"` // Of the workload, too.
@@ -97,7 +97,7 @@ type Check struct {
 
 // Result is what's kept about a run that has ended.
 //
-//nolint:tagliatelle // The file has the names of the plan for agent runs.
+//nolint:tagliatelle // afakt's files use snake_case (naming-004).
 type Result struct {
 	SchemaVersion string          `json:"schema_version"`
 	ID            string          `json:"id"`
@@ -125,7 +125,7 @@ const (
 
 // Summary is one run in a list.
 //
-//nolint:tagliatelle // The output has the names of the plan for agent runs.
+//nolint:tagliatelle // afakt's output uses snake_case (naming-004).
 type Summary struct {
 	ID         string    `json:"id"`
 	State      State     `json:"state"`
