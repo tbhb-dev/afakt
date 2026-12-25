@@ -6,19 +6,14 @@
 `@afakt_rules_playwright//:chromium` is the current platform's pinned Chromium
 headless shell. Its default output is one file holding the browsers'
 PLAYWRIGHT_BROWSERS_PATH directory relative to the runfiles root, and its
-runfiles are the browsers. A test takes it in `data` and passes the file's
-location in, such as
-
-    data = ["@afakt_rules_playwright//:chromium"],
-    env = {"BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)"},
-
-then sets PLAYWRIGHT_BROWSERS_PATH to the runfiles root joined with the
-file's contents before Playwright starts. A rule reads the same directory
-from PlaywrightBrowsersInfo.
+runfiles are the browsers. `playwright_js_test` is a `js_test` that has both
+and gets the file's location in AFAKT_PLAYWRIGHT_BROWSERS. A rule reads the
+same directory from PlaywrightBrowsersInfo.
 
 `@afakt_rules_playwright//:browsers_path` is a JavaScript module whose
-`browsersPath(pathFile)` does that last step: given the file's location, it
-returns the browsers' real directory, which is the form to set. The runfiles
+`browsersPath(pathFile)` turns that location into the browsers' real
+directory. A test sets it as PLAYWRIGHT_BROWSERS_PATH before Playwright
+starts; the macro's documentation has the lines for that. The runfiles
 tree links each file, and the path to the browser through it can run past
 Windows' MAX_PATH, where CreateProcess then fails; under the real directory
 the path is far shorter. It throws, naming the path, when the browsers
@@ -38,7 +33,9 @@ another revision directory and doesn't find it.
 
 load("//private:browsers.bzl", _CHROMIUM_HEADLESS_SHELL_REVISION = "CHROMIUM_HEADLESS_SHELL_REVISION", _PLAYWRIGHT_VERSION = "PLAYWRIGHT_VERSION")
 load("//private:browsers_rule.bzl", _PlaywrightBrowsersInfo = "PlaywrightBrowsersInfo")
+load("//private:js_test.bzl", _playwright_js_test = "playwright_js_test")
 
 CHROMIUM_HEADLESS_SHELL_REVISION = _CHROMIUM_HEADLESS_SHELL_REVISION
 PLAYWRIGHT_VERSION = _PLAYWRIGHT_VERSION
 PlaywrightBrowsersInfo = _PlaywrightBrowsersInfo
+playwright_js_test = _playwright_js_test
