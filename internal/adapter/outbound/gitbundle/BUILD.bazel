@@ -15,7 +15,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/driver/files"],
+    deps = [
+        "//internal/driver/files",
+        "//internal/support/process",
+    ],
 )
 
 go_test(
@@ -30,5 +33,8 @@ go_test(
     args = ["-rapid.nofailfile"],
     embed = [":gitbundle"],
     visibility = ["//:__pkg__"],
-    deps = ["//vendor/pgregory.net/rapid"],
+    deps = [
+        "//internal/support/process",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
