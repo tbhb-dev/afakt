@@ -59,14 +59,19 @@ afakt can't do this for you. The server takes only Claude tokens today, so you r
 - **Claude token, from `claude setup-token`:** open [Settings > Account](https://claude.ai/settings/account) in a browser. Click **Log out of all devices** and confirm. This also ends every other sign-in to your account, such as in browsers and Claude Code. [Anthropic's page](https://support.claude.com/en/articles/10310342-how-do-i-log-out-of-all-active-sessions) also says how to end one token alone.
 - **Anthropic API key:** the server can't use one yet, and logging out doesn't end it. If one leaked, delete it on the [API keys page](https://platform.claude.com/settings/keys), as [Anthropic describes](https://support.claude.com/en/articles/8384961-what-should-i-do-if-i-suspect-my-api-key-has-been-compromised).
 
-Everything else with the same token stops too. That includes scripts and CI jobs that have it in `CLAUDE_CODE_OAUTH_TOKEN`, and an afakt server on another computer.
+Everything else with the same token stops too, such as scripts and CI jobs that have it in `CLAUDE_CODE_OAUTH_TOKEN`, and an afakt server on another computer.
+
+Anthropic doesn't document how soon a token stops working, so check it:
+
+1. In [Settings > Account](https://claude.ai/settings/account), the list under **Where you're logged in** no longer has the token. Some accounts list tokens in **Settings > Claude Code** instead.
+2. In [Settings > Usage](https://claude.ai/settings/usage), the usage no longer goes up while nothing of yours uses Claude. If it does, the token still works: revoke it again, and [tell Anthropic's support](https://support.claude.com/en/articles/9015913-how-to-get-support).
 
 Do step 3 before you [give afakt a new token](#start-again).
 
 ## 3. Keep it from costing money
 
 - **Subscription:** turn off **Usage credits** in [Settings > Usage](https://claude.ai/settings/usage). You then have only [what your plan includes](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans). On a Team plan, or an Enterprise plan with seats, [an owner](https://support.claude.com/en/articles/12005970-manage-usage-credits-for-team-and-seat-based-enterprise-plans) manages them for everyone.
-- **API key:** open the [Billing page](https://platform.claude.com/spending/billing) and click **Manage auto-reload**. Then click **Turn off** and [confirm](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage). Credits that you've already bought can still be spent, so delete the key too.
+- **API key:** open the [Billing page](https://platform.claude.com/spending/billing) and click **Manage auto-reload**. Then click **Turn off** and [confirm](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage). Credits that you've already bought can still be spent, so delete the key too. Anthropic may still charge you for a request that broke off. With monthly invoicing, there's no auto-reload to turn off.
 
 ## Check the usage
 
@@ -80,7 +85,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
 
 ## Start again
 
-1. Delete the workloads that you don't trust. Any other one that uses the server gets its model back as soon as that runs.
+1. Delete the workloads that you don't trust.
 
 2. Start the server, with its log in a file. If the command ends at once, the file says why:
 
