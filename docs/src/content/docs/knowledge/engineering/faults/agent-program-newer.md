@@ -38,7 +38,7 @@ The agent gets an error in place of an answer. If only a less important request 
 
 ## Cause
 
-The program's maker releases a version that sends the placeholder in another field than `Authorization: Bearer`, that asks for a WebSocket, or that ignores `CLOUD_CODE_URL`, `USER_INFO_OVERRIDE_URL`, or `AGY_CA_CERT`. In the last case, `agy` tries Google's own names, which don't exist in the guest. New versions come out often, but these seldom change, so probability is 1, a guess. This comes from reading the code.
+The program's maker releases a version that sends the placeholder in another field than `Authorization: Bearer`, that asks for a WebSocket, or that ignores `CLOUD_CODE_URL`, `USER_INFO_OVERRIDE_URL`, or `AGY_CA_CERT`. An `agy` that ignores one of the two addresses sends those requests to Google directly, with the placeholder in place of a credential. One that ignores `AGY_CA_CERT` doesn't trust the certificate of the model proxy. New versions come out often, but these seldom change, so probability is 1, a guess. This comes from reading the code.
 
 ## Prevention
 
@@ -48,7 +48,8 @@ A new address, method, or header doesn't matter to the gateway. `TestHarnessUnal
 
 - **Another way to sign in:** the agent's program shows the provider's own error, such as a 401. In the server's log, the line `model request` has that status, but no reason and no `secret_id`, because the request didn't get the secret.
 - **A WebSocket:** the program gets a 426 with `upgrade-refused: upgrades aren't supported`. The server's log has nothing.
-- **A dropped variable in `agy`:** `agy` fails because it tries to reach Google's own names, which don't exist in the guest. It never connects to `llm.afakt.internal`.
+- **A dropped address variable in `agy`:** `agy` connects to Google's own names and gets Google's error, because the placeholder isn't a credential. The server's log has nothing for that request. The workload's [`ID.model.log`](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) has a line with Google's name.
+- **A dropped `AGY_CA_CERT`:** `agy` reaches the model proxy and refuses its certificate. The server's log has nothing.
 
 ## Handling
 

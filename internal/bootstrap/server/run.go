@@ -56,12 +56,12 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	lock, err := lockServer(ctx, log, cfg)
+	lock, release, err := takeLocks(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	defer func() { _ = lock.Release() }()
+	defer release()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
 	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots, pull)

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafx7s8cfggbb4x4qft3ywbk
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: retired
 x-afakt-ears:
   while:
     - afakt has no control over a workload's outgoing traffic

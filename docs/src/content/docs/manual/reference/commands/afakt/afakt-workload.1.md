@@ -51,20 +51,28 @@ Working folder
 : Commands from `exec` and `shell` start in `/workspace`. The main process of `create` and `run` starts in the image's working folder.
 
 Tools
-: The Alpine image has bash and Git.
+: The Alpine image has bash, Git, and the certificates of public certificate authorities (CA roots), which programs need to check a website's certificate. It doesn't have curl, Node.js, or Python. Another image has to bring the programs that you want to use, and its own CA roots. Commands run as user 1000, so `apk add` and `apt-get install` fail, but a package manager can install a project's packages into `/workspace`.
 
 Files
 : `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. Without `--repo`, a new workload has an empty `/workspace`. Deleting the workload deletes its files.
 
 Network
-: There's no network access, so a command can't download anything. With an LLM profile, programs can connect to `llm.afakt.internal` on port 443, and the afakt server passes their requests to the model. A lookup of any other name fails, and so does a connection to any other address.
+: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your Mac and to private networks fail, and no other computer can connect to the command. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your Mac. It takes your Mac's routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
+
+  Programs in a workload can send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) there to any public server, such as your files in `/workspace` and what you type. afakt doesn't check what they send.
+
+  Inside the workload, each name lookup gets a made-up address that stands for the name, from `100.127.0.0/16` or `fd61:6661:6b74::/64`. Only when a program connects does the supervisor look the real address up, which means that a name that doesn't exist gets an address too. The connection to it then fails. A lookup of another record type, such as `TXT`, `MX`, or `SRV`, returns no records. In this name lookup, names under `localhost` don't exist, and neither do names under `afakt.internal`, except `llm.afakt.internal` with an LLM profile.
+
+  A connection that the supervisor can't make opens and then resets, with an error such as `Connection reset by peer`. The program doesn't learn whether the name doesn't exist, the address isn't public, or the server didn't accept the connection. [The page about this fault](../../../../knowledge/engineering/faults/destination-unreachable.md) says what to do. If a program reports that a certificate isn't valid yet or has expired, see [A guest's clock is wrong](../../../../knowledge/engineering/faults/guest-clock-wrong.md).
+
+  With or without an LLM profile, the supervisor writes a line to its log for a connection that it couldn't make, other than to the model, with the name or address, the port, and the reason. For a refusal by an address rule or an internal name, the line also has the rule's name. Only the first refusal of each target under a rule gets one, for at most 1,000 targets for each rule. [`afakt workload view --local ID`](afakt-workload-view.1.md) shows where that log is, and `delete` removes it.
+
+  With a profile, a second log on the Mac, [`ID.model.log`](#files), has a line for each connection, to the model or to any other address, and the reason for each one that it couldn't make. A refusal by an address rule or an internal name is only in the supervisor's log. `ID.model.log` has no requests or answers. Only this log has the connections that the supervisor made. Neither log has a name lookup, or a connection that the workload itself resets at a [limit](#known-limits).
+
+  In 10 minutes, the supervisor's log gets at most 100 lines for failures other than those refusals. `ID.model.log` gets at most 100 for the model, and 100 for all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. `ID.model.log` never grows past 10 MiB. A `server-hangs` line there marks a model request that failed when the server stopped answering. These lines count toward the 10 MiB and are outside the limits on connection lines.
 
 Model
-: With `--llm-profile`, each command gets the variables for its provider. For Claude Code (`NAME`), `ANTHROPIC_BASE_URL` is `https://llm.afakt.internal`, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. For Codex (`codex:NAME`), `CODEX_CA_CERTIFICATE` names that certificate, and the agents' image supplies Codex's settings and inert sign-in file. For `agy` (`agy:NAME`), `CLOUD_CODE_URL` is `https://llm.afakt.internal`, `USER_INFO_OVERRIDE_URL` is that address with `/oauth2/v2/userinfo`, and `AGY_CA_CERT` names the same certificate. The agents' image supplies `agy`'s settings and placeholder sign-in, though the server doesn't forward `agy` requests yet. The credential stays on the Mac.
-
-  A log on the Mac, [`ID.model.log`](#files), shows the connections to the model, and the reason when afakt refused one. It has no requests or answers, and you don't see a lookup of another name or a connection to another address there, because these already fail in the virtual machine. In 10 minutes, connections to the model get at most 100 lines, and so do all others. In the next line of the same kind, `unlogged` counts the ones without a line. If no such line follows, you can't tell that some are missing. The file never grows past 10 MiB. [Files](#files) says how long it stays.
-
-  A `server-hangs` line marks a model request that failed when the server stopped answering. These lines count toward the 10 MiB cap and are outside the limits on connection entries.
+: With `--llm-profile`, each command gets the variables for its provider. For Claude Code (`NAME`), `ANTHROPIC_BASE_URL` is `https://llm.afakt.internal`, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. For Codex (`codex:NAME`), `CODEX_CA_CERTIFICATE` names that certificate, and the agents' image supplies Codex's settings and inert sign-in file. For `agy` (`agy:NAME`), `CLOUD_CODE_URL` is `https://llm.afakt.internal`, `USER_INFO_OVERRIDE_URL` is that address with `/oauth2/v2/userinfo`, and `AGY_CA_CERT` names the same certificate. The agents' image supplies `agy`'s settings and placeholder sign-in, though the server doesn't forward `agy` requests yet. The credential stays on the Mac, and only model requests go through the server: connections to public addresses also work while it's stopped.
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 
@@ -98,6 +106,14 @@ The program that runs a workload's virtual machine is its supervisor. It stops t
 ## Known limits
 
 At most 64 commands and shells can be open in a workload at a time. One more fails with `too many commands are open`. A command whose terminal closed or whose `afakt` crashed doesn't count.
+
+The programs of a workload share these limits on connections:
+
+- **64 open connections at a time,** and 64 new ones in any second. Connections to the model count too. One more resets at once.
+- **Only TCP leaves the workload.** UDP to another computer fails, and so does `ping`. Name lookups work, because the workload answers them itself.
+- **10 seconds** for the supervisor to look a name up and connect.
+- **No end for an idle connection.** For such a limit, use the program's own setting. afakt does reset a connection whose program doesn't read for 2 minutes while data waits, or whose server doesn't read what the program sends for that long.
+- **65,534 names** fit until the virtual machine stops. After that, a lookup of a new name fails with `SERVFAIL`.
 
 ## Examples
 

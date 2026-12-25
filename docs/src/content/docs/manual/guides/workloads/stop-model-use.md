@@ -33,13 +33,15 @@ pgrep -x afakt-server
 
 If you still see a number after 10 seconds, run `pkill -9 -x afakt-server`. If there's one even then, it's the server of another user.
 
-Every model request of a workload goes through the server, so none gets out now. Answers that were still arriving have broken off. Nothing on a Mac starts the server again by itself. Ending [a Docker server](#end-the-docker-server) can wait: it doesn't take model requests yet.
+Every model request of a workload that uses your token goes through the server, so none gets out now. Answers that were still arriving have broken off. Nothing on a Mac starts the server again by itself. Ending [a Docker server](#end-the-docker-server) can wait: it doesn't take model requests yet.
 
 **If a token leaked,** go on to [step 2](#2-make-the-token-worthless) right away, because whoever has it doesn't need your server.
 
 ### What still runs
 
 **Workloads go on without a model.** An agent in one [tries again for two or three minutes](../../../knowledge/engineering/faults/server-away-during-request.md) and then gives up, but commands that it started keep running.
+
+**Workloads keep their access to the internet.** A program in one can still [send out what it can read](../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md), and can use a model with a token of its own. Only deleting the workload stops that.
 
 List the workloads, and delete each one that you don't trust:
 
