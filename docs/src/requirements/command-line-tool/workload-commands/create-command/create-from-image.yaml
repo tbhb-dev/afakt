@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: A workload from a Debian image runs `apt --version`, and `view` shows that image.
+  entry-point:
+    method: test
+    level: whole
+    shows: A workload from an image with an entry point runs that entry point, with the person's command as its arguments.

@@ -2,13 +2,6 @@
   "name": "@afakt/design",
   "private": true,
   "type": "module",
-  "scripts": {
-    "tokens": "cd packages/tokens && node generate.mjs && mkdir -p extension && node editor.mjs",
-    "generate-storybook": "node --run tokens && node packages/ui/line-overview/layout.mjs",
-    "storybook": "node --run generate-storybook && storybook dev -c storybook",
-    "build-storybook": "node --run generate-storybook && storybook build -c storybook",
-    "shots": "node storybook/shots.mjs"
-  },
   "dependencies": {
     "@headless-tree/core": "1.8.1",
     "@headless-tree/react": "1.8.1",
