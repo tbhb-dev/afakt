@@ -23,7 +23,7 @@ updated: "2026-12-25"
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C1](one-machine-per-workload.md) | One virtual machine for each workload | [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
-| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-network.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
+| [C2](short-device-list.md) | Short device list | [G1](../guarantees/no-network.md) | [R2](../threats/virtual-machine-process-takeover.md) | Yes, real guest |
 | [C3](separate-disks.md) | Separate disks for each guest | [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
 ## Guest connection

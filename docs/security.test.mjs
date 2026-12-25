@@ -127,20 +127,27 @@ export function check(files) {
   return problems
 }
 
-// The scripts that boot a real guest, and the workflow that runs them. A line
-// `run FOLDER PROGRAM TEST...` in a script names the tests that have to pass. A job
-// or step with the condition `false` doesn't run, and a comment names nothing.
+// The supervisor runs a package by default (`except`) or selects named tests
+// (`only`). The driver names its evidence. Disabled workflow steps and comments
+// supply no evidence.
 const guestWorkflow = ".github/workflows/vz.yml"
-const guestScripts = ["images/vm-base/supervisor-test.sh", "images/vm-base/driver-test.sh"]
+const supervisor = "images/vm-base/supervisor-test.sh"
+const driver = "images/vm-base/driver-test.sh"
 const enabled = ({ if: condition }) => !/^(?:\$\{\{)?\s*false\s*(?:\}\})?$/.test(condition)
 const uncommented = shell => shell.replace(/(^|\s)#.*$/gm, "$1")
 function guestTests(read) {
   const { jobs = {} } = parse(read(guestWorkflow) ?? "") ?? {}
   const steps = Object.values(jobs).filter(enabled).flatMap(job => job.steps ?? []).filter(enabled)
     .map(step => uncommented(step.run ?? "")).join("\n")
-  const runs = guestScripts.filter(script => new RegExp(`^\\s*bash ${literal(script)} `, "m").test(steps))
-    .flatMap(script => [...uncommented(read(script) ?? "").matchAll(/^run (\S+) ((?:.*\\\n)*.*)$/gm)])
-  return new Set(runs.flatMap(([, dir, rest]) => (rest.match(/\bTest\w+/g) ?? []).map(name => `${dir}/${name}`)))
+  const runs = [supervisor, driver].filter(script => new RegExp(`^\\s*bash ${literal(script)} `, "m").test(steps))
+    .flatMap(script => [...uncommented(read(script) ?? "").matchAll(/^run (\S+) \S+((?:.*\\\n)*.*)$/gm)]
+      .map(([, dir, rest]) => {
+        if (script === driver) return { dir, mode: "only", names: rest.match(/\bTest\w+/g) ?? [] }
+        const [mode, ...names] = rest.replace(/\\\n/g, " ").trim().split(/\s+/)
+        return { dir, mode, names }
+      }))
+  return (dir, name) => runs.some(run => run.dir === dir && (
+    run.mode === "except" && !run.names.includes(name) || run.mode === "only" && run.names.includes(name)))
 }
 // The requirements of one control: the code and tests exist, the page shows them, and `x-afakt-tested` follows from them.
 export function checkControl(path, source, read) {
@@ -165,7 +172,7 @@ export function checkControl(path, source, read) {
   for (const { evidence } of requirements) {
     for (const { test, shows } of evidence) {
       const [file, name] = test.split("#")
-      if (shows === "real-guest" && !inCI.has(`${posix.dirname(file)}/${name}`)) problems.push(`${path}: ${guestWorkflow} doesn't run ${name} of ${file} with a real guest`)
+      if (shows === "real-guest" && !inCI(posix.dirname(file), name)) problems.push(`${path}: ${guestWorkflow} doesn't run ${name} of ${file} with a real guest`)
     }
   }
   if (new Set(requirements.map(({ id }) => id)).size < requirements.length) problems.push(`${path}: two requirements have the same id`)
@@ -255,7 +262,6 @@ x-afakt-requirements:
 | It closes. | \`TestAccept\` |
 | It waits. | None |
 `
-const driver = guestScripts[1]
 const workflow = `jobs:
   boot:
     steps:
@@ -282,6 +288,22 @@ for (const other of [
   { [guestWorkflow]: workflow.replace("- name: Boot", "- if: ${{ false }}") },
   { [guestWorkflow]: workflow.replace("    steps:", "    if: false\n    steps:") },
 ]) assert.match(control1("shows: stand-in", "shows: real-guest", { ...code, ...other }), /doesn't run TestAccept/)
+const supervisorWorkflow = workflow.replace(driver, supervisor)
+const defaultRun = 'run a "$b" except TestOther'
+const supervisorEvidence = (script, activated = supervisorWorkflow) => control1("shows: stand-in", "shows: real-guest", {
+  ...code, [guestWorkflow]: activated, [supervisor]: script,
+})
+assert.equal(supervisorEvidence(defaultRun), "")
+assert.equal(supervisorEvidence(`${defaultRun} # TestAccept`), "")
+assert.equal(supervisorEvidence('run a "$b" only TestAccept'), "")
+for (const script of [
+  'run a "$b" except TestOther \\\n  TestAccept',
+  'run a "$b" only TestOther',
+  'run a "$b" exept TestAccept',
+  'run b "$b" except',
+  `# ${defaultRun}`,
+]) assert.match(supervisorEvidence(script), /doesn't run TestAccept/)
+assert.match(supervisorEvidence(defaultRun, supervisorWorkflow.replace("- name: Boot", "- if: false")), /doesn't run TestAccept/)
 assert.match(control1("a.go", "b.go"), /b\.go doesn't exist/)
 assert.match(control1("| It waits. | None |", ""), /add the row "\| It waits\. \| None \|"/)
 assert.match(control1("id: waits", "id: closes"), /same id/)
