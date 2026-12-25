@@ -265,7 +265,7 @@ func (w Workloads) RunMain(
 
 			return errors.Join(err)
 		})
-	if err != nil {
+	if err != nil || attached == nil { // The linter can't tell that launch sets it.
 		return workloadID, unknownStatus, errors.Join(workload.ErrNotStarted, err)
 	}
 
