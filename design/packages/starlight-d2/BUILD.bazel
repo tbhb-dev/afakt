@@ -13,14 +13,6 @@ site_files()
 
 exports_files(["package.json"])
 
-genrule(
-    name = "renderer",
-    outs = ["d2"],
-    cmd = "cp $(execpath @afakt_rules_d2_cli//:d2) $@ && chmod +x $@",
-    executable = True,
-    tools = ["@afakt_rules_d2_cli//:d2"],
-)
-
 npm_package(
     name = "pkg",
     srcs = glob([
@@ -29,7 +21,14 @@ npm_package(
         "*.mts",
     ]) + [
         "package.json",
-        ":renderer",
+        "@afakt_rules_d2//:renderer",
     ],
+    include_external_repositories = ["afakt_rules_d2+"],
+    # The renderer is in its module's root package, whose name is empty.
+    include_srcs_packages = [
+        "",
+        ".",
+    ],
+    replace_prefixes = {"renderer/": ""},
     visibility = ["//visibility:public"],
 )

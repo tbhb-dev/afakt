@@ -36,7 +36,8 @@ go_test(
     },
     rundir = ".",
     deps = [
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/program",
         "//internal/support/testkit",
     ],

@@ -14,7 +14,8 @@ go_library(
     deps = [
         "//internal/adapter/outbound/stackdump",
         "//internal/domain/watchdog",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/process",
     ],
 )
@@ -24,6 +25,7 @@ go_test(
     srcs = ["watchdog_test.go"],
     deps = [
         ":watchdog",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
     ],
 )
