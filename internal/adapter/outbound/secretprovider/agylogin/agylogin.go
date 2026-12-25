@@ -1,23 +1,158 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package agylogin saves agy's sign-in, which is its file antigravity-oauth-token.
+// Package agylogin saves agy's sign-in, which is its file antigravity-oauth-token, and has
+// agy renew it.
 package agylogin
 
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// Provider creates agy-login secrets. It can't check them yet.
-type Provider struct{}
+const (
+	// signInFile is where agy keeps its sign-in below HOME, if it's told to use files.
+	signInFile            = ".gemini/antigravity-cli/antigravity-oauth-token"
+	signInLimit           = 32 << 10
+	folderPerm, tokenPerm = 0o700, 0o600
+	// readTime is what's left of the call's time when agy has to end. A new sign-in that agy
+	// wrote before it hung is then still read.
+	readTime    = 2 * time.Second
+	requirement = `anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" ` +
+		`and identifier "cli"`
+)
 
-// New returns the provider.
-func New() *Provider { return &Provider{} }
+var versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)$`)
+
+// Agy returns the vendortool specification for the agy CLI.
+func Agy(personHome string) vendortool.Vendor {
+	return vendortool.Vendor{
+		Name: "agy", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
+		Oldest: "v1.6.4", Before: "v2.0.0", Requirement: requirement,
+	}
+}
+
+// Provider creates and renews agy-login secrets. It can't check them yet.
+type Provider struct{ agy vendortool.Vendor }
+
+var (
+	_ port.SecretProvider  = (*Provider)(nil)
+	_ port.SecretRefresher = (*Provider)(nil)
+)
+
+// New returns a provider for agy-login secrets.
+func New(agy vendortool.Vendor) *Provider { return &Provider{agy: agy} }
+
+// Refresh has agy replace a sign-in that's about to end. It runs `agy models`, which renews
+// and saves without a model request. Never use `agy login --status` for this: it renews
+// without saving, and Google may accept a refresh token only once. Only the file says what
+// happened, so a new sign-in isn't lost if agy then fails or hangs.
+func (p *Provider) Refresh(
+	ctx context.Context, home string, value port.SecretValue,
+) (port.SecretResult, error) {
+	var none port.SecretResult
+
+	raw := value.Reveal()
+	defer clear(raw)
+
+	old, err := secret.ParseAgySignIn(raw)
+	if err != nil {
+		return none, failure(port.SecretValueInvalid, "the saved agy sign-in can't be read")
+	}
+
+	// Before the file exists, so that the run for the version has no sign-in.
+	tool, err := p.agy.Find(ctx, home)
+	if err != nil {
+		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
+	}
+
+	path := filepath.Join(home, signInFile)
+
+	err = writeSignIn(path, raw)
+	if err != nil {
+		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+	}
+
+	run := ctx
+
+	if end, limited := ctx.Deadline(); limited {
+		var stop context.CancelFunc
+
+		run, stop = context.WithDeadline(ctx, end.Add(-readTime))
+		defer stop()
+	}
+
+	// The second variable keeps the run from replacing the person's program.
+	_, _, _ = tool.Output(run, home, []string{
+		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+	}, "models")
+
+	return renewed(path, old)
+}
+
+// writeSignIn refuses a file that already exists.
+func writeSignIn(path string, value []byte) error {
+	err := os.MkdirAll(filepath.Dir(path), folderPerm)
+	if err != nil {
+		return err //nolint:wrapcheck // The caller drops the text.
+	}
+
+	//nolint:gosec // The path is inside the private folder of this call.
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, tokenPerm)
+	if err != nil {
+		return err //nolint:wrapcheck // As above.
+	}
+
+	_, err = file.Write(value)
+
+	return errors.Join(err, file.Close())
+}
+
+// renewed returns the file if it has a sign-in that replaces old.
+func renewed(path string, old secret.AgySignIn) (port.SecretResult, error) {
+	var result port.SecretResult
+
+	notRenewed := failure(port.SecretToolFailed, "agy didn't renew the sign-in")
+
+	//nolint:gosec // The path is inside the private folder of this call.
+	file, err := os.Open(path)
+	if err != nil {
+		return result, notRenewed
+	}
+
+	defer func() { _ = file.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
+	defer clear(data)
+
+	if err != nil || len(data) > signInLimit {
+		return result, notRenewed
+	}
+
+	next, err := secret.ParseAgySignIn(data)
+	if err != nil || next.AccessToken == old.AccessToken || !next.Expiry.After(old.Expiry) {
+		return result, notRenewed
+	}
+
+	result.Value = port.NewSecretValue(data)
+	result.AccessExpires = next.Expiry
+
+	return result, nil
+}
+
+func failure(code port.SecretCode, detail string) error {
+	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+}
 
 // Create asks for the whole file and keeps its bytes, without space at either end.
 func (*Provider) Create(

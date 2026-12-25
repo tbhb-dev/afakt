@@ -15,6 +15,8 @@ import (
 const (
 	createLimit = 15 * time.Minute
 	checkLimit  = 2 * time.Minute
+	// refreshLimit is less than the SaveLimit that a stopping server waits.
+	refreshLimit = 45 * time.Second
 )
 
 // Create asks the provider for a new value. A limit of zero means 15 minutes.
@@ -39,6 +41,16 @@ func Check(
 ) (port.SecretAccount, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (port.SecretAccount, error) {
 		return provider.Check(ctx, home, value)
+	})
+}
+
+// Refresh gives the provider at most 45 seconds to renew the value. Every error is a
+// *port.SecretError.
+func Refresh(
+	ctx context.Context, refresher port.SecretRefresher, home string, value port.SecretValue,
+) (port.SecretResult, error) {
+	return guarded(ctx, refreshLimit, func(ctx context.Context) (port.SecretResult, error) {
+		return refresher.Refresh(ctx, home, value)
 	})
 }
 

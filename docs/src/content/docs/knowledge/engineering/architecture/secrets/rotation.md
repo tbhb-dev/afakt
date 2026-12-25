@@ -51,10 +51,10 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. From then on, new requests use version 8, starting with one from workload 2. Later, the item for version 7 goes.](./refresh.d2)
 
-- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
+- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes, or 45 seconds for [`agy`](providers.md#renewing-agys-sign-in). For Codex that's an account query to its app server, and for `agy` it's `agy models`. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
   - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, and a test with a made-up sign-in agreed.
-  - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left. On Linux, version 1.5.32 wrote the new sign-in to a second file beside the old one. The provider keeps only the new one.
+  - **`agy`** has no documented time. In a test with 1.6.4, it refreshed a token with less than 5 minutes left, and wrote the new sign-in into the same file.
 - **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
 
 ### Refused requests
