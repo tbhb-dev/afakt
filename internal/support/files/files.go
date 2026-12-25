@@ -3,7 +3,7 @@
 
 // Package files gives local workloads the same file primitives on Linux, macOS and
 // Windows: locks that pass to a child process, private files, files that change as
-// a whole, capped writers and the search for data in a sparse file.
+// a whole and capped writers.
 package files
 
 import (

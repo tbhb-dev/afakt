@@ -6,13 +6,11 @@ package files_test
 import (
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"go.tbhb.dev/afakt/internal/support/files"
 )
@@ -249,64 +247,6 @@ func TestPlaceKeepsAnExistingFile(t *testing.T) {
 	err = files.Place(from, dest)
 	if !errors.Is(err, os.ErrExist) {
 		t.Errorf("place over a file: %v; want %v", err, os.ErrExist)
-	}
-}
-
-func TestNextData(t *testing.T) {
-	t.Parallel()
-
-	const (
-		data = 3 << 20
-		size = 8 << 20
-	)
-
-	file, err := os.Create(filepath.Join(t.TempDir(), "disk"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = file.Close() }()
-
-	noData(t, file, 0) // An empty file.
-
-	_, err = file.WriteAt([]byte("data"), data)
-
-	err = errors.Join(err, file.Truncate(size))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// A file system without holes reports all of the file as data.
-	next, err := files.NextData(file, 0)
-	if err != nil || next < 0 || next > data {
-		t.Errorf("data from 0 is at %d: %v", next, err)
-	}
-
-	next, err = files.NextData(file, data+1)
-	if err != nil || next != data+1 {
-		t.Errorf("data from inside it is at %d: %v", next, err)
-	}
-
-	noData(t, file, size)
-	noData(t, file, size+1)
-}
-
-func noData(t *testing.T, file *os.File, offset int64) {
-	t.Helper()
-
-	next, err := files.NextData(file, offset)
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("data from %d is at %d: %v; want %v", offset, next, err, io.EOF)
-	}
-}
-
-// Only the file system's own description says what's allocated.
-func TestUsedWithoutADescription(t *testing.T) {
-	t.Parallel()
-
-	described, err := fs.Stat(fstest.MapFS{}, ".")
-	if err != nil || files.Used(described) != 0 {
-		t.Error("expected no use for an entry without a description", err)
 	}
 }
 
