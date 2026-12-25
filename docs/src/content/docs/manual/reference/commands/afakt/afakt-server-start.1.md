@@ -157,7 +157,7 @@ Before you change to another version of afakt, check that its server works with 
 ./new/afakt server start --try
 ```
 
-This takes seconds. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
+This takes seconds. Run only one at a time for a database, because two would disturb each other. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
 
 ```sh
 cd ~/Library/Application\ Support/dev.afakt/run

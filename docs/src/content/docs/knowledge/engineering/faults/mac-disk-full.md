@@ -55,6 +55,7 @@ Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, it [can't use its database](migration-interrupted.md) afterward.
 - **`afaktup`** can't install an update. The old version keeps working.
+- **[`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version)** fails if two copies of the database don't fit. It deletes what it copied, and changes neither the database nor an earlier copy.
 
 ## Cause
 
