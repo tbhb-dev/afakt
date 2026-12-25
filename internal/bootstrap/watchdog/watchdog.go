@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
@@ -35,6 +36,10 @@ const timeout, maxAnswer = 5 * time.Second, 4 << 10
 // The service manager gives a server some seconds to end, and then ends it by force. A
 // check has a minute in all.
 const restartLimit = 40 * time.Second
+
+// A request for a stack dump ends early enough for the next check to count as the third
+// miss in a row. Until then, the server has time to write the dump.
+const dumpLimit, missesBeforeDump = 10 * time.Second, 2
 
 var (
 	errUsage = errors.New("it needs --service, --address and --folder, and nothing else")
@@ -50,12 +55,14 @@ type Services interface {
 	Process(ctx context.Context, name string) (int, error)
 	// Restart ends the service's process, and starts a new one.
 	Restart(ctx context.Context, name string) error
+	// Signal sends the service's process the signal with this name.
+	Signal(ctx context.Context, name, signal string) error
 }
 
 // Run does one check. It compares the server with the record that the last check
-// left in the folder, and leaves a new one. If the server hangs, it has services
-// restart it, at most once an hour. Its log goes to stderr. While another check
-// runs, it does nothing.
+// left in the folder, and leaves a new one. If the server hangs, it asks for a stack
+// dump, which it expects in the same folder, and then has services restart it, at most
+// once an hour. Its log goes to stderr. While another check runs, it does nothing.
 func Run(ctx context.Context, args []string, stderr io.Writer, services Services) error {
 	flags := flag.NewFlagSet("afakt-watchdog", flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // The caller reports the error.
@@ -156,9 +163,12 @@ func check(
 		return err
 	}
 
+	requestDump(ctx, log, services, service, next)
+
 	if next.State == watchdog.Restarted {
-		log.WarnContext(ctx, "the server hangs", "event", "server-hung",
-			"process.pid", next.PID, "afakt.server.answered_at", next.AnsweredAt)
+		dump := cmp.Or(stackdump.Newest(filepath.Dir(path), next.AnsweredAt), "missing")
+		log.WarnContext(ctx, "the server hangs", "event", "server-hung", "process.pid", next.PID,
+			"afakt.server.answered_at", next.AnsweredAt, "afakt.server.dump", dump)
 
 		next, err = restart(ctx, services, service, path, last, next)
 	}
@@ -197,6 +207,42 @@ func write(path string, record watchdog.Record) error {
 	return nil
 }
 
+// requestDump asks a server that has missed two checks for a stack dump. If that fails,
+// only the log says so, because the restart has to come anyway.
+func requestDump(
+	ctx context.Context, log *slog.Logger, services Services, service string, now watchdog.Record,
+) {
+	if now.State != watchdog.Silent || now.Misses != missesBeforeDump {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, dumpLimit)
+	defer cancel()
+
+	err := checkProcess(ctx, services, service, now.PID)
+	if err == nil {
+		err = services.Signal(ctx, service, "SIGQUIT")
+	}
+
+	if err != nil {
+		log.WarnContext(ctx, "couldn't ask the server for a stack dump",
+			"event", "dump-request-failed", "process.pid", now.PID, "error", err)
+	} else {
+		log.InfoContext(ctx, "asked the server for a stack dump",
+			"event", "dump-requested", "process.pid", now.PID)
+	}
+}
+
+// checkProcess fails unless the service's process is the one that stopped answering.
+func checkProcess(ctx context.Context, services Services, service string, pid int) error {
+	current, err := services.Process(ctx, service)
+	if err == nil && current != pid {
+		err = fmt.Errorf("%w: %d, and not %d", errOther, pid, current)
+	}
+
+	return err
+}
+
 // restart restarts the service, but only if its process is the one that hangs: that
 // one may have ended since, and the service manager may have started another. It
 // returns the record that it leaves.
@@ -206,11 +252,7 @@ func restart(
 	ctx, cancel := context.WithTimeout(ctx, restartLimit)
 	defer cancel()
 
-	pid, err := services.Process(ctx, service)
-	if err == nil && pid != next.PID {
-		err = fmt.Errorf("%w: %d, and not %d", errOther, next.PID, pid)
-	}
-
+	err := checkProcess(ctx, services, service, next.PID)
 	if err != nil {
 		next = next.NotRestarted(last)
 		err = errors.Join(err, write(path, next))
