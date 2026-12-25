@@ -422,7 +422,7 @@ deps:
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
-  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, rapid]}
   s_safego: {mayDependOn: [s_safego]}
@@ -445,7 +445,7 @@ deps:
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
-  watchdog_entry: {mayDependOn: [boot_watchdog, s_program, watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service_host, s_program, watchdog_entry]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_launch: {mayDependOn: [guest]}
@@ -512,6 +512,7 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
+                  boot_watchdog, driver_service,  # Only a test runs the watchdog.
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_claudecode, drv_files_host, out_serverapi, in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink, in_llmproxy]

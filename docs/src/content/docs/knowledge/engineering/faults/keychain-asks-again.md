@@ -6,7 +6,7 @@ x-afakt-id: 01mamwtq4fegx8xnf5f2mgcztj
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:59:00Z"
+  at: "2026-12-25T04:07:00Z"
 x-afakt-fault-step: load-secret
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
@@ -62,7 +62,7 @@ A `GET` request for the LLM profile succeeds in both cases, with status 200. Its
 
 ### What afakt does
 
-It stops waiting after 30 seconds. The window may still be there. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret.
+It stops waiting after 30 seconds. The window may still be there. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret. It also drops the value if it can't check for other profiles after a deletion.
 
 ### What to do
 

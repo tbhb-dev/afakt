@@ -6,7 +6,7 @@ x-afakt-id: 01maff46vaefkrqhdjcg8nbaxt
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:59:00Z"
+  at: "2026-12-25T04:07:00Z"
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
@@ -16,6 +16,8 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestStopDuringBoot"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
@@ -45,7 +47,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [bootLimit, Serve]
+    names: [bootLimit, Serve, see]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
@@ -95,7 +97,7 @@ A launch that fails, such as during the fetch, frees the lock on the workload's 
 | `the guest didn't connect within 1m0s` | The guest hangs while it starts. A guest whose kernel panics looks the same, because its virtual machine keeps running |
 | `the guest closed its connection` | The guest connected, and closed the connection before the workload was ready |
 | `read length: i/o deadline reached` | The guest connected, and then didn't set its clock within 20 seconds, or didn't get the image ready within a minute. It's the image if the log has two lines that start with `SyncClock`, or one with less than a second. The computer is probably busy, or paused the guest |
-| `workspace owner was not set`, with the text of the line before | The container started, and then the guest needed more than a minute to give `/workspace` to its user |
+| `workspace owner was not set`, with `the output stream ended early` and the text of the line before | The container started, and then the guest needed more than a minute to give `/workspace` to its user |
 | Another text | The supervisor couldn't start the virtual machine. It may lack the right to do so |
 
 If something kills the supervisor, nobody can write a reason. The error then says `stopped while booting` and suggests two possible causes: the image, or the workspace disk.
@@ -105,6 +107,8 @@ If something kills the supervisor, nobody can write a reason. The error then say
 ### What afakt does
 
 It stops the virtual machine and deletes its folder. It saves the supervisor's log as `ID.failed.log` in the folder for logs, and keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. The guest's console output isn't recorded, so if the guest hangs, the log may not say why. A Ctrl-C deletes the log too.
+
+What if someone stops a workload while it boots? Once the guest has connected, the boot gets 2 seconds to finish, so that the guest can save its disks. Without a save, the caller hears that the stop is unsaved, and the disks stay.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
