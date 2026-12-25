@@ -304,7 +304,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
-  bundle_e2e: {mayDependOn: [s_files, s_program]}
+  bundle_e2e: {mayDependOn: [s_files, s_program, s_testkit]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
@@ -450,8 +450,10 @@ deps:
   cmd_vulnscan: {mayDependOn: [vulnscan]}
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   api: {mayDependOn: [api]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt,
-                        cmdutil, s_program, s_testkit]}
+  afakt:
+    mayDependOn: [afakt_factory, afakt_root, boot_worker, boot_localworkload, afakt, cmdutil, s_program,
+                  s_testkit, service]
+    canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, config, cmdutil, cmdutiltest, service, domain, s_faults]
@@ -482,9 +484,9 @@ deps:
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory, service], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
-  cmd_afakt: {mayDependOn: [afakt, s_testkit], canUse: [testscript]}
+  cmd_afakt: {mayDependOn: [afakt]}
   cmd_afakt_server: {mayDependOn: [afaktserver, service]}
-  afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, service]}
+  afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, s_testkit, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, cmdutil, s_program]
