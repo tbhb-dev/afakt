@@ -6,7 +6,7 @@ x-afakt-id: 01mafp2750edhvab9xs3zqt4a5
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
@@ -57,7 +57,7 @@ The server exits with the error, and leaves the file alone.
 
 ### What to do
 
-Move the file away. If there's a `server.db.previous` beside it, rename that copy to `server.db`. It has the data from before the last `--try`. Then start the server, which makes an empty database if there's none. Once afakt keeps secrets, the empty one [doesn't know them](secrets-database-mismatch.md).
+Move the file away. If there's a `server.db.previous` beside it, rename that copy to `server.db`. It has the data from before the last `--try`. Then start the server. If there's no database, it makes an empty one, which [doesn't know your secrets](secrets-database-mismatch.md).
 
 ### Not built yet
 
