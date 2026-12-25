@@ -74,6 +74,17 @@ func VerifyImage(ctx context.Context, digest string, bundles [][]byte, trustDir 
 	return verifier{}.verifyImage(ctx, digest, bundles, trustDir, imageSigner())
 }
 
+// VerifyImageFromRoot checks bundles against the publishing workflow's signer
+// using trusted instead of Sigstore's root, without SCT checks because a
+// virtual Sigstore issues none. Only tests call it.
+func VerifyImageFromRoot(
+	ctx context.Context, trusted root.TrustedMaterial, digest string, bundles [][]byte,
+) error {
+	return verifier{trusted: trusted, noSCT: true}.verifyImage(
+		ctx, digest, bundles, "", imageSigner(),
+	)
+}
+
 // signer is who has to have made a signature, and the kind of statement in it. An
 // image names no commit, and a release has no statement.
 type signer struct{ issuer, identity, commit, statement string }
