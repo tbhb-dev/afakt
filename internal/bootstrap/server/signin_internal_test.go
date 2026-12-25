@@ -22,7 +22,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
@@ -371,7 +373,8 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "secret-store-unavailable") {
+		!strings.Contains(answer, "secret-store-unavailable") ||
+		!strings.Contains(answer, "only in memory") {
 		t.Errorf("create: %d %s", status, answer)
 	}
 
@@ -394,53 +397,98 @@ func TestSignInHomes(t *testing.T) {
 		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
 	}
 
-	const good = "good"
+	const good, symlink = "good", "link"
 
-	for name, prepare := range map[string]func(store string) error{
-		good: func(string) error { return nil },
-		"link": func(store string) error {
+	cases := map[string]struct {
+		prepare  func(store string) error
+		noFolder bool
+		postgres string
+		wantErr  error
+	}{
+		good: {func(string) error { return nil }, false, "", nil},
+		symlink: {func(store string) error {
 			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
 
 			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
+		}, false, "", port.ErrSecretStoreUnavailable},
+		"open parent": {func(store string) error {
+			return open(filepath.Dir(store))
+		}, false, "", secrets.ErrOpenFolder},
+		"open parent of a link": {func(store string) error {
+			return errors.Join(
+				os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved),
+			)
+		}, false, "", secrets.ErrOpenFolder},
+		"postgres": {
+			func(string) error { return nil }, false, "postgres://db", secrets.ErrPostgres,
 		},
-		"open parent": func(store string) error { return open(filepath.Dir(store)) },
-		"open parent of a link": func(store string) error {
-			return errors.Join(os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved))
+		"postgres no folder": {
+			func(string) error { return nil }, true, "postgres://db", secrets.ErrPostgres,
 		},
-		"postgres": func(string) error { return nil },
-	} {
+		"memory": {func(string) error { return nil }, true, "", secrets.ErrMemoryDatabase},
+	}
+
+	for name, test := range cases {
 		store := filepath.Join(root, name, "run")
 		left := filepath.Join(store, signInFolder, "home-left")
 		requireOK(t, os.MkdirAll(left, private))
-		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), prepare(store)))
+		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), test.prepare(store)))
 
-		cfg, want := listenerConfig("", ""), "<nil>"
-		cfg.Folders.Store = store
+		cfg, want := listenerConfig("", ""), "{}"
+		if !test.noFolder {
+			cfg.Folders.Store = store
+		}
 
-		switch name {
-		case good:
+		cfg.PostgresURL = test.postgres
+
+		if name == good {
 			want = "{" + filepath.Dir(left) + "}"
-		case "postgres":
-			cfg.PostgresURL = "postgres://db"
 		}
 
-		var logs bytes.Buffer
+		checkSignInCase(t, name, name == good, name == symlink, cfg, root, store, left, want,
+			test.wantErr)
+	}
+}
 
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		got := fmt.Sprint(signInHomes(t.Context(), log, cfg))
+func checkSignInCase(
+	t *testing.T, name string, isGood, isLink bool, cfg config.Config,
+	root, store, left, want string, wantErr error,
+) {
+	t.Helper()
 
-		_, err := os.Stat(left)
-		_, linkErr := os.Stat(store + "/link.sock")
+	var logs bytes.Buffer
 
-		if got != want || errors.Is(err, fs.ErrNotExist) != (name == good) || linkErr != nil {
-			t.Errorf("%s: got %s, want %s, and what's left: %v, %v", name, got, want, err, linkErr)
-		}
+	homes, gotErr := signInHomes(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), cfg)
+	if fmt.Sprint(homes) != want || !errors.Is(gotErr, wantErr) {
+		t.Errorf("%s: got %v, %v, want %s, %v", name, homes, gotErr, want, wantErr)
+	}
 
-		text := logs.String()
-		if named := strings.Contains(text, "hold a token") &&
-			strings.Contains(text, filepath.Dir(left)); named == (name == good) {
-			t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
-		}
+	if isLink && errors.Is(gotErr, secrets.ErrOpenFolder) {
+		t.Errorf("%s: symlink must not report ErrOpenFolder: %v", name, gotErr)
+	}
+
+	if gotErr != nil && strings.Contains(gotErr.Error(), root) {
+		t.Errorf("%s: error must not contain path: %v", name, gotErr)
+	}
+
+	checkSignInLeft(t, name, isGood, cfg.Folders.Store != "", store, left, logs.String())
+}
+
+func checkSignInLeft(
+	t *testing.T, name string, isGood, hasStore bool, store, left, text string,
+) {
+	t.Helper()
+
+	_, err := os.Stat(left)
+	_, linkErr := os.Stat(store + "/link.sock")
+
+	if errors.Is(err, fs.ErrNotExist) != isGood || linkErr != nil {
+		t.Errorf("%s: left %v, link %v", name, err, linkErr)
+	}
+
+	named := strings.Contains(text, "hold a token") && strings.Contains(text, filepath.Dir(left))
+	if named != (!isGood && hasStore) {
+		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 	}
 }
 

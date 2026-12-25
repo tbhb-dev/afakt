@@ -196,6 +196,10 @@ func answerTests(good string) []answerTest {
 		{"", good, failure(port.SecretTimeout), 504, "timeout"},
 		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
 		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "uses PostgreSQL"},
+		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
+		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
 		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}

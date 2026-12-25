@@ -121,6 +121,7 @@ func TestErrors(t *testing.T) {
 		secret.ErrLocked:      port.ErrSecretStoreLocked,
 		secret.ErrDenied:      port.ErrSecretStoreDenied,
 		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     port.ErrNoSecretStore,
 		secret.ErrTooLarge:    port.ErrSecretTooLarge,
 		context.Canceled:      port.ErrSecretStoreUnavailable,
 	} {
