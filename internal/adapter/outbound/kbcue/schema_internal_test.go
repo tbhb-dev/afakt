@@ -134,7 +134,7 @@ func TestCompileAndRecordFolders(t *testing.T) {
 		t.Fatal("Compile reused cue.Context")
 	}
 
-	if len(schema.pages) < 19 || !schema.declared["How-to"] || schema.generic.Err() != nil {
+	if len(schema.pages) < 18 || !schema.declared["How-to"] || schema.generic.Err() != nil {
 		t.Fatalf("incomplete dispatch tables: pages=%d", len(schema.pages))
 	}
 

@@ -98,6 +98,7 @@ func TestStore(t *testing.T) {
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
 	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
+	storetest.Connected(t, store)
 }
 
 func TestProperties(t *testing.T) {

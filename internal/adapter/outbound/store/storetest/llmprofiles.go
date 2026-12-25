@@ -70,7 +70,7 @@ func LLMProfiles(t *testing.T, store profileStore, writer port.LLMProfileStore) 
 
 	first.State = secret.Deleted
 	checkProfile(t, store, duplicate, first)
-	checkProfileProviders(t, store, duplicate)
+	checkProfileProviders(t, store, duplicate, first)
 	checkProfileIDs(t, store, duplicate)
 	checkUnavailable(t, store, duplicate)
 }
@@ -181,15 +181,27 @@ func checkProfileList(t *testing.T, store port.LLMProfileStore, secretID string,
 	}
 }
 
-// checkProfileProviders expects the schema to allow exactly the domain's providers.
-func checkProfileProviders(t *testing.T, store port.LLMProfileStore, profile llmprofile.Profile) {
+// checkProfileProviders expects the schema to allow exactly the domain's providers,
+// and a read by Ref to return the profile of the provider that it names.
+func checkProfileProviders(
+	t *testing.T, store port.LLMProfileStore, profile llmprofile.Profile, held secret.Secret,
+) {
 	t.Helper()
 
 	profile.Ref.Name = "every"
 
-	for _, provider := range llmprofile.Providers() {
+	providers := llmprofile.Providers()
+	profiles := make([]llmprofile.Profile, 0, len(providers))
+
+	for _, provider := range providers {
 		profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now()), provider
 		must(t, store.InsertLLMProfile(t.Context(), profile))
+
+		profiles = append(profiles, profile)
+	}
+
+	for _, want := range profiles {
+		checkProfile(t, store, want, held)
 	}
 
 	profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now()), "other"

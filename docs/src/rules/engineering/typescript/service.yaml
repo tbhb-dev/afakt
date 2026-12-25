@@ -90,3 +90,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Both the comments in `wrangler.jsonc` and the project's `README.md` name every secret binding of the Worker, and neither has the value of one.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../go/service.yaml
+    - ../security.yaml

@@ -6,7 +6,7 @@
 import type { CollectionEntry } from "astro:content"
 import { inlineMarkdown as prose } from "./inline"
 import { link, page } from "./markdown"
-import { list, remainingTitle, topic, topicPaths, verificationLabel, type Area } from "./rules"
+import { list, topic, topicPaths, verificationLabel, type Area } from "./rules"
 
 export async function copies(area: Area) {
   return [
@@ -22,14 +22,9 @@ const checkText = ({ method, program, shows }: Check) =>
 /** The copy of one topic, or of the list if there's no entry. */
 export async function copy(area: Area, entry?: CollectionEntry<"rules">) {
   if (!entry) {
-    const { title, description, note, sections, remaining } = await list(area)
+    const { title, description, note, sections } = await list(area)
     return page(title, description, [
       note,
-      ...(remaining.length ? [
-        `## ${remainingTitle}`,
-        "The list below doesn't include their rules.",
-        remaining.map(({ title, href }) => `- ${link(title, href)}`).join("\n"),
-      ] : []),
       ...sections.flatMap(({ title, href, rules }) => [
         `## ${link(title, href)}`,
         rules.map(rule => [

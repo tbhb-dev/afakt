@@ -158,3 +158,5 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/go.md
+  see-also:
+    - standards.yaml
