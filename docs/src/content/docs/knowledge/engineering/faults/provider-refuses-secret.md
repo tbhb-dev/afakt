@@ -59,6 +59,8 @@ The LLM gateway passes the provider's 401 on unchanged. Whether to try again is 
 
 ### What to do
 
+If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
+
 Make a new token with `claude setup-token`. afakt has no command yet that puts it in place of the old one, but the server's API can:
 
 1. Create a second secret with the new token, through `POST /api/v1/secrets`.

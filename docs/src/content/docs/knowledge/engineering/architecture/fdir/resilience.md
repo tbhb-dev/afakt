@@ -91,7 +91,7 @@ A bulkhead keeps one kind of work from using up what the others need. At sea, it
 
 The shared code [`faults`](reports.md#the-faults-package) uses [failsafe-go](https://failsafe-go.dev/) for the patterns, and adds the catalog, the reports, and the [telemetry](../observability/instrumentation.md#the-wrappers). The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0, and because of that only `faults` may import it, which makes a replacement of the library cheap.
 
-Today only the retries come from it. Each timeout is a deadline of the `context`, because the library's own timeout sets none for the calls further down. There's no breaker, bulkhead, or telemetry yet.
+Today only the retries come from it, and the telemetry is afakt's own code. Each timeout is a deadline of the `context`, because the library's own timeout sets none for the calls further down. There's no breaker or bulkhead yet.
 
 One call goes through the patterns in this order, from the outside in: retry, breaker, bulkhead, timeout.
 

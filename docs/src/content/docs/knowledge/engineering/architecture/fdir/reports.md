@@ -29,7 +29,7 @@ type Reporter interface {
 
 ## The `faults` package
 
-Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for them, so that the right way is also the shortest one. It has the first six of these parts today:
+Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for them, so that the right way is also the shortest one. It has the first seven of these parts today:
 
 | Name | What it does |
 | --- | --- |
@@ -39,6 +39,7 @@ Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for 
 | `Retry` | Does the same more than once, and reports each state. It doesn't repeat a try whose error has no fault. The caller gives the limits, until the catalog has them (proposed). |
 | `NewHTTPClient` | Makes the HTTP client for requests inside `Call` or `Retry`. It ends a request when no data arrives for a time that the caller gives, and refuses one outside them. |
 | `LogReporter` | A `Reporter` that writes each report as one line to a log. `unresolved` is an error, `handling` a warning, and `ended` is for information. |
+| `Telemetry` | Records [a span and a duration](../observability/instrumentation.md#calls-that-leave-the-process) for each `Call` and `Retry` that has it in its options |
 | `WaitFor` (proposed) | Waits for something that afakt started, up to a limit. A fault says what it means if the limit passes, and a short fixed text says what it waits for. |
 | `Activity` (proposed) | Runs a [Temporal activity](workflows.md) with its limits |
 | `Permit` (proposed) | The fault manager's permission to start new work. With `--local`, there's always one. |

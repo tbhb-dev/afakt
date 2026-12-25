@@ -23,7 +23,7 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 | Wrapper | Around | Records |
 | --- | --- | --- |
 | HTTP middleware | Each request that a server receives | A span, one log line at the end, and a count and a duration |
-| [`faults.Call` and `faults.Retry`](../fdir/resilience.md) (proposed) | Each call that leaves the process | A span for each call, with its tries, and a count and a duration |
+| [`faults.Call` and `faults.Retry`](../fdir/resilience.md) | Each call that leaves the process | [A span and a duration for each call](#calls-that-leave-the-process) |
 | [Temporal interceptors](../fdir/workflows.md#who-reports) | Each workflow and activity | A span, a count, and a duration |
 | Command wrapper | Each command of `afakt` and afakt's other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
 | A function for a slow step (proposed) | A slow step inside one of those | A span |
@@ -31,6 +31,29 @@ Most code in afakt never has to think about telemetry. A small set of shared wra
 One wrapper per boundary is enough. The same one also has the deadline, the tries, and the fault, so nobody can add one and forget the other.
 
 **The wrappers come first (proposed).** Generated lists of attributes, own linters for errors, and the order in which the collector drops records come after them.
+
+### Calls that leave the process
+
+`faults.Call` and `faults.Retry` record to the `Telemetry` in their options, if there is one. No program sets it yet, so nothing leaves the computer.
+
+Each call has one span, whatever its number of tries. The span has the name of the operation, such as `vmimage.resolve`, and the kind `client`. The histogram `afakt.call.duration` measures the same call in seconds, including all tries and the waits between them. It also has the count.
+
+| Attribute | Value | Span | Histogram |
+| --- | --- | --- | --- |
+| `afakt.call.operation` | The fixed name of the operation | Yes | Yes |
+| `afakt.call.outcome` | One of the four outcomes | Yes | Yes |
+| `error.type` | The fault's name, or `failure` for an error without one. Only a failed call has it. | Yes | Yes |
+| `afakt.call.subject` | The other side of the call, such as a registry's host | Yes | No, because it can have any value |
+| `afakt.call.tries` | The number of tries | Yes | No |
+
+| Outcome | Means |
+| --- | --- |
+| `ok` | The first try worked |
+| `recovered` | A later try worked |
+| `failed` | The call gave up. Only then does the span have the status of an error, with `error.type` as its description. |
+| `canceled` | The caller canceled, and no try had worked |
+
+`faults` refuses a call inside another one before its first try, so that one has no span.
 
 ## Spans
 
