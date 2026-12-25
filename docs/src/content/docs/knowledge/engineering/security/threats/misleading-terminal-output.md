@@ -38,4 +38,4 @@ None. An interactive shell needs control sequences to work, so `shell` has to pa
 
 ## Residual
 
-What an attacker can do depends on the user's terminal and its settings. A reply that `afakt` doesn't read, such as one that arrives after a command has ended, goes to the user's own shell. That shell reads it as typed text.
+What an attacker can do depends on the user's terminal and its settings. A reply that `afakt` doesn't read, such as one that arrives after a command has ended, goes to whatever reads the terminal next. If that's the user's own shell, it takes the reply for typed text.
