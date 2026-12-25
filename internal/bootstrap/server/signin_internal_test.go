@@ -422,14 +422,7 @@ func TestCodexSignIn(t *testing.T) {
 	}
 
 	requireOK(t, json.Unmarshal([]byte(created), &record))
-	for _, key := range checkKept(t, state, values, 1) {
-		value, err := values.Get(t.Context(), key)
-		if err != nil || string(value) != raw {
-			t.Fatal("the stored file differs from the upload")
-		}
-	}
-
-	checkCodexProfile(t, state, record.ID, expect)
+	checkSavedCodex(t, state, record.ID, raw, values, expect)
 	requireOK(t, stop())
 
 	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
@@ -439,11 +432,18 @@ func TestCodexSignIn(t *testing.T) {
 	}
 }
 
-func checkCodexProfile(
-	t *testing.T, state, secretID string,
+func checkSavedCodex(
+	t *testing.T, state, secretID, raw string, values port.SecretValueStore,
 	expect func(string, string, int, ...string) string,
 ) {
 	t.Helper()
+
+	for _, key := range checkKept(t, state, values, 1) {
+		value, err := values.Get(t.Context(), key)
+		if err != nil || string(value) != raw {
+			t.Fatal("the stored file differs from the upload")
+		}
+	}
 
 	const (
 		profiles = "/api/v1/llm-profiles"

@@ -87,9 +87,9 @@ func TestRejectCodexLogin(t *testing.T) {
 			t.Fatalf("%s: invalid sign-in yielded credentials or no error", test.name)
 		}
 
-		message := err.Error()
-		if !strings.HasPrefix(message, test.field+" must ") || strings.Contains(message, otherMarker) ||
-			strings.Contains(message, accountMarker) || strings.Contains(message, validJWT) {
+		msg := err.Error()
+		if !strings.HasPrefix(msg, test.field+" must ") || strings.Contains(msg, otherMarker) ||
+			strings.Contains(msg, accountMarker) || strings.Contains(msg, validJWT) {
 			t.Fatalf("%s: error did not name only the expected field and requirement", test.name)
 		}
 	}
@@ -124,6 +124,7 @@ func FuzzParseCodexLogin(f *testing.F) {
 
 func codexMatches(raw, access, account string) bool {
 	var wire, tokens map[string]json.RawMessage
+
 	var wantAccess, wantAccount string
 
 	return json.Unmarshal([]byte(raw), &wire) == nil &&
