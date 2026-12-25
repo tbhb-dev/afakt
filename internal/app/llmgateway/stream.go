@@ -88,10 +88,11 @@ func (f *Forwarder) Forward(
 	})
 }
 
-// providerHosts has the one host of each provider that the gateway can send to.
+// providerHosts has the default host of each provider that the gateway can send to.
 var providerHosts = map[llmprofile.Provider]string{ //nolint:gochecknoglobals,exhaustive // Those it sends to.
 	llmprofile.ClaudeCode: "api.anthropic.com",
 	llmprofile.Codex:      "chatgpt.com",
+	llmprofile.Agy:        agyHost,
 }
 
 // checkProvider refuses a profile of a provider without a host.
@@ -174,17 +175,18 @@ func (f *Forwarder) forward(
 	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
 	deadline := out.started.Add(answerTimeout)
-
 	left := time.Until(deadline)
-	if left <= 0 {
-		return refused(os.ErrDeadlineExceeded)
+
+	reply := checkDispatch(out.binding.Profile, out.expiresAt, left)
+	if reply != nil {
+		return reply
 	}
 
 	upstream, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	scope := out.binding.Scope
-	scope.Host = providerHosts[out.binding.Profile.Provider]
+	scope.Host = hostOf(out.binding.Profile.Provider, request.Target)
 
 	timer := time.AfterFunc(left, cancel)
 	response, err := f.provider.Send(upstream, scope, request)
@@ -261,7 +263,7 @@ type callerWriter struct {
 	mu           sync.Mutex
 	over, closed bool
 
-	started, firstByte                  time.Time
+	started, firstByte, expiresAt       time.Time
 	status, requestBytes, responseBytes int
 	route, reason                       string
 	writeFailed                         bool
