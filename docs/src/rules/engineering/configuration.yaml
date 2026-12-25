@@ -30,12 +30,12 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/driver/linux/folders:folders_test
-        shows: Linux skips relative entries in `XDG_CONFIG_DIRS`, returns the absolute entries in reverse order, and uses `/etc/xdg` when none is absolute.
+        shows: Linux returns only the absolute entries in `XDG_CONFIG_DIRS` in reverse order, with `/etc/xdg` as the fallback.
       - method: test
         program: //internal/driver/windows/folders:folders_test
         shows: Windows finds the system file in its known folder.
       - method: inspection
-        shows: The loader applies each system file in the order the driver returns, so the first absolute entry in `XDG_CONFIG_DIRS` that sets a key wins. On macOS the loader reads the system file in `/Library/Application Support/dev.afakt`.
+        shows: The loader reads the system file in `/Library/Application Support/dev.afakt` on macOS, and on Linux it applies the files in the driver's order so earlier absolute entries in `XDG_CONFIG_DIRS` take precedence for each key.
   configuration-004:
     level: must
     rule: Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On macOS, ignore `XDG_*` and read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. On Windows, read `%APPDATA%\afakt\config.toml` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) instead.
@@ -43,15 +43,13 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/driver/linux/folders:folders_test
-        shows: Linux finds the user file in `XDG_CONFIG_HOME` when it is absolute and in `.config` in the home folder when it is empty or relative.
+        shows: Linux finds the user file in an absolute `XDG_CONFIG_HOME` and falls back to `.config` in the home folder for empty or relative values.
       - method: test
         program: //internal/driver/macos/folders:folders_test
         shows: macOS finds the user file in `Library/Application Support/dev.afakt` in the home folder.
       - method: test
         program: //internal/driver/windows/folders:folders_test
         shows: Windows finds the user file in its known folder.
-      - method: inspection
-        shows: An unset `XDG_CONFIG_HOME` counts as empty on Linux, and the macOS lookup reads only `HOME`.
   configuration-005:
     level: must
     rule: Accept in layer 4 only keys explicitly marked safe for repository configuration.
@@ -191,7 +189,7 @@ x-afakt-rules:
         program: //internal/config:config_test
         shows: A table keeps the defaults of the keys that a file leaves out, and a list in a file replaces the default one.
       - method: inspection
-        shows: The keys of all system files add up. An empty list in a file leaves the setting empty, and doesn't bring back the list from the layer below.
+        shows: The keys of all system files add up, and an empty list in a file leaves the setting empty without bringing back the list from the layer below.
   configuration-022:
     level: must
     rule: Record the layer and the normalized source for each winning leaf value.
@@ -365,7 +363,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/driver/windows/folders:folders_test
-        shows: The folder lookup leaves the default socket empty. Windows accepts a Unix socket path of 107 bytes and rejects one of 108 bytes.
+        shows: The Windows driver supplies an empty default socket, and a Unix socket bind succeeds at 107 bytes and fails at 108 bytes.
       - method: inspection
         shows: On Windows, the server opens `server.socket` as a Unix domain socket and not as a named pipe, a path of more than 107 bytes is an error before that, and without the setting the server listens on TCP alone.
 x-afakt-exceptions:
