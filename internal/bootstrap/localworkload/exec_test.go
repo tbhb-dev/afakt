@@ -364,6 +364,8 @@ func (p *quietProcess) Start(
 
 func (p *quietProcess) Stdin() io.WriteCloser { return p }
 
+func (*quietProcess) Resize(workload.TerminalSize) error { return workload.ErrUnsupported }
+
 func (p *quietProcess) Write(data []byte) (int, error) {
 	select {
 	case <-p.ended:
