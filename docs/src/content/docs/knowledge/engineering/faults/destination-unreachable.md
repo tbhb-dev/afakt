@@ -76,7 +76,7 @@ Downloads, tests, Git commands, and package installs in the workload fail. Sever
 - **afakt refuses the address,** because it isn't public, or because the Mac has an interface in its network.
 - **A program passes a limit.** A workload can have 64 open connections, and open 64 new ones in any second.
 - **The name server in the workload is full.** It has addresses for 65,534 names until the virtual machine stops.
-- **Given-up connections use up the places.** If a program gives up on a server that accepted its connection and then never answers or closes it, that connection keeps one of the 64 places until the server closes it or the workload ends. This takes a hung server.
+- **Given-up connections use up the places.** If a program gives up on a server that accepted its connection and then never answers or closes it, that connection keeps one of the 64 places until the server closes it or the workload ends. Only a server that hangs causes this.
 
 The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. A test of the guest's part alone showed the kept places: after 64 programs had sent a request to a silent stand-in and closed, the next connection still reset 30 seconds later. The code shows that the host waits without a limit too. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
 
