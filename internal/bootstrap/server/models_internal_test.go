@@ -553,7 +553,10 @@ func TestFailureDuringSave(t *testing.T) {
 
 	<-values.started
 
-	go func() { done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway) }()
+	go func() {
+		done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway,
+			newOwnFiles(nil))
+	}()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()

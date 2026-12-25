@@ -12,12 +12,15 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errUnsupported = errors.New("local workloads require macOS")
 
 // Workloads reports unsupported operations outside macOS.
-type Workloads struct{}
+type Workloads struct {
+	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
+}
 
 // Create reports that local workloads are unavailable.
 func (Workloads) Create(

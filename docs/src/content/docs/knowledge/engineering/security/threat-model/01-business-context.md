@@ -6,7 +6,7 @@ sidebar:
 description: What local workloads are for, who uses them, the data they handle, and the risks accepted.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 ---
 
 # Phase 1: Business context
@@ -18,8 +18,8 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 | Field | Value |
 | --- | --- |
 | Application | `afakt workload --local` |
-| Business domain | Software development: a disposable Linux machine for commands that the user doesn't want to run on the Mac |
-| Data classification | Internal. A guest contains what the user types into it and what its commands write |
+| Business domain | Software development: a disposable Linux machine for commands that the user doesn't want to run on the Mac. With an LLM profile, programs in it can use a model |
+| Data classification | Internal without an LLM profile. A guest contains what the user types into it and what its commands write. With a profile, Restricted, because the server has the user's credential for the model provider |
 | Regulatory requirements | None |
 | Criticality | Low |
 | User base | One person, at a terminal on their own Mac |
@@ -29,22 +29,25 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 ## Impact of an attack
 
 - **The user's Mac.** This is the worst case. The `afakt` command and the supervisor run with all the rights of the user's account. Code that takes one of them over can read the user's files and act with their credentials.
+- **The account at the model provider.** With an LLM profile, a program in the workload can use it up. It can also send out what's in the workload.
 - **The workload.** An attacker inside the guest controls everything in it. The user can delete it and create another.
 
 ## Security requirements
 
-- **The virtual machine is the security boundary.** A finding matters if it's a way out of the guest. The way out can lead to the Mac or another workload, or to a network.
+- **The virtual machine is the security boundary.** A finding matters if it's a way out of the guest. The way out can lead to the Mac or another workload, or to a network. With an LLM profile, afakt allows requests to the model provider.
 - **A stop works without the guest's help.**
-- **afakt gives the guest no credential.**
+- **afakt gives the guest no credential of the user.**
 
 ## Risk appetite
 
 - **Accepted:** code in a guest can do anything inside that guest, including becoming root.
 - **Accepted:** other processes of the user's own account can control the user's workloads. They already have the user's rights.
+- **Accepted:** a workload with an LLM profile can send anything that it can read to the model provider ([R8](../threats/data-sent-to-the-model-provider.md)).
+- **Accepted:** the server doesn't search the provider's answers for the credential ([A7](../assumptions/provider-keeps-the-credential.md)).
 
 ## Assumptions
 
-The model rests on [six assumptions](../assumptions/index.md).
+The model rests on [seven assumptions](../assumptions/index.md).
 
 ---
 
