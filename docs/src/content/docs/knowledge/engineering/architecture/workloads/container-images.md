@@ -156,7 +156,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The code that fetches images can check this before any part of the image arrives. No command uses the check yet.
+The function that [pulls the private image](#sign-in-to-a-private-registry) always checks this, before any part of the image arrives. No command calls it yet.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -186,13 +186,30 @@ The worker pulls every image. Neither the supervisor nor the guest ever sees a t
 
 - **No worker has a lasting credential.** Somebody who takes over a worker can read these images for as long as the token works.
 - **With `--local`, `afakt` pulls the image with the same code.** The token comes from `afakt server` on the same computer (proposed), which a local agent needs for its model anyway.
-- **An image in the cache doesn't need a token.** Its digest is enough.
+- **An image in the cache doesn't need a token.** Its digest is enough. afakt's own private image is the exception, because each pull reads its signature from the registry.
 - **Public images don't need a sign-in,** and the worker doesn't send a token for them.
 
 **Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
 
-Today, the code that fetches images can sign in, but no command does that yet:
+Today, one function in afakt, `PullImage`, downloads `ghcr.io/tbhb-dev/afakt-workload-agents` on a Mac. No command calls it yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
+1. Holding the cache's lock keeps the cleanup away during the download.
+2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
+3. Only parts for this CPU type that aren't in the cache yet get downloaded.
+4. `PullImage` returns the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+
+Each failure has a name, and never quotes the registry, an address, or the token:
+
+| Error | Meaning |
+| --- | --- |
+| `image-not-found` | The registry has no such tag or digest |
+| `image-token-refused` | The registry [refuses the token](../../faults/image-token-refused.md), or the account can't read the package |
+| `image-not-signed` | The image has [no valid signature](../../faults/image-not-signed.md), more than 16 of them, or one that the registry lists and no longer has |
+| `image-pull-failed` | Anything else, with a reason such as `the disk is full` |
+
+For the sign-in and the download, these rules hold:
+
+- **A sign-in needs the signature check,** and accepts only a user name and a password. A fetcher with a credential and no `Verify`, or with a refresh or access token, fails before any request. The fetch of a VM archive never calls `Verify`, and refuses a credential the same way.
 - **Only the registry itself gets the credentials,** at its own host and port, and over HTTPS. If a response names another address for the sign-in, the fetch fails before it sends them. Storage behind a redirected download gets none.
 - **Downloads use the proxy from the environment,** such as `HTTPS_PROXY`. That proxy passes the encrypted connection on, so it sees the name of the registry and not the credentials.
 

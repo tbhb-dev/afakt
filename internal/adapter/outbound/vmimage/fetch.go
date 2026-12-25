@@ -36,6 +36,14 @@ const (
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
+var (
+	// ErrNoVerify means that a sign-in has no signature check: Credential was set
+	// without Verify, or for Archive.
+	ErrNoVerify = errors.New("a sign-in needs a signature check")
+	// ErrCredential means that Credential has a refresh or access token.
+	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+)
+
 // Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
@@ -48,7 +56,7 @@ type Fetcher struct {
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
 	// Credential signs in to the registry of the reference, and nowhere else.
-	Credential auth.CredentialFunc
+	Credential auth.Credential
 }
 
 // pull fetches from one repository.
@@ -79,8 +87,18 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	// oras-go would also sign in at another public host, or on another port. Every
 	// request goes through here, also those of a later try or after a redirect.
-	if f.Credential != nil {
-		client.Credential = f.Credential
+	if f.Credential != auth.EmptyCredential {
+		if f.Verify == nil {
+			return nil, ErrNoVerify
+		}
+
+		// A user and a password travel in a header, which SignIn guards. oras-go would
+		// send a refresh token in a body, and nothing looks there.
+		if f.Credential.RefreshToken != "" || f.Credential.AccessToken != "" {
+			return nil, ErrCredential
+		}
+
+		client.Credential = auth.StaticCredential(repo.Reference.Host(), f.Credential)
 		web := client.Client
 		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
 	}

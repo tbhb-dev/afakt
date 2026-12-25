@@ -120,7 +120,8 @@ func (b *backing) ask(
 	var logged bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
-	gateway := llmgateway.NewGateway(b.profiles, llmgateway.NewForwarder(upstream, log), project)
+	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
+	gateway := llmgateway.NewGateway(b.profiles, forwarder, project)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)

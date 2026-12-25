@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -19,18 +20,23 @@ import (
 )
 
 // Shell opens a terminal in a live local workload.
-func (w Workloads) Shell(ctx context.Context, id, terminalType string,
+func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
+	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
+
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
-	guest, err := await(ctx, nil, notStarted, func() (port.Guest, error) {
-		return enter(ctx, id, w.answerWait)
+	guest, err := await(ctx, nil, func() (port.Guest, error) {
+		return enter(ctx, workloadID, w.answerWait)
 	})
 	if err != nil {
 		return 0, err
 	}
 
-	return interact(ctx, guest, terminalType, stdin, stdout, stderr)
+	return interact(ctx, guest, terminalType, stdin, stdout, stderr, signals)
 }
 
 const loginShell = `export TERM="${1:-dumb}"
@@ -49,7 +55,7 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 }
 
 func interact(caller context.Context, guest port.Guest, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
 
@@ -63,7 +69,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.
-	proc, err := await(ctx, nil, maybeStarted, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
 		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
 	})
 	if err != nil {
