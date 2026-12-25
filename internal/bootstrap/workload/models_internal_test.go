@@ -4,6 +4,7 @@
 package workload
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -19,12 +20,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -385,4 +389,72 @@ func mode(path string) string {
 	}
 
 	return info.Mode().String()
+}
+
+// TestFrozenUpload uses a real clock because a writer holding the HTTP/2
+// connection's mutex keeps synctest's clock from advancing.
+func TestFrozenUpload(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	link := modelLink(func(context.Context) (net.Conn, error) {
+		client, peer := net.Pipe()
+
+		t.Cleanup(func() { _ = peer.Close() })
+
+		// Fill a small buffer, then stop reading and keep the connection open.
+		go func() { _, _ = io.CopyN(io.Discard, peer, 8<<10) }()
+
+		return client, nil
+	}, "workload", "claude-code:one", faults.LogReporter{Log: limitedLogger(&logs, maxModelLog)})
+
+	const streams = 16
+
+	body := "private-model-input" + strings.Repeat("x", 400<<10-len("private-model-input"))
+
+	var requests sync.WaitGroup
+
+	for range streams {
+		requests.Go(func() { frozenUpload(t, link, body) })
+	}
+
+	requests.Wait()
+
+	got := strings.Count(logs.String(), "fault=server-hangs")
+	if got != streams || strings.Contains(logs.String(), "private-model-input") {
+		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, &logs)
+	}
+}
+
+func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
+	t.Helper()
+
+	harness, supervisor := net.Pipe()
+	defer func() { _ = harness.Close() }()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	defer cancel()
+
+	go llmproxy.Serve(ctx, supervisor, link)
+
+	go func() {
+		_, _ = fmt.Fprintf(harness, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\n"+
+			"Content-Length: %d\r\n\r\n%s", llmproxy.Name, len(body), body)
+	}()
+
+	answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
+	if err != nil || answer == nil || answer.Body == nil {
+		t.Error(err)
+
+		return
+	}
+
+	_, err = io.Copy(io.Discard, answer.Body)
+	err = errors.Join(err, answer.Body.Close())
+
+	if err != nil || answer.StatusCode != http.StatusGatewayTimeout ||
+		answer.Header.Get("Afakt-Llm-Gateway-Error") != "server-hung" || !answer.Close {
+		t.Errorf("frozen upload: %s, headers %v, body error %v", answer.Status, answer.Header, err)
+	}
 }
