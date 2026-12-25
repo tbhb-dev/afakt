@@ -58,9 +58,15 @@ Some programs in the background keep running:
 - A program that starts with `setsid` gets none of these signals.
 - Once `COMMAND` has ended, whether by itself or by a signal, `exec` sends no more signals. What still runs then goes on.
 
-With `-i`, `exec` sends nothing more after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. `exec` handles a lost connection and a failure to read your input in the same way. If it hadn't sent the end yet, the error says that the command `got only a part of its input`.
+With `-i`, `exec` sends no more input after an interrupt, not even the end of the input. That keeps a command such as `cat > new && mv new save` from replacing a good file with a part. `exec` handles a lost connection and a failure to read your input in the same way. If it hadn't sent the end yet, the error says that the command `got only a part of its input`.
 
-If the signal arrives before the workload has said that the command runs, `exec` ends at once with `stopped waiting: the command may have run in the workload`. It can't tell whether the workload starts the command.
+If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, and a second signal ends it at once.
+
+In these cases, `COMMAND` can still run afterward:
+
+- The workload doesn't answer in that second.
+- Both signals arrive within a millisecond.
+- Your Mac is so busy that the workload gets the request to start `COMMAND` over 0.1 seconds after the signal.
 
 If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
 
@@ -135,4 +141,4 @@ afakt workload exec -i --local "$id" -- sha256sum <notes.txt
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-shell(1)](afakt-workload-shell.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-shell(1)](afakt-workload-shell.1.md), [When something fails](../../../guides/when-something-fails.md)

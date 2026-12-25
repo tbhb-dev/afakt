@@ -19,6 +19,7 @@ case "$*" in
   echo //images/vm-base:vz.plist
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
+*gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
@@ -67,6 +68,8 @@ change() {
 # One Go package, in the binary and outside it.
 change internal/app/app.go binary gazelle
 change internal/leaf/leaf.go gazelle
+# The Mac runs Apple's Git, which the tests of this package meet there.
+change internal/adapter/outbound/gitbundle/git.go binary mac gazelle
 # One page.
 change docs/src/content/docs/page.md
 change go.mod binary mac vendor gazelle

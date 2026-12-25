@@ -34,6 +34,7 @@ const (
 	rotate    = "403|secret-needs-rotation" + final
 	locked    = "503|secret-store-locked" + again
 	denied    = "503|secret-store-denied" + again
+	unheard   = "503|secret-store-unanswered" + again
 	lost      = "503|secret-store-unavailable" + again
 	noData    = "503|database-unavailable" + again
 	noAudit   = "503|audit-unavailable" + again
@@ -119,7 +120,8 @@ func (b *backing) ask(
 	var logged bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
-	gateway := llmgateway.NewGateway(b.profiles, llmgateway.NewForwarder(upstream, log), project)
+	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
+	gateway := llmgateway.NewGateway(b.profiles, forwarder, project)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)
@@ -144,7 +146,9 @@ func (b *backing) ask(
 
 // wantRefusal expects a message about the pause if the load failed, and otherwise
 // no grant.
-func (b *backing) wantRefusal(t *testing.T, profile, message, want string, paused bool) {
+func (b *backing) wantRefusal(
+	t *testing.T, profile, message, want string, paused bool,
+) string {
 	t.Helper()
 
 	// Without a provider, sending would panic.
@@ -170,6 +174,8 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 	if strings.Contains(body, pauseText) != paused || (!paused && b.grants != 0) {
 		t.Errorf("paused is %t, but %d grants and %q", paused, b.grants, body)
 	}
+
+	return body
 }
 
 func TestGatewayRefuses(t *testing.T) {
@@ -204,6 +210,7 @@ func TestGatewayRefuses(t *testing.T) {
 		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
 		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
 		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
+		"unanswered":        {named, store(port.ErrSecretStoreUnanswered), unheard, true},
 		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
 		"database":          {named, first(secret.Ready, errDatabase), noData, false},
 		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
@@ -217,7 +224,13 @@ func TestGatewayRefuses(t *testing.T) {
 				test.change(back)
 			}
 
-			back.wantRefusal(t, test.profile, message, test.want, test.paused)
+			body := back.wantRefusal(t, test.profile, message, test.want, test.paused)
+
+			// An agent reads this, and mustn't take the window for its own to answer.
+			const window = "a person has to choose Always Allow there"
+			if test.want == unheard && !strings.Contains(body, window) {
+				t.Errorf("the refusal doesn't say what a person does: %q", body)
+			}
 		})
 	}
 }

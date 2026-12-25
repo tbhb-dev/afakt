@@ -17,6 +17,7 @@ import (
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/containerd/errdefs"
 	"github.com/opencontainers/runtime-spec/specs-go"
+	"golang.org/x/sys/unix"
 )
 
 // Root is the folder that the workload's container starts on. It has to hold the
@@ -99,6 +100,9 @@ func begin(ctx context.Context, task *running) (err error) {
 
 	defer func() {
 		if err != nil {
+			// containerd ends only the first process of a command.
+			_ = task.signal(syscall.SIGKILL, unix.PIDFD_SIGNAL_PROCESS_GROUP)
+
 			lingers := kill(waiting, task.Process)
 			if lingers != nil {
 				err = fmt.Errorf("%w; %w: %w", err, errLingers, lingers)

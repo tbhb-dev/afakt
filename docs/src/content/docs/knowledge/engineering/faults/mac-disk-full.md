@@ -17,9 +17,13 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
@@ -27,6 +31,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/space.go
     names: [checkSpace]
+  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [pullFailure]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, diskSize]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
@@ -57,6 +63,7 @@ Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working.
+- **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
 
 ## Cause
 
@@ -68,9 +75,9 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 ## Detection
 
-`create` and `run` read the free space before they download anything. Below 10 GiB, their error is `mac-disk-full` and says how much is free. afakt counts only the space that's free right now, so Finder can show more. afakt doesn't watch the space while a workload runs. macOS warns when it runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
+`create` and `run` read the free space before they download anything. Below 10 GiB, their error is `mac-disk-full`. It says how much is free, and then `Free some space first. To see your workloads, run afakt workload list --local`. afakt counts only the space that's free right now, so Finder can show more. afakt doesn't watch the space while a workload runs. macOS warns when it runs low. If a workload's main process ends while the disk is full, the supervisor logs `exit status not recorded yet` with the reason, once. Until the supervisor saves the status, `list` and `view` still show the workload as `running`. That doesn't apply to `run --rm`, which removes the workload. A missing permission on the workload's folder looks the same, except for the reason, and stood for the full disk in the test.
 
-The [watchdog](../architecture/fdir/watchdog.md) can't save its record on a full disk. Each check fails with `write the record`, and none of them notices that the [server hangs](server-hangs.md). A server can't write its stack dump then either, and logs `stack-dump-failed`. Nobody has tried that on a full disk.
+The [watchdog](../architecture/fdir/watchdog.md) logs `record-not-saved` when a full disk keeps it from saving its record. When that entry repeats with `afakt.server.state` set to `silent` and the same `process.pid`, the [server hangs](server-hangs.md). If the log is a file on the same full disk, those entries are missing too. A server can't write its stack dump then either, and logs `stack-dump-failed`. Nobody has tried writing the dump on a full disk.
 
 ## Handling
 
@@ -83,6 +90,8 @@ The supervisor saves the exit status of a main process in a new file, and then r
 `afaktup` deletes what it unpacked and fails with `no space left on device`. It doesn't check the free space first. Moving a link to a version that's already there still worked.
 
 ### What to do
+
+If the server hangs, restart it by hand. The watchdog can't restart it while it can't save its record.
 
 Free some space, or delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space. Once there's space, a workload whose main process has ended changes from `running` to `exited` within about a second. To keep its exit status, free the space before you delete the workload or restart the Mac. Without any workloads left, you can also delete the saved images in `~/Library/Caches/dev.afakt/`. The next `create` downloads what it needs.
 

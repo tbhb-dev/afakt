@@ -129,13 +129,24 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 
 ### Cancel and time limits
 
-- **`$/cancelRequest {"id": "c_…"}`** cancels a call. The guest stops the work and returns `-32800`, or returns the result if the work has finished. **It never ends a task.** Only `signal` does.
-- **It doesn't detach anyone either.** Open tunnels go on.
+- **`$/cancelRequest {"id": "c_…"}`** cancels a call. The host sends it when the caller has left and no answer has arrived. For a call that it cancels, the guest stops the work and returns `-32800` with the reason `canceled`, or returns the result if the work has finished.
+- **It doesn't detach anyone.** Open tunnels go on.
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest counts as a dropped message.
 - **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
 - **The host waits 1 second longer** and then sends `$/cancelRequest`. A guest that never answers can't keep a caller waiting.
 - **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end. A guest that's paused for a long time can still finish them. The host stops waiting when the caller cancels, or when the session is over.
 - **A value above the ceiling** of the method fails with `-32602`.
+
+Of the calls that [exist so far](#in-the-first-iteration), the guest only cancels `exec`:
+
+| Call | What a cancel does |
+| --- | --- |
+| `exec` | The command doesn't start, or the guest kills its process group. This also holds if the guest has sent its answer already, because that didn't reach the host in time. Once the command's first process has ended, the guest sends no more signals, and what still runs goes on |
+| `signal` | The signal still arrives |
+| `shutdown` | The save goes on, because a cancel mustn't cut it short |
+| Any other | The call runs on, up to its time limit if it has one, and the host drops a late answer |
+
+The host can [drop a cancel](#sizes-and-rates) for a guest that doesn't read, and that call then goes on. The guest in the VM image that afakt boots today ignores every cancel.
 
 ### Errors
 
@@ -295,8 +306,8 @@ The dotted names that start with `workloads` and `workspaces` are permissions on
 
 ### Clock and health
 
-- **`health`** takes `{}`, and returns `uptime_ms`, `containerd_ready`, and `addons_ready`, a list with the names of the add-ons whose check passes. It tests the guest agent from end to end, and has no errors of its own: no answer in time means that the guest isn't healthy. It doesn't end the session. The proxy calls it in each new session, and then on a timer (proposed). Nobody has set an interval yet.
-- **`syncClock`** takes `now`, a time in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) with nanoseconds, and returns `{}`. The host takes the time when it writes the request. The call comes first in every session, because the guest's clock can stand still while the machine pauses, depending on the hypervisor. Certificates and logs need the right time. A failure is `settimeofday_failed` (`-32603`).
+- **`health`** takes `{}`, and returns `uptime_ms`, `containerd_ready`, and `addons_ready`, a list with the names of the add-ons whose check passes. It tests the guest agent from end to end. A missed answer leaves the session open. The supervisor waits five seconds between checks when the guest answers and backs off after silence.
+- **`syncClock`** takes `now`, a time in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) with nanoseconds, and returns `{}`. The host samples the time before it sends the request. The call comes first in every session and can also run after a health answer when the elapsed wall and monotonic times differ by at least one second since the last sync. A failure is `settimeofday_failed` (`-32603`).
 
 ### Workspace
 
@@ -1136,14 +1147,15 @@ At the host's end are sessions, calls on the control stream, and the two streams
 - **At most 64 commands can be open at once.** Each command takes two of the session's 144 streams. The main process needs two as well, and the control stream takes one. The host refuses one command more with `too_many_tasks` (`-32004`) before it sends anything. A command counts until both of its streams are free again. That can take a second after its end, and longer if the guest has stopped reading.
 - **`attach` starts a main process that waits for a client.** The host sends `container.start` with a `tunnel` then, once. The answer is always `next_offset: 0` and `exited: false`, the state before the start, so the exit code is only in the stream. The start goes on if its client leaves, and then nobody gets the output. Any other `attach` fails with `not_attachable` (`-32003`). A `signal` to the main process waits for the start. If the guest refuses the start, the client gets the guest's error, and the workload can't go on.
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
-- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. For now, the guest ignores it, so such a call runs on and keeps its place.
+- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. When a caller stops waiting, the host sends `$/cancelRequest`. The guest then [ends an `exec` command that still runs](#cancel-and-time-limits), and ignores the notice for any other call, which runs on. A canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
 - **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor serves `exec`, `attach`, `signal`, and `health` on the control socket, for one request in each connection. When the client goes away, the supervisor gives up the request. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
 - **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.
 - **A repeated `container.start`:** if the first request still runs, the same one waits for it. The answer is then `started: false` or the first one's error. The host drops a second answer to a start, even an error. It still expects the container's exit then.
 - **Starts during a shutdown:** the guest first refuses new starts and cancels the ones in progress. It ends each process that starts after that. Only then does it end all processes and save the disk, and `saved` has only `workspace`. A start that hangs is an error, so that a save can fail in time. It's an error too if containerd couldn't end the process of a failed start, because that may still run. Each new try to stop also tries again to end it.
 - **At the end, the supervisor sends `shutdown` once,** with a grace period of 500 ms. It waits for at most 10 seconds in all. An answer with `workspace` in `saved` is the only one that counts as a save, and the host then ends the session. Any other result is an error that leaves the session open, and the workspace may or may not be on its disk. The supervisor on a Mac then turns the virtual machine off anyway.
-- **Regular health checks tell the log about silence.** The supervisor writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. After each check without an answer, the next one waits a quarter longer. Without that, a guest that comes back could send more than 200 late answers at once, which would end the session. The price is that the second line can come late, by about a quarter of the silence.
+- **Regular health checks tell the log about silence.** The supervisor writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. The usual wait is five seconds. After each check without an answer, the next one waits a quarter longer so a guest that comes back has fewer late answers to send.
+- **A live clock correction follows an answered health check.** The guest has one second to set the time and the host waits up to two seconds. The host accepts a successful answer if the sample is less than two seconds old and the elapsed wall and monotonic times during the call differ by less than one second. An error or a stale answer leaves the correction due after the next health answer.
 - **Checks:** the host drops an answer without a waiting call, up to the rate for dropped messages. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
 - **The session that opens its control stream first is the only one.** When it ends, the supervisor first gets the exit reports that had arrived, and then learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
 

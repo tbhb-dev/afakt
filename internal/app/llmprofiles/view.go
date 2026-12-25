@@ -86,6 +86,8 @@ func (s *Service) withRefusal(view llmprofile.View) llmprofile.View {
 
 // viewAfter returns the view of a profile after a load that ended with err. It
 // reports false for an error that isn't a state.
+//
+//nolint:cyclop // One case for each error that's a state.
 func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 	view := llmprofile.View{Record: record, State: llmprofile.StateUnavailable, Reason: ""}
 
@@ -103,6 +105,8 @@ func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 		view.Reason = llmprofile.ReasonAuditUnavailable
 	case errors.Is(err, port.ErrSecretStoreLocked):
 		view.Reason = llmprofile.ReasonSecretStoreLocked
+	case errors.Is(err, port.ErrSecretStoreUnanswered):
+		view.Reason = llmprofile.ReasonSecretStoreUnanswered
 	case errors.Is(err, port.ErrSecretStoreDenied):
 		view.Reason = llmprofile.ReasonSecretStoreDenied
 	case errors.Is(err, port.ErrSecretStoreUnavailable), errors.Is(err, port.ErrServerLockLost):

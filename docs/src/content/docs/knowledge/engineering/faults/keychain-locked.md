@@ -28,8 +28,6 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/secretstore/keychain_darwin.go
     names: [unlocked]
-  - file: internal/adapter/outbound/secretstore/store.go
-    names: [call, promptLimit]
   - file: internal/bootstrap/server/secrets.go
     names: [startSecrets]
   - file: internal/app/llmprofiles/cache.go
@@ -60,13 +58,13 @@ None.
 
 ## Detection
 
-A request that creates a secret gets `secret-store-locked`. `afakt llm profile create` fails with the same code, and says that the profile exists and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. After afakt's signature changed, the same error can have [another reason](keychain-asks-again.md). The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line ends with `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
+To a request for a secret that it could otherwise create, the server says `the keychain is locked`, with the code `secret-store-locked`, and that it didn't create the secret. `afakt llm profile create` fails with the same code. If it has already created the profile, it says that the profile `exists now, but it isn't ready`, and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
 
 ## Handling
 
 ### What afakt does
 
-The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window. If macOS does open a window and nobody answers it within 30 seconds, that counts as locked too. Requests for other secrets wait until then.
+The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window.
 
 After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. This affects agents after a restart of the server, because until then the server keeps a secret in memory. The secret also leaves the memory when someone deletes the last LLM profile that uses it.
 

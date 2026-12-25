@@ -250,82 +250,171 @@ type endedContext struct{ context.Context }
 func (endedContext) Done() <-chan struct{} { return nil }
 func (endedContext) Err() error            { return context.Canceled }
 
-// The end of a context can fail a call before await sees it.
-func TestAwaitFailedByContext(t *testing.T) {
+// The end of a context can fail a call before anyone sees it.
+func TestFailedByContext(t *testing.T) {
 	t.Parallel()
 
 	ctx := endedContext{Context: t.Context()}
 
-	_, err := await(ctx, nil, maybeStarted, func() (port.Process, error) { return nil, ctx.Err() })
+	_, err := await(ctx, nil, func() (port.Guest, error) { return nil, ctx.Err() })
+	if err == nil || err.Error() != notStarted {
+		t.Errorf("connection: %v", err)
+	}
+
+	_, err = begin(ctx, nil, func() {}, func() (port.Process, error) { return nil, ctx.Err() })
 	if err == nil || err.Error() != maybeStarted {
-		t.Fatalf("error %v", err)
+		t.Errorf("start: %v", err)
 	}
 }
 
-// waitingGuest starts a command only once its context ends.
+// cleanUp is how long a waitingGuest needs once its context has ended.
+const cleanUp = 100 * time.Millisecond
+
+// waitingGuest ends the start of a command only after its context has ended.
 type waitingGuest struct {
 	port.Guest
 
 	starting chan struct{} // Closed when Start is called.
-	ended    chan struct{} // Closed when the context of Start has ended.
+	ended    chan struct{} // Closed when Start returns.
+	// proc is what Start returns, as if the command had started just before the end
+	// of the context. Without it, Start fails.
+	proc port.Process
 }
 
 func newWaitingGuest() waitingGuest {
-	return waitingGuest{Guest: nil, starting: make(chan struct{}), ended: make(chan struct{})}
+	return waitingGuest{nil, make(chan struct{}), make(chan struct{}), nil}
 }
 
 //nolint:ireturn // Guest.Start returns the process port.
 func (g waitingGuest) Start(
 	ctx context.Context, _ workload.Command, _, _ io.Writer,
 ) (port.Process, error) {
+	defer close(g.ended)
+
 	close(g.starting)
 	<-ctx.Done()
-	close(g.ended)
+	time.Sleep(cleanUp)
+
+	if g.proc != nil {
+		return g.proc, nil
+	}
 
 	return nil, errors.Join(ctx.Err())
 }
 
+// killable records the signals to a command that has started.
+type killable struct {
+	port.Process
+
+	sent chan workload.Signal
+}
+
+func (p killable) Signal(sig workload.Signal) error {
+	p.sent <- sig
+
+	return nil
+}
+
+type startCase struct {
+	events []os.Signal // nil is the end of the CLI's context.
+	waits  bool        // The exec waits for the end of the start.
+}
+
+// An interrupt cancels the start and waits for its end. Only a second signal ends
+// this wait. The CLI's context ends with the first one, before or after it. A
+// command that starts all the same is killed.
 func TestExecInterruptedDuringStart(t *testing.T) {
 	t.Parallel()
 
-	for name, sig := range map[string]os.Signal{
-		"interrupt": os.Interrupt, "terminate": syscall.SIGTERM, "context": nil,
+	for _, test := range []startCase{
+		{[]os.Signal{nil}, true},
+		{[]os.Signal{os.Interrupt}, true},
+		{[]os.Signal{syscall.SIGTERM}, true},
+		{[]os.Signal{nil, os.Interrupt}, true},
+		{[]os.Signal{os.Interrupt, nil}, true},
+		{[]os.Signal{os.Interrupt, os.Interrupt}, false},
+		{[]os.Signal{nil, os.Interrupt, syscall.SIGTERM}, false},
+		{[]os.Signal{syscall.SIGTERM, nil, os.Interrupt}, false},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		for _, starts := range []bool{false, true} {
+			t.Run(fmt.Sprint(test.events, starts), func(t *testing.T) {
+				t.Parallel()
 
-			synctest.Test(t, func(t *testing.T) {
-				t.Helper()
-
-				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel()
-
-				guest := newWaitingGuest()
-				signals := make(chan os.Signal, 1)
-
-				go func() {
-					<-guest.starting
-
-					if sig == nil {
-						cancel()
-					} else {
-						signals <- sig
-					}
-				}()
-
-				connect := func(context.Context) (port.Guest, error) { return guest, nil }
-
-				args := shellArgs("exit 0")
-
-				_, err := execute(ctx, connect, args, nil, io.Discard, io.Discard, signals)
-				if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
-					t.Fatalf("error %v", err)
-				}
-
-				<-guest.ended // The bubble fails if the context of Start never ends.
+				synctest.Test(t, func(t *testing.T) { t.Helper(); test.check(t, starts) })
 			})
-		})
+		}
 	}
+}
+
+// A second signal also ends the wait for a kill that the workload doesn't answer.
+func TestInterruptedDuringKill(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		t.Helper()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		proc := killable{Process: nil, sent: make(chan workload.Signal)}
+		signals := make(chan os.Signal)
+
+		go func() {
+			signals <- os.Interrupt
+
+			synctest.Wait() // The kill waits now, because nobody takes it.
+
+			signals <- os.Interrupt
+		}()
+
+		_, err := begin(t.Context(), signals, cancel, func() (port.Process, error) {
+			<-ctx.Done()
+
+			return proc, nil
+		})
+		if sig := <-proc.sent; sig != workload.Kill || fmt.Sprint(err) != maybeStarted {
+			t.Errorf("signal %v, error %v", sig, err)
+		}
+	})
+}
+
+func (test startCase) check(t *testing.T, starts bool) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	guest, signals := newWaitingGuest(), make(chan os.Signal, 2)
+	proc := killable{Process: nil, sent: make(chan workload.Signal, 2)}
+
+	if starts {
+		guest.proc = proc
+	}
+
+	go func() {
+		<-guest.starting
+
+		for _, event := range test.events {
+			if event == nil {
+				cancel()
+			} else {
+				signals <- event
+			}
+
+			synctest.Wait()
+		}
+	}()
+
+	connect := func(context.Context) (port.Guest, error) { return guest, nil }
+	began := time.Now()
+
+	_, err := execute(ctx, connect, nil, nil, io.Discard, io.Discard, signals)
+	took, killed := time.Since(began), len(proc.sent) == 1 && <-proc.sent == workload.Kill
+
+	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted ||
+		(took == cleanUp) != test.waits || killed != (starts && test.waits) {
+		t.Errorf("%v after %v, killed: %v", err, took, killed)
+	}
+
+	<-guest.ended // The bubble fails if the context of Start never ends.
 }
 
 // quietProcess is a command that reads its input to the end, and then works for

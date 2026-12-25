@@ -175,6 +175,7 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 // keepExit records the main process's status in dir. If that fails, such as on a
 // full disk, it tries again until it works, and a last time once over has closed.
 func keepExit(over <-chan struct{}, dir string, status int) {
+	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
 		if err == nil || last {

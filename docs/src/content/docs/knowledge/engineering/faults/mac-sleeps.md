@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The Mac sleeps while workloads are running
-description: Workloads stop during sleep and go on afterward, with clocks that are behind.
+description: Workloads pause during sleep, which can leave their clocks behind the host's.
 x-afakt-id: 01maff46vcezka9gqaq6qknx35
 x-afakt-fault-status: draft
 generated:
@@ -9,12 +9,14 @@ generated:
   at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-response: none
+x-afakt-fault-response: recover
 x-afakt-fault-severity: 1
 x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchSyncsClockAfterSleep"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [guest-clock-wrong.md, guest-stops-answering.md, destination-unreachable.md, keychain-locked.md]
@@ -29,13 +31,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Assumed | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 1 | 4 | 4 | Assumed | Stand in |
 
 When the Mac sleeps, its workloads stop too. The supervisor stops with them, so neither end waits for the other.
 
 ## Effect
 
-Commands take longer by the time of the sleep. After the Mac wakes, [the guest's clock is probably behind](guest-clock-wrong.md). If someone set the keychain to lock during sleep, [the server can't read secrets](keychain-locked.md). Once workloads have a network, servers may have [closed the open connections](destination-unreachable.md) meanwhile. Severity is 1, because a workload goes on by itself.
+Commands take longer by the time of the sleep. The [guest's clock may lag](guest-clock-wrong.md) until the supervisor can send a correction. If someone set the keychain to lock during sleep, [the server can't read secrets](keychain-locked.md). Servers may have [closed open connections](destination-unreachable.md) meanwhile. Severity is 1, because a workload can go on by itself.
 
 ## Cause
 
@@ -49,13 +51,13 @@ None.
 
 ## Detection
 
-None.
+After each health answer, the supervisor checks whether the host's wall clock has gained or lost at least one second relative to its monotonic clock since the last sync. A person notices only that a command took longer, or that the time in the workload is behind until the correction. In the exception under Cause, `exec` fails with `the connection to the guest was lost, and the command may still be running`.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+The supervisor sends the time after an answered check if it detects that change. It waits five seconds between checks when the guest answers and waits longer after silence. In the stand-in test, the supervisor corrects the clock after a simulated sleep even if the guest misses a check.
 
 ### What to do
 
@@ -63,4 +65,4 @@ Nothing, for the workload itself. If the time in it matters, [compare the clocks
 
 ### Not built yet
 
-Nobody has decided whether the supervisor should notice the wake.
+The real Mac sleep measurement remains open in tbhb-dev/afakt#1429.

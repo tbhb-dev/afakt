@@ -125,15 +125,16 @@ workload() {
 }
 
 # --rm deletes the workload and ends its supervisor, which can take a moment.
+# A workload that didn't start leaves its log behind, which is meant to stay.
 cleaned() {
-  local attempt left
+  local folder=${1:-$assets} attempt left
   for ((attempt = 0; attempt < 50; attempt++)); do
-    left=$(ls -A "$assets/local" || true)
+    left=$(find "$folder/local" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
     left+=$(running afakt-workload)
     [[ -n $left ]] || return 0
     sleep 0.1
   done
-  echo "afakt left $left in $assets/local" >&2
+  echo "afakt left $left in $folder/local" >&2
   status=1
 }
 # afakt refuses to start a workload below 10 GiB, so show what this Mac has.
@@ -141,6 +142,70 @@ df -k "$dir"
 workload 'id -u' 0 1000 ''
 workload 'echo hi; echo err >&2; exit 7' 7 hi err
 cleaned
+
+# Put one more step in front of the init's last one, as boot.sh does.
+change_init() (
+  cd "$1"
+  mkdir overlay
+  gzip -dc initrd | (cd overlay && cpio -idm init)
+  STEP=$2 awk '/^exec switch_root / { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
+    overlay/init >overlay/new
+  mv overlay/new overlay/init
+  chmod 755 overlay/init
+  (cd overlay && printf '%s\n' init | cpio -o -H newc | gzip -1) >>initrd
+  rm -r overlay
+)
+
+# Run a command in a workload whose guest's kernel panics, and expect its output,
+# status 125 and an error. The limit starts anew at the first output, which a
+# command prints before it brings the panic about.
+panicked() {
+  local phase=$1 limit=$2 output=$3 pattern=$4 command=$5 step=$6
+  local folder=$dir/$phase got=0 out err pid began since printed=
+  mkdir "$folder"
+  prepare "$folder" pinned.tar
+  change_init "$folder" "$step"
+
+  : >"$dir/out"
+  began=$SECONDS
+  since=$began
+  AFAKT_STORAGE_ASSETS=$folder "$dir/afakt" workload run --local --rm -- sh -c "$command" \
+    </dev/null >"$dir/out" 2>"$dir/err" &
+  pid=$!
+  # A connection that stays open mustn't hold up the tests after this one.
+  while kill -0 "$pid" 2>/dev/null; do
+    if [[ -z $printed && -s $dir/out ]]; then
+      printed=1
+      since=$SECONDS
+    fi
+    if ((SECONDS - since >= limit)); then
+      echo "panicked $phase: still running after ${limit}s" >&2
+      kill -KILL "$pid" 2>/dev/null || true
+      break
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || got=$?
+  out=$(<"$dir/out")
+  err=$(<"$dir/err")
+  printf 'panicked %s: status %s after %ss, %ss of them under the %ss limit, output "%s", errors "%s"\n' \
+    "$phase" "$got" "$((SECONDS - began))" "$((SECONDS - since))" "$limit" "$out" "$err"
+  if [[ $got != 125 || $out != "$output" || ! $err =~ $pattern ]]; then
+    status=1
+  fi
+  cleaned "$folder"
+}
+
+# The end of process 1 panics the guest's kernel. Early, it ends before the guest
+# program runs, at each boot. Late, the guest program ends once a command asks.
+# The kernel then restarts, but the boot files are gone by then, so macOS reports
+# that the VM failed. If the connection breaks first, the error names a crash.
+panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
+  true 'exec /bin/false'
+panicked late 30 panicking \
+  'ended: (the VM failed|guest connection lost:.*kernel or its own program may have crashed)' \
+  'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
+  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {

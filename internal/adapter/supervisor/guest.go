@@ -63,6 +63,10 @@ type Config struct {
 	// yet, so Dial has to. The Kind of an egress.DeniedError belongs in the host's
 	// log alone.
 	Dial guestconn.Dial
+	// WallClock returns the host's wall time. Nil uses time.Now.
+	//
+	//exhaustruct:optional
+	WallClock func() time.Time
 }
 
 // Guest is a guest that has signed in.
@@ -78,6 +82,9 @@ type Guest struct {
 	control *guestconn.Control
 	failed  error
 	last    atomic.Pointer[error] // why the newest connection ended
+
+	// Start records the sample the guest used. Watch keeps its own baseline.
+	syncedWall, syncedMono time.Time
 
 	places chan struct{} // each open command holds one
 	main   mainProcess
@@ -131,7 +138,14 @@ func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, e
 func (g *Guest) Ended() <-chan struct{} { return g.ended }
 
 // Err is why, once Ended is closed.
-func (g *Guest) Err() error { return g.why }
+func (g *Guest) Err() error {
+	// A guest that crashes can't say so, and a closed connection may be all there is.
+	if errors.Is(g.why, guestconn.ErrLost) {
+		return fmt.Errorf("%w: the guest's kernel or its own program may have crashed", g.why)
+	}
+
+	return g.why
+}
 
 // Close ends the session, and returns once nothing of it runs anymore. The guest
 // then powers itself off.
@@ -208,7 +222,8 @@ func (g *Guest) signIn(ctx context.Context) error {
 	case <-g.settled:
 	case <-limit.C:
 		g.settle(nil, fmt.Errorf("no sign-in from the guest within a minute: the VM image may not "+
-			"belong to this afakt, or the computer is busy (last attempt: %w)", *g.last.Load()))
+			"belong to this afakt, the computer may be busy, or the guest's kernel may have crashed "+
+			"(last attempt: %w)", *g.last.Load()))
 	case <-ctx.Done():
 		g.settle(nil, fmt.Errorf("stopped waiting for the guest's sign-in: %w", ctx.Err()))
 	}
@@ -247,11 +262,19 @@ func (g *Guest) attempted(reason error) {
 
 // syncClock sets the guest's clock. A late guest gets the newer time.
 func (g *Guest) syncClock(ctx context.Context) error {
+	// ast-grep-ignore: fault-handling-003 -- Sends a late guest the newer time, up to containerLimit.
 	for {
+		wall, mono := g.clock()
 		//nolint:exhaustruct_v5 // no _meta
 		err := g.call(ctx, "syncClock", guestv1.SyncClockParams{
-			Now: time.Now().UTC().Format(time.RFC3339Nano),
+			Now: wall.UTC().Format(time.RFC3339Nano),
 		})
+		if err == nil {
+			g.syncedWall, g.syncedMono = wall, mono
+
+			return nil
+		}
+
 		if !late(err) || ctx.Err() != nil {
 			return err
 		}
@@ -263,6 +286,25 @@ func (g *Guest) syncClock(ctx context.Context) error {
 		case <-time.After(clockDelay):
 		}
 	}
+}
+
+// clock samples the host's wall time and its clock that can stop during sleep.
+func (g *Guest) clock() (time.Time, time.Time) {
+	now := time.Now()
+	if g.config.WallClock != nil {
+		return g.config.WallClock().Round(0), now
+	}
+
+	return now.Round(0), now
+}
+
+// setClock corrects a running guest once, using the default call deadline.
+func (g *Guest) setClock(ctx context.Context, wall time.Time) error {
+	//nolint:exhaustruct_v5 // no _meta
+	params := guestv1.SyncClockParams{Now: wall.UTC().Format(time.RFC3339Nano)}
+
+	//nolint:wrapcheck // Watch checks the session error
+	return g.control.Call(ctx, "syncClock", params, nil)
 }
 
 // late reports whether a call ran out of time, on either end.
