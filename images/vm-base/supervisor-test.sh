@@ -163,7 +163,7 @@ panicked() {
   local phase=$1 limit=$2 output=$3 pattern=$4 command=$5 step=$6
   local folder=$dir/$phase got=0 out err pid began since printed=
   mkdir "$folder"
-  prepare "$folder"
+  prepare "$folder" pinned.tar
   change_init "$folder" "$step"
 
   : >"$dir/out"
