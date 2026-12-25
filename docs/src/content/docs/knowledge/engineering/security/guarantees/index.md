@@ -7,7 +7,7 @@ sidebar:
 description: "What the host promises about a local workload, whatever its guest does."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 ---
 
 # Host guarantees
@@ -17,7 +17,7 @@ These are true whatever the guest does, unless it takes over a process on the Ma
 | ID | Guarantee | Upheld by |
 | --- | --- | --- |
 | [G1](no-network.md) | The guest has no access to a network, and the host doesn't open connections for it | [C2](../controls/short-device-list.md), [C4](../controls/one-kind-of-guest-request.md) |
-| [G2](no-credentials.md) | afakt gives the guest no credential | [C8](../controls/minimal-supervisor-environment.md) |
+| [G2](no-credentials.md) | afakt gives the guest no credential but the key for its own connection | [C8](../controls/minimal-supervisor-environment.md) |
 | [G3](guest-disks-not-mounted.md) | The host never mounts or reads the file system on a disk that a guest wrote | [C3](../controls/separate-disks.md) |
 | [G4](no-changes-to-other-workloads.md) | A guest can't change a file that another workload uses | [C1](../controls/one-machine-per-workload.md), [C3](../controls/separate-disks.md) |
 | [G5](stop-without-cooperation.md) | The host can stop a guest that doesn't cooperate | [C9](../controls/stop-without-the-guest.md) |

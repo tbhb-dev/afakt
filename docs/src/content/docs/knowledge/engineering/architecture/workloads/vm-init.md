@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-sonnet-5-6
-  at: "2026-12-24T02:47:06Z"
+  at: "2026-12-25T01:30:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.330
@@ -286,13 +286,12 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **PID 1 is one Go program, `afakt-guest-init`,** with the work of the guest agent in it. If it crashes, the virtual machine ends. Networking comes first, inside this program. After that, s6 replaces it as PID 1, and the rest becomes `afakt-guest-agent`. Process identity and add-ons need that change.
 - **The guest signs in to its host once.** The host adds the certificates of the boot to the initrd, in the folder `guestconn`. `/init` copies that folder to `/run/afakt`, which is in memory, because the rest of `/run` is on the scratch disk. `afakt-guest-init` deletes the files as soon as it has read them. It then tries to sign in for up to a minute.
 - **It powers off when that session ends,** and first prints the reason on the console if something went wrong. It doesn't wait for a save that hangs. Without the folder `guestconn`, it prints one line and powers off at once.
-- **The commands still run an older guest,** which doesn't sign in, and its containers have no network. [VM images](vm-images.md#in-the-first-iteration) explains why.
 - **The guest starts the network itself,** and not a service like `early`. `afakt-guest-init` first brings up `lo`. The guest then signs in. Its name server, `resolv.conf`, `afakt0`, and the capture rules follow with the first `container.create`, before the container exists. They start once in each boot, and the host refuses every tunnel for now. [Network egress](network-egress.md#in-the-first-iteration) has a table with what a program sees.
 - **s6 already runs, but only for a moment.** The initrd uses s6 and s6-rc to load the kernel modules and lock the kernel, and stops them before it hands over.
 - **containerd doesn't restart,** and nothing collects processes whose parent has ended.
 - **No program has an `oom_score_adj` of -1000.** The kernel never ends PID 1 for its memory. The container's memory limit keeps 384 MiB for containerd and the rest of the guest, or half of the memory if that's less. In tests with full memory, the kernel only ended programs in the container.
 - **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. Processes get the call's grace period after `TERM`. If one is still there a second after `KILL`, the answer is an error, because that process may still write.
-- **`delete` doesn't use it,** and destroys the virtual machine directly.
+- **`delete` doesn't use `shutdown`,** and destroys the virtual machine directly.
 
 [Local workloads](../../../../manual/explanation/workloads/index.md) describes what works today.
 

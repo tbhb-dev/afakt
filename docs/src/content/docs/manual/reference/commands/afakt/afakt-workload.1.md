@@ -7,7 +7,7 @@ sidebar:
 description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -87,7 +87,7 @@ The program that runs a workload's virtual machine is its supervisor. It stops t
 
 ## Known limits
 
-A workload runs at most 15 commands and shells at a time, and a `run` that waits for its command counts as one. If its terminal closes or its `afakt` crashes, a command or shell still counts until it ends. Beyond the limit, `exec` and `shell` fail with `the output stream ended early`. Wait for a command to end, or type `exit` in a shell. If you can't do either, delete the workload.
+At most 64 commands and shells can be open in a workload at a time. One more fails with `too many commands are open`. A command whose terminal closed or whose `afakt` crashed doesn't count.
 
 ## Examples
 
