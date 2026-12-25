@@ -77,7 +77,9 @@ For an image whose program does neither, the command can start an init of its ow
 
 ## The launcher
 
-The launcher is small, and stays so. Every main process and every command starts through it, also those without Landlock (proposed). A missing program then has the same exit code everywhere, and there's one way into the working folder.
+The launcher is small, and stays so. Every main process and every command starts through it, also those without Landlock (proposed).
+
+A missing program then has the same exit code everywhere, and there's one way into the working folder.
 
 `runc` does the first part, before the launcher runs. It enters the container's namespaces and its cgroup. Then it sets the user and its groups, the capabilities, `no_new_privs`, and the system call filter. The supplementary groups come from `/etc/group` in the image, where the guest agent looks them up. After that, the launcher takes these steps:
 
@@ -108,7 +110,7 @@ The guest agent creates containers once the workspace is complete, because they 
 | `container.pause`, `container.unpause` | Freezes the container's cgroup, and thaws it |
 | `container.remove` | Deletes the container and its writable layer. It fails while the container runs |
 
-**A container's mounts are final once it exists,** and the workspace is one of them. The guest doesn't pull an image either, because the host attached a disk for each one at boot.
+**A container's mounts are final once it exists,** and the workspace is one of them. Nor does the guest pull an image, because the host attached a disk for each one at boot.
 
 **The host sends settings, and no preset name.** In `container.create`, it has already worked out the capabilities, the mounts, and the limits. The guest agent applies them, and its answer says what it applied. By comparing the two, the host catches its own mistakes. A hostile guest can lie in that answer.
 
