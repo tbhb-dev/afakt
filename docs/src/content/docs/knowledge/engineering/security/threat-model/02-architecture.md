@@ -40,7 +40,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L2 Data operations | The workspace disk and the scratch disk |
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
 | L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, Apple's virtual machine process, the guest, and the images |
-| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. The connection log survives `delete`. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones |
+| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones |
 | L6 Security and compliance | The control key, the key of each boot, the image digests, and the model credential in the user's keychain |
 | L7 Agent ecosystem | The user |
 

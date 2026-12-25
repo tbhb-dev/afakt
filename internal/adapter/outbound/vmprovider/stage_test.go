@@ -576,12 +576,17 @@ func TestCleanModelLogsCannotCheckWorkload(t *testing.T) {
 	}
 
 	logs, state := t.TempDir(), t.TempDir()
-	provider := Provider{Logs: logs, State: state}
+
+	var provider Provider
+
+	provider.Logs, provider.State = logs, state
 	log := provider.modelLog(provider.Folder("gone"))
 	err := errors.Join(
 		os.WriteFile(log, nil, privateFile),
-		os.Chmod(state, 0o400), //nolint:gosec // Readable, but entries cannot be looked up.
+		os.Chmod(state, 0o400),
 	)
+
+	//nolint:gosec // Restore the private folder after the test.
 	t.Cleanup(func() { _ = os.Chmod(state, privateDir) })
 
 	if err != nil {
@@ -589,7 +594,9 @@ func TestCleanModelLogsCannotCheckWorkload(t *testing.T) {
 	}
 
 	err = cleanModelLogs(logs, state, 0)
-	if _, statErr := os.Stat(log); !errors.Is(err, os.ErrPermission) || statErr != nil {
+	_, statErr := os.Stat(log)
+
+	if !errors.Is(err, os.ErrPermission) || statErr != nil {
 		t.Fatalf("cleanup: %v, log: %v", err, statErr)
 	}
 }
@@ -638,69 +645,74 @@ func TestCleanModelLogsBesideOthers(t *testing.T) {
 }
 
 // Safety: a launch with a profile removes only the oldest logs of deleted workloads.
-// Liveness: it starts its supervisor also if it can't remove them.
 func TestLaunchCleansModelLogs(t *testing.T) {
-	t.Run("removes the oldest", func(t *testing.T) {
-		provider, spec := modelLogLaunch(t, "exit 0")
-		logs := bigModelLogs(t, provider, "exists", "1", "2", "3", "4")
+	t.Parallel()
 
-		// The two newest logs fit exactly. One more would fit with a 1 GiB limit.
-		err := errors.Join(os.MkdirAll(provider.Folder("exists"), privateDir),
-			sparse(logs[2], 1, time.Unix(0, 0).Add(2*time.Hour)))
-		if err != nil {
-			t.Fatal(err)
-		}
+	provider, spec := modelLogLaunch(t, "exit 0")
+	logs := bigModelLogs(t, provider, "exists", "1", "2", "3", "4")
 
-		_, err = provider.Launch(t.Context(), spec)
-		want := slices.Sorted(slices.Values([]string{logs[0], logs[3], logs[4]}))
-		got, globErr := filepath.Glob(filepath.Join(provider.Logs, "*"+modelLogEnd))
+	// The two newest logs fit exactly. One more would fit with a 1 GiB limit.
+	err := errors.Join(os.MkdirAll(provider.Folder("exists"), privateDir),
+		sparse(logs[2], 1, time.Unix(0, 0).Add(2*time.Hour)))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		if !errors.Is(err, workload.ErrStopped) || globErr != nil || !slices.Equal(got, want) {
-			t.Fatalf("got %v, want %v: %v, %v", got, want, err, globErr)
-		}
-	})
+	_, err = provider.Launch(t.Context(), spec)
+	want := slices.Sorted(slices.Values([]string{logs[0], logs[3], logs[4]}))
+	got, globErr := filepath.Glob(filepath.Join(provider.Logs, "*"+modelLogEnd))
 
-	t.Run("goes on if it can't", func(t *testing.T) {
-		if os.Geteuid() == 0 {
-			t.Skip("root removes files from a read-only folder")
-		}
+	if !errors.Is(err, workload.ErrStopped) || globErr != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v: %v, %v", got, want, err, globErr)
+	}
+}
 
-		var warnings bytes.Buffer
-		defer slog.SetDefault(slog.Default())
-		slog.SetDefault(slog.New(slog.NewTextHandler(&warnings, nil)))
+// Liveness: a failed cleanup warns and the supervisor still starts.
+//
+//nolint:paralleltest // It replaces the program's log.
+func TestLaunchWarnsIfModelLogsCannotBeRemoved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes files from a read-only folder")
+	}
 
-		started := filepath.Join(t.TempDir(), "started")
-		provider, spec := modelLogLaunch(t, "touch '"+started+"'")
-		spec.Labels = map[string]string{idLabel: "new"}
-		logs := bigModelLogs(t, provider, "1", "2", "3")
+	var warnings bytes.Buffer
 
-		// The folder lets the launch write the supervisor's log, but remove nothing.
-		err := errors.Join(
-			os.WriteFile(provider.supervisorLog(provider.Folder("new")), nil, privateFile),
-			os.Chmod(provider.Logs, 0o500), //nolint:gosec // A folder, read-only.
-		)
+	previous := slog.Default()
 
-		//nolint:gosec // A folder, which only its owner can open again.
-		t.Cleanup(func() { _ = os.Chmod(provider.Logs, privateDir) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&warnings, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
-		if err != nil {
-			t.Fatal(err)
-		}
+	started := filepath.Join(t.TempDir(), "started")
+	provider, spec := modelLogLaunch(t, "touch '"+started+"'")
+	spec.Labels = map[string]string{idLabel: "new"}
+	logs := bigModelLogs(t, provider, "1", "2", "3")
 
-		_, err = provider.Launch(t.Context(), spec)
-		_, statErr := os.Stat(started)
-		left, _ := filepath.Glob(filepath.Join(provider.Logs, "*"+modelLogEnd))
+	// The folder lets the launch write the supervisor's log, but remove nothing.
+	err := errors.Join(
+		os.WriteFile(provider.supervisorLog(provider.Folder("new")), nil, privateFile),
+		os.Chmod(provider.Logs, 0o500), //nolint:gosec // A folder, read-only.
+	)
 
-		slices.Sort(logs)
+	//nolint:gosec // A folder, which only its owner can open again.
+	t.Cleanup(func() { _ = os.Chmod(provider.Logs, privateDir) })
 
-		if !errors.Is(err, workload.ErrStopped) || statErr != nil || !slices.Equal(left, logs) {
-			t.Fatalf("launch: %v, %v, logs %v", err, statErr, left)
-		}
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		if !strings.Contains(warnings.String(), `level=WARN msg="connection logs not cleaned"`) {
-			t.Fatalf("missing cleanup warning: %s", &warnings)
-		}
-	})
+	_, err = provider.Launch(t.Context(), spec)
+	_, statErr := os.Stat(started)
+	left, _ := filepath.Glob(filepath.Join(provider.Logs, "*"+modelLogEnd))
+
+	slices.Sort(logs)
+
+	if !errors.Is(err, workload.ErrStopped) || statErr != nil || !slices.Equal(left, logs) {
+		t.Fatalf("launch: %v, %v, logs %v", err, statErr, left)
+	}
+
+	if !strings.Contains(warnings.String(), `level=WARN msg="connection logs not cleaned"`) {
+		t.Fatalf("missing cleanup warning: %s", &warnings)
+	}
 }
 
 // modelLogLaunch is a launch with a profile whose logs have a folder of their own.
