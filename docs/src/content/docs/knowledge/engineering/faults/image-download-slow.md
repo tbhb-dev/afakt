@@ -15,6 +15,12 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestDownloadGoesOn"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestDownloadAnySequence"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageStoppedRegistry"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSlowRegistry"
     shows: stand-in
   - test: "internal/support/faults/http_test.go#TestSilence"
@@ -23,10 +29,12 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [download-held-by-another.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/registryhttp/registry.go
+  - file: internal/support/faults/http.go
     names: [RoundTrip, ErrSilent]
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [silenceLimit]
+    names: [silenceLimit, downloadLimit, place, body]
+  - file: internal/adapter/outbound/vmimage/progress.go
+    names: [transfer]
   - file: internal/workflow/workload.go
     names: [WorkloadCreate]
 ---
@@ -37,7 +45,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | Recover | 2 | 2 | 4 | Read in code | Stand in |
 
-On a slow connection, `create` and `run` take a long time. It goes on for as long as bytes arrive, and fails when none arrive for 30 seconds.
+On a slow connection, `create` and `run` take a long time. It goes on for as long as bytes arrive, for up to 6 hours for each part of an image. If none arrive for 30 seconds, or the connection breaks, afakt tries again.
 
 ## Effect
 
@@ -53,13 +61,15 @@ Later workloads reuse what's already downloaded, and download only what a new ve
 
 ## Detection
 
-A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A stopped download fails with `no data arrived within the time limit`.
+A terminal shows the progress of each download. The `run` caller with redirected standard error doesn't see progress. This comes from reading the code. A download that stops three times fails with the error `image-download-slow`. The message has the registry and the reason.
 
 ## Handling
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence, `create` or `run` fails and keeps the partial file, and the next `create` continues it. A worker's create allows 2 hours for each attempt.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 2 hours for each attempt.
+
+If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
 ### What to do
 
@@ -67,4 +77,4 @@ Wait, or cancel with Ctrl-C and try again on a faster connection.
 
 ### Not built yet
 
-A registry that sends one byte at a time can hold a `create` until someone cancels it.
+A registry that sends one byte at a time can hold a `create` for 6 hours for each part, unless someone cancels it.
