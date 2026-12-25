@@ -6,7 +6,7 @@ x-afakt-id: 01maff46v6f0pv5as0hqastga2
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T07:31:20Z"
+  at: "2026-12-25T00:43:48Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
@@ -16,6 +16,8 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -57,7 +59,7 @@ A waiting `run` reports a failed call with status 125. That comes from reading t
 
 ### What afakt does
 
-`exec` and `shell` refuse the workload. The error has the `delete` command for a `lost` one, and the exit status for one that's `exited`. afakt keeps the files for ordinary workloads. With `run --rm`, the caller can also remove them when it reaps the crashed supervisor.
+`exec` and `shell` refuse the workload. The error has the `delete` command for a `lost` one, and the exit status for one that's `exited`. afakt keeps the files for ordinary workloads, except for what's in the folder `boot`, such as the kernel. The next command that looks at the workload deletes that, even if it's only `list`. With `run --rm`, the caller can also remove them when it reaps the crashed supervisor.
 
 ### What to do
 

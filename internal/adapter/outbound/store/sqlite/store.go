@@ -29,7 +29,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 	path += separator + "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
 
 	store, err := records.Open(ctx, "sqlite", path, func(database *sql.DB) error {
-		return records.Migrate(ctx, database, migrations, records.Dialect{Lock: "", ShowFile: true})
+		return records.Migrate(ctx, database, migrations, records.Dialect{Lock: ""})
 	})
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)

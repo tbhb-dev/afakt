@@ -10,7 +10,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: PgBouncer
   fact: doesn't provide locks that last for a session when it shares connections by transaction
-x-afakt-consequence: A program that needs such a lock has to connect to PostgreSQL directly, or through a pool in session mode.
+x-afakt-consequence: A program that needs such a lock, such as afakt's server, has to connect to PostgreSQL directly, or through a pool in session mode.
 x-afakt-platforms:
   - macOS
   - Linux
