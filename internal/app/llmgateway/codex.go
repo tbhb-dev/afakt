@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
@@ -21,13 +22,20 @@ type Credential struct {
 	Token string
 	// AccountID is the ChatGPT account of a Codex sign-in, and empty for other providers.
 	AccountID string
+	// ExpiresAt is when the access token ends, or zero if afakt doesn't know.
+	ExpiresAt time.Time
 }
 
 // credentialOf reads the credential from the secret value of the profile. For Codex,
-// the value is the file auth.json, and for every other provider, it's the token.
+// the value is the file auth.json, for agy it's antigravity-oauth-token, and for every
+// other provider, it's the token.
 func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
+	if profile.Provider == llmprofile.Agy {
+		return agyCredential(profile, value)
+	}
+
 	if profile.Provider != llmprofile.Codex {
-		return Credential{Token: value, AccountID: ""}, nil
+		return Credential{Token: value, AccountID: "", ExpiresAt: time.Time{}}, nil
 	}
 
 	var file struct {
@@ -43,7 +51,9 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
 
-	return Credential{Token: file.Tokens.AccessToken, AccountID: file.Tokens.AccountID}, nil
+	return Credential{
+		Token: file.Tokens.AccessToken, AccountID: file.Tokens.AccountID, ExpiresAt: time.Time{},
+	}, nil
 }
 
 // credential returns what reads the request's credential from its secret value.
@@ -56,7 +66,19 @@ func (w *callerWriter) credential(
 			return Credential{}, err
 		}
 
-		return credentialOf(w.binding.Profile, value)
+		cred, err := credentialOf(w.binding.Profile, value)
+		if err != nil {
+			return Credential{}, err
+		}
+
+		reply := checkExpiry(w.binding.Profile, cred.ExpiresAt)
+		if reply != nil {
+			return Credential{}, reply
+		}
+
+		w.expiresAt = cred.ExpiresAt
+
+		return cred, nil
 	}
 }
 

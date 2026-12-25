@@ -19,6 +19,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
     shows: stand-in
+  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyExpiry"
+    shows: stand-in
+  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyHostSelection"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -46,6 +50,8 @@ A Claude Code token lasts for a year, and its owner can revoke it at any time. P
 
 Codex is different. The access token of its sign-in lasts about ten days, and afakt doesn't renew it yet, which means that a `codex` profile gets here after that time unless somebody replaces its secret. None has so far: the server can't save a Codex sign-in yet.
 
+An `agy` sign-in expires in about an hour, and afakt can't renew it yet either. Before calling Google, the gateway refuses an expired access token (including one that expires while the request body arrives) with status 403 and the code `sign-in-expired`, because `agy` shows a 403 message at once instead of retrying a 503.
+
 ## Prevention
 
 None. afakt estimates when a token expires, but doesn't warn anyone.
@@ -70,7 +76,7 @@ Make a new token with `claude setup-token`. afakt has no command yet that puts i
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
-For a `codex` profile, there's no way to make the new secret yet.
+For a `codex` or `agy` profile, there's no way to make the new secret yet. For an expired `agy` sign-in, create a new profile with a new sign-in once the server can save `agy` sign-ins.
 
 The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.
 
