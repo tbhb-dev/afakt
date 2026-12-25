@@ -70,6 +70,8 @@ With `--postgres-url`, the server brings the database up to date before it liste
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
+If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
+
 `GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
 The `afakt workload` commands don't use the server yet. They run workloads on this computer with `--local`.
@@ -203,7 +205,10 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/sign-ins/`
 : The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If another user could change `sign-ins` or a folder above it, the server logs a warning and doesn't create secrets. Then, or with `--postgres-url`, it also leaves what a crash left there. A warning gives the path of the folder, so that you can delete it.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, and `sign-ins` on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
+`~/Library/Application Support/dev.afakt/run/server-dump-TIME.txt`
+: The stack dump of the server that started at `TIME`, from the last `SIGQUIT`. The file is empty until then. At its start, a server deletes the empty ones and all but the newest four others. With `--postgres-url`, the dumps are here too. If the server can't create the file, it logs a warning and runs without it.
+
+Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own.
 
 On Linux and macOS, the server refuses a database folder that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them.
 
