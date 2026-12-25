@@ -67,6 +67,21 @@ func TestKilledFirstStart(t *testing.T) {
 	}
 }
 
+// shortFolder stands in for t.TempDir where there's a /tmp, because a socket's
+// path has a limit there, and Bazel's own folder is too long for it.
+func shortFolder(t *testing.T) string {
+	t.Helper()
+
+	folder, err := os.MkdirTemp("/tmp", "afakt") //nolint:usetesting // See above.
+	if err != nil {
+		return t.TempDir()
+	}
+
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+
+	return folder
+}
+
 type serverRun struct {
 	cmd      *exec.Cmd
 	database string
