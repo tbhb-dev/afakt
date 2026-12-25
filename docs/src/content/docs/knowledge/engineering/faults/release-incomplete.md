@@ -27,7 +27,7 @@ x-afakt-code:
   - file: internal/support/program/program.go
     names: [Find]
   - file: internal/adapter/outbound/installation/try.go
-    names: [TryPrograms]
+    names: [TryPrograms, TryCheck]
 ---
 
 # A program of the release is missing
@@ -52,7 +52,7 @@ Reproduced at `9dfdb7b98` on Linux with a real `afakt` alone in a folder. The ot
 
 ## Prevention
 
-`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt` and `afakt-workload` have to be there, and each program except `afaktup` has to start. If not, the old version stays. `afaktup` doesn't notice a release without `afakt-server`.
+`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt` and `afakt-workload` have to be there, and each program except `afaktup` has to start. Before `afaktup` moves, the new `afaktup` has to run `check --json` in an empty home folder with a copy of the state, and find and verify a release. If not, the old version stays. `afaktup` doesn't notice a release without `afakt-server`.
 
 ## Detection
 

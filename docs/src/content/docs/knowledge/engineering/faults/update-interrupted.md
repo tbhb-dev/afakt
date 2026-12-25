@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/installation/installation_test.go#TestLockWaits"
     shows: stand-in
+  - test: "internal/adapter/outbound/installation/try_test.go#TestTryCheck"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -36,6 +38,8 @@ x-afakt-code:
     names: [Staging, remove]
   - file: internal/driver/programs/programs.go
     names: [Point]
+  - file: internal/adapter/outbound/installation/try.go
+    names: [TryCheck]
 ---
 
 # Something interrupts an update by afaktup
@@ -76,4 +80,4 @@ Run `afaktup install` again.
 
 ### Not built yet
 
-The plan is that a new `afaktup` has to find a release before `updater` moves to it. For now, `afaktup` tries only the other programs.
+None.
