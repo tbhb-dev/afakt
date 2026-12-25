@@ -121,3 +121,8 @@ x-afakt-rules:
         shows: Each TypeScript and JavaScript file outside `design/`, those in `rules/` included, has a copyright line and an SPDX identifier for a license in `LICENSES/`.
       - method: inspection
         shows: Each changed file, in `design/` too, starts with the SPDX identifier `Apache-2.0` and the copyright line, with nothing but a `#!` line before them.
+x-afakt-relations:
+  see-also:
+    - standards.yaml
+    - naming.yaml
+    - errors-and-exit-codes.yaml

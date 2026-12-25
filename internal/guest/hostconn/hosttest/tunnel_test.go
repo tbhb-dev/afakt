@@ -177,6 +177,18 @@ func TestTunnelRefusalsAndReset(t *testing.T) {
 	}
 }
 
+func TestTunnelDialAfterClose(t *testing.T) {
+	t.Parallel()
+
+	session, _ := tunnelSession(t)
+	_ = session.Close()
+
+	conn, err := session.Dial(t.Context(), "test.example", 443)
+	if err == nil || conn != nil {
+		t.Errorf("dial on a closed session: %v, %v", conn, err)
+	}
+}
+
 func TestTunnelDeadlines(t *testing.T) {
 	t.Parallel()
 

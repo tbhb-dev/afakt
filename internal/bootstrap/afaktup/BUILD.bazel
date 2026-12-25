@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afaktup",
+    srcs = ["afaktup.go"],
+    importpath = "go.tbhb.dev/afakt/internal/bootstrap/afaktup",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/bundlefetch",
+        "//internal/adapter/outbound/installation",
+        "//internal/adapter/outbound/releasebundle",
+        "//internal/adapter/outbound/releasefeed",
+        "//internal/adapter/outbound/releaselist",
+        "//internal/app/update",
+        "//internal/driver/programs",
+        "//internal/driver/programs/host",
+        "//internal/support/files",
+        "//vendor/golang.org/x/mod/semver",
+    ],
+)

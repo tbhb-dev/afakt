@@ -17,7 +17,7 @@ var (
 	errRedirect = errors.New("committed config must not use symlinks")
 )
 
-func (c *Config) repository(root string) error {
+func (l Loader) repository(cfg *Config, root string) error {
 	for {
 		if filepath.Base(root) == ".git" {
 			return nil
@@ -27,7 +27,7 @@ func (c *Config) repository(root string) error {
 
 		info, err := os.Stat(git)
 		if err == nil {
-			return c.checkout(root, git, info)
+			return l.checkout(cfg, root, git, info)
 		}
 
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -74,7 +74,7 @@ func directory(path, prefix string) (string, error) {
 	return name, nil
 }
 
-func (c *Config) checkout(root, git string, info fs.FileInfo) error {
+func (l Loader) checkout(cfg *Config, root, git string, info fs.FileInfo) error {
 	if !info.IsDir() {
 		dir, err := directory(git, "gitdir: ")
 		if err != nil {
@@ -103,7 +103,7 @@ func (c *Config) checkout(root, git string, info fs.FileInfo) error {
 		filepath.Join(common, "afakt", "config.toml"),
 		filepath.Join(git, "afakt", "config.worktree.toml"),
 	} {
-		err := c.read(path, "repository", path == committed)
+		err := l.read(cfg, path, "repository", path == committed)
 		if err != nil {
 			return err
 		}

@@ -91,3 +91,11 @@ x-afakt-rules:
         shows: The `pnpm-workspace.yaml` beside each lock sets `minimumReleaseAge` to 7200 minutes or more, and each entry in `minimumReleaseAgeExclude` is a security update.
 x-afakt-exceptions:
   - A security update skips the wait of `typescript-layout-011`, as `dependencies-004` in the [dependencies standard](../dependencies.yaml) says.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../bazel.yaml
+    - ../dependencies.yaml
+    - ../security.yaml
+    - ../naming.yaml

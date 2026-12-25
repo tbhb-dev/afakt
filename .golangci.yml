@@ -93,8 +93,6 @@ linters:
               desc: "Use math/rand/v2 instead"
             - pkg: golang.org/x/net/bpf
               desc: "only a test runs a BPF program here"
-            - pkg: oras.land/oras-go/v2/registry/remote/retry
-              desc: "use faults.Retry"
         "non-main files":
           files:
             - "!**/cmd/*/main.go"
@@ -152,7 +150,7 @@ linters:
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|(^|/)internal/adapter/outbound/vmimage/vmimagetest/|(^|/)internal/guest/)'
+      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Exceptions to "crypto building blocks", one entry per package.
@@ -174,6 +172,10 @@ linters:
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
       - path: '(^|/)internal/cmd/release-list/release-list/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the keys of a test's own list, which releaselist signs
+      - path: '(^|/)internal/adapter/outbound/releasetest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
       # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata

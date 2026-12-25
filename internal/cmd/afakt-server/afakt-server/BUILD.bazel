@@ -29,5 +29,6 @@ go_test(
     deps = [
         ":afakt-server",
         "//internal/cmdutil/service",
+        "//internal/support/testkit",
     ],
 )

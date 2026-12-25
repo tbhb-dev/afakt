@@ -142,10 +142,8 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 		return nil, err
 	}
 
-	for _, name := range []string{"Index", "Standard"} {
-		if _, ok := pages[name]; !ok {
-			return nil, fmt.Errorf("%w: pages missing explicit entry %q", ErrSchema, name)
-		}
+	if _, ok := pages["Index"]; !ok {
+		return nil, fmt.Errorf("%w: pages missing explicit entry \"Index\"", ErrSchema)
 	}
 
 	records, err := extractMap(root, "records")
