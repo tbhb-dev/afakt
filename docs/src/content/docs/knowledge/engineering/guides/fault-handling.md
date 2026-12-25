@@ -58,7 +58,7 @@ The checks also have to find code that should use the shared code and doesn't. C
 
 | Refused | Use instead | Found by |
 | --- | --- | --- |
-| A loop that waits and tries again after an error | `Retry` | `//:fault_handling_test` (`ast-grep`), today. It misses a loop where nothing looks at an error, or that waits in another function. |
+| A loop that waits and tries again after an error | `Retry` | `//:fault_handling_test` (`ast-grep`), today. It misses a loop where nothing looks at an error, or that waits in another function. It allows a heartbeat, which waits just as long after a success. |
 | A loop that only waits | `WaitFor`, or a detector | `ast-grep`, together with `WaitFor` |
 | An HTTP client or a dialer | `NewHTTPClient`, inside `Call` or `Retry` | `golangci_lint_test` (`forbidigo`), today |
 | Another network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |

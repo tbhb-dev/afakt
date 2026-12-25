@@ -5,6 +5,7 @@ package fixture
 
 import (
 	"context"
+	"errors"
 	"net"
 	"time"
 
@@ -84,10 +85,122 @@ func selects(ctx context.Context) error {
 	}
 }
 
+func looksAtTheKindOfError(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if !errors.Is(err, errBusy) {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func goesOnForOneKindOfError(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if busy(err) {
+			time.Sleep(time.Second)
+
+			continue
+		}
+
+		return err
+	}
+}
+
+func rangesOverATicker(ctx context.Context, ticker *time.Ticker) {
+	for range ticker.C { // want fault-handling-003
+		if connect(ctx) == nil {
+			return
+		}
+	}
+}
+
+func switches(ctx context.Context) error {
+	for { // want fault-handling-003
+		err := connect(ctx)
+
+		switch {
+		case err == nil:
+			return nil
+		case busy(err):
+			time.Sleep(time.Second)
+		default:
+			return err
+		}
+	}
+}
+
+func switchesOnTheError(ctx context.Context) {
+	for { // want fault-handling-003
+		switch connect(ctx) {
+		case nil:
+			return
+		default:
+			time.Sleep(time.Second)
+		}
+	}
+}
+
+func endsInTheElse(ctx context.Context) {
+	for { // want fault-handling-003
+		err := connect(ctx)
+		if err != nil {
+			report(err)
+		} else {
+			break
+		}
+
+		time.Sleep(time.Second)
+	}
+}
+
 func heartbeat(ctx context.Context) {
 	for ctx.Err() == nil {
 		beat()
 		time.Sleep(time.Second)
+	}
+}
+
+// Each tick makes one attempt, and a failed one waits for the next tick.
+func beatsOncePerTick(ctx context.Context, ticker *time.Ticker) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+
+		err := connect(ctx)
+		if err != nil {
+			report(err)
+
+			continue
+		}
+
+		beat()
+	}
+}
+
+func beatsOncePerTickInARange(ctx context.Context, ticker *time.Ticker) {
+	for range ticker.C {
+		err := connect(ctx)
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+
+		if err != nil {
+			report(err)
+
+			continue
+		}
+
+		beat()
 	}
 }
 

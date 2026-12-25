@@ -61,3 +61,16 @@ func notNeeded() {
 	// ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending.
 	time.Sleep(time.Second)
 }
+
+func misspelledRule() {
+	// ast-grep-ignore: fault-handling-030 -- Waits for a process that's ending.
+	for connect() != nil {
+		time.Sleep(time.Second)
+	}
+}
+
+func onTheSameLine() {
+	for connect() != nil { // ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending.
+		time.Sleep(time.Second)
+	}
+}

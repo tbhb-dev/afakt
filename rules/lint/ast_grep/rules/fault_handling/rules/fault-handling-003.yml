@@ -24,16 +24,46 @@ utils:
         has: {field: function, regex: '^time\.(Sleep|After|NewTimer|NewTicker|Tick)$'}
       - kind: unary_expression
         regex: '^<-.*\.C$'
+      - kind: range_clause
+        has: {field: right, regex: '\.C$'}
+  leaves:
+    any: [{kind: return_statement}, {kind: break_statement}]
   ends-once-it-works:
-    kind: if_statement
-    all:
-      - has: {field: condition, regex: '(^|[ (])\w*[eE]rr == nil|[^(]\) == nil$'}
-      - has: {field: consequence, has: {stopBy: end, any: [{kind: return_statement}, {kind: break_statement}]}}
+    any:
+      - kind: if_statement
+        all:
+          - has: {field: condition, regex: '(^|[ (])\w*[eE]rr == nil|[^(]\) == nil$'}
+          - has: {field: consequence, has: {stopBy: end, matches: leaves}}
+      - kind: if_statement
+        all:
+          - has: {field: condition, regex: '^\w*[eE]rr != nil'}
+          - has: {field: alternative, has: {stopBy: end, matches: leaves}}
+      - kind: expression_case
+        all:
+          - has: {field: value, regex: '^nil$|^\w*[eE]rr == nil'}
+          - has: {stopBy: end, kind: return_statement}
+  # A heartbeat goes on as well, but waits at the same place after a success.
   goes-on-after-a-failure:
     kind: if_statement
     all:
       - has: {field: condition, regex: '^\w*[eE]rr != nil'}
-      - has: {field: consequence, has: {stopBy: end, any: [{kind: continue_statement}, {matches: waits}]}}
+      - any:
+          - has: {field: consequence, has: {stopBy: end, matches: waits}}
+          - all:
+              - has: {field: consequence, has: {stopBy: end, kind: continue_statement}}
+              - precedes: {stopBy: end, matches: leaves}
+  # Such as errors.Is(err, errBusy). The end of the context isn't a fault.
+  asks-for-the-kind-of-error:
+    kind: if_statement
+    all:
+      - has:
+          field: condition
+          all:
+            - has: {stopBy: end, kind: argument_list, has: {kind: identifier, regex: '^\w*[eE]rr$'}}
+            - not: {regex: 'context\.(Canceled|DeadlineExceeded)'}
+      - has:
+          field: consequence
+          has: {stopBy: end, any: [{matches: leaves}, {kind: continue_statement}, {matches: waits}]}
 rule:
   kind: for_statement
   all:
@@ -41,6 +71,7 @@ rule:
     - any:
         - has: {stopBy: end, matches: ends-once-it-works}
         - has: {stopBy: end, matches: goes-on-after-a-failure}
+        - has: {stopBy: end, matches: asks-for-the-kind-of-error}
         # The loop's own condition: for err != nil, or for connect(ctx) != nil.
         - has: {kind: binary_expression, regex: '^\w*[eE]rr != nil|\) != nil$'}
         - has: {kind: for_clause, has: {field: condition, regex: '(^|[ (!])\w*[eE]rr\b[^.(]*'}}

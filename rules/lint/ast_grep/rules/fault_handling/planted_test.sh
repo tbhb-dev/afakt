@@ -32,13 +32,18 @@ exceptions.go:40 fault-handling-reason
 exceptions.go:40 no-suppress-all
 exceptions.go:47 fault-handling-reason
 exceptions.go:54 fault-handling-reason
+exceptions.go:67 fault-handling-003
 FINDINGS
   } | LC_ALL=C sort
 )
 found=$(scan "$SCAN_RLOCATIONPATH")
 diff <(echo "$expected") <(echo "$found")
 
-# Only the exception that nothing needs makes a difference.
-expected=$(printf '%s\n' "$expected" 'exceptions.go:61 unused-suppression' | LC_ALL=C sort)
+# Only the exceptions that match nothing make a difference: one that the code
+# doesn't need, and one with a misspelled rule.
+expected=$(
+  printf '%s\n' "$expected" \
+    'exceptions.go:61 unused-suppression' 'exceptions.go:66 unused-suppression' | LC_ALL=C sort
+)
 found=$(scan "$UNUSED_RLOCATIONPATH")
 diff <(echo "$expected") <(echo "$found")
