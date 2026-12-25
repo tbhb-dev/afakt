@@ -426,6 +426,25 @@ func TestLocalControlKey(t *testing.T) {
 	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
 }
 
+func TestStartImageDigest(t *testing.T) {
+	t.Parallel()
+
+	ref := workload.PrivateImage + "@sha256:" + strings.Repeat("a", 64)
+	opts := workload.LocalOptions{Image: ref}
+	got := ""
+	_, err := start(vmprovider.Provider{Assets: t.TempDir()}, opts, //nolint:exhaustruct_v5 // Test.
+		[]string{"claude", "-p", "--", "- item"},
+		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+			got = spec.ImageRef
+
+			return nil
+		})
+
+	if err != nil || got != opts.Image {
+		t.Fatalf("started %q (err %v), want %q", got, err, opts.Image)
+	}
+}
+
 // A command that can't be launched never started, and nobody knows a status.
 func TestRunMainNotStarted(t *testing.T) {
 	t.Parallel()
