@@ -39,7 +39,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Create command](../../../../../systems/create-command.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
 To copy a repository, afakt first reads its current commit. It runs the Git on the computer for that, and that Git or the repository itself can stop it. No command in afakt does this yet.
 
