@@ -73,7 +73,7 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 A worker can only vouch for workloads that the server placed on it. A stolen worker certificate doesn't open the workloads of another host.
 
-**When a worker adopts a supervisor,** the supervisor keeps its key and certificate. If a second connection claims to be the same workload's supervisor, the server closes the older one before the newer one may do anything.
+**When a supervisor gets a new worker,** it keeps its key and certificate. If a second connection claims to be the same workload's supervisor, the server closes the older one before the newer one may do anything.
 
 **After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system, which it registered when it joined. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.
 
@@ -86,7 +86,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Guest certificate of the guest connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor connection |
-| Launch token | Server | Supervisor's memory, and maybe the proxy's | About 5 minutes | Requests of one launch |
+| Launch token | Server | Supervisor's memory, perhaps the proxy's too | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | One boot | Certificates for internal names. See [Network credentials](network-credentials.md) |
 | Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [VM disks](vm-disks.md) |
 
@@ -180,13 +180,13 @@ These run on all three systems before a release that uses certificates:
 - Certificates expire during a sleep. The connections fail during the sleep, and work after the worker has a new certificate.
 - One peer knows the hybrid key exchange against quantum computers, and another doesn't. Both connect, and a record says which method they used (proposed). Go's defaults alone don't show that.
 
-**From inside a guest,** with and without a launch, each of these has to fail: create a launch, reach another workload, run a command through the API, change a provider's secret, and read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
+**From inside a guest,** with and without a launch, attempts to create a launch or to connect to another workload have to fail. Running a command through the API has to fail too, as does any attempt to change a provider's secret or to read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
 
 ## In the first iteration
 
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
-- **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initramfs. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
+- **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initrd. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
 - **The supervisor of a local workload has no certificate.** On a Mac, the server takes model requests on a Unix socket that only its own user can open. It treats every program of that user as a supervisor. No supervisor connects yet. Certificates come with the worker.
 - **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
 

@@ -60,6 +60,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/inbound/guestconn/control_test.go#TestBadMessages
         shows: stand-in
+      - test: internal/adapter/inbound/guestconn/serve_test.go#TestStreamsThatEndASession
+        shows: stand-in
 ---
 
 # One kind of request from the guest (C4)
@@ -76,7 +78,7 @@ A guest can request a connection to a name and a port. Any other request ends th
 
 **With an LLM profile,** it accepts `llm.afakt.internal` on port 443, and no other target. It looks up no name. The connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. The supervisor accepts at most 64 new connections for each second, and 16 at a time.
 
-Each refusal has the same answer, without a reason.
+After a refusal, the guest gets only a status and never a reason. That status tells it whether the target had a wrong form, afakt refused it, or no place was free.
 
 ## Requirements
 
@@ -86,7 +88,7 @@ Each refusal has the same answer, without a reason.
 | With an LLM profile, the guest can connect only to `llm.afakt.internal` on port 443. | `TestDialTargets`, `TestModelOnly` |
 | The guest can't choose the workload or the LLM profile of its requests. | `TestModelOnly` |
 | The guest can't go over the limits on connections to the model. | `TestDialLimits`, `TestDialPlaces` |
-| Any other request ends the session. | `TestBadMessages` |
+| Any other request ends the session. | `TestBadMessages`, `TestStreamsThatEndASession` |
 
 ## Limits
 
