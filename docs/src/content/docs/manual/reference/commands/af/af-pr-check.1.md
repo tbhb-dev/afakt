@@ -9,12 +9,12 @@ status: stable
 updated: "2026-12-25"
 generated:
   - role: generated
-    harness: claude-code:2.1.346
+    harness: claude-code:2.1.330
     model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:209d5a61924cb24f
-    at: "2026-12-25T02:01:00Z"
+    session: sha-256-64:2ce9fc12e50db3e0
+    at: "2026-12-25T02:29:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -79,7 +79,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : `//:go_arch_lint_test` and `//:format_test`. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
 
 `knowledge base`
-: `//docs:kb_check_test`, if the branch changes a page or its rules in `docs/cue/`. It runs [`af kb check`](af-kb-check.1.md) on every page and record.
+: `//docs:kb_check_test` and `//docs:records_test`, if the branch changes a page or its rules in `docs/cue/`. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.
 
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.

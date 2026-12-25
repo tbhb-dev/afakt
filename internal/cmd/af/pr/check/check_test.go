@@ -124,8 +124,8 @@ func TestCheck(t *testing.T) {
 			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test"},
 		},
 		"wrong knowledge base": {
-			pages: "docs/src/content/docs/a.md\n", fail: "kb_check_test", args: []string{hookFlag},
-			want: []string{"bazelisk test //docs:kb_check_test\n", "FAIL knowledge base\n", "PASS JS"},
+			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
+			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},

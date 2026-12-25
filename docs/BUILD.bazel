@@ -198,6 +198,7 @@ js_test(
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
         "src/records/exceptions.ts",
         "src/records/target.ts",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",

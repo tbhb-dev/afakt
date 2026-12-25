@@ -173,12 +173,13 @@ func (c *checker) check(ctx context.Context, ref string) error {
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.
+// The second test finds invalid MDX and inline exceptions without a reason.
 func (c *checker) checkDocs(ctx context.Context, base string) {
 	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test"))
+		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test", "//docs:records_test"))
 		c.report.add("knowledge base", "", err)
 	}
 }
