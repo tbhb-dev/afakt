@@ -29,22 +29,38 @@ func TestDisconnect(t *testing.T) {
 	const never = time.Hour
 
 	for name, test := range map[string]struct {
+		first       workload.Signal
 		takes, ends time.Duration // When the guest first takes a signal, and what that ends.
 		silent      bool
 		want        string
 		after       time.Duration
 	}{
-		"ends by TERM":  {ends: 0, want: "TERM", after: 0},
-		"ends by KILL":  {ends: disconnectGrace, want: "TERM KILL", after: disconnectGrace},
-		"outlives KILL": {ends: never, want: "TERM KILL off", after: disconnectGrace + killLimit},
+		"ends by TERM": {first: workload.Terminate, ends: 0, want: "TERM", after: 0},
+		"ends by HUP":  {first: workload.Hangup, ends: 0, want: "HUP", after: 0},
+		"ends by KILL": {
+			first: workload.Terminate, ends: disconnectGrace,
+			want: "TERM KILL", after: disconnectGrace,
+		},
+		"terminal ends by KILL": {
+			first: workload.Hangup, ends: disconnectGrace,
+			want: "HUP KILL", after: disconnectGrace,
+		},
+		"outlives KILL": {
+			first: workload.Terminate, ends: never,
+			want: "TERM KILL off", after: disconnectGrace + killLimit,
+		},
 		"refused at first": {
-			takes: 2 * time.Second, want: "TERM TERM TERM", after: 2 * time.Second,
+			first: workload.Terminate, takes: 2 * time.Second,
+			want: "TERM TERM TERM", after: 2 * time.Second,
 		},
 		"always refused": {
-			takes: never, after: disconnectGrace + killLimit,
+			first: workload.Terminate, takes: never, after: disconnectGrace + killLimit,
 			want: strings.Repeat("TERM ", 10) + strings.Repeat("KILL ", 30) + "off",
 		},
-		"no answer": {silent: true, want: "TERM KILL off", after: disconnectGrace + killLimit},
+		"no answer": {
+			first: workload.Terminate, silent: true,
+			want: "TERM KILL off", after: disconnectGrace + killLimit,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -59,7 +75,7 @@ func TestDisconnect(t *testing.T) {
 				_ = lifeEnd.Close()
 				start := time.Now()
 
-				attached.abandon(func(signal workload.Signal, deadline time.Time) bool {
+				attached.abandon(test.first, func(signal workload.Signal, deadline time.Time) bool {
 					sent <- string(signal)
 
 					if test.silent {
@@ -149,7 +165,11 @@ func TestAbandonedRun(t *testing.T) {
 						want = test.starts
 					}
 
-					go attached.abandon(takesTerm(t, time.After(test.starts), ended), ended)
+					go attached.abandon(
+						workload.Terminate,
+						takesTerm(t, time.After(test.starts), ended),
+						ended,
+					)
 
 					_ = lifeEnd.Close()
 

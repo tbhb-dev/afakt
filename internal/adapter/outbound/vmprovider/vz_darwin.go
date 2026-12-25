@@ -314,9 +314,14 @@ func (plan *boot) run(
 	go func() { defer close(kept); exit.keep(over, ".") }()
 	defer func() { close(over); <-kept }() // After the guest's last report.
 
+	create, err := containerCreate(plan.Image, plan.Spec)
+	if err != nil {
+		return err
+	}
+
 	var config supervisor.Config
 
-	config.Host, config.Create = host, plan.Image.Container(plan.Spec.Command)
+	config.Host, config.Create = host, create
 	config.SignedIn = func() { room.signedIn.Store(true); discardSigned() }
 	config.Exited = exit.report
 
@@ -345,7 +350,12 @@ func (plan *boot) run(
 	defer guest.Close()
 
 	if plan.Client != nil {
-		go attached.abandon(sender(guest), exit.ended)
+		first := workload.Terminate
+		if plan.Spec.Streams.Terminal != "" {
+			first = workload.Hangup
+		}
+
+		go attached.abandon(first, sender(guest), exit.ended)
 	}
 
 	room.router, err = control.NewRouter(guest, slog.Default())

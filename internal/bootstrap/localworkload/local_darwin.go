@@ -187,9 +187,13 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 		return 0, err
 	}
 
-	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
+	err = attached.Follow(context.WithoutCancel(ctx), nil, stdout, stderr)
 
-	code, err := wait(attached, signals)
+	var code int
+	if err == nil {
+		code, err = wait(attached, signals)
+	}
+
 	if remove && finished(err) {
 		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
 	}
