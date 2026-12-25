@@ -234,11 +234,16 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 		)
 
 		opts.AllowPrivate = allowed
-		_, err := start(local, opts, nil, func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-			got = spec
+		_, err := start(
+			local,
+			opts,
+			nil,
+			func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+				got = spec
 
-			return nil
-		})
+				return nil
+			},
+		)
 		data, marshalErr := json.Marshal(got)
 
 		if err != nil || marshalErr != nil || !slices.Equal(got.AllowPrivate, allowed) ||
