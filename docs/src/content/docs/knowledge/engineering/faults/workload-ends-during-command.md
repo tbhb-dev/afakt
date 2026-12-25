@@ -74,7 +74,7 @@ No error says whether the command finished. If only the main process ends, the w
 
 The supervisor writes the reason as the last line of its log. When a connection breaks, `exec` and `run` wait up to 1 second for the supervisor to end, and take the reason from the log. `exec` fails with status 1 and doesn't try again. `run` returns 125. Neither starts a new workload in place of the old one.
 
-A shutdown that saves the disks sends `TERM` to the commands and waits up to 500 ms before it sends `KILL`. A `delete` gives them no time. The pinned VM image doesn't have this yet for a held container, one without a main process. Until a newer image is pinned, such a shutdown can still cut commands short there.
+A shutdown that saves the disks sends `TERM` to the commands and waits up to 500 ms before it sends `KILL`. A `delete` gives them no time. The pinned VM image doesn't have this yet for a held container, one without a main process. Until afakt pins a newer image, such a shutdown can still cut commands short there.
 
 ### What to do
 
