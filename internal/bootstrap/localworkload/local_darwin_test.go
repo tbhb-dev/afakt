@@ -872,9 +872,11 @@ func TestPullImageUnsigned(t *testing.T) {
 func TestPullImageFailure(t *testing.T) {
 	t.Parallel()
 
-	const unsigned, pull = "image-not-signed", "image-pull-failed: "
-	const damaged = pull + "the transfer was interrupted or damaged"
-	const other = pull + "the registry or the download failed"
+	const (
+		unsigned, pull = "image-not-signed", "image-pull-failed: "
+		damaged        = pull + "the transfer was interrupted or damaged"
+		other          = pull + "the registry or the download failed"
+	)
 
 	site := privateSite(t)
 	home := site.Realm

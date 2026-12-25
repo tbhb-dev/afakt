@@ -575,7 +575,9 @@ func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
 }
 
 // PullImage is a [port.ImagePuller].
-func PullImage(ctx context.Context, token port.SecretValue, cache, reference string) (string, error) {
+func PullImage(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
 	return imagePull{transport: nil, verify: nil}.pull(ctx, token, cache, reference)
 }
 
@@ -586,7 +588,9 @@ type imagePull struct {
 	verify    func(ctx context.Context, digest string, bundles [][]byte, trustDir string) error
 }
 
-func (p imagePull) pull(ctx context.Context, token port.SecretValue, cache, reference string) (string, error) {
+func (p imagePull) pull(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
 	digest, err := p.fetch(ctx, token, cache, reference)
 
 	switch {
@@ -600,7 +604,9 @@ func (p imagePull) pull(ctx context.Context, token port.SecretValue, cache, refe
 }
 
 // fetch fills the cache, and returns the digest whose signature it checked.
-func (p imagePull) fetch(ctx context.Context, token port.SecretValue, cache, reference string) (string, error) {
+func (p imagePull) fetch(
+	ctx context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
 	held, err := imagecache.Use(cache)
 	if err != nil {
 		return "", errors.Join(err)
