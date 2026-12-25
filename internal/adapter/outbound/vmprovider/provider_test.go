@@ -253,7 +253,8 @@ func isOpenOn(number int, want *unix.Stat_t) bool {
 }
 
 // failedStart launches a workload whose supervisor runs script, and returns the
-// error and the path of the log that the error names.
+// error and the path of the log that the error names. If the image's download has
+// to try again on a busy machine, its records come first in that log.
 func failedStart(t *testing.T, provider Provider) (string, error) {
 	t.Helper()
 
@@ -292,7 +293,8 @@ func TestFailedStartKeepsLog(t *testing.T) {
 			info, statErr := os.Stat(path)
 
 			if !errors.Is(err, workload.ErrStopped) || errors.Join(readErr, statErr) != nil ||
-				string(data) != "serve: no virtualization\n" || info.Mode().Perm() != privateFile {
+				!strings.HasSuffix(string(data), "serve: no virtualization\n") ||
+				info.Mode().Perm() != privateFile {
 				t.Fatalf("launch: %v, log: %q, %v, %v", err, data, readErr, statErr)
 			}
 
@@ -355,7 +357,8 @@ func TestSlowStartKeepsLog(t *testing.T) {
 	path, err := failedStart(t, provider)
 	data, readErr := os.ReadFile(path) //nolint:gosec // The test's own directory.
 
-	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil || string(data) != "slow\n" {
+	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil ||
+		!strings.HasSuffix(string(data), "slow\n") {
 		t.Fatalf("launch: %v, log: %q, %v", err, data, readErr)
 	}
 }
