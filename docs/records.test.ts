@@ -291,6 +291,7 @@ for (const [more, want] of [
   [{ "requirements/tool/a.yaml": about("afakt", "../../content/threat.md") }, [/belongs in requirements$/]],
   [{ "requirements/tool/a.yaml": about("tool", "../../content/index.md") }, []],
   [{ "requirements/tool/a.yaml": about("tool", ".") }, []],
+  [{ "requirements/tool/a.yaml": about("tool", "..") }, [/derived-from has no target at \.\.$/]],
   [{ "requirements/tool/a.yaml": about("tool", "https://example.org/spec") }, []],
   [{ "requirements/a.yaml": { ...about("tool", "../content/threat.md"), "x-afakt-relations": { "part-of": ["b.yaml", "c.yaml"] } },
      "requirements/b.yaml": { type: "Requirement", "x-afakt-id": "4" },

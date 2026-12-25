@@ -62,18 +62,18 @@ The agent's program shows ``server-unavailable: the afakt server can't be reache
 
 A new request gets status 503 from the supervisor. It never makes a cut answer look complete, and never repeats a request. Once the server is back, the next request works without a restart of the workload.
 
-Claude Code tries 10 more times, and waits longer before each try. With a server that was away the whole time, that took two and a half minutes:
+Claude Code tries 10 more times, and waits longer before each try:
 
 | The server was away for | What the agent did |
 | --- | --- |
 | 20 seconds | Went on by itself, 15 seconds after the server was back |
-| More than three minutes | Ended its turn with the error |
+| The whole time | Ended its turn with the error after two and a half minutes |
 
 The new server has to read the secret from the keychain again. If [macOS has locked that](keychain-locked.md), the agent goes on trying, but somebody has to open the keychain.
 
 ### What to do
 
-Start the server again. If the agent has given up by then, start it again too. `claude --continue` goes on with the last conversation in the same folder.
+Start the server again. If the agent has given up by then, start it again too. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
 
 ### Not built yet
 

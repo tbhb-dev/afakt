@@ -9,149 +9,82 @@
 package boottest_test
 
 import (
-	"errors"
+	"crypto/rand"
 	"fmt"
-	"io"
+	"log/slog"
 	"net"
 	"strings"
 	"testing"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 )
 
 const guestPort = 29173 // The port that the guest dials.
 
-var errCall = errors.New("the guest refused")
-
+// guest is a signed-in guest, whose commands go through a control socket's router.
 type guest struct {
-	session rpc.Session
-	images  guestImages
+	*supervisor.Guest
+
+	router *control.Router
 }
 
-// connect waits for the guest to dial in and answer its first call.
-func connect(t *testing.T, listener net.Listener, images guestImages) guest {
+// connect waits for the guest to sign in, and makes its container.
+func connect(t *testing.T, listener net.Listener, config supervisor.Config) (guest, error) {
 	t.Helper()
 
-	unixListener, ok := listener.(*net.UnixListener)
-	if !ok {
-		t.Fatal("not a Unix listener")
-	}
-
-	err := unixListener.SetDeadline(time.Now().Add(vmLimit))
+	connected, err := supervisor.Start(t.Context(), listener, config)
 	if err != nil {
-		t.Fatal(err)
+		return guest{}, fmt.Errorf("start: %w", err)
 	}
 
-	conn, err := listener.Accept()
+	t.Cleanup(connected.Close)
+
+	router, err := control.NewRouter(connected, slog.Default())
 	if err != nil {
-		t.Fatalf("the guest didn't connect: %v", err)
+		return guest{}, fmt.Errorf("router: %w", err)
 	}
 
-	session, err := rpc.New(conn, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = session.Close() })
-
-	connected := guest{session: session, images: images}
-
-	// The guest asks its host for nothing.
-	go func() {
-		_ = session.Serve(func(net.Conn, string, rpc.Request) error {
-			return workload.ErrUnsupported
-		})
-	}()
-
-	var empty rpc.Request
-
-	_, err = connected.call("Health", empty)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return connected
+	return guest{Guest: connected, router: router}, nil
 }
 
-// run has the guest take the image, starts a container from it, and returns the
-// output of one command there.
-func (g guest) run(t *testing.T, args ...string) string {
+// run gives input to one command in the container, as a client of the control
+// socket, and returns its output and exit code.
+func (g guest) run(t *testing.T, input string, args ...string) (string, int) {
 	t.Helper()
 
-	var req rpc.Request
+	near, far := net.Pipe()
+	go g.router.Serve(t.Context(), far)
 
-	req.Image, req.Unix = g.images.image, time.Now().Unix()
-	for _, operation := range []string{"SyncClock", "EnsureImage"} {
-		_, err := g.call(operation, req)
-		if err != nil {
-			t.Fatal(err)
-		}
+	params := guestv1.ExecParams{ //nolint:exhaustruct_v5 // the required ones
+		Id: rand.Text(), Tunnel: control.TunnelIDs(),
+		Command: guestv1.Command{Args: args}, //nolint:exhaustruct_v5 // the command alone
 	}
 
-	// The main process says who it is, which shows that the container runs.
-	req.Command.Args = []string{"sh", "-c", "id -u && exec sleep infinity"}
-	req.Command.Env, req.Command.Dir = g.images.disk.Env, g.images.disk.WorkingDir
-
-	job, err := g.session.Call("RunContainer", req, time.Hour)
+	err := control.Call(t.Context(), near, "exec", params, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	first, err := rpc.Read(job)
-	if err != nil || first.Kind != "stdout" || strings.TrimSpace(string(first.Data)) != "1000" {
-		t.Fatalf("RunContainer: %s %q, %v", first.Kind, first.Data, err)
+	stream := control.NewStream(near)
+	defer func() { _ = stream.Close() }()
+
+	_, err = stream.Write([]byte(input))
+	if err == nil {
+		err = stream.CloseWrite()
 	}
 
-	go func() { _, _ = io.Copy(io.Discard, job); _ = job.Close() }()
-
-	var probe rpc.Request
-
-	probe.ID, probe.Command.Args = "probe", args
-
-	output, err := g.call("Exec", probe)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	return strings.TrimSpace(output)
-}
-
-// shutdown asks the guest to sync its disks and power itself off.
-func (g guest) shutdown() error {
-	err := g.session.Shutdown(rpc.SaveLimit)
-	if err != nil {
-		return fmt.Errorf("shut down: %w", err)
-	}
-
-	return nil
-}
-
-// call sends one request and collects the output until the guest is done.
-func (g guest) call(operation string, req rpc.Request) (string, error) {
-	conn, err := g.session.Call(operation, req, vmLimit)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", operation, err)
-	}
-	defer func() { _ = conn.Close() }()
 
 	var output strings.Builder
 
-	for {
-		frame, err := rpc.Read(conn)
-		if err != nil {
-			return output.String(), fmt.Errorf("%s: %w", operation, err)
-		}
-
-		switch {
-		case frame.Kind == "done", frame.Kind == "exit" && string(frame.Data) == "0":
-			return output.String(), nil
-		case frame.Kind == "stdout", frame.Kind == "stderr":
-			output.Write(frame.Data)
-		default:
-			return output.String(), fmt.Errorf("%w %s: %s: %s",
-				errCall, operation, frame.Kind, frame.Data)
-		}
+	code, err := stream.Copy(&output, &output)
+	if err != nil {
+		t.Fatalf("%v, after %q", err, output.String())
 	}
+
+	return output.String(), code
 }
