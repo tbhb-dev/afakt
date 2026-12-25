@@ -62,13 +62,15 @@ With `-i`, `exec` sends no more input after an interrupt, not even the end of th
 
 If the signal arrives before the workload has said that the command runs, the error is `stopped waiting: the command may have run in the workload`. Before it returns, `exec` kills `COMMAND`, in case the workload has started it. This can take 1 second, and a second signal ends it at once.
 
-In these cases, `COMMAND` can still run afterward:
+In these cases, `COMMAND` can still be running when `exec` returns:
 
 - The workload doesn't answer in that second.
 - Both signals arrive within a millisecond.
 - Your Mac is so busy that the workload gets the request to start `COMMAND` over 0.1 seconds after the signal.
 
-If the terminal closes or `afakt` crashes, `COMMAND` keeps running in the workload, and nobody gets the rest of its output. This differs from [`run`](afakt-workload-run.1.md#interrupts-and-disconnects).
+When the client leaves before the supervisor gets an answer to a sent request, the supervisor queues a cancel notice until it can write it or the connection ends.
+
+After the workload reports that `COMMAND` runs, closing the terminal or a crash in afakt leaves the command running, and you lose the rest of its output. See [how `run` handles a disconnect](afakt-workload-run.1.md#interrupts-and-disconnects).
 
 ### Replace a file
 

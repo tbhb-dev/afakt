@@ -34,6 +34,7 @@ go_library(
 go_test(
     name = "guestconn_test",
     srcs = [
+        "cancel_test.go",
         "connect_test.go",
         "control_test.go",
         "exec_test.go",
