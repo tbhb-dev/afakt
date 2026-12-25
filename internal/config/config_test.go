@@ -454,12 +454,13 @@ func TestServerSocket(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "config.toml")
+	socket := filepath.VolumeName(path) + string(filepath.Separator) + "s"
 	lookup := func(key string) (string, bool) { return path, key == configEnv }
 
 	for file, want := range map[string]string{
 		"":                                   defaultSocket,
 		"socket=''":                          defaultSocket,
-		"socket='/s'":                        "/s",
+		"socket='" + socket + "'":            socket,
 		"unauthenticated_binds=['loopback']": "",
 	} {
 		written := os.WriteFile(path, []byte("[server]\n"+file), 0o600)
@@ -473,7 +474,7 @@ func TestServerSocket(t *testing.T) {
 	}
 
 	server := config.Server{
-		API: "127.0.0.1", Socket: "/" + strings.Repeat("s", 102),
+		API: "127.0.0.1", Socket: socket + strings.Repeat("s", 103-len(socket)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
 	}
 	fits := server.Validate()
@@ -491,12 +492,13 @@ func TestLocal(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "config.toml")
+	root := filepath.VolumeName(path) + string(filepath.Separator)
 
 	for _, test := range []struct{ file, override, want string }{
-		{"[storage]\nassets='/file'", "", "/file"},
+		{"[storage]\nassets='" + root + "file'", "", root + "file"},
 		{"broken", "", ""},
 		// The environment needs no file, so a broken one can't stop it.
-		{"broken", "/environment", "/environment"},
+		{"broken", root + "environment", root + "environment"},
 	} {
 		env := map[string]string{configEnv: path, folders.AssetsEnv: test.override}
 		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }

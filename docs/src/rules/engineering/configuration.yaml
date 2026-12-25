@@ -260,10 +260,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/config:config_test
-        shows: The folders for data, state, logs, cache, and sockets follow the `XDG_*` variables, their defaults, and the variables of `systemd`, and the server refuses a socket path of more than 107 bytes.
+        shows: The server refuses a socket path of more than 107 bytes.
       - method: test
         program: //internal/driver/linux/folders:folders_test
-        shows: A path of 107 bytes fits a socket and a longer one is an error, and an existing folder that others can open gets the mode `0700`.
+        shows: The folders for data, state, logs, cache, and sockets follow the `XDG_*` variables, their defaults, and the variables of `systemd`, a path of 107 bytes fits a socket and a longer one is an error, and an existing folder that others can open gets the mode `0700`.
       - method: inspection
         shows: Code that creates one of these folders gives it the mode `0700`, and contexts are in the folder of the user file.
   configuration-033:
@@ -310,7 +310,7 @@ x-afakt-rules:
     reason: A person finds data, logs, and the cache where other macOS programs put theirs.
     verification:
       - method: test
-        program: //internal/config:config_test
+        program: //internal/driver/macos/folders:folders_test
         shows: State, the server's database, and its two sockets are in the folders from the rule, only `AFAKT_STORAGE_ASSETS` moves the database and `link.sock`, and neither `AFAKT_STORAGE_ASSETS` nor `storage.assets` in a file moves the folder of `server.sock`.
       - method: test
         program: //internal/bootstrap/localworkload:localworkload_test
@@ -323,7 +323,7 @@ x-afakt-rules:
     reason: Disks and other large data stay on the computer, even if the user's profile is on a network share.
     verification:
       - method: test
-        program: //internal/config:config_test
+        program: //internal/driver/windows/folders:folders_test
         shows: Data, `state`, `cache`, and `logs` are in the known folder for local data, whatever `LOCALAPPDATA` and the `XDG_*` variables say.
       - method: inspection
         shows: Contexts are in the folder of the user file, and a local connection between programs of afakt is a named pipe.
