@@ -39,6 +39,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/supervisor/guesttest/guest_test.go#TestOneSession
         shows: stand-in
+      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
+        shows: real-guest
   - id: closes-without-guest
     text: The supervisor closes the port when no guest signs in within one minute.
     evidence:
@@ -48,6 +50,13 @@ x-afakt-requirements:
     text: After the sign-in, the file with the guest's key doesn't exist.
     evidence:
       - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSignedInSupervisor
+        shows: real-guest
+      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
+        shows: real-guest
+  - id: key-off-disks
+    text: After a save, the guest's disks don't hold the key.
+    evidence:
+      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
         shows: real-guest
   - id: key-private
     text: Only the user can read the file with the guest's key.
@@ -63,6 +72,8 @@ x-afakt-requirements:
     text: The supervisor keeps working when a guest tries to connect again.
     evidence:
       - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestRepeatedDial
+        shows: real-guest
+      - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
         shows: real-guest
 ---
 
@@ -85,12 +96,13 @@ On the Mac, the guest's key is in a file with mode `0600`, in the workload's pri
 | What must be true | Tests |
 | --- | --- |
 | The supervisor refuses a guest without the certificate of this boot. | `TestAnotherBoot`, `TestRefusedCertificates` |
-| After the sign-in, the port refuses connections, and no other one becomes a session. | `TestOneSession` |
+| After the sign-in, the port refuses connections, and no other one becomes a session. | `TestOneSession`, `TestStray` |
 | The supervisor closes the port when no guest signs in within one minute. | `TestFailedSignIn` |
-| After the sign-in, the file with the guest's key doesn't exist. | `TestSignedInSupervisor` |
+| After the sign-in, the file with the guest's key doesn't exist. | `TestSignedInSupervisor`, `TestBootKey` |
+| After a save, the guest's disks don't hold the key. | `TestBootKey` |
 | Only the user can read the file with the guest's key. | `TestBootFiles` |
 | After a crash, the next command for the workload empties and deletes the file. | `TestDiscard` |
-| The supervisor keeps working when a guest tries to connect again. | `TestRepeatedDial` |
+| The supervisor keeps working when a guest tries to connect again. | `TestRepeatedDial`, `TestStray` |
 
 ## Limits
 

@@ -964,6 +964,7 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 	}
 
 	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
+	check(t, os.MkdirAll(filepath.Dir(kept), 0o700))
 	_ = os.Remove(kept) // The last run's.
 	check(t, os.Link(disks[0], kept))
 	t.Cleanup(func() { _ = os.Remove(kept) })

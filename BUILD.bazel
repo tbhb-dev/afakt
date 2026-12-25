@@ -86,7 +86,6 @@ repo_layout_test(
         "docs",
         "images",
         "internal",
-        "proto",
         "rules",
         "test",
         "third_party",
@@ -600,6 +599,12 @@ exports_files([
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+# The security pages name the tests that it runs with a real guest.
+exports_files(
+    [".github/workflows/vz.yml"],
+    visibility = ["//docs:__pkg__"],
+)
 
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(

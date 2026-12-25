@@ -21,12 +21,12 @@ case "$*" in
   ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
-  //images/vm-base:build.sh //internal/guest/rpc:rpc.go \
+  //images/vm-base:build.sh //internal/guest/hostconn:session.go \
   //internal/adapter/outbound/cloudhypervisor:{vm,vm_test}.go ;;
 *//images/vm-base:amd64*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
-  //images/vm-base:build.sh //internal/guest/rpc:rpc.go ;;
+  //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
 *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
-  //images/vm-base:build.sh //internal/guest/rpc:rpc.go ;;
+  //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
 *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
 *hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
 *boottest_test*) printf '%s\n' //internal/adapter/outbound/vmsandbox:launcher.go \
@@ -73,7 +73,7 @@ change go.mod binary mac vendor gazelle
 change vendor/example.org/mod/mod.go vendor gazelle
 # The VM image, the guest in it, the kernel's two builds and the hypervisor's driver.
 change images/vm-base/build.sh kernel amd64_image arm_image
-change internal/guest/rpc/rpc.go kernel amd64_image arm_image gazelle
+change internal/guest/hostconn/session.go kernel amd64_image arm_image gazelle
 change images/kernel/common.config kernel amd64_image arm_image
 change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
