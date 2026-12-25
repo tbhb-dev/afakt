@@ -25,15 +25,9 @@ type LocalWorkloads interface {
 	Create(
 		ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 	) (string, error)
-	// Run is Create, then waits for the main process. remove deletes the
-	// workload afterwards.
-	Run(
-		ctx context.Context,
-		opts workload.LocalOptions,
-		command []string,
-		remove bool,
-		stdout, stderr io.Writer,
-	) (int, error)
+	// Run is Create, then waits for the main process. A nil stdin gives it an empty input.
+	Run(ctx context.Context, opts workload.LocalRun, stdin io.Reader,
+		stdout, stderr io.Writer) (int, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,

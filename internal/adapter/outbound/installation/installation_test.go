@@ -16,9 +16,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -106,7 +107,8 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 	write(t, inst.Folder("a file"), "")
 	check(t, os.Remove(filepath.Join(inst.Folder(damaged), program.InUse)))
 
-	held, err := files.TryLock(filepath.Join(inst.Folder(running), program.InUse), files.Shared)
+	held, err := fileshost.New().
+		TryLock(filepath.Join(inst.Folder(running), program.InUse), files.Shared)
 	if err != nil || held == nil {
 		t.Fatal(err)
 

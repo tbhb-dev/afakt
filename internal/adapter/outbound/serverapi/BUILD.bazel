@@ -22,8 +22,9 @@ go_library(
     deps = [
         "//api/server/v1",
         "//internal/domain/port",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/errs",
-        "//internal/support/files",
         "//internal/support/process",
         "//vendor/golang.org/x/mod/semver",
     ],
@@ -43,6 +44,7 @@ go_test(
     ],
     embed = [":serverapi"],
     deps = [
+        "//internal/driver/files",
         "//internal/support/errs",
         "//vendor/pgregory.net/rapid",
     ],

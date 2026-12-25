@@ -162,6 +162,13 @@ def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kw
     Warnings fail the test too. Each problem prints as `file: problem`, with
     the permutations it occurs in when not all of them.
 
+    A dimension's unit may be `px`, `em`, `rem`, `ch`, `vw`, `vh` or `dvh`.
+    DTCG itself allows only `px` and `rem`, so another tool may refuse a
+    file that uses the others.
+
+    A group's own token, `$root`, goes by the group's name, as in Terrazzo:
+    `color.line.$root` is `color.line`, in messages and in `contrast`.
+
     Contrast pairs run Terrazzo's `a11y/min-contrast` rule (WCAG 2.1
     contrast ratio) on the resolved colors of every permutation:
 
@@ -347,12 +354,10 @@ def radix_palettes(name, scales, **kwargs):
     values, not the light ones reversed), each a group `palette.<scale>` of
     the solid steps `1` to `12` and the alpha steps `a1` to `a12` (Radix's
     `blueA1` is `palette.blue.a1`), with `$type: color`. Each value is
-    Radix's Display P3 color converted to an `oklch` color object, with
-    Radix's sRGB hex as the `hex` fallback; an alpha step keeps the P3
-    value's `alpha`, and its six-digit hex drops the sRGB value's alpha.
-    Lightness and chroma are rounded to four decimals, hue to two and alpha
-    to three, so the files are stable. An achromatic step gets hue 0. The
-    scales come from the `@radix-ui/colors` this module pins.
+    Radix's sRGB color as an `srgb` color object: `components` and, on an
+    alpha step, `alpha` are Radix's bytes divided by 255, unrounded, and
+    `hex` is the color's six digits. The scales come from the
+    `@radix-ui/colors` this module pins.
 
     The values are Radix's, under the MIT license, so each file comes with
     a REUSE `.license` sidecar naming Radix (2021) and the MIT license.
