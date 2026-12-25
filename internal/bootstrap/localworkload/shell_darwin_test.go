@@ -314,6 +314,49 @@ func openShellPTY(t *testing.T) (*os.File, *os.File) {
 	return master, slave
 }
 
+// The output of a run with -t reaches stdout, and none of it reaches stderr.
+// The stand-in writes only to the writer that attend hands it. A PTY as the
+// input makes attend take the path of an interactive run.
+func TestRunTerminalOutput(t *testing.T) {
+	t.Parallel()
+
+	const output = "hi\r\n"
+
+	_, slave := openShellPTY(t)
+	proc, _, input := newStandIn()
+
+	t.Cleanup(func() { _ = input.Close(); _ = proc.stdin.Close() })
+
+	// Both run on another goroutine, so they report without ending the test.
+	proc.follow = func(size *workload.TerminalSize, dest io.Writer) error {
+		if size == nil || *size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
+			t.Errorf("the program starts with the size %v", size)
+		}
+
+		if dest == nil {
+			t.Error("the program's output has no destination")
+
+			return io.ErrClosedPipe
+		}
+
+		count, err := io.WriteString(dest, output)
+		if count != len(output) {
+			t.Errorf("wrote %d of %d bytes", count, len(output))
+		}
+
+		return errors.Join(err)
+	}
+	proc.wait = func() (workload.Exit, error) { return workload.Exit{Code: 3}, nil }
+
+	var stdout, stderr strings.Builder
+
+	code, _, err := attend(t.Context(), proc, true, slave, &stdout, &stderr, nil)
+	if code != 3 || err != nil || stdout.String() != output || stderr.Len() != 0 {
+		t.Fatalf("status %d, error %v, stdout %q, stderr %q",
+			code, err, stdout.String(), stderr.String())
+	}
+}
+
 // The wait returns only after the failed write has canceled the shell, which is
 // the order of a write that races the shell's exit.
 func TestShellKeepsStatusAfterInputError(t *testing.T) {

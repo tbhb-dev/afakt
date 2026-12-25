@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
@@ -121,6 +122,32 @@ func mistake(level kblint.Level, page string, related ...kblint.Related) kblint.
 	return kblint.Finding{
 		Rule: ruleName, Level: level, Page: page, Message: "Bad.", Related: related,
 	}
+}
+
+//nolint:exhaustruct_v5 // The hook selects findings by the pages they mention.
+func TestCitationSelection(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(check *rapid.T) {
+		count := rapid.IntRange(1, 20).Draw(check, "other errors")
+		citation := mistake(kblint.Error, "guide.md", kblint.Related{Page: edited})
+		citation.Rule = "rule.invalid-citation"
+		citation.Message = "Rule topic-001 is retired."
+		items := []kblint.Finding{citation}
+
+		for index := range count {
+			items = append(items, mistake(kblint.Error, fmt.Sprintf("other-%d.md", index)))
+		}
+
+		items = rapid.Permutation(items).Draw(check, "findings")
+		out := answerCall(t, editCall, checkout, nil, items...)
+		expect(t, out, `\nguide.md\n  error rule.invalid-citation: Rule topic-001 is retired.`,
+			fmt.Sprintf("Not shown here: %d finding", count))
+
+		if strings.Contains(out, "error "+string(ruleName)) {
+			check.Fatalf("unrelated error shown: %s", out)
+		}
+	})
 }
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.

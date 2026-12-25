@@ -82,6 +82,7 @@ func TestAgyReachesGoogle(t *testing.T) {
 
 	recorded, err := os.ReadFile("testdata/agy.http")
 	requireOK(t, err)
+
 	request := strings.ReplaceAll(strings.TrimSuffix(string(recorded), "\n"), "\n", "\r\n")
 
 	seen, replies := make(chan string, 1), make(chan string, 1)
