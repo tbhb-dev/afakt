@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mapypag8frsscbsc69rxbvd2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person drops a launch that hasn't started
+  system: server
+  shall: take the launch out of the queue, and never start it
+x-afakt-reason: A mistake, or work that nobody needs any more, otherwise takes a slot from other work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  dropped:
+    method: test
+    level: part
+    shows: Of three waiting launches, a person drops the second. The other two start, and the dropped one doesn't, also after a restart of the server. It shows who dropped it, and when.
+  just-started:
+    method: test
+    level: part
+    shows: A launch starts while a person drops it. The answer says that it has started, and the launch goes on.

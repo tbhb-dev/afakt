@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mapypagye3xrfps544hb7atn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person deletes a workload through a server without `--discard`
+  system: delete command
+  shall: keep the workspace, and say so with the command that deletes it
+x-afakt-reason: The next launch of the agent can go on with these files, and nobody can bring back deleted ones.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  kept:
+    method: test
+    level: whole
+    shows: A new workload with the same workspace has the files that the deleted one saved. The output of `delete` has the command that deletes the workspace.
+  discarded:
+    method: test
+    level: whole
+    shows: After `delete --discard`, neither the server nor the worker has a file of the workspace.

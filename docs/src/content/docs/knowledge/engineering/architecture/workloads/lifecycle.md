@@ -116,7 +116,7 @@ With a server, a command takes one of these paths:
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list`, and for an `exited` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
-`run` is a `create`, a `start`, and an `attach` or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
+`run` is a `create`, and an `attach` or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 With `--local`, `afakt` uses the control socket for everything. The flags and the output are the same. `preview` and `editor` need a server.
 
@@ -124,7 +124,7 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 
 ## Create
 
-`create` prepares everything and starts nothing.
+`create` prepares everything, and then [starts](#start) the workload (proposed). An `agent` workload waits for its launch instead.
 
 **What to run** comes from one of these:
 
@@ -150,7 +150,7 @@ Without `--type`, a workload with a command is a `job`, and one without is `empt
 
 With `--local`, `afakt` takes the steps of the server and the worker.
 
-The supervisor reports the end of step 7, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. In an `agent` workload, the main container is missing until the launch, because its command comes from there (proposed). `create` prints the ID after step 2, and `--wait` makes it wait until step 7.
+The supervisor reports the end of step 7, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. The start follows by itself (proposed). In an `agent` workload, the main container is missing until the launch, because its command comes from there (proposed). `create` prints the ID after step 2, and `--wait` makes it wait until the main containers run, or until step 7 for an `agent` workload (proposed).
 
 ### Warm pool
 
@@ -188,7 +188,7 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 - **`start -a`** connects to the output of the default container, and `-i` also to its input.
 - **Each boot of a workload uses the same [set of VM images](vm-images.md#which-set-a-workload-gets)** (proposed), because the system disk only fits that one.
 
-`run` is `create`, `start`, and `attach` in one command. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
+`run` is `create` and `attach` in one command. It returns the exit code of the default container. The codes 125 to 127 stand for a program that couldn't start, or a failure of afakt itself.
 
 | Flag of `run` | Effect |
 | --- | --- |
@@ -480,7 +480,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 | Command | What's different in afakt |
 | --- | --- |
-| `create` | It can take a spec with more than one container. The result uses memory, and its `ttl` counts |
+| `create` | It also starts the workload (proposed), and can take a spec with more than one container |
 | `run` | A lost connection stops the program. In Docker, it goes on |
 | `start` | It boots a virtual machine, and also runs the init containers |
 | `stop` | It has an order: main containers first, then sidecars. The virtual machine stops too |

@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mapypagqfr29pant8102pyzr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the computer has mains power and nobody has turned this off
+  system: supervisor
+  shall: keep the computer from going to sleep by itself while a launch runs, or a command from `exec` or `run`
+x-afakt-reason: Work that should finish overnight otherwise stops when the computer goes to sleep.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  overnight:
+    method: test
+    level: whole
+    shows: A computer goes to sleep after ten minutes without use. A `run` of 30 minutes finishes without a pause, and after it, the computer goes to sleep.
+  battery:
+    method: test
+    level: whole
+    shows: On battery, the computer goes to sleep during the same `run`.
+  turned-off:
+    method: test
+    level: whole
+    shows: With the setting turned off, the computer goes to sleep during the same `run` on mains power.

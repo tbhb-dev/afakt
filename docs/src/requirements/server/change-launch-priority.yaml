@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mapypagdf1nr2napdcwr1740
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person changes the priority of a launch that hasn't started
+  system: server
+  shall: put the launch at the place in the queue that fits the new priority
+x-afakt-reason: What's urgent can change while work waits.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  urgent-now:
+    method: test
+    level: part
+    shows: The last of three waiting launches with normal priority becomes urgent. It starts first, and the others keep their order.
+  restart:
+    method: test
+    level: part
+    shows: The new order is the same after a restart of the server.
