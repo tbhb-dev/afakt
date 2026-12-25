@@ -55,7 +55,7 @@ A bug while answering an HTTP request ends only that request. A crash anywhere e
 
 The server prints a Go crash report, which starts with `panic:` or `fatal error:`. If the system or a closed terminal ended it, there's no report. A request to `/readyz` fails.
 
-`afakt llm profile create` fails with `server-unreachable: No afakt server answers on this computer`. If the crash comes while it waits for an answer, the error is `server-stopped`, with one of these messages:
+`afakt llm profile create` fails with `server-unreachable: No afakt server answers on this computer`, and so does a start from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image), with the image's name in front. If the crash comes while it waits for an answer, the error is `server-stopped`, with one of these messages:
 
 - `The afakt server stopped before it answered`
 - `the server may have saved the token as`, with the name of the secret

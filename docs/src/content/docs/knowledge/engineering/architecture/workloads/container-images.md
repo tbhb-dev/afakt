@@ -157,7 +157,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. No workload command calls the route yet.
+The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. With `--local`, `create` and `run` call it for every start from this image.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -180,7 +180,7 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
+On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. Its input is a token, the folder of the cache, and a tag or a digest:
 
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
@@ -232,6 +232,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |
 
 - **With `--local`,** `afakt` does the steps of the server and the worker. It uses the cache of the user.
+- **With `--local`, the private image is the exception.** The cache only shows that content is whole. The server checks who published it, for each start and also for a cached digest, and downloads what's missing. `afakt` then takes the digest that the server answered with, and no other, from that cache, without a request to the registry. For a tag, that's the digest of the index for all CPU types, and the workload records the digest of the manifest for this Mac instead. Both programs have to use the same cache, and there's no way to start the private image offline yet.
 - **A tag can't change a running workload.** A resumed workspace uses the recorded digest, not the tag. `create` is the moment for a newer image.
 - **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.
 - **The virtual machine only boots when all its image disks are there.** Without them, a claim waits.
@@ -317,8 +318,8 @@ The guest agent sets these variables for each task:
 | Situation | Result |
 | --- | --- |
 | The registry has no such image, or no build for the CPU type | `create` fails with the reference |
-| The registry refuses the sign-in, or the server can't make a token | `create` fails, and the message specifies the registry and the secret. A cached image still works |
-| The registry doesn't answer | The worker uses its cache, if it has the digest. If not, `create` fails |
+| The registry refuses the sign-in, or the server has no usable token | `create` fails, and the message has the image and what to do. The private image doesn't start, also when it's in the cache |
+| The registry doesn't answer | The worker uses its cache, if it has the digest. If not, `create` fails. For the private image, `create` fails in both cases, as it does when the server doesn't run |
 | A part doesn't match its digest | The worker deletes it and downloads it once more. After that, `create` fails |
 | Unpacking fails, or takes too long | `create` fails. The small virtual machine is gone, and nothing gets into the cache |
 | The harness isn't in the image | The server refuses the launch, and names the harness |
@@ -330,8 +331,8 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code, Codex, and `agy`. Because `agy` has only a `glibc` build, the image adds `glibc`'s loader and six core libraries from the pinned Ubuntu image beside `musl`, with no layer that imitates `glibc`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/agent/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). No command signs in to a registry yet, so they all only get public images |
-| Local workloads | Always Alpine |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code, Codex, and `agy`. Because `agy` has only a `glibc` build, the image adds `glibc`'s loader and six core libraries from the pinned Ubuntu image beside `musl`, with no layer that imitates `glibc`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/agent/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). Only the server signs in to a registry, for the private image. Other images have to be public |
+| Local workloads | Alpine by default. `--image` takes another public image, or the private one through the server |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
 | Layers, toolchain snapshots | None |

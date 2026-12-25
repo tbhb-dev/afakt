@@ -65,7 +65,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 : Pass standard input to the command.
 
 `--image REF`
-: Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).
+: Use the container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md). A start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image) needs `afakt server`, also when the image is in the cache, and has the errors that `create` lists, with status 125.
 
 `--llm-profile NAME`
 : Let the command use a model through the afakt server, with the same rules and errors as [`create`](afakt-workload-create.1.md#options), including `model-socket-missing` if the local `link.sock` is missing or not private to you.
