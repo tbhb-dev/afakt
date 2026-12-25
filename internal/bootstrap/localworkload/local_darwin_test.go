@@ -429,19 +429,18 @@ func TestLocalControlKey(t *testing.T) {
 func TestStartImageDigest(t *testing.T) {
 	t.Parallel()
 
-	ref := workload.PrivateImage + "@sha256:" + strings.Repeat("a", 64)
+	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
 	opts := workload.LocalOptions{Image: ref}
-	got := ""
-	_, err := start(vmprovider.Provider{Assets: t.TempDir()}, opts, //nolint:exhaustruct_v5 // Test.
-		[]string{"claude", "-p", "--", "- item"},
-		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-			got = spec.ImageRef
+	prov := vmprovider.Provider{Assets: t.TempDir()} //nolint:exhaustruct_v5 // Test.
+	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+		got = spec.ImageRef
 
-			return nil
-		})
+		return nil
+	}
+	_, err := start(prov, opts, []string{"claude", "-p", "--", "- item"}, capture)
 
-	if err != nil || got != opts.Image {
-		t.Fatalf("started %q (err %v), want %q", got, err, opts.Image)
+	if err != nil || got != ref {
+		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }
 

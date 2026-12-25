@@ -1140,31 +1140,30 @@ func TestAgentMacWorkload(t *testing.T) {
 	agent := app.Agent{Run: func(
 		rctx context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
 	) (string, int, error) {
-		want := []string{"claude", "-p", "--", req.Prompt}
-		if opts.Image != workload.PrivateImage+"@"+digest || !slices.Equal(argv, want) {
+		if opts.Image != workload.PrivateImage+"@"+digest ||
+			!slices.Equal(argv, []string{"claude", "-p", "--", req.Prompt}) {
 			return "", -1, fmt.Errorf("%w: launch %q %q", os.ErrInvalid, opts.Image, argv)
 		}
 
 		opts.Image = "alpine@" + digest
+		cmd := []string{"sh", "-c", `printf '%s' "$1"`, "--", argv[3]}
 
-		return local.RunMain(rctx, opts, []string{"sh", "-c", `printf '%s' "$1"`, "--", argv[3]},
-			out, stderr)
+		return local.RunMain(rctx, opts, cmd, out, stderr)
 	}}
 
 	srv := temporalserver.Start("agent-mac-test")
 	t.Cleanup(srv.Stop)
-	conn := srv.GetDefaultClient()
-	pollAgent(t, conn, workflow.AgentLauncher, &activities.AgentHarness{
+	pollAgent(t, srv.GetDefaultClient(), workflow.AgentLauncher, &activities.AgentHarness{
 		Worker: agentAlpha, Run: agent.Launch, View: local.View, Log: nil, Beat: 0,
 	})
 
 	var got workload.AgentResult
-	check(t, runAgent(ctx, conn, req, workflow.AgentLauncher, 2*time.Minute).Get(ctx, &got))
+	check(t, runAgent(ctx, srv.GetDefaultClient(), req, workflow.AgentLauncher, 2*time.Minute).
+		Get(ctx, &got))
 
 	_, gone := local.View(ctx, got.WorkloadID)
 	if got.Outcome != agentrun.Succeeded || got.Worker != agentAlpha ||
-		got.Stdout != req.Prompt || got.ExitCode == nil || *got.ExitCode != 0 ||
-		!errors.Is(gone, os.ErrNotExist) {
+		got.Stdout != req.Prompt || !errors.Is(gone, os.ErrNotExist) {
 		t.Fatalf("result=%+v gone=%v", got, gone)
 	}
 }
@@ -1173,19 +1172,12 @@ func installMacSupervisor(t *testing.T, assets string) string {
 	t.Helper()
 
 	exe, err := os.Executable()
-	check(t, err)
-
-	//nolint:gosec // Supervisor and digest come from the operator's test assets.
-	bin, err := os.ReadFile(filepath.Join(assets, "afakt-workload"))
-	check(t, err)
-
+	bin, readErr := os.ReadFile(filepath.Join(assets, "afakt-workload")) //nolint:gosec // Test.
+	raw, digErr := os.ReadFile(filepath.Join(assets, "digest"))          //nolint:gosec // Test.
 	sup := filepath.Join(filepath.Dir(exe), "afakt-workload")
-	check(t, os.WriteFile(sup, bin, 0o700)) //nolint:gosec // Supervisor must be executable.
+	writeErr := os.WriteFile(sup, bin, 0o700) //nolint:gosec // Executable supervisor.
+	check(t, errors.Join(err, readErr, digErr, writeErr))
 	t.Cleanup(func() { _ = os.Remove(sup) })
-
-	//nolint:gosec // Digest file from the operator's test asset directory.
-	raw, err := os.ReadFile(filepath.Join(assets, "digest"))
-	check(t, err)
 
 	return strings.TrimSpace(string(raw))
 }

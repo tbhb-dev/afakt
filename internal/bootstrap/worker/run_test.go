@@ -4,6 +4,7 @@
 package worker //nolint:testpackage // Exercise shutdown ordering through workerDeps.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -33,11 +34,9 @@ const (
 )
 
 var (
-	errFakeUnsupported = errors.New(caseUnusable)
-	errFakeDial        = errors.New("dial failed")
-	errFakeStart       = errors.New("start failed")
-	errFakeFatal       = errors.New("fatal temporal error")
-	errFakeServe       = errors.New("serve failed")
+	errFakeUnsupported, errFakeDial = errors.New(caseUnusable), errors.New("dial failed")
+	errFakeStart, errFakeFatal      = errors.New("start failed"), errors.New("fatal temporal error")
+	errFakeServe                    = errors.New("serve failed")
 )
 
 type fakePoller struct {
@@ -109,12 +108,10 @@ func (p *stopProbe) deps(ctx context.Context, name string, cancel context.Cancel
 		serve: func(serveCtx context.Context, _ *slog.Logger, _ uint16) error {
 			return p.serve(ctx, serveCtx, name, cancel)
 		},
-		runner: func(
-			rctx context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer,
-		) (string, int, error) {
-			<-rctx.Done()
+		runner: func(rc context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer) (string, int, error) { //nolint:golines // Stub.
+			<-rc.Done()
 
-			return "", -1, rctx.Err()
+			return "", -1, rc.Err()
 		},
 		view: func(context.Context, string) (workload.LocalView, error) {
 			return workload.LocalView{}, nil //nolint:exhaustruct_v5 // Unused in unit test.
@@ -163,14 +160,10 @@ func TestWorkerStop(t *testing.T) {
 		scenario := rapid.SampledFrom(stopCases).Draw(trial, "case")
 		ver := rapid.SampledFrom([]string{"", "v1.2.3"}).Draw(trial, "version")
 
-		var (
-			probe stopProbe
-			cfg   config.Config
-		)
+		var cfg config.Config
 
-		probe.events = make(chan string, 16)
+		probe := stopProbe{events: make(chan string, 16)} //nolint:exhaustruct_v5 // Test.
 		cfg.Version, cfg.TemporalAddress, cfg.TemporalNamespace = ver, "127.0.0.1:7233", "ns"
-
 		if scenario.name != caseUnnamed {
 			cfg.WorkerName = testWorker
 		}
@@ -212,12 +205,7 @@ func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 		return
 	}
 
-	wantSum := ver
-	if wantSum == "" {
-		wantSum = "dev"
-	}
-
-	if probe.sum != wantSum || probe.dial.HostPort != "127.0.0.1:7233" ||
+	if probe.sum != cmp.Or(ver, "dev") || probe.dial.HostPort != "127.0.0.1:7233" ||
 		probe.dial.Namespace != "ns" {
 		trial.Fatalf("%s: sum=%q dial=%+v", name, probe.sum, probe.dial)
 	}
@@ -235,8 +223,7 @@ func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
 	if probe.queue != "agents/alpha" ||
 		probe.gotOpts.MaxHeartbeatThrottleInterval != 10*time.Second ||
 		!wfMatch || !isHarness || harness.Worker != testWorker || harness.Log == nil {
-		trial.Fatalf("%s: queue=%q throttle=%v wf=%T act=%T",
-			name, probe.queue, probe.gotOpts.MaxHeartbeatThrottleInterval,
-			probe.poller.wf, probe.poller.act)
+		trial.Fatalf("%s: queue=%q throttle=%v", name, probe.queue,
+			probe.gotOpts.MaxHeartbeatThrottleInterval)
 	}
 }
