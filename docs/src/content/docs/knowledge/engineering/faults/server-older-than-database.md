@@ -55,7 +55,7 @@ The server exits. The updater logs that the update failed and that the server is
 
 ### What to do
 
-With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) has the steps.
+With the updater, release a later version that fixes the problem. Without it, start the newer version again, or a later one. After a `--try` with the newer version, `server.db.previous` beside the database is a copy to go back to, without what the server stored after the try. Stop the server first, move `server.db` and `server.db-journal` away together, and keep the server stopped if any step fails. [Try another version](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version) has the steps.
 
 ### Not built yet
 
