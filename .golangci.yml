@@ -196,10 +196,10 @@ linters:
       - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
-      # Reason: calls macOS Security.framework keychain APIs via cgo
-      - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
+      # Reason: asks macOS Security.framework for the state of a keychain via cgo
+      - path: '(^|/)internal/driver/macos/keychain/[^/]+\.go$'
         linters: [depguard]
-        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+        text: "^import '(C)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
       - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
         linters: [depguard]

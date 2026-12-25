@@ -143,12 +143,13 @@ needs() {
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
       feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
         //cmd/afakt-workload:signed +
-        //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
+        //internal/driver/macos/keychain:keychain_test +
+        //internal/driver/macos/keychain/integration:integration_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +
         //internal/driver/macos/... + //internal/driver/windows/...'

@@ -19,7 +19,12 @@ case "$*" in
   echo //images/vm-base:vz.plist
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
-*//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
+*//cmd/afakt\ +*)
+  printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel
+  # Only the macOS job runs these, and no program contains them.
+  [[ $* != *//internal/driver/macos/keychain/integration:integration_test* ]] ||
+    echo //internal/driver/macos/keychain/integration:keychain_darwin_test.go
+  ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
   //internal/adapter/outbound/cloudhypervisor:{vm,vm_test}.go ;;
@@ -149,6 +154,7 @@ change internal/driver/macos/files/files_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
 change internal/driver/service/service.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
+change internal/driver/macos/keychain/integration/keychain_darwin_test.go binary mac gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change .github/release/macos-sign.sh binary mac

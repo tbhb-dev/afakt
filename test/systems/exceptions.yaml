@@ -20,10 +20,6 @@ internal/adapter/outbound/hcs/console.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/document.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/driver.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/hcs_test.go: the hypervisor for Windows hosts
-internal/adapter/outbound/secretstore/keychain_darwin.go: the keychain of macOS, or its stand-in
-internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of macOS, or its stand-in
-internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in
-internal/adapter/outbound/secretstore/keychain_other_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/terminaltool/run_test.go: signals a process group
 internal/adapter/outbound/vendortool/tool_test.go: asks if the host has process groups and signatures
 internal/adapter/outbound/vmimage/archive.go: locks and opens files with Unix calls

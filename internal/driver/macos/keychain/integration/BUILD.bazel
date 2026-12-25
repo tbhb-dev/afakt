@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+go_test(
+    name = "integration_test",
+    srcs = ["keychain_darwin_test.go"],
+    # keep
+    pure = "off",
+    # no-go-lint: the linter can't type-check the cgo dependency.
+    # no-sandbox: the test starts a sandbox of its own, and sandboxes can't nest.
+    tags = [
+        "no-go-lint",
+        "no-sandbox",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    # keep
+    deps = [
+        "//internal/adapter/outbound/secretstore",
+        "//internal/adapter/outbound/secretstore/secretstoretest",
+        "//internal/domain/port",
+        "//internal/driver/macos/keychain",
+        "//internal/driver/secret/host",
+    ],
+)

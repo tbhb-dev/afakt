@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/secretstore/keychain_darwin_test.go#TestKeychain"
+  - test: "internal/driver/macos/keychain/integration/keychain_darwin_test.go#TestKeychain"
     shows: real-service
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
@@ -26,10 +26,10 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/secretstore/keychain_darwin.go
+  - file: internal/driver/macos/keychain/keychain_darwin.go
     names: [unlocked]
   - file: internal/adapter/outbound/secretstore/store.go
-    names: [call, promptLimit]
+    names: [bounded, promptLimit]
   - file: internal/bootstrap/server/secrets.go
     names: [startSecrets]
   - file: internal/app/llmprofiles/cache.go
@@ -44,7 +44,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
 
-On a Mac, the server keeps the values of secrets in the login keychain of its user. macOS opens that when the person logs in, and can lock it again while the server runs.
+On a Mac, the server keeps the values of secrets in the default keychain of its user. That's the login keychain, unless the person chose another one. macOS opens it when the person logs in, and can lock it again while the server runs.
 
 ## Effect
 

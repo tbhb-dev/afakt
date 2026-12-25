@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -25,10 +26,16 @@ const foreignItem = "%w: the item of %s belongs to another key"
 // store gives a host's driver the contract of port.SecretValueStore.
 type store struct {
 	driver secret.Driver
+	log    *slog.Logger
 	limit  time.Duration
 }
 
-func newStore(driver secret.Driver) *store { return &store{driver: driver, limit: promptLimit} }
+// New returns the store that driver keeps.
+//
+//nolint:ireturn // Callers get the port.
+func New(driver secret.Driver, log *slog.Logger) port.SecretValueStore {
+	return &store{driver: driver, log: log, limit: promptLimit}
+}
 
 // Put writes a new item. The item repeats its key in front of the value, so
 // that Get notices contents that belong to another key.
@@ -45,6 +52,9 @@ func (s *store) Put(ctx context.Context, key string, value []byte) error {
 
 		if err == nil {
 			err = s.driver.Put(ctx, key, item)
+			if ctx.Err() != nil {
+				s.log.WarnContext(ctx, "secret write ended late", "key", key, "error", err)
+			}
 		}
 
 		return struct{}{}, err //nolint:wrapcheck // translate gives it its kind.
@@ -158,17 +168,19 @@ func translate(err error) error {
 		return nil
 	}
 
-	for from, kind := range map[error]error{
-		secret.ErrNotFound:    port.ErrSecretNotFound,
-		secret.ErrExists:      port.ErrSecretExists,
-		secret.ErrLocked:      port.ErrSecretStoreLocked,
-		secret.ErrDenied:      port.ErrSecretStoreDenied,
-		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
-		secret.ErrTooLarge:    port.ErrSecretTooLarge,
-	} {
-		if errors.Is(err, from) {
-			return failure{kind: kind, cause: err}
-		}
+	switch {
+	case errors.Is(err, secret.ErrNotFound):
+		return failure{kind: port.ErrSecretNotFound, cause: err}
+	case errors.Is(err, secret.ErrExists):
+		return failure{kind: port.ErrSecretExists, cause: err}
+	case errors.Is(err, secret.ErrLocked):
+		return failure{kind: port.ErrSecretStoreLocked, cause: err}
+	case errors.Is(err, secret.ErrDenied):
+		return failure{kind: port.ErrSecretStoreDenied, cause: err}
+	case errors.Is(err, secret.ErrUnavailable):
+		return failure{kind: port.ErrSecretStoreUnavailable, cause: err}
+	case errors.Is(err, secret.ErrTooLarge):
+		return failure{kind: port.ErrSecretTooLarge, cause: err}
 	}
 
 	return fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, err)

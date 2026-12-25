@@ -448,10 +448,11 @@ jobs:
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vz:vz_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/keychain:keychain_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/keychain/integration:integration_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}

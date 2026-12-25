@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-keychain",
+    srcs = [
+        "corefoundation.go",
+        "datetime.go",
+        "ios.go",
+        "keychain.go",
+        "macos.go",
+        "util.go",
+    ],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:darwin": [
+            "-framework CoreFoundation",
+            "-framework CoreFoundation -framework Security",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-framework CoreFoundation",
+            "-framework CoreFoundation -framework Security",
+        ],
+        "//conditions:default": [],
+    }),
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/keybase/go-keychain",
+    importpath = "github.com/keybase/go-keychain",
+    visibility = ["//visibility:public"],
+)

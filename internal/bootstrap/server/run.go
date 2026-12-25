@@ -33,11 +33,12 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/secret/host"
 )
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil)
+	return run(ctx, log, cfg, secretstore.New(host.New(), log), secretProviders(), dialPublic, nil)
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the

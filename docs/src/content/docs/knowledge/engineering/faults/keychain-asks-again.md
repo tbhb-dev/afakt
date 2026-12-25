@@ -20,8 +20,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/secretstore/keychain_darwin.go
-    names: [add, get, status]
+  - file: internal/driver/macos/keychain/keychain_darwin.go
+    names: [Put, Get, failure]
   - file: internal/adapter/outbound/secretstore/store.go
     names: [bounded, promptLimit]
   - file: internal/app/llmprofiles/cache.go
