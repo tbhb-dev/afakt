@@ -108,7 +108,9 @@ x-afakt-rules:
         program: //test/e2e/release-list:release-list_test
         shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty.
       - method: inspection
-        shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and no command writes a diagnostic to standard output itself.
+        shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and no command writes an error or a warning to standard output itself.
+      - method: inspection
+        shows: Where the tests of a command check only its errors, a reviewer finds each warning of the command on standard error, and none on standard output.
   ux-cli-human-014:
     level: must
     rule: Send progress to standard error.

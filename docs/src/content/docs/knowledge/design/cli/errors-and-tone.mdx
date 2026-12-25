@@ -6,7 +6,7 @@ sidebar:
 description: Write calm command-line messages and failures that always end with the next command to run.
 tags: [design-system, command-line]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-24"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -57,7 +57,7 @@ After a setup or creation command succeeds interactively, end with one concrete 
 
 ```text
 ✓ Profile claude-code:primary is ready.
-Try it: afakt workload run --local --llm-profile primary -- claude
+Try it: afakt workload run --local --llm claude-code:primary -- claude
 ```
 
 For an expiry warning, identify the secret and finish with `afakt secret rotate NAME` on `stderr`.

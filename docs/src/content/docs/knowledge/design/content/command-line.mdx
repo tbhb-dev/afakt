@@ -33,7 +33,7 @@ error: invalid-argument: Repository name must be OWNER/REPO. Run tool repo view 
 
 ## Destructive writes
 
-A command that deletes only what it names does so right away (`ux-cli-human-024`). For writes that delete or overwrite more, without explicit `--yes`, prompt on stderr only in human mode with all three streams on terminals, stdin free, and no agent marker. “Delete 3 exited workloads and their disks? [y/N]” defaults to no. Decline or end of input returns `confirmation-declined`, status 2, and zero writes. When prompting is unavailable return `confirmation-required`, status 1, with a `--dry-run` hint and no write. A dry run never prompts. Reject `--yes` with `--dry-run`.
+A command that deletes only what it names does so right away (`ux-cli-human-024`). For writes that delete or overwrite more, without explicit `--yes`, prompt on stderr only in human mode, with terminals on stdin and stderr, and without `CI` or an agent marker in the environment. [Plain mode and accessibility](/knowledge/design/cli/plain-mode/) lists every case. “Delete 3 exited workloads and their disks? [y/N]” defaults to no. Decline or end of input returns `confirmation-declined`, status 2, and zero writes. When prompting is unavailable return `confirmation-required`, status 1, with a `--dry-run` hint and no write. A dry run never prompts. Reject `--yes` with `--dry-run`.
 
 Both examples return status 1 on text stderr.
 

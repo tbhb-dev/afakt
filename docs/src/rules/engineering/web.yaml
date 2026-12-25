@@ -209,11 +209,11 @@ x-afakt-rules:
         shows: The deployed site sends a file with a hash in its name with `immutable` and a `max-age` of a year, and its HTML and version files with `no-cache`.
   web-036:
     level: must
-    rule: Submit each user action through a `<form>` element, a React Router `Form`, or a fetcher.
-    reason: Native forms give keyboard submission, and a static page's form still works before scripts load. [Forms](https://react.dev/reference/react-dom/components/form)
+    rule: Submit each user action through a `<form>` element, a React Router `Form`, or a fetcher, with a visible label for each field.
+    reason: Native forms give keyboard submission, a person can still read a visible label after filling in the field, and a static page's form still works before scripts load. [Forms](https://react.dev/reference/react-dom/components/form)
     verification:
       - method: inspection
-        shows: Whatever a person sends goes through the submission of a `<form>`, a React Router `Form`, or a fetcher.
+        shows: Whatever a person sends goes through the submission of a `<form>`, a React Router `Form`, or a fetcher, and each field in it has a label that a person can see, also after filling in the field.
   web-037:
     level: must
     rule: Give each route with a loader a pending state marked `role="status"` and an error element that states what failed and what to do next.
@@ -223,7 +223,7 @@ x-afakt-rules:
         shows: While a route's `loader` runs, an element with `role="status"` says so, and the route's error element names what failed and what to do next.
   web-038:
     level: must
-    rule: Show the request ID from a failed response in the error text when the server sends one, and never show a stack, a raw response body, or a credential.
+    rule: When a request fails, show the page's own words or a field that the API's contract calls safe to show, with the request ID when the server sends one, and never show a stack, a raw response body, or a credential.
     reason: Support can find the trace, and the page doesn't reveal internal details.
     verification:
       - method: inspection
