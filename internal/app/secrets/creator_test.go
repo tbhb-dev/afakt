@@ -332,7 +332,7 @@ func TestCreatorPrepareStops(t *testing.T) {
 	checkRefusalOrder(t, fix, rec)
 
 	other := rec
-	other.Type = secret.CodexLogin
+	other.Type = secret.AgyLogin
 	stops(newCFix(), other, true, secrets.ErrTypeUnavailable)
 
 	fix = newCFix()
