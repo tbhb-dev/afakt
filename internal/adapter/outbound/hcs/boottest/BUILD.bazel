@@ -6,9 +6,8 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# Run by hand, on a Windows host with Hyper-V, as an account in Hyper-V
-# Administrators. Build it for windows_amd64, copy it there, and set
-# AFAKT_VM_BASE as boot_test.go says.
+# Run by hand, on a Windows host with Hyper-V. The comment at the top of
+# boot_test.go says how.
 go_test(
     name = "boottest_test",
     size = "medium",
@@ -21,11 +20,15 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//api/guest/v1",
+            "//internal/adapter/control",
             "//internal/adapter/outbound/cow",
             "//internal/adapter/outbound/hcs",
+            "//internal/adapter/outbound/imagedisk",
+            "//internal/adapter/supervisor",
             "//internal/domain/port",
             "//internal/domain/workload",
-            "//internal/guest/rpc",
+            "//internal/support/guestconn",
         ],
         "//conditions:default": [],
     }),
