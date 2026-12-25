@@ -55,7 +55,7 @@ A program in the terminal can also react to Ctrl+Z by stopping without afakt. Th
 
 ## Prevention
 
-None. `claude` keeps its own time limits and retries, because afakt doesn't change how it talks to the provider.
+None. afakt doesn't change how `claude` talks to the provider, so the time limits and retries are the ones that its maker chose.
 
 ## Detection
 

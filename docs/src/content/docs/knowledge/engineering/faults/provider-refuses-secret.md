@@ -65,7 +65,7 @@ Make a new token with `claude setup-token`. afakt has no command yet that puts i
 2. View the LLM profile with `GET /api/v1/llm-profiles/claude-code:primary`, and keep the `ETag`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
-The reason `secret-refused` is then gone at once. The next model request uses the new token, and nothing has to restart. The old secret stays in the store.
+The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.
 
 ### Not built yet
 
