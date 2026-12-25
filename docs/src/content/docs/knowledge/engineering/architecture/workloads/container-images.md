@@ -26,7 +26,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 **Guests never download their own images.** Instead, the worker fetches them on the host and checks the digests before passing the files to the guest as a disk. Containers start without a download, and guests don't need registry access.
 
-**afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the worker performs using a short-lived token.
+**afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the server performs using a classic GitHub token that never leaves the server. No command or worker receives a credential for images.
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
@@ -156,7 +156,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The function that [pulls the private image](#sign-in-to-a-private-registry) always checks this, before any part of the image arrives. No command calls it yet.
+The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. No workload command calls the route yet.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -179,7 +179,7 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-Today, one function in afakt, `PullImage`, downloads `ghcr.io/tbhb-dev/afakt-workload-agents` on a Mac. No command calls it yet. Its input is a token, the folder of the cache, and a tag or a digest:
+On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
@@ -225,7 +225,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 | --- | --- | --- |
 | 1 | Server | Turns the tag into a digest, once, when it accepts the spec. It picks the host's CPU type, and records the digest. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
-| 3 | Worker | Downloads each part by digest, if the disk is missing. For a private image, it first gets a [token](#sign-in-to-a-private-registry). A part only gets its final name in the cache after the check |
+| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
 | 5 | Supervisor | Attaches the file to the virtual machine as a disk, before it boots |
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |

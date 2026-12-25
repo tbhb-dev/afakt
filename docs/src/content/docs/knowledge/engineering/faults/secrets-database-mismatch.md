@@ -60,7 +60,7 @@ With a restored database, the server logs `kept a secret value without a record`
 - `secret-missing`, with `its secret has no stored value`
 - `profile-not-found`, because a new database has no LLM profiles either
 
-If the token for afakt's private image has no value, its grant fails with `image-token-missing`. No route uses that grant yet.
+If the token for afakt's private image has no value, `POST /api/v1/image-pulls` fails with `image-token-missing`.
 
 ## Handling
 

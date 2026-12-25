@@ -65,4 +65,4 @@ Check that `tbhb-agent` can read the package `afakt-workload-agents`. If it can,
 
 ### Not built yet
 
-The plan is that the server stores the token as a secret and passes the error on with these steps. No command or route does that yet.
+The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-token-refused` with these steps. No workload command calls the route yet.

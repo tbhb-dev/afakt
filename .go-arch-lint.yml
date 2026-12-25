@@ -519,7 +519,7 @@ deps:
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, service, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt]}
   cmd_afakt_server: {mayDependOn: [afaktserver, service]}
-  afaktserver: {mayDependOn: [afaktserver, boot_server, cmdutil, s_program, s_testkit, service]}
+  afaktserver: {mayDependOn: [afaktserver, boot_localworkload, boot_server, cmdutil, s_program, s_testkit, service]}
   cmd_afakt_worker: {mayDependOn: [afaktworker, service]}
   afaktworker: {mayDependOn: [afaktworker, boot_worker, cmdutil, s_program, s_testkit, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
