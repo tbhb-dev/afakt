@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,47 +21,105 @@ const killWait = time.Second
 
 var errSurvived = errors.New("killed processes still run")
 
+// Held is process 1 of a running held container, catatonit, and the first
+// processes of the commands that a stop waits for before it ends that one. The
+// zero value means that no held container runs.
+type Held struct {
+	Holder   int
+	Commands []int
+}
+
+// processes are the processes of all containers.
+type processes interface {
+	list() []int
+	terminate(pid int)
+	kill()
+}
+
 // StopContainers ends every process in every container, including the commands
-// that exec started. It sends TERM, then kills what's left after grace.
+// that exec started. It sends TERM, then kills what's left after grace. The
+// holder gets TERM only once the commands of held have ended, because the kernel
+// ends everything else in the container with it.
 // root is the cgroup file system. Only containers have a cgroup below it: PID 1
 // and its daemons stay in the root cgroup. It's an error if a process outlives
 // the kill, because that one may still write.
-func StopContainers(root string, grace time.Duration) error {
-	for _, pid := range members(root) {
-		process, err := os.FindProcess(pid)
-		if err == nil {
-			_ = process.Signal(syscall.SIGTERM) // It fails once the process has ended.
+func StopContainers(root string, grace time.Duration, held Held) error {
+	return stop(cgroupTree(root), grace, held)
+}
+
+// stop is StopContainers. A process that starts later gets no TERM, such as a
+// helper of a command's handler for it.
+func stop(all processes, grace time.Duration, held Held) error {
+	command := func(pid int) bool { return slices.Contains(held.Commands, pid) }
+	pids := all.list()
+	waiting := held.Holder > 1 && slices.ContainsFunc(pids, command)
+
+	for _, pid := range pids {
+		if !waiting || pid != held.Holder {
+			all.terminate(pid)
 		}
 	}
 
-	if emptied(root, grace) {
-		return nil
-	}
+	deadline := time.Now().Add(grace) // for all of them, and only one
 
-	// cgroup.kill takes the whole subtree at once, so a fork can't slip past.
-	groups, _ := os.ReadDir(root)
-	for _, group := range groups {
-		if group.IsDir() {
-			_ = os.WriteFile(filepath.Join(root, group.Name(), "cgroup.kill"), []byte("1"), private)
+	for pids = all.list(); len(pids) > 0; pids = all.list() {
+		if waiting && !slices.ContainsFunc(pids, command) {
+			waiting = false
+
+			if slices.Contains(pids, held.Holder) {
+				all.terminate(held.Holder)
+			}
+
+			continue
 		}
-	}
 
-	if !emptied(root, killWait) {
-		return fmt.Errorf("%w: %v", errSurvived, members(root))
+		if !time.Now().Before(deadline) {
+			all.kill()
+
+			return gone(all)
+		}
+
+		time.Sleep(eventPoll)
 	}
 
 	return nil
 }
 
-// emptied waits up to limit for every container process to end.
-func emptied(root string, limit time.Duration) bool {
-	for deadline := time.Now().Add(limit); len(members(root)) > 0; time.Sleep(eventPoll) {
-		if time.Now().After(deadline) {
-			return false
+// gone waits up to killWait for the killed processes to end.
+func gone(all processes) error {
+	for deadline := time.Now().Add(killWait); ; time.Sleep(eventPoll) {
+		pids := all.list()
+
+		switch {
+		case len(pids) == 0:
+			return nil
+		case !time.Now().Before(deadline):
+			return fmt.Errorf("%w: %v", errSurvived, pids)
 		}
 	}
+}
 
-	return true
+// cgroupTree is the processes in the cgroups below a root.
+type cgroupTree string
+
+func (root cgroupTree) list() []int { return members(string(root)) }
+
+func (cgroupTree) terminate(pid int) {
+	process, err := os.FindProcess(pid)
+	if err == nil {
+		_ = process.Signal(syscall.SIGTERM) // It fails once the process has ended.
+	}
+}
+
+// cgroup.kill takes a whole subtree at once, so a fork can't slip past.
+func (root cgroupTree) kill() {
+	groups, _ := os.ReadDir(string(root))
+	for _, group := range groups {
+		if group.IsDir() {
+			file := filepath.Join(string(root), group.Name(), "cgroup.kill")
+			_ = os.WriteFile(file, []byte("1"), private)
+		}
+	}
 }
 
 // members lists the processes in the cgroups below root. A cgroup can vanish

@@ -217,7 +217,8 @@ func signInOver(
 		Save: func(grace time.Duration) error {
 			made.seen += fmt.Sprint(" ", grace)
 
-			_ = runtime.StopContainers(folder, grace) // The lists keep what has ended.
+			// The lists keep what has ended.
+			_ = runtime.StopContainers(folder, grace, runtime.Held{Holder: 0, Commands: nil})
 
 			if made.hangs != nil {
 				<-made.hangs

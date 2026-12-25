@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
 
@@ -528,5 +530,69 @@ func TestHeldContainerStops(t *testing.T) {
 			[]string{"<nil>", "<nil>", "shutting_down", "shutting_down"}) ||
 		stopped != nil || len(ended) != 0 {
 		t.Fatal(daemon.spec, created, started, create, start, stopped)
+	}
+}
+
+// Held has process 1 of a running held container, and the commands whose first
+// process runs, and nothing else.
+//
+//nolint:nilaway // The commands are there once Exec has started them.
+func TestHeld(t *testing.T) {
+	t.Parallel()
+
+	const detached = `while [ -d %s ]; do sleep 0.01; done & exit 0` // It holds the output open.
+
+	for _, hold := range []bool{true, false} {
+		subject, daemon, ended := workload(t)
+		subject.Logs, daemon.program = t.TempDir(), "exec sleep 60"
+		subject.Serve = func(string, guestv1.ExecTunnel, *hostconn.Task) error { return nil }
+		main := strings.Replace(command, "/src", "/usr", 1)
+		params := map[bool]string{true: held, false: main}[hold]
+
+		_, _ = call(t, subject.ContainerCreate, params)
+		before := subject.Held()
+		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
+		alone := subject.Held()
+		_, live := call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+		behind := fmt.Sprintf(detached, t.TempDir())
+		_, over := call(t, subject.Exec, fmt.Sprintf(request, "b", behind))
+
+		if started+live+over != "<nil><nil><nil>" {
+			t.Fatal(started, live, over)
+		}
+
+		busy := subject.tasks["a"]
+		<-subject.tasks["b"].ended // Its output keeps it among the tasks.
+
+		got := make([]Held, 0, 5)
+		got = append(got, before, alone, subject.Held())
+		busy.settled = make(chan struct{}) // As for a start that Stop has just waited for.
+		stopped := subject.Stop(t.Context())
+
+		// A failed start whose process containerd still deletes.
+		subject.mu.Lock()
+		//nolint:exhaustruct_v5 // It has no process.
+		subject.tasks["c"] = &running{failed: io.EOF, ended: make(chan struct{})}
+		subject.mu.Unlock()
+
+		got = append(got, subject.Held())
+
+		daemon.kill()
+		<-ended
+
+		got = append(got, subject.Held())
+		process, _ := busy.Process.(*first)
+		process.kill()
+
+		var none, one, both Held
+		if hold {
+			one.Holder = daemon.pid
+			both = Held{Holder: daemon.pid, Commands: []int{process.pid}}
+		}
+
+		want := []Held{none, one, both, both, none}
+		if stopped != nil || daemon.pid <= 1 || process.pid <= 1 || !reflect.DeepEqual(got, want) {
+			t.Error("held", hold, "got", got, "want", want, stopped)
+		}
 	}
 }
