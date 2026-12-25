@@ -179,7 +179,7 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-On a Mac, `afakt server start` serves `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
+On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
