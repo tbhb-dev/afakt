@@ -20,7 +20,7 @@ go_test(
         "commands_test.go",
         "guest_test.go",
     ],
-    # Each check signs a guest in, and fills all places.
+    # Each check signs a guest in, so there are few. A failure prints its seed.
     args = [
         "-rapid.checks=25",
         "-rapid.nofailfile",
