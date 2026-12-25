@@ -559,6 +559,34 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
+func TestRunCleanupAfterKilled(t *testing.T) {
+	t.Parallel()
+
+	for _, removeErr := range []error{nil, workload.ErrFilesLeft, os.ErrPermission} {
+		called := false
+		code, err := finishRun(137, nil, true, func() error {
+			called = true
+
+			return deletion("demo", removeErr)
+		})
+
+		wantCode, wantErr := 137, errMemory
+		if removeErr != nil {
+			wantCode, wantErr = 0, removeErr
+		}
+
+		if !called || code != wantCode || !errors.Is(err, wantErr) {
+			t.Errorf(
+				"cleanup error %v: called %t, status %d, error %v",
+				removeErr,
+				called,
+				code,
+				err,
+			)
+		}
+	}
+}
+
 // The first signal reaches a main process, and the second stops the wait.
 func TestWait(t *testing.T) {
 	t.Parallel()

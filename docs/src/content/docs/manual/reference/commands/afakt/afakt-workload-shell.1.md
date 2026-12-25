@@ -60,7 +60,10 @@ When you resize the window, programs in the shell get the new size.
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, or a `SIGTERM` at any time, it returns 2. If the main process ends while the shell is open, the status is 137.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, or a `SIGTERM` at any time, it returns 2.
+
+`137`
+: The shell ended with status 137. `shell` checks for the main process's exit record for up to one second. If it finds the record, it reports the main process's status on standard error.
 
 ## Examples
 

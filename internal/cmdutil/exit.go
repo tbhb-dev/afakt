@@ -104,12 +104,27 @@ type ExitError struct{ ExitCode int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("child exited with status %d", e.ExitCode) }
 
-func (e *ExitError) status() int {
-	if e.ExitCode < 0 {
-		return 1
+// ChildExit preserves a child's status and reports why it ended when known.
+func ChildExit(status int, why error) error {
+	child := &ExitError{ExitCode: status}
+	if why == nil {
+		return &SilentError{Err: child}
 	}
 
-	return e.ExitCode
+	return fmt.Errorf("%w: %w", why, child)
+}
+
+func (e *ExitError) classify(err error) (int, string) {
+	status := e.ExitCode
+	if status < 0 {
+		status = 1
+	}
+
+	if code, ok := ErrorCode(err); ok {
+		return status, validCode(code)
+	}
+
+	return status, "child-exit"
 }
 
 //nolint:tagliatelle // The CLI error schema requires snake_case fields.
@@ -224,7 +239,7 @@ var codePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
-		return child.status(), "child-exit"
+		return child.classify(err)
 	}
 
 	if _, ok := errors.AsType[*FlagError](err); ok {

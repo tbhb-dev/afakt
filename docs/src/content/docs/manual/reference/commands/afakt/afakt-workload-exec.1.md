@@ -106,7 +106,10 @@ For an archive, unpack it into a new folder, and swap the folders with the secon
 
 `exec` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. An error can also say that the workload is from another version of `afakt`, with the command that deletes it. After an interrupt or `SIGTERM`, it returns 2. If the main process ends while the command runs, the status is 137.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or doesn't answer for 60 seconds, or when its main process has ended. That's also the status if the workload ends by itself, and the error then has the reason. An error can also say that the workload is from another version of `afakt`, with the command that deletes it. After an interrupt or `SIGTERM`, it returns 2.
+
+`137`
+: The command ended with status 137. `exec` checks for the main process's exit record for up to one second. It reports the main process's status if it finds the record. Otherwise, it warns that the workload may have run out of memory and shows how to check with `dmesg`.
 
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 

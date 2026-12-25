@@ -269,6 +269,35 @@ func TestExitJSON(t *testing.T) {
 	}
 }
 
+func TestChildExit(t *testing.T) {
+	t.Parallel()
+
+	const status = 137
+
+	var plain cmdutil.OutputMode
+
+	asJSON := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
+	for _, mode := range []cmdutil.OutputMode{plain, asJSON} {
+		checkDiagnostic(t, cmdutil.ChildExit(status, nil), mode, status, "")
+	}
+
+	for _, test := range []struct {
+		err     error
+		code    string
+		message string
+	}{
+		{err: errPlain, code: "child-exit", message: errPlain.Error() + ": child exited with status 137"},
+		{err: cmdutil.NewCodeError("example", "reason"), code: "example", message: "reason"},
+	} {
+		err := cmdutil.ChildExit(status, test.err)
+		checkDiagnostic(t, err, plain, status, "error: "+test.code+": "+test.message+"\n")
+		checkDiagnostic(t, err, asJSON, status, fmt.Sprintf(
+			`{"code":%q,"exit_code":137,"hint":"","message":%q,"schema_version":"v1"}`+"\n",
+			test.code, test.message,
+		))
+	}
+}
+
 func TestCodeError(t *testing.T) {
 	t.Parallel()
 

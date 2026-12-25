@@ -94,12 +94,9 @@ func Run(
 ) error {
 	code, err := local.Run(ctx, opts, args, remove, stdout, stderr)
 
-	switch {
-	case err != nil:
-		return tool(err)
-	case code != 0:
-		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
+	if code != 0 {
+		return errors.Join(cmdutil.ChildExit(code, err))
 	}
 
-	return nil
+	return tool(err)
 }

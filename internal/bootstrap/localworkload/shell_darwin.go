@@ -36,7 +36,12 @@ func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 		return 0, err
 	}
 
-	return interact(ctx, guest, terminalType, stdin, stdout, stderr, signals)
+	code, err := interact(ctx, guest, terminalType, stdin, stdout, stderr, signals)
+	if err != nil || code != killedStatus {
+		return code, err
+	}
+
+	return code, explainKilled(ctx, workloadID, code, nil)
 }
 
 const loginShell = `export TERM="${1:-dumb}"

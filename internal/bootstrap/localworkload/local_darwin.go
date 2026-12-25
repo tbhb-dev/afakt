@@ -190,11 +190,27 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
 
 	code, err := wait(attached, signals)
+
+	return finishRun(code, err, remove, func() error {
+		return deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
+	})
+}
+
+// finishRun applies the cleanup result before adding any advice about the
+// main process's exit status.
+func finishRun(code int, err error, remove bool, cleanup func() error) (int, error) {
 	if remove && finished(err) {
-		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
+		err = errors.Join(err, cleanup())
 	}
 
-	return code, err
+	switch {
+	case err != nil:
+		return 0, err
+	case code == killedStatus:
+		return code, errMemory
+	default:
+		return code, nil
+	}
 }
 
 // hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
@@ -494,7 +510,28 @@ func (w Workloads) Exec(
 		return enter(ctx, workloadID, w.answerWait)
 	}
 
-	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
+	code, err := execute(ctx, connect, args, stdin, stdout, stderr, signals)
+	if err != nil || code != killedStatus {
+		return code, err
+	}
+
+	memory := fmt.Errorf(
+		"%w; run 'afakt workload exec --local %s -- dmesg' to check",
+		errMemory,
+		workloadID,
+	)
+
+	return code, explainKilled(ctx, workloadID, code, memory)
+}
+
+// explainKilled resolves the workload's exit record before polling it.
+func explainKilled(ctx context.Context, workloadID string, code int, otherwise error) error {
+	local, err := provider(ctx)
+	if err != nil {
+		return otherwise
+	}
+
+	return whyKilled(code, func() (int, bool, error) { return local.Exited(workloadID) }, otherwise)
 }
 
 // Delete stops a local workload whose supervisor runs, or discards one without.
