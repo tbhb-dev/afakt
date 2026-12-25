@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview
@@ -30,7 +30,7 @@ sidebar: {order: 4}
 
 ## Structure
 
-- **One program for each role.** `afakt` is the command that people use, `afakt-server` is the server, and `afakt-worker` is the worker. With everything in one program, each command started the server's code. That made `afakt` slow and large. The server never starts a worker. The program `afakt-worker` is still a plan. Today, `afakt` runs the worker, with a command of its own. `afakt-workload` runs as one process per workload, with its confined child `afakt-workload-proxy`.
+- **One program for each role.** `afakt` is the command that people use, `afakt-server` is the server, and `afakt-worker` is the worker. With everything in one program, each command started the server's code. That made `afakt` slow and large. The server never starts a worker. Today, `afakt worker start` still runs the worker inside `afakt`. `afakt-workload` runs as one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
 - **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. The direction is to describe a deployment by the capabilities it enables instead of a named mode. That design is a draft. Until it settles, these pages keep the two terms.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.

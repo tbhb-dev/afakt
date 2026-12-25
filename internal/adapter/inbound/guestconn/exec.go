@@ -71,7 +71,12 @@ func (r *execRegistry) take(tunnelID, path string) *tunnelEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.remove(tunnelID, path)
+	entry := r.remove(tunnelID, path)
+	if entry != nil {
+		entry.exec.release()
+	}
+
+	return entry
 }
 
 // remove is take for a caller that holds mu.
@@ -143,6 +148,8 @@ type Exec struct {
 	stopped chan struct{}
 	stopDo  sync.Once
 	stopErr atomic.Pointer[error]
+	held    atomic.Int32 // the streams that are open or can still open
+	freed   chan struct{}
 
 	input       chan inputFrame // to the input stream
 	inputDone   chan struct{}
@@ -160,7 +167,9 @@ func (c *Control) OpenExec(taskID string) *Exec {
 		Tunnel: tunnel, path: execPrefix + taskID, execs: c.execs, session: c.done,
 		frames: make(chan ExecFrame), kept: make(chan func() (ExecFrame, error), 1),
 		stopped: make(chan struct{}), input: make(chan inputFrame), inputDone: make(chan struct{}),
+		freed: make(chan struct{}),
 	}
+	exec.held.Store(2) //nolint:mnd // the output and the input
 
 	c.execs.mu.Lock()
 	//nolint:exhaustruct_v5 // no time limit before the answer
@@ -211,6 +220,18 @@ func (e *Exec) Close() error {
 	return nil
 }
 
+// Freed returns a channel that closes once neither stream takes one of the
+// session's places anymore. That needs Close or the end of the output. If the guest
+// has stopped reading, it takes until the guest reads again or the session ends.
+func (e *Exec) Freed() <-chan struct{} { return e.freed }
+
+// release gives back the place of one stream.
+func (e *Exec) release() {
+	if e.held.Add(-1) == 0 {
+		close(e.freed)
+	}
+}
+
 // expire gives up on one stream if the guest hasn't opened it. A command goes on
 // without its input.
 func (e *Exec) expire(id string) {
@@ -241,6 +262,8 @@ func (s *session) execStream(writer http.ResponseWriter, request *http.Request) 
 
 		return
 	}
+
+	defer entry.exec.release()
 
 	if entry.input {
 		inputStream(writer, request, entry.exec)
