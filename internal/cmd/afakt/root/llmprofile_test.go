@@ -27,9 +27,9 @@ import (
 // launchers are the commands that start a workload, and their status when afakt fails.
 func launchers() map[string]int { return map[string]int{createCommand: 1, "run": 125} }
 
-// profileServer answers a request for a profile with JSON and an error, or never if it
+// profiles is a server that answers a request for a profile with JSON and an error, or never if it
 // has neither. It keeps the references that it was asked for.
-type profileServer struct {
+type profiles struct {
 	factory.Server //exhaustruct:optional
 
 	profile string   //exhaustruct:optional
@@ -37,9 +37,7 @@ type profileServer struct {
 	asked   []string //exhaustruct:optional
 }
 
-func (s *profileServer) ViewLLMProfile(
-	ctx context.Context, ref string,
-) (factory.LLMProfile, error) {
+func (s *profiles) ViewLLMProfile(ctx context.Context, ref string) (factory.LLMProfile, error) {
 	var profile factory.LLMProfile
 
 	s.asked = append(s.asked, ref)
@@ -58,7 +56,7 @@ func (s *profileServer) ViewLLMProfile(
 
 // launch returns the profile of the workload that the command started, or "" if it
 // started none, with the status and the diagnostic.
-func launch(ctx context.Context, verb, name string, server *profileServer) (string, int, string) {
+func launch(ctx context.Context, verb, name string, server *profiles) (string, int, string) {
 	var (
 		local          localWorkloads
 		stdout, stderr strings.Builder
@@ -80,14 +78,12 @@ func TestLLMProfileStates(t *testing.T) {
 
 	const missing, silent = "profile-not-found", "interrupted: context canceled"
 
-	servers := map[string]*profileServer{
-		silent: new(profileServer),
+	servers := map[string]*profiles{
+		silent: new(profiles),
 		missing + ": The afakt server has no LLM profile claude-code:primary.": {
 			err: cmdutil.NewCodeError(missing, "none. Name another one"),
 		},
-		"server-unreachable: No server": {
-			err: cmdutil.NewCodeError("server-unreachable", "No server"),
-		},
+		"server-unreachable: none": {err: cmdutil.NewCodeError("server-unreachable", "none")},
 	}
 
 	for _, state := range []string{
@@ -102,7 +98,7 @@ func TestLLMProfileStates(t *testing.T) {
 		}
 
 		want := "profile-not-ready: The LLM profile claude-code:primary isn't ready: " + state + "."
-		servers[want] = &profileServer{profile: body}
+		servers[want] = &profiles{profile: body}
 	}
 
 	for want, server := range servers {
@@ -141,7 +137,7 @@ func TestLLMProfileNames(t *testing.T) {
 		name := names.Draw(run, "name")
 
 		for verb, status := range launchers() {
-			server := &profileServer{profile: `{"state":"ready"}`}
+			server := &profiles{profile: `{"state":"ready"}`}
 			started, code, _ := launch(t.Context(), verb, name, server)
 
 			want := fmt.Sprintf("%q, %q, 0", "claude-code:"+name, []string{"claude-code:" + name})
@@ -149,8 +145,7 @@ func TestLLMProfileNames(t *testing.T) {
 				want = fmt.Sprintf(`"", [], %d`, status)
 			}
 
-			got := fmt.Sprintf("%q, %q, %d", started, server.asked, code)
-			if got != want {
+			if got := fmt.Sprintf("%q, %q, %d", started, server.asked, code); got != want {
 				run.Fatalf("%s: got %s, want %s", verb, got, want)
 			}
 		}
