@@ -8,7 +8,9 @@
 # every check except the images', which vz.yml and base-images.yml build there. A
 # change to the workflow or to this script needs every check, and so does a
 # change that the script can't read. The check `mac` is narrow on pull requests
-# and merge groups.
+# and merge groups. The check `split_lint` takes none of those shortcuts: it's
+# true only on those two events, for a change that it can read and that lints
+# every package again.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
@@ -125,6 +127,27 @@ rules_build() {
   return 1
 }
 
+# linter_archive REV: the Linux amd64 golangci-lint pin, without the other
+# tools in its file.
+linter_archive() {
+  git show "$1:rules/go/private/tools.bzl" 2>/dev/null |
+    awk -v RS= '/name = "afakt_rules_golangci_lint_linux_x86_64",/'
+}
+
+# split_lint: the diff changes what every lint report reads, so CI shares the
+# lint among four runners.
+split_lint() {
+  [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == merge_group ]] || return 1
+  ! touches .golangci.yml lint.bzl rules/go/private/golangci_lint.{bzl,sh} \
+    rules/go/private/{driver,report}/main.go || return 0
+  touches rules/go/private/tools.bzl || return 1
+  local before after
+  # A revision without the file has no pin.
+  before=$(linter_archive "$BASE_SHA") || true
+  after=$(linter_archive HEAD) || true
+  [[ $before != "$after" ]]
+}
+
 needs() {
   case $1 in
   # The macOS entry of the binary job. Pull requests and merge groups take a
@@ -201,7 +224,9 @@ needs() {
 ! touches .github/workflows/ci.yml .github/choose-jobs.sh || all=true
 for check; do
   value=false
-  if [[ $main == true && $check == *_image ]]; then
+  if [[ $check == split_lint ]]; then
+    ! split_lint || value=true
+  elif [[ $main == true && $check == *_image ]]; then
     : # Another workflow builds the image.
   elif [[ $all == true ]] || needs "$check"; then
     value=true

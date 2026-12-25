@@ -47,6 +47,8 @@ jobs:
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
+    outputs:
+      delegated: ${{ steps.test.outputs.split_lint }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -82,12 +84,18 @@ jobs:
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
+        id: test
         if: github.event_name != 'push' && steps.affected.outputs.count != '0'
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
           lint=$(bash .github/lint-packages.sh "$BASE_SHA")
+          # The four lint jobs take the lint test when its shared inputs change.
+          if [[ ${lint%%:*} == all ]]; then
+            split=$(bash .github/choose-jobs.sh split_lint)
+            [[ $split != split_lint=true ]] || echo -//:golangci_lint_test >>"$TARGETS"
+          fi
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --build_event_json_file="$RUNNER_TEMP/tests.json" --repo_env=AFAKT_LINT_PACKAGES="$lint" \
@@ -314,6 +322,42 @@ jobs:
           vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
+  # A change to what every lint report reads lints on four runners, each a
+  # quarter of the packages. A job's ID names its part, and its check's name.
+  lint-0: &lint
+    needs: choose
+    if: needs.choose.outputs.split_lint == 'true'
+    runs-on: ubuntu-26.04
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      ran: ${{ steps.lint.outcome }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # The same settings as Build and test, so that both share the cache.
+      - name: Lint a quarter of the packages
+        id: lint
+        run: >-
+          timeout -k 30s 20m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
+          --flaky_test_attempts=1 --test_output=all
+          --repo_env=AFAKT_LINT_PACKAGES=all
+          --repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}" //:golangci_lint_test
+  lint-1: *lint
+  lint-2: *lint
+  lint-3: *lint
+
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push asks what the merge queue passed.
   choose:
@@ -332,6 +376,7 @@ jobs:
       kernel: ${{ steps.choose.outputs.kernel }}
       amd64_image: ${{ steps.choose.outputs.amd64_image }}
       arm_image: ${{ steps.choose.outputs.arm_image }}
+      split_lint: ${{ steps.choose.outputs.split_lint }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -350,7 +395,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents amd64_image arm_image binary kernel mac
+        run: bash .github/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -671,7 +716,8 @@ jobs:
   conclusion:
     name: conclusion
     if: always()
-    needs: [choose, checks, files, vet, binary, kernel-boot, arm-image, agent-image]
+    needs:
+      [choose, checks, files, vet, binary, kernel-boot, arm-image, agent-image, lint-0, lint-1, lint-2, lint-3]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -679,15 +725,33 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # The action below can't tell a job that succeeded without linting, or a
+      # lint test that Build and test left to jobs that nobody chose.
+      - name: Require all Go lint parts
+        if: needs.choose.outputs.split_lint != 'false' || needs.checks.outputs.delegated == 'true'
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          if ! jq -e '. as $jobs | .choose.outputs.split_lint == "true" and
+            all(range(4); $jobs["lint-\(.)"] |
+              .result == "success" and .outputs.ran == "success")' <<<"$NEEDS" >/dev/null; then
+            jq -r 'def show: . // "missing";
+              "The choice to split the lint is \(.choose.outputs.split_lint | show).",
+              (range(4) as $part | "lint-\($part)" as $id |
+                .[$id] | select(.result != "success" or .outputs.ran != "success") |
+                "\($id): result \(.result | show), lint step \(.outputs.ran | show)")' <<<"$NEEDS" >&2
+            exit 1
+          fi
       - name: Require successful checks
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
           # Pushes run the vet. A successful choice rules out other jobs, and on
-          # a push only the Arm image's.
+          # a push only the Arm image's and the lint parts.
           skippable: >-
-            ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
+            ${{ format('{0} {1} {2} {3} {4} {5}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.arm_image == 'false' && 'arm-image' || '',
-            needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}
+            needs.choose.outputs.agents == 'false' && 'agent-image' || '',
+            needs.choose.outputs.split_lint == 'false' && 'lint-0 lint-1 lint-2 lint-3' || '') }}
