@@ -60,6 +60,8 @@ None.
 
 At the deadline, the server logs an unresolved `provider-unreachable` fault for a silent provider. Look for status 504, reason `upstream-timeout`, and outcome `refused` in the `model request` line. A test with a simulated clock stalls the handshake, request write, or response head.
 
+The 4-minute-and-45-second limit includes the upload. A slow upload can leave the provider only seconds to answer, so this fault alone doesn't prove the provider is down.
+
 Claude Code can try again before showing an error. With its default ten retries, eleven attempts that each take 4 minutes and 45 seconds add up to about 55 minutes including pauses. That estimate differs from the earlier measurements below, taken with Claude Code 2.1.330 before the gateway returned a 504 for silence.
 
 | What the provider does | What Claude Code did |
