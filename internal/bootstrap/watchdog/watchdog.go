@@ -295,7 +295,7 @@ func look(ctx context.Context, server netip.AddrPort, record watchdog.Record) wa
 // whether the port is closed. The port of a server that hangs is still open, because the
 // system takes its connections. With too many of them, it resets new ones.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // A probe with a limit of 5 seconds. Silence is what it looks for.
 func ask(ctx context.Context, server netip.AddrPort) (int, bool) {
 	//nolint:exhaustruct_v5 // Go's defaults for the rest.
 	client := http.Client{
