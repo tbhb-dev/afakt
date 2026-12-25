@@ -62,7 +62,7 @@ That way, afakt never gives the credential to the virtual machine or its supervi
 
 ## Why there's a supervisor for each workload
 
-`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command, and also deletes the workload if the command hasn't started yet.
+`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command, and also deletes the workload if the command hasn't started yet. With [`run -it`](../../reference/commands/afakt/afakt-workload-run.1.md#with-a-terminal), the command works in your terminal like a program on your Mac.
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 

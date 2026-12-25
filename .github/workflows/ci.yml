@@ -453,6 +453,7 @@ jobs:
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}

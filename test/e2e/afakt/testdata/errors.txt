@@ -215,6 +215,15 @@ stderr '^error: usage: --local is required; server workloads are not available y
 ! stdout .
 stderr 'shell requires a terminal on stdin; use workload exec'
 
+# run -t refuses to start without -i, or without a terminal on standard input.
+[!windows] exec sh -c '"$PROGRAM" workload run --local -t -- id </dev/null; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: -t needs -i too: give -it\n\z'
+
+[!windows] exec sh -c '"$PROGRAM" workload run --local -it -- id </dev/null; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: -t needs a terminal on standard input: in a script, leave -t out\n\z'
+
 -- hostile --
 {"Spec":{"ImageRef":"a\u001b]0;x\u202e\u009bb","Labels":{"afakt.workload":"id\nnext"}}}
 -- damaged --

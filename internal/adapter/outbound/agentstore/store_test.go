@@ -96,6 +96,7 @@ func TestStorePrivate(t *testing.T) {
 		store.SaveFile(runID, "change.patch", []byte("d")),
 		store.SaveFile(runID, "draft.md", []byte("d")),
 		store.SaveFile(runID, "checks.log", []byte("l")),
+		store.AppendTranscript(runID, []byte("line\n")),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +106,7 @@ func TestStorePrivate(t *testing.T) {
 	checkMode(t, runDir, 0o700)
 
 	for _, name := range []string{
-		"launch.json", "result.json", "change.patch", "draft.md", "checks.log", "lock",
+		"launch.json", "result.json", "change.patch", "draft.md", "checks.log", "transcript.jsonl", "lock",
 	} {
 		checkMode(t, filepath.Join(runDir, name), 0o600)
 	}
@@ -170,7 +171,13 @@ func seedLaunchesAndDamage(t *testing.T, root string, store *agentstore.Store) {
 		}
 	}
 
-	err := errors.Join(
+	err := os.Rename(filepath.Join(root, "b"), filepath.Join(root, "misplaced"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = errors.Join(
+		store.SaveLaunch(sampleLaunch("b", second)),
 		os.WriteFile(filepath.Join(root, "stray"), []byte("x"), 0o600),
 		os.Mkdir(filepath.Join(root, "bad-id"), 0o700),
 		os.Mkdir(filepath.Join(root, "corrupt"), 0o700),
@@ -222,6 +229,11 @@ func TestStoreLaunchesAndMissing(t *testing.T) {
 
 	seedLaunchesAndDamage(t, root, store)
 
+	_, err = store.Launch("misplaced")
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Errorf("misplaced launch returned %v, want invalid data", err)
+	}
+
 	got, err = store.Launches()
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +245,8 @@ func TestStoreLaunchesAndMissing(t *testing.T) {
 	}
 
 	if !slices.Equal(ids, []string{"a", "b", "c"}) ||
-		!strings.Contains(logs.String(), "bad-id") || !strings.Contains(logs.String(), "corrupt") {
+		!strings.Contains(logs.String(), "bad-id") || !strings.Contains(logs.String(), "corrupt") ||
+		!strings.Contains(logs.String(), "misplaced") {
 		t.Errorf("Launches ids=%v, logs=%q", ids, logs.String())
 	}
 
@@ -283,10 +296,17 @@ func TestStoreConfined(t *testing.T) {
 		runID := badID.Draw(run, "id")
 		_, launchErr := store.Launch(runID)
 		_, resultErr := store.Result(runID)
+		_, sizeErr := store.TranscriptSize(runID)
+		_, openErr := readTranscript(store, runID, 0)
+		release, lockErr := store.Lock(t.Context(), runID)
+		if release != nil {
+			_ = release()
+		}
 
 		for _, callErr := range []error{
 			store.SaveLaunch(sampleLaunch(runID, time.Now().UTC())), launchErr, resultErr,
 			store.SaveResult(sampleResult(runID, 0)), store.SaveFile(runID, "draft.md", []byte("x")),
+			store.AppendTranscript(runID, nil), sizeErr, openErr, lockErr,
 		} {
 			if !errors.Is(callErr, agentrun.ErrInvalidID) {
 				run.Fatalf("id %q: got %v, want ErrInvalidID", runID, callErr)
