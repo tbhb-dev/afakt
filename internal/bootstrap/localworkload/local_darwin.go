@@ -245,7 +245,8 @@ func (w Workloads) Run(
 // or input, copies its output, and removes the workload. The end of ctx stops the
 // workload. The exit status is -1 if nobody knows it. With a known status, an error
 // means that the removal isn't confirmed. Without one, [workload.ErrNotStarted]
-// says that the process certainly didn't run.
+// says that the process certainly didn't run. A write to stdout or stderr that
+// doesn't return keeps the end of ctx from reaching the removal.
 func (w Workloads) RunMain(
 	ctx context.Context, opts workload.LocalOptions, command []string, stdout, stderr io.Writer,
 ) (string, int, error) {
@@ -264,7 +265,7 @@ func (w Workloads) RunMain(
 
 			return errors.Join(err)
 		})
-	if err != nil || attached == nil {
+	if err != nil {
 		return workloadID, unknownStatus, errors.Join(workload.ErrNotStarted, err)
 	}
 

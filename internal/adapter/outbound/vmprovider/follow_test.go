@@ -119,13 +119,10 @@ func TestFollowNotStarted(t *testing.T) {
 		_, waited := attached.Wait()
 		closed := attached.Close()
 		_, after := life.Read(make([]byte, 1)) // What a supervisor sees.
+		same := fmt.Sprint(followed) == fmt.Sprint(waited)
 
 		if errors.Is(followed, workload.ErrNotStarted) != test.unstarted ||
-			fmt.Sprint(
-				followed,
-			) != fmt.Sprint(
-				waited,
-			) || closed != nil || !errors.Is(after, io.EOF) {
+			!same || closed != nil || !errors.Is(after, io.EOF) {
 			t.Error(test.unstarted, followed, waited, closed, after)
 		}
 

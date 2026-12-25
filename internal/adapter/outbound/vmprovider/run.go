@@ -26,7 +26,8 @@ type Attached struct {
 	life    *os.File      // The supervisor reads the other end, which ends when we exit.
 }
 
-// Run launches a workload for a command that waits for its main process.
+// Run launches a workload for a command that waits for its main process. First,
+// it removes what the dead callers of earlier runs left.
 func (p Provider) Run(
 	ctx context.Context, spec workload.WorkloadSpec, client Client,
 ) (*Attached, error) {
@@ -38,6 +39,7 @@ func (p Provider) Run(
 	defer func() { _ = life.Close() }()
 
 	p.client, p.life = &client, life
+	p.discardAbandoned()
 
 	launched, err := p.Launch(ctx, spec)
 	handle, ok := launched.(*guest)

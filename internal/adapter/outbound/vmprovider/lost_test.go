@@ -6,13 +6,17 @@
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -429,4 +433,61 @@ func controlSocket(dir string) (*net.UnixListener, error) {
 	listener, err := net.ListenUnix(address.Net, address)
 
 	return listener, errors.Join(err)
+}
+
+// Safety: a run removes what a caller left that died during the fetch, if that
+// caller wanted nothing of its workload. A live caller's folder stays.
+func TestNextRunDiscardsAbandoned(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	provider := standInProvider(t, reg, "exit 1")
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "gone"}
+
+	if state := os.Getenv("AFAKT_TEST_STATE"); state != "" { // The caller that dies.
+		reg.Intercept = func(http.ResponseWriter, *http.Request, []byte) bool {
+			_, _ = fmt.Println("fetching")
+			time.Sleep(time.Minute)
+
+			return true
+		}
+		provider.State = state
+		remove := os.Getenv("AFAKT_TEST_REMOVE") == "true"
+		_, _ = provider.Run(t.Context(), spec, Client{Remove: remove})
+
+		return
+	}
+
+	for _, remove := range []bool{true, false} {
+		provider.State = t.TempDir()
+		//nolint:gosec // This test binary.
+		caller := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+		caller.Env = append(os.Environ(),
+			"AFAKT_TEST_STATE="+provider.State, "AFAKT_TEST_REMOVE="+strconv.FormatBool(remove))
+
+		output, err := caller.StdoutPipe()
+		if err == nil {
+			err = caller.Start()
+		}
+
+		if err != nil || !bufio.NewScanner(output).Scan() {
+			t.Fatal("no caller that fetches", err)
+		}
+
+		next := spec
+		next.Labels = map[string]string{idLabel: "next"}
+		_, _ = provider.Run(t.Context(), next, Client{Remove: true}) // Beside a live one.
+		_, live := os.Stat(provider.Folder("gone"))
+		_ = caller.Process.Kill()
+		_ = caller.Wait()
+		_, _ = provider.Run(t.Context(), next, Client{Remove: true}) // After its death.
+		_, dead := os.Stat(provider.Folder("gone"))
+
+		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
+			t.Error(remove, live, dead)
+		}
+	}
 }

@@ -66,7 +66,8 @@ func (f *fakeAttached) Close() error {
 }
 
 // Safety: whatever fails or is canceled, and when, the workload is removed once
-// with a live, limited context, and then the pipe is closed.
+// with a live, limited context, and then the pipe is closed. Liveness: the end of
+// ctx reaches a silent or slowly starting main process at once.
 func TestAttachedCleanup(t *testing.T) {
 	t.Parallel()
 
@@ -75,7 +76,8 @@ func TestAttachedCleanup(t *testing.T) {
 			return rapid.SampledFrom([]error{nil, errFake}).Draw(check, name)
 		}
 		delay := func(name string) time.Duration {
-			return time.Duration(rapid.IntRange(0, 3).Draw(check, name)) * time.Second
+			return rapid.SampledFrom([]time.Duration{0, time.Second, 2 * time.Second, time.Hour}).
+				Draw(check, name)
 		}
 		attached := &fakeAttached{ //nolint:exhaustruct_v5 // The calls fill the rest.
 			followErr: fail("follow"), waitErr: fail("wait"),
@@ -88,13 +90,16 @@ func TestAttachedCleanup(t *testing.T) {
 		var (
 			code int
 			err  error
+			took time.Duration
 		)
 
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), cancelAt)
 			defer cancel()
 
+			began := time.Now()
 			code, err = attend(ctx, attached, io.Discard, io.Discard)
+			took = time.Since(began)
 		})
 
 		ran := attached.followErr == nil && attached.waitErr == nil &&
@@ -102,30 +107,8 @@ func TestAttachedCleanup(t *testing.T) {
 		clean := attached.removeErr == nil && attached.closeErr == nil
 
 		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
-			(code == 7) != ran || (code == unknownStatus) == ran || (err == nil) != (ran && clean) {
-			check.Fatalf("%q: %d, %v; ran %t, clean %t", attached.calls, code, err, ran, clean)
+			(code == 7) != ran || (code == unknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
+			check.Fatalf("%q: %d, %v; ran %t, took %s", attached.calls, code, err, ran, took)
 		}
 	})
-}
-
-// Liveness: the end of ctx reaches a silent or slowly starting main process at
-// once, and the caller returns after the removal.
-func TestAttachedCancellation(t *testing.T) {
-	t.Parallel()
-
-	//nolint:exhaustruct_v5 // A zero field doesn't delay or fail.
-	for _, attached := range []*fakeAttached{{starts: time.Hour}, {runs: time.Hour}} {
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			began := time.Now()
-
-			time.AfterFunc(time.Minute, cancel)
-
-			code, err := attend(ctx, attached, io.Discard, io.Discard)
-			if took := time.Since(began); took != time.Minute || code != unknownStatus ||
-				!errors.Is(err, context.Canceled) || !slices.Contains(attached.calls, "remove") {
-				t.Errorf("after %s: %d, %v, %q", took, code, err, attached.calls)
-			}
-		})
-	}
 }
