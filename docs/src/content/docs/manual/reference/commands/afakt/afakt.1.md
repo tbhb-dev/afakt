@@ -99,6 +99,11 @@ afakt workload exec --local "$id" -- uname -a
 afakt workload delete --local "$id"
 ```
 
+## Environment
+
+`OTEL_EXPORTER_OTLP_ENDPOINT`
+: The `http` or `https` URL of the gRPC port of an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector, such as `http://localhost:4317`. [`afakt workload create`](afakt-workload-create.1.md) and [`afakt workload run`](afakt-workload-run.1.md) then send it a record of each call to an image registry. A record has the operation, the registry's host name, the number of tries, how the call ended, how long it took, the name of the fault, and the version of `afakt`. Without the variable, these records don't leave the computer. `afakt` doesn't print an error if the address is wrong or the collector doesn't answer. The command then does the same as without a collector, and ends at most half a second later.
+
 ## See also
 
 [afakt-workload(1)](afakt-workload.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md), [afakt.toml(5)](afakt.toml.5.md)
