@@ -194,6 +194,7 @@ func check(
 		if errors.Is(err, io.ErrShortWrite) {
 			reason = io.ErrShortWrite.Error()
 		}
+
 		if errno, ok := errors.AsType[syscall.Errno](err); ok {
 			reason = errno.Error()
 		}

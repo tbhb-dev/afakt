@@ -368,7 +368,10 @@ func TestUnwritableFolder(t *testing.T) {
 	t.Parallel()
 
 	t.Run("silent", func(t *testing.T) {
-		folder, services := t.TempDir(), &manager{pid: os.Getpid()}
+		t.Parallel()
+
+		folder, services := t.TempDir(), new(manager)
+		services.pid = os.Getpid()
 		services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
 
 		server := serve(t, http.StatusInternalServerError, "")
@@ -377,6 +380,8 @@ func TestUnwritableFolder(t *testing.T) {
 		expectUnsaved(t, server, folder, "silent", 1) // An unsaved second miss skips the dump.
 	})
 	t.Run("hangs", func(t *testing.T) {
+		t.Parallel()
+
 		server, folder, services := hang(t)
 		expectUnsaved(t, server, folder, "hangs", 2)
 		services.expect(t, server, folder, "silent", "restarted")
@@ -400,8 +405,10 @@ func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, 
 	}
 
 	for range count {
-		before := manager{pid: os.Getpid()}
-		services := before
+		var services manager
+
+		services.pid = os.Getpid()
+		before := services
 		log, err := check(t.Context(), server, folder, &services)
 
 		var entry map[string]any
@@ -419,7 +426,8 @@ func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, 
 		}
 	}
 
-	if err := os.Chmod(folder, 0o700); err != nil { //nolint:gosec // A folder.
+	err = os.Chmod(folder, 0o700) //nolint:gosec // A folder.
+	if err != nil {
 		t.Fatal(err)
 	}
 }
