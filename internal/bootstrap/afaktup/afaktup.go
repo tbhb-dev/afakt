@@ -19,9 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/app/update"
+	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
-	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 // VerifyFunc checks the signature of platform's bundle in release.
@@ -76,7 +76,7 @@ func (l list) Newest(ctx context.Context) (update.Release, error) {
 
 	client.Transport = l.source.Transport
 
-	err := files.MakePrivate(dir)
+	err := fileshost.New().MakePrivate(dir)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
