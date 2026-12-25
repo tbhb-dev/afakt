@@ -159,19 +159,21 @@ func TestRefusals(t *testing.T) {
 func TestAfterCreate(t *testing.T) {
 	t.Parallel()
 
+	const view = "view of llm_profile_1"
+
 	stopped := cmdutil.NewCodeError("server-stopped", "It may have saved it.")
 	check(t, &fake{failing: "create", err: stopped}, work, 1,
 		"error: server-stopped: the server has the secret work, and may have saved the LLM ", saved)
 	check(t, &fake{failing: "create", err: context.Canceled}, work, 2,
 		"error: interrupted: the server has the secret work, and may have saved the LLM ", saved)
-	check(t, &fake{failing: "view of llm_profile_1", err: stopped}, work, 1,
+	check(t, &fake{failing: view, err: stopped}, work, 1,
 		"error: server-stopped: The "+unsure+". Don't create it again. ", saved)
 
 	older := cmdutil.NewCodeError("version-mismatch", "Stop the server.")
-	check(t, &fake{failing: "view of llm_profile_1", err: older}, work, 1,
+	check(t, &fake{failing: view, err: older}, work, 1,
 		"error: version-mismatch: the "+unsure+": Stop the server.\n", saved)
 
-	check(t, &fake{failing: "view of llm_profile_1", err: context.Canceled}, work, 2,
+	check(t, &fake{failing: view, err: context.Canceled}, work, 2,
 		"error: interrupted: the "+unsure, saved)
 	check(t, &fake{view: `{"state":"not-loaded"}`}, work, 1, "error: not-loaded: "+exists, saved)
 
@@ -235,7 +237,8 @@ func TestSignIn(t *testing.T) {
 
 	failed := func(code string) error { return cmdutil.NewCodeError(code, "It failed.") }
 	causes := []error{
-		nil, context.Canceled, failed("server-stopped"), failed("version-mismatch"), failed("value-refused"),
+		nil, context.Canceled,
+		failed("server-stopped"), failed("version-mismatch"), failed("value-refused"),
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
