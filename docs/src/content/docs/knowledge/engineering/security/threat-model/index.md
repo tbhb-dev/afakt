@@ -26,7 +26,7 @@ The model follows the Open Worldwide Application Security Project (OWASP) [MAEST
 | --- | --- |
 | Is it business-critical or related to safety? | No. A person starts a local workload by hand, and nothing depends on it |
 | Does it process Confidential or Restricted data? | No. afakt doesn't copy files or credentials into a guest. The guest gets the commands and input that the user types. **Yes with an LLM profile:** the server uses the user's credential, and an agent sends the provider what it reads |
-| Is it externally facing? | No. A local workload doesn't listen on a network. With an LLM profile, the server sends requests to the model provider |
+| Is it externally facing? | No. A local workload doesn't listen on a network. Its programs can connect to public addresses, and an agent there reads what others wrote |
 | Does it run with full autonomy? | No. The user starts each command, also an agent |
 | Is it multi-agent? | No. afakt doesn't start agents in a local workload or connect them |
 
