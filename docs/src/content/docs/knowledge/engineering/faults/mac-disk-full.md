@@ -35,6 +35,8 @@ x-afakt-code:
     names: [keepExit, recordExit]
   - file: internal/bootstrap/watchdog/watchdog.go
     names: [check]
+  - file: internal/adapter/outbound/stackdump/stackdump.go
+    names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add]
 ---
