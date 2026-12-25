@@ -69,9 +69,10 @@ func recordProvider(
 }
 
 // The whole way, from a harness to the provider and back. Only the placeholder of a
-// request changes, and what's about the harness's own connection. Each answer comes back
-// as it is. The first request is from Claude Code 2.1.346, with a made-up session,
-// device, and folder.
+// request changes, and what's about the harness's own connection. No header, value,
+// status, or byte of the body of an answer is lost, added, or changed. The order and case
+// of its header names can change, because HTTP gives neither a meaning. The first request
+// is from Claude Code 2.1.346, with a made-up session, device, and folder.
 func TestHarnessUnaltered(t *testing.T) {
 	t.Parallel()
 
@@ -88,11 +89,11 @@ func TestHarnessUnaltered(t *testing.T) {
 
 	for request, reply := range map[string]string{
 		string(recorded):         "401 Unauthorized\r\nContent-Length: 6\r\nSet-Cookie: a=b\r\n\r\ntheirs",
-		"HEAD /" + host + "\r\n": "404 Not Found\r\nContent-Length: 9\r\nX-One: 1\r\n\r\n",
+		"HEAD /" + host + "\r\n": "404 Not Found\r\nContent-Length: 9\r\nx-two: 2\r\nX-ONE: 1\r\n\r\n",
 		"GET //v1/any%2Froute?x=1" + host + "Authorization: Bearer placeholder\r\n\r\n": "307 " +
 			"Temporary Redirect\r\nContent-Length: 0\r\nLocation: https://" + hostile + "/\r\n\r\n",
 		"DELETE /v1/files/a" + host + "X-Api-Key: their-own\r\ncontent-length: 2\r\n\r\n{}": "204 " +
-			"No Content\r\nSet-Cookie: a=b\r\nSet-Cookie: c=d\r\nAfakt-Any: 1\r\n\r\n",
+			"No Content\r\nSet-Cookie: c=d\r\nSet-Cookie: a=b\r\nAfakt-Any: 1\r\n\r\n",
 	} {
 		reply = "HTTP/1.1 " + reply
 		replies <- reply
@@ -109,7 +110,8 @@ func TestHarnessUnaltered(t *testing.T) {
 	}
 }
 
-// text returns the whole answer, with its header lines sorted.
+// text returns the whole answer, with its header names sorted and in one case. Values of
+// the same name keep their order.
 func text(t *testing.T, answer *http.Response) string {
 	t.Helper()
 

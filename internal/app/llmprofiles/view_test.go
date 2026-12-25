@@ -6,6 +6,7 @@ package llmprofiles //nolint:testpackage // Shares its fixture with the tests th
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -255,31 +256,40 @@ func TestDeleteDropsUnusedSecret(t *testing.T) {
 }
 
 // The profile says that the provider refused its secret exactly while the last answer
-// about the current version did. Late answers about older versions change nothing.
+// about the current version did. Late answers about older versions change nothing, and
+// neither do answers about a secret that the profile no longer has.
 func TestNotedAnswers(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		fix, current, last := newResolving(t), uint64(1), map[uint64]bool{}
+		fix, revision, last := newResolving(t), uint64(1), map[loadKey]bool{}
+		used, current := fix.first, map[string]uint64{fix.first: 1, fix.second: 1}
 
 		for range rapid.IntRange(1, 12).Draw(run, "steps") {
-			switch rapid.SampledFrom([]string{"answer", "rotate", "evict"}).Draw(run, "step") {
+			one := rapid.SampledFrom([]string{fix.first, fix.second}).Draw(run, "secret")
+			steps := []string{"answer", "rotate", "evict", "change"}
+
+			switch rapid.SampledFrom(steps).Draw(run, "step") {
+			case "change":
+				fix.update(t, revision, one, llmprofile.StateNotLoaded)
+				used, revision = one, revision+1
 			case "rotate":
-				current++
-				fix.set(fix.first, current, secret.Ready)
+				current[one]++
+				fix.set(one, current[one], secret.Ready)
 			case "evict":
-				fix.svc.EvictSecret(fix.first)
-				clear(last)
+				fix.svc.EvictSecret(one)
+				maps.DeleteFunc(last, func(key loadKey, _ bool) bool { return key.secretID == one })
 			default:
-				version := rapid.Uint64Range(1, current).Draw(run, "version")
-				last[version] = rapid.Bool().Draw(run, "refused")
-				fix.svc.NoteAnswer(fix.first, version, last[version])
+				key := loadKey{one, rapid.Uint64Range(1, current[one]).Draw(run, "version")}
+				last[key] = rapid.Bool().Draw(run, "refused")
+				fix.svc.NoteAnswer(one, key.version, last[key])
 			}
 
 			views, err := fix.svc.List(t.Context(), testProject, "")
 			if err != nil || views[0].State != llmprofile.StateNotLoaded ||
-				(views[0].Reason == llmprofile.ReasonSecretRefused) != last[current] {
-				run.Fatalf("version %d after the answers %v: %+v, %v", current, last, views, err)
+				(views[0].Reason == llmprofile.ReasonSecretRefused) !=
+					last[loadKey{used, current[used]}] {
+				run.Fatalf("%s after the answers %v: %+v, %v", used, last, views, err)
 			}
 		}
 	})
