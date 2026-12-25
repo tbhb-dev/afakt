@@ -76,6 +76,6 @@ Copy the workload's folder if you need its files, then run `delete`.
 
 ### Not built yet
 
-The plan is that the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and that the containers run on meanwhile. The [health check](../architecture/workloads/vm-control-api.md#clock-and-health) then says whether containerd is ready. A containerd that hangs doesn't restart in the plan, but calls to it fail at their time limits.
+In the plan, the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and the containers run on meanwhile. Whether containerd is ready is then part of the [health check](../architecture/workloads/vm-control-api.md#clock-and-health). If containerd hangs, it doesn't restart, but calls to it fail at their time limits.
 
 Only the guest on `main` has the new connection, and it doesn't restart containerd either. In a test with a real virtual machine at `a637f8b83`, something killed containerd's helper process for the container, and not containerd itself. The running command got an error, the guest refused the next one with `container_not_running`, and the supervisor reported the main process as lost. It could still save the workspace. The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration).

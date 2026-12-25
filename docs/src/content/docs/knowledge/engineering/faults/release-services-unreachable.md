@@ -60,10 +60,10 @@ The computer is offline, a proxy or firewall blocks a service, or the service is
 | Service | Gives up after | Error |
 | --- | --- | --- |
 | List of releases | 30 seconds for each file | `could not download the release list`, with the reason |
-| Registry | 30 seconds without a byte, or six hours, for the signature and for the files each | `no data arrived within the time limit`, or a short reason |
+| Registry | 30 seconds without a byte, or six hours for one download | `no data arrived within the time limit`, or a short reason |
 | Signatures | One minute, if the saved copy isn't valid anymore | `get Sigstore's trusted root` |
 
-A registry that sends a byte now and then reaches only the limits of six hours. Until then, the update holds its lock, and other runs of `afaktup` wait.
+A registry that sends a byte now and then reaches only the limit of six hours. The signature and the archive are separate downloads, so each has that limit. Until then, the update holds its lock, and other runs of `afaktup` wait.
 
 ## Handling
 
