@@ -25,8 +25,11 @@ interface Props {
   things: string
   /** `name` is the group's name in the address, and `text` is what the page shows for a value. */
   groups: { name: string; label: string; text: (value: string) => string }[]
-  /** A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading. */
-  sections: { path: string; level: number; title: string; href?: string; text?: string; rows: Row[] }[]
+  /**
+   * A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading.
+   * The result counts the rows of a section with `apart` by themselves, under that word, such as “retired”.
+   */
+  sections: { path: string; level: number; title: string; href?: string; text?: string; apart?: string; rows: Row[] }[]
 }
 const { things, groups, sections } = Astro.props
 const all = sections.flatMap(({ rows }) => rows)
@@ -39,18 +42,21 @@ const options = ({ name, text }: Props["groups"][number]) =>
   {all.length > 1 && (
     <search hidden>
       <label class="text">Search {things} <input type="search" name="q" autocomplete="off" /></label>
-      {groups.map(group => (
-        <fieldset name={group.name}>
-          <legend>{group.label}</legend>
-          {options(group).map(({ value, label, count }) => <label><input type="checkbox" name={group.name} {value} /> {label} <span>{count}</span></label>)}
-        </fieldset>
-      ))}
+      <details>
+        <summary>Filters</summary>
+        {groups.map(group => (
+          <fieldset name={group.name}>
+            <legend>{group.label}</legend>
+            {options(group).map(({ value, label, count }) => <label><input type="checkbox" name={group.name} {value} /> {label} <span>{count}</span></label>)}
+          </fieldset>
+        ))}
+      </details>
       <button type="button">Clear filters</button>
     </search>
   )}
   <div>
     <p role="status"></p>
-    {sections.map(({ level, title, href, path, text, rows }) => {
+    {sections.map(({ level, title, href, path, text, apart, rows }) => {
       const Heading = `h${Math.min(level, 6)}` as "h2"
       return (
         <section data-path={path}>
@@ -58,7 +64,7 @@ const options = ({ name, text }: Props["groups"][number]) =>
           {text && <p>{text}</p>}
           {rows.length > 0 && <ul>
             {rows.map(row => (
-              <li data-path={path} data-values={JSON.stringify(row.values)} data-search={row.search}>
+              <li data-path={path} data-apart={apart} data-values={JSON.stringify(row.values)} data-search={row.search}>
                 <a href={row.href}><Prose text={row.title} /></a>{row.note}
                 <p class="muted">
                   {row.facts.map(fact => <span>{fact}</span>)}
@@ -82,12 +88,15 @@ const options = ({ name, text }: Props["groups"][number]) =>
     const text = controls.querySelector<HTMLInputElement>("[name=q]")!
     const names = [...controls.querySelectorAll("fieldset")].map(({ name }) => name)
     const boxes = [...controls.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+    const groups = controls.querySelector("details")!
+    const summary = groups.querySelector("summary")!
     const clear = controls.querySelector("button")!
     const result = document.querySelector<HTMLElement>(".catalog [role=status]")!
     const rows = [...document.querySelectorAll<HTMLElement>(".catalog li")].map(element => {
-      const { path, values, search = "" } = element.dataset
-      return { element, path: path!, text: `${element.textContent} ${search}`, values: JSON.parse(values!) as Record<string, string[]> }
+      const { path, apart, values, search = "" } = element.dataset
+      return { element, path: path!, apart, text: `${element.textContent} ${search}`, values: JSON.parse(values!) as Record<string, string[]> }
     })
+    const total = rows.filter(({ apart }) => !apart).length
     const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
 
     const apply = () => {
@@ -97,8 +106,12 @@ const options = ({ name, text }: Props["groups"][number]) =>
       // A system keeps its heading as long as one below it has a match.
       for (const section of document.querySelectorAll<HTMLElement>(".catalog section")) section.hidden = !shown.some(({ path }) => path.startsWith(section.dataset.path!))
       const query = write(filter)
+      const inUse = boxes.filter(box => box.checked).length
+      summary.textContent = inUse ? `Filters (${inUse} in use)` : "Filters"
+      const main = shown.filter(({ apart }) => !apart).length
+      const others = [...Map.groupBy(shown.filter(({ apart }) => apart), ({ apart }) => apart)].map(([apart, same]) => ` and ${same.length} ${apart}`).join("")
       clear.hidden = !query
-      result.textContent = !query ? "" : shown.length ? `${shown.length} of ${rows.length} ${things}` : `No ${things} match`
+      result.textContent = !query ? "" : shown.length ? `${main} of ${total} ${things}${others}` : `No ${things} match`
       history.replaceState(null, "", location.pathname + query + location.hash)
     }
 
@@ -118,18 +131,27 @@ const options = ({ name, text }: Props["groups"][number]) =>
       apply()
       text.focus()
     })
+    // A wide screen has room for the groups, so they stay open there. The styles hide the summary at the same width.
+    const wide = matchMedia("(min-width: 72rem)")
+    const fold = () => { groups.open = wide.matches }
+    wide.addEventListener("change", fold)
+    fold()
     controls.hidden = false
     apply()
   }
 </script>
 <style>
   .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
-  @media (min-width: 72rem) { .catalog:has(search) { grid-template-columns: 1fr 3fr; } }
+  @media (min-width: 72rem) {
+    .catalog:has(search:not([hidden])) { grid-template-columns: 1fr 3fr; }
+    summary { display: none; }
+  }
   [hidden] { display: none; }
   search label { display: flex; align-items: center; min-block-size: var(--afakt-target-pointer); gap: var(--afakt-docs-content-title-gap); font: var(--afakt-docs-text-body-small); }
   search label span { margin-inline-start: auto; }
   search .text { flex-direction: column; align-items: stretch; }
   search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
+  summary { margin-block: var(--afakt-docs-content-gap-y) var(--afakt-docs-content-title-gap); padding-block: var(--afakt-docs-nav-control-pad-y); font: var(--afakt-docs-text-h5); cursor: pointer; }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
   li a { color: var(--afakt-docs-text-accent); }

@@ -60,6 +60,19 @@ try {
   assert.ok(await page.getByRole("checkbox", { name: /^Need/ }).isChecked())
   assert.ok(await rows.count() < total)
 
+  // On a phone, the filters start closed, and their control says how many are in use.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  assert.ok((await rows.first().boundingBox()).y < 2 * 844, "The first requirement is on the first two screens")
+  assert.ok(await search.isVisible())
+  const filters = page.locator(".catalog summary")
+  assert.equal(await filters.textContent(), "Filters (1 in use)")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 0)
+  await filters.press("Enter")
+  assert.equal(await page.locator(".catalog fieldset:visible").count(), 2)
+  await accessible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
