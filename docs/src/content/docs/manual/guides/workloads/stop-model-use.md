@@ -85,7 +85,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
 
 ## Start again
 
-1. Delete the workloads that you don't trust. Any other one with an LLM profile gets its model back as soon as the server runs.
+1. Before you restart the server, run `afakt workload list --local --plain`. Use the `LLM PROFILE` column to find workloads that selected the profile whose token you changed. A deleted profile can still appear here because the name comes from the workload's boot record. Delete workloads you don't trust. Workloads still running can make model requests again when the server can resolve their saved profile and use its token.
 
 2. Start the server, with its log in a file. If the command ends at once, the file says why:
 

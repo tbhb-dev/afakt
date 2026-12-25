@@ -6,18 +6,196 @@
 package vmprovider //nolint:testpackage // Write the private folder records.
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
 )
+
+const (
+	profileOwner  = "one" // localFolder holds this workload until end.
+	profilePeer   = "two"
+	profileSocket = "private-model-socket"
+	profileLog    = "private-model-log"
+	profileKey    = "private-control-key"
+)
+
+func TestLocalLLMProfile(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		provider, end := localFolder(t)
+		defer end()
+
+		provider.Profile = "claude-code:unrelated"
+		names := rapid.StringMatching(`claude-code:[a-z][a-z0-9-]{0,62}`)
+		want := map[string]string{profileOwner: names.Draw(trial, "name"), profilePeer: ""}
+
+		if rapid.Bool().Draw(trial, "both use models") {
+			want[profilePeer] = "claude-code:secondary"
+		}
+
+		older, newer := time.Now().Add(-time.Hour), time.Now()
+		if rapid.Bool().Draw(trial, "reverse list order") {
+			older, newer = newer, older
+		}
+
+		writeProfileRecord(trial, provider, profileOwner, want[profileOwner], older)
+		writeProfileRecord(trial, provider, profilePeer, want[profilePeer], newer)
+		checkLocalProfiles(trial, provider, want, workload.LocalRunning)
+
+		state := workload.LocalLost
+
+		if rapid.Bool().Draw(trial, "main exits before supervisor") {
+			path := filepath.Join(provider.Folder(profileOwner), exitedRecord)
+
+			err := os.WriteFile(path, []byte("7"), privateFile)
+			if err != nil {
+				trial.Fatal(err)
+			}
+
+			state = workload.LocalExited
+			checkLocalProfiles(trial, provider, want, state)
+		}
+
+		end()
+		checkLocalProfiles(trial, provider, want, state)
+		checkDamagedProfile(trial, provider, want[profilePeer])
+	})
+}
+
+func writeProfileRecord(
+	trial *rapid.T,
+	provider Provider,
+	workloadID, profile string,
+	created time.Time,
+) {
+	trial.Helper()
+
+	var record boot
+
+	record.Spec.Labels, record.Key = map[string]string{idLabel: workloadID}, []byte(profileKey)
+	if profile != "" {
+		record.Model = &Model{Profile: profile, Socket: profileSocket, Log: profileLog}
+	}
+
+	dir := provider.Folder(workloadID)
+	if workloadID == profilePeer {
+		err := os.Mkdir(dir, privateDir)
+		if err != nil {
+			trial.Fatal(err)
+		}
+	}
+
+	err := errors.Join(
+		writeBoot(dir, record),
+		os.Chtimes(filepath.Join(dir, "spec"), created, created),
+	)
+	if err != nil {
+		trial.Fatal(err)
+	}
+}
+
+func checkLocalProfiles(
+	trial *rapid.T,
+	provider Provider,
+	want map[string]string,
+	state workload.LocalState,
+) {
+	trial.Helper()
+
+	found, skipped, err := provider.List()
+	if err != nil || len(found) != len(want) || len(skipped) != 0 || found[0].ID == found[1].ID {
+		trial.Fatalf("list: %+v, %+v, %v", found, skipped, err)
+	}
+
+	for _, item := range found {
+		profile, known := want[item.ID]
+
+		wantState := workload.LocalLost
+		if item.ID == profileOwner {
+			wantState = state
+		}
+
+		if !known || item.State != wantState || item.LLMProfile != profile {
+			trial.Fatalf("want %s %s %q: listed %+v", item.ID, wantState, profile, item)
+		}
+
+		checkProfileRead(trial, provider, item)
+	}
+}
+
+func checkProfileRead(trial *rapid.T, provider Provider, item workload.Local) {
+	trial.Helper()
+
+	view, err := provider.View(item.ID)
+	if err != nil || !reflect.DeepEqual(view.Local, item) || len(view.Damaged) != 0 {
+		trial.Fatalf("list %+v, view %+v, %v", item, view, err)
+	}
+
+	data, err := json.Marshal([]any{item, view})
+	if err != nil {
+		trial.Fatal(err)
+	}
+
+	key := base64.StdEncoding.EncodeToString([]byte(profileKey))
+	for _, secret := range []string{provider.Profile, profileSocket, profileLog, key} {
+		if strings.Contains(string(data), secret) {
+			trial.Fatalf("private data in %s", data)
+		}
+	}
+}
+
+func checkDamagedProfile(trial *rapid.T, provider Provider, peerProfile string) {
+	trial.Helper()
+
+	damageProfileRecord(trial, provider.Folder(profileOwner))
+
+	found, skipped, err := provider.List()
+	if err != nil || len(found) != 1 || len(skipped) != 1 ||
+		skipped[0].Dir != provider.Folder(profileOwner) ||
+		[2]string{found[0].ID, found[0].LLMProfile} != [2]string{profilePeer, peerProfile} {
+		trial.Fatalf("damaged list: %+v, %+v, %v", found, skipped, err)
+	}
+
+	view, err := provider.View(profileOwner)
+
+	if err != nil || view.LLMProfile != "" || len(view.Damaged) == 0 ||
+		view.Damaged[0].Record != "spec" {
+		trial.Fatalf("damaged view: %+v, %v", view, err)
+	}
+}
+
+func damageProfileRecord(trial *rapid.T, dir string) {
+	trial.Helper()
+
+	spec := filepath.Join(dir, "spec")
+
+	var err error
+
+	if rapid.Bool().Draw(trial, "spec missing") {
+		old := time.Now().Add(-time.Hour)
+		err = errors.Join(os.Remove(spec), os.Chtimes(dir, old, old))
+	} else {
+		err = os.WriteFile(spec, []byte("{"), privateFile)
+	}
+
+	if err != nil {
+		trial.Fatal(err)
+	}
+}
 
 func TestList(t *testing.T) {
 	t.Parallel()
