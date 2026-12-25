@@ -15,15 +15,15 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestTaskWithoutAnswer"
+  - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, Lost]
-  - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [explain]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [answers]
 ---
 
 # A running workload is older than afakt
