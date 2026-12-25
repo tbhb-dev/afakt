@@ -21,4 +21,8 @@ x-afakt-verification:
   writer-ends:
     method: test
     level: whole
-    shows: The writer of the pipe ends one second after Ctrl-C. A command that ignores the interrupt sees no end of the input before `exec` ends it.
+    shows: The writer of the pipe ends one second after Ctrl-C. A command that ignores the interrupt sees no end of the input, and `exec` ends it 3 seconds after Ctrl-C.
+  terminate:
+    method: test
+    level: whole
+    shows: The check `writer-ends` passes with a `SIGTERM` to `exec` in place of Ctrl-C too.

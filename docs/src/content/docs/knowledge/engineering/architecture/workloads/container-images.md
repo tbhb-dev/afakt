@@ -6,7 +6,7 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:59:17Z"
+  at: "2026-12-24T08:13:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code:2.1.346
@@ -186,7 +186,7 @@ The worker pulls every image. Neither the supervisor nor the guest ever sees a t
 - **An image in the cache doesn't need a token.** Its digest is enough.
 - **Public images don't need a sign-in,** and the worker doesn't send a token for them.
 
-**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions and [Codespaces](https://docs.github.com/en/codespaces/reference/allowing-your-codespace-to-access-a-private-registry).** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
+**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
 
 ## A project's own image
 

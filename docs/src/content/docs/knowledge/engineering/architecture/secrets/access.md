@@ -6,7 +6,7 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:59:17Z"
+  at: "2026-12-25T01:45:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
@@ -160,4 +160,4 @@ An agent that runs as the same user can start the command. But it can't give a f
 
 ## Open questions
 
-1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows and Codespaces?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.
+1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.

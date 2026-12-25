@@ -6,7 +6,7 @@ x-afakt-id: 01mamxm26defy9f0xm7d8app7q
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T04:59:17Z"
+  at: "2026-12-25T05:30:58Z"
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
@@ -86,4 +86,4 @@ If a `shell` ignores the keyboard, close its terminal window and open a new `she
 
 ### Not built yet
 
-The plan is that only a message from the client ends the input, and never the end of the connection. The code for the new connection to the guest does that already, but no command uses it yet. That comes from reading the code. After Ctrl-C, the command should get the interrupt, and no end of the input. A bug can still [send that end](https://github.com/tbhb-dev/afakt/issues/1548) within 3 seconds of the interrupt.
+The plan is that only a message from the client ends the input, and never the end of the connection. The code for the new connection to the guest does that already, but no command uses it yet. That comes from reading the code. After Ctrl-C or a `SIGTERM`, the command should get the signal, and no end of the input. A bug can still [send that end](https://github.com/tbhb-dev/afakt/issues/1548) within 3 seconds of the signal.
