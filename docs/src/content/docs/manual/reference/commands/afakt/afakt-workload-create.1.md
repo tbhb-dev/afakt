@@ -7,7 +7,7 @@ sidebar:
 description: Create a workload and print its ID.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
