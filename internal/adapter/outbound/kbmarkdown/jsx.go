@@ -42,11 +42,7 @@ func maskAttributes(body []byte, root ast.Node) []byte {
 			continue
 		}
 
-		start, end, ok := commentText(body, pos)
-		if body[pos] == '<' {
-			start, end, ok = tagAttributes(body, pos+1)
-		}
-
+		start, end, ok := hiddenText(body, pos)
 		// Even on failure, do not rescan the contents of an ambiguous
 		// candidate. They remain unchanged for Markdown to interpret.
 		pos = max(pos+1, end)
@@ -120,8 +116,12 @@ func codeRanges(root ast.Node) []text.Index {
 	return ranges
 }
 
-// commentText finds the text of a comment that an expression starts with.
-func commentText(src []byte, pos int) (int, int, bool) {
+// hiddenText finds the attributes of a tag, or the text of a comment in braces.
+func hiddenText(src []byte, pos int) (int, int, bool) {
+	if src[pos] == '<' {
+		return tagAttributes(src, pos+1)
+	}
+
 	text, found := bytes.CutPrefix(src[pos:], []byte("{/*"))
 	if !found {
 		return pos, pos, false

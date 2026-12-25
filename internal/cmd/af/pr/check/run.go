@@ -178,7 +178,8 @@ func (c *checker) checkDocs(ctx context.Context, base string) {
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		c.report.add("knowledge base", "", errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test")))
+		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test"))
+		c.report.add("knowledge base", "", err)
 	}
 }
 

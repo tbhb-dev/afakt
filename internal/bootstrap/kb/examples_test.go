@@ -84,7 +84,8 @@ A summary.
 ## Controls
 ## Residual
 `
-	sharedID = "01maf7ecn2erj8sr8ez3xdmwka"
+	sharedID    = "01maf7ecn2erj8sr8ez3xdmwka"
+	draftStatus = "status: draft"
 )
 
 // ruleExamples has a page for each rule, with a change that the rule reports.
@@ -98,7 +99,7 @@ func ruleExamples() map[kblint.Name]struct{ page, from, to string } {
 			"Z\"}\n---\n[Other](missing.md)\n",
 		},
 		"page.bad-outline":  {exampleFault, "A condition.\n", ""},
-		"page.bad-value":    {exampleGuide, "status: draft", "status: finished"},
+		"page.bad-value":    {exampleGuide, draftStatus, "status: finished"},
 		"page.incomplete":   {exampleFault, "x-afakt-fault-step: run\n", ""},
 		"page.missing-key":  {exampleGuide, "title: Example\n", ""},
 		"page.unknown-key":  {exampleGuide, "title:", "titel: Example\ntitle:"},
@@ -107,7 +108,7 @@ func ruleExamples() map[kblint.Name]struct{ page, from, to string } {
 		"relation.broken": {
 			exampleGuide,
 			"status: draft",
-			"status: draft\nx-afakt-relations: {part-of: [missing.md]}",
+			draftStatus + "\nx-afakt-relations: {part-of: [missing.md]}",
 		},
 		"section.missing":   {exampleFault, "## Cause\n", ""},
 		"threat.wrong-risk": {exampleThreat, "risk: high", "risk: low"},

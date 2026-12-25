@@ -39,7 +39,7 @@ af kb check --format hook <INPUT
 
 Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appear in the test log.
 
-Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk.
+Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk. In `.mdx` pages, it skips comments.
 
 Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
 
@@ -84,7 +84,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 : More than one page declares the same permanent ID (`x-afakt-id`). The finding shows the path of the other page. Assign a distinct ID to the newer page.
 
 `link.broken`
-: A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites, to files that aren't pages, and in the comments of an MDX page.
+: A link points to a missing page. Point it to an existing page. The rule checks local page and record links and site routes without a file extension. It ignores headings after `#`. It also ignores links to other sites and to files that aren't pages.
 
 `page.bad-outline`
 : A heading or block is in the wrong place, or pages with this `type` don't have that section. The finding shows the right order. If more than one section is in the wrong order, only the first gets a finding.
