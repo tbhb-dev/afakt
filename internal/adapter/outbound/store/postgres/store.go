@@ -66,6 +66,7 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 
 	var last error
 
+	// ast-grep-ignore: fault-handling-003 -- Waits for the server to migrate the database, up to the caller's limit.
 	for {
 		err := checkVersion(bounded, database, latest)
 		if err == nil || final(err) {
@@ -141,7 +142,7 @@ func migrateDatabase(ctx context.Context, path string) error {
 		hashtextextended('afakt.migrate.' || current_schema(), 0))`
 
 	//nolint:wrapcheck // Open wraps it.
-	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock, ShowFile: false})
+	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock})
 }
 
 // Connect opens the configured database for the server without exposing

@@ -29,20 +29,29 @@ x-afakt-rules:
     reason: Hosts with and without an override find the same file.
     verification:
       - method: test
-        program: //internal/config:config_test
-        shows: With more than one folder in `XDG_CONFIG_DIRS`, Linux skips a relative one and takes each key from the first file that has it, and Windows finds the file in its known folder.
+        program: //internal/driver/linux/folders:folders_test
+        shows: Linux skips relative entries in `XDG_CONFIG_DIRS`, returns the absolute entries in reverse order, and uses `/etc/xdg` when none is absolute.
+      - method: test
+        program: //internal/driver/windows/folders:folders_test
+        shows: Windows finds the system file in its known folder.
       - method: inspection
-        shows: Without an absolute folder in `XDG_CONFIG_DIRS`, the loader reads `config.toml` in `/etc/xdg/afakt`, and on macOS it reads the one in `/Library/Application Support/dev.afakt`, two folders that a test can't write to.
+        shows: The loader applies each system file in the order the driver returns, so the first absolute entry in `XDG_CONFIG_DIRS` that sets a key wins. On macOS the loader reads the system file in `/Library/Application Support/dev.afakt`.
   configuration-004:
     level: must
     rule: Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On macOS, ignore `XDG_*` and read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. On Windows, read `%APPDATA%\afakt\config.toml` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) instead.
     reason: The user file has a predictable location on each system.
     verification:
       - method: test
-        program: //internal/config:config_test
-        shows: Linux reads the user file from `XDG_CONFIG_HOME`, or from `.config` in the home folder if that path is relative, macOS reads its own folder and no `XDG_*` one, and Windows finds the file in its known folder.
+        program: //internal/driver/linux/folders:folders_test
+        shows: Linux finds the user file in `XDG_CONFIG_HOME` when it is absolute and in `.config` in the home folder when it is empty or relative.
+      - method: test
+        program: //internal/driver/macos/folders:folders_test
+        shows: macOS finds the user file in `Library/Application Support/dev.afakt` in the home folder.
+      - method: test
+        program: //internal/driver/windows/folders:folders_test
+        shows: Windows finds the user file in its known folder.
       - method: inspection
-        shows: On Linux, an `XDG_CONFIG_HOME` that's unset or empty leads to `.config` in the home folder, as a relative one does.
+        shows: An unset `XDG_CONFIG_HOME` counts as empty on Linux, and the macOS lookup reads only `HOME`.
   configuration-005:
     level: must
     rule: Accept in layer 4 only keys explicitly marked safe for repository configuration.
@@ -180,9 +189,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/config:config_test
-        shows: The keys of all system files add up, a table keeps the defaults of the keys that a file leaves out, and a list in a file replaces the default one.
+        shows: A table keeps the defaults of the keys that a file leaves out, and a list in a file replaces the default one.
       - method: inspection
-        shows: An empty list in a file leaves the setting empty, and doesn't bring back the list from the layer below.
+        shows: The keys of all system files add up. An empty list in a file leaves the setting empty, and doesn't bring back the list from the layer below.
   configuration-022:
     level: must
     rule: Record the layer and the normalized source for each winning leaf value.
@@ -283,7 +292,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //test/e2e/afakt:afakt_test
-        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` print their text and succeed.
+        shows: With a broken file in `AFAKT_CONFIG`, `afakt --version`, `afakt config --help`, and the same two options of `afakt-server` and `afakt-worker` print their text and succeed.
       - method: inspection
         shows: The `version` command and the help of every other command print their text without a call of the loader.
   configuration-035:
@@ -319,14 +328,12 @@ x-afakt-rules:
         shows: The database file in `run` is `server.db`.
   configuration-038:
     level: must
-    rule: On Windows, save contexts beside the user file. Use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections.
+    rule: On Windows, use `%LOCALAPPDATA%\afakt` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders) for workload disks and other data, with `state`, `cache`, and `logs` beneath it.
     reason: Disks and other large data stay on the computer, even if the user's profile is on a network share.
     verification:
       - method: test
         program: //internal/driver/windows/folders:folders_test
         shows: Data, `state`, `cache`, and `logs` are in the known folder for local data, whatever `LOCALAPPDATA` and the `XDG_*` variables say.
-      - method: inspection
-        shows: Contexts are in the folder of the user file, and a local connection between programs of afakt is a named pipe.
   configuration-039:
     level: must
     rule: On Windows, keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs` in the [known folder](../../content/docs/knowledge/engineering/guides/configuration.md#windows-folders).
@@ -344,6 +351,23 @@ x-afakt-rules:
         shows: The path of the control socket fits the limit, and the sockets stay in one place whatever `TMPDIR` says.
       - method: inspection
         shows: The control socket of a local workload is `afakt/ID/control` in the folder that macOS gives the user for temporary files.
+  configuration-041:
+    level: must
+    rule: On Windows, save contexts beside the user file.
+    reason: A person finds the contexts and the settings of the client in one folder.
+    verification:
+      - method: inspection
+        shows: From the first command that saves a context, the code writes it to the folder that has the user file.
+  configuration-042:
+    level: must
+    rule: On Windows, if `server.socket` names a path, make `afakt-server` listen on a Unix domain socket there. The path may have at most 107 bytes. Without the setting, the server starts with TCP alone. The control socket that a workload's supervisor opens is a separate one, and this rule says nothing about it.
+    reason: A client connects to the server's socket in the same way on every system. Windows has 108 bytes for the path, and one ends it.
+    verification:
+      - method: test
+        program: //internal/driver/windows/folders:folders_test
+        shows: The folder lookup leaves the default socket empty. Windows accepts a Unix socket path of 107 bytes and rejects one of 108 bytes.
+      - method: inspection
+        shows: On Windows, the server opens `server.socket` as a Unix domain socket and not as a named pipe, a path of more than 107 bytes is an error before that, and without the setting the server listens on TCP alone.
 x-afakt-exceptions:
   - Help and version skip configuration file discovery.
 x-afakt-relations:

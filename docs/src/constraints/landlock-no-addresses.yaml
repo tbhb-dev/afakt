@@ -4,11 +4,13 @@ sources:
   - resource: https://docs.kernel.org/userspace-api/landlock.html
     title: Landlock, network rules
 x-afakt-id: 01majv3fanfby84s9pjckqd398
-x-afakt-constraint-status: draft
+x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: Linux
   fact: doesn't provide limits on network addresses in Landlock, only on ports
 x-afakt-consequence: A program that may use a port can use it with every address. Limits on addresses need another place, such as the host.
 x-afakt-platforms:
+  - macOS
   - Linux
+  - Windows
 x-afakt-look-again: A new version of Landlock

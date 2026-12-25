@@ -4,7 +4,8 @@
 """D2 diagrams for tbhb-dev repositories: SVG and PNG renders committed
 beside their sources, and a test that fails when they are stale.
 
-Consumers load only `@afakt_rules_d2//:defs.bzl`.
+Consumers load only `@afakt_rules_d2//:defs.bzl`. `//:renderer` holds the
+JavaScript renderer for sites that draw diagrams during a build.
 """
 
 module(

@@ -50,7 +50,8 @@ func Create(path string) error {
 // LimitSocket refuses a socket's path that has more than limit bytes.
 func LimitSocket(path string, limit int) error {
 	if len(path) > limit {
-		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, limit, os.ErrInvalid)
+		return fmt.Errorf("socket %q has %d bytes and exceeds the %d-byte limit: %w",
+			path, len(path), limit, os.ErrInvalid)
 	}
 
 	return nil

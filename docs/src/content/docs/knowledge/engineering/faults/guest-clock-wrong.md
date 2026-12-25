@@ -1,27 +1,31 @@
 ---
 type: Fault
 title: A guest's clock is wrong
-description: The clock in a workload differs from the computer's, because afakt sets it once, when the workload starts.
+description: The clock in a workload can differ from the computer's after sleep or a change to the host clock.
 x-afakt-id: 01mamws916fn0t65e51dn6f3yq
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T21:05:00Z"
+  at: "2026-12-25T01:45:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-response: none
+x-afakt-fault-response: recover
 x-afakt-fault-severity: 1
 x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchSyncsClockAfterSleep"
+    shows: stand-in
+  - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchLogsClockRefusal"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [prepare]
   - file: internal/adapter/supervisor/guest.go
     names: [syncClock]
+  - file: internal/adapter/supervisor/save.go
+    names: [Watch]
   - file: internal/support/guestconn/credentials.go
     names: [selfSigned]
   - file: internal/adapter/inbound/llmproxy/ca.go
@@ -32,9 +36,9 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | None | 1 | 4 | 4 | Read in code | No |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 1 | 4 | 4 | Read in code | Stand in |
 
-afakt sets a guest's clock once, right after the guest has connected, and never again. From then on, only the guest's kernel counts the time.
+afakt sets the guest's clock at startup. While the workload runs, the supervisor can send the current time again when the host clock jumps.
 
 ## Effect
 
@@ -54,7 +58,7 @@ With a network, some connections would fail, but not all:
 - **The Mac slept.** The guest's clock probably stands still during sleep. Nobody has tried this with afakt. [Another project](https://github.com/rderaison/bromure/issues/64) that uses the same framework from Apple measured it: after a sleep of 806 seconds, the guest was 804 seconds behind.
 - **Someone corrected the Mac's clock** after the workload had started, or the Mac did it by itself.
 
-Probability is 4, because laptops [sleep daily](mac-sleeps.md). From reading the code, afakt sets the clock only once. It also sends whole seconds, so a guest can start up to a second behind.
+Probability is 4, because laptops [sleep daily](mac-sleeps.md). If a timestamp arrives late, the guest sets its clock to an earlier time than the host shows.
 
 A test at `34fcbfc18` checked both kinds of afakt's own certificates at other times, for the first two rows of the table. The other two rows say how certificates and signatures work in general.
 
@@ -66,13 +70,15 @@ For the two connections of afakt's own, the long validity of the certificates.
 
 ## Detection
 
-None from afakt. In the workload, a program may say that a certificate isn't valid yet.
+After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program may refuse a certificate that isn't valid yet. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+An answered health check lets the supervisor send one `syncClock` request. It then waits five seconds before the next check. If the guest stops answering, the checks get farther apart. A failed or stale clock result leaves the correction due after the next answered check. If the guest refuses the time for a reason other than a timeout or `too_many_calls`, the supervisor logs one line for that episode rather than one line for each try.
+
+The stand-in test simulates host clock changes and compares the time the guest applied with host time one virtual minute later.
 
 ### What to do
 
@@ -80,4 +86,4 @@ Compare `afakt workload exec --local ID -- date -u` with `date -u` on the Mac. A
 
 ### Not built yet
 
-The plan is that the supervisor sets the clock at the start of each new session with the guest. That doesn't help after a sleep, because the session goes on. Nobody has decided how to correct the clock then.
+The real Mac sleep measurement remains open in tbhb-dev/afakt#1429.

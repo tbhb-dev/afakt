@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:62a5b28813a5f903
     at: "2026-12-24T02:47:06Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -24,7 +24,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The program `afakt-worker` is still a plan. Today, `afakt` runs the worker, with a command of its own, and the server doesn't start one.
+The program `afakt-worker` only answers health checks today. You can start it with either worker command or run it directly.
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 
@@ -54,7 +54,7 @@ Use the database for fenced and queryable records. Temporal holds timers and tur
 
 ### Names of long-running programs
 
-Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The program `afakt-worker` is still a plan. Today, `afakt` contains the worker. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
+Services and containers start `afakt-server` and `afakt-worker` directly. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
 
 | What | Name |
 | --- | --- |

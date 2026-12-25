@@ -92,7 +92,7 @@ x-afakt-rules:
         shows: A file that takes standard output gets the whole result, and no part of the result is on standard error.
   ux-cli-human-013:
     level: must
-    rule: Write error diagnostics to standard error.
+    rule: Write diagnostics, such as errors and warnings, to standard error.
     reason: Diagnostics can appear even when the result goes to a file.
     verification:
       - method: test
@@ -106,9 +106,9 @@ x-afakt-rules:
         shows: The script for `afaktup` keeps errors apart from results, too.
       - method: test
         program: //test/e2e/release-list:release-list_test
-        shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty.
+        shows: When `release-list` or `release-root` refuses a call, its error is on standard error and standard output is empty, and the warning about a file that `release-list` keeps is on standard error, too.
       - method: inspection
-        shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and no command writes a diagnostic to standard output itself.
+        shows: Every program with a command tree gives `cmdutil.Exit` its standard error, and each message of a command that isn't a result, such as a warning or a hint, is on standard error, and never on standard output.
   ux-cli-human-014:
     level: must
     rule: Send progress to standard error.
@@ -181,11 +181,13 @@ x-afakt-rules:
         shows: For each question, the `--help` text has a flag that answers it, and a run with that flag doesn't ask.
   ux-cli-human-024:
     level: must
-    rule: Require explicit confirmation before a destructive action.
-    reason: A reader can cancel before the command makes changes.
+    rule: Ask for confirmation when, and only when, a command deletes or overwrites more than what it names. What it names includes what belongs only to that thing, as `afakt workload delete` deletes the workload's files with it. If `ux-cli-human-022` doesn't allow the question, refuse, and name the flag from `ux-cli-human-023` that answers it.
+    reason: The name already says what goes, and a reader can still cancel anything beyond it.
     verification:
       - method: inspection
-        shows: A command that deletes or overwrites data changes nothing until a person says yes to its question or passes a flag that stands for the yes.
+        shows: A command that deletes or overwrites only what its arguments name, with what belongs only to it, does so without a question, and one that deletes or overwrites more changes nothing until a person says yes or passes a flag that stands for the yes.
+      - method: inspection
+        shows: Where a question is necessary but `ux-cli-human-022` doesn't allow it, a run without the flag that stands for the yes fails before it deletes or overwrites anything, and its error message includes the flag.
   ux-cli-human-025:
     level: must
     rule: Use a pager only when its output connects to a terminal.
@@ -209,7 +211,7 @@ x-afakt-rules:
         shows: With standard error in a file, a long operation writes its progress there in whole lines, without a carriage return.
   ux-cli-human-028:
     level: must
-    rule: "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, such as `--llm claude-code:primary`, or where a convention exists already, such as for an image reference."
+    rule: "Pass each distinct value as its own argument, such as `afakt llm profile create claude-code primary`, and don't join two values into one argument. A joined value is fine in a flag for one existing item, or where a convention exists already, such as for an image reference."
     reason: Separate arguments don't need a syntax of their own, and a shell can quote and complete each value.
     verification:
       - method: inspection
@@ -230,6 +232,8 @@ x-afakt-rules:
         shows: "`CheckTree` accepts the names in `afaktup` as well."
       - method: inspection
         shows: No flag, help text, manual page, or message says `gateway` for the LLM gateway without `LLM` or `llm` before it, and neither does the name of a command in a program without `CheckTree` or a word that a change adds to its lists.
+      - method: inspection
+        shows: The page of a planned command also calls the LLM gateway `llm`, and may use words that the lists of `CheckTree` don't have yet, because the change that builds the command adds them.
 x-afakt-relations:
   see-also:
     - ../engineering/standards.yaml

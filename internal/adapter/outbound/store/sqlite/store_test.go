@@ -24,7 +24,7 @@ import (
 func TestStore(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)"
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
@@ -45,7 +45,7 @@ func TestProperties(t *testing.T) {
 	path := filepath.Join(
 		t.TempDir(),
 		"store.db",
-	) + "?_pragma=busy_timeout(5000)&_pragma=synchronous(0)"
+	) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	database := storetest.OpenSQL(t, "sqlite", path)
 	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
 }
@@ -126,6 +126,31 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	})
 
 	return store
+}
+
+func TestCopy(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	from, target := filepath.Join(folder, "with #1, 100%20"), filepath.Join(folder, "it's new")
+
+	err := sqlite.Copy(t.Context(), from, target)
+
+	files, _ := os.ReadDir(folder)
+	if err == nil || strings.Contains(err.Error(), "mode=") || len(files) != 0 {
+		t.Errorf("without a database: %v, and it made %v", err, files)
+	}
+
+	_, created := storetest.OpenSQL(t, "sqlite", from).
+		ExecContext(t.Context(), "CREATE TABLE kept (id integer)")
+	copied := sqlite.Copy(t.Context(), from, target)
+	_, used := storetest.OpenSQL(t, "sqlite", target).
+		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
+
+	err = errors.Join(created, copied, used)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // openerEnv makes TestOpener open the databases that its input names.

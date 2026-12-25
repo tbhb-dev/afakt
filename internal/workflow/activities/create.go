@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // ResourceWorkloads creates independent resources through the workloads table.
@@ -182,22 +183,38 @@ func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) (po
 // have looked for a guest before that attempt launched one. In any other state, the
 // next attempt adopts the guest, or DestroyWorkload ends it. A check before the
 // launch wouldn't do, because the cleanup can still come between the two.
-func (a ResourceWorkloads) withdraw(
-	ctx context.Context, item workload.Workload, guest port.Guest,
-) {
+func (a ResourceWorkloads) withdraw(ctx context.Context, item workload.Workload, guest port.Guest) {
+	err := a.endLate(ctx, item, guest)
+	if err != nil {
+		// Not faults.Call: it needs a time limit, and the provider's stop doesn't keep one from its caller.
+		faults.LogReporter{Log: slog.Default()}.Report(ctx, faults.Report{
+			Fault:     faults.CreateFinishesLate,
+			Subject:   item.ID,
+			State:     faults.Unresolved,
+			Since:     time.Now(),
+			Tries:     1,
+			LastError: err.Error(),
+			Source:    "workload.withdraw",
+		})
+	}
+}
+
+// endLate reads the workload, and ends the guest if the workload is ending or has ended.
+func (a ResourceWorkloads) endLate(
+	ctx context.Context,
+	item workload.Workload,
+	guest port.Guest,
+) error {
 	record, err := a.Store.ReadWorkload(ctx, item.ID)
 	if err != nil {
-		slog.WarnContext(ctx, "late guest may remain: can't read the workload",
-			"workload", item.ID, "reason", err)
-
-		return
+		return fmt.Errorf("read the workload: %w", err)
 	}
 
 	ending := []workload.State{
 		workload.WorkloadTerminating, workload.WorkloadTerminated, workload.Lost,
 	}
 	if !slices.Contains(ending, record.Workload.State) {
-		return
+		return nil
 	}
 
 	if guest != nil {
@@ -207,9 +224,10 @@ func (a ResourceWorkloads) withdraw(
 	}
 
 	if err != nil {
-		slog.WarnContext(ctx, "late guest may remain: can't end it",
-			"workload", item.ID, "reason", err)
+		return fmt.Errorf("end the virtual machine: %w", err)
 	}
+
+	return nil
 }
 
 // final marks a failure that another attempt can't fix.

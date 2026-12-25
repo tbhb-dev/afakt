@@ -50,6 +50,7 @@ const (
 	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
+	loopbackIP   = "127.0.0.1"
 
 	defaultSocket = "/default.sock"
 )
@@ -472,20 +473,6 @@ func TestServerSocket(t *testing.T) {
 			t.Errorf("%q: got %q, %v, want %q", file, cfg.Server.Socket, err, want)
 		}
 	}
-
-	server := config.Server{
-		API: "127.0.0.1", Socket: socket + strings.Repeat("s", 103-len(socket)),
-		UnauthenticatedBinds: []string{"loopback", "unix"},
-	}
-	fits := server.Validate()
-
-	// The longest path has 103 bytes on a Mac, and 107 on Linux and Windows.
-	server.Socket += "12345"
-
-	err := server.Validate()
-	if fits != nil || !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("103 bytes: %v, 108 bytes: %v", fits, err)
-	}
 }
 
 func TestLocal(t *testing.T) {
@@ -567,6 +554,39 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 }
 
+func TestServerLongSocket(t *testing.T) {
+	t.Parallel()
+
+	// Windows needs a volume, and 103 bytes fits on all three systems.
+	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+	server := config.Server{
+		API:                  loopbackIP,
+		Socket:               root + strings.Repeat("s", 103-len(root)),
+		UnauthenticatedBinds: []string{"loopback", "unix"},
+	}
+	if err := server.Validate(); err != nil {
+		t.Errorf("103 bytes: %v", err)
+	}
+
+	server.Socket += "12345"
+
+	err := server.Validate()
+	if err == nil || !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
+
+		return
+	}
+
+	// The message quotes the path, which doubles each backslash on Windows.
+	named := fmt.Sprintf("%q has %d bytes", server.Socket, len(server.Socket))
+
+	for _, want := range []string{named, "-byte limit", "server.socket"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("long socket error %q missing %q", err, want)
+		}
+	}
+}
+
 func checkListeners(t *testing.T, defaults config.Server) {
 	t.Helper()
 
@@ -574,7 +594,7 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		host    string
 		allowed bool
 	}{
-		{"127.0.0.1", true},
+		{loopbackIP, true},
 		{"::1", true},
 		{"100.64.0.0", true},
 		{"100.127.255.255", true},

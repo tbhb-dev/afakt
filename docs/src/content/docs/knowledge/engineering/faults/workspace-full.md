@@ -38,7 +38,7 @@ Programs in the workload fail to write. Work stops until someone deletes files. 
 
 A large repository or build. How often work needs more is a guess.
 
-The main command of `run` uses the same disk. This comes from reading the code.
+The main command of `run` uses the same disk. Copying a repository with `create --repo` needs room there for the bundle, Git objects, and checked-out files. If a write fails, the [copy fails](repository-copy-fails.md#handling) and `create` deletes the workload. These cases come from reading the code.
 
 ## Prevention
 
@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-None from afakt. The program that failed to write reports it.
+None from afakt. The program that failed to write reports it, such as with `No space left on device`. A full [system disk](system-disk-full.md) can give the same error.
 
 ## Handling
 

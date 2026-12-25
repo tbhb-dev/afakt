@@ -267,7 +267,7 @@ func TestExecLostOutput(t *testing.T) {
 	status, err := exec.ReadFrame()
 	failed := <-done
 
-	if string(frame.Data) != "kept" || !errors.Is(err, guestconn.ErrLost) ||
+	if string(frame.Data) != "kept" || !errors.Is(err, guestconn.ErrOutputLost) ||
 		errors.Is(err, io.EOF) || !errors.Is(failed, io.ErrShortWrite) {
 		t.Errorf("got %q, and then %v, %v; the guest: %v", frame.Data, status, err, failed)
 	}
@@ -288,6 +288,7 @@ func TestExecDamagedLog(t *testing.T) {
 
 			return nil
 		},
+		"bare end": func(log *tasklog.Log, _ string) error { log.Fail(io.EOF); return nil }, //nolint:nlreturn // Short.
 	} {
 		dir := t.TempDir()
 
@@ -309,7 +310,7 @@ func TestExecDamagedLog(t *testing.T) {
 		}
 
 		failed := <-done
-		if damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrLost) {
+		if damaged != nil || failed == nil || !errors.Is(err, guestconn.ErrOutputLost) {
 			t.Error(name, "got", err, "the guest:", failed, damaged)
 		}
 
@@ -376,7 +377,7 @@ func checkLostOutputWaits(t *testing.T, end func(*guestconn.Exec, context.Cancel
 			got = append(got, frame.Data...)
 		}
 
-		if !bytes.Equal(got, bytes.Repeat(part, 9)) || !errors.Is(err, guestconn.ErrLost) {
+		if !bytes.Equal(got, bytes.Repeat(part, 9)) || !errors.Is(err, guestconn.ErrOutputLost) {
 			t.Errorf("got %d of %d bytes, and then %v", len(got), 9*len(part), err)
 		}
 	}

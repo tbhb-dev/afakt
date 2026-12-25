@@ -51,6 +51,12 @@ func send(writer http.ResponseWriter, data string) {
 func TestSilence(t *testing.T) {
 	t.Parallel()
 
+	stay := func(_ http.ResponseWriter, req *http.Request) { <-req.Context().Done() }
+	other := httptest.NewServer(http.HandlerFunc(stay))
+	t.Cleanup(other.Close)
+
+	leave := http.RedirectHandler(other.URL, http.StatusFound).ServeHTTP
+
 	for name, item := range map[string]struct {
 		limit  time.Duration
 		answer http.HandlerFunc
@@ -64,16 +70,13 @@ func TestSilence(t *testing.T) {
 				send(writer, "x")
 			}
 		}, "xxxxxxxx", nil},
-		"before the answer": {limit, func(_ http.ResponseWriter, req *http.Request) {
-			<-req.Context().Done()
-		}, "", faults.ErrSilent},
+		"before the answer": {limit, stay, "", faults.ErrSilent},
+		"after a redirect":  {limit, leave, "", faults.ErrSilent},
 		"in the body": {limit, func(writer http.ResponseWriter, req *http.Request) {
 			send(writer, "x")
 			<-req.Context().Done()
 		}, "x", faults.ErrSilent},
-		"at the limit": {silence / 3, func(_ http.ResponseWriter, req *http.Request) {
-			<-req.Context().Done()
-		}, "", context.DeadlineExceeded},
+		"at the limit": {silence / 3, stay, "", context.DeadlineExceeded},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -97,6 +100,25 @@ func TestSilence(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A caller that cancels gets that, and not a silent connection.
+func TestSilenceCanceled(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	_ = faults.Call(ctx, options(nil, 1, limit), func(ctx context.Context) error {
+		_, err := get(ctx, t, func(_ http.ResponseWriter, req *http.Request) {
+			cancel()
+			<-req.Context().Done()
+		})
+		if !errors.Is(err, context.Canceled) || errors.Is(err, faults.ErrSilent) {
+			t.Errorf("got %v, want only the cancel", err)
+		}
+
+		return err
+	})
 }
 
 // closer notes that somebody closed a request's body.

@@ -95,7 +95,7 @@ The workspace and home disks belong to the run user. A main process with another
 
 ## Landlock
 
-[Landlock](https://docs.kernel.org/userspace-api/landlock.html) is a part of the Linux kernel. A process gives it a list of allowed files and ports, and from then on the kernel refuses everything else that Landlock knows. The limits apply to all children too, and no process can remove them.
+[Landlock](https://docs.kernel.org/userspace-api/landlock.html) is a part of the Linux kernel. A process gives it a list of allowed files and ports, and from then on the kernel refuses everything else that Landlock knows. Children of the process get the same limits, and no process can remove them.
 
 A small [launcher](container-init.md#the-launcher) applies the rules in the container, right before the program starts. It already runs with the user and the limits of the task. The program then replaces it, so signals and exit codes work as before.
 
@@ -287,7 +287,7 @@ For that reason, a container with the Docker add-on counts as `privileged` for a
 ## Tests that have to pass
 
 - **Each layer, with a program that attacks it.** It writes outside the allowed folders and connects to a reserved port. It signals another task, reads that task's memory, environment, and terminal, and mounts a file system.
-- **Nothing in the container leads to afakt's own files.** Root can't move or change `/.afakt`, a link in the place of a writable folder stops the start, and no path leads to the logs of tasks.
+- **A container can't get at afakt's own files.** Root can't move or change `/.afakt`, a link in the place of a writable folder stops the start, and no path leads to the logs of tasks.
 - **Every harness** finishes a real task under `common`.
 - **Common programs run as launches.** Examples are Chrome, Playwright, Puppeteer, npm, pip, Git over SSH, a development server, PostgreSQL, the debugger of Node.js, and Docker with Compose.
 - **Codex with a terminal of its own.** One of its tools has an option for that.

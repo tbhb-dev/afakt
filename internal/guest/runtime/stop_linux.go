@@ -4,6 +4,8 @@
 package runtime
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,11 +18,14 @@ import (
 // killWait is how long killed processes have to leave their cgroups.
 const killWait = time.Second
 
+var errSurvived = errors.New("killed processes still run")
+
 // StopContainers ends every process in every container, including the commands
 // that exec started. It sends TERM, then kills what's left after grace.
 // root is the cgroup file system. Only containers have a cgroup below it: PID 1
-// and its daemons stay in the root cgroup.
-func StopContainers(root string, grace time.Duration) {
+// and its daemons stay in the root cgroup. It's an error if a process outlives
+// the kill, because that one may still write.
+func StopContainers(root string, grace time.Duration) error {
 	for _, pid := range members(root) {
 		process, err := os.FindProcess(pid)
 		if err == nil {
@@ -29,7 +34,7 @@ func StopContainers(root string, grace time.Duration) {
 	}
 
 	if emptied(root, grace) {
-		return
+		return nil
 	}
 
 	// cgroup.kill takes the whole subtree at once, so a fork can't slip past.
@@ -40,7 +45,11 @@ func StopContainers(root string, grace time.Duration) {
 		}
 	}
 
-	emptied(root, killWait)
+	if !emptied(root, killWait) {
+		return fmt.Errorf("%w: %v", errSurvived, members(root))
+	}
+
+	return nil
 }
 
 // emptied waits up to limit for every container process to end.

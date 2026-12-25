@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -32,12 +33,17 @@ const (
 	postProfile = "POST /api/v1/llm-profiles"
 	listProfile = "GET /api/v1/llm-profiles"
 	viewProfile = listProfile + "/"
+	onePath     = " /api/v1/llm-profiles/"
+	patchOne    = "PATCH" + onePath + primary
+	deleteOne   = "DELETE" + onePath + primary
+	goodTag     = `"` + profileID + `:1"`
 	created     = "create project_1 claude-code primary " + secretID
 	viewed      = "get project_1 "
 	viewedID    = viewed + profileID
 	notAllowed  = "not-allowed"
 	wrongSecret = `"field":"secret_id"`
 	internal    = `"code":"internal-error"`
+	goodPatch   = `[{"op":"replace","path":"/secret_id","value":"` + suffix + `"}]`
 	good        = `{"provider":"claude-code","name":"primary","secret_id":"` + suffix + `"}`
 )
 
@@ -64,6 +70,21 @@ func (f fakeProfiles) Get(
 	ctx context.Context, project string, key llmprofile.Lookup,
 ) (llmprofile.View, error) {
 	return f(ctx, "get "+project+" "+key.ID+strings.Trim(key.Ref.String(), ":"))
+}
+
+func (f fakeProfiles) Update(
+	ctx context.Context, project string, key llmprofile.Lookup,
+	id string, revision uint64, to string,
+) (llmprofile.View, error) {
+	return f(ctx, fmt.Sprintf("update %s %s %s %d %s", project, key.Ref, id, revision, to))
+}
+
+func (f fakeProfiles) Delete(
+	ctx context.Context, project string, key llmprofile.Lookup, id string, revision uint64,
+) error {
+	_, err := f(ctx, fmt.Sprintf("delete %s %s %s %d", project, key.Ref, id, revision))
+
+	return err
 }
 
 // profileView has the state and the reason that the name of a codex profile asks for.
@@ -144,7 +165,9 @@ func profileTests() []profileTest {
 	for name := range strings.FieldsSeq(`not-loaded unavailable--secret-store-locked
 		unavailable--secret-store-denied unavailable--secret-store-unavailable
 		unavailable--audit-unavailable needs-rotation--secret-needs-rotation
-		needs-rotation--secret-missing secret-deleted--secret-deleted`) {
+		needs-rotation--secret-missing secret-deleted--secret-deleted
+		ready--secret-refused not-loaded--secret-refused
+		unavailable--secret-store-unanswered`) {
 		want := strings.ReplaceAll(`"state":"`+name+`"`, "--", `","state_reason":"`)
 		tests = append(tests, profileTest{
 			viewProfile + "codex:" + name, "", nil, 200, want, viewed + "codex:" + name,
@@ -264,6 +287,146 @@ func TestLLMProfileList(t *testing.T) {
 	}
 }
 
+type changeTest struct {
+	target, tag, body string
+	err               error
+	status            int
+	want, calls       string
+}
+
+// changeTests has the requests that reach the service.
+func changeTests() []changeTest {
+	const (
+		one      = "project_1 " + primary + " " + profileID + " 1"
+		update   = "update " + one + " " + secretID
+		remove   = "delete " + one
+		notFound = "profile-not-found"
+		stale    = "revision-mismatch"
+	)
+
+	padded := goodPatch + strings.Repeat(" ", 64<<10-len(goodPatch))
+
+	return []changeTest{
+		{patchOne, goodTag, goodPatch, nil, 200, `"ref":"claude-code:primary"`, update},
+		{patchOne, goodTag, padded, nil, 200, profileID, update},
+		{patchOne, goodTag, goodPatch, llmprofile.ErrNotFound, 404, notFound, update},
+		{patchOne, goodTag, goodPatch, llmprofile.ErrStale, 412, stale, update},
+		{patchOne, goodTag, goodPatch, secret.ErrNotFound, 404, "secret-not-found", update},
+		{patchOne, goodTag, goodPatch, llmprofile.ErrSecretTypeMismatch, 422, wrongSecret, update},
+		{patchOne, goodTag, goodPatch, errStorage, 500, internal, update},
+		{deleteOne, goodTag, "", nil, 204, "", remove},
+		{deleteOne, goodTag, "", llmprofile.ErrNotFound, 404, notFound, remove},
+		{deleteOne, goodTag, "", llmprofile.ErrStale, 412, stale, remove},
+		{deleteOne, goodTag, "", errStorage, 500, internal, remove},
+	}
+}
+
+// refusedChanges has the requests that never reach the service.
+func refusedChanges() []changeTest {
+	const isLarge = "request-too-large"
+
+	padded := goodPatch + strings.Repeat(" ", 64<<10+1-len(goodPatch))
+	tests := append(make([]changeTest, 0, 64),
+		changeTest{patchOne, goodTag, padded, nil, 413, isLarge, ""},
+		changeTest{patchOne, goodTag, strings.Repeat("[", 64<<10+1), nil, 413, isLarge, ""},
+	)
+
+	for _, target := range []string{patchOne, deleteOne} {
+		other := strings.TrimSuffix(target, primary)
+		tests = append(tests,
+			changeTest{target, "", goodPatch, nil, 428, "precondition-required", ""},
+			changeTest{other + secretID, goodTag, goodPatch, nil, 404, "id-prefix-mismatch", ""},
+			changeTest{other + "codex:Bad", goodTag, goodPatch, nil, 400, invalid, ""},
+			changeTest{target + "?dry_run=true", goodTag, goodPatch, nil, 400, invalid, ""},
+		)
+
+		// The last one becomes two fields.
+		for _, tag := range []string{
+			" ", "*", "W/" + goodTag, goodTag + ", " + goodTag, `"` + goodTag, `":1"`,
+			strings.Trim(goodTag, `"`), `"` + profileID + `"`, `"` + suffix + `:1"`,
+			`"` + secretID + `:1"`, `"` + profileID + `:"`, `"` + profileID + `:0"`,
+			`"` + profileID + `:01"`, `"` + profileID + `:+1"`, `"` + profileID + `:-1"`,
+			`"` + profileID + `:9223372036854775808"`, goodTag + "\r\nIf-Match: " + goodTag,
+		} {
+			tests = append(tests,
+				changeTest{target, tag, goodPatch, nil, 400, `"field":"If-Match"`, ""})
+		}
+	}
+
+	one := strings.Trim(goodPatch, "[]")
+	swap := func(old, other string) string { return strings.Replace(goodPatch, old, other, 1) }
+
+	for _, body := range []string{
+		"", "null", "[]", "[null]", one, "[" + one + "," + one + "]", goodPatch + "[]", goodPatch[1:],
+		swap("/secret_id", "/name"), swap("replace", "remove"), swap(`"op":"replace",`, ""),
+		swap(`"path":"/secret_id",`, ""), swap(`,"value":"`+suffix+`"`, ""),
+		swap(`"`+suffix+`"`, "null"), swap(suffix, profileID), swap(suffix, madeUp),
+		swap(suffix, "\xff"), swap("{", `{"from":"/name",`), swap("{", `{"op":"replace",`),
+	} {
+		tests = append(tests, changeTest{patchOne, goodTag, body, nil, 400, invalid, ""})
+	}
+
+	return tests
+}
+
+// send sends the body without its length, so that only reading it tells the size. It
+// returns the status, the header fields that every answer sets, and the body.
+func (c changeTest) send(conn net.Conn) (int, string, string) {
+	header, body := "Transfer-Encoding: chunked", "0\r\n\r\n"
+	if c.tag != "" {
+		header += "\r\nIf-Match: " + c.tag
+	}
+
+	if c.body != "" {
+		body = fmt.Sprintf("%x\r\n%s\r\n%s", len(c.body), c.body, body)
+	}
+
+	status, fields, answer := sendWith(conn, c.target, header, body)
+
+	return status, fmt.Sprint(fields["Cache-Control"], fields["Content-Type"], fields["Etag"]),
+		strings.TrimSuffix(answer, "<nil>")
+}
+
+func TestLLMProfileChanges(t *testing.T) {
+	t.Parallel()
+
+	fails, calls := error(nil), ""
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	headers := map[int]string{
+		200: "[no-store] [application/json] [" + goodTag + "]", 204: "[no-store] [] []",
+	}
+	srv := startProfiles(t, "unix", os.Geteuid(),
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			calls += call
+
+			return profileView(""), fails
+		})
+
+	for _, test := range append(changeTests(), refusedChanges()...) {
+		fails, calls = test.err, ""
+		status, got, body := test.send(srv.dial(t))
+
+		if status != test.status || calls != test.calls || !strings.Contains(body, test.want) ||
+			got != cmp.Or(headers[status], "[no-store] [application/problem+json] []") {
+			t.Errorf("%.300s: got %d %s %s after %q", fmt.Sprint(test), status, got, body, calls)
+		}
+
+		if status != http.StatusNoContent {
+			checkAnswer(t, checker, "LLMProfile", status, body)
+		}
+	}
+
+	requireOK(t, srv.stop())
+
+	logs := srv.logs.String()
+	if strings.Count(logs, "change LLM profile") != 1 ||
+		strings.Count(logs, "delete LLM profile") != 1 || strings.Contains(logs, madeUp) {
+		t.Errorf("want one failed change, one failed deletion, and no cause in the log: %s", logs)
+	}
+}
+
 // checkAnswer holds an answer against the definition of its schema, or against the one
 // for errors, and returns the trace ID.
 func checkAnswer(
@@ -292,7 +455,9 @@ func TestLLMProfilesRefuseOthers(t *testing.T) {
 	for _, srv := range []*server{
 		startProfiles(t, "tcp", os.Geteuid(), nil), startProfiles(t, "unix", os.Geteuid()+1, nil),
 	} {
-		for _, target := range []string{postProfile, listProfile, viewProfile + primary} {
+		for _, target := range []string{
+			postProfile, listProfile, viewProfile + primary, patchOne, deleteOne,
+		} {
 			status, _, body := send(srv.dial(t), target, 0, "")
 			if status != http.StatusForbidden || !strings.Contains(body, notAllowed) {
 				t.Errorf("%s over %s: got %d %s", target, srv.network, status, body)

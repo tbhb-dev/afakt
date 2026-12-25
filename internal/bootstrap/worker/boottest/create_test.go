@@ -48,8 +48,8 @@ func TestWorkloadReplay(t *testing.T) {
 	}
 }
 
-// faults injects failures around the fake, and keeps the last guest launched.
-type faults struct {
+// injector injects failures around the fake, and keeps the last guest launched.
+type injector struct {
 	*vmprovidertest.VMProvider //exhaustruct:optional
 
 	health          func() error  //exhaustruct:optional
@@ -60,7 +60,7 @@ type faults struct {
 }
 
 //nolint:ireturn // Implements the provider port.
-func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+func (f *injector) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
 	f.launches++
 
 	guest, err := f.VMProvider.Launch(ctx, spec)
@@ -87,7 +87,7 @@ func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.G
 	return guest, nil
 }
 
-func (f *faults) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
+func (f *injector) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
 	return errors.Join(f.discard, f.VMProvider.Discard(ctx, spec))
 }
 
@@ -156,17 +156,17 @@ func TestWorkloadCreate(t *testing.T) {
 	conn := srv.GetDefaultClient()
 
 	for name, test := range map[string]struct {
-		provider *faults
+		provider *injector
 		kind     string
 		launches int
 		want     workload.State // Empty means the store refuses the row.
 	}{
-		"boot":        {&faults{}, "", 1, workload.Idle},
-		"health":      {&faults{health: dead}, "", 1, workload.Lost},
-		"launch":      {&faults{launch: context.DeadlineExceeded}, "", 3, workload.Lost},
-		"unsupported": {&faults{launch: workload.ErrUnsupported}, "", 1, workload.Lost},
-		"cancel":      {&faults{booting: make(chan struct{})}, "", 1, workload.Lost},
-		"refused row": {&faults{}, "?", 0, ""},
+		"boot":        {&injector{}, "", 1, workload.Idle},
+		"health":      {&injector{health: dead}, "", 1, workload.Lost},
+		"launch":      {&injector{launch: context.DeadlineExceeded}, "", 3, workload.Lost},
+		"unsupported": {&injector{launch: workload.ErrUnsupported}, "", 1, workload.Lost},
+		"cancel":      {&injector{booting: make(chan struct{})}, "", 1, workload.Lost},
+		"refused row": {&injector{}, "?", 0, ""},
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
 		stop := register(t, conn, store, test.provider)
@@ -210,7 +210,7 @@ func TestWorkloadCreate(t *testing.T) {
 
 	// A cancel during the health check fails the write of idle after the boot.
 	attempt, abandon := context.WithCancel(ctx)
-	provider := &faults{VMProvider: vmprovidertest.NewFake(0)}
+	provider := &injector{VMProvider: vmprovidertest.NewFake(0)}
 	provider.health = func() error { abandon(); return nil } //nolint:nlreturn // A one-line probe.
 	worker := activities.ResourceWorkloads{Store: store, Provider: provider}
 	request := resource()

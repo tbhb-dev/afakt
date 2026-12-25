@@ -14,7 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -153,7 +154,8 @@ func (c startCase) check(t *testing.T) {
 
 	_, writeErr := stdin.Write([]byte("\n"))
 	path, _ := lines.ReadString('\n') // Empty when it refuses.
-	_, lockErr := files.TryLock(filepath.Join(root, "versions/v1", program.InUse), files.Exclusive)
+	_, lockErr := fileshost.New().
+		TryLock(filepath.Join(root, "versions/v1", program.InUse), files.Exclusive)
 
 	err = errors.Join(readyErr, writeErr, stdin.Close())
 	exitErr := child.Wait()
@@ -188,7 +190,7 @@ func TestProgramsHoldTheirVersion(t *testing.T) {
 			t.Errorf("%s: it prints %q, and %q when installed", name, line, out)
 		}
 
-		lock, err := files.TryLock(inUse, files.Exclusive)
+		lock, err := fileshost.New().TryLock(inUse, files.Exclusive)
 		if err != nil || lock == nil {
 			t.Fatal(err)
 

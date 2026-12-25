@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -37,9 +37,11 @@ afakt worker start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-The worker only answers health checks. It doesn't run workloads yet, and it doesn't connect to Temporal, PostgreSQL, or NATS. It accepts their options and variables, and ignores them.
+The worker only answers health checks. It doesn't run workloads yet. Because it doesn't connect to Temporal, PostgreSQL, or NATS either, it accepts their options and variables but ignores them.
 
-The worker writes its log to standard error, one JSON object per line.
+`afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
+
+Each log entry is a JSON object on standard error.
 
 ## Options
 
@@ -56,7 +58,7 @@ The worker writes its log to standard error, one JSON object per line.
 : Accepted and ignored. `afakt` still rejects a URL that contains a password.
 
 `--nats-url URL`
-: Accepted and ignored. `afakt` still rejects a URL that contains credentials.
+: Accepted and ignored, but a URL with credentials is an error.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -67,7 +69,7 @@ The worker writes its log to standard error, one JSON object per line.
 : The worker stopped after an interrupt or a termination signal.
 
 `1`
-: The worker couldn't start, or it failed.
+: The worker couldn't start, or it failed. If `afakt-worker` is missing, install the full release again.
 
 ## Examples
 

@@ -14,7 +14,9 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "test/e2e/afakt/port_test.go#TestPortTaken"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -26,7 +28,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real service |
 
 The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too.
 
@@ -44,9 +46,9 @@ None.
 
 ## Detection
 
-The start fails in less than a second with `listen on 127.0.0.1:8080: … bind: address already in use`. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
+The start fails in less than a second with `bind: address already in use`, after `listen on` and the address. By then, the server has already opened its database and started its built-in services. The error doesn't say which program has the port.
 
-If the other program is a server with the same database, the error is `server-already-running` instead.
+If the other program is a server with the same database, the error is `server-already-running: another afakt server uses this database` instead.
 
 ## Handling
 
@@ -56,7 +58,9 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 
 ### What to do
 
-Find the program with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. If it isn't a server of yours, start afakt on another port with `--port`, or set `port` in the configuration file.
+`server-already-running: another afakt server uses this database` is about the database's lock, and not about a port, so another port alone doesn't help. Use the server that runs already, or stop it before you start another one with the same database.
+
+For `address already in use`, find the program with `lsof -nP -iTCP:8080 -sTCP:LISTEN`. If it isn't a server of yours, start afakt on another port with `--port`, or set `port` in the configuration file.
 
 ### Not built yet
 

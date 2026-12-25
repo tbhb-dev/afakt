@@ -6,60 +6,41 @@ package llmgateway
 import (
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-const (
-	bearer = "Bearer "
-	// oauthBeta is the capability that the provider wants with a sign-in's token.
-	oauthBeta = "oauth-2025-04-20"
-)
+// swapPlaceholder puts the token where the harness's placeholder stands. Any other
+// credential stays, and the provider decides about it. With the token goes the
+// credential's account ID, if it has one.
+func swapPlaceholder(
+	header []port.HeaderField, credential func() (Credential, error),
+) ([]port.HeaderField, error) {
+	const bearer = "Bearer "
 
-// swapCredential puts token where the harness's placeholder stands. The request
-// has to carry one bearer credential and nothing else that could be one.
-func swapCredential(header []port.HeaderField, token string) ([]port.HeaderField, error) {
-	var betas []string
-
-	credentials, position := 0, 0
+	account := ""
 
 	for index, field := range header {
-		switch strings.ToLower(field.Name) {
-		case "authorization":
-			credentials, position = credentials+1, index
-		case "x-api-key", "proxy-authorization":
-			return nil, ambiguousCredential()
-		case "anthropic-beta":
-			for beta := range strings.SplitSeq(field.Value, ",") {
-				betas = append(betas, strings.TrimSpace(beta))
-			}
+		if !strings.EqualFold(field.Name, "Authorization") ||
+			field.Value != bearer+port.ModelPlaceholder {
+			continue
 		}
+
+		value, err := credential()
+		if err != nil {
+			return nil, err
+		}
+
+		header[index].Value = bearer + value.Token
+		account = value.AccountID
 	}
 
-	if credentials != 1 {
-		return nil, ambiguousCredential()
+	if account == "" {
+		return header, nil
 	}
 
-	if value, found := strings.CutPrefix(header[position].Value, bearer); !found || value == "" {
-		return nil, ambiguousCredential()
-	}
-
-	if !slices.Contains(betas, oauthBeta) {
-		return nil, refusal(http.StatusBadRequest, "oauth-capability-missing",
-			"anthropic-beta doesn't have "+oauthBeta, nil)
-	}
-
-	header[position].Value = bearer + token
-
-	return header, nil
-}
-
-func ambiguousCredential() error {
-	return refusal(http.StatusBadRequest, "ambiguous-credential",
-		"the request needs one Authorization field with a bearer token, and no other credential",
-		nil)
+	return setAccount(header, account), nil
 }
 
 type errorBody struct {
@@ -99,15 +80,13 @@ func (r *RefusalError) Error() string { return r.Code + ": " + r.message }
 func (r *RefusalError) Unwrap() error { return r.cause }
 
 // Write answers in the shape of Anthropic's errors, so that the harness shows
-// the message.
+// the message. Codex shows the same error.message.
 func (r *RefusalError) Write(writer http.ResponseWriter) {
 	kind := "invalid_request_error"
 
 	switch r.Status {
 	case http.StatusForbidden:
 		kind = "permission_error"
-	case http.StatusNotFound:
-		kind = "not_found_error"
 	case http.StatusRequestEntityTooLarge:
 		kind = "request_too_large"
 	}
@@ -119,12 +98,14 @@ func (r *RefusalError) Write(writer http.ResponseWriter) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.Header().Set(gatewayError, r.Code)
 
-	if r.final {
+	switch {
+	case r.final:
 		writer.Header().Set("X-Should-Retry", "false")
-	}
-
-	if r.Code == gatewayBusy {
+	case r.Code == gatewayBusy:
 		writer.Header().Set("Retry-After", "1")
+	case r.Status == http.StatusServiceUnavailable:
+		// With 1 second, or without the field, Codex gives up within 30 seconds.
+		writer.Header().Set("Retry-After", "5")
 	}
 
 	writer.WriteHeader(r.Status)

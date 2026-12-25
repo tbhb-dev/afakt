@@ -12,8 +12,10 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/watchdog",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/adapter/outbound/stackdump",
         "//internal/domain/watchdog",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/process",
     ],
 )
@@ -21,5 +23,9 @@ go_library(
 go_test(
     name = "watchdog_test",
     srcs = ["watchdog_test.go"],
-    deps = [":watchdog"],
+    deps = [
+        ":watchdog",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
+    ],
 )

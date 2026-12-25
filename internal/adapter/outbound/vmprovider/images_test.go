@@ -417,7 +417,8 @@ func TestFetchFailsTogether(t *testing.T) {
 	}
 }
 
-// The supervisor boots nothing from a folder that lacks a file.
+// The supervisor boots nothing from a folder that lacks a file. A command that the
+// guest can't take stops a launch even before that.
 func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	reg := newFixtureRegistry(t)
 	plan := reg.plan()
@@ -426,6 +427,13 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	err := prepareAssets(t.Context(), workload, plan, reg.from)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	plan.Spec.Command = slices.Repeat([]string{"a"}, 4097)
+
+	err = plan.makeImage(t.Context(), workload)
+	if err == nil || !strings.Contains(err.Error(), "the command, with ") {
+		t.Fatalf("too many words accepted: %v", err)
 	}
 
 	err = os.Remove(filepath.Join(workload, bootDir, "initrd"))
@@ -575,6 +583,28 @@ func TestNormalizeImage(t *testing.T) {
 		_, err := NormalizeImage(bad)
 		if err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("NormalizeImage(%q) = %v", bad, err)
+		}
+	}
+}
+
+// Every way to write the private image that reaches its registry has to be seen as
+// one, or it would start without the check of who signed it.
+func TestNormalizedPrivateImage(t *testing.T) {
+	t.Parallel()
+
+	const path = "/tbhb-dev/afakt-workload-agents"
+
+	for raw, want := range map[string]string{
+		"ghcr.io" + path:                  "latest",
+		"GHCR.io" + path + ":v1":          "v1",
+		"ghcr.io:443" + path:              "latest",
+		"ghcr.io:8443" + path + ":latest": "",
+	} {
+		image, err := NormalizeImage(raw)
+
+		got, private := workload.PrivateReference(image)
+		if err != nil || got != want || private != (want != "") {
+			t.Errorf("%s: %q, %t, %v, want %q", raw, got, private, err, want)
 		}
 	}
 }

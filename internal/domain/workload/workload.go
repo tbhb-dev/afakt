@@ -54,6 +54,15 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted.
 	Command []string `json:"command,omitempty"`
+	// Streams sets input and a terminal for the main process of a local workload.
+	Streams Streams `json:"streams,omitzero"`
+}
+
+// Streams is what the main process of a local workload has besides its output.
+type Streams struct {
+	Input bool `json:"input,omitempty"` // Keep the input open for the caller.
+	// Terminal is the type of its terminal, such as xterm-256color. Empty is none.
+	Terminal string `json:"terminal,omitempty"`
 }
 
 // Workspace seeds a disk from a warm artifact and Git ref.
@@ -92,7 +101,7 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
-// TerminalSize gives the dimensions of a newly opened terminal.
+// TerminalSize gives the dimensions of a terminal.
 type TerminalSize struct{ Rows, Columns uint16 }
 
 // Command specifies argv, environment overrides and working directory.
@@ -110,6 +119,7 @@ type Signal string
 const (
 	Interrupt Signal = "INT"
 	Terminate Signal = "TERM"
+	Hangup    Signal = "HUP"
 	Kill      Signal = "KILL"
 )
 

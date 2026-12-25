@@ -19,6 +19,7 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/config"
 	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
+	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
@@ -55,7 +56,7 @@ var _ error = (*metadata.ErrExpiredMetadata)(nil)
 type Reader struct {
 	stateDir, baseURL string
 	root              []byte
-	//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+	//nolint:forbidigo // New limits each request to 30 seconds.
 	client http.Client
 }
 
@@ -63,7 +64,7 @@ type Reader struct {
 // file, or any later one, and stateDir keeps the metadata between runs. A nil
 // client is the default one.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // It limits each request to 30 seconds.
 func New(stateDir, baseURL string, root []byte, client *http.Client) (*Reader, error) {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Scheme != "https" {
@@ -114,7 +115,7 @@ func (r *Reader) release(ctx context.Context, version string) (releaselist.Relea
 
 	client, err := r.refresh(ctx)
 	if err != nil {
-		return found, classify(err)
+		return found, classify(client, err)
 	}
 
 	seen := filepath.Join(r.stateDir, channel+".json")
@@ -129,7 +130,12 @@ func (r *Reader) release(ctx context.Context, version string) (releaselist.Relea
 
 	dev := client.GetTrustedMetadataSet().Targets[channel]
 	if err != nil || dev == nil {
-		return found, classify(errors.Join(errList, err))
+		// The error of an expired list stays on one line.
+		if !errors.Is(err, &metadata.ErrExpiredMetadata{Msg: ""}) {
+			err = errors.Join(errList, err)
+		}
+
+		return found, classify(client, err)
 	}
 
 	found = newest(dev.Signed.Targets, version)
@@ -197,8 +203,9 @@ func (n web) DownloadFileContext(ctx context.Context, path string, limit int64) 
 	return data, err
 }
 
-// classify says which of the four ways err is, unless it is a local one.
-func classify(err error) error {
+// classify says which of the four ways err is, unless it is a local one. client
+// is the one that found an expired file.
+func classify(client *updater.Updater, err error) error {
 	var file *os.PathError
 
 	var move *os.LinkError
@@ -212,8 +219,32 @@ func classify(err error) error {
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 		kind = ErrNetwork
 	case errors.Is(err, &metadata.ErrExpiredMetadata{Msg: ""}):
-		kind = ErrExpired
+		return expired(client.GetTrustedMetadataSet(), err)
 	}
 
 	return fmt.Errorf("%w: %w", kind, err)
+}
+
+// expired adds the times that tell an old list from a wrong clock. go-tuf puts
+// these three files into its trusted set only after it has checked their
+// signatures, and compares their expiry with RefTime.
+func expired(set trustedmetadata.TrustedMetadata, err error) error {
+	var until time.Time
+
+	switch {
+	case set.Root.Signed.IsExpired(set.RefTime):
+		until = set.Root.Signed.Expires
+	case set.Timestamp != nil && set.Timestamp.Signed.IsExpired(set.RefTime):
+		until = set.Timestamp.Signed.Expires
+	case set.Snapshot != nil && set.Snapshot.Signed.IsExpired(set.RefTime):
+		until = set.Snapshot.Signed.Expires
+	}
+
+	valid := ""
+	if !until.IsZero() {
+		valid = "valid until " + until.UTC().Format(time.RFC3339) + ", "
+	}
+
+	return fmt.Errorf("%w (%scomputer clock %s; check the clock or wait for a renewed list): %w",
+		ErrExpired, valid, set.RefTime.UTC().Format(time.RFC3339), err)
 }

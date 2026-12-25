@@ -2,37 +2,13 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
 
 # Gazelle would add a second test of it, named after the package.
 # gazelle:exclude containerd_osv_test.go
-
-go_library(
-    name = "vm-base_lib",
-    srcs = ["main.go"],
-    importpath = "go.tbhb.dev/afakt/images/vm-base",
-    visibility = ["//visibility:private"],
-    deps = [
-        "//internal/adapter/outbound/imagedisk",
-        "//internal/domain/workload",
-        "//internal/guest/rpc",
-    ],
-)
-
-go_binary(
-    name = "vm-base",
-    embed = [":vm-base_lib"],
-    pure = "on",
-    # go-lint: lint the program as built, without cgo.
-    tags = [
-        "go-lint",
-        "manual",
-    ],
-    visibility = ["//visibility:public"],
-)
 
 # Each image's name, architecture, guest program, launcher, runc and kernel.
 IMAGES = [
@@ -140,7 +116,6 @@ sh_test(
     name = "vz_test",
     srcs = ["boot.sh"],
     args = [
-        "$(location :vm-base)",
         "$(location vz.plist)",
         "$(location :arm64)",
         "$(location boot.swift)",
@@ -152,7 +127,6 @@ sh_test(
         "containerd-version.sh",
         "vz.plist",
         ":arm64",
-        ":vm-base",
         "//:.bazelrc",
         "//:MODULE.bazel",
         "//:go.mod",
@@ -186,6 +160,12 @@ sh_test(
         "load-modules.sh",
         "services.sh",
     ],
+)
+
+sh_test(
+    name = "init_test",
+    srcs = ["init_test.sh"],
+    data = ["init"],
 )
 
 # The builds of containerd's programs that this machine can run.

@@ -7,7 +7,7 @@ sidebar:
 description: "What a local workload handles, where each asset is stored and sent, and when afakt destroys it."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 ---
 
 # Assets
@@ -22,6 +22,10 @@ This part follows MAESTRO's asset flow analysis (playbook 06, phase 5).
 | [AF4](commands-and-output.md) | Commands and output | Internal | [TB2](../boundaries/guest-to-supervisor.md), [TB3](../boundaries/guest-to-terminal.md) | [C6](../controls/guest-message-limits.md), [C7](../controls/control-key.md) |
 | [AF5](guest-images.md) | Guest images | Internal | [TB5](../boundaries/command-to-registry.md) | [C10](../controls/image-digests.md) |
 | [AF6](supervisor-log.md) | Supervisor log | Internal | None | [C7](../controls/control-key.md) |
+| [AF7](boot-key.md) | Key of a boot | Confidential | [TB2](../boundaries/guest-to-supervisor.md) | [C5](../controls/one-connection-per-boot.md) |
+| [AF8](model-credential.md) | Model credential | Restricted | [TB7](../boundaries/server-to-model-provider.md) | [C12](../controls/credential-in-the-server.md), [C13](../controls/private-model-socket.md) |
+| [AF9](model-requests.md) | Model requests and answers | Confidential | [TB2](../boundaries/guest-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md), [TB7](../boundaries/server-to-model-provider.md) | [C4](../controls/one-kind-of-guest-request.md), [C13](../controls/private-model-socket.md) |
+| [AF10](connection-log.md) | Log of a workload's connections | Internal | None | [C4](../controls/one-kind-of-guest-request.md) |
 
 ---
 

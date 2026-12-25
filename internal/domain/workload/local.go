@@ -24,15 +24,28 @@ const (
 // LocalOptions are the settings of a new workload on this machine.
 type LocalOptions struct {
 	Image string // Empty means the default image.
+	//exhaustruct:optional
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
+	//exhaustruct:optional
+	Repository string // Path to a repository to copy into /workspace. Empty means none.
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
 }
 
 // Local describes a workload on this machine.
 type Local struct {
-	ID        string     `json:"id"`
-	State     LocalState `json:"state"`
-	ExitCode  *int       `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
-	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
-	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no

@@ -32,6 +32,8 @@ type Options struct {
 	Fault Fault //exhaustruct:optional
 	// Reporter gets each change. Nil drops the reports.
 	Reporter Reporter //exhaustruct:optional
+	// Telemetry records the call. Nil records nothing.
+	Telemetry *Telemetry //exhaustruct:optional
 }
 
 type insideKey struct{}
@@ -50,7 +52,7 @@ func Call(ctx context.Context, opts Options, try func(context.Context) error) er
 // in opts. A caller's earlier deadline counts as the limit. A fault has ended only if a later try works.
 //
 // If the caller cancels ctx, a failure comes back as context.Canceled, and isn't reported. A try that still works
-// counts, because its effect is there.
+// counts, because its effect is there. A cancel that comes once Retry reports the result is too late to change it.
 //
 // Try has to pass its context on to everything that it calls. Retry can't stop a try that ignores the context, and
 // without it, it can't see that another Retry runs inside.
@@ -59,12 +61,28 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 		return ErrNested
 	}
 
+	ctx, end := opts.Telemetry.start(ctx, opts)
+	calls := &history{opts: opts}
+
+	var err error
+
+	result := failed // It stays that way if try panics.
+
+	defer func() { end(calls.tries, result, err) }()
+
+	result, err = retry(ctx, opts, calls, try)
+
+	return err
+}
+
+// retry does the work of Retry, and also says how the call ended.
+func retry(
+	ctx context.Context, opts Options, calls *history, try func(context.Context) error,
+) (outcome, error) {
 	limited, cancel := context.WithTimeout(context.WithValue(ctx, insideKey{}, true), opts.Limit)
 	defer cancel()
 
 	var err error
-
-	calls := &history{opts: opts}
 
 	policy := retrypolicy.NewBuilder[any]().
 		HandleIf(func(_ any, err error) bool {
@@ -97,16 +115,15 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 
 	// Nothing has failed yet, so there's no fault to name.
 	if calls.tries == 0 {
-		return limited.Err() //nolint:wrapcheck // The caller compares it with the context's errors.
+		err = limited.Err()
 	}
 
-	calls.finish(ctx, err)
-
-	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
-		return context.Canceled
+	result := calls.finish(ctx, err)
+	if result == canceled {
+		err = context.Canceled
 	}
 
-	return err
+	return result, err
 }
 
 // outOfTime says whether err comes from the deadline of ctx. A connection with the same deadline can notice it before

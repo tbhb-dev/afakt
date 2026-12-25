@@ -7,7 +7,7 @@ sidebar:
 description: Show one workload on this Mac in detail.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -61,7 +61,7 @@ It shows these fields:
 : `none` when you gave `create` no command. Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
-: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
 
 `Folder`
 : The folder with the workload's files.
@@ -70,6 +70,10 @@ It shows these fields:
 : A record that `view` couldn't read, with the reason. There's one line for each. `view` still shows every other field. A field that the record would give is `unknown`. `Exit status` and the disks can be missing then, and `Image` can lack its digest.
 
 Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
+
+### LLM profile
+
+`LLM profile` shows the profile the workload selected at launch, such as `claude-code:primary`. The name remains visible if you stop the server or delete the profile. The field shows `none` when the workload selected no profile and `unknown` when `view` can't read the boot record.
 
 ## Arguments
 
@@ -95,7 +99,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, and `created_at`, and adds these:
+One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, `created_at`, and `llm_profile`. The object omits `llm_profile` if the workload started without one or its boot record is unreadable. `view` also adds these fields:
 
 `image_digest`
 : The digest of the container image.

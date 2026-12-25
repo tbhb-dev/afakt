@@ -14,6 +14,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -112,6 +113,7 @@ func (d *modelDialer) record(ctx context.Context, model bool, name, port slog.At
 
 	unlogged := slog.Int("unlogged", missed)
 
+	// ast-grep-ignore: fault-handling-002 -- Dial also returns a refusal to the guest.
 	if err != nil {
 		d.log.LogAttrs(ctx, slog.LevelWarn, "refused a connection of the guest",
 			name, port, slog.Any("reason", err), unlogged)
@@ -152,13 +154,32 @@ func (w *window) pass(now time.Time) (int, bool) {
 // allowModel lets the programs of a new container use the model proxy that has
 // this CA certificate. The main process and each command of exec get the
 // variables. Those that params has already come later, so they win.
-func allowModel(params *guestv1.ContainerCreateParams, certificate []byte) {
-	env := []string{
-		"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
-		// Claude Code needs one to start. The gateway puts the real one there.
-		"CLAUDE_CODE_OAUTH_TOKEN=placeholder",
-		"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
+func allowModel(
+	params *guestv1.ContainerCreateParams, provider llmprofile.Provider, certificate []byte,
+) {
+	env := []string{}
+
+	switch provider {
+	case llmprofile.ClaudeCode:
+		env = []string{
+			"ANTHROPIC_BASE_URL=https://" + llmproxy.Name,
+			// Claude Code needs one to start. The gateway puts the real one there.
+			"CLAUDE_CODE_OAUTH_TOKEN=" + llmproxy.Placeholder,
+			"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
+		}
+	case llmprofile.Codex:
+		// Codex reads its base URLs and inert auth file from the agents' image.
+		env = []string{"CODEX_CA_CERTIFICATE=" + shared.CACertificatePath}
+	case llmprofile.Agy:
+		env = []string{
+			"CLOUD_CODE_URL=https://" + llmproxy.Name,
+			"USER_INFO_OVERRIDE_URL=https://" + llmproxy.Name + "/oauth2/v2/userinfo",
+			"AGY_CA_CERT=" + shared.CACertificatePath,
+		}
+	case llmprofile.AnthropicAPI, llmprofile.GeminiAPI, llmprofile.OpenAIAPI:
+		// --llm-profile refuses these, so no program's variables fit them.
 	}
+
 	if params.Env != nil {
 		env = slices.Concat(env, *params.Env)
 	}

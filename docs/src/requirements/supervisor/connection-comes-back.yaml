@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: the connection to a workload breaks and the virtual machine still runs
   system: supervisor
-  shall: keep the workload running for 30 seconds, and use the next connection that the workload makes
+  shall: keep the workload running for 30 seconds, without the time that the computer sleeps, and use the next connection that the workload makes
 x-afakt-reason: One broken connection would otherwise end hours of work.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,12 @@ x-afakt-verification:
   break:
     method: test
     level: whole
-    shows: The connection breaks during a build. Within 30 seconds there's a new one, the build still runs, and `exec` works again.
+    shows: The connection breaks during a build. Within 30 seconds there's a new one, the build still runs, none of its output is missing, and `exec` works again.
+  late:
+    method: test
+    level: whole
+    shows: The new connection comes only after 25 seconds, and the build still runs.
+  sleep:
+    method: test
+    level: whole
+    shows: The connection breaks 15 seconds before the computer sleeps for ten minutes. A new one comes 10 seconds after it wakes up, the build still runs, and `exec` works again. In a second try, no connection comes, and the workload ends 15 seconds after the computer wakes up.

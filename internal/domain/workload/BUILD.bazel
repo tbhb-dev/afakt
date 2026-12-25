@@ -9,10 +9,12 @@ repo_files()
 go_library(
     name = "workload",
     srcs = [
+        "agent.go",
         "id.go",
         "lease.go",
         "local.go",
         "machine.go",
+        "privateimage.go",
         "spec_decode.go",
         "spec_document.go",
         "spec_resolve.go",
@@ -22,14 +24,20 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/workload",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/typeid"],
+    deps = [
+        "//internal/domain/agentrun",
+        "//internal/domain/llmprofile",
+        "//internal/domain/typeid",
+    ],
 )
 
 go_test(
     name = "workload_test",
     srcs = [
+        "agent_test.go",
         "id_test.go",
         "lease_test.go",
+        "privateimage_test.go",
         "spec_document_test.go",
         "state_internal_test.go",
         "violations_test.go",
