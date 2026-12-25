@@ -251,17 +251,9 @@ func runServer(
 // serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
 // After SIGHUP, it ends at the first moment without a request.
 func serve(
-	ctx context.Context,
-	log *slog.Logger,
-	cfg config.Config,
-	checks httpapi.Checks,
-	secret []byte,
-	service *secrets.Service,
-	creator *secrets.Creator,
-	profiles *llmprofiles.Service,
-	requests *httpapi.Requests,
-	files *ownFiles,
-	pull port.ImagePuller,
+	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks, secret []byte,
+	service *secrets.Service, creator *secrets.Creator, profiles *llmprofiles.Service,
+	requests *httpapi.Requests, files *ownFiles, pull port.ImagePuller,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -299,11 +291,8 @@ func serve(
 	}
 
 	if pull != nil && cfg.Folders.Cache != "" {
-		err = httpapi.RegisterImagePulls(ctx, mux, log, func(
-			callCtx context.Context, reference string,
-		) (string, error) {
-			return pullPrivateImage(callCtx, service, pull, cfg.Folders.Cache, reference)
-		}, os.Geteuid())
+		err = httpapi.RegisterImagePulls(ctx, mux, log,
+			imagePullWithGrant(service, pull, cfg.Folders.Cache), os.Geteuid())
 		if err != nil {
 			return err //nolint:wrapcheck // As above.
 		}
@@ -331,17 +320,17 @@ func serve(
 	return serveAll(ctx, log, endpoints, checks, files)
 }
 
-// pullPrivateImage gets one grant for afakt's private image and hands its token to pull.
-func pullPrivateImage(
-	ctx context.Context, service *secrets.Service, pull port.ImagePuller, cache, ref string,
-) (string, error) {
-	grant, err := service.GrantImagePull(ctx, defaultProject)
-	if err != nil {
-		return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
-	}
+func imagePullWithGrant(
+	service *secrets.Service, pull port.ImagePuller, cache string,
+) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, ref string) (string, error) {
+		grant, err := service.GrantImagePull(ctx, defaultProject)
+		if err != nil {
+			return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
+		}
 
-	//nolint:wrapcheck // httpapi keeps ImageError's safe words and hides the rest.
-	return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
+		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
+	}
 }
 
 // addFileChecks adds the checks of the server's own files. They use the context of the

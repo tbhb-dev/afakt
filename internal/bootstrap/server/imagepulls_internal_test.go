@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -49,7 +50,7 @@ func serveImagePulls(
 	return caller(t, "unix", cfg.Server.Socket), finish
 }
 
-func TestImagePullRoute(t *testing.T) {
+func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for all pull checks.
 	t.Setenv("TMPDIR", "/tmp")
 
 	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -59,7 +60,7 @@ func TestImagePullRoute(t *testing.T) {
 	token := "ghp_" + strings.Repeat("Z", 36)
 	encoded := base64.StdEncoding.EncodeToString([]byte(token))
 	basic := base64.StdEncoding.EncodeToString([]byte("tbhb-agent:" + token))
-	leaked := errors.New(token + " " + encoded + " " + basic + " ?sig=1 vendor")
+	leaked := fmt.Errorf("%s %s %s ?sig=1 vendor: %w", token, encoded, basic, errors.ErrUnsupported)
 
 	store, err := openStore(t.Context(), "")
 	requireOK(t, err)
@@ -84,20 +85,11 @@ func TestImagePullRoute(t *testing.T) {
 	requireOK(t, err)
 
 	pull := func(ctx context.Context, val port.SecretValue, _, _ string) (string, error) {
-		entries, readErr := store.ReadSecretAudit(ctx, secret.AuditQuery{SecretID: created.ID})
+		query := secret.AuditQuery{SecretID: created.ID, From: time.Time{}, Until: time.Time{}}
+		entries, readErr := store.ReadSecretAudit(ctx, query)
 		requireOK(t, readErr)
 
-		granted := 0
-		for _, entry := range entries {
-			if entry.Event == secret.Granted && entry.Part == secret.ImageRegistry &&
-				entry.Purpose == secret.ImagePull {
-				granted++
-			}
-		}
-
-		if granted != wantAudits {
-			t.Errorf("audit entries before pull = %d, want %d", granted, wantAudits)
-		}
+		checkImageGrants(t, entries, wantAudits)
 
 		gotToken = string(val.Reveal())
 
@@ -114,8 +106,11 @@ func TestImagePullRoute(t *testing.T) {
 
 	pullErr, wantAudits = leaked, 2
 	_, errBody := send(route, reqBody)
+
 	values.Fail(leaked)
+
 	_, storeBody := send(route, reqBody)
+
 	finish()
 
 	all := okBody + errBody + storeBody + logs.String()
@@ -128,5 +123,22 @@ func TestImagePullRoute(t *testing.T) {
 	sendNone, _ := serveImagePulls(t, log, addresses, nil, nil)
 	if status, resp := sendNone(route, reqBody); status != http.StatusNotFound {
 		t.Fatalf("without puller: got %d %s, want 404", status, resp)
+	}
+}
+
+func checkImageGrants(t *testing.T, entries []secret.AuditRecord, want int) {
+	t.Helper()
+
+	granted := 0
+
+	for _, entry := range entries {
+		if entry.Event == secret.Granted && entry.Part == secret.ImageRegistry &&
+			entry.Purpose == secret.ImagePull {
+			granted++
+		}
+	}
+
+	if granted != want {
+		t.Errorf("audit entries before pull = %d, want %d", granted, want)
 	}
 }

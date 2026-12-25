@@ -5,7 +5,6 @@ package httpapi_test
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +37,7 @@ func startPulls(
 
 	return serve(t, network, func(ctx context.Context, mux *http.ServeMux, log *slog.Logger) error {
 		routes := http.NewServeMux()
+
 		mux.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
 			switch request.URL.RawQuery {
 			case "no-deadline":
@@ -57,10 +57,8 @@ func TestImagePullAnswers(t *testing.T) {
 	t.Parallel()
 
 	token := "ghp_" + strings.Repeat("A", 36)
-	basic := base64.StdEncoding.EncodeToString([]byte("tbhb-agent:" + token))
-	leaked := errors.New(
-		token + " " + encode(token) + " " + basic + " " + pullQuery + " " + vendorMsg,
-	)
+	sensitive := []string{token, encode(token), encode("tbhb-agent:" + token), pullQuery, vendorMsg}
+	leaked := fmt.Errorf("%w: %s", errStorage, strings.Join(sensitive, " "))
 
 	var (
 		fails error
@@ -79,6 +77,7 @@ func TestImagePullAnswers(t *testing.T) {
 
 	check := func(target, body string, err error, status, wantCalls int, want ...string) {
 		t.Helper()
+
 		fails, calls = err, 0
 		got, header, text := send(srv.dial(t), target, len(body), body)
 		shown.WriteString(text)
@@ -94,7 +93,23 @@ func TestImagePullAnswers(t *testing.T) {
 
 	check(postPull, pullBody, nil, 200, 1, `"digest":"`+goodDig+`"`)
 	check(postPull, `{"reference":"`+goodDig+`"}`, nil, 200, 1, goodDig)
+	checkPullFailures(check, leaked)
+	requireOK(t, srv.stop())
 
+	logs := srv.logs.String()
+	if !strings.Contains(logs, "the disk is full") {
+		t.Errorf("log lacks ImageError reason: %s", logs)
+	}
+
+	all := shown.String() + logs
+	for _, needle := range sensitive {
+		if strings.Contains(all, needle) {
+			t.Errorf("leaked %q in %s", needle, all)
+		}
+	}
+}
+
+func checkPullFailures(check func(string, string, error, int, int, ...string), leaked error) {
 	for _, bad := range []string{
 		`{"reference":"ghcr.io/tbhb-dev/other:latest"}`, `{"reference":"other/image"}`,
 		`{"reference":"latest:1"}`, `{"reference":"latest@` + goodDig + `"}`,
@@ -108,32 +123,20 @@ func TestImagePullAnswers(t *testing.T) {
 	check(postPull+"?no-peer", pullBody, nil, 403, 0, notAllowed)
 	check(postPull+"?no-deadline", pullBody, nil, 500, 0, internal)
 	check(postPull, pullBody+strings.Repeat(" ", 64<<10), nil, 413, 0, "request-too-large")
+
 	check(postPull, pullBody, secrets.ErrNoImageToken, 422, 1, "image-token-missing", "new name")
 	check(postPull, pullBody, port.ErrSecretStoreLocked, 503, 1, "secret-store-locked")
 	check(postPull, pullBody, fmt.Errorf("store: %w", leaked), 500, 1, internal)
 	check(postPull, pullBody, fmt.Errorf("%w: %w", port.ErrImagePull, leaked),
 		502, 1, "image-pull-failed")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageRefused},
+	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageRefused, Reason: ""},
 		502, 1, "image-token-refused", "new name")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageNotFound},
+	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageNotFound, Reason: ""},
 		404, 1, "image-not-found", "tbhb-agent")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageUnsigned},
+	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageUnsigned, Reason: ""},
 		502, 1, "image-not-signed", "signature")
 	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImagePull, Reason: "the disk is full"},
 		502, 1, "image-pull-failed", "server's log")
-	requireOK(t, srv.stop())
-
-	logs := srv.logs.String()
-	if !strings.Contains(logs, "the disk is full") {
-		t.Errorf("log lacks ImageError reason: %s", logs)
-	}
-
-	all := shown.String() + logs
-	for _, needle := range []string{token, encode(token), basic, pullQuery, vendorMsg} {
-		if strings.Contains(all, needle) {
-			t.Errorf("leaked %q in %s", needle, all)
-		}
-	}
 }
 
 func TestImagePullRefusesOthers(t *testing.T) {
@@ -174,30 +177,32 @@ func TestImagePullWaitsAndCancels(t *testing.T) {
 
 	for _, leaves := range []bool{true, false} {
 		conn, stopped, ended := net.Conn(nil), make(chan error, 1), make(chan error, 1)
-		target := new(server)
-		target = startPulls(t, "unix", os.Geteuid(),
+
+		srv = startPulls(t, "unix", os.Geteuid(),
 			func(ctx context.Context, _ string) (string, error) {
 				if leaves {
 					_ = conn.Close()
 				} else {
-					go func() { stopped <- target.stop() }()
+					go func() { stopped <- srv.stop() }()
 				}
 
 				<-ctx.Done()
+
 				ended <- ctx.Err()
 
 				return "", ctx.Err()
 			})
-		conn = target.dial(t)
+		conn = srv.dial(t)
 		send(conn, postPull, len(pullBody), pullBody)
 
 		if leaves {
-			stopped <- target.stop()
+			stopped <- srv.stop()
 		}
 
 		requireOK(t, <-stopped)
 
-		if err := <-ended; !errors.Is(err, context.Canceled) {
+		err := <-ended
+		if !errors.Is(err, context.Canceled) {
 			t.Errorf("leaves=%t: got %v, want Canceled", leaves, err)
 		}
 	}
