@@ -761,6 +761,9 @@ func (m *mainWait) endInput(noPendingSignal bool) {
 	}
 }
 
+// ServerPuller returns the private-image puller that this host's server uses.
+func ServerPuller() port.ImagePuller { return PullImage }
+
 // PullImage is a [port.ImagePuller].
 func PullImage(
 	ctx context.Context, token port.SecretValue, cache, reference string,

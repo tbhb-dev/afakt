@@ -19,7 +19,9 @@ x-afakt-code:
   - file: internal/app/llmgateway/claudecode.go
     names: [swapPlaceholder]
   - file: internal/adapter/outbound/llmupstream/client.go
-    names: [host, connect]
+    names: [connect]
+  - file: internal/app/llmgateway/stream.go
+    names: [providerHosts]
   - file: internal/bootstrap/server/models.go
     names: [dialPublic]
 x-afakt-requirements:
@@ -69,7 +71,7 @@ x-afakt-requirements:
 
 Programs in a workload with an LLM profile have the word `placeholder` as their credential. Where a request has `Authorization: Bearer placeholder`, the server puts the credential there. Otherwise, it only changes the host name and the lines about the program's own connection.
 
-Each request goes to `api.anthropic.com`, whatever it says. Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
+Each request goes to the one host of the profile's provider, whatever it says: `api.anthropic.com` for Claude Code, and `chatgpt.com` for Codex. Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
 ## Requirements
 
