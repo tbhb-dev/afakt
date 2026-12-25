@@ -45,6 +45,14 @@ stderr '^error: usage:'
 ! stdout .
 stderr '^error: usage: --llm-profile needs the name of a Claude Code profile, such as primary'
 
+! afakt workload create --local --repo ''
+! stdout .
+stderr '^error: usage: --repo needs a path'
+
+! afakt workload create --local --repo . -- true
+! stdout .
+stderr '^error: usage: --repo can''t be used with a command after --; leave out the command and use exec or shell'
+
 # No server answers there, so nothing starts.
 ! afakt workload create --local --llm-profile primary
 ! stdout .

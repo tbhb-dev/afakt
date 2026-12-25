@@ -28,6 +28,7 @@ func (Workloads) Create(
 	context.Context,
 	workload.LocalOptions,
 	[]string,
+	io.Writer,
 ) (string, error) {
 	return "", errUnsupported
 }
