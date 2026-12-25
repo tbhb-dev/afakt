@@ -69,7 +69,7 @@ A terminal shows the progress of each download. The `run` caller with redirected
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 7 hours for the whole boot, so one download can take its 6 hours. All parts of the images and all attempts share that time. After a failed download, it doesn't try again. Another attempt, such as after a worker that dies, gets what's left of the time.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 7 hours for the whole boot, so one download can take its 6 hours. Every part of both images and every attempt share that time, and a download that fails ends the create. If the worker stops, the next attempt gets the time that's left.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
