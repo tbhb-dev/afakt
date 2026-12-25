@@ -61,11 +61,14 @@ None. afakt estimates when a token expires, but doesn't warn anyone.
 The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
 
 When a saved Codex access token expires, the profile shows `needs-rotation` with reason `secret-needs-rotation`.
+
 An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
 
 ## Handling
 
 ### What afakt does
+
+After a saved Codex access token expires, the server refuses to load the profile's credential.
 
 The LLM gateway passes the provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
