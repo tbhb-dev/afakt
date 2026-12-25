@@ -6,12 +6,12 @@ x-afakt-id: 01majp1y2bfy4bd5sc5n78e0sa
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Observer, order: 8}
 ---
@@ -25,7 +25,7 @@ Nothing on the server's computer can raise an alarm when that computer is off. F
 
 ## How it works
 
-1. **Every minute, the [watchdog](watchdog.md) sends a heartbeat.** It contains the time, the version, the state of the server, and the operator's [quiet hours and away mode](../alarms/delivery.md#quiet-hours-and-away-mode). It also has the latest number and hash of the [audit log](../audit/integrity.md#the-checkpoint) (proposed).
+1. **Every minute, the [watchdog](watchdog.md) sends a heartbeat.** It contains the time, the version, the state of the server, and the operator's [quiet hours and away mode](../alarms/delivery.md#quiet-hours-and-away-mode). It also has the latest number and hash of the [audit log](../audit/integrity.md#checkpoints), with the hash of each new record (proposed).
 2. **If none comes for five minutes, the observer raises one alarm.** It doesn't repeat the alarm for the same outage.
 3. **When the heartbeat is back, the observer says so,** and ends the alarm.
 
@@ -37,7 +37,11 @@ The Prometheus community knows this as a [watchdog alert](https://runbooks.prome
 
 ## Audit checkpoints
 
-The observer keeps the number and the hash from the heartbeats, and signs them (proposed). If the number goes down, or its hash changes, somebody has changed the audit log or restored an old backup. The observer then raises an alarm. [Integrity of the audit log](../audit/integrity.md) has the reasons. A plain heartbeat service on the internet can't do this part.
+The observer checks that the audit log only grows (proposed). Each new record gives the log a new number and a new hash, and that's normal. From its last checkpoint and the hashes of the new records, the observer calculates what the latest hash has to be. If that fits, it signs the new checkpoint.
+
+It never sees the records. A change to an old one only shows when somebody [checks the log](../audit/integrity.md#when-afakt-checks) against these checkpoints.
+
+If the hash doesn't fit, or if the number goes down, somebody has made the log again or restored an old backup. The observer then keeps its old checkpoint and raises an alarm. After a restore, an operator confirms it there. [Integrity of the audit log](../audit/integrity.md#checkpoints) has the steps. A plain heartbeat service on the internet can't do this part.
 
 ## Planned stops
 
@@ -68,4 +72,5 @@ The watchdog gets an answer to each heartbeat. If none comes for an hour, it rep
 - A planned stop doesn't raise an alarm until its time runs out.
 - A heartbeat with a wrong signature doesn't count.
 - When the observer ends, the server reports it.
-- A heartbeat with a lower audit number, or with another hash for the same number, raises an alarm.
+- A heartbeat with new audit records that continue the last checkpoint gets a signature.
+- One with a lower audit number, or with a hash that doesn't follow from the last checkpoint, raises an alarm.

@@ -6,12 +6,12 @@ x-afakt-id: 01mag7azrse4ra5pqpesrtrr8e
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 ---
@@ -109,9 +109,9 @@ With a server, a command takes one of these paths:
 
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
-| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them, and each leaves a record of the change |
+| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them. Without a database, no workflow can start. The server then sends `stop` and `delete` straight to the worker, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
 | `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
-| `kill`, `pause`, `unpause` | The supervisor connection. `unpause` waits for its [audit record](../audit/writing.md#three-orders), and the other two don't (proposed) | They work at once and don't change the spec |
+| `kill`, `pause`, `unpause` | The supervisor connection. `unpause` waits for its [audit record](../audit/writing.md#one-rule-for-each-branch), and the other two don't (proposed) | They work at once and don't change the spec |
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list`, and for an `exited` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 

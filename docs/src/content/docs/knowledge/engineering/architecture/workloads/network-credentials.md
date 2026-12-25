@@ -6,12 +6,12 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 21}
 ---
@@ -290,17 +290,17 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 
 ## Audit
 
-**Each grant gets an audit record.** These are grants:
+**Each grant gets [one audit record](../audit/record.md#the-grant-of-a-credential).** These are grants:
 
-- a launch that starts with an LLM profile,
+- a launch that uses one version of a secret through its LLM profile,
 - each renewal of a secret,
 - each check of a secret,
 - each use for a report about usage and cost,
-- each read from the store by the server.
+- each time a person looks at an LLM profile and the server has to load its secret.
 
-The record comes first. If writing it fails, so does the grant. It never has the secret itself. The [audit log](../audit/index.md) has its format, and what else afakt records.
+The record comes first. If writing it fails, so does the grant. Loading the value for a launch isn't another grant (proposed). It never has the secret itself. The [audit log](../audit/index.md) has its format, and what else afakt records.
 
-Single requests aren't in the audit log. Each has a row in the gateway's own table, with the ID of the grant's record. That way, every use of a secret leads back to a grant, without writing each of them twice.
+Single requests aren't in the audit log. Each has a row in the gateway's own table, with the ID of the grant (proposed). That way, every use of a secret leads back to a grant, without writing each of them twice.
 
 ## When something fails
 

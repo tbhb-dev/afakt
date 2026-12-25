@@ -113,11 +113,11 @@ x-afakt-rules:
         shows: Each call from one part of afakt to another has the `traceparent` that its connection defines, and a request to anyone else, such as a model vendor, has none from afakt.
   observability-016:
     level: must
-    rule: Never send a fault report, an audit entry, or anything else that afakt can't lose as telemetry only.
+    rule: Never send a fault report, an audit record, or anything else that afakt can't lose as telemetry only.
     reason: A collector outage doesn't hide a fault.
     verification:
       - method: inspection
-        shows: The code first hands a fault report, an audit entry, or another record that afakt can't lose to the database or the fault manager, where it's complete without the collector.
+        shows: The code first hands a fault report, an audit record, or another record that afakt can't lose to the database or the fault manager, where it's complete without the collector.
   observability-017:
     level: must
     rule: Treat telemetry from a workload as untrusted. Set its owner and accept only known fields. Limit its size, rate, and number of series, and never start a recovery from it.

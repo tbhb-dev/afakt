@@ -6,12 +6,12 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
 ---
@@ -136,9 +136,9 @@ The first releases don't have policies for the API. Until then, whoever can use 
 
 The server writes a record before a command starts. If it can't, the command doesn't start (proposed). A `signal` never waits for its record. [Record and effect](../audit/writing.md) has the rule behind both.
 
-- **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
-- **It never has** the values of variables, the input, or the output. Arguments are in it, up to [2 KiB](../audit/record.md#what-never-gets-in), and a password doesn't belong there.
-- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
+- **The record has** the caller, the workload and container, a running launch, the ID, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
+- **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
+- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
 
 ## The stream

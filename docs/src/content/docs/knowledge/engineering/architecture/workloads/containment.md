@@ -6,12 +6,12 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 5}
 ---
@@ -37,7 +37,7 @@ A workload can go wrong by accident, like a build that fills the memory or a loo
 | Egress block | Policy, an operator, or a breaker that opens again and again | The network is off. Commands still work | When an operator lifts it |
 | Quarantine | An operator, policy, or a guest that breaks the protocol three times in 10 minutes | All connections end, in both directions | With the workload, or when an operator lifts it |
 
-Each time a block or a quarantine starts or ends, afakt writes an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. Telemetry gets a copy (for dashboards and alerts). A circuit breaker has no record of its own, because nobody decided anything. The record of a refused connection says that a breaker refused it.
+Each time a block or a quarantine starts or ends, afakt writes an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. An alarm about it comes from a [fault report](../fdir/reports.md), and telemetry gets only the count. A circuit breaker has no record of its own, because nobody decided anything. The record of a refused connection says that a breaker refused it.
 
 ## Resource limits
 
@@ -121,7 +121,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 7. **Destroy** the virtual machine, or keep it paused. After a destroy, the workload is `lost`, with the reason `quarantined`.
 
 - **The server disables all published ports of the workload** as soon as it has the quarantine in its record. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
-- **It never waits for a record.** Each step writes an audit record afterward. If the disk is full, the step still happens.
+- **It never waits for a record.** The [audit record](../audit/events.md#life-of-a-workload) comes once the workload is cut off, and says which steps worked. If the disk is full, the steps still happen.
 - **A full disk never delays the pause,** even when the supervisor can't write the flag.
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.

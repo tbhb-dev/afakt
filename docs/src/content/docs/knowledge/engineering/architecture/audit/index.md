@@ -23,7 +23,7 @@ Everything in this design has to help answer one of these. What helps with none 
 
 | Question | Example |
 | --- | --- |
-| Which agent did this, and who had it started? | A commit looks wrong. Which launch made it, and which person or program asked for that launch? |
+| Which agent did this, and who had it started? | A commit looks wrong. Which launch pushed it, and which person or program asked for that launch? |
 | Which credential did it use? | A key leaked. Which launches had it since May? |
 | Was it allowed, and which rule decided? | A connection failed. Which row of the rules refused it? |
 | What left a workload, and for where? | A site turns out to be hostile. Which workloads connected to it, and how much did they send? |
@@ -34,14 +34,15 @@ Everything in this design has to help answer one of these. What helps with none 
 
 ## The whole in five minutes
 
-![People, agents, and workers send requests to afakt server, which writes audit records into its database, together with the change or before the effect. On each worker's computer, the supervisor of a workload writes records to a file of its own first. It signs them and sends them to the server through the workload proxy, which writes none itself, like the guest. The server sends back a signed receipt. Once a minute, the server gives the latest hash to the watchdog, which sends it to the observer on another computer. Telemetry gets a copy of each record.](./overview.d2)
+![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does. The new hashes go to an observer, which signs a checkpoint.](./overview.d2)
 
-- **An audit record is one line of JSON** with an actor, an action, an object, and a decision. [The record](record.md) has the fields.
+- **An audit record is one line of JSON.** It says who did what to which object, and what decided that. [The record](record.md) has the fields.
 - **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. Both are outside the workload. What the guest says about itself is in a separate field, marked as a claim.
-- **Whatever gives someone something waits for its record,** such as a secret, a command, or a connection. Without the record, afakt refuses.
-- **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first. [Record and effect](writing.md) has the list.
-- **Each record has the hash of the one before it.** Once a minute, the latest hash goes to the [observer](../fdir/observer.md) on another computer. After that, nobody on the server's computer can change the past unnoticed. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
-- **The records are in the server's database.** Connections stay for 90 days, and everything else for a year (proposed). [Storage](storage.md) has the sizes.
+- **Whatever gives someone something waits for its record,** such as a secret, a command, or a connection. Without the record, afakt refuses. The grant of a credential has [one record](record.md#the-grant-of-a-credential), and each request that uses the credential points to it.
+- **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first, even with a full disk or a broken database, and its record follows once afakt can write again. [Record and effect](writing.md#one-rule-for-each-branch) has the rule.
+- **Each answer says what it covers.** The records of a workload can arrive late, and an empty answer mustn't hide that. [Reading the log](reading.md#coverage) explains it.
+- **A change to the past shows.** Each record's hash also covers the ones before it. Once a minute, the latest one goes to the [observer](../fdir/observer.md) on another computer, where a check can compare it. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
+- **The records are in the server's database.** Connections stay for 90 days (proposed). Everything else stays for a year.
 
 | Page | Answers |
 | --- | --- |
@@ -50,7 +51,7 @@ Everything in this design has to help answer one of these. What helps with none 
 | [Record and effect](writing.md) | What comes first, what happens without a record, and how records get to the server |
 | [Integrity](integrity.md) | How somebody notices a missing or changed record |
 | [Storage](storage.md) | Tables, retention, growth, backup, and restore |
-| [Reading the log](reading.md) | Commands, API, permissions, export, and the web UI |
+| [Reading the log](reading.md) | What an answer covers, commands, API, and export |
 | [Adding an event](adding-an-event.md) | What a new part of afakt has to do, and the tests for it |
 
 ## Definition of an audit record
@@ -61,14 +62,12 @@ Everything in this design has to help answer one of these. What helps with none 
 | --- | --- | --- |
 | [Logs, traces, and metrics](../observability/index.md) | What happened inside, and how long did it take? | They may lose data, and afakt keeps them for days. Anything in a workload can send them |
 | [Fault report](../fdir/reports.md) | What's broken now? | It describes a condition. No one did it on purpose |
-| History of a workflow in Temporal | Which step is it at? | It keeps a workflow going. Temporal [deletes it](https://docs.temporal.io/temporal-service/temporal-server#retention-period) some time after the workflow ends, by default after three days, and it doesn't know who asked |
-| History of a state, such as a launch's | When did it change from one state to the next? | It has every change, also those that nobody decided. The audit log has the request and the end |
-| Model requests and tool calls | What did one launch send to a model or a tool? | They have tables of their own, with one row each. Each row has the ID of the [grant](../secrets/access.md#grants) that it used |
+| History of a workflow in Temporal | Which step is it at? | It keeps a workflow going. Temporal [deletes it](https://docs.temporal.io/temporal-service/temporal-server#retention-period) some time after the workflow ends, and it doesn't know who asked |
+| History of a state, such as a launch's | When did it change from one state to the next? | It has every change, also those that nobody decided. The audit log has the request |
+| Model requests and tool calls | What did one launch send to a model or a tool? | They have [tables of their own](events.md#what-gets-in-and-what-doesnt), with one row each. Each row has the ID of the [grant](record.md#the-grant-of-a-credential) that it used |
 | Session transcript | What did the agent say? | It's content. The audit log never has any |
 
 The trace ID connects them. An audit record leads to the logs of the same request, as long as those exist.
-
-**The copy goes one way.** After a record is in the database, telemetry gets a copy for dashboards. If the two differ, the database is right.
 
 **With `--local`, there's no audit log.** The person, their programs, and the workload's folder all belong to one user, so a log there wouldn't prove anything. The supervisor writes an event log into the folder with the same lines, so that people can look something up. A `delete` of the workload removes it. A local agent's use of a model goes through the server, which records the grant.
 
@@ -85,22 +84,52 @@ Everything else is a proposal.
 
 | Decision | Recommendation | What it changes |
 | --- | --- | --- |
-| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for connections of workloads, a year for everything else | 4.8 GB with 100 launches a day. A year for all is 12 GB |
-| [Does the latest hash leave afakt?](integrity.md#place-of-the-checkpoints) | Only to the observer, on a second computer of the same operator | Without it, a program with the server's user can rewrite the log unnoticed |
-| [Which actions fail without a record?](writing.md#three-orders) | Whatever gives access or shows private content. Never a stop or a refusal, and not the operator's own look at the log | A full disk stops new work, but never a stop |
-| [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | About 6 ms for each connection on a Linux server |
-| [Does each permitted connection have a record?](events.md#open-questions) | Yes | Four of five records are about the network |
-| [Are a command's arguments in the log?](record.md#open-questions) | Yes, up to 2 KiB | Somebody can type a password there |
-| [May an agent read the log?](reading.md#who-may-read) | Not by default | An agent that answers alarms needs a right in its profile |
+| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 2.4 GB with 100 launches a day. A year for all is 7.1 GB. After its time, nobody can look a record up anymore |
+| [Does the latest hash leave afakt, and how often?](integrity.md#open-questions) | Only to the observer, on a second computer of the same operator, once a minute | Without it, a program with the server's user can rewrite the log unnoticed. With it, a check finds each change to what's older than the last checkpoint |
+| [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
+| [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux |
+| [Does each permitted connection have a record?](events.md#open-questions) | Yes | Nearly nine of ten records are about the network |
+| [Which looks at private content have a record?](events.md#open-questions) | Files, transcripts, and output of commands | About 200 records a day. Without them, nobody knows who read a transcript |
+| [What does telemetry get?](#copies-of-the-log) | Only the number of records for each event and result | Dashboards can't show a site or a name. The log can |
+| [Does afakt use its own format?](record.md#comparison-with-a-public-format) | Yes | Other tools need an export first |
+
+## Copies of the log
+
+The log has no secrets, but it shows who did what, and where a workload connects to. A copy needs the same care as the database:
+
+| Place | Gets | Who can read it |
+| --- | --- | --- |
+| The server's database | Everything | The server's user, and through the API the operator |
+| A worker's computer | The records of its own workloads, until the server has them | The worker's user |
+| Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
+| Observer | Numbers and hashes | Its user |
+| Telemetry | The number of records for each event and result | Whoever can open the dashboards |
+
+**Telemetry never gets a record, not even as a copy.** Its store can belong to somebody else, and people outside can often read dashboards. An alarm about the log takes the way of all [fault reports](../fdir/reports.md).
+
+## Left for later
+
+One operator doesn't need these yet. They can come later without a change to the record:
+
+| Part | Until somebody needs |
+| --- | --- |
+| Reading by other people and by agents, with permissions | A second person, or an agent that answers alarms |
+| A page in the web UI | To look around more often than the commands make comfortable |
+| Export to a [public format](record.md#comparison-with-a-public-format) | A tool that reads it |
+| Proof for a filtered export | To give somebody a part of the log |
+| A place for checkpoints on the internet | A proof with one computer only |
 
 ## Today
 
-- **There's one table, `secret_audit_events`.** `internal/app/secrets` writes two events: `created` for a new secret, and `granted` when the LLM gateway gets one. The code in `internal/app/llmprofiles` asks for the second.
+- **There's one table, `secret_audit_events`,** with two events.
+- **`created` is an attempt.** `internal/app/secrets` writes it before it stores the value and the secret's record. After a crash halfway, the next start uses the entry to find the value and delete it.
+- **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. A second purpose, `model-requests`, has code, and nothing calls it.
+- **Model requests don't have the grant's ID yet.** `Resolve` in the same package returns the secret and its version, and drops the ID. The decision for that link exists, and nobody has built it.
 - **The entry comes first.** If the server can't write it, the action fails with `audit-unavailable`.
 - **The table only grows.** Triggers in both databases refuse to change or delete an entry.
 - **Nobody can read it yet,** except with a database tool. The code has a function for it that no command or route uses.
 - **The entries have no link to each other.** Somebody who can write to the database file can remove one, and nobody would know.
 - **No other part of afakt writes an audit entry.** The pages on workloads, network, and commands describe theirs as plans.
-- **After a power failure, the latest entry can be missing.** With the current settings, SQLite [doesn't promise more](https://www.sqlite.org/pragma.html#pragma_synchronous). [Storage](storage.md#one-database) has the settings that fix it.
+- **After a power failure, the latest entry can be missing.** It depends on the file system, because of [the settings for SQLite](storage.md#one-database).
 
 The [tables in this design](storage.md#tables) replace `secret_audit_events`, without its old entries.

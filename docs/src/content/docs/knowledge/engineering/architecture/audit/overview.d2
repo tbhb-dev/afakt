@@ -4,50 +4,23 @@
 vars: {
   d2-config: {
     layout-engine: elk
+    pad: 20
   }
 }
 
-direction: down
+direction: right
 
-callers: "People, agents,\nand workers"
-
-host: "A worker's computer" {
-  label.near: top-left
-  style.font-size: 16
-  guest: "Guest\n(writes no records)"
-  proxy: "afakt-workload-proxy\n(writes no records)"
-  supervisor: "afakt-workload"
-  spool: "File on this\ncomputer" {
-    shape: cylinder
-  }
-
-  guest -> proxy: connections, claims
-  proxy -> supervisor: "may I connect?"
-  supervisor -> spool: "1. record first"
+supervisor: "afakt-workload,\non a worker's\ncomputer"
+file: "File" {
+  shape: cylinder
 }
-
-server: "The server's computer" {
-  label.near: top-left
-  style.font-size: 16
-  afakt: afakt server
-  database: "Database\n(state and audit records)" {
-    shape: cylinder
-  }
-  watchdog: afakt-watchdog
-
-  afakt -> database: "record with the change,\nor before the effect"
-  afakt -> watchdog: "latest hash,\nonce a minute"
+server: "afakt server\n\nTo give: record first\nTo end or refuse: effect first"
+database: "Database" {
+  shape: cylinder
 }
+observer: "Observer,\non another\ncomputer"
 
-other: "Another computer" {
-  label.near: top-left
-  style.font-size: 16
-  observer: afakt-observer
-}
-
-telemetry: Telemetry
-
-callers -> server.afakt: requests
-host.supervisor <-> server.afakt: "2. signed records there,\n3. signed receipt back,\nboth through the proxy"
-server.watchdog -> other.observer: heartbeat with the hash
-server.afakt -> telemetry: "copy of each record"
+supervisor -> file: "writes\nhere first"
+supervisor <-> server: "signed\nrecords,\nsigned\nreceipt"
+server -> database: records
+server <-> observer: "hashes,\nsigned\ncheckpoint"

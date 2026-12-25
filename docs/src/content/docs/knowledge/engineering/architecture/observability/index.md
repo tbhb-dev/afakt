@@ -35,7 +35,7 @@ They answer different questions, so they take different ways. They don't depend 
 | --- | --- | --- | --- |
 | Telemetry | What happened, and how long did it take? | The collector | Yes, a little |
 | Fault report | What's wrong now, and who has to act? | The server's fault manager | No, each process repeats it |
-| [Audit record](../audit/index.md) | Who did what, and was it allowed? | The database. A supervisor of a workload writes it to its own disk first | No |
+| [Audit record](../audit/index.md) | Who did what, and was it allowed? | The database. A supervisor of a workload writes it to its own disk first | No. If afakt can't write one, [the action fails or a gap says so](../audit/writing.md#one-rule-for-each-branch) |
 | Session transcript | What did the agent say and do? | A message stream for each session | No |
 
 The [fault manager](../fdir/index.md) is the planned part of the server that collects faults, and starts the recovery or an alarm.

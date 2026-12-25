@@ -6,12 +6,12 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 ---
@@ -147,7 +147,6 @@ Each workload has a folder that only its user can open:
 | Process file | The process ID and start time of the supervisor | Supervisor |
 | State of the reconcile loop | Restart counts, delays, and the last known state of each container | Supervisor, with contents from the proxy |
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
-| Audit records (proposed) | The records that the server hasn't confirmed yet. See [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) | Supervisor |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
 | Record of the end (proposed) | How the last run ended. See [End](#end) | Supervisor, as its last step |
 | Changes and output (proposed) | The changes in the workspace as a patch, and `/output` as an archive, both from the end of the last run. The host never unpacks or applies them | Supervisor, with contents from the guest |
@@ -157,6 +156,7 @@ Each workload has a folder that only its user can open:
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker doesn't trust any file that the hypervisor process can write.**
+- **[Audit records](../audit/writing.md#from-a-supervisor-to-the-server) that the server hasn't confirmed yet aren't in this folder** (proposed). For each supervisor, the worker keeps a file in a folder of its own. A `delete` of the workload leaves the file alone until the server has everything in it.
 
 ## Control socket
 

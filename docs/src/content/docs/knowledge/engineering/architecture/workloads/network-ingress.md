@@ -6,12 +6,12 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T02:31:22Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      at: "2026-12-25T02:31:22Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
 ---
@@ -238,7 +238,7 @@ The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#
 By itself, the address opens nothing. For each request, the server verifies the caller, yet a preview must never receive the dashboard's cookie. To handle this, the dashboard passes a one-time code:
 
 1. Opening the preview in the dashboard triggers `POST /api/v1/published-ports/ID/handoffs`.
-2. After checking the dashboard's session and the rules, the server writes an audit record and returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
+2. After checking the dashboard's session and the rules, the server returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
 3. In a form body, the dashboard posts the code to `/_afakt/enter` on the preview's host in a new tab with `noopener noreferrer`. The code never appears in URLs, browser history, `Referer` headers, or logs. The dashboard's content security policy must list preview hosts under `form-action`.
 4. The server exchanges the code for a cookie valid only for this host and responds with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
 5. Thereafter, the server checks each request (including images, scripts, and WebSockets) for the cookie and viewer permission. It caches the answer for up to 30 seconds.
@@ -480,20 +480,21 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | Record | Written | Without it |
 | --- | --- | --- |
 | Publishing or confirming a port | Before the change | It fails |
-| A published port follows a restart or becomes `disabled`, or the server deletes it | At the time | It happens anyway |
+| A published port follows a restart | Before the port opens again | It becomes `disabled` |
+| A published port becomes `disabled`, or the server deletes it | At the time | It happens anyway |
 | A share starts | Before the change | It fails |
 | A share ends | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
 | A preview session ends | At the time | It ends anyway |
-| A connection opens | Before the first byte | It fails |
-| A connection closes | At its end | It closes anyway |
+| A port forward connects | Before the first byte | It fails |
+| It closes | At its end | It closes anyway |
 | A refusal | After the decision | It's refused anyway |
 
 **A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed. [Record and effect](../audit/writing.md) has this rule for all of afakt.
 
-**The record of a connection** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. The supervisor also records what happened in the guest: connected, refused, timed out, or stale.
+**The record of a session or a port forward** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. It also has what happened in the guest: connected, refused, timed out, or stale. The supervisor reports that to the server, and doesn't write a record itself.
 
-There's one pair of records for each connection. Single HTTP requests only show up in telemetry, because a page can make thousands of them with the same rights.
+There's one pair of records for each session and each port forward (proposed). Connections and HTTP requests inside a session only show up in telemetry, because a page can make thousands of them with the same rights.
 
 ## Limits
 
