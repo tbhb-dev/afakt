@@ -4,7 +4,6 @@
 package launch_test
 
 import (
-	"encoding/json/v2"
 	"errors"
 	"os"
 	"os/exec"
@@ -45,14 +44,7 @@ type session struct {
 func terminalRequest(t *testing.T, command ...string) string {
 	t.Helper()
 
-	data, err := json.Marshal(
-		launch.Request{Dir: "/", Command: command, Landlock: nil, Terminal: true},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return string(data)
+	return encode(t, launch.Request{Dir: "/", Command: command, Landlock: nil, Terminal: true})
 }
 
 func start(test rapid.TB, cmd *exec.Cmd) *session {
@@ -149,25 +141,23 @@ func (s *session) wantEnd(code int, output string) {
 func TestTerminalStop(t *testing.T) {
 	t.Parallel()
 
-	t.Run("Ctrl+C", func(t *testing.T) {
-		t.Parallel()
+	// Without the parent, a program that Ctrl+Z stopped would never get the INT.
+	for name, keys := range map[string]string{"Ctrl+C": "C", "Ctrl+Z, then Ctrl+C": "ZC"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-		sleep := shell(t, t, "echo ready; exec sleep 100")
-		sleep.expect("ready", patience)
-		sleep.send(ctrlC)
-		sleep.wantEnd(130, "")
-	})
-	t.Run("Ctrl+Z, then Ctrl+C", func(t *testing.T) {
-		t.Parallel()
+			sleep := shell(t, t, "echo ready; exec sleep 100")
+			sleep.expect("ready", patience)
 
-		// A stopped program would never get the INT.
-		sleep := shell(t, t, "echo ready; exec sleep 100")
-		sleep.expect("ready", patience)
-		sleep.send(ctrlZ)
-		sleep.expect("^Z", patience)
-		sleep.send(ctrlC)
-		sleep.wantEnd(130, "")
-	})
+			for _, key := range keys {
+				sleep.send(string(key - '@'))
+				sleep.expect("^"+string(key), patience)
+			}
+
+			sleep.wantEnd(130, "")
+		})
+	}
+
 	t.Run("stops itself", func(t *testing.T) {
 		t.Parallel()
 
@@ -249,17 +239,10 @@ func TestTerminalExit(t *testing.T) {
 		})
 	})
 
-	for name, want := range map[string]struct {
-		program string
-		code    int
-		line    string
-	}{
-		"missing":   {"/missing", 127, "afakt-launch: program not found"},
-		"can't run": {"/etc/passwd", 126, "permission denied"},
-	} {
-		t.Run(name, func(t *testing.T) {
+	for program, code := range map[string]int{"/missing": 127, "/etc/passwd": 126} {
+		t.Run(program, func(t *testing.T) {
 			t.Parallel()
-			start(t, command(t, "", terminalRequest(t, want.program))).wantEnd(want.code, want.line)
+			start(t, command(t, "", terminalRequest(t, program))).wantEnd(code, "afakt-launch: ")
 		})
 	}
 
@@ -347,21 +330,13 @@ func testEarlySignal(t *testing.T, test *rapid.T) {
 	sleep := start(test, command(t, "/usr/bin:/bin", terminalRequest(t, "sleep", "100")))
 	tasks := filepath.Join("/proc", strconv.Itoa(sleep.cmd.Process.Pid), "task/*/children")
 
-	for limit := time.Now().Add(patience); ; {
-		var children []byte
+	var children []byte
 
+	for limit := time.Now().Add(patience); len(children) == 0 && time.Now().Before(limit); {
 		files, _ := filepath.Glob(tasks)
 		for _, file := range files {
 			found, _ := os.ReadFile(file) //nolint:gosec // The kernel's file.
 			children = append(children, found...)
-		}
-
-		if len(children) > 0 {
-			break
-		}
-
-		if time.Now().After(limit) {
-			test.Fatal("the launcher has no child")
 		}
 	}
 

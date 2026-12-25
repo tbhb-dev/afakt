@@ -5,7 +5,6 @@ package launch_test
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net"
@@ -172,14 +171,9 @@ func testRules(t *testing.T, rules string, onTerminal bool) {
 	limits.Rules, limits.Home = rules, home
 	limits.ReadPaths = []string{filepath.Dir(probe), linked, "/none"}
 
-	data, err := json.Marshal(
-		launch.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := exec.CommandContext(t.Context(), launcher(), string(data)) //nolint:gosec // Built here.
+	data := encode(t,
+		launch.Request{Dir: "/", Command: command, Landlock: &limits, Terminal: onTerminal})
+	cmd := exec.CommandContext(t.Context(), launcher(), data) //nolint:gosec // Built here.
 	// Go listens with MPTCP where the kernel has it, and Landlock's port rules
 	// cover TCP only, which is all that the guest's kernel has.
 	cmd.Env = []string{probeEnv + "=1", "GODEBUG=multipathtcp=0"}
