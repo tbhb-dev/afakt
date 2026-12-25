@@ -34,7 +34,7 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
-`COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
+`COMMAND` runs directly, without a shell, and starts in `/workspace`. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
 
 `exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and you don't see what they print later. If one of them keeps printing faster than you read, `exec` can take longer to return. Press Ctrl-C to leave.
 
@@ -111,7 +111,7 @@ For an archive, unpack it into a new folder, and swap the folders with the secon
 If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
 
 `125`
-: The launcher couldn't set up the command.
+: The launcher couldn't set up the command, such as when a program in the workload has removed the permission to enter `/workspace`.
 
 `126`
 : The program exists, but can't run.

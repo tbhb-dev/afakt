@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+set -euo pipefail
+
+# newest: print the version and both digests of the newest build that both VM
+# images have, up to their latest tags, once their signatures verify.
+# check [FILE]: verify the pins in FILE by their digests, without looking up a tag.
+# Both read the commit of a version from the Git history of the current folder.
+repo=ghcr.io/tbhb-dev/afakt-vm-base
+# What sign-image.sh demands. vm-images_test.sh keeps the two files equal.
+identity=https://github.com/tbhb-dev/afakt/.github/workflows/base-images.yml@refs/heads/main
+issuer=https://token.actions.githubusercontent.com
+
+fail() {
+  echo "::error::$*" >&2
+  exit 1
+}
+
+# VERSION AMD64_DIGEST ARM64_DIGEST: base-images.yml signed both images at the
+# commit that the version names.
+verify_pair() {
+  local version=$1 count short commit actual pin arch digest
+  local both="$repo-amd64@$2 and $repo-arm64@$3"
+  [[ $version =~ ^v[0-9]+\.[0-9]+\.0-dev\.([0-9]+)_([0-9a-f]{7,40})$ ]] ||
+    fail "Not a development version: $version, of $both"
+  count=${BASH_REMATCH[1]} short=${BASH_REMATCH[2]}
+  [[ $2 =~ ^sha256:[0-9a-f]{64}$ && $3 =~ ^sha256:[0-9a-f]{64}$ ]] ||
+    fail "Not a registry digest in $both, version $version"
+  # A branch or tag with the name of the abbreviation would win over the commit.
+  commit=$(git rev-parse --verify --quiet "${short}^{commit}") && [[ $commit == "$short"* ]] ||
+    fail "No single commit $short for version $version, of $both"
+  actual=$(git rev-list --count "$commit")
+  [[ $actual == "$count" ]] ||
+    fail "Commit $commit is build $actual and not $count: version $version, of $both"
+  for pin in "amd64 $2" "arm64 $3"; do
+    read -r arch digest <<<"$pin"
+    cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" \
+      --certificate-github-workflow-sha "$commit" "$repo-$arch@$digest" >/dev/null ||
+      fail "No valid signature for $repo-$arch@$digest, version $version, commit $commit"
+  done
+}
+
+newest() {
+  local arch selected version amd64 arm64
+  scratch=$(mktemp -d "${TMPDIR:-/tmp}/vm-images.XXXXXXXX")
+  trap 'rm -rf "$scratch"' EXIT
+  for arch in amd64 arm64; do
+    gh api --paginate --slurp "/orgs/tbhb-dev/packages/container/afakt-vm-base-$arch/versions?per_page=100" \
+      >"$scratch/$arch" || fail "Couldn't list the versions of $repo-$arch"
+  done
+  # A tag is a whole version. Two builds with the same count aren't the same one.
+  # shellcheck disable=SC2016 # The variables are jq's.
+  selected=$(jq -nr --slurpfile amd64 "$scratch/amd64" --slurpfile arm64 "$scratch/arm64" '
+    def builds($image):
+      # A version that arrives while gh reads the pages makes another one repeat.
+      [add // [] | unique_by(.name)[] | .name as $digest | .metadata.container.tags as $tags
+        | $tags[] | capture("^(?<tag>v[0-9]+[.][0-9]+[.]0-dev[.](?<count>[0-9]+)_[0-9a-f]{7,40})$")
+        | {tag, count: (.count | tonumber), $digest, latest: ($tags | index("latest") != null)}]
+      | (map(select(.latest).count) | max // error("no version of \($image) has the tag latest")) as $cutoff
+      | map(select(.count <= $cutoff and (.digest | test("^sha256:[0-9a-f]{64}$"))))
+      | group_by(.tag)
+      | map(if (map(.digest) | unique | length) > 1 then error("\(.[0].tag) names two digests of \($image)") end | .[0])
+      | INDEX(.tag);
+    ($amd64[0] | builds("amd64")) as $a | ($arm64[0] | builds("arm64")) as $b
+    | [$a[] | select(.tag as $tag | $b | has($tag))]
+    | (map(.count) | max // error("no build is in both images")) as $top
+    | map(select(.count == $top))
+    | if length > 1 then error("two versions are build \($top)") end
+    | .[0] | "\(.tag) \(.digest) \($b[.tag].digest)"' 2>&1) ||
+    fail "Couldn't select a build of $repo-amd64 and $repo-arm64: $selected"
+  read -r version amd64 arm64 <<<"$selected"
+  verify_pair "$version" "$amd64" "$arm64"
+  printf 'version=%s\namd64_digest=%s\narm64_digest=%s\n' "$version" "$amd64" "$arm64"
+}
+
+check() {
+  local file=$1 line version="" amd64="" arm64=""
+  local pin='^ghcr\.io/tbhb-dev/afakt-vm-base-(amd64|arm64)@(sha256:[0-9a-f]{64})$'
+  [[ -f $file ]] || fail "No pin file $file"
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^#[[:space:]]*version: ]]; then
+      [[ -z $version && $line =~ ^"# version: "([^[:space:]]+)$ ]] ||
+        fail "$file needs one line '# version: VERSION', and has: $line"
+      version=${BASH_REMATCH[1]}
+    elif [[ -z ${line//[[:space:]]/} || $line == "#"* ]]; then
+      continue
+    elif [[ $line =~ $pin && ${BASH_REMATCH[1]} == amd64 && -z $amd64 ]]; then
+      amd64=${BASH_REMATCH[2]}
+    elif [[ $line =~ $pin && ${BASH_REMATCH[1]} == arm64 && -z $arm64 ]]; then
+      arm64=${BASH_REMATCH[2]}
+    else
+      fail "$file has a line that isn't the one pin of an image: $line"
+    fi
+  done <"$file"
+  [[ -n $version && -n $amd64 && -n $arm64 ]] ||
+    fail "$file needs a version line and a pin for amd64 and for arm64"
+  verify_pair "$version" "$amd64" "$arm64"
+}
+
+case ${1:-} in
+newest) newest ;;
+check) check "${2:-internal/adapter/outbound/vmimage/images.txt}" ;;
+*)
+  echo "usage: vm-images.sh newest | check [FILE]" >&2
+  exit 2
+  ;;
+esac
