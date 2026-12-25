@@ -74,9 +74,12 @@ func checkSigned(t *testing.T, plan boot, spec workload.Machine) {
 		folder, folderErr := os.Stat(bootDir)
 		file, fileErr := os.Stat(spec.Initrd)
 
-		if errors.Join(err, signErr, folderErr, fileErr) != nil || folder == nil || file == nil ||
-			folder.Mode().Perm() != privateDir || file.Mode().Perm() != privateFile || file.Size() == 0 {
-			t.Fatal(folder, file, err, signErr)
+		err = errors.Join(err, signErr, folderErr, fileErr)
+		private := folder != nil && folder.Mode().Perm() == privateDir &&
+			file != nil && file.Mode().Perm() == privateFile && file.Size() > 0
+
+		if err != nil || !private {
+			t.Fatal(folder, file, err)
 		}
 
 		spec.Initrd = filepath.Join(plan.Assets, "initrd")
