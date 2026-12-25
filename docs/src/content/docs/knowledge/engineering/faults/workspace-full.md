@@ -54,6 +54,8 @@ None from afakt. The program that failed to write reports it, such as with `No s
 
 Nothing. The workload still takes commands.
 
+The detached agent scripts can save a report when their run directory has space on the system disk. In a shell trial, a stand-in filled a separate filesystem image and the runner still saved its report. No afakt command starts these scripts yet.
+
 ### What to do
 
 Delete files in the workload.
