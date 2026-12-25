@@ -46,7 +46,7 @@ None.
 
 ## Detection
 
-`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. afakt doesn't report partial downloads. This comes from reading the code.
+`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead, with `local workload folder not listed`. afakt doesn't report partial downloads. This comes from reading the code.
 
 ## Handling
 
