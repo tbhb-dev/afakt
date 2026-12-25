@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
-load("@afakt_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
+load("@afakt_rules_tokens//:defs.bzl", "tokens_bundle", "tokens_css", "tokens_test", "tokens_values")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
@@ -31,12 +31,17 @@ filegroup(
 )
 
 tokens_test(
-    name = "tokens_test",
-    srcs = TOKENS,
-    # The semantic colors alias roles, never a palette.
+    name = "bundle_test",
+    srcs = [],
+    # The semantic colors alias roles, never a palette; color.white and
+    # color.veil are base literals.
     alias_rules = [{
         "targets": "role.*",
-        "tokens": "color.*",
+        "tokens": [
+            "color.*",
+            "!color.veil",
+            "!color.white",
+        ],
     }],
     contrast = [
         {
@@ -48,21 +53,36 @@ tokens_test(
             "foreground": "color.accent-text",
         },
     ],
-    resolver = "tokens.resolver.json",
+    resolver = ":tokens.json",
 )
 
 tokens_css(
     name = "css",
     srcs = TOKENS,
     out = "tokens.css",
+    prefix = "smoke",
     resolver = "tokens.resolver.json",
 )
 
-# The selectors, the blocks' contents and the pruned palette, read from
-# the CSS text.
+tokens_values(
+    name = "values",
+    srcs = TOKENS,
+    resolver = "tokens.resolver.json",
+)
+
+tokens_bundle(
+    name = "bundle",
+    srcs = TOKENS,
+    resolver = "tokens.resolver.json",
+)
+
+# The CSS selectors and declarations, and the resolved JSON and JS values.
 js_test(
     name = "css_test",
-    data = [":css"],
+    data = [
+        ":css",
+        ":values",
+    ],
     entry_point = "css_test.mjs",
     env = {"AFAKT_CSS": "$(rlocationpath :css)"},
     target_compatible_with = NOT_WINDOWS,
@@ -75,6 +95,7 @@ tokens_css(
     name = "css_again",
     srcs = TOKENS,
     out = "again/tokens.css",
+    prefix = "smoke",
     resolver = "tokens.resolver.json",
 )
 
