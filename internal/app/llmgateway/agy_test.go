@@ -88,6 +88,34 @@ func TestGatewayAgyHostSelection(t *testing.T) {
 	}
 }
 
+// The userinfo path picks a Google host for agy alone. Another provider's token on it
+// would reach Google.
+func TestGatewayUserInfoPathOfOtherProviders(t *testing.T) {
+	t.Parallel()
+
+	for name, item := range map[string]struct {
+		back *backing
+		host string
+	}{
+		named:     {newBacking(t), "api.anthropic.com"},
+		codexName: {codexBacking(t, authFile), "chatgpt.com"},
+	} {
+		sent := ""
+		upstream := scoped(func(
+			ctx context.Context, scope port.ModelScope, req port.ModelRequest,
+		) (port.ModelResponse, error) {
+			sent = scope.Host
+
+			return full(ctx, req)
+		})
+		item.back.ask(t, upstream, name, inner("GET", agyInfoPath, credential, ""), "200|||")
+
+		if sent != item.host {
+			t.Errorf("%s: sent to %q, want %q", name, sent, item.host)
+		}
+	}
+}
+
 func TestGatewayAgyRefusals(t *testing.T) {
 	t.Parallel()
 

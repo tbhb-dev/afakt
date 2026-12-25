@@ -4,7 +4,6 @@
 package llmgateway
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -35,34 +35,12 @@ func hostOf(provider llmprofile.Provider, target string) string {
 // agyCredential reads the access token and expiry from agy's antigravity-oauth-token.
 // Every failure returns secret-needs-rotation without quoting the value.
 func agyCredential(profile llmprofile.Ref, value string) (Credential, error) {
-	var file struct {
-		Token struct {
-			AccessToken  string    `json:"access_token"`  //nolint:tagliatelle // agy's name.
-			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
-			Expiry       time.Time `json:"expiry"`
-		} `json:"token"`
-	}
-
-	if json.Unmarshal([]byte(value), &file) != nil ||
-		!visibleASCII(file.Token.AccessToken) ||
-		!visibleASCII(file.Token.RefreshToken) ||
-		file.Token.Expiry.IsZero() {
+	signIn, err := secret.ParseAgySignIn([]byte(value))
+	if err != nil {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
 
-	return Credential{
-		Token: file.Token.AccessToken, AccountID: "", ExpiresAt: file.Token.Expiry,
-	}, nil
-}
-
-func visibleASCII(text string) bool {
-	for index := range len(text) {
-		if text[index] < '!' || text[index] > '~' {
-			return false
-		}
-	}
-
-	return text != ""
+	return Credential{Token: signIn.AccessToken, AccountID: "", ExpiresAt: signIn.Expiry}, nil
 }
 
 // checkExpiry refuses an access token at or after its expiry time.
