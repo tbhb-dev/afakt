@@ -219,11 +219,14 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the architecture and format tests, and outside the hook, the Go
-// linters and the test of the files for one system. Bazel can't run the lint of
-// the files for macOS if the change has none, so it skips that.
+// checkLint runs the fault handling, architecture and format tests, and outside
+// the hook, the Go linters and the test of the files for one system. Bazel can't
+// run the lint of the files for macOS if the change has none, so it skips that.
 func (c *checker) checkLint(ctx context.Context, base string) error {
-	args := []string{"--keep_going", "//:go_arch_lint_test", "//:format_test"}
+	args := []string{
+		"--keep_going", "--skip_incompatible_explicit_targets",
+		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
+	}
 
 	if !c.hook {
 		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)

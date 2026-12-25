@@ -21,8 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 )
 
-// The methods that admission counts on their own.
-const methodHealth, methodShutdown guestv1.Method = "health", "shutdown"
+// The methods that admission counts on their own, and the only one to cancel.
+const methodHealth, methodShutdown, methodExec guestv1.Method = "health", "shutdown", "exec"
 
 const (
 	// shutdownLinger is how long the session stays after the answer to
@@ -59,6 +59,9 @@ type Calls struct {
 	Attach          func(context.Context, guestv1.AttachParams) (guestv1.AttachResult, error)
 	Signal          func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error)
 	Shutdown        func(context.Context, guestv1.ShutdownParams) (guestv1.ShutdownResult, error)
+	// Canceled hears of each exec that the host has canceled, also after its
+	// answer. It returns at once.
+	Canceled func(guestv1.RequestId)
 }
 
 // CallError is an error of a function, with what the host is to act on. Any
@@ -85,6 +88,7 @@ var (
 	errRunning  = errors.New("a call with this id is running")
 	errPanic    = errors.New("the call panicked")
 	errSize     = errors.New("the answer is too large")
+	errCanceled = errors.New("the host canceled the call")
 )
 
 type requestKey struct{}
@@ -129,7 +133,7 @@ func (c Calls) table() map[guestv1.Method]method {
 		"syncClock":        bind(quick, quickest, c.SyncClock, nil),
 		"container.create": bind(unlimited, longest, c.ContainerCreate, guestrules.ContainerCreate),
 		"container.start":  bind(unlimited, slowest, c.ContainerStart, guestrules.ContainerStart),
-		"exec":             bind(unlimited, slowest, c.Exec, guestrules.Exec),
+		methodExec:         bind(unlimited, slowest, c.Exec, guestrules.Exec),
 		"attach":           bind(unlimited, quickest, c.Attach, guestrules.Attach),
 		"signal":           bind(unlimited, quickest, c.Signal, guestrules.Signal),
 		// The grace period comes on top of the default.
@@ -146,16 +150,23 @@ func checkGrace(params guestv1.ShutdownParams) error {
 	return nil
 }
 
+// call is a call that runs now.
+type call struct {
+	method guestv1.Method
+	cancel context.CancelCauseFunc // nil if the host can't cancel it
+}
+
 type server struct {
-	session *Session
-	table   map[guestv1.Method]method
+	session  *Session
+	table    map[guestv1.Method]method
+	canceled func(guestv1.RequestId) // can be nil
 
 	running sync.WaitGroup
 	closing bool  // a shutdown arrived; the reader sets it
 	unsaved error // why it failed; read once running is done
 
 	mu   sync.Mutex
-	open map[guestv1.RequestId]guestv1.Method // the calls that run now
+	open map[guestv1.RequestId]call
 }
 
 // Serve answers the host's calls, which run beside each other. It returns nil
@@ -166,7 +177,8 @@ func (s *Session) Serve(ctx context.Context, calls Calls) error {
 	ctx, cancel := context.WithCancel(ctx)
 	//nolint:exhaustruct_v5 // zero is right
 	server := &server{
-		session: s, table: calls.table(), open: map[guestv1.RequestId]guestv1.Method{},
+		session: s, table: calls.table(), canceled: calls.Canceled,
+		open: map[guestv1.RequestId]call{},
 	}
 	stop := context.AfterFunc(ctx, s.end)
 
@@ -196,28 +208,64 @@ func (s *server) read(ctx context.Context) error {
 			return err
 		}
 
-		// A notification has no id, and none is acted on.
 		request, err := wire.Decode[guestv1.Request](message)
 		if err != nil {
 			return err
 		}
 
-		if request.Id != "" {
+		// A notification has no id. Any other than a cancel is ignored.
+		switch {
+		case request.Id != "":
 			s.call(ctx, request)
+		case request.Method == "$/cancelRequest":
+			s.cancel(request.Params)
 		}
+	}
+}
+
+// cancel ends an exec, and nothing else: a call that's cut off halfway, such as a
+// save, would help nobody. Without an open call, the exec can have its answer.
+func (s *server) cancel(params []byte) {
+	notice, err := wire.Decode[guestv1.CancelRequestParams](params)
+	if err != nil || notice.Id == "" {
+		return
+	}
+
+	s.mu.Lock()
+	open, found := s.open[notice.Id]
+	s.mu.Unlock()
+
+	if found && open.cancel == nil {
+		return
+	}
+
+	// This comes first, so that an exec which Canceled doesn't find yet sees it.
+	if found {
+		open.cancel(errCanceled)
+	}
+
+	if s.canceled != nil {
+		s.canceled(notice.Id)
 	}
 }
 
 // call starts one call, or refuses it.
 func (s *server) call(ctx context.Context, request guestv1.Request) {
-	shutdown := request.Method == methodShutdown
+	shutdown, session := request.Method == methodShutdown, ctx
+	ctx, cancel := context.WithCancelCause(ctx)
+	admitted := call{request.Method, nil}
+
+	if request.Method == methodExec {
+		admitted.cancel = cancel
+	}
 
 	work, timeout, err := s.prepare(request)
 	if err == nil {
-		err = s.admit(request.Id, request.Method)
+		err = s.admit(request.Id, admitted)
 	}
 
 	if err != nil {
+		cancel(nil)
 		// Beside the reader, which a slow write mustn't hold up.
 		s.running.Go(func() { _ = s.answer(request.Id, nil, err) })
 
@@ -230,10 +278,12 @@ func (s *server) call(ctx context.Context, request guestv1.Request) {
 	}
 
 	s.running.Go(func() {
-		ctx, cancel := limit(ctx, timeout)
-		defer cancel()
+		defer cancel(nil)
 
-		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), work)
+		ctx, stop := limit(ctx, timeout)
+		defer stop()
+
+		result, err := await(context.WithValue(ctx, requestKey{}, request.Id), session, work)
 
 		// Before the answer, after which the host may send its next call.
 		s.mu.Lock()
@@ -259,18 +309,19 @@ func limit(ctx context.Context, timeout time.Duration) (context.Context, context
 }
 
 // admit counts a call as running, or refuses it.
-func (s *server) admit(call guestv1.RequestId, name guestv1.Method) error {
+func (s *server) admit(callID guestv1.RequestId, admitted call) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.open[call] != "" {
+	if s.open[callID].method != "" {
 		return failure(guestv1.ErrorCodeInvalidRequest, "duplicate_id", errRunning)
 	}
 
 	// Health has a count of its own, so that commands don't hold it up.
-	running := 0
+	name, running := admitted.method, 0
 
-	for _, other := range s.open {
+	for _, open := range s.open {
+		other := open.method
 		if other != methodShutdown && (other == methodHealth) == (name == methodHealth) {
 			running++
 		}
@@ -281,7 +332,7 @@ func (s *server) admit(call guestv1.RequestId, name guestv1.Method) error {
 		return failure(guestv1.ErrorCodeResourceExhausted, "too_many_calls", errBusy)
 	}
 
-	s.open[call] = name
+	s.open[callID] = admitted
 
 	return nil
 }
@@ -326,8 +377,9 @@ func (s *server) prepare(request guestv1.Request) (run, time.Duration, error) {
 	return work, cmp.Or(time.Duration(max(asked, 0))*time.Millisecond, method.timeout+grace), nil
 }
 
-// await runs work, and stops waiting for it when its time is up.
-func await(ctx context.Context, work run) (any, error) {
+// await runs work, and stops waiting for it when its time is up. It waits for
+// canceled work as long as session lasts, because its command may still start.
+func await(ctx, session context.Context, work run) (any, error) {
 	type outcome struct {
 		result any
 		err    error
@@ -354,19 +406,36 @@ func await(ctx context.Context, work run) (any, error) {
 		got.result, got.err = work(ctx)
 	}()
 
+	got := outcome{nil, errLost}
+
 	select {
-	case got := <-done:
-		if got.err == nil || ctx.Err() == nil {
-			return got.result, got.err
-		}
+	case got = <-done:
 	case <-ctx.Done():
+		if errors.Is(context.Cause(ctx), errCanceled) {
+			select {
+			case got = <-done:
+			case <-session.Done():
+			}
+		}
 	}
 
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, failure(guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", errTimeout)
+	if got.err == nil || ctx.Err() == nil {
+		return got.result, got.err
 	}
 
-	return nil, failure(guestv1.ErrorCodeUnavailable, "session_lost", errLost)
+	return nil, cutOff(ctx)
+}
+
+// cutOff is the error of a call whose context has ended.
+func cutOff(ctx context.Context) error {
+	switch why := context.Cause(ctx); {
+	case errors.Is(why, errCanceled):
+		return failure(guestv1.ErrorCodeCancelled, "canceled", errCanceled)
+	case errors.Is(why, context.DeadlineExceeded):
+		return failure(guestv1.ErrorCodeDeadlineExceeded, "deadline_exceeded", errTimeout)
+	default:
+		return failure(guestv1.ErrorCodeUnavailable, "session_lost", errLost)
+	}
 }
 
 // answer sends the response to one request, and returns why the call failed or
