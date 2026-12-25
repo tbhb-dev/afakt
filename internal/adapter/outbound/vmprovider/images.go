@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -59,6 +60,19 @@ type boot struct {
 // the main process.
 type Client struct {
 	Remove bool // The workload goes when the command does.
+}
+
+// connect sets up the workload's network routes before the guest starts.
+func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
+	if !plan.Managed && plan.Spec.Egress == "" {
+		connect.Local(config)
+	}
+
+	if plan.Model != nil {
+		return connect.Model(plan.Spec.Labels[idLabel], *plan.Model, config)
+	}
+
+	return func() {}, nil
 }
 
 // stageImages runs in the supervisor, in the workload directory. The caller has

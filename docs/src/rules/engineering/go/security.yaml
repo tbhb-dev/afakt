@@ -108,13 +108,33 @@ x-afakt-rules:
         shows: The adapter that uses a credential receives a function, an interface, or a file's path to get it from, and no other package reads the value and hands it over.
   go-security-012:
     level: must
-    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands. The size of an answer, such as a model's, doesn't need a limit if the code passes it on as it arrives and never stores it whole. The client still needs that timeout for silence, a limit on the time until the answer starts, and a caller that can cancel.
-    reason: A stalled call ends, and a redirected one can't reach a host that the caller didn't choose.
+    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. A client may keep Go's default for redirects or for the proxy if a comment explains where redirects can lead and which proxy applies. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands. The size of an answer, such as a model's, doesn't need a limit if the code passes it on as it arrives and never stores it whole. The client still needs that timeout for silence, a limit on the time until the answer starts, and a caller that can cancel.
+    reason: A stalled call ends, and a redirected one can't reach a host that the caller didn't choose without that choice being explicit.
     verification:
       - method: inspection
         shows: Each outbound client has a `Timeout` or gets a context with a deadline, or, for a download, has a timeout for silence, a limit on the size, and a context that its caller can cancel, or, for an answer that the code passes on as it arrives and never stores whole, has a timeout for silence, a limit on the time until the answer starts, and a context that its caller can cancel.
       - method: inspection
-        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
+        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport, or has a comment explaining where redirects can lead and which proxy applies, and its host is a constant or a setting that the code checks.
+  go-security-013:
+    level: must
+    rule: Compare a presented secret with a stored one by comparing their `SHA-256` digests or with a constant-time comparison such as `subtle.ConstantTimeCompare`, never with `==` or `bytes.Equal` on the raw values. See [`internal/adapter/control/control.go`](../../../../../internal/adapter/control/control.go).
+    reason: The time a comparison takes reveals nothing about the stored secret.
+    verification:
+      - method: test
+        program: //internal/adapter/control:control_test
+        shows: "`TestControlAuthentication` rejects a connection whose key doesn't match the control key checked with `subtle.ConstantTimeCompare`."
+      - method: inspection
+        shows: Code that compares a presented secret with a stored one hashes both with `SHA-256` and compares the digests, or calls a constant-time function such as `subtle.ConstantTimeCompare`, and never uses `==`, `!=`, or `bytes.Equal` on the raw secret values.
+  go-security-014:
+    level: must
+    rule: "Set `Cache-Control: no-store` on each HTTP response that contains data a caller had to authenticate to read. See [`internal/adapter/inbound/httpapi/secrets.go`](../../../../../internal/adapter/inbound/httpapi/secrets.go)."
+    reason: No shared cache keeps a protected response for another caller.
+    verification:
+      - method: test
+        program: //internal/adapter/inbound/httpapi:httpapi_test
+        shows: "`TestImagePullAnswers`, `TestLLMProfileAnswers`, `TestLLMProfileChanges`, and `TestNewSecretAnswers` confirm that responses from `secretRoutes` include `Cache-Control: no-store`."
+      - method: inspection
+        shows: "Each handler that serves data requiring authentication sets `Cache-Control: no-store` before writing the response header."
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
 x-afakt-relations:

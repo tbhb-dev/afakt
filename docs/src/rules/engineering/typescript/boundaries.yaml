@@ -8,32 +8,32 @@ x-afakt-scope: This standard applies to any TypeScript or web project in this re
 x-afakt-rules:
   typescript-boundaries-001:
     level: must
-    rule: Keep a `.dependency-cruiser.cjs` at the project root that resolves imports through the project's `tsconfig.json` and stops at `node_modules`.
-    reason: The check reads the same module graph as the compiler and ignores third-party internals. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md)
+    rule: Resolve imports in the project's boundary check through its `tsconfig.json`, and stop at `node_modules`.
+    reason: The check reads the same module graph as the compiler and ignores third-party internals.
     verification:
       - method: inspection
-        shows: The `.dependency-cruiser.cjs` in the project's root folder points `tsConfig` at the project's own `tsconfig.json`, and its `doNotFollow` has `node_modules`.
+        shows: The boundary check's configuration for the project uses that project's own `tsconfig.json` to resolve imports and skips `node_modules`.
   typescript-boundaries-002:
     level: must
-    rule: Forbid circular imports with a `no-circular` rule at `error` severity.
-    reason: A cycle ties two modules together, so neither can change or load alone. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md)
+    rule: Forbid circular imports at error severity, using any boundary-checking tool.
+    reason: A cycle ties two modules together, so neither can change or load alone.
     verification:
       - method: inspection
-        shows: The `.dependency-cruiser.cjs` file has a `no-circular` rule with the severity `error`, and a `depcruise_test` applies it to all source of the project.
+        shows: A Bazel test runs a cycle check across all source of the project and fails on any circular import.
   typescript-boundaries-003:
     level: must
-    rule: Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, with a `no-test-imports` rule.
+    rule: Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, using any boundary-checking tool.
     reason: Fakes and fixtures stay out of the production bundle.
     verification:
       - method: inspection
-        shows: A `no-test-imports` rule in `.dependency-cruiser.cjs` matches the paths of all tests and test helpers, and a `depcruise_test` applies it to all source of the project.
+        shows: A Bazel test runs a test-import check across all source of the project and rejects imports of all test files and test helper modules.
   typescript-boundaries-004:
     level: must
-    rule: Give each test helper module a filename that the test-import rule and the coverage and mutation excludes match by path.
+    rule: Give each test helper module a filename that the test-import check and the coverage and mutation excludes match by path.
     reason: One path pattern keeps the helper out of the bundle, the coverage count, and the mutation run alike.
     verification:
       - method: inspection
-        shows: The path of a new test helper matches the pattern of `no-test-imports`, the coverage `exclude` list, and the files that the mutation run leaves out.
+        shows: The path of a new test helper matches the pattern of the test-import check, the coverage `exclude` list, and the files that the mutation run leaves out.
   typescript-boundaries-005:
     level: must
     rule: Import another package by its package name through the `exports` map in its `package.json`, never by a relative path into its folder.
