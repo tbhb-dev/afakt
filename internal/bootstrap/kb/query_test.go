@@ -19,6 +19,7 @@ func TestQuery(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("PATH", t.TempDir()) // Without Git.
 
+	writeSchemas(t, root)
 	write(t, root, source, "---\ntype: Fruit\ntitle: Pear\ntags: [green]\n---\n")
 	write(t, root, record, "type: Fruit\n")
 	write(t, root, bad, "invalid")
@@ -74,5 +75,36 @@ func TestQuery(t *testing.T) {
 	_, err = kb.Query(cancelled, dir, "..", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled query: got %v", err)
+	}
+}
+
+func TestQueryTexts(t *testing.T) {
+	t.Parallel()
+
+	const texts = "docs/src/records/texts.json"
+
+	root := t.TempDir()
+	writeSchemas(t, root)
+	write(t, root, record, "type: Fruit\ntaste: {is: sweet}\n")
+
+	checkTitle := func(want string) {
+		t.Helper()
+
+		answer, err := kb.Query(t.Context(), root, root, nil)
+		if err != nil || len(answer.Results) != 1 || answer.Results[0].Title != want {
+			t.Errorf("got %+v, %v; want title %q", answer, err, want)
+		}
+	}
+
+	checkTitle(record)
+	write(t, root, texts,
+		`{"Fruit": [{"key": "taste.is", "before": "it's ", "after": "."}]}`)
+	checkTitle("It's sweet.")
+
+	write(t, root, texts, `{"Fruit": `)
+
+	_, err := kb.Query(t.Context(), root, root, nil)
+	if err == nil || !strings.Contains(err.Error(), texts) {
+		t.Errorf("invalid JSON: got %v", err)
 	}
 }

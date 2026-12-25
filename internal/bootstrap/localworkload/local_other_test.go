@@ -11,19 +11,24 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
-	var local localworkload.Workloads
+	var (
+		local localworkload.Workloads
+		opts  workload.LocalOptions
+	)
 
-	_, createErr := local.Create(t.Context(), "", nil)
+	_, createErr := local.Create(t.Context(), opts, nil)
+	_, runErr := local.Run(t.Context(), opts, nil, false, io.Discard, io.Discard)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
 
-	for _, err := range []error{createErr, execErr, shellErr, deleteErr} {
+	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr} {
 		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
 			t.Fatalf("unexpected error: %v", err)
 		}

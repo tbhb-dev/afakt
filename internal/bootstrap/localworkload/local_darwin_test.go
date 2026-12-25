@@ -27,25 +27,22 @@ import (
 
 const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
-// With the variable set, a copy of this test only names its supervisor. It never
-// runs the tests again.
+// With the variable set, a copy of this test only looks for its supervisor. It
+// never runs the tests again.
 func TestMain(m *testing.M) {
 	if _, ok := os.LookupEnv(askSupervisor); !ok {
 		os.Exit(m.Run())
 	}
 
-	local, err := provider(context.Background())
+	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil)
 	if err != nil {
-		_, _ = os.Stderr.WriteString(err.Error())
-
-		os.Exit(1)
+		_, _ = os.Stdout.WriteString(err.Error())
 	}
-
-	_, _ = os.Stdout.WriteString(local.Binary)
 }
 
-// The command is a link through another one, and no supervisor is beside it.
-func TestSupervisorOfInstalledVersion(t *testing.T) {
+// The command is a link through another one, and no supervisor is beside it. So
+// create fails before it makes a folder.
+func TestMissingSupervisorOfInstalledVersion(t *testing.T) {
 	t.Parallel()
 
 	root, rootErr := filepath.EvalSymlinks(t.TempDir())
@@ -68,8 +65,11 @@ func TestSupervisorOfInstalledVersion(t *testing.T) {
 	child.Env = []string{askSupervisor + "=1", "HOME=" + root}
 
 	out, err := child.CombinedOutput()
-	if err != nil || string(out) != filepath.Join(version, "afakt-workload") {
-		t.Errorf("the supervisor is %q: %v", out, err)
+	_, made := os.Stat(filepath.Join(root, "Library"))
+
+	want := "afakt-workload is missing from " + version + ": install the release again"
+	if err != nil || string(out) != want || !errors.Is(made, os.ErrNotExist) {
+		t.Errorf("create says %q, want %q: %v, %v", out, want, err, made)
 	}
 }
 
@@ -107,7 +107,9 @@ func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
 	local, err := provider(t.Context())
-	if err != nil || local.State != "/assets/local" {
+	// No supervisor is beside this test, so create fails before it makes a folder.
+	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil)
+	if err != nil || missing == nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
 
@@ -176,13 +178,14 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 
 	var (
 		local      vmprovider.Provider
+		opts       workload.LocalOptions
 		workloadID string
 	)
 
 	local.Assets = t.TempDir()
 
 	// create would first ask for the free space of this Mac.
-	_, err := start(local, "", nil,
+	_, err := start(local, opts, nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 
@@ -197,9 +200,11 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 func TestCreateRefusesCommand(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	// JSON would alter the first, and the second doesn't fit in a guest request.
 	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{"echo", arg})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg})
 		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -209,8 +214,10 @@ func TestCreateRefusesCommand(t *testing.T) {
 func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
+	var opts workload.LocalOptions
+
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), "", []string{first, "make"})
+		_, err := (Workloads{}).Create(t.Context(), opts, []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
@@ -246,9 +253,12 @@ func TestLocalControlKey(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
-	var workloads Workloads
+	var (
+		workloads Workloads
+		opts      workload.LocalOptions
+	)
 
-	workloadID, err := workloads.Create(ctx, "", nil)
+	workloadID, err := workloads.Create(ctx, opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +319,7 @@ func TestPinnedImage(t *testing.T) {
 
 	var (
 		workloads      Workloads
+		opts           workload.LocalOptions
 		stdout, stderr bytes.Buffer
 	)
 
@@ -322,7 +333,7 @@ func TestPinnedImage(t *testing.T) {
 		}
 	}()
 
-	code, err := workloads.Run(ctx, "", strings.Fields("echo booted"), false, &stdout, &stderr)
+	code, err := workloads.Run(ctx, opts, strings.Fields("echo booted"), false, &stdout, &stderr)
 	if err != nil || code != 0 || stdout.String() != "booted\n" {
 		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
 	}

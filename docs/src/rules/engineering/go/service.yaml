@@ -74,3 +74,9 @@ x-afakt-rules:
         shows: The setting for a secret is the path of a file, and no log call or error gets that file's content.
 x-afakt-exceptions:
   - "`go-service-002`: in `afakt server`, `GET /healthz` may also fail if the [fault manager](../../../content/docs/knowledge/engineering/architecture/fdir/watchdog.md#what-it-checks) itself hangs, even though the process runs and can handle a request. This exception is for a plan: `afakt server` doesn't have a fault manager yet. Nothing in the process could react to such a hang. The fault manager is a part of the process there, and not a dependency."
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../go.yaml
+    - boundaries.yaml
+    - ../configuration.yaml

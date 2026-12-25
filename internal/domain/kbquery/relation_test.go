@@ -94,7 +94,7 @@ func TestPlaces(t *testing.T) {
 		{[]string{"without:x-afakt-id", "without:x-note"}, []string{plum}, nil},
 	} {
 		answer, err := kbquery.Run(
-			kbquery.Input{Corpus: garden(), Filters: row.filters, Path: inOrchard},
+			kbquery.Input{Corpus: garden(), Filters: row.filters, Path: inOrchard, Texts: nil},
 		)
 
 		paths := make([]string, 0, len(answer.Results))
@@ -126,7 +126,9 @@ func TestPlaceErrors(t *testing.T) {
 	} {
 		for _, corpus := range []*kb.Corpus{nil, garden()} {
 			_, err := kbquery.Run(
-				kbquery.Input{Corpus: corpus, Filters: []string{row.filter}, Path: inOrchard},
+				kbquery.Input{
+					Corpus: corpus, Filters: []string{row.filter}, Path: inOrchard, Texts: nil,
+				},
 			)
 			if corpus == nil && !row.early {
 				if err != nil {

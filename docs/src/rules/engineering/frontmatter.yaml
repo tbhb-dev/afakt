@@ -22,3 +22,5 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/frontmatter.md
+  see-also:
+    - standards.yaml

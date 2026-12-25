@@ -24,7 +24,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The split into the programs `afakt-server` and `afakt-worker` isn't finished. Releases have `afakt-server`, but `afakt` still runs both the server and the worker itself, each with a command of its own, and the server doesn't start a worker.
+The program `afakt-worker` is still a plan. Today, `afakt` runs the worker, with a command of its own, and the server doesn't start one.
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 
@@ -54,7 +54,7 @@ Use the database for fenced and queryable records. Temporal holds timers and tur
 
 ### Names of long-running programs
 
-Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The split into these programs isn't finished. Today, `afakt` still contains the server and the worker, and releases have `afakt-server` beside it. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
+Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. The program `afakt-worker` is still a plan. Today, `afakt` contains the worker. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
 
 | What | Name |
 | --- | --- |
@@ -143,7 +143,7 @@ The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API ca
 | Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, connection endpoints, and webhook receiver. |
 | Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, network access, the portable VM provider, Git, the forge, and native harness tools. Adapters call driver interfaces for host-specific behavior. |
 | Drivers | `internal/driver`, `internal/driver/{macos,linux,windows}` | The shared interfaces and their host implementations for hypervisors, keychains, service managers, directories, and processes. Drivers never import adapters. Each hypervisor has a package below the host driver, such as `linux/cloudhypervisor`. See [Driver layer](https://github.com/tbhb-dev/afakt/issues/899). |
-| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{server,worker,workload}` | Each program has its own composition root and a folder in `cmd/`: `afakt`, `afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-workload-proxy`, `afakt-watchdog`, `afakt-observer`, `afaktup`, and `af`. The guest's programs, such as `afakt-launch`, have folders there too. See [Program layout](https://github.com/tbhb-dev/afakt/issues/969). |
+| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{afaktup,server,worker,workload}` | Each program has its own composition root and a folder in `cmd/`: `afakt`, `afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-workload-proxy`, `afakt-watchdog`, `afakt-observer`, `afaktup`, and `af`. The guest's programs, such as `afakt-launch`, have folders there too. See [Program layout](https://github.com/tbhb-dev/afakt/issues/969). |
 | Guest | `internal/guest/*` | The guest agent and launcher, linked with a small allowed set of packages. |
 
 CI enforces the dependency direction with `go-arch-lint` and `depguard`. Every adapter of a port must pass the same contract suite.

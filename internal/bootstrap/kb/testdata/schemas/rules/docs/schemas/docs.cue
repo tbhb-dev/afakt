@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build !linux
+package docs
 
-package config
-
-const linuxFolders = false
+#Common: {type?: string}
+#Record: {type?: string}

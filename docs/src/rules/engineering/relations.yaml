@@ -16,14 +16,14 @@ x-afakt-rules:
         shows: No page has a relation that the registry leaves out for its type, such as the reverse of one.
       - method: test
         program: //docs:records_test
-        shows: No YAML record has such a relation either.
+        shows: No YAML record has such a relation either, and if a rules file links to another in `see-also`, the other doesn't link back.
       - method: test
         program: //docs:terms_test
         shows: If a term has another one in `distinct-from`, the other doesn't have it back.
-      - method: inspection
-        shows: If a rules file links to another in `see-also`, the other doesn't link back.
 x-afakt-exceptions:
   - A type may require a relation or restrict targets further. Controls must name at least one local threat. A former name of a term is a retired term alias, and `alias-of` names the current term.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/relations.md
+  see-also:
+    - frontmatter.yaml

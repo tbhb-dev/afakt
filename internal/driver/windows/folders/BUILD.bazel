@@ -8,13 +8,17 @@ repo_files()
 
 go_library(
     name = "folders",
-    srcs = ["directory_windows.go"],
+    srcs = [
+        "config_windows.go",
+        "directory_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/folders",
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
             "//internal/driver/folders",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),
@@ -22,9 +26,18 @@ go_library(
 
 go_test(
     name = "folders_test",
-    srcs = ["directory_internal_test.go"],
+    srcs = [
+        "config_internal_test.go",
+        "directory_internal_test.go",
+    ],
     embed = [":folders"],
     tags = ["windows"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

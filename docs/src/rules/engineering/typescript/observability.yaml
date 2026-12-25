@@ -69,3 +69,11 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The project's `README.md` has an entry for each metric with its name, its dimensions, and a query that returns data from the metrics backend.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - service.yaml
+    - ../web.yaml
+    - ../observability.yaml
+    - ../go/observability.yaml

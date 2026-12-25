@@ -98,11 +98,6 @@ export const statuses = {
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,
-  Standard: {
-    draft: { label: "Draft", variant: "caution", meaning: "This standard is proposed and not yet in force." },
-    active: { label: "Active", variant: "success", meaning: "This standard is in force. Follow it." },
-    deprecated: { label: "Deprecated", variant: "danger", meaning: "This standard is no longer in force." },
-  },
   "Component Reference": {
     draft: { label: "Draft", variant: "caution", meaning: "This component is still being designed. Don't use it yet." },
     experimental: { label: "Experimental", variant: "note", meaning: "You can use this component, but it may change without notice." },

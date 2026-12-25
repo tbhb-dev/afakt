@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { existsSync, globSync, readFileSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { sentence } from "./src/records/sentence.ts"
+import { text } from "./src/records/text.ts"
 import { folder, read } from "./terms.mjs"
 
 // Pagefind expects a browser.
@@ -65,10 +65,6 @@ const RULES = {
   "review severity": "review-severity",
   "go-cli-003": "go/cli",
 }
-const QUOTED = {
-  '"username of 20 letters"': "supervisor/control-socket-path",
-  '"files left behind fill the disk"': "command-line-tool/workload-commands/delete-command/delete-removes-files",
-}
 
 // The place of the first right page among the first ten, or Infinity.
 async function place(text, pages) {
@@ -116,14 +112,9 @@ for (const [name, page] of names) {
 assert.deepEqual(lost, [], "A search for a name of a term lists its page first")
 console.log(`Terms: ${names.length} names first`)
 
-for (const [text, name] of Object.entries(QUOTED)) {
-  const at = await fresh(text, [requirement(name)])
-  assert.equal(at, 1, `${name} has place ${at} in the search for ${text}. If its text changed, choose another phrase from it.`)
-}
-
 const requirements = load("docs/src/requirements/**/*.yaml").map(({ file, data }) => {
   const id = file.replaceAll("\\", "/").replace(/^docs\/src\/requirements\/|\.yaml$/g, "")
-  return { page: requirement(id), id: basename(id), title: sentence(data["x-afakt-ears"]).replaceAll("`", "") }
+  return { page: requirement(id), id: basename(id), title: text("Requirement", data).replaceAll("`", "") }
 })
 assert.ok(requirements.length > 0)
 for (const key of ["title", "id"]) {

@@ -8,14 +8,20 @@ repo_files()
 
 go_library(
     name = "kb",
-    srcs = ["page.go"],
+    srcs = [
+        "page.go",
+        "text.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kb",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "kb_test",
-    srcs = ["page_test.go"],
+    srcs = [
+        "page_test.go",
+        "text_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",

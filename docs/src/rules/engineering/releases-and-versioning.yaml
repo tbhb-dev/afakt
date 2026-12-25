@@ -92,3 +92,7 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/releases-and-versioning.md
+  see-also:
+    - standards.yaml
+    - go.yaml
+    - go/performance.yaml

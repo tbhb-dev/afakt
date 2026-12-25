@@ -29,9 +29,18 @@ af kb query [--root DIR] [--all]
 
 List the pages and records that match every filter, in any folder. Without a filter, the command lists every page and record. It reads the files on disk and compares their fields, not their text.
 
+The command also reads the schemas of the knowledge base, like [`af kb check`](af-kb-check.1.md), and fails if they're missing or it can't compile them.
+
 With `bazelisk run //cmd/af -- kb query`, the command searches the checkout where you typed it. A relative `--root` or path in a filter starts at that folder.
 
-A result starts with the title, or with the path if the file has no title. Below it are the type and permanent ID, the path, and any description. Results are in the order of their paths.
+A result starts with the title. Below it are the type and permanent ID, the path, and any description. Results are in the order of their paths.
+
+The files of requirements, constraints, and needs hold the parts of a sentence. The command builds the same sentence as the docs site:
+
+- A requirement or a constraint has no title, so its sentence is the title.
+- A need has a title, so its sentence is the description.
+
+Any other file without a title shows its path as the title.
 
 If nothing matches, the command still succeeds. It then prints a line for each filter that matches no file even alone, which often points to a typing mistake.
 
@@ -112,7 +121,7 @@ One object with these fields:
 : The number of unreadable files, and their paths. The limit can cut these paths too.
 
 `results`
-: The matching files, each with `id`, `path`, `type`, `title`, and `description`. A field that a file doesn't have is `""`, apart from the title.
+: The matching files, each with `id`, `path`, `type`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`.
 
 ## Exit status
 
@@ -131,7 +140,7 @@ List every policy.
 
 ```console
 $ af kb query type:Policy
-1 result. Read 913 files.
+1 result. Read 921 files.
 Constitution of the factory
   Policy, no ID
   docs/src/content/docs/knowledge/policies/factory-constitution.md
@@ -142,7 +151,7 @@ Search for a type that no file has.
 
 ```console
 $ af kb query type:Polcy
-0 results. Read 913 files.
+0 results. Read 921 files.
 No file has type:Polcy.
 ```
 

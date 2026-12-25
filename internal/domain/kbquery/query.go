@@ -20,7 +20,8 @@ type Input struct {
 	Corpus  *kb.Corpus // Without it, Run checks only what no file can change.
 	Filters []string   // Each is NAME:VALUE.
 	// Path turns an argument into a repository path.
-	Path func(argument string) (string, error)
+	Path  func(argument string) (string, error)
+	Texts map[string][]kb.Piece // By type. A text stands in for a missing title or description.
 }
 
 // Result describes a file that matches every filter.
@@ -204,7 +205,7 @@ func Run(input Input) (Answer, error) {
 		answer.Read++
 
 		if matchesAll(page, filters, found) {
-			answer.Results = append(answer.Results, result(page))
+			answer.Results = append(answer.Results, result(page, input.Texts[page.Type()]))
 		}
 	}
 
@@ -285,12 +286,19 @@ func unmatched(filters []filter, found []bool) []string {
 	return texts
 }
 
-func result(page *kb.Page) Result {
+func result(page *kb.Page, pieces []kb.Piece) Result {
+	text := page.Text(pieces)
+
+	description := page.Description()
+	if page.Title() != "" {
+		description = cmp.Or(description, text)
+	}
+
 	return Result{
 		ID:          page.ID(),
 		Path:        page.Path,
 		Type:        page.Type(),
-		Title:       cmp.Or(page.Title(), page.Path),
-		Description: page.Description(),
+		Title:       cmp.Or(page.Title(), text, page.Path),
+		Description: description,
 	}
 }

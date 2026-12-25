@@ -422,7 +422,7 @@ jobs:
         if: runner.os == 'Linux'
         run: >-
           bazel test --config=ci
-          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
           //internal/adapter/outbound/cow:cow_test
@@ -437,7 +437,7 @@ jobs:
         run: >-
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
-          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
@@ -447,6 +447,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/driver/windows/programs:programs_test' || '' }}

@@ -50,7 +50,9 @@ func corpus() *kb.Corpus {
 func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
-	answer, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: filters, Path: nil})
+	answer, err := kbquery.Run(
+		kbquery.Input{Corpus: corpus(), Filters: filters, Path: nil, Texts: nil},
+	)
 	if err != nil {
 		t.Fatalf("%q: %v", filters, err)
 	}
@@ -103,6 +105,39 @@ func TestResultFields(t *testing.T) {
 	}
 }
 
+func TestResultTexts(t *testing.T) {
+	t.Parallel()
+
+	const name, summary, text = "Pear", "Green.", "pear!"
+
+	//nolint:exhaustruct_v5 // A piece needs only a key.
+	texts := map[string][]kb.Piece{fruit: {{Key: "x-afakt-id", After: "!"}}}
+
+	for _, row := range []struct{ kind, title, description, wantTitle, wantDescription string }{
+		{fruit, "", "", text, ""},
+		{fruit, "", summary, text, summary},
+		{fruit, name, "", name, text},
+		{fruit, name, summary, name, summary},
+		{"Root", "", "", pear, ""},
+		{"Root", name, "", name, ""},
+	} {
+		page := file(pear, row.kind, "pear", row.title, row.description)
+
+		answer, err := kbquery.Run(kbquery.Input{
+			Corpus:  &kb.Corpus{SitePages: nil, Pages: []*kb.Page{page}},
+			Filters: nil, Path: nil, Texts: texts,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := answer.Results[0]
+		if got.Title != row.wantTitle || got.Description != row.wantDescription {
+			t.Errorf("%+v: got %q, %q", row, got.Title, got.Description)
+		}
+	}
+}
+
 func TestUsageErrors(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +154,9 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{fruits, reds, "type:Root"}, "type" + once},
 		{[]string{oneID, oneID}, "id" + once},
 	} {
-		_, err := kbquery.Run(kbquery.Input{Corpus: corpus(), Filters: row.filters, Path: nil})
+		_, err := kbquery.Run(
+			kbquery.Input{Corpus: corpus(), Filters: row.filters, Path: nil, Texts: nil},
+		)
 
 		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {
