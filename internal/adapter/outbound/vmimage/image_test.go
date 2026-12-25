@@ -571,7 +571,6 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 		end := map[string]error{cut: io.ErrUnexpectedEOF, short: io.EOF}[answer]
 		some := io.LimitReader(response.Body, someBytes)
 		response.Body = io.NopCloser(io.MultiReader(some, iotest.ErrReader(end)))
-		response.ContentLength = -1 // As for an answer in chunks.
 	}
 
 	return response, nil
