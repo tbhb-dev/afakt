@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:a0ecb0699f263ff2
     at: "2026-12-24T01:10:00Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview

@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:62a5b28813a5f903
     at: "2026-12-24T02:47:06Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
