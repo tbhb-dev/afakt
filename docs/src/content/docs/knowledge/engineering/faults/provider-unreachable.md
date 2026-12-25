@@ -6,7 +6,7 @@ x-afakt-id: 01mam1k3z2ev5v8jcb4kak4tbb
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:20:00Z"
+  at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: request
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
@@ -93,7 +93,7 @@ The log never has the refused address, or anything that the provider sent.
 
 ### What afakt does
 
-The agent gets status 502 if the provider doesn't send an answer, or if afakt refuses the provider. An error from the provider, such as a 529, gets to the agent unchanged, and so does a redirect. The gateway never follows one. A request never goes out twice, because the provider may have acted on the first one. Whether to try again is up to the agent's program.
+The agent gets status 502 if the provider doesn't send an answer, or if afakt refuses the provider. It also gets one for an answer that switches to another protocol, or that has neither a length nor chunks, because nobody could tell if that one was cut. An error from the provider, such as a 529, gets to the agent unchanged, and so does a redirect. The gateway never follows one. A request never goes out twice, because the provider may have acted on the first one. Whether to try again is up to the agent's program.
 
 ### What to do
 
