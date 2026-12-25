@@ -27,6 +27,8 @@ The timer checks every two minutes after the last run finishes. To select a rele
 
 Compose replaces the container during an update. Expect a short interruption.
 
+Before replacing the container, the updater records the target tag in `pending-update`. If the new container passes its health check after an interruption, the next run uses that record to save the version and finish the update. The updater removes the record after completion or rollback.
+
 After a successful update, the updater keeps the previous server image for rollback and records its tag in `rollback-image`. It removes the older rollback tag unless the server still needs it. Check the journal for cleanup errors. They don't stop the server.
 
 ## Failed updates
@@ -35,7 +37,7 @@ If startup or saving the version fails, the updater starts the previous image fr
 
 If the previous image doesn't start either, for example because the failed release changed the database, the journal says `Server is down`. The updater then installs the next newer release by itself. It does the same for any server whose health check hasn't passed or that has no container. Without a newer release, each run fails without a change. To keep a server stopped, first run `systemctl stop afakt-update.timer`.
 
-The updater stops if a server that passes its health check runs another image than the one in `.env`. That happens after a change by hand, or when something interrupts an update after the new server started. Check the journal. To go back to the version in `.env`, run `docker compose up -d --pull never --wait server` in the install directory.
+If the server passes its health check with an image different from `.env`, the updater treats it as a manual change unless the image matches `pending-update`. If the updater refuses the change, check `journalctl -u afakt-update.service` and run `docker compose ps` in the install directory. Confirm which version should be running before reconciling `.env` with the server. Check database compatibility before changing the running image.
 
 ## Verify
 
