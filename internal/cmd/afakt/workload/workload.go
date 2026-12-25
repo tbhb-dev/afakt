@@ -23,6 +23,9 @@ func NewCmdWorkload(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "workload", "Manage workloads"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		return c.Help()
+	}
 	cmd.AddCommand(
 		create.NewCmdCreate(deps, create.Run),
 		run.NewCmdRun(deps, run.Run),

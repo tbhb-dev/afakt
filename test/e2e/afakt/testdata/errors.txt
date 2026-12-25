@@ -21,6 +21,28 @@ stderr '^error: usage:'
 ! stdout .
 stderr '^error: usage: shell completion is unavailable'
 
+! afakt workload nosuch
+! stdout .
+stderr '\Aerror: usage: unknown command "nosuch" for "afakt workload"\n\z'
+
+afakt workload
+stdout '^  create +Create '
+stdout '^  run +Run '
+stdout '^  exec +Run '
+stdout '^  delete +Delete '
+stdout '^  shell +Open '
+stdout '^  list +List '
+stdout '^  view +Show '
+! stderr .
+
+! afakt workload --unknown
+! stdout .
+stderr '^error: usage: unknown flag: --unknown$'
+
+! afakt workload 'postgres://u:pw@db'
+! stdout .
+stderr '\Aerror: usage: invalid flag or value\n\z'
+
 ! afakt workload create
 ! stdout .
 stderr '^error: usage: --local is required; server workloads are not available yet'
@@ -80,6 +102,22 @@ stderr '^error: server-unreachable: No afakt server answers on this computer'
 
 # No supervisor or signed helper is needed to report an unknown ID.
 [darwin] env AFAKT_STORAGE_ASSETS=$WORK/assets
+
+[darwin] ! afakt workload create --local -- -x
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: afakt-workload is missing from .+: install the release again'
+
+[darwin] ! afakt workload exec --local 'a@b' -- true
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "a@b"'
+
+[darwin] ! afakt workload exec --local 'a?b' -- true
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "a\?b"'
+
+[darwin] ! afakt workload exec --local 'a#b' -- true
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "a#b"'
 
 [darwin] ! afakt workload exec --local missing -- uname -a
 [darwin] ! stdout .

@@ -28,7 +28,7 @@ afakt-worker-start - start the afakt worker
 ## Synopsis
 
 ```text
-afakt worker start [--port PORT] [--temporal-address ADDRESS]
+afakt worker start [--port PORT] [--name NAME] [--temporal-address ADDRESS]
                    [--temporal-namespace NAMESPACE] [--postgres-url URL]
                    [--nats-url URL] [--no-user-config]
 ```
@@ -37,7 +37,7 @@ afakt worker start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-The worker only answers health checks. It doesn't run workloads yet. Because it doesn't connect to Temporal, PostgreSQL, or NATS either, it accepts their options and variables but ignores them.
+An unnamed worker only answers health checks. Workers can't run agents yet. With `--name`, startup requires a Temporal address and namespace. Even with both settings, named startup ends with an error. PostgreSQL and NATS settings have no effect on the worker.
 
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
@@ -48,11 +48,14 @@ Each log entry is a JSON object on standard error.
 `--port PORT`
 : Listen on this port, from 0 to 65535. With 0, the system picks a free port, and the log shows it.
 
+`--name NAME`
+: Worker name for Temporal agent launches. Must match `^[a-z][a-z0-9-]{0,62}$` and requires `--temporal-address` and `--temporal-namespace`.
+
 `--temporal-address ADDRESS`
-: Accepted and ignored.
+: Address of the Temporal frontend. Required with `--name`.
 
 `--temporal-namespace NAMESPACE`
-: Accepted and ignored.
+: Temporal namespace. Required with `--name`.
 
 `--postgres-url URL`
 : Accepted and ignored. `afakt` still rejects a URL that contains a password.
@@ -87,7 +90,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
-: Accepted and ignored, like `--temporal-address` and `--temporal-namespace`.
+: The Temporal frontend address and namespace, like `--temporal-address` and `--temporal-namespace`. Required with `--name`.
 
 `AFAKT_POSTGRES_URL`
 : Accepted and ignored, like `--postgres-url`.
