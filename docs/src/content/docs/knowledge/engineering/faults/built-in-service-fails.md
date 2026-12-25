@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-None. In the test, `/readyz` still answered 200, and `/api/v1/health` still said `ok`. `/readyz` checks only services that run outside the server.
+None. In the test, `/readyz` still answered 200, and `/api/v1/health` still said `ok`. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
 
 ## Handling
 
