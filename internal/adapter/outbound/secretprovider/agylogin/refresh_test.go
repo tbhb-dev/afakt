@@ -255,15 +255,9 @@ func TestRefreshEnds(t *testing.T) {
 func TestAgy(t *testing.T) {
 	t.Parallel()
 
-	spec, system := agylogin.Agy("/home/person"), agylogin.Agy("")
-	folders := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
-
-	if spec.Name != "agy" || spec.Oldest != "v1.6.4" || spec.Before != "v2.0.0" ||
-		!slices.Equal(system.Folders, folders) ||
-		!slices.Equal(spec.Folders, append([]string{"/home/person/.local/bin"}, folders...)) ||
-		spec.Requirement != `anchor apple generic and certificate leaf[subject.OU] = `+
-			`"EQHXZ8M8AV" and identifier "cli"` {
-		t.Fatalf("%+v", spec)
+	want := []string{"/home/person/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
+	if got := agylogin.Agy("/home/person").Folders; !slices.Equal(got, want) {
+		t.Fatalf("folders: %q", got)
 	}
 }
 

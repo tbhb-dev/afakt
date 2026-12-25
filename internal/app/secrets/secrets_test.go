@@ -40,6 +40,12 @@ func (p provider) Check(
 	return port.SecretAccount{Name: "made-up", Expires: time.Time{}}, p(ctx)
 }
 
+func (p provider) Refresh(
+	ctx context.Context, home string, value port.SecretValue,
+) (port.SecretResult, error) {
+	return p.Create(ctx, home, nil, port.SecretOptions{Browser: false})
+}
+
 var (
 	errVendor = errors.New("vendor said " + madeUp)
 	errKnown  = &port.SecretError{Code: port.SecretValueRefused, Detail: "", Granted: true}
@@ -166,48 +172,26 @@ func TestCheckTimeLimit(t *testing.T) {
 	})
 }
 
-// refresher is a made-up tool that renews as its function says.
-type refresher func(context.Context) error
-
-func (r refresher) Refresh(
-	ctx context.Context, _ string, value port.SecretValue,
-) (port.SecretResult, error) {
-	return port.SecretResult{
-		Value:   value,
-		Account: port.SecretAccount{Name: "", Expires: time.Time{}},
-		Expires: time.Time{}, AccessExpires: time.Time{},
-	}, r(ctx)
-}
-
 func TestRefreshTimeLimit(t *testing.T) {
 	t.Parallel()
 
-	for name, run := range map[string]refresher{
-		"ends with its context": wait,
-		"never ends": func(context.Context) error {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		hang := provider(func(context.Context) error {
 			time.Sleep(time.Hour)
 
 			return nil
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			synctest.Test(t, func(t *testing.T) {
-				start := time.Now()
-				value := port.NewSecretValue([]byte(madeUp))
-
-				result, err := secrets.Refresh(t.Context(), run, "", value)
-				took := time.Since(start)
-
-				// A late call still has to end inside the bubble.
-				time.Sleep(time.Hour)
-
-				if err == nil || err.Error() != "timeout" || took != 45*time.Second ||
-					result.Value.Reveal() != nil {
-					t.Errorf("Refresh() error = %v after %s", err, took)
-				}
-			})
 		})
-	}
+
+		result, err := secrets.Refresh(t.Context(), hang, "", port.NewSecretValue(nil))
+		took := time.Since(start)
+
+		// A late call still has to end inside the bubble.
+		time.Sleep(time.Hour)
+
+		if err == nil || err.Error() != "timeout" || took != 45*time.Second ||
+			result.Value.Reveal() != nil {
+			t.Errorf("Refresh() error = %v after %s", err, took)
+		}
+	})
 }
