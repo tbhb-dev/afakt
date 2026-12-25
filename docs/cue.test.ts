@@ -42,11 +42,13 @@ const exported = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in pa
 if (exported.error) throw exported.error
 assert.equal(exported.status, 0, exported.stderr)
 const specialized = new Set<string>(JSON.parse(exported.stdout))
+const declared = new Set<string>(JSON.parse(readFileSync("docs/frontmatter.schema.json", "utf8")).properties.type.enum)
 
 function vet(file: string, source: string) {
   const page = exportPage(file, source)
   const type = page.frontmatter?.type
   if (type === "Guide" && malformedException(source)) throw new Error(`${file}: inline exception needs a rule ID and a reason`)
+  if (!specialized.has(type) && !declared.has(type)) throw new Error(`${file}: no schema covers the type ${JSON.stringify(type)}`)
   const schema = specialized.has(type) ? `pages[${JSON.stringify(type)}]` : "generic"
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-", "-d", schema], {
     input: JSON.stringify(page),
@@ -83,59 +85,6 @@ for (const name of specialized) {
 assert.deepEqual(unreadable, [])
 
 // Run fixtures through the same parser and CUE dispatch as the site.
-const standard = `---
-type: Standard
-title: Example
-description: A sample standard.
-id: example
-practice: software-development
-owner: tools
-updated: "2026-12-17"
-status: active
----
-# Example
-
-## Purpose
-
-## Scope
-
-## Rules
-
-| ID | Rule |
-| --- | --- |
-| example-001 | Use a table. |
-
-## How it's checked
-
-### Example
-
-\`\`\`md
-## Ignored inside code
-\`\`\`
-
-## Exceptions
-
-## Related
-`
-vet("standard.md", standard)
-vet("standard.md", standard.replace("status: active", "status: active\nsidebar: {order: 1, hidden: true}"))
-assert.throws(
-  () => vet("missing.md", standard.replace("## Scope", "")),
-  /missing\.md: outline\.sections/,
-)
-assert.throws(
-  () => vet("order.md", standard.replace("## Purpose\n\n## Scope", "## Scope\n\n## Purpose")),
-  /order\.md: outline\.sections\.0.*Purpose/,
-)
-assert.throws(
-  () => vet("blocks.md", standard.replace("| --- | --- |", "")),
-  /blocks\.md: outline\.rulesBlocks/,
-)
-assert.throws(
-  () => vet("status.md", standard.replace("active", "stable")),
-  /status\.md: frontmatter.status/,
-)
-
 const index = `---
 type: Index
 title: Example
@@ -152,6 +101,11 @@ assert.throws(() => vet("empty.mdx", index), /empty\.mdx: outline\.hasListOrTabl
 assert.throws(
   () => vet("label.mdx", index.replace("Overview", "Other") + "- Example"),
   /label\.mdx: frontmatter.sidebar.label/,
+)
+
+assert.throws(
+  () => vet("standard.md", index.replace("type: Index", "type: Standard") + "- Example"),
+  /standard\.md: no schema covers the type "Standard"/,
 )
 
 const overview = index.replace("type: Index", "type: Overview")

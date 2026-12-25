@@ -72,3 +72,10 @@ x-afakt-rules:
 x-afakt-relations:
   explained-by:
     - ../../../content/docs/knowledge/engineering/guides/typescript-performance.md
+  see-also:
+    - ../standards.yaml
+    - ../typescript.yaml
+    - ../web.yaml
+    - service.yaml
+    - ../go/performance.yaml
+    - ../efficiency.yaml

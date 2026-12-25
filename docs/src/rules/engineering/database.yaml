@@ -440,3 +440,10 @@ x-afakt-exceptions:
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/database.md
+  see-also:
+    - standards.yaml
+    - naming.yaml
+    - time.yaml
+    - security.yaml
+    - go/service.yaml
+    - data-formats.yaml

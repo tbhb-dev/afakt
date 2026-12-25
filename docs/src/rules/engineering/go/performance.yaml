@@ -55,3 +55,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The job uploads its results as a CI artifact, and the explanation of a regression points to a `pprof` profile or a trace.
+x-afakt-relations:
+  see-also:
+    - ../standards.yaml
