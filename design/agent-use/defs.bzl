@@ -63,7 +63,7 @@ def answer_checks(name, component, answer, tags = []):
             answer_copy,
             "//design:node_modules",
             "//design:raw_values_fixtures",
-            "//design/packages/tokens:tokens.css",
+            "//design/packages/tokens:values.json",
         ],
         entry_point = "//design:raw_values_check",
         tags = tags,
