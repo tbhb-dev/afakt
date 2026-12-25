@@ -638,6 +638,7 @@ js_test(
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/colorjs.io",
         ":node_modules/mdast-util-to-string",
         ":node_modules/parse5",
         ":node_modules/react-docgen",
