@@ -40,6 +40,7 @@ type machine struct {
 	script   string     // what the next process runs, in a shell
 	created  func()     // runs when containerd makes the container
 	started  func()     // runs before containerd answers that a process has started
+	asked    func()     // runs when the guest then asks for its number
 	exits    chan int   // the exit code of process 1
 	ran      chan error // what Run returned
 	hangUp   func() error
@@ -115,9 +116,12 @@ func (s *shell) Start(context.Context) error {
 
 func (s *shell) Wait(context.Context) (<-chan client.ExitStatus, error) { return s.exited, nil }
 
-// Kill signals the process alone, so what it started runs on.
+// Kill signals the process alone, so what it started runs on. If the process has
+// ended already, containerd's client has an error that the guest takes for success.
 func (s *shell) Kill(_ context.Context, signal syscall.Signal, _ ...client.KillOpts) error {
-	return s.Process.Signal(signal) //nolint:wrapcheck // As it is.
+	_ = s.Process.Signal(signal)
+
+	return nil
 }
 
 // Delete waits for the output, as containerd's shim does for up to 10 seconds.
@@ -132,8 +136,16 @@ func (*shell) CloseIO(context.Context, ...client.IOCloserOpts) error { return ni
 //nolint:ireturn // The client's interface.
 func (s *shell) IO() cio.IO { return s.pipes }
 
-// Pid is only asked for once the process has started.
-func (s *shell) Pid() uint32 { return uint32(s.Process.Pid) } //nolint:gosec // It fits.
+// Pid is 0 for a process that didn't start, as in containerd's client.
+func (s *shell) Pid() uint32 {
+	if s.Process == nil {
+		return 0
+	}
+
+	s.machine.asked()
+
+	return uint32(s.Process.Pid) //nolint:gosec // It fits.
+}
 
 // The files where the processes list themselves that a save ends.
 const members, others = "job/cgroup.procs", "others/cgroup.procs"
@@ -179,8 +191,8 @@ func signInOver(
 	host, folder := credentials(t)
 	ready := make(chan *guestconn.Control, 1)
 	made := &machine{
-		folder: folder, created: func() {}, started: func() {}, exits: make(chan int, 1),
-		ran: make(chan error, 1), hangUp: listener.Close,
+		folder: folder, created: func() {}, started: func() {}, asked: func() {},
+		exits: make(chan int, 1), ran: make(chan error, 1), hangUp: listener.Close,
 	}
 	made.workload = &runtime.Workload{
 		Daemon: made, Prepare: func(string) error { return nil }, Logs: folder,
@@ -377,7 +389,9 @@ func TestAgentSave(t *testing.T) {
 			}
 		}
 
-		_, started := guest.start(t, name, "sleep 60 & echo $! >"+members+"; wait")
+		// With a session of its own, it doesn't get the KILL for the command.
+		child := "setsid sh -c 'echo $$ >" + members + "; exec sleep 60' &"
+		_, started := guest.start(t, name, child+"wait")
 
 		err := <-guest.ran // nil once the host has the answer
 		if err != nil || filled != nil || strings.Contains(started, "true") {
