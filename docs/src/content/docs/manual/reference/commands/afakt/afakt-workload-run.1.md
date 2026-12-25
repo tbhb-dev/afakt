@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -45,6 +45,14 @@ With `--rm`, `run` deletes the workload once the command has ended, for whatever
 - The image has to bring the programs and the CA roots that it needs.
 
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
+
+### Without a command
+
+With `--image`, you can leave out `COMMAND`. The main process is then the image's own command: its `ENTRYPOINT`, then its `CMD`. A shell or an interpreter such as `python` ends at once on an empty input, so add `-it` to work in one.
+
+An image can lack both. `run` then fails with `the image has no command of its own: give one after --`, before the virtual machine starts, and returns 125.
+
+A workload runs as user 1000, so the program can't write to folders that the image makes writable only by another user. It can write to `/workspace`, `/tmp` and its home folder if the image gives that user a writable one. For example, run `afakt workload run --local --image redis:8-alpine -- redis-server --dir /workspace` to save Redis data in `/workspace`.
 
 ### With a terminal
 
@@ -78,7 +86,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. With `--image`, you can leave them out to run the image's own command. The limits are those of [`create`](afakt-workload-create.1.md).
 
 ## Options
 
@@ -102,7 +110,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 
 ## Exit status
 
-`run` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
+`run` returns the exit status, or exit code, of the main process, whether that's your `COMMAND` or the image's own. A command killed by a signal returns 128 plus the signal number.
 
 `2`
 : A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started. That's also the status when some of the workload's files are still there afterward. The error then says so, as for `125`.
@@ -162,6 +170,12 @@ Run an image with an entry point. Here, the entry point of `alpine/curl` runs `c
 
 ```sh
 afakt workload run --local --rm --image alpine/curl -- --version
+```
+
+Run an image's own command. The `hello-world` image prints a greeting:
+
+```sh
+afakt workload run --local --rm --image hello-world
 ```
 
 Keep the workload for ten minutes after the work is done, so that you can still read its files with `exec` from another terminal:

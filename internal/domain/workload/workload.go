@@ -52,8 +52,12 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	TTL, IdleTimeout time.Duration // Zero disables the corresponding deadline.
 	Labels           map[string]string
 	// Command is the main process of a local workload. It may hold secrets, so
-	// it's never logged. Empty keeps the workload running until it's deleted.
+	// it's never logged. Empty keeps the workload running until it's deleted,
+	// unless ImageCommand is set.
 	Command []string `json:"command,omitempty"`
+	// ImageCommand runs the image's own command as the main process. Command is
+	// empty then. Without both, the container is held open.
+	ImageCommand bool `json:"image_command,omitempty"` //nolint:tagliatelle // naming-004
 	// Streams sets input and a terminal for the main process of a local workload.
 	Streams Streams `json:"streams,omitzero"`
 }
