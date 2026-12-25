@@ -11,7 +11,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
@@ -42,6 +47,71 @@ func fakeGuest(t *testing.T, code string) (rpc.Session, <-chan rpc.Request) {
 	}()
 
 	return host, requests
+}
+
+// Safety: once the start goes on, the guest's clock is behind by less than the last
+// call took plus the second that the whole seconds cut off. Only a guest that
+// answered in time gets a single call. An error ends the calls at once.
+func TestSyncClock(t *testing.T) {
+	t.Parallel()
+
+	wait := rapid.OneOf(rapid.SampledFrom([]int{1000, 999, 0}), rapid.IntRange(0, 19_000))
+
+	rapid.Check(t, func(draw *rapid.T) {
+		var waits [2]time.Duration
+		for call := range waits {
+			waits[call] = time.Duration(wait.Draw(draw, "ms of a call")) * time.Millisecond
+		}
+
+		start := time.Duration(rapid.IntRange(0, 999).Draw(draw, "ms into the second")) *
+			time.Millisecond
+
+		for refused := range 3 { // 0 stands for none.
+			calls, behind, err := lateGuest(t, start, waits, refused)
+
+			switch failed := calls == refused; {
+			case failed != errors.Is(err, workload.ErrUnsupported) || failed != (err != nil):
+				draw.Fatalf("call %d was refused, and %d ran: %v", refused, calls, err)
+			case failed:
+			case behind >= waits[calls-1]+time.Second:
+				draw.Fatalf("the clock is %v behind after %d calls", behind, calls)
+			case calls == 1 && waits[0] >= lateClock:
+				draw.Fatalf("a guest that took %v got the time once", waits[0])
+			}
+		}
+	})
+}
+
+// lateGuest sets the clock of a guest that takes waits for its calls and refuses
+// one of them. It returns the number of calls, and how far the clock is behind.
+func lateGuest(
+	t *testing.T, start time.Duration, waits [2]time.Duration, refused int,
+) (int, time.Duration, error) {
+	t.Helper()
+
+	var (
+		calls  int
+		behind time.Duration
+		err    error
+	)
+
+	// The bubble's own test can't fail, or rapid wouldn't find a shorter case.
+	synctest.Test(t, func(*testing.T) {
+		time.Sleep(start) // The bubble starts on a whole second.
+
+		err = syncClock(func(now int64) error {
+			time.Sleep(waits[calls])
+
+			calls, behind = calls+1, time.Since(time.Unix(now, 0))
+			if calls == refused {
+				return workload.ErrUnsupported
+			}
+
+			return nil
+		})
+	})
+
+	return calls, behind, err
 }
 
 func TestOwnWorkspace(t *testing.T) {
