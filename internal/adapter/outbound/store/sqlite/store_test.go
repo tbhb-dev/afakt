@@ -32,6 +32,7 @@ func TestStore(t *testing.T) {
 
 	other := openStore(t, filepath.Join(t.TempDir(), "other.db"))
 	storetest.Deployment(t, store, openStore(t, path), other, database)
+	storetest.Connected(t, store)
 }
 
 func TestProperties(t *testing.T) {
