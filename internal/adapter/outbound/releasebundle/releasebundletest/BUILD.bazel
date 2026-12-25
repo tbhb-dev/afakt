@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "releasebundletest",
+    testonly = True,
+    srcs = ["signer.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle/releasebundletest",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/releasebundle",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1:bundle",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/dsse",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1:rekor",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/testing/ca",
+        "//vendor/github.com/sigstore/sigstore-go/pkg/tlog",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+    ],
+)

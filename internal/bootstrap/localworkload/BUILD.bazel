@@ -87,6 +87,7 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
+            "//internal/adapter/outbound/releasebundle/releasebundletest",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/adapter/outbound/vmprovider",
@@ -98,6 +99,7 @@ go_test(
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
+            "//internal/adapter/outbound/releasebundle/releasebundletest",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/adapter/outbound/vmprovider",

@@ -31,6 +31,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle/releasebundletest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -1060,6 +1061,88 @@ func TestPullImageUnsigned(t *testing.T) {
 		parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
 		if err != nil || len(parts) != 0 {
 			t.Errorf("%s: the cache has %v: %v", title, parts, err)
+		}
+	}
+}
+
+// A signature that is genuine and logged in Rekor still fails unless afakt's
+// workflow on main signed this exact image digest.
+func TestPullImageOtherSigner(t *testing.T) {
+	t.Parallel()
+
+	signer := releasebundletest.NewImageSigner(t)
+	identity := releasebundletest.ImageIdentity
+	otherRepo := strings.Replace(identity, "tbhb-dev/tbhbdev-private", "other/repo", 1)
+	otherWorkflow := strings.Replace(identity, "afakt-workload-agents.yml", "other.yml", 1)
+	otherBranch := strings.Replace(identity, "@refs/heads/main", "@refs/heads/topic", 1)
+	otherDigest := "sha256:" + strings.Repeat("a", 64)
+	token := port.NewSecretValue([]byte("hunter2"))
+
+	//nolint:exhaustruct_v5 // A case names only what it changes.
+	for _, test := range []struct {
+		name     string
+		identity string
+		digest   string
+		allowed  bool
+	}{
+		{name: "afakt workflow", allowed: true},
+		{name: "other repository", identity: otherRepo},
+		{name: "other workflow", identity: otherWorkflow},
+		{name: "other branch", identity: otherBranch},
+		{name: "other digest", digest: otherDigest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			cache, site := t.TempDir(), privateSite(t)
+			manifest, layer := site.Registry.Image(t, privateRepo, runtime.GOARCH)
+			index := site.Registry.Tagged(privateRepo, latest)
+			bundle := signer.Sign(
+				t,
+				cmp.Or(test.digest, index.Digest.String()),
+				cmp.Or(test.identity, identity),
+				releasebundletest.ImageIssuer,
+			)
+			site.Registry.Sign(t, index, bundle)
+
+			digest, err := imagePull{transport: site, verify: signer.Verify}.pull(
+				t.Context(), token, cache, latest,
+			)
+			if test.allowed {
+				if err != nil || digest != index.Digest.String() ||
+					!slices.Contains(site.Registry.Downloads(), layer.Digest.String()) {
+					t.Fatalf("got %q, %v, downloads %v; want %s",
+						digest, err, site.Registry.Downloads(), index.Digest)
+				}
+
+				return
+			}
+
+			assertPullRefused(t, cache, site, digest, err,
+				index.Digest.String(), manifest.Digest.String(), layer.Digest.String())
+		})
+	}
+}
+
+func assertPullRefused(
+	t *testing.T, cache string, site *vmimagetest.Private, digest string, err error, ids ...string,
+) {
+	t.Helper()
+
+	want := port.ErrImageUnsigned.Error()
+	if digest != "" || err == nil || err.Error() != want {
+		t.Fatalf("got digest %q, err %v; want empty digest and %s", digest, err, want)
+	}
+
+	parts, globErr := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+	if globErr != nil || len(parts) != 0 {
+		t.Fatalf("the cache has %v: %v", parts, globErr)
+	}
+
+	downloads := site.Registry.Downloads()
+	for _, id := range ids {
+		if slices.Contains(downloads, id) {
+			t.Fatalf("refused pull downloaded image object %s", id)
 		}
 	}
 }

@@ -172,6 +172,7 @@ components:
   out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
   out_egress: {in: internal/adapter/outbound/egress}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
+  out_releasebundletest: {in: internal/adapter/outbound/releasebundle/releasebundletest}
   out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_installation: {in: internal/adapter/outbound/installation}
   out_releasetest: {in: internal/adapter/outbound/releasetest}
@@ -402,6 +403,9 @@ deps:
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
+  out_releasebundletest:
+    mayDependOn: [out_releasebundle]
+    canUse: [sigstore_go, grpc]
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_installation:
     mayDependOn: [out_installation, driver_programs, driver_programs_host, drv_files_host, s_files, s_program]
@@ -553,8 +557,8 @@ deps:
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, out_stackdump, s_files, s_process]}
   boot_localworkload:
     mayDependOn: [domain, config, driver_diskspace, drv_files_host, out_imagecache, out_registryhttp,
-                  out_gitbundle, out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, s_files,
-                  s_program, boot_localworkload]
+                  out_gitbundle, out_releasebundle, out_releasebundletest, out_vmimage, out_vmimagetest,
+                  out_vmprovider, s_faults, s_files, s_program, boot_localworkload]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker: {mayDependOn: [config, in_httpapi]}
