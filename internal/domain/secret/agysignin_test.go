@@ -40,7 +40,7 @@ func agyFile(run *rapid.T, access, refresh, bad, spoil string) []byte {
 		run.Fatal(err)
 	}
 
-	if spoil == "cut" {
+	if spoil == "cut" && len(value) > 0 {
 		return value[:rapid.IntRange(0, len(value)-1).Draw(run, "length")]
 	}
 
