@@ -135,8 +135,7 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 
 	for _, minutes := range []int{10, 20, 40, 60, 60} {
 		_, failed := on(host).Update(t.Context())
-		host.now = host.now.Add(time.Duration(minutes)*time.Minute - time.Second)
-		host.calls = nil
+		host.now, host.calls = host.now.Add(time.Duration(minutes)*time.Minute-time.Second), nil
 
 		// Only the list says whether there's a newer one.
 		_, early := on(host).Update(t.Context())
