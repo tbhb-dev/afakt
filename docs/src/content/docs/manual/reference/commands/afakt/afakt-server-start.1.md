@@ -56,7 +56,7 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secret_id","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `state_reason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
 
-On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. `afakt workload` doesn't send such requests yet. If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
+On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
 Only one server can use a database at a time. At startup, the server takes a lock on the database (a `.lock` file beside the SQLite file, or a session advisory lock on PostgreSQL), runs secret recovery, and checks the lock at intervals while running. A second server exits with `server-already-running`, and a server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues. The database has an ID, which is part of the name of each secret value. If the server can't read that ID, it logs an error and continues without secrets.
 
@@ -74,7 +74,7 @@ If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`
 
 `GET /readyz` returns status 200 when the server is ready. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
-The `afakt workload` commands don't use the server yet. They run workloads on this computer with `--local`.
+The `afakt workload` commands run workloads on this computer with `--local`. They use the server only for `--llm-profile`.
 
 ## Options
 

@@ -24,6 +24,7 @@ go_library(
         "list.go",
         "lost.go",
         "main_darwin.go",
+        "model.go",
         "provider.go",
         "references.go",
         "run.go",

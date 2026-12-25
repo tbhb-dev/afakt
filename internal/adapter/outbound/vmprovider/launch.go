@@ -182,6 +182,12 @@ func (p Provider) failedLog(dir string) string {
 	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+failedEnd)
 }
 
+// modelLog is where the log of a guest's connections goes. As with failedLog, listings
+// and deletions leave it alone.
+func (p Provider) modelLog(dir string) string {
+	return filepath.Join(cmp.Or(p.Logs, p.State), filepath.Base(dir)+".model.log")
+}
+
 // failed adds to why a start failed where the log is and which files stayed.
 // Call it only once the supervisor has ended, or if none has started.
 func (handle *guest) failed(err error) error {
