@@ -100,7 +100,7 @@ func apply(
 		}
 	}
 
-	// TRUNCATE fails where PostgreSQL preloads Apache AGE without the extension.
+	// SQLite has no TRUNCATE statement.
 	_, err := transaction.ExecContext(ctx, "DELETE FROM schema_migrations")
 	if err == nil {
 		const insert = "INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)"
