@@ -6,12 +6,6 @@ package afakt_test
 import (
 	"context"
 	"io"
-	"net"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -108,41 +102,7 @@ func TestMissingServer(t *testing.T) {
 // Main gives its version to the client, which compares it with the server's after an
 // answer that it can't read.
 func TestOlderServer(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the server has no Unix socket on Windows")
-	}
-
-	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	socket, file := filepath.Join(dir, "s"), filepath.Join(dir, "afakt.toml")
-	t.Setenv("AFAKT_CONFIG", file)
-
-	err = os.WriteFile(file, []byte("[server]\nsocket = '"+socket+"'\n"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// It has no other route.
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/server", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"version":"v0.1.0-dev.9+abc","pid":4711,"requests":0}`)
-	})
-
-	server := httptest.NewUnstartedServer(mux)
-	_ = server.Listener.Close()
-	server.Listener = listener
-	server.Start()
-	t.Cleanup(server.Close)
+	t.Setenv("AFAKT_CONFIG", testkit.OldServer(t, "v0.1.0-dev.9+abc"))
 
 	var stdout, stderr strings.Builder
 

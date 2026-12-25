@@ -127,31 +127,29 @@ func difference(own, server int, ours, theirs, process string) string {
 // outcome is an answer to the command, and the error that it gives without a word about
 // versions.
 type outcome struct {
-	status           int
-	body, code, text string
-	asks             bool // The version of the server can explain it.
+	status     int
+	body, text string
+	asks       bool // The version of the server can explain it.
 }
 
 func refused(status int, code string, asks bool) outcome {
-	return outcome{status, `{"code":"` + code + `","detail":"no"}`, code, "no", asks}
+	return outcome{status, `{"code":"` + code + `","detail":"no"}`, code + ": no", asks}
 }
 
 func unread(status int, body string) outcome {
-	return outcome{status, body, "server-error", fmt.Sprintf("The afakt server gave an answer "+
-		"with status %d that this command can't read. The server's log can say why.", status), true}
+	return outcome{status, body, fmt.Sprintf("server-error: The afakt server gave an answer with "+
+		"status %d that this command can't read. The server's log can say why.", status), true}
 }
 
 // want is the whole error, with what it has to say about versions.
 func (o outcome) want(versions string) string {
 	switch {
-	case o.code == "":
-		return "<nil>"
 	case !o.asks || versions == "":
-		return o.code + ": " + o.text
-	case o.code == "server-error":
+		return o.text
+	case strings.HasPrefix(o.text, "server-error: "):
 		return "version-mismatch: " + versions
 	default:
-		return o.code + ": " + o.text + ". " + versions
+		return o.text + ". " + versions
 	}
 }
 
@@ -177,7 +175,7 @@ func TestOtherVersion(t *testing.T) {
 	t.Parallel()
 
 	outcomes := []outcome{
-		{http.StatusOK, profile, "", "", false},
+		{http.StatusOK, profile, "<nil>", false},
 		refused(http.StatusServiceUnavailable, "audit-unavailable", false),
 		refused(http.StatusBadRequest, "invalid-request", true),
 		refused(http.StatusUnprocessableEntity, "unknown-provider", true),
@@ -249,9 +247,9 @@ func TestOtherVersionOfStatus(t *testing.T) {
 		{"dev", answered(http.StatusNotFound, "no"), unread(http.StatusNotFound, "").want("")},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			use := running{
-				answer: "", status: test.answer, answerAfter: 0, statusAfter: 0, asked: nil,
-			}
+			var use running
+
+			use.status = test.answer
 
 			got, _ := use.ask(t, test.own, func(ctx context.Context, client *Client) error {
 				_, err := client.ServerStatus(ctx)
@@ -270,10 +268,9 @@ func TestWatchAsksNoVersion(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		use := running{
-			answer: answered(http.StatusServiceUnavailable, "down"), status: "",
-			answerAfter: 0, statusAfter: 0, asked: nil,
-		}
+		var use running
+
+		use.answer = answered(http.StatusServiceUnavailable, "down")
 
 		got, took := use.ask(t, "dev", func(ctx context.Context, client *Client) error {
 			watched, cancel := client.Watch(ctx)
