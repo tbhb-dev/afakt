@@ -27,7 +27,7 @@ afakt-workload - create, use, list, view, and delete workloads
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
 afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
 afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
@@ -54,7 +54,7 @@ Tools
 : The Alpine image has bash and Git.
 
 Files
-: `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
+: `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. Without `--repo`, a new workload has an empty `/workspace`. Deleting the workload deletes its files.
 
 Network
 : There's no network access, so a command can't download anything. With an LLM profile, programs can connect to `llm.afakt.internal` on port 443, and the afakt server passes their requests to the model. A lookup of any other name fails, and so does a connection to any other address.
