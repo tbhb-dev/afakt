@@ -38,8 +38,8 @@ type processes interface {
 
 // StopContainers ends every process in every container, including the commands
 // that exec started. It sends TERM, then kills what's left after grace. The
-// holder gets TERM only once the commands of held have ended, because the kernel
-// ends everything else in the container with it.
+// holder gets TERM only once the commands of held have ended or grace is over,
+// because the kernel ends everything else in the container with it.
 // root is the cgroup file system. Only containers have a cgroup below it: PID 1
 // and its daemons stay in the root cgroup. It's an error if a process outlives
 // the kill, because that one may still write.
@@ -63,7 +63,9 @@ func stop(all processes, grace time.Duration, held Held) error {
 	deadline := time.Now().Add(grace) // for all of them, and only one
 
 	for pids = all.list(); len(pids) > 0; pids = all.list() {
-		if waiting && !slices.ContainsFunc(pids, command) {
+		over := !time.Now().Before(deadline)
+
+		if waiting && (over || !slices.ContainsFunc(pids, command)) {
 			waiting = false
 
 			if slices.Contains(pids, held.Holder) {
@@ -73,7 +75,7 @@ func stop(all processes, grace time.Duration, held Held) error {
 			continue
 		}
 
-		if !time.Now().Before(deadline) {
+		if over {
 			all.kill()
 
 			return gone(all)

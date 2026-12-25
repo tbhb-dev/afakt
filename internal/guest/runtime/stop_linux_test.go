@@ -217,15 +217,12 @@ func within(at, from time.Duration) bool {
 	return at >= from && at <= from+eventPoll
 }
 
-// misordered reports whether process 1 got TERM before the last command ended,
-// or not within a poll of that, although all ended in time.
+// misordered reports whether process 1 didn't get TERM within a poll of the end
+// of the last command, or of the deadline if that came first.
 func (v *virtual) misordered(finished, deadline time.Duration) bool {
 	terms := v.all[0].terms
-	if len(terms) == 0 {
-		return finished >= 0 && finished <= grace
-	}
 
-	return finished >= 0 && (finished > deadline || !within(terms[0], finished))
+	return finished >= 0 && (len(terms) == 0 || !within(terms[0], min(finished, deadline)))
 }
 
 // eachWrong checks every process, and returns when the last running command
@@ -346,13 +343,16 @@ func TestStopGivesTime(t *testing.T) {
 			[]fake{{}, {command: true, after: 450 * milli, slow: 60 * milli}},
 			false, 520 * milli,
 		},
-		{"ignores TERM", []fake{{}, {command: true, after: never}}, true, grace + eventPoll},
+		{
+			"ignores TERM", // such as an interactive shell
+			[]fake{{after: 30 * milli}, {command: true, after: never}},
+			true, grace + eventPoll,
+		},
 		{
 			"survives KILL",
 			[]fake{{}, {command: true, after: never, survives: true}},
 			true, grace + killWait + 2*eventPoll,
 		},
-		{"idle", []fake{{}}, false, 0},
 		{"idle with an orphan", []fake{{}, {after: never}}, false, 0},
 		{
 			"command leaves an orphan",

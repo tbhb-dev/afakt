@@ -290,7 +290,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **s6 already runs, but only for a moment.** The initrd uses s6 and s6-rc to load the kernel modules and lock the kernel, and stops them before it hands over.
 - **containerd doesn't restart,** and nothing collects processes whose parent has ended.
 - **No program has an `oom_score_adj` of -1000.** The kernel never ends PID 1 for its memory. The container's memory limit keeps 384 MiB for containerd and the rest of the guest, or half of the memory if that's less. In tests with full memory, the kernel only ended programs in the container.
-- **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. In a held container, `catatonit` gets `TERM` once the first process of each running command has ended, or at once if none runs. Processes get the call's grace period after `TERM`. If one is still there a second after `KILL`, the answer is an error, because that process may still write.
+- **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. In a held container, `catatonit` gets `TERM` once the first process of each running command has ended, or at once if none runs. A command that outlasts the grace period makes `catatonit` get it then, just before `KILL`. Processes get the call's grace period after `TERM`. If one is still there a second after `KILL`, the answer is an error, because that process may still write.
 - **`delete` doesn't use `shutdown`,** and destroys the virtual machine directly.
 
 [Local workloads](../../../../manual/explanation/workloads/index.md) describes what works today.
