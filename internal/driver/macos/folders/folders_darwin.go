@@ -1,41 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package config
+package folders
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-const defaultSocket = true
-
-// LocalFolders loads workload settings without applying server flags or addresses.
-func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
-	var cfg Config
-
-	if assets, _ := lookup("AFAKT_STORAGE_ASSETS"); assets == "" {
-		skip, err := skipUserConfig(nil, lookup)
-		if err != nil {
-			return Folders{}, err
-		}
-
-		err = Loader{Folders: host.New()}.files(&cfg, lookup, skip)
-		if err != nil {
-			return Folders{}, err
-		}
-	}
-
-	paths, err := ResolveFolders(lookup, cfg.Folders.Assets)
+// Local resolves the folders for local workloads. Their sockets are in the
+// user's temporary directory, where a path is short enough for one.
+func (r Resolver) Local(
+	ctx context.Context, lookup folders.Lookup, assets string,
+) (folders.Folders, error) {
+	paths, err := folders.Local(r, lookup, assets)
 	if err != nil {
-		return paths, err
+		return paths, err //nolint:wrapcheck // It says what failed.
 	}
 
 	home, _ := lookup("HOME")
@@ -54,21 +40,26 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 		return paths, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
 	}
 
-	if paths.State == "" {
-		paths.Assets, err = filepath.Abs(paths.Assets)
-		paths.State = filepath.Join(paths.Assets, "local")
-
-		return paths, errors.Join(err)
-	}
-
 	return paths, nil
 }
 
-func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
+// Resolve finds the folders below the user's Library. Without an absolute HOME,
+// it returns only the ones that don't need it.
+func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.Folders, error) {
+	paths := found(folders.Own(lookup, assets))
+	paths.platform(lookup)
+
+	return folders.Folders(paths), nil
+}
+
+// found has a method that fills in the folders of this system.
+type found folders.Folders
+
+func (f *found) platform(lookup folders.Lookup) {
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
 	support := filepath.Join(library, "Application Support", "dev.afakt")
-	override, _ := lookup("AFAKT_STORAGE_ASSETS")
+	override, _ := lookup(folders.AssetsEnv)
 
 	// Only the environment override moves the server's database, never a
 	// storage.assets from a file.
@@ -84,6 +75,12 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 		if override == "" {
 			f.Store = f.Runtime
 		}
+
+		// A path that's too long leaves the server without a default socket.
+		socket := filepath.Join(f.Runtime, "server.sock")
+		if (Resolver{}).CheckSocket(socket) == nil {
+			f.Socket = socket
+		}
 	}
 
 	if filepath.IsAbs(f.Store) {
@@ -91,12 +88,10 @@ func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	}
 
 	if f.Assets != "" || !filepath.IsAbs(home) {
-		return nil
+		return
 	}
 
 	f.Assets = support
 	f.State = filepath.Join(f.Assets, "state")
 	f.Logs = library + "/Logs/dev.afakt"
-
-	return nil
 }

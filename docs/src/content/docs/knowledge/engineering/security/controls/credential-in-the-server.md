@@ -98,7 +98,7 @@ Each request goes to the one host of the profile's provider, whatever it says: `
 
 - The server doesn't search the provider's answers. If one quoted the credential, the workload would see it ([A7](../assumptions/provider-keeps-the-credential.md)).
 - The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in.
-- A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-to-the-model-provider.md)).
+- A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-out-by-a-guest.md)).
 
 ## Source files
 

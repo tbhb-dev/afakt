@@ -6,11 +6,17 @@ sidebar:
 description: "What a supervisor writes about its workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-values:
+  - text: 100 lines
+    file: internal/bootstrap/workload/dial.go
+    code: "maxLines   = 100"
+  - text: 10 minutes
+    file: internal/bootstrap/workload/dial.go
+    code: "linePeriod = 10 * time.Minute"
   - text: 1 MiB
     file: internal/adapter/outbound/vmprovider/provider.go
     code: bootLog = 1 << 20
@@ -21,7 +27,7 @@ x-afakt-relations:
 
 # Supervisor log (AF6)
 
-Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the Mac. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses the text, so treat it as untrusted. The control key and the output of commands never go into the log.
+Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the Mac. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. When the supervisor can't open a connection to a public address, it logs the name, the port, and the reason. An image or a hostile guest chooses these texts, so treat them as untrusted. Such connections get at most 100 lines in 10 minutes. The control key and the output of commands never go into the log.
 
 | Class | Crosses |
 | --- | --- |

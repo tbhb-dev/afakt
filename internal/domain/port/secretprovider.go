@@ -33,6 +33,14 @@ type SecretPreparer interface {
 	Prepare(ctx context.Context, home string) (tool string, err error)
 }
 
+// SecretRefresher is a SecretProvider whose values change in use. Call it only through
+// the secrets use case.
+type SecretRefresher interface {
+	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
+	// folder. It returns an error if the tool didn't replace it.
+	Refresh(ctx context.Context, home string, value SecretValue) (SecretResult, error)
+}
+
 // SecretPerson is whoever runs the command that creates a secret.
 type SecretPerson interface {
 	Show(ctx context.Context, line string) error

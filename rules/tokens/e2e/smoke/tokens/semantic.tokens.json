@@ -8,5 +8,13 @@
     "text-muted": { "$value": "{role.neutral.11}" },
     "accent": { "$value": "{role.accent.9}" },
     "accent-text": { "$value": "{role.accent.11}" }
+  },
+  "pattern": {
+    "$type": "string",
+    "hatch": {
+      "$value": "linear-gradient(var( --smoke-color-surface, white), transparent)"
+    },
+    "selected": { "$value": "{pattern.hatch}" },
+    "active": { "$value": "{pattern.selected}" }
   }
 }

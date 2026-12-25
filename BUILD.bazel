@@ -649,6 +649,7 @@ test_suite(
     name = "rules_tests",
     tests = [
         "@afakt_rules//:package_tests",
+        "@afakt_rules//agent_use:package_tests",
         "@afakt_rules//docs:package_tests",
         "@afakt_rules//format/tests:package_tests",
         "@afakt_rules//lint:package_tests",
@@ -946,6 +947,15 @@ sh_test(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
+)
+
+sh_test(
+    name = "fuzz_script_test",
+    size = "small",
+    srcs = [".github/fuzz_test.sh"],
+    args = ["$(rootpath .github/fuzz.sh)"],
+    data = [".github/fuzz.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(

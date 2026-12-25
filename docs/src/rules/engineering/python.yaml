@@ -145,11 +145,11 @@ x-afakt-rules:
         shows: Each changed source file is among the code that the `coverage` argument of a `pytest_test` target in CI names, and a target with `coverage = None` doesn't count, because it doesn't measure any code.
   python-017:
     level: must
-    rule: Justify each ignored `ruff` rule in a comment.
+    rule: Justify each ignored `ruff` rule in a comment, including inline `noqa` comments.
     reason: A reader can tell a considered exception from a finding that someone silenced.
     verification:
       - method: inspection
-        shows: In the `ignore` and `per-file-ignores` lists of each `pyproject.toml`, the comment above a rule ID, or above its group, says why the rule doesn't suit that code.
+        shows: In the `ignore` and `per-file-ignores` lists of each `pyproject.toml`, the comment above a rule ID, or above its group, says why the rule doesn't suit that code, and each inline `noqa` comment names the rule IDs it silences and gives the reason on the same line or on the line above it.
   python-018:
     level: must
     rule: Give each `nosec` comment the rule IDs it silences.

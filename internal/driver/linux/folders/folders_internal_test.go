@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build linux
+
+package folders
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
+)
+
+const (
+	homeEnv     = "HOME"
+	dataEnv     = "XDG_DATA_HOME"
+	stateEnv    = "XDG_STATE_HOME"
+	cacheEnv    = "XDG_CACHE_HOME"
+	runtimeEnv  = "XDG_RUNTIME_DIR"
+	relativeDir = "relative"
+	ownDir      = "/own"
+)
+
+func environment(env map[string]string) folders.Lookup {
+	return func(name string) (string, bool) {
+		value, ok := env[name]
+
+		return value, ok
+	}
+}
+
+func TestResolve(t *testing.T) {
+	t.Parallel()
+
+	env := map[string]string{
+		homeEnv: "/home/user", dataEnv: relativeDir, stateEnv: relativeDir,
+		cacheEnv: relativeDir, runtimeEnv: relativeDir,
+	}
+
+	want := folders.Folders{
+		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
+		Assets: "/home/user/.local/share/afakt/workloads",
+		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
+		Cache: "/home/user/.cache/afakt", Store: "", Link: "", Socket: "",
+		Runtime: "/home/user/.local/state/afakt/run",
+	}
+	check := func(name, assets string) {
+		t.Helper()
+
+		got, err := Resolver{}.Resolve(environment(env), assets, false)
+		if err != nil || got != want {
+			t.Errorf("%s: got %+v, %v, want %+v", name, got, err, want)
+		}
+	}
+
+	check("relative paths", "")
+
+	env[dataEnv], env[stateEnv] = "/data", "/state"
+	env[cacheEnv], env[runtimeEnv] = "/cache", "/runtime"
+
+	want.Assets, want.State, want.Logs = "/data/afakt/workloads", "/state/afakt", "/state/afakt"
+	want.Cache, want.Runtime = "/cache/afakt", "/runtime/afakt"
+
+	check("absolute paths", "")
+
+	env["STATE_DIRECTORY"] = "/unit/state:/other"
+	env["LOGS_DIRECTORY"], env["RUNTIME_DIRECTORY"] = "/unit/logs", "/unit/run"
+
+	want.State, want.Store, want.Logs, want.Runtime = "/unit/state", "/unit/state", "/unit/logs", "/unit/run"
+
+	check("unit", "")
+
+	want.Assets, want.Store = "/file", "/file/run"
+
+	check("assets from a file", "/file")
+
+	env[folders.AssetsEnv] = "/override"
+	want.Assets, want.Store = "/override", "/override/run"
+
+	check("environment", "/file")
+}
+
+// An empty or relative folder would put a workload's disks, keys or sockets into
+// the working directory.
+func TestLocal(t *testing.T) {
+	t.Parallel()
+
+	workdir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rapid.Check(t, func(trial *rapid.T) {
+		env := map[string]string{}
+		for _, name := range []string{homeEnv, dataEnv, stateEnv, cacheEnv, runtimeEnv} {
+			env[name] = rapid.SampledFrom([]string{"", relativeDir, "/" + name}).Draw(trial, name)
+		}
+
+		override := rapid.SampledFrom([]string{"", relativeDir, ownDir}).Draw(trial, "override")
+		env[folders.AssetsEnv] = override
+		// The loader refuses a relative folder from a file.
+		file := rapid.SampledFrom([]string{"", "/file"}).Draw(trial, "file")
+		own := map[string]string{
+			"": file, relativeDir: filepath.Join(workdir, relativeDir), ownDir: ownDir,
+		}[override]
+
+		got, err := Resolver{}.Local(t.Context(), environment(env), file)
+		if errors.Is(err, os.ErrInvalid) && !filepath.IsAbs(env[homeEnv]) {
+			return
+		}
+
+		absolute := !slices.ContainsFunc([]string{got.Assets, got.State, got.Cache, got.Runtime},
+			func(path string) bool { return !filepath.IsAbs(path) })
+		if err != nil || !absolute {
+			trial.Errorf("%v, file %q: got %+v, %v, want absolute folders", env, file, got, err)
+		}
+
+		placed := []string{got.Assets, got.State, got.Logs}
+		if own != "" && !slices.Equal(placed, []string{own, own + "/local", ""}) {
+			trial.Errorf("%v, file %q: got %+v, want the state in %q", env, file, got, own)
+		}
+	})
+}

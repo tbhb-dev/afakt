@@ -78,6 +78,7 @@ func write(t *testing.T, root, name, content string) {
 		t.Fatal(err)
 	}
 
+	//nolint:gosec // Each test names its own files.
 	err = os.WriteFile(file, []byte(content), 0o600)
 	if err != nil {
 		t.Fatal(err)

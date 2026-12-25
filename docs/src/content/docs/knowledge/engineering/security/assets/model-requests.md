@@ -38,4 +38,4 @@ On the Mac, with the end of each request.
 
 ## Controls
 
-The supervisor passes them only to the user's own server ([C13](../controls/private-model-socket.md)), and that sends them only to the provider. The guest can't send them anywhere else ([C4](../controls/one-kind-of-guest-request.md)).
+The supervisor passes them only to the user's own server ([C13](../controls/private-model-socket.md)), and that sends them only to the provider. Only connections to the model's own name get to the model proxy ([C4](../controls/one-kind-of-guest-request.md)). A program that has the text of a request can still [send it elsewhere](../threats/data-sent-out-by-a-guest.md).

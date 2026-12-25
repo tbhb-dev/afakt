@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,8 @@ const (
 	disabled     = "false"
 	loopbackIP   = "127.0.0.1"
 	temporalAddr = "temporal-address"
+
+	defaultSocket = "/default.sock"
 )
 
 // resolver stands in for a system's driver.
@@ -64,6 +67,20 @@ type resolver struct {
 
 func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
 func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
+
+func (resolver) Resolve(_ folders.Lookup, assets string, _ bool) (folders.Folders, error) {
+	var found folders.Folders
+
+	found.Assets, found.Socket = assets, defaultSocket
+
+	return found, nil
+}
+
+func (resolver) Local(
+	_ context.Context, lookup folders.Lookup, assets string,
+) (folders.Folders, error) {
+	return folders.Own(lookup, assets), nil
+}
 
 func loader(files []string, err error, relative bool) config.Loader {
 	return config.Loader{Folders: resolver{nil, files, err, relative}}
@@ -438,20 +455,46 @@ func TestAssetsSetting(t *testing.T) {
 func TestServerSocket(t *testing.T) {
 	t.Parallel()
 
-	const name = "/server.sock"
+	path := filepath.Join(t.TempDir(), "config.toml")
+	socket := filepath.VolumeName(path) + string(filepath.Separator) + "s"
+	lookup := func(key string) (string, bool) { return path, key == configEnv }
 
-	var folders config.Folders
-
-	// The longest path has 103 bytes on a Mac, and 107 on Linux and Windows.
-	fits := "/" + strings.Repeat("r", 102-len(name))
-	for runtime, want := range map[string]string{
-		"": "", "/home/run": "/home/run" + name, fits: fits + name, fits + "12345": "",
+	for file, want := range map[string]string{
+		"":                                   defaultSocket,
+		"socket=''":                          defaultSocket,
+		"socket='" + socket + "'":            socket,
+		"unauthenticated_binds=['loopback']": "",
 	} {
-		folders.Runtime = runtime
+		written := os.WriteFile(path, []byte("[server]\n"+file), 0o600)
+		// The replacement file needs none of the host's files.
+		cfg, err := loader(nil, os.ErrPermission, false).LoadFlags(nil, lookup, 8080)
 
-		path, err := folders.ServerSocket()
-		if path != filepath.FromSlash(want) || errors.Is(err, os.ErrInvalid) != (want == "") {
-			t.Errorf("%q: got %q, %v, want %q", runtime, path, err, want)
+		err = errors.Join(written, err)
+		if err != nil || cfg.Server.Socket != want {
+			t.Errorf("%q: got %q, %v, want %q", file, cfg.Server.Socket, err, want)
+		}
+	}
+}
+
+func TestLocal(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+	root := filepath.VolumeName(path) + string(filepath.Separator)
+
+	for _, test := range []struct{ file, override, want string }{
+		{"[storage]\nassets='" + root + "file'", "", root + "file"},
+		{"broken", "", ""},
+		// The environment needs no file, so a broken one can't stop it.
+		{"broken", root + "environment", root + "environment"},
+	} {
+		env := map[string]string{configEnv: path, folders.AssetsEnv: test.override}
+		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
+		written := os.WriteFile(path, []byte(test.file), 0o600)
+
+		got, err := loader(nil, nil, false).Local(t.Context(), lookup)
+		if written != nil || got.Assets != test.want || (err != nil) != (test.want == "") {
+			t.Errorf("%+v: got %q, %v, %v", test, got.Assets, err, written)
 		}
 	}
 }
@@ -515,14 +558,23 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 func TestServerLongSocket(t *testing.T) {
 	t.Parallel()
 
+	// Windows needs a volume, and 103 bytes fits on all three systems.
+	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+
 	server := config.Server{
-		API: loopbackIP,
-		// Windows doesn't count a path that only starts with "/" as absolute.
-		Socket:               filepath.Join(t.TempDir(), strings.Repeat("s", 108)),
+		API:                  loopbackIP,
+		Socket:               root + strings.Repeat("s", 103-len(root)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
 	}
 
 	err := server.Validate()
+	if err != nil {
+		t.Errorf("103 bytes: %v", err)
+	}
+
+	server.Socket += "12345"
+
+	err = server.Validate()
 	if err == nil || !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("long socket: got %v, want os.ErrInvalid", err)
 

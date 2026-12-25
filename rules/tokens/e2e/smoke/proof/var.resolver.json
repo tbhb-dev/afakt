@@ -1,0 +1,15 @@
+{
+  "version": "2025.10",
+  "sets": {
+    "base": {
+      "sources": [
+        {
+          "pattern": {
+            "bad": { "$type": "string", "$value": "var(--smoke-missing)" }
+          }
+        }
+      ]
+    }
+  },
+  "resolutionOrder": [{ "$ref": "#/sets/base" }]
+}

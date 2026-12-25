@@ -22,11 +22,11 @@ The user ran it there because they don't trust it, or it came with something the
 
 ## Starts with
 
-Code execution in the container. The model assumes that it becomes root in the guest.
+Code execution in the container. It can come with a package that a program downloads, or an agent can write it after reading a hostile page. The model assumes that it becomes root in the guest.
 
 ## Wants
 
-The user's files and credentials on the Mac, what's in the workload, or another workload. With an LLM profile, also the user's account at the model provider.
+The user's files and credentials on the Mac, what's in the workload, or another workload. Some of it wants to attack others from the user's internet address. With an LLM profile, it can also want the user's account at the model provider.
 
 ## Threats
 
@@ -35,5 +35,6 @@ The user's files and credentials on the Mac, what's in the workload, or another 
 - Misleading terminal output from a guest ([R3](../threats/misleading-terminal-output.md))
 - Mac exhausted by workloads ([R6](../threats/mac-exhaustion.md))
 - Stop delayed by a guest ([R7](../threats/delayed-stop.md))
-- Data sent to the model provider by a guest ([R8](../threats/data-sent-to-the-model-provider.md))
+- Data sent out by a guest ([R8](../threats/data-sent-out-by-a-guest.md))
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
+- Attacks on other computers by a guest ([R10](../threats/attacks-on-other-computers.md))

@@ -28,6 +28,17 @@ type Vendor struct {
 	Requirement string
 }
 
+// InstallFolders are where a person's computer has a vendor's program, in the order of the
+// search. Without an absolute personHome, they're only the system's folders.
+func InstallFolders(personHome string) []string {
+	folders := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
+	if filepath.IsAbs(personHome) {
+		folders = append([]string{filepath.Join(personHome, ".local", "bin")}, folders...)
+	}
+
+	return folders
+}
+
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 	untested := fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before)

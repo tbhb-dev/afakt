@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "config_linux.go",
         "directory_linux.go",
+        "folders_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/linux/folders",
     target_compatible_with = ["@platforms//os:linux"],
@@ -31,6 +32,7 @@ go_test(
     srcs = [
         "config_internal_test.go",
         "directory_internal_test.go",
+        "folders_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
@@ -39,9 +41,11 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/driver/folders",
             "//vendor/pgregory.net/rapid",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/driver/folders",
             "//vendor/pgregory.net/rapid",
         ],
         "//conditions:default": [],

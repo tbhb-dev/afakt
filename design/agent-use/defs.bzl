@@ -1,12 +1,50 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""The checks of one agent's answer to a component's task."""
+"""Component tasks and checks for saved agent answers."""
 
+load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
+
+def agent_use(name, page):
+    """Writes a component's briefs and checks its saved answers.
+
+    Args:
+        name: Component slug and command name.
+        page: Component path under the generated documentation tree.
+    """
+    package = native.package_name()
+    answers = "answers/" + name
+    task = name + "/task.md"
+    task_copy = "brief-inputs/" + task
+    docs = package + "/pages/" + page
+
+    # The executable occupies the component directory's path in runfiles.
+    copy_file(name = name + "_task", src = task, out = task_copy)
+    python_tool(
+        name = name,
+        main = "@afakt_rules//agent_use:run.py",
+        args = [
+            name,
+            package,
+            package + "/" + answers,
+            package + "/instructions.md",
+            package + "/" + task_copy,
+            docs + "/index.md",
+            docs + "/code/index.md",
+            docs + "/accessibility/index.md",
+        ],
+        data = [":pages", "instructions.md", "models.json", task_copy],
+    )
+    for answer in native.glob([answers + "/*/answer.tsx"], allow_empty = True):
+        run = answer.split("/")[-2]
+        prefix = name + "_" + run
+        if run in ("right", "wrong") or native.existing_rule(prefix + "_types_test"):
+            fail("{} is reserved as an answer name for {}".format(run, name))
+        answer_checks(name = prefix, component = name, answer = answer, tags = ["manual"])
 
 def answer_checks(name, component, answer, tags = []):
     """Checks an answer's types, imports, styles, and behavior.
