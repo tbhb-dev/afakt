@@ -16,7 +16,9 @@ updated: "2026-12-25"
 
 The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from. For a workload with an LLM profile, it also covers the way of a model request through `afakt-server` to the model provider.
 
-Out of scope are the rest of the server, such as how it gets and stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
+The server's download of afakt's private image is in scope too.
+
+Out of scope are the rest of the server, such as how it stores a credential, its workers, the Linux launcher, and the parts of macOS that afakt doesn't rely on.
 
 ## Method
 
