@@ -142,7 +142,7 @@ x-afakt-rules:
   go-security-015:
     level: must
     rule: Reject a credential that matches entries for two different owners or roles.
-    reason: A credential with more than one meaning can't safely grant authority.
+    reason: A credential must identify who can act and with what authority.
     verification:
       - method: inspection
         shows: The server either checks a credential against one owner and role or checks all matching entries and refuses any match that spans owners or roles.
