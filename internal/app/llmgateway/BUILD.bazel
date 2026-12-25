@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "llmgateway",
     srcs = [
+        "agy.go",
         "claudecode.go",
         "codex.go",
         "gateway.go",
@@ -32,6 +33,7 @@ go_library(
 go_test(
     name = "llmgateway_test",
     srcs = [
+        "agy_test.go",
         "codex_test.go",
         "export_test.go",
         "gateway_test.go",

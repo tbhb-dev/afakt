@@ -558,8 +558,8 @@ deps:
                   out_storetest]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
-    mayDependOn: [app, driver_programs, driver_programs_host, drv_files_host, out_bundlefetch, out_installation,
-                  out_releasebundle, out_releasefeed, out_releaselist]
+    mayDependOn: [app, driver_programs, driver_programs_host, drv_files, drv_files_host, out_bundlefetch,
+                  out_installation, out_releasebundle, out_releasefeed, out_releaselist]
     canUse: [semver]
   boot_workload:
     mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, out_egress, out_llmlink,

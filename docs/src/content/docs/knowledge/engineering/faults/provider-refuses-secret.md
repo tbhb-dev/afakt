@@ -19,6 +19,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
     shows: stand-in
+  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyExpiry"
+    shows: stand-in
+  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyRefusals"
+    shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexCheckExpiry"
@@ -54,6 +58,8 @@ A Claude Code token lasts for a year, and its owner can revoke it at any time. P
 
 A Codex access token lasts about ten days. afakt records its expiry at import and uses that time when it reads the profile. afakt doesn't renew the token. The SQLite server test exercises an expired profile with a synthetic sign-in. The gateway test covers a token that ChatGPT refuses before it expires.
 
+An `agy` sign-in expires in about an hour, and afakt can't renew it yet either. Before calling Google, the gateway refuses an expired access token (including one that expires while the request body arrives) with status 403 and the code `sign-in-expired`, because `agy` shows a 403 message at once instead of retrying a 503.
+
 ## Prevention
 
 None. afakt estimates when a token expires, but doesn't warn anyone.
@@ -78,10 +84,10 @@ The LLM gateway passes the provider's 401 on unchanged. Whether to try again is 
 
 If somebody else may have the token, first [stop all model use and revoke it](../../../manual/guides/workloads/stop-model-use.md).
 
-Make a new token with `claude setup-token` or prepare a new Codex sign-in. Use the server's API to replace the profile's secret.
+Make a new token with `claude setup-token`, or prepare a new Codex or `agy` sign-in. Use the server's API to replace the profile's secret.
 
-1. Create a second secret with the new token through `POST /api/v1/secrets`, or [import the new Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server).
-2. View the LLM profile and keep the `ETag`. Use `GET /api/v1/llm-profiles/claude-code:primary` for Claude Code or `GET /api/v1/llm-profiles/codex:primary` for Codex, substituting your profile name for `primary`.
+1. Create a second secret with the new token through `POST /api/v1/secrets`, [import the new Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server), or [send the new `agy` sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server).
+2. View the LLM profile and keep the `ETag`. Use `GET /api/v1/llm-profiles/claude-code:primary` for Claude Code, `GET /api/v1/llm-profiles/codex:primary` for Codex, or `GET /api/v1/llm-profiles/agy:primary` for `agy`, substituting your profile name for `primary`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
 The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.

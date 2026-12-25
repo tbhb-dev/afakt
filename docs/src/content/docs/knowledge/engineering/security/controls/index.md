@@ -71,6 +71,15 @@ These apply to workloads with an LLM profile.
 | --- | --- | --- | --- | --- |
 | [C14](public-addresses-only.md) | Public addresses only | [G1](../guarantees/no-private-networks.md) | [R10](../threats/attacks-on-other-computers.md) | Yes |
 
+## Copied repositories
+
+These apply to `create --repo`.
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-mac.md) | Yes |
+| [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
+
 ## Inside the guest
 
 These settings slow an attacker down. A guest's root can undo them, so no guarantee rests on them.
