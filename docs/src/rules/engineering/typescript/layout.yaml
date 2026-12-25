@@ -4,7 +4,7 @@ title: TypeScript layout and build
 description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
 x-afakt-id: 01mamfr74afjkt71z121j9t6c0
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [standard for known vulnerabilities](../vulnerabilities.yaml) says how fast to fix what the audit of a lock finds.
+x-afakt-scope: This standard applies to the layout and build inputs of any TypeScript or web project in this repository. The [dependencies standard](../dependencies.yaml) covers the scan of each lock, and the [standard for known vulnerabilities](../vulnerabilities.yaml) says how fast to fix what it finds.
 x-afakt-rules:
   typescript-layout-001:
     level: must
@@ -15,11 +15,15 @@ x-afakt-rules:
         shows: The folder with a project's `package.json` has the other four files, too.
   typescript-layout-002:
     level: must
-    rule: Keep handwritten source under `src/`.
-    reason: Readers and build rules find source in the same place in each project. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
+    rule: Keep the source of a site or app under `src/`, the source of a shared package in that package's own folder or a folder below it, and the settings and pages of afakt's Storybook in `design/storybook/` and `design/docs/`.
+    reason: Readers and build rules know where to find the source of each project and package. [TypeScript](https://www.typescriptlang.org/docs/handbook/tsconfig-json.html)
     verification:
       - method: inspection
-        shows: Every handwritten source file that a change adds or edits is below its project's `src/` folder.
+        shows: Each page, component, or module of a site or app that a change adds or edits is below its `src/` folder.
+      - method: inspection
+        shows: Each source file of a shared package that a change adds or edits is in the folder with that package's `package.json` or below it, such as in `design/packages/ui/DiffViewer`.
+      - method: inspection
+        shows: A file that sets up afakt's Storybook, such as `preview.ts`, is in `design/storybook/`, and a page that only Storybook shows is in `design/docs/`.
   typescript-layout-003:
     level: must
     rule: Expose a shared package only through the `exports` field of its `package.json`.
@@ -39,11 +43,11 @@ x-afakt-rules:
         shows: The nearest `package.json` lists each package that a changed file imports, `@afakt` packages included, and no relative import leaves the folder of that `package.json`.
   typescript-layout-005:
     level: must
-    rule: Run compiler checks through the repository TypeScript Bazel module.
+    rule: Check the types of all handwritten TypeScript in a Bazel test.
     reason: A bundle can succeed with a type error. [Vite](https://vite.dev/guide/features)
     verification:
       - method: inspection
-        shows: Each project has a `tsc_test` from `@afakt_rules_typescript` with all its TypeScript in `srcs`.
+        shows: Each handwritten TypeScript file is an input of a Bazel test that checks its types, such as `//design:typecheck`, `//docs:check_test`, or a `tsc_test` from `@afakt_rules_typescript`.
   typescript-layout-006:
     level: must
     rule: Build static web artifacts with a Vite Bazel target that declares its inputs and outputs.
@@ -75,13 +79,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: For each `npm_translate_lock` in a `MODULE.bazel`, `lifecycle_hooks` turns off the hooks of all packages, and a comment approves the package and hook of each exception there or in `allowBuilds`.
-  typescript-layout-010:
-    level: must
-    rule: Scan the locked dependency graph with the Bazel audit target.
-    reason: A lock diff can add vulnerable, unlicensed, or unexpected transitive packages. [pnpm](https://pnpm.io/cli/audit)
-    verification:
-      - method: inspection
-        shows: A CI job with network access runs `pnpm_audit` or a `pnpm_audit_test` from `@afakt_rules_typescript` over each `pnpm-lock.yaml`.
   typescript-layout-011:
     level: should
     rule: Wait five days after a package release before adding it in a routine lock refresh.
@@ -89,6 +86,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `pnpm-workspace.yaml` beside each lock sets `minimumReleaseAge` to 7200 minutes or more, and each entry in `minimumReleaseAgeExclude` is a security update.
+x-afakt-retired-rules:
+  - typescript-layout-010
 x-afakt-exceptions:
   - A security update skips the wait of `typescript-layout-011`, as `dependencies-004` in the [dependencies standard](../dependencies.yaml) says.
 x-afakt-relations:
