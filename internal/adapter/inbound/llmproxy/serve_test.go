@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -236,7 +235,7 @@ func TestRefusals(t *testing.T) {
 		}
 
 		hung := func(context.Context, io.Reader) (port.ModelResponse, error) {
-			return port.ModelResponse{}, os.ErrDeadlineExceeded
+			return port.ModelResponse{}, port.ErrModelServerHung
 		}
 
 		for _, test := range []struct {

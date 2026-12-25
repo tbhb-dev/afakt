@@ -23,9 +23,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestFrozenUpload"
     shows: stand-in
-  - test: "internal/bootstrap/workload/models_internal_test.go#TestLogsSilence"
-    shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
     shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
@@ -60,7 +60,7 @@ x-afakt-code:
   - file: internal/driver/macos/service/launchd_darwin.go
     names: [Process, Restart, Signal]
   - file: internal/adapter/outbound/llmlink/client.go
-    names: [New, Send, lostPing]
+    names: [New, Send, sendError]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
   - file: internal/adapter/inbound/llmproxy/serve.go
@@ -96,18 +96,23 @@ A bug such as two parts that wait for each other, a debugger, or a computer with
 
 ## Prevention
 
-Requests have time limits of about 5 seconds, so a slow client can't hold the server.
+The HTTP API has a 5-second read and write limit, so a slow API client can't hold the server.
 
 ## Detection
 
-For each affected request, the supervisor writes an unresolved `server-hangs` fault in the [workload's connection log](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). The first failure takes about 30 seconds. With concurrent large uploads, Go can move an unsent request to a new connection, where it can wait through another timeout.
+The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write makes no progress for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout.
 
-The check misses a stuck request handler if the server still answers HTTP/2 pings.
+The check can miss a stuck request handler when the server still answers HTTP/2 pings.
 
-`afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`. The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+`afakt server healthcheck` fails after 4 seconds without a reply. In the Docker deployment, the container becomes `unhealthy`.
+
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead.
+
+On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with `afakt.server.state` set to `silent` and the same `process.pid`, the server hangs. If the log is a file on the same full disk, those entries are missing too.
+
+These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
-- **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
 
 ## Handling
@@ -121,6 +126,8 @@ Docker doesn't restart an unhealthy container. The script that updates the Docke
 If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code, or if `--folder` isn't the folder of the server's database. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
+
+Restart the server by hand if it hangs on a full disk.
 
 These steps are for a Mac or Linux:
 

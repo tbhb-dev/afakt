@@ -170,7 +170,8 @@ That goes beyond a documented setting, so it's an open question below.
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
-| Supervisor link without a frame from the server | Send an HTTP/2 ping after 15 seconds. Close the connection after another 15 seconds without a ping reply |
+| Supervisor link without a frame from the server | Send an HTTP/2 ping after 15 seconds |
+| Supervisor link read without progress | 30 seconds |
 | Supervisor link write without progress | 30 seconds, including the connection preface |
 | Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
@@ -179,7 +180,7 @@ That goes beyond a documented setting, so it's an open question below.
 
 An answer that keeps making progress can last for the rest of the launch, unless the caller leaves sooner.
 
-The first request on a [frozen server connection](../../faults/server-hangs.md) fails after about 30 seconds. With concurrent large uploads, Go can move an unsent request to a new connection, where it can wait through further rounds of about 30 seconds. An answer in progress ends incomplete.
+Pending requests on a [frozen server connection](../../faults/server-hangs.md) fail together after about 30 seconds without incoming bytes or a write that makes no progress for 30 seconds. A later attempt can open a new connection and has its own timeout. An answer in progress ends incomplete.
 
 **The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
 
@@ -212,7 +213,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 503 `launch-busy`, `llm-gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
 | 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
-| 503 `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store, or didn't answer its prompt. The store refused access. afakt can't get the secret for another reason |
+| 503 `secret-store-locked`, `secret-store-unanswered`, `secret-store-denied`, `secret-store-unavailable` | In this order: a person has to open the secret store. The store didn't answer in time, such as while its prompt waits for a person. The store refused access. afakt can't get the secret for another reason |
 | 503 `database-unavailable` | afakt can't read the LLM profile or the secret's record from its database |
 | 503 `audit-unavailable` | afakt can't write to its audit log |
 | 503 `tool-missing` (proposed) | A renewal needs the vendor's tool, and it's missing |

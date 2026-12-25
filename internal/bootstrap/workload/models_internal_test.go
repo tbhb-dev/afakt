@@ -20,8 +20,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"pgregory.net/rapid"
@@ -391,130 +391,77 @@ func mode(path string) string {
 	return info.Mode().String()
 }
 
-// silentDial drains the HTTP/2 connection without sending any frames.
-func silentDial(context.Context) (net.Conn, error) {
-	client, peer := net.Pipe()
-	go func() {
-		_, _ = io.Copy(io.Discard, peer)
-		_ = peer.Close()
-	}()
-
-	return client, nil
-}
-
+// TestFrozenUpload uses a real clock because a writer holding the HTTP/2
+// connection's mutex keeps synctest's clock from advancing.
 func TestFrozenUpload(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		var logs bytes.Buffer
-
-		link := modelLink(silentDial, "workload", "claude-code:one",
-			faults.LogReporter{Log: limitedLogger(&logs, maxModelLog)})
-
-		harness, supervisor := net.Pipe()
-		defer func() { _ = harness.Close() }()
-
-		ctx, cancel := context.WithTimeout(t.Context(), 31*time.Second)
-		defer cancel()
-
-		finished, uploaded := make(chan struct{}), make(chan error, 1)
-		start := time.Now()
-
-		go func() {
-			defer close(finished)
-
-			llmproxy.Serve(ctx, supervisor, link)
-		}()
-		go func() {
-			_, err := io.WriteString(harness, "POST /v1/messages HTTP/1.1\r\nHost: "+llmproxy.Name+
-				"\r\nContent-Length: 524288\r\n\r\n"+strings.Repeat("x", 512<<10))
-			uploaded <- err
-		}()
-
-		answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
-		if err != nil || answer == nil || answer.Body == nil {
-			t.Fatal(err)
-
-			return
-		}
-
-		_, err = io.Copy(io.Discard, answer.Body)
-		requireOK(t, errors.Join(err, answer.Body.Close()))
-		synctest.Wait()
-		<-finished
-
-		if answer.StatusCode != http.StatusGatewayTimeout ||
-			answer.Header.Get("Afakt-Llm-Gateway-Error") != "server-hung" || !answer.Close ||
-			time.Since(start) > 31*time.Second || <-uploaded == nil ||
-			strings.Count(logs.String(), "fault=server-hangs") != 1 {
-			t.Errorf("frozen upload: %s, %v, log %q", answer.Status, answer.Header, &logs)
-		}
-	})
-}
-
-func TestLogsSilence(t *testing.T) {
 	t.Parallel()
 
 	var logs bytes.Buffer
 
-	log := limitedLogger(&logs, maxModelLog)
-	proxy, certificate, err := newModelProxy(log, "workload", "claude-code:one", serve(t))
-	requireOK(t, err)
+	link := modelLink(func(context.Context) (net.Conn, error) {
+		client, peer := net.Pipe()
+		go func() {
+			defer func() { _ = peer.Close() }()
 
-	if answer := agent(t, proxy, certificate)("/ready"); !strings.HasPrefix(answer, "200 ") {
-		t.Fatalf("responsive server: %s", answer)
+			// Fill a small buffer, then stop reading and keep the connection open.
+			_, _ = io.CopyN(io.Discard, peer, 8<<10)
+			<-t.Context().Done()
+		}()
+
+		return client, nil
+	}, "workload", "claude-code:one", faults.LogReporter{Log: limitedLogger(&logs, maxModelLog)})
+
+	const streams = 16
+
+	body := "private-model-input" + strings.Repeat("x", 400<<10-len("private-model-input"))
+
+	var requests sync.WaitGroup
+
+	for range streams {
+		requests.Go(func() { frozenUpload(t, link, body) })
 	}
 
-	synctest.Test(t, func(t *testing.T) {
-		reporter := faults.LogReporter{Log: log}
-		attempts := 0
-		link := modelLink(func(ctx context.Context) (net.Conn, error) {
-			attempts++
+	requests.Wait()
 
-			return silentDial(ctx)
-		}, "workload", "claude-code:one", reporter)
-
-		for range 3 {
-			start := time.Now()
-
-			checkModelLinkFailure(t, link, 31*time.Second, os.ErrDeadlineExceeded)
-			synctest.Wait()
-
-			since := start.Add(30 * time.Second).Format("2006-01-02T15:04:05.000Z07:00")
-			want := `level=ERROR msg=fault fault=server-hangs subject="afakt server" state=unresolved since=` + since +
-				` tries=1 last_error="no answer to the model request" source=llmlink.send`
-
-			if !strings.HasSuffix(strings.TrimSuffix(logs.String(), "\n"), want) {
-				t.Errorf("log %q lacks %q", &logs, want)
-			}
-		}
-
-		checkModelLinkFailure(t, link, time.Second, context.DeadlineExceeded)
-
-		down := modelLink(func(context.Context) (net.Conn, error) {
-			return nil, os.ErrDeadlineExceeded
-		}, "workload", "claude-code:one", reporter)
-		checkModelLinkFailure(t, down, time.Second, os.ErrDeadlineExceeded)
-		time.Sleep(30 * time.Second) // Let the abandoned connection's ping expire.
-		synctest.Wait()
-
-		if attempts != 4 || strings.Count(logs.String(), "\n") != 3 {
-			t.Errorf("got %d dials and log %q", attempts, &logs)
-		}
-	})
+	if got := strings.Count(logs.String(), "fault=server-hangs subject=\"afakt server\" state=unresolved"); got != streams ||
+		strings.Contains(logs.String(), "private-model-input") {
+		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, &logs)
+	}
 }
 
-func checkModelLinkFailure(t *testing.T, link *llmlink.Client, limit time.Duration, want error) {
+func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	harness, supervisor := net.Pipe()
+	defer func() { _ = harness.Close() }()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 
-	answer, err := link.Send(ctx, llmproxy.Name, strings.NewReader("private input"))
-	if answer.Body != nil {
-		_ = answer.Body.Close()
+	go llmproxy.Serve(ctx, supervisor, link)
+
+	uploaded := make(chan error, 1)
+	go func() {
+		_, err := fmt.Fprintf(harness, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\n"+
+			"Content-Length: %d\r\n\r\n%s", llmproxy.Name, len(body), body)
+		uploaded <- err
+	}()
+
+	answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
+	if err != nil || answer == nil || answer.Body == nil {
+		t.Error(err)
+
+		return
 	}
 
-	if !errors.Is(err, want) {
-		t.Errorf("got %v, want %v", err, want)
+	_, err = io.Copy(io.Discard, answer.Body)
+	if err := errors.Join(err, answer.Body.Close()); err != nil {
+		t.Error(err)
+	}
+
+	if answer.StatusCode != http.StatusGatewayTimeout ||
+		answer.Header.Get("Afakt-Llm-Gateway-Error") != "server-hung" || !answer.Close ||
+		<-uploaded == nil {
+		t.Errorf("frozen upload: %s, headers %v", answer.Status, answer.Header)
 	}
 }

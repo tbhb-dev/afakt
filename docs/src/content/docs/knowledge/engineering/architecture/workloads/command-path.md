@@ -109,7 +109,7 @@ Every 5 seconds, or less often during a silence, the supervisor checks whether t
 
 ## Run it in the container
 
-1. The guest takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder, which is the main process's unless the request specifies one, and then becomes the command.
+1. The guest takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder and then becomes the command. `afakt` names that folder in each request, and it's always `/workspace` (`workspaceGuest`). Without a name, it would be the main process's.
 2. The output comes through containerd's pipes into a log of up to 16 MiB in the guest's `/run`. When the log is full, the command waits for its reader.
 3. When the first process of the command ends, the guest reads the rest for up to 1 second, without the time in which the log waits for its reader. Then it sends the exit code. What the command left running goes on, and the guest discards what it prints.
 

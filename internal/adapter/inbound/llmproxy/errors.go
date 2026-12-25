@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strconv"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -37,7 +36,7 @@ func (c *connection) refuseSend(method string, err error, badBody bool) {
 	case errors.Is(err, port.ErrModelServerUnreachable):
 		c.refuse(method, http.StatusServiceUnavailable, "server-unavailable",
 			"the afakt server can't be reached. Start it with `afakt server start`")
-	case errors.Is(err, os.ErrDeadlineExceeded):
+	case errors.Is(err, port.ErrModelServerHung):
 		const message = "the afakt server isn't answering model requests. " +
 			"Check whether it is paused or needs a restart"
 

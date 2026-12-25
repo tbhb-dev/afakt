@@ -4,6 +4,7 @@
 package localworkload
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,7 +33,23 @@ const (
 	commandKill  = "killed the command in the workload"
 	stillRunning = "the command may still be running in the workload"
 	partInput    = ", and it got only a part of its input"
+
+	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
 )
+
+// workspaceGuest starts a command in the workspace, unless the command names a folder.
+type workspaceGuest struct{ port.Guest }
+
+//nolint:ireturn // Guest.Start returns the process port.
+func (g workspaceGuest) Start(
+	ctx context.Context, command workload.Command, stdout, stderr io.Writer,
+) (port.Process, error) {
+	command.Dir = cmp.Or(command.Dir, workspaceDir)
+
+	proc, err := g.Guest.Start(ctx, command, stdout, stderr)
+
+	return proc, errors.Join(err)
+}
 
 // interruption reports a signal to the CLI. It counts as a canceled context,
 // which gives the exit status of an interrupted command.

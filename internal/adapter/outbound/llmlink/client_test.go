@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -286,23 +285,32 @@ func TestCutLeavesOthersRunning(t *testing.T) {
 func TestServerGoneAndBack(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		fake, client := run(t, echo(0, 0))
+		fake := startServer(t.Cleanup, waitingPeer(false, new(atomic.Int32)))
+		client := fake.link(func(context.Context) { t.Error("reported a server that stopped") })
+		checkReady(client, t.Fatalf)
 
-		for _, running := range []bool{true, false, true} {
-			if running {
-				fake.down.Store(false)
-			} else {
-				fake.stop()
-				synctest.Wait() // The client has seen its connection close.
-			}
+		result := make(chan error, 1)
+		go func() {
+			_, err := fetch(t.Context(), client, "wait")
+			result <- err
+		}()
 
-			_, err := fetch(t.Context(), client, "hi")
+		synctest.Wait()
+		fake.frozen.Store(true)
+		time.Sleep(20 * time.Second) // Close the socket during an unanswered ping.
+		fake.stop()
 
-			unreachable := errors.Is(err, port.ErrModelServerUnreachable)
-			if running != (err == nil) || running == unreachable {
-				t.Errorf("running %v: %v", running, err)
-			}
+		if err := <-result; !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("stopped server: %v", err)
 		}
+
+		if _, err := fetch(t.Context(), client, "ready"); !errors.Is(err, port.ErrModelServerUnreachable) {
+			t.Errorf("failed dial: %v", err)
+		}
+
+		fake.down.Store(false)
+		fake.frozen.Store(false)
+		checkReady(client, t.Fatalf)
 	})
 }
 
@@ -391,7 +399,7 @@ func checkSilence(run *rapid.T, streams, cancelled int, leave time.Duration, war
 func checkStream(
 	run *rapid.T, client *llmlink.Client, stream int, partial, early bool, leave time.Duration,
 ) {
-	limit, wantTime, want := 31*time.Second, 30*time.Second, os.ErrDeadlineExceeded
+	limit, wantTime, want := 31*time.Second, 30*time.Second, port.ErrModelServerHung
 	if early {
 		limit, wantTime, want = leave, leave, context.DeadlineExceeded
 	}
@@ -459,7 +467,7 @@ func TestBlockedPreface(t *testing.T) {
 		defer cancel()
 
 		_, err := fetch(ctx, client, "blocked")
-		if !errors.Is(err, os.ErrDeadlineExceeded) || reports != 1 {
+		if !errors.Is(err, port.ErrModelServerHung) || reports != 1 {
 			t.Errorf("blocked preface: %v, %d reports", err, reports)
 		}
 	})
@@ -475,37 +483,33 @@ func TestLateReader(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
 
-		for want := 1; want <= 2; want++ {
-			answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
-			if err != nil {
-				t.Fatal(err)
-			}
+		answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-			t.Cleanup(func() { _ = answer.Body.Close() })
-			fake.frozen.Store(true)
-			time.Sleep(31 * time.Second)
-			fake.frozen.Store(false)
-			checkReady(client, t.Fatalf)
+		defer func() { _ = answer.Body.Close() }()
 
-			before := reports
-			_, first := io.ReadAll(answer.Body)
-			_, again := io.ReadAll(answer.Body)
+		fake.frozen.Store(true)
+		time.Sleep(31 * time.Second)
+		fake.frozen.Store(false)
+		checkReady(client, t.Fatalf)
 
-			if !errors.Is(first, os.ErrDeadlineExceeded) ||
-				!errors.Is(again, os.ErrDeadlineExceeded) {
-				t.Errorf("late body reads: %v, %v", first, again)
-			}
+		if reports != 0 {
+			t.Errorf("before the read: %d reports", reports)
+		}
 
-			if before != want-1 || reports != want {
-				t.Errorf("reports %d to %d, want %d to %d", before, reports, want-1, want)
+		for range 2 {
+			if _, err := io.ReadAll(answer.Body); !errors.Is(err, port.ErrModelServerHung) {
+				t.Errorf("late body read: %v", err)
 			}
 		}
 
 		fake.frozen.Store(true)
 		time.Sleep(31 * time.Second)
 
-		if reports != 2 {
-			t.Errorf("losing an idle connection: %d reports, want 2", reports)
+		if reports != 1 {
+			t.Errorf("two reads and an idle timeout produced %d reports, want 1", reports)
 		}
 	})
 }

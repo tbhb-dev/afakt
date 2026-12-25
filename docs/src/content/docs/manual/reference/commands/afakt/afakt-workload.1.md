@@ -45,7 +45,10 @@ Workloads run on macOS only, and every command requires `--local`. No worker tak
 Inside the container:
 
 User
-: Commands run as user 1000 instead of root. They start in `/`. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+: Commands run as user 1000 instead of root. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+
+Working folder
+: Commands from `exec` and `shell` start in `/workspace`. The main process of `create` and `run` starts in the image's working folder.
 
 Tools
 : The Alpine image has bash and Git.
