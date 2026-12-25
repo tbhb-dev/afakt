@@ -27,19 +27,24 @@ import (
 	"strings"
 )
 
+// reportMode keeps the report from other users until Bazel takes it over.
+const reportMode = 0o600
+
 type output struct {
-	Issues []struct {
-		FromLinter string
-		Text       string
-		Pos        struct {
-			Filename string
-			Line     int
-			Column   int
-		}
-	}
+	Issues []issue `json:"Issues"`
 	Report struct {
-		Error string
-	}
+		Error string `json:"Error"`
+	} `json:"Report"`
+}
+
+type issue struct {
+	FromLinter string `json:"FromLinter"`
+	Text       string `json:"Text"`
+	Pos        struct {
+		Filename string `json:"Filename"`
+		Line     int    `json:"Line"`
+		Column   int    `json:"Column"`
+	} `json:"Pos"`
 }
 
 func main() {
@@ -65,58 +70,21 @@ func run(in string, exit int, log, base, out string) error {
 	if base == "" {
 		var err error
 		if base, err = os.Getwd(); err != nil {
-			return err
+			return fmt.Errorf("find the working directory: %w", err)
 		}
 	}
 
 	var lines []string
 
-	failed := func(why string) {
-		msg := "golangci-lint did not complete: " + why
-
-		if log != "" {
-			if data, err := os.ReadFile(log); err == nil && len(data) > 0 {
-				msg += "\n" + strings.TrimRight(string(data), "\n")
-			}
-		}
-
-		lines = append(lines, msg)
+	doc, why := load(in, exit)
+	if why != "" {
+		lines = append(lines, incomplete(why, log))
 	}
 
-	var doc output
-
-	data, err := os.ReadFile(in)
-	switch {
-	case exit != 0 && exit != 1:
-		failed(fmt.Sprintf("exit status %d", exit))
-	case err != nil:
-		failed(err.Error())
-	default:
-		if err := json.Unmarshal(data, &doc); err != nil {
-			failed(fmt.Sprintf("unreadable JSON output: %v", err))
-		} else if doc.Report.Error != "" {
-			failed(doc.Report.Error)
+	for _, found := range doc.Issues {
+		if line := describe(found, base, log); line != "" {
+			lines = append(lines, line)
 		}
-	}
-
-	for _, issue := range doc.Issues {
-		path := issue.Pos.Filename
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(base, path)
-		}
-
-		rel, err := filepath.Rel(base, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			if issue.FromLinter == "typecheck" {
-				failed(fmt.Sprintf("a dependency did not type-check: %s:%d:%d: %s",
-					path, issue.Pos.Line, issue.Pos.Column, issue.Text))
-			}
-
-			continue
-		}
-
-		lines = append(lines, fmt.Sprintf("%s:%d:%d: %s (%s)",
-			filepath.ToSlash(rel), issue.Pos.Line, issue.Pos.Column, issue.Text, issue.FromLinter))
 	}
 
 	sort.Strings(lines)
@@ -127,5 +95,64 @@ func run(in string, exit int, log, base, out string) error {
 		b.WriteByte('\n')
 	}
 
-	return os.WriteFile(out, []byte(b.String()), 0o644)
+	if err := os.WriteFile(out, []byte(b.String()), reportMode); err != nil {
+		return fmt.Errorf("write the report: %w", err)
+	}
+
+	return nil
+}
+
+// load reads golangci-lint's output. The string says why the run did not
+// complete, and is empty if it did.
+func load(in string, exit int) (output, string) {
+	var doc output
+
+	data, err := os.ReadFile(in)
+
+	switch {
+	case exit != 0 && exit != 1:
+		return doc, fmt.Sprintf("exit status %d", exit)
+	case err != nil:
+		return doc, err.Error()
+	}
+
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return doc, fmt.Sprintf("unreadable JSON output: %v", err)
+	}
+
+	return doc, doc.Report.Error
+}
+
+// incomplete is the finding for a run that did not complete.
+func incomplete(why, log string) string {
+	msg := "golangci-lint did not complete: " + why
+
+	if log != "" {
+		if data, err := os.ReadFile(log); err == nil && len(data) > 0 {
+			msg += "\n" + strings.TrimRight(string(data), "\n")
+		}
+	}
+
+	return msg
+}
+
+// describe is the report's line for an issue, or nothing for one to drop.
+func describe(found issue, base, log string) string {
+	path := found.Pos.Filename
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(base, path)
+	}
+
+	rel, err := filepath.Rel(base, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if found.FromLinter == "typecheck" {
+			return incomplete(fmt.Sprintf("a dependency did not type-check: %s:%d:%d: %s",
+				path, found.Pos.Line, found.Pos.Column, found.Text), log)
+		}
+
+		return ""
+	}
+
+	return fmt.Sprintf("%s:%d:%d: %s (%s)",
+		filepath.ToSlash(rel), found.Pos.Line, found.Pos.Column, found.Text, found.FromLinter)
 }
