@@ -7,15 +7,8 @@
 
 1 docs/src/content/docs/knowledge/engineering/architecture/secrets/access.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/command-execution.md
-6 docs/src/content/docs/knowledge/engineering/architecture/workloads/containment.md
-8 docs/src/content/docs/knowledge/engineering/architecture/workloads/identity.md
-6 docs/src/content/docs/knowledge/engineering/architecture/workloads/lifecycle.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/linux-vmm.md
-8 docs/src/content/docs/knowledge/engineering/architecture/workloads/network-credentials.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/network-egress.md
-3 docs/src/content/docs/knowledge/engineering/architecture/workloads/network-ingress.md
-8 docs/src/content/docs/knowledge/engineering/architecture/workloads/network-policies.md
-1 docs/src/content/docs/knowledge/engineering/architecture/workloads/supervision.md
 7 docs/src/content/docs/knowledge/engineering/architecture/workloads/vm-control-api.md
 3 docs/src/content/docs/knowledge/policies/factory-constitution.md
 7 docs/src/content/docs/knowledge/processes/fault-management/fault-pages.md
