@@ -6,8 +6,11 @@ package files_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +20,31 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
+
+const child = "AFAKT_TEST_CHILD"
+
+// write leaves a closed file at path, because Windows can't move an open one.
+func write(t *testing.T, path string) {
+	t.Helper()
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With the variable set, the test binary only waits for its input to close, so
+// that a test can hand it a lock.
+func TestMain(m *testing.M) {
+	if os.Getenv(child) == "1" {
+		_, _ = os.Stdout.WriteString("up")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+
+		os.Exit(0)
+	}
+
+	os.Exit(m.Run())
+}
 
 func TestLock(t *testing.T) {
 	t.Parallel()
@@ -102,6 +130,31 @@ func unlock(locks ...files.Lock) error {
 	return err
 }
 
+// A lock keeps describing its file after another one has taken its path.
+func TestLockStat(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+	create(t, path)
+
+	lock := expect(t, path, files.Shared, nil)
+	if lock == nil {
+		return // Unreachable after expect.
+	}
+
+	err := os.Rename(path, path+".old")
+	create(t, path)
+
+	locked, statErr := lock.Stat()
+	old, oldErr := os.Stat(path + ".old")
+	current, currentErr := os.Stat(path)
+
+	err = errors.Join(err, statErr, oldErr, currentErr, unlock(lock))
+	if err != nil || !os.SameFile(locked, old) || os.SameFile(locked, current) {
+		t.Errorf("the lock describes %v: %v", locked, err)
+	}
+}
+
 // Whatever happens before, a lock is given exactly when no other one excludes it.
 func TestLocksExclude(t *testing.T) {
 	t.Parallel()
@@ -175,6 +228,127 @@ func TestWaitLock(t *testing.T) {
 
 		_ = unlock(lock)
 	})
+}
+
+func TestCreateReportsAFailure(t *testing.T) {
+	t.Parallel()
+
+	parent := filepath.Join(t.TempDir(), "file")
+	write(t, parent)
+
+	err := files.Create(filepath.Join(parent, "owner"))
+	if err == nil {
+		t.Error("made a lock inside a file")
+	}
+}
+
+// The child keeps the lock after the parent has closed its copy.
+func TestLockSharedWithChild(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	create(t, path)
+
+	lock := expect(t, path, files.Exclusive, nil)
+	if lock == nil {
+		return // Unreachable after expect.
+	}
+
+	//nolint:gosec // This test's own program.
+	command := exec.CommandContext(t.Context(), self)
+	command.Env = []string{child + "=1"}
+	lock.ShareWith(command)
+
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = command.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = io.ReadFull(stdout, make([]byte, len("up")))
+
+	err = errors.Join(err, lock.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expect(t, path, files.Shared, files.ErrLocked)
+
+	err = errors.Join(stdin.Close(), command.Wait())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = unlock(after)
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPlaceKeepsAnExistingFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	from, dest := filepath.Join(dir, "from"), filepath.Join(dir, "to")
+	write(t, from)
+
+	err := files.Place(from, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = os.Stat(from)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the old name is still there: %v", err)
+	}
+
+	write(t, from)
+
+	err = files.Place(from, dest)
+	if !errors.Is(err, os.ErrExist) {
+		t.Errorf("place over a file: %v; want %v", err, os.ErrExist)
+	}
+}
+
+func TestLimit(t *testing.T) {
+	t.Parallel()
+
+	var kept strings.Builder
+
+	writer := files.Limit(&kept, 5)
+
+	for _, text := range []string{"abc", "def", "ghi"} {
+		n, err := io.WriteString(writer, text)
+		if n != len(text) || err != nil {
+			t.Errorf("wrote %d of %q: %v", n, text, err)
+		}
+	}
+
+	if kept.String() != "abcde" {
+		t.Errorf("kept %q", kept.String())
+	}
 }
 
 func TestReplace(t *testing.T) {

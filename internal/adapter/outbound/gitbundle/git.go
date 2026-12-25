@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 const (
