@@ -35,12 +35,16 @@ import (
 )
 
 const (
-	agentAlpha = "alpha"
-	agentBeta  = "beta"
-	cancelRun  = "cancel-run"
+	agentAlpha    = "alpha"
+	agentBeta     = "beta"
+	cancelRun     = "cancel-run"
+	agentDeadline = "deadline"
+	agentPrompt   = "Reply with READY"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
+
+var errAgentProbe = errors.New(agentPrompt)
 
 func launchFor(target string) workload.AgentLaunch {
 	return workload.AgentLaunch{
@@ -49,7 +53,7 @@ func launchFor(target string) workload.AgentLaunch {
 		Harness:     "claude",
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt:      "Reply with READY",
+		Prompt:      agentPrompt,
 	}
 }
 
@@ -194,7 +198,7 @@ func TestAgentSingleAttempt(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		mode := rapid.SampledFrom([]string{"invalid", "wrong", bootFailure, "lost", "deadline", cancelRun}).
+		mode := rapid.SampledFrom([]string{"invalid", "wrong", bootFailure, "lost", agentDeadline, cancelRun}).
 			Draw(trial, "failure")
 		presence := rapid.IntRange(0, 2).Draw(trial, "workload presence")
 
@@ -210,12 +214,13 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	defer cancel()
 
 	request := launchFor(agentAlpha)
-	request.Prompt = "prompt-sentinel"
 	lookedUp, calls := "", 0
-	probe := mode == "lost" || mode == "deadline" || mode == cancelRun
+	probe := mode == "lost" || mode == agentDeadline || mode == cancelRun
 
 	var want workload.AgentResult
+
 	var log bytes.Buffer
+
 	var harness activities.AgentHarness
 
 	want.Outcome, want.Reason = agentrun.Failed, "launch-failed"
@@ -225,7 +230,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 		check(t, checkCtx.Err())
 
 		lookedUp = id
-		err := []error{os.ErrNotExist, nil, errors.New("prompt-sentinel")}[presence]
+		err := []error{os.ErrNotExist, nil, errAgentProbe}[presence]
 
 		return workload.LocalView{}, err
 	}
@@ -239,7 +244,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 			cancel()
 		}
 
-		if mode == "deadline" || mode == cancelRun {
+		if mode == agentDeadline || mode == cancelRun {
 			<-work.Done()
 		}
 
@@ -257,7 +262,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case "lost", cancelRun:
 		want.Outcome, want.Reason = agentrun.Lost, "exit-unknown"
-	case "deadline":
+	case agentDeadline:
 		want.Outcome, want.Reason = agentrun.TimedOut, "time-limit"
 	}
 
@@ -311,7 +316,7 @@ func TestAgentTimeouts(t *testing.T) {
 		t.Fatalf("empty workflow queue: %v", err)
 	}
 
-	for _, tc := range []struct {
+	for _, scenario := range []struct {
 		name string
 		beat time.Duration
 		want enums.TimeoutType
@@ -319,32 +324,29 @@ func TestAgentTimeouts(t *testing.T) {
 		{"stalled", 100 * time.Millisecond, enums.TIMEOUT_TYPE_START_TO_CLOSE},
 		{"silent", 5 * time.Second, enums.TIMEOUT_TYPE_HEARTBEAT},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+		var calls atomic.Int32
 
-			var calls atomic.Int32
-			var harness activities.AgentHarness
+		var harness activities.AgentHarness
 
-			release := make(chan struct{})
-			defer close(release)
+		release := make(chan struct{})
 
-			harness.Worker, harness.Beat, harness.View = tc.name, tc.beat, absentWorkload
-			harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult {
-				calls.Add(1)
-				<-release
+		harness.Worker, harness.Beat, harness.View = scenario.name, scenario.beat, absentWorkload
+		harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult {
+			calls.Add(1)
+			<-release
 
-				return workload.AgentResult{} //nolint:exhaustruct_v5 // The attempt has already expired.
-			}
+			return workload.AgentResult{} //nolint:exhaustruct_v5 // The attempt has already expired.
+		}
 
-			pollAgent(t, conn, short, &harness)
+		pollAgent(t, conn, short, &harness)
+		t.Cleanup(func() { close(release) })
 
-			run := runAgent(ctx, conn, launchFor(tc.name), short, 10*time.Second)
-			err := run.Get(ctx, nil)
+		run := runAgent(ctx, conn, launchFor(scenario.name), short, 10*time.Second)
+		err := run.Get(ctx, nil)
 
-			timeout, ok := errors.AsType[*temporal.TimeoutError](err)
-			if !ok || timeout.TimeoutType() != tc.want || calls.Load() != 1 {
-				t.Fatalf("want %v, got %v with %d attempts", tc.want, err, calls.Load())
-			}
-		})
+		timeout, ok := errors.AsType[*temporal.TimeoutError](err)
+		if !ok || timeout.TimeoutType() != scenario.want || calls.Load() != 1 {
+			t.Fatalf("want %v, got %v with %d attempts", scenario.want, err, calls.Load())
+		}
 	}
 }
