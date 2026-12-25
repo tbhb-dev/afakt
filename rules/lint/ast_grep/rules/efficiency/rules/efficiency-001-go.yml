@@ -5,7 +5,9 @@
 id: efficiency-001-go
 language: Go
 severity: error
-message: Spawn gh once per advance and reuse the result; do not call gh per item. Read through the cached GitHub client.
+message: >-
+  Start gh in only one function of a program, and call that function everywhere else.
+  Once a write has worked, don't send it again in the same run while its place still has that value.
 rule:
   any:
     - pattern: exec.Command("gh", $$$ARGS)

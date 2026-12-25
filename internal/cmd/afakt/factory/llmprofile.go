@@ -16,13 +16,15 @@ import (
 )
 
 var errLLMProfile = errors.New("--llm-profile needs a Claude Code profile name such as " +
-	"primary, or codex:NAME, with only lowercase letters, digits, and hyphens in the name")
+	"primary, codex:NAME, or agy:NAME, with only lowercase letters, digits, and hyphens " +
+	"in the name")
 
-// parseLLMProfile accepts a plain NAME for Claude Code or codex:NAME for Codex.
+// parseLLMProfile accepts a plain NAME for Claude Code, codex:NAME for Codex or
+// agy:NAME for agy.
 func parseLLMProfile(value string) (llmprofile.Ref, error) {
 	if strings.Contains(value, ":") {
 		ref, err := llmprofile.ParseRef(value)
-		if err != nil || ref.Provider != llmprofile.Codex {
+		if err != nil || ref.Provider != llmprofile.Codex && ref.Provider != llmprofile.Agy {
 			return llmprofile.Ref{}, errLLMProfile
 		}
 
@@ -37,11 +39,11 @@ func parseLLMProfile(value string) (llmprofile.Ref, error) {
 }
 
 // AddLLMProfile registers the flag for a workload's LLM profile, and refuses a value
-// that isn't a Claude Code profile name or codex:NAME. Call it after [RequireLocal],
-// whose check comes first.
+// that isn't a Claude Code profile name, codex:NAME or agy:NAME. Call it after
+// [RequireLocal], whose check comes first.
 func AddLLMProfile(cmd *cobra.Command) *string {
 	name := cmd.Flags().String("llm-profile", "",
-		"LLM profile for model requests (NAME for Claude Code, or codex:NAME)")
+		"LLM profile for model requests (NAME for Claude Code, codex:NAME, or agy:NAME)")
 	before := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := before(command, args)
