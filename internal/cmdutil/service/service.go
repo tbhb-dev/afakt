@@ -94,8 +94,9 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 			}
 		}
 
-		if host.NamedWorkerRefusal != "" && options[nameOption] != "" {
-			return errors.New(host.NamedWorkerRefusal)
+		refusal := host.NamedWorkerRefusal()
+		if refusal != nil && options[nameOption] != "" {
+			return errors.Join(refusal)
 		}
 
 		return handle(cmd, options)

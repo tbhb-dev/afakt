@@ -6,8 +6,8 @@ package host
 
 import "go.tbhb.dev/afakt/internal/driver/macos/service"
 
-// NamedWorkerRefusal is empty because named workers can start on macOS.
-const NamedWorkerRefusal = ""
+// NamedWorkerRefusal succeeds because named workers can start on macOS.
+func NamedWorkerRefusal() error { return nil }
 
 // New returns this system's driver.
 func New() service.Driver { return service.New() }

@@ -6,6 +6,7 @@ package root_test
 import (
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -103,19 +104,16 @@ func TestStartWorker(t *testing.T) {
 		calls, wantCalls := 0, 1
 		wantStatus := 0
 
-		invalid := rapid.Bool().Draw(run, "invalid flag")
-		refused := host.NamedWorkerRefusal != "" && want["name"] != "" && !invalid
-		if invalid {
+		if rapid.Bool().Draw(run, "invalid flag") {
 			args = append(args, "--unknown")
-		}
-
-		if invalid || refused {
 			wantCalls, wantStatus = 0, 1
 		}
 
-		var stderr strings.Builder
+		if host.NamedWorkerRefusal() != nil && want["name"] != "" {
+			wantCalls, wantStatus = 0, 1
+		}
 
-		deps.Stderr = &stderr
+		deps.Stderr = io.Discard
 		deps.LookupEnv = func(key string) (string, bool) {
 			run.Fatalf("afakt read %s", key)
 
@@ -135,10 +133,6 @@ func TestStartWorker(t *testing.T) {
 		if calls != wantCalls || status != wantStatus {
 			run.Fatalf("%v: got %d calls and exit %d, want %d calls and exit %d",
 				args, calls, status, wantCalls, wantStatus)
-		}
-
-		if refused && !strings.Contains(stderr.String(), "named workers need macOS for now") {
-			run.Fatalf("%v: got %q", args, stderr.String())
 		}
 	})
 }

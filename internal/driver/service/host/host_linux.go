@@ -9,8 +9,8 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/service"
 )
 
-// NamedWorkerRefusal is the message for a named worker rejected at startup.
-const NamedWorkerRefusal = linux.NamedWorkerRefusal
+// NamedWorkerRefusal returns the startup error for a named worker.
+func NamedWorkerRefusal() error { return linux.ErrNamedWorker }
 
 // New returns this system's driver.
 func New() service.Unsupported { return service.Unsupported{} }
