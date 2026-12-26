@@ -6,6 +6,9 @@ package llmproxy_test
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -171,5 +174,86 @@ func TestTokenBodyTimeout(t *testing.T) {
 		}
 
 		<-done
+	})
+}
+
+func TestTokenPlaces(t *testing.T) {
+	t.Parallel()
+
+	for _, full := range []string{llmproxy.Name, llmproxy.AgyTokenHost} {
+		synctest.Test(t, func(t *testing.T) {
+			proxy := start(t, echo, llmproxy.AgyTokenHost, llmproxy.AgyTokenHost)
+			first := fillHost(t, proxy, full)
+
+			if full == llmproxy.Name {
+				var config tls.Config
+
+				config.RootCAs, config.ServerName = proxy.roots, llmproxy.AgyTokenHost
+				conn := tls.Client(proxy.connectHost(t, llmproxy.AgyTokenHost), &config)
+				client := agent{Conn: conn, answers: bufio.NewReader(conn)}
+				client.send(agyPostHead + "\r\n")
+
+				if got := client.receive(t); got != wantOKReply {
+					t.Fatalf("token: %q", got)
+				}
+			} else {
+				client := proxy.dial(t)
+				client.send(plain)
+
+				if got := client.receive(t); !strings.HasPrefix(got, "200 ") {
+					t.Fatalf("model: %q", got)
+				}
+			}
+
+			_ = first.Close()
+
+			synctest.Wait()
+			proxy.connectHost(t, full)
+		})
+	}
+}
+
+func fillHost(t *testing.T, proxy workload, host string) *llmproxy.Tunnel {
+	t.Helper()
+
+	first := proxy.connectHost(t, host)
+
+	for range 15 {
+		proxy.connectHost(t, host)
+	}
+
+	conn, err := proxy.proxy.Connect(t.Context(), host, 443)
+	if conn != nil || !errors.Is(err, llmproxy.ErrBusy) {
+		t.Fatalf("17th connection to %s: %v", host, err)
+	}
+
+	return first
+}
+
+func TestTokenHostNames(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		authority, _ := newCA(t)
+		for _, name := range []string{llmproxy.Name, llmproxy.AgyTokenHost} {
+			_, err := llmproxy.New(authority, link(echo), name)
+			if err == nil {
+				t.Fatalf("accepted %s as a local token host", name)
+			}
+		}
+
+		proxy := start(t, echo, llmproxy.AgyTokenHost)
+
+		var config tls.Config
+
+		config.RootCAs, config.ServerName = proxy.roots, llmproxy.Name
+
+		var named x509.HostnameError
+
+		conn := tls.Client(proxy.connectHost(t, llmproxy.AgyTokenHost), &config)
+
+		err := conn.HandshakeContext(t.Context())
+		if err == nil || errors.As(err, &named) {
+			t.Fatalf("token tunnel with model SNI: %v", err)
+		}
 	})
 }
