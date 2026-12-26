@@ -378,7 +378,6 @@ deps:
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_port: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_workload]}
-  domain_release: {mayDependOn: [domain_release]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -503,7 +502,7 @@ deps:
     mayDependOn: [domain_release, out_releasebundle, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
   out_releasefeed:
-    mayDependOn: [domain_release, drv_files_host, out_releasefeed, out_releaselist]
+    mayDependOn: [domain_release, drv_files_host, out_releasefeed, out_releasetest]
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,

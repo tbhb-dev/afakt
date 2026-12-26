@@ -4,7 +4,6 @@
 package releasefeed_test
 
 import (
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,19 +17,20 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
 	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // fixture is one list over HTTPS, and one host that reads it.
 type fixture struct {
-	t            *testing.T
-	dir, state   string
-	root         []byte // The first one, built into the host.
-	rootKey, key ed25519.PrivateKey
+	*releasetest.List
+
+	t     *testing.T
+	state string
+	root  []byte // The first one, built into the host.
 	// The server redirects to moved, if it's set.
-	rootFile, address, moved string
-	client                   *http.Client
+	address, moved string
+	client         *http.Client
 }
 
 func check(t *testing.T, err error) {
@@ -45,18 +45,13 @@ func check(t *testing.T, err error) {
 func newFixture(t *testing.T, made time.Time) *fixture {
 	t.Helper()
 
-	rootKey := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-	key := ed25519.NewKeyFromSeed([]byte(strings.Repeat("k", ed25519.SeedSize)))
 	//nolint:exhaustruct_v5 // The rest follows.
-	list := &fixture{t: t, dir: t.TempDir(), state: t.TempDir(), rootKey: rootKey, key: key}
-	list.rootFile = filepath.Join(list.dir, "metadata", "1.root.json")
-	check(t, os.MkdirAll(filepath.Dir(list.rootFile), 0o700))
-	check(t, releaselist.CreateRoot(list.rootFile, list.rootKey, list.key, made))
-	list.root = list.read(list.rootFile)
+	list := &fixture{List: releasetest.NewList(t, made), t: t, state: t.TempDir()}
+	list.root = list.read(list.RootFile)
 
 	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if list.moved == "" {
-			http.FileServer(http.Dir(list.dir)).ServeHTTP(w, req)
+			http.FileServer(http.Dir(list.Folder)).ServeHTTP(w, req)
 		} else {
 			//nolint:gosec // The test sets where to.
 			http.Redirect(w, req, list.moved+req.URL.Path, http.StatusFound)
@@ -84,9 +79,7 @@ func (f *fixture) publish(sequence int64, now time.Time) {
 
 	check(f.t, json.Unmarshal(f.read("testdata/release.json"), &next))
 	next.Version, next.Sequence = fmt.Sprintf("v%d", sequence), sequence
-
-	_, _, err := releaselist.Publish(f.dir, f.read(f.rootFile), f.key, next, now)
-	check(f.t, err)
+	f.Publish(f.t, next, now)
 }
 
 // want reads version, or the newest release, as a host that just started.
@@ -142,19 +135,19 @@ func TestReaderTellsTheFailuresApart(t *testing.T) {
 	list.want("v9", 0, releasefeed.ErrNotFound)
 
 	// A redirect can't take TLS away from the caller's client.
-	plain := httptest.NewServer(http.FileServer(http.Dir(list.dir)))
+	plain := httptest.NewServer(http.FileServer(http.Dir(list.Folder)))
 	t.Cleanup(plain.Close)
 	list.moved = plain.URL
 	list.want("", 0, releasefeed.ErrNetwork)
 	list.moved = ""
 
 	// A genuine timestamp, padded past its limit.
-	stamp := filepath.Join(list.dir, "metadata", "timestamp.json")
+	stamp := filepath.Join(list.Folder, "metadata", "timestamp.json")
 	padded := append(list.read(stamp), strings.Repeat(" ", 20<<10)...)
 	check(t, os.WriteFile(stamp, padded, 0o600))
 	list.want("", 0, releasefeed.ErrInvalid)
 
-	check(t, os.RemoveAll(list.dir))
+	check(t, os.RemoveAll(list.Folder))
 	list.want("", 0, releasefeed.ErrNetwork)
 
 	_, err := releasefeed.New(list.state, "http://example.test", list.root, nil)
@@ -179,15 +172,15 @@ func TestReaderRefusesAnOlderList(t *testing.T) {
 	t.Parallel()
 
 	list := newFixture(t, time.Now())
-	newer := list.dir
+	newer := list.Folder
 	list.publish(1, time.Now().Add(-time.Minute))
 
 	older := t.TempDir()
-	check(t, os.CopyFS(older, os.DirFS(list.dir)))
+	check(t, os.CopyFS(older, os.DirFS(list.Folder)))
 	list.publish(2, time.Now())
 	list.want("", 2, nil)
 
-	list.dir = older
+	list.Folder = older
 	list.want("", 0, releasefeed.ErrInvalid)
 
 	// What is left of a damaged state still counts, down to the dev role alone.
@@ -195,16 +188,16 @@ func TestReaderRefusesAnOlderList(t *testing.T) {
 	list.damage("snapshot.json")
 	list.want("", 0, releasefeed.ErrInvalid)
 
-	list.dir = newer
+	list.Folder = newer
 	list.want("", 2, nil)
 
 	// Its roots replace the online key, renew, replace the root key and renew
 	// twice. The host follows, and then refuses a newer list that the retired
 	// key signed, on a server with only the first root.
-	list.dir = "testdata/replaced"
-	list.root = list.read(list.dir + "/metadata/1.root.json")
+	list.Folder = "testdata/replaced"
+	list.root = list.read(list.Folder + "/metadata/1.root.json")
 	list.want("", 2, nil)
-	list.dir = "testdata/retired"
+	list.Folder = "testdata/retired"
 	list.want("", 0, releasefeed.ErrInvalid)
 }
 
@@ -215,10 +208,7 @@ func TestReaderFollowsRootsAndRecoversFromADamagedState(t *testing.T) {
 	list := newFixture(t, time.Now().Add(-401*24*time.Hour))
 	for version := 2; version <= 300; version++ {
 		made := time.Now().Add(time.Duration(version-300) * 10 * 24 * time.Hour)
-		_, err := releaselist.RenewRoot(list.rootFile, list.rootKey, nil, made)
-		check(t, err)
-
-		list.rootFile = fmt.Sprintf("%s/%d.root.json", filepath.Dir(list.rootFile), version)
+		list.RenewRoot(t, made)
 	}
 
 	list.publish(1, time.Now())
@@ -240,7 +230,7 @@ func TestReaderFollowsRootsAndRecoversFromADamagedState(t *testing.T) {
 	list.want("", 1, nil)
 
 	// A server that lost the roots between doesn't take the host back.
-	check(t, os.Remove(filepath.Join(list.dir, "metadata", "2.root.json")))
+	check(t, os.Remove(filepath.Join(list.Folder, "metadata", "2.root.json")))
 	list.want("", 1, nil)
 }
 
@@ -269,7 +259,7 @@ func TestReaderAcceptsTheListAfterOldFilesAreRemoved(t *testing.T) {
 	}
 
 	// The last three publishes were 39, 26 and 13 hours ago.
-	names, err := filepath.Glob(filepath.Join(list.dir, "metadata", "*.snapshot.json"))
+	names, err := filepath.Glob(filepath.Join(list.Folder, "metadata", "*.snapshot.json"))
 	check(t, err)
 
 	if len(names) != 3 {
