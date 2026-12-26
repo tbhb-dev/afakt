@@ -54,6 +54,7 @@
       "/\\.WORKSPACE\\.bazel$/",
       "/\\.bzl$/",
       "/(^|/)MODULE\\.bazel$/",
+      "/\\.MODULE\\.bazel$/",
     ],
   },
   customDatasources: {
