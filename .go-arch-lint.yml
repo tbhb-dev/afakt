@@ -580,8 +580,10 @@ deps:
                   s_program, boot_localworkload]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
-  boot_worker: {mayDependOn: [config, in_httpapi]}
+  boot_worker:
+    mayDependOn: [config, in_httpapi, domain, app, workflow, activities, boot_localworkload]
+    canUse: [temporal_sdk, rapid]
   boot_worker_boot:
-    mayDependOn: [domain, app, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
+    mayDependOn: [domain, app, boot_localworkload, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
                   out_temporalserver, s_faults]
     canUse: [temporal_sdk, rapid]

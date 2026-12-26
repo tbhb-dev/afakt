@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,10 +22,16 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
+	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
+	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/workflow"
+	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 var _ error = syscall.Errno(0)
@@ -1129,4 +1136,68 @@ func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
 	case <-time.After(10 * time.Second):
 		return 0, fmt.Errorf("still running: %w", context.DeadlineExceeded)
 	}
+}
+
+// TestAgentMacWorkload runs a real Mac guest through AgentLauncher and RunHarness
+// using the offline Alpine digest fixture.
+func TestAgentMacWorkload(t *testing.T) {
+	assets := os.Getenv("AFAKT_VZ_TEST")
+	if assets == "" {
+		t.Skip("requires prepared VM assets")
+	}
+
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	digest := installMacSupervisor(t, assets)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+
+	defer cancel()
+
+	var local localworkload.Workloads
+
+	req := launchFor(agentAlpha)
+	req.ImageDigest, req.Prompt = digest, "- reply from mac"
+	agent := app.Agent{Run: func(
+		rctx context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
+	) (string, int, error) {
+		if opts.Image != workload.PrivateImage+"@"+digest ||
+			!slices.Equal(argv, []string{"claude", "-p", "--", req.Prompt}) {
+			return "", -1, fmt.Errorf("%w: launch %q %q", os.ErrInvalid, opts.Image, argv)
+		}
+
+		opts.Image = "alpine@" + digest
+		cmd := []string{"sh", "-c", `printf '%s' "$1"`, "--", argv[3]}
+
+		return local.RunMain(rctx, opts, cmd, out, stderr)
+	}}
+
+	srv := temporalserver.Start("agent-mac-test")
+	t.Cleanup(srv.Stop)
+	pollAgent(t, srv.GetDefaultClient(), workflow.AgentLauncher, &activities.AgentHarness{
+		Worker: agentAlpha, Run: agent.Launch, View: local.View, Log: nil, Beat: 0,
+	})
+
+	var got workload.AgentResult
+	check(t, runAgent(ctx, srv.GetDefaultClient(), req, workflow.AgentLauncher, 2*time.Minute).
+		Get(ctx, &got))
+
+	_, gone := local.View(ctx, got.WorkloadID)
+	if got.Outcome != agentrun.Succeeded || got.Worker != agentAlpha ||
+		got.Stdout != req.Prompt || !errors.Is(gone, os.ErrNotExist) {
+		t.Fatalf("result=%+v gone=%v", got, gone)
+	}
+}
+
+func installMacSupervisor(t *testing.T, assets string) string {
+	t.Helper()
+
+	exe, err := os.Executable()
+	bin, readErr := os.ReadFile(filepath.Join(assets, "afakt-workload")) //nolint:gosec // Test.
+	raw, digErr := os.ReadFile(filepath.Join(assets, "digest"))          //nolint:gosec // Test.
+	sup := filepath.Join(filepath.Dir(exe), "afakt-workload")
+	writeErr := os.WriteFile(sup, bin, 0o700) //nolint:gosec // Executable supervisor.
+	check(t, errors.Join(err, readErr, digErr, writeErr))
+	t.Cleanup(func() { _ = os.Remove(sup) })
+
+	return strings.TrimSpace(string(raw))
 }

@@ -8,7 +8,6 @@ generated:
   by: codex/gpt-6
   at: "2026-12-25T20:09:25Z"
 x-afakt-fault-step: run
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -23,6 +22,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
+  - file: internal/bootstrap/worker/run.go
+    names: [Run, runNamed]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go
@@ -70,4 +71,4 @@ Check that the worker is polling the expected queue in the server's current Temp
 
 ### Not built yet
 
-The installed worker doesn't yet start polling for agent launches.
+The server doesn't yet expose HTTP routes to submit launches or read results. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.

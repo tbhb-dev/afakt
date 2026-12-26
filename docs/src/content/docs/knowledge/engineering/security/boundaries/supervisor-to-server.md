@@ -29,3 +29,5 @@ The model requests of a workload, and the answers. The supervisor adds the workl
 ## What protects it
 
 A private socket, where each side checks the user of the other one ([C13](../controls/private-model-socket.md)).
+
+When a remote worker forwards `link.sock` over OpenSSH, the Unix peer checks terminate at the SSH processes on each computer, and SSH authenticates the remote worker account. That account can use every LLM profile on the server. Prompts and answers stay in the workflow history of Temporal in readable form, so never put a secret into a prompt. Anyone who can write to a worker's queue starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
