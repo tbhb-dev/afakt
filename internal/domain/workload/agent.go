@@ -72,11 +72,10 @@ func (l AgentLaunch) Validate() error {
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
-		// A leading hyphen would make the harness read the prompt as an option.
+		// claude -p -- ends option parsing, so prompts may start with a hyphen.
 		{
 			len(l.Prompt) <= maxAgentPrompt && utf8.ValidString(l.Prompt) &&
-				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0) &&
-				!strings.HasPrefix(l.Prompt, "-"),
+				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
 	} {

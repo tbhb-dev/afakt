@@ -33,6 +33,9 @@ type LocalOptions struct {
 	Repository string // Path to a repository to copy into /workspace. Empty means none.
 	//exhaustruct:optional
 	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
+
+	//exhaustruct:optional
+	Worker string // The worker requesting an agent workload.
 }
 
 // LocalRun describes a workload launched for a foreground run.

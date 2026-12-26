@@ -19,7 +19,8 @@ func WorkerQueue(name string) string { return "agents/" + name }
 func AgentLauncher(
 	ctx workflow.Context, launch workload.AgentLaunch,
 ) (workload.AgentResult, error) {
-	const startToClose, scheduleToClose, heartbeat = 6 * time.Minute, 7 * time.Minute, time.Minute
+	// scheduleToClose counts the wait for a busy worker, which runs one launch at a time.
+	const startToClose, scheduleToClose, heartbeat = 6 * time.Minute, time.Hour, time.Minute
 
 	var opts workflow.ActivityOptions
 

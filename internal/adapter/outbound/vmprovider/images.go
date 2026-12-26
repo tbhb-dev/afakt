@@ -64,7 +64,14 @@ type boot struct {
 // the main process.
 type Client struct {
 	Remove bool // The workload goes when the command does.
+
+	// Worker is the name used to lock the supervisor slot.
+	//exhaustruct:optional
+	Worker string `json:"-"`
 }
+
+// AgentClient removes the workload when the worker stops waiting for its main process.
+func AgentClient(name string) Client { return Client{Remove: true, Worker: name} }
 
 // connect sets up the workload's network routes before the guest starts.
 func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {

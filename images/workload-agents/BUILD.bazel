@@ -124,10 +124,11 @@ pkg_tar(
     for arch in ARCHES
 ]
 
-# With these settings, agy skips its first screens and holds only a placeholder
-# sign-in with a far-future expiry. It rewrites these files, so the run user
-# owns them and their folders. Leave /home/ubuntu out so it keeps its owner and
-# mode from the base image.
+# With these settings, agy skips its first screens and holds only an expired
+# unified placeholder sign-in, so it asks for a token at each start and gets a
+# placeholder from afakt. It rewrites these files, so the run user owns them
+# and their folders. Leave /home/ubuntu out so it keeps its owner and mode
+# from the base image.
 pkg_tar(
     name = "agy_settings",
     create_parents = False,
@@ -193,6 +194,19 @@ oci_image_index(
 )
 
 sh_test(
+    name = "agy_token_test",
+    srcs = ["agy_token_test.sh"],
+    args = [
+        "$(rootpath @jq_toolchains//:resolved_toolchain)",
+        "$(rootpath :agy-oauth-token.json)",
+    ],
+    data = [
+        "agy-oauth-token.json",
+        "@jq_toolchains//:resolved_toolchain",
+    ],
+)
+
+sh_test(
     name = "codex_auth_test",
     srcs = ["codex_auth_test.sh"],
     args = [
@@ -215,9 +229,11 @@ sh_test(
             "$(rootpath :%s)" % arch,
             arch,
             "$(rootpath :codex_auth_test.sh)",
+            "$(rootpath :agy_token_test.sh)",
         ],
         data = [
             ":" + arch,
+            "agy_token_test.sh",
             "codex_auth_test.sh",
             "@jq_toolchains//:resolved_toolchain",
         ],
