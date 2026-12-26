@@ -1,5 +1,6 @@
 import { DropdownMenu as R } from 'radix-ui'
 import React from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { DropdownMenu } from './DropdownMenu'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -44,7 +45,15 @@ export const Open = {
     a11y: { context: { exclude: ['#storybook-root', 'body > [data-aria-hidden="true"]'] } },
   },
 }
-export const Disabled = () => <Example disabled />
+export const Disabled = {
+  render: () => <Example disabled />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const trigger = within(canvasElement).getByRole('button', { name: `${issues[0].id} actions ▾` })
+    await expect(trigger).toBeDisabled()
+    await userEvent.click(trigger)
+    await expect(within(document.body).queryByText('Archive issue')).toBeNull()
+  },
+}
 export const Hover = {
   render: () => <Default />,
   play: interaction('button', 'hover'),
