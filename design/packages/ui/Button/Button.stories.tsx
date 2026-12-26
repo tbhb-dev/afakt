@@ -1,5 +1,6 @@
 import { interaction } from '@afakt/fixtures'
 import React from 'react'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import { Button } from './Button'
 import ButtonActions from './ButtonActions.example'
 import ButtonLink from './ButtonLink.example'
@@ -31,6 +32,14 @@ export const Hover = {
   play: interaction('button', 'hover'),
 }
 export const Primary = ButtonPrimary
-export const Disabled = () => <Button disabled>Submit</Button>
+export const Disabled = {
+  args: { disabled: true, onClick: fn(), children: 'Submit' },
+  render: (args: React.ComponentProps<typeof Button>) => <Button {...args} />,
+  play: async ({ args, canvasElement }: { args: React.ComponentProps<typeof Button>; canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Submit' }))
+    expect(args.onClick).not.toHaveBeenCalled()
+  },
+}
 export const Loading = ButtonLoading
 export const AsLink = ButtonLink

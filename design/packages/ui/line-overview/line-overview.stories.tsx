@@ -3,6 +3,7 @@ import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsCompleted as completed, SbC24ComponentGapsInReview as inReview, SbC24ComponentGapsRetry as retry, SbC24ComponentGapsWaiting as waiting } from '@afakt/fixtures'
 import { Example, activate } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC01VizLibsBusy as busy } from '@afakt/fixtures'
 import { LineOverview } from './line-overview'
@@ -17,7 +18,12 @@ export const Phone = () => (
   </div>
 )
 
-export const Default = () => <IssueWorkflow />
+export const Default = {
+  render: IssueWorkflow,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(within(canvasElement).getByRole('heading', { name: workflowSnapshots.issue.title })).toBeInTheDocument()
+  },
+}
 export const Plan = () => <LineOverview workflow="plan" snapshot={workflowSnapshots.plan} />
 export const Incident = () => <LineOverview workflow="incident" snapshot={workflowSnapshots.incident} />
 export const Change = () => <LineOverview workflow="change" snapshot={workflowSnapshots.change} />
