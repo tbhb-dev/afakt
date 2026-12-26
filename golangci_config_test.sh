@@ -32,6 +32,11 @@ client() {
   file "$1/client.go" <<<$'import "net/http"\n\nvar Client http.Client'
 }
 
+# local_time PATH: writes a Go file whose line 5 uses time.Local.
+local_time() {
+  file "$1" <<<$'import "time"\n\nvar Zone = time.Local'
+}
+
 retry='oras.land/oras-go/v2/registry/remote/retry'
 registryhttp=internal/adapter/outbound/registryhttp
 vmimagetest=internal/adapter/outbound/vmimage/vmimagetest
@@ -63,6 +68,9 @@ func Open(name string) (*os.File, error) {
   return os.Open(name)
 }
 GO
+local_time internal/app/update/other.go
+local_time internal/other/local.go
+local_time internal/other/internal/app/update/update.go
 
 # Accepted.
 file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remote"'
@@ -85,9 +93,11 @@ func Check(ctx context.Context) error {
   return ctx.Err()
 }
 GO
+file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
 
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_local="usage of time.Local (gosmopolitan)"
 no_wrap="error returned from external package is unwrapped: sig: func os.Open(name string) (*os.File, error) (wrapcheck)"
 LC_ALL=C sort >"$tmp/expected" <<EXPECTED
 $registryhttp/retry.go:3: $no_retry
@@ -95,6 +105,9 @@ $registryhttp/retry_test.go:3: $no_retry
 internal/support/vmimagetest/client.go:5: $no_client
 $vmimagetest/other/client.go:5: $no_client
 internal/other/$vmimagetest/client.go:5: $no_client
+internal/app/update/other.go:5: $no_local
+internal/other/local.go:5: $no_local
+internal/other/internal/app/update/update.go:5: $no_local
 internal/support/files/files.go:6: $no_wrap
 EXPECTED
 
@@ -104,7 +117,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,wrapcheck \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan,wrapcheck \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?

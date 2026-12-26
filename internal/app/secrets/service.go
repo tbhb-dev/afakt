@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -414,4 +415,117 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 	}
 
 	return nil
+}
+
+func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value []byte) error {
+	key := port.SecretKey(s.deployment, record.ID, record.Version+1)
+
+	putErr := s.values.Put(ctx, key, value)
+	if putErr != nil {
+		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
+			select {
+			case <-pending.Done:
+			case <-ctx.Done():
+				return fmt.Errorf("save replacement: %w", putErr)
+			}
+		}
+
+		_, err := s.values.Get(ctx, key)
+		if err != nil {
+			return fmt.Errorf("save replacement: %w", errors.Join(putErr, err))
+		}
+	}
+
+	return s.moveVersion(ctx, record.ID, record.Version, record.Version+1)
+}
+
+func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return fmt.Errorf("move secret version: %w", err)
+	}
+
+	var value secret.Value
+
+	value.Version, value.State, value.Expiry = next, secret.Ready, secret.ExpiryUnknown
+
+	err = s.records.MoveSecretVersion(ctx, secretID, from, value)
+	if err != nil {
+		record, readErr := s.readHeld(ctx, secretID)
+		if readErr != nil || record.Version != next || record.State == secret.Deleted {
+			return fmt.Errorf("move secret version: %w", errors.Join(err, readErr))
+		}
+	}
+
+	return nil
+}
+
+// reconcileVersions promotes any saved replacement before a caller can spend the old
+// token. With from set, it can also save a replacement of that version.
+func (s *Service) reconcileVersions(
+	ctx context.Context, secretID string, from uint64, value []byte,
+) (secret.Secret, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	defer done()
+
+	record, err := s.readHeld(ctx, secretID)
+	switch {
+	case err != nil:
+		return record, fmt.Errorf("recover secret version: %w", err)
+	case record.State == secret.Deleted:
+		return record, secret.ErrNotFound
+	case from > record.Version:
+		return record, secret.ErrStale
+	}
+
+	prefix := strings.TrimSuffix(port.SecretKey(s.deployment, secretID, 0), "0")
+
+	keys, err := s.values.List(ctx, prefix)
+	if err != nil {
+		return record, fmt.Errorf("list secret versions: %w", err)
+	}
+
+	latest := record.Version
+	for _, key := range keys {
+		latest = max(latest, versionOf(key, prefix))
+	}
+
+	switch {
+	case latest > record.Version:
+		err = s.moveVersion(ctx, secretID, record.Version, latest)
+	case from == latest:
+		err = s.replaceHeld(ctx, record, value)
+
+		latest++
+	}
+
+	if err == nil {
+		s.deleteOlder(ctx, keys, prefix, latest)
+		record.Version = latest
+	}
+
+	return record, err
+}
+
+func versionOf(key, prefix string) uint64 {
+	number, err := strconv.ParseUint(strings.TrimPrefix(key, prefix), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return number
+}
+
+func (s *Service) deleteOlder(ctx context.Context, keys []string, prefix string, latest uint64) {
+	for _, key := range keys {
+		if number := versionOf(key, prefix); number != 0 && number < latest {
+			err := s.values.Delete(ctx, key)
+			if err != nil {
+				s.log.WarnContext(ctx, "remove old secret version", "error", err)
+			}
+		}
+	}
 }

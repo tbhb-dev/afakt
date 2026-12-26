@@ -40,6 +40,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
+  - file: internal/adapter/supervisor/firstboot.go
+    names: [FirstBoot]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve, see, sign]
   - file: internal/adapter/outbound/vmprovider/provider.go
@@ -67,6 +69,8 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), a guest that hangs while starting, or a guest whose kernel panics. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the time limit of the sign-in, and a test supplies a failed launch to `run` and checks the returned status.
 
 At `f1d15148e`, the first process of the guest ended at each boot. Each panic restarted the guest in the same virtual machine until `run` failed after 61 seconds. `images/vm-base/supervisor-test.sh` repeats it with the pinned image. With the Linux 7.3.11 image, an oops triggers the `panic=1` path. A crash printed its trace and ended the boot in the Mac trial for tbhb-dev/afakt#1165. The cause of the first fault is still unknown.
+
+If disk lookup or formatting fails during first boot, the kernel panics before the guest signs in.
 
 A failed module lock check or module pack failure stops `/init`. `images/vm-base/modules_test.sh` exercises bad checksums and pack selections, and uses a stand-in to simulate a failed insertion.
 

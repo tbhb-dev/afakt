@@ -8,21 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"runtime"
 	"slices"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor/host"
+	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 var errCommand = errors.New("unknown command")
 
-// command is a mode of the program other than supervising a workload.
-type command func(ctx context.Context, args []string) error
-
 // knownCommands says which commands this operating system has.
 func knownCommands() string {
-	names := slices.Sorted(maps.Keys(commands()))
+	names := slices.Sorted(maps.Keys(host.Commands()))
 	if len(names) == 0 {
 		return "this operating system has no commands"
 	}
@@ -32,27 +32,28 @@ func knownCommands() string {
 
 // Run runs the command that args start with, or else supervises one workload.
 func Run(ctx context.Context, args []string) error {
-	var run command
+	var run hypervisor.Command
 
 	if len(args) > 0 {
 		var ok bool
 
-		run, ok = commands()[args[0]]
+		run, ok = host.Commands()[args[0]]
 		if !ok {
 			return fmt.Errorf("%w %q: %s", errCommand, args[0], knownCommands())
 		}
-	}
 
-	err := checkArch(runtime.GOARCH)
-	if err != nil {
-		return err
-	}
-
-	if run != nil {
 		return run(ctx, args[1:])
 	}
 
-	err = vmprovider.Serve(vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel})
+	launcher, err := program.Find("afakt-workload")
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = vmprovider.Serve(
+		vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel},
+		func(dir string) port.VMDriver { return host.New(launcher, dir) },
+	)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
