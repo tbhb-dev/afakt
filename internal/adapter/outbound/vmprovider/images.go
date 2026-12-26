@@ -300,13 +300,6 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 	name, target := base, baseReference(from.prefix, base)
 
 	if !builtIn {
-		if !strings.Contains(plan.Spec.ImageRef, "/") {
-			// The operator's own layout holds any other local fixture.
-			return plan.Spec.ImageRef, errors.Join(
-				os.Symlink(filepath.Join(plan.Assets, "oci"), layout),
-			)
-		}
-
 		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
 		target = plan.Spec.ImageRef
 	}
