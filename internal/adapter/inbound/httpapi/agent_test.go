@@ -189,25 +189,26 @@ func TestLaunchSubmission(t *testing.T) {
 			trial.Fatalf("invalid submission or response: %v %d %s", headers, status, body)
 		}
 
-		expectLaunchReply(trial, checker, peer == 1, status, body, got.LaunchID, servers[peer].logs.String())
+		expectLaunchReply(trial, checker, peer == 1, status, body, got, servers[peer])
 	})
 }
 
 func expectLaunchReply(
-	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body, launchID, logs string,
+	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body string,
+	launch workload.AgentLaunch, srv *server,
 ) {
 	// A lost start logs Temporal's own error with the launch ID, and never the prompt.
-	if lost && status == 503 && strings.Contains(body, "temporal-unavailable") &&
-		strings.Contains(body, "may have started") && strings.Contains(logs, "launch_id="+launchID) &&
-		strings.Contains(logs, errStorage.Error()) && !strings.Contains(logs, "quoted") {
+	cause := "launch_id=" + launch.LaunchID + " worker=" + launch.Worker + ` error="` + errStorage.Error()
+	if lost && status == 503 && strings.Contains(body, "may have started") &&
+		strings.Contains(srv.logs.String(), cause) && !strings.Contains(srv.logs.String(), "quoted") {
 		return
 	}
 
 	accepted, err := wirecheck.Decode[serverv1.AgentLaunchAccepted](
 		checker, "AgentLaunchAccepted", []byte(strings.TrimSuffix(body, "<nil>")),
 	)
-	if lost || status != 202 || err != nil || accepted.LaunchId != launchID {
-		trial.Fatalf("reply got %d %s, %v, log %s", status, body, err, logs)
+	if lost || status != 202 || err != nil || accepted.LaunchId != launch.LaunchID {
+		trial.Fatalf("reply got %d %s, %v", status, body, err)
 	}
 }
 
