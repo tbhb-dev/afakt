@@ -16,7 +16,7 @@ x-afakt-verification:
   long-answer:
     method: test
     level: part
-    shows: A model answer takes three more minutes when the request to make room arrives. The client gets the whole answer, and the server ends within a second after it.
+    shows: A model answer takes three more minutes when the operator tells the server about the replacement. The client gets the whole answer, and the server ends within a second after it.
   new-requests:
     method: test
     level: part
