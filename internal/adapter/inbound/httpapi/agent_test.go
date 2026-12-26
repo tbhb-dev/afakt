@@ -31,6 +31,11 @@ const (
 	profileNotReady = "profile-not-ready"
 )
 
+const (
+	workerMember = `"worker":"alpha",`
+	askedPrompt  = "- Reply"
+)
+
 const launchBody = `{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary",` +
 	`"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
 
@@ -106,10 +111,10 @@ func TestLaunchAdmission(t *testing.T) {
 		status   int
 		code     string
 	}{
-		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
-		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
+		{workerMember, "", ready, nil, 400, invalid},
+		{workerMember, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
-		{"- Reply", strings.Repeat("é", 2049), ready, nil, 400, invalid},
+		{askedPrompt, strings.Repeat("é", 2049), ready, nil, 400, invalid},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
 		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
@@ -161,28 +166,43 @@ func TestLaunchRefusalNamesTheField(t *testing.T) {
 			return nil
 		})
 
-	for _, test := range []struct{ from, to, field, limit string }{
-		{`"worker":"alpha",`, "", "worker", "1 to 63"},
+	for _, test := range []refusal{
+		{workerMember, "", "worker", "1 to 63"},
 		{"alpha", strings.Repeat("z", 64), "worker", "1 to 63"},
-		{`"claude"`, `"codex"`, "harness", "must be claude"},
+		{`"claude"`, `"codex"`, "harness", "claude"},
 		{"claude-code:primary", "codex:primary", "llm_profile", "claude-code:NAME"},
-		{"sha256:", "sha512:", "image_digest", "64 of 0-9 and a-f"},
-		{"- Reply", strings.Repeat("z", 4097), "prompt", "at most 4096 bytes"},
-		{"- Reply", strings.Repeat("é", 2049), "prompt", "at most 4096 bytes"},
+		{"sha256:", "sha512:", "image_digest", "sha256: and 64 of"},
+		{askedPrompt, strings.Repeat("z", 4097), "prompt", "at most 4096 bytes"},
+		{askedPrompt, strings.Repeat("é", 2049), "prompt", "at most 4096 bytes"},
 	} {
-		asked := strings.Replace(launchBody, test.from, test.to, 1)
-		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+		expectRefusal(t, srv, test)
+	}
+}
 
-		var got serverv1.Error
+// refusal replaces from by to in the launch's body, which makes field break limit.
+type refusal struct{ from, to, field, limit string }
 
-		requireOK(t, json.Unmarshal([]byte(strings.TrimSuffix(body, "<nil>")), &got))
+func expectRefusal(t *testing.T, srv *server, test refusal) {
+	t.Helper()
 
-		if status != 400 || got.Code != invalid || got.Errors == nil || len(*got.Errors) != 1 ||
-			(*got.Errors)[0].Field != test.field || (*got.Errors)[0].Detail != got.Detail ||
-			!strings.HasPrefix(got.Detail, test.field+" ") || !strings.Contains(got.Detail, test.limit) ||
-			test.to != "" && strings.Contains(body, test.to) {
-			t.Errorf("%s: got %d %s", test.field, status, body)
-		}
+	asked := strings.Replace(launchBody, test.from, test.to, 1)
+	status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+
+	var got serverv1.Error
+
+	requireOK(t, json.Unmarshal([]byte(strings.TrimSuffix(body, "<nil>")), &got))
+
+	if status != 400 || got.Code != invalid || got.Errors == nil || len(*got.Errors) != 1 {
+		t.Errorf("%s: got %d %s", test.field, status, body)
+
+		return
+	}
+
+	named := (*got.Errors)[0]
+	if named.Field != test.field || named.Detail != got.Detail ||
+		!strings.HasPrefix(got.Detail, test.field+" must be "+test.limit) ||
+		test.to != "" && strings.Contains(body, test.to) {
+		t.Errorf("%s: got %s", test.field, body)
 	}
 }
 
@@ -230,15 +250,18 @@ func TestLaunchSubmission(t *testing.T) {
 
 		expectLaunchReply(trial, checker, peer == 1, status, body, got.LaunchID)
 
-		// Only a lost start logs Temporal's own error, with the launch ID and no prompt.
-		logs := servers[peer].logs.String()
-		cause := `msg="agent launch not acknowledged" launch_id=` + got.LaunchID +
-			" worker=" + worker + ` error="` + errStorage.Error() + `"`
-
-		if strings.Contains(logs, cause) != (peer == 1) || strings.Contains(logs, "quoted") {
-			trial.Fatalf("launch log: %s", logs)
-		}
+		expectLaunchLog(trial, servers[peer].logs.String(), peer == 1, got)
 	})
+}
+
+// Only a lost start logs Temporal's own error, with the launch ID and no prompt.
+func expectLaunchLog(trial *rapid.T, logs string, lost bool, launch workload.AgentLaunch) {
+	cause := `msg="agent launch not acknowledged" launch_id=` + launch.LaunchID +
+		" worker=" + launch.Worker + ` error="` + errStorage.Error() + `"`
+
+	if strings.Contains(logs, cause) != lost || strings.Contains(logs, "quoted") {
+		trial.Fatalf("launch log: %s", logs)
+	}
 }
 
 func expectLaunchReply(

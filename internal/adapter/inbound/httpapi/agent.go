@@ -99,16 +99,20 @@ func RegisterAgentLaunches(
 
 // decodeLaunch returns only an error safe to share with the caller.
 func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch, error) {
-	asked, schemaErr := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
+	asked, schemaErr := wirecheck.Decode[serverv1.AgentLaunchRequest](
+		checker, "AgentLaunchRequest", raw,
+	)
 	if schemaErr != nil {
 		// The schema doesn't say which field is over its limit, so ask the domain below.
 		// This decode still refuses unknown and repeated fields.
-		asked = serverv1.AgentLaunchRequest{} //nolint:exhaustruct_v5 // The decode below fills it.
+		var loose serverv1.AgentLaunchRequest
 
-		err := json.Unmarshal(raw, &asked, json.RejectUnknownMembers(true))
+		err := json.Unmarshal(raw, &loose, json.RejectUnknownMembers(true))
 		if err != nil {
 			return workload.AgentLaunch{}, errInvalidRequest
 		}
+
+		asked = loose
 	}
 
 	launch := workload.AgentLaunch{
@@ -116,6 +120,7 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch,
 		Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
 	}
+
 	err := launch.Validate()
 	if bad, ok := errors.AsType[*workload.LaunchFieldError](err); ok {
 		return workload.AgentLaunch{}, &profileError{

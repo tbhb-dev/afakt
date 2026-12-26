@@ -64,14 +64,19 @@ func TestAgentLaunchValidate(t *testing.T) {
 		for _, value := range check.bad {
 			changed = valid
 			*check.value = value
-
-			got := changed.Validate()
-
-			bad, ok := errors.AsType[*workload.LaunchFieldError](got)
-			if !ok || !errors.Is(got, workload.ErrInvalidLaunch) || bad.Field != field ||
-				fmt.Sprint(got) != field+" "+bad.Limit {
-				t.Errorf("%s %.20q: %v", field, value, got)
-			}
+			expectFieldError(t, changed, field, value)
 		}
+	}
+}
+
+func expectFieldError(t *testing.T, launch workload.AgentLaunch, field, value string) {
+	t.Helper()
+
+	got := launch.Validate()
+
+	bad, ok := errors.AsType[*workload.LaunchFieldError](got)
+	if !ok || !errors.Is(got, workload.ErrInvalidLaunch) || bad.Field != field ||
+		fmt.Sprint(got) != field+" "+bad.Limit {
+		t.Errorf("%s %.20q: %v", field, value, got)
 	}
 }
