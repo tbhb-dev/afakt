@@ -988,9 +988,8 @@ func TestPrivateImageRefused(t *testing.T) {
 
 	reg.cache = t.TempDir()
 	err = launchPrivate(t.Context(), t, reg, ref, reg.serverFills(t, t.TempDir()), nil)
-	checkImageError(t, err,
-		"image-cache-differs", ref+": The server downloaded the image, but it isn't "+
-			"in this command's cache, "+reg.cache+". Start afakt server")
+	checkImageError(t, err, "image-cache-differs", ref+": The server downloaded the image, "+
+		"but it isn't in this command's cache, "+reg.cache+". Start afakt server")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	err = launchPrivate(ctx, t, reg, ref, func(ctx context.Context, _ string) (string, error) {
