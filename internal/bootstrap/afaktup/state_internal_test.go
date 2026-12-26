@@ -7,11 +7,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
 	"go.tbhb.dev/afakt/internal/app/update"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/programs"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
 func TestLoadRecord(t *testing.T) {
@@ -130,5 +134,18 @@ func checkEntry(t *testing.T, folder, only string) {
 	entries, err := os.ReadDir(folder)
 	if err != nil || len(entries) != 1 || entries[0].Name() != only {
 		t.Errorf("%s after save: %v, %v", folder, entries, err)
+	}
+}
+
+func TestScheduleJob(t *testing.T) {
+	t.Parallel()
+
+	inst := installation.New(programs.Folders{Root: "/root", Commands: "/bin"}, host.Driver{})
+	got := (schedule{inst}).job()
+	exe := host.Driver{}.Executable("afaktup")
+	want := []string{filepath.Join("/root", "updater", exe), "update"}
+
+	if got.Name != "updater" || !slices.Equal(got.Command, want) || got.Every != 5*time.Minute {
+		t.Fatalf("job = %+v; want updater %v every 5m", got, want)
 	}
 }

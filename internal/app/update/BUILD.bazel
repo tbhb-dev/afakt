@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "check.go",
         "install.go",
+        "service.go",
         "update.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/update",
@@ -22,6 +23,7 @@ go_test(
     srcs = [
         "check_test.go",
         "install_test.go",
+        "service_test.go",
         "update_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

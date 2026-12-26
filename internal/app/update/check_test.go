@@ -68,6 +68,9 @@ func (h *host) Has(version string) (bool, error) {
 
 func (h *host) Load() update.Record { return h.saved }
 
+func (h *host) Enable(context.Context) (string, error) { return "a note", h.call("enable") }
+func (h *host) Disable(context.Context) error          { return h.call("disable") }
+
 func (h *host) Save(record update.Record) error {
 	return h.do("save", true, func() { h.saved = record })
 }
@@ -156,7 +159,7 @@ func newHost(current, updater string) *host {
 
 func on(host *host) update.Updater {
 	return update.Updater{
-		Releases: host, Programs: host, Folders: host, State: host,
+		Releases: host, Programs: host, Folders: host, State: host, Schedule: host,
 		Now: func() time.Time { return host.now },
 	}
 }

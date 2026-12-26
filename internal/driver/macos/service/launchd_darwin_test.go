@@ -52,6 +52,18 @@ func TestForeignAgentStays(t *testing.T) {
 	if err == nil || driver.Disable(t.Context(), "it") == nil || read(path) != "theirs" {
 		t.Errorf("a foreign agent: %v, now %q", err, read(path))
 	}
+
+	// launchd cuts off a command at a control character, so refuse one without calling launchctl.
+	other := filepath.Join(filepath.Dir(path), "dev.afakt.other.plist")
+
+	for _, arg := range []string{"/a\nb", "/a\rb", "/a\x00b", "/a\x7fb"} {
+		job := seam.Job{Name: "other", Command: []string{arg}, Every: time.Minute}
+
+		_, err = driver.Enable(t.Context(), job)
+		if err == nil || !strings.Contains(err.Error(), "control character") || read(other) != "" {
+			t.Errorf("%q: %v, file %q", arg, err, read(other))
+		}
+	}
 }
 
 // Without a login at the screen, the definition waits for the next one.

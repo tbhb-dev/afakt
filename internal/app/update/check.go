@@ -68,6 +68,7 @@ type Updater struct {
 	Programs Programs
 	Folders  Folders
 	State    State
+	Schedule Schedule
 	Now      func() time.Time
 }
 
