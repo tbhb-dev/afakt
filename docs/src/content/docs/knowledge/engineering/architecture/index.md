@@ -6,7 +6,7 @@ sidebar:
 description: Explore the twelve arc42 sections and the Structurizr diagrams.
 tags: [afakt, architecture]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-26"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -28,7 +28,7 @@ The architecture of afakt's planned design follows arc42. Each page stays a draf
 - [Building block view](05-building-block-view.md): the containers, the components of the server, worker, supervisor, proxy, and guest, and the package layers.
 - [Runtime view](06-runtime-view.md): sessions, agent launches, model requests, tool calls, park and resume, restarts, alarms, and upgrades.
 - [Deployment view](07-deployment-view.md): embedded and hosted mode, worker hosts, environments, and releases.
-- [Cross-cutting concepts](08-crosscutting-concepts.md): ports, sources of truth, events, fencing, identifiers, configuration, errors, alarms, and observability.
+- [Cross-cutting concepts](08-crosscutting-concepts.md): interfaces and adapters, sources of truth, events, fencing, identifiers, configuration, errors, alarms, and observability.
 - [Architecture decisions](09-architecture-decisions.md): where to find the decision records and the decisions the design rests on.
 - [Quality requirements](10-quality-requirements.md): scenarios with the targets the design states and the figures spikes measured.
 - [Risks and technical debt](11-risks-and-technical-debt.md): design risks and the open work that answers each.
