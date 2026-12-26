@@ -142,7 +142,8 @@ func TestScheduleJob(t *testing.T) {
 
 	inst := installation.New(programs.Folders{Root: "/root", Commands: "/bin"}, host.Driver{})
 	got := (schedule{inst}).job()
-	want := []string{filepath.Join("/root", "updater", host.Driver{}.Executable("afaktup")), "update"}
+	exe := host.Driver{}.Executable("afaktup")
+	want := []string{filepath.Join("/root", "updater", exe), "update"}
 
 	if got.Name != "updater" || !slices.Equal(got.Command, want) || got.Every != 5*time.Minute {
 		t.Fatalf("job = %+v; want updater %v every 5m", got, want)

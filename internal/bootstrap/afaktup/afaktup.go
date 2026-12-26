@@ -262,12 +262,6 @@ const name = "updater"
 
 type schedule struct{ installation.Installation }
 
-func (s schedule) job() service.Job {
-	return service.Job{
-		Name: name, Command: []string{s.Command("afaktup"), "update"}, Every: update.Interval,
-	}
-}
-
 func (s schedule) Enable(ctx context.Context) (string, error) {
 	note, err := services.New().Enable(ctx, s.job())
 
@@ -276,4 +270,10 @@ func (s schedule) Enable(ctx context.Context) (string, error) {
 
 func (schedule) Disable(ctx context.Context) error {
 	return errors.Join(services.New().Disable(ctx, name))
+}
+
+func (s schedule) job() service.Job {
+	return service.Job{
+		Name: name, Command: []string{s.Command("afaktup"), "update"}, Every: update.Interval,
+	}
 }
