@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package workload
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"syscall"
@@ -22,7 +23,9 @@ var errMemory = errors.New("if nobody killed the command, the workload may have 
 
 // whyKilled checks whether the workload's main process ended. The exit record
 // can arrive after the command's status, so give it a moment to appear.
-func whyKilled(status int, exited func() (int, bool, error), otherwise error) error {
+func whyKilled(
+	ctx context.Context, local Local, workloadID string, status int, otherwise error,
+) error {
 	if status != killedStatus {
 		return nil
 	}
@@ -30,7 +33,7 @@ func whyKilled(status int, exited func() (int, bool, error), otherwise error) er
 	deadline := time.Now().Add(recordLimit)
 
 	for {
-		mainStatus, ended, err := exited()
+		mainStatus, ended, err := local.Exited(ctx, workloadID)
 		if err != nil {
 			return otherwise
 		}

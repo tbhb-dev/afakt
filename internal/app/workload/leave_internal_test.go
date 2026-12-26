@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload //nolint:testpackage // Look for the keys without a terminal.
+package workload
 
 import (
 	"bytes"

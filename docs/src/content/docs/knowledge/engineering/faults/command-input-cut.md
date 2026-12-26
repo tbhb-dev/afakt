@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/exec_test.go#TestInputEnd"
+  - test: "internal/app/workload/exec_internal_test.go#TestInputEnd"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestQuietCommand"
     shows: stand-in
@@ -26,7 +26,7 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/exec.go
+  - file: internal/app/workload/exec.go
     names: [follow, passInput, interrupt]
   - file: internal/guest/runtime/process_linux.go
     names: [takeInput]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package workload
 
 import (
 	"cmp"
@@ -34,8 +34,20 @@ const (
 	stillRunning = "the command may still be running in the workload"
 	partInput    = ", and it got only a part of its input"
 
-	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
+	answerWait = time.Minute // How long exec and shell wait for a silent workload.
+
+	// ErrInterrupted is the error of an interruption before any command started.
+	ErrInterrupted = interruption(notStarted)
 )
+
+// Local reaches the workloads on this computer.
+type Local interface {
+	// Enter returns the guest of a live workload whose main process hasn't ended. It
+	// gives a silent one until wait to answer.
+	Enter(ctx context.Context, workloadID string, wait time.Duration) (port.Guest, error)
+	// Exited returns the status of the workload's main process, if that has ended.
+	Exited(ctx context.Context, workloadID string) (int, bool, error)
+}
 
 // workspaceGuest starts a command in the workspace, unless the command names a folder.
 type workspaceGuest struct{ port.Guest }
@@ -59,13 +71,47 @@ func (i interruption) Error() string { return string(i) }
 
 func (interruption) Is(target error) bool { return target == context.Canceled }
 
-type connector func(context.Context) (port.Guest, error)
+// enter returns a guest that starts commands in the workspace.
+//
+//nolint:ireturn // It wraps whatever guest the Local returns.
+func enter(ctx context.Context, local Local, workloadID string) (port.Guest, error) {
+	guest, err := local.Enter(ctx, workloadID, answerWait)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
 
-// execute runs args in the guest that connect returns. A signal on signals goes
-// to the command, or ends the wait for its start.
+	return workspaceGuest{Guest: guest}, nil
+}
+
+// Exec runs args in a live workload. A nil stdin gives the command an empty input.
+// A signal on signals goes to the command, or ends the wait for its start.
+func Exec(
+	ctx context.Context,
+	local Local,
+	workloadID string,
+	args []string,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
+	signals <-chan os.Signal,
+) (int, error) {
+	code, err := execute(ctx, local, workloadID, args, stdin, stdout, stderr, signals)
+	if err != nil || code != killedStatus {
+		return code, err
+	}
+
+	memory := fmt.Errorf(
+		"%w; run 'afakt workload exec --local %s -- dmesg' to check",
+		errMemory,
+		workloadID,
+	)
+
+	return code, whyKilled(ctx, local, workloadID, code, memory)
+}
+
 func execute(
 	ctx context.Context,
-	connect connector,
+	local Local,
+	workloadID string,
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
@@ -73,10 +119,10 @@ func execute(
 ) (int, error) {
 	// Canceling a launch would stop the workload itself.
 	guest, err := await(ctx, signals, func() (port.Guest, error) {
-		return connect(context.WithoutCancel(ctx))
+		return enter(context.WithoutCancel(ctx), local, workloadID)
 	})
 	if ctx.Err() != nil {
-		return 0, interruption(notStarted)
+		return 0, ErrInterrupted
 	}
 
 	if err != nil {
@@ -216,25 +262,7 @@ func await(
 	case <-ctx.Done():
 	}
 
-	return nil, interruption(notStarted)
-}
-
-// result is what a call has returned.
-type result[T any] struct {
-	value T
-	err   error
-}
-
-// async runs call beside the caller, which doesn't have to wait for the result.
-func async[T any](call func() (T, error)) <-chan result[T] {
-	results := make(chan result[T], 1)
-
-	go func() {
-		value, err := call()
-		results <- result[T]{value: value, err: err}
-	}()
-
-	return results
+	return nil, ErrInterrupted
 }
 
 // inputReader passes standard input on to a command, and keeps a failure to read

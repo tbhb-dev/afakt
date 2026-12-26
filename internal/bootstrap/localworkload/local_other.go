@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -44,7 +45,7 @@ func (Workloads) Run(
 func (Workloads) RunMain(
 	context.Context, workload.LocalOptions, []string, io.Writer, io.Writer,
 ) (string, int, error) {
-	return "", unknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
+	return "", app.UnknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
 }
 
 // Exec reports that local workloads are unavailable.

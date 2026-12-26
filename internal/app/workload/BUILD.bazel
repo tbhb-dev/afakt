@@ -10,8 +10,14 @@ go_library(
     name = "workload",
     srcs = [
         "agent.go",
+        "attend.go",
         "command.go",
+        "exec.go",
+        "killed.go",
+        "leave.go",
         "repository.go",
+        "shell.go",
+        "wait.go",
     ],
     embedsrcs = ["repository.sh"],
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
@@ -20,6 +26,7 @@ go_library(
         "//internal/domain/agentrun",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/support/faults",
     ],
 )
 
@@ -27,8 +34,14 @@ go_test(
     name = "workload_test",
     srcs = [
         "agent_test.go",
+        "attend_internal_test.go",
         "command_test.go",
+        "exec_internal_test.go",
+        "killed_internal_test.go",
+        "leave_internal_test.go",
         "repository_internal_test.go",
+        "shell_internal_test.go",
+        "wait_internal_test.go",
     ],
     args = ["-rapid.nofailfile"],
     embed = [":workload"],
@@ -37,6 +50,7 @@ go_test(
         "//internal/domain/agentrun",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/support/faults",
         "//vendor/pgregory.net/rapid",
     ],
 )
