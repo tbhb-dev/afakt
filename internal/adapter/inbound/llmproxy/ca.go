@@ -11,8 +11,11 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -21,8 +24,16 @@ import (
 // Name is the one host name that the model proxy answers for.
 const Name = "llm.afakt.internal"
 
+// AgyTokenHost is Google's token host intercepted locally for agy workloads.
+const AgyTokenHost = "oauth2.googleapis.com" //nolint:gosec // Hostname constant, not a credential.
+
 // Placeholder is what an agent's program gets in place of a sign-in's token.
 const Placeholder = port.ModelPlaceholder
+
+var (
+	errInvalidName      = errors.New("invalid DNS name for workload CA")
+	errNameNotPermitted = errors.New("DNS name is not permitted by workload CA")
+)
 
 const (
 	// The guest's clock can be behind the host's.
@@ -38,8 +49,20 @@ type CA struct {
 	key  *ecdsa.PrivateKey
 }
 
-// NewCA makes a CA with a new key.
-func NewCA() (*CA, error) {
+// NewCA makes a CA with a new key permitted to sign Name and extraNames.
+func NewCA(extraNames ...string) (*CA, error) {
+	permitted, seen := []string{Name}, map[string]bool{Name: true}
+
+	for _, name := range extraNames {
+		if !validDNSName(name) {
+			return nil, fmt.Errorf("%w: %q", errInvalidName, name)
+		}
+
+		if !seen[name] {
+			seen[name], permitted = true, append(permitted, name)
+		}
+	}
+
 	template := certificate("afakt workload CA")
 	template.IsCA = true
 	template.BasicConstraintsValid = true
@@ -47,7 +70,7 @@ func NewCA() (*CA, error) {
 	template.KeyUsage = x509.KeyUsageCertSign
 	template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	template.PermittedDNSDomainsCritical = true
-	template.PermittedDNSDomains = []string{Name}
+	template.PermittedDNSDomains = permitted
 	// A DNS constraint says nothing about addresses, so exclude them all.
 	template.ExcludedIPRanges = []*net.IPNet{
 		{IP: net.IPv4zero.To4(), Mask: make(net.IPMask, net.IPv4len)},
@@ -74,6 +97,29 @@ func (ca *CA) CertificatePEM() []byte {
 
 // ServerCertificate makes a certificate and key with which to answer for Name.
 func (ca *CA) ServerCertificate() (tls.Certificate, error) { return ca.issue(Name) }
+
+// ServerCertificateFor makes a certificate and key for a permitted name.
+func (ca *CA) ServerCertificateFor(name string) (tls.Certificate, error) {
+	if !slices.Contains(ca.cert.PermittedDNSDomains, name) {
+		return tls.Certificate{}, fmt.Errorf("%w: %q", errNameNotPermitted, name)
+	}
+
+	return ca.issue(name)
+}
+
+func validDNSName(name string) bool {
+	return name != "" && len(name) <= 253 && net.ParseIP(name) == nil &&
+		!slices.ContainsFunc(strings.Split(name, "."), badDNSLabel)
+}
+
+func badDNSLabel(label string) bool {
+	return label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' ||
+		strings.ContainsFunc(label, func(char rune) bool { return !isDNSChar(char) })
+}
+
+func isDNSChar(char rune) bool {
+	return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '-'
+}
 
 // issue makes a server certificate and key for name.
 func (ca *CA) issue(name string) (tls.Certificate, error) {
