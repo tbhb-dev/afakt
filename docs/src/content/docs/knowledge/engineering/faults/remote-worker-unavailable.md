@@ -23,6 +23,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestSupervisorHoldsTheLock"
     shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSlotWait"
+    shows: stand-in
+  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSlotTimeout"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
@@ -56,7 +60,7 @@ The embedded Temporal test reproduces empty queues, a stalled runner and a misse
 
 ## Prevention
 
-The activity rejects a launch addressed to a different worker. Temporal allows one activity attempt, so a failure or timeout can't cause a retry. The supervisor keeps the slot locked until it exits. A replacement worker waits for that lock before polling.
+The activity rejects a launch addressed to a different worker. Temporal allows one activity attempt, so a failure or timeout can't cause a retry. The supervisor keeps the slot locked until it exits. A replacement worker waits for that lock before polling, and a running worker waits for it after each launch ends before polling for the next one.
 
 ## Detection
 
@@ -64,7 +68,7 @@ Once a workflow starts, its activity can spend at most an hour waiting and runni
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
-On restart, the worker logs `worker slot check` with its ID. After two minutes with a busy slot, startup fails and names the workload.
+On restart and after each launch ends, the worker logs `worker slot check` with its ID. After two minutes with a busy slot, the worker stops polling, fails, and names the workload. Queued launches stay in the queue.
 
 ## Handling
 
