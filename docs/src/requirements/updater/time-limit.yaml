@@ -8,13 +8,13 @@ x-afakt-ears:
   if: an installation or an update takes longer than 10 minutes
   system: updater
   shall: end it with the reason, and leave each command on a version that works
-x-afakt-reason: A stuck download would otherwise hold up every later update, and nobody watches it at night.
+x-afakt-reason: A slow download would otherwise hold up every later update, and nobody watches it at night.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
     - "../../needs/asked-only-when-needed.yaml"
 x-afakt-verification:
-  stuck-download:
+  slow-download:
     method: test
     level: part
-    shows: A server sends the first half of a release and then nothing. `afaktup update` ends after 10 minutes with an error about the download, and `afakt version` prints the old version.
+    shows: A server sends one byte each second, so that a release would take months. `afaktup update` ends after 10 minutes with an error about the download, and `afakt version` prints the old version.

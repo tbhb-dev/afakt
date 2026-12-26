@@ -16,4 +16,4 @@ x-afakt-verification:
   no-installation:
     method: test
     level: part
-    shows: An account without afakt runs `afaktup update`. The command fails before it asks for the list of releases, and the error has the command for an installation.
+    shows: An account without afakt runs `afaktup update`. The command ends with status 1 before it asks for the list of releases, and the error has the command for an installation.

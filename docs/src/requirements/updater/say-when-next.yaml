@@ -23,4 +23,4 @@ x-afakt-verification:
   clocks-go-back:
     method: test
     level: part
-    shows: On the day when clocks go back, two waits end an hour apart. The errors have different times.
+    shows: On the day when clocks go back, one wait ends at 01:05 before the change and another one at 01:05 after it. In one error the time is in summer time, and in the other in winter time.
