@@ -173,7 +173,9 @@ func (vm *machineVM) Destroy(ctx context.Context) error {
 	}
 }
 
-func (vm *machineVM) start(ctx context.Context, machine workload.Machine, d Driver) error {
+func (vm *machineVM) start(
+	ctx context.Context, machine workload.Machine, driver Driver,
+) error {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return fmt.Errorf("find this account: %w", err)
@@ -203,7 +205,7 @@ func (vm *machineVM) start(ctx context.Context, machine workload.Machine, d Driv
 		return fmt.Errorf("find the VM's address: %w", err)
 	}
 
-	console, log, err := d.consoleWriter()
+	console, log, err := driver.consoleWriter()
 	if err != nil {
 		return err
 	}

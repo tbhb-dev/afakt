@@ -37,12 +37,7 @@ func withFooter(t *testing.T, size int) (string, []byte, error) {
 
 	added := addFooter(path)
 
-	data, err := os.ReadFile(path) //nolint:gosec // The test's own file.
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return path, data, added //nolint:wrapcheck // The tests read it.
+	return path, read(t, path), added
 }
 
 // checkFooter reads the fields of a fixed disk's footer.
@@ -84,10 +79,8 @@ func TestAddFooter(t *testing.T) {
 	checkFooter(t, sector)
 
 	err = addFooter(path)
-	again, readErr := os.ReadFile(path) //nolint:gosec // The test's own file.
-
-	if err != nil || readErr != nil || !bytes.Equal(again, data) {
-		t.Errorf("a second footer changed the disk: %v, %v", err, readErr)
+	if err != nil || !bytes.Equal(read(t, path), data) {
+		t.Errorf("a second footer changed the disk: %v", err)
 	}
 }
 
@@ -136,7 +129,7 @@ func TestExit(t *testing.T) {
 func read(t *testing.T, path string) []byte {
 	t.Helper()
 
-	data, err := os.ReadFile(path) //nolint:gosec // The test's own file.
+	data, err := os.ReadFile(path) //nolint:gosec // The test reads a file that it made.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +229,7 @@ func TestMakeDisksTaken(t *testing.T) {
 
 // ending is a context that ends at its second check, which is during the copy.
 type ending struct {
-	context.Context //nolint:containedctx // It is one.
+	context.Context //nolint:containedctx // The type is a context that counts its checks.
 
 	checks *atomic.Int32
 }
@@ -271,13 +264,15 @@ func TestCanceledStart(t *testing.T) {
 	before := rights(t, disks[0].Path) + rights(t, disks[1].Path)
 	ctx := ending{Context: t.Context(), checks: new(atomic.Int32)}
 
-	vm, err := Driver{Dir: dir, Console: nil}.boot(ctx, workload.Machine{
+	running, err := Driver{Dir: dir, Console: nil}.boot(ctx, workload.Machine{
 		Kernel: disks[1].Path, Initrd: disks[1].Path, CommandLine: "", VCPUs: 1,
 		MemoryBytes: 1 << 30, GuestPort: 1024,
 		Disks: []workload.Disk{disks[0], disks[1]},
 	})
-	if vm != nil || !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "clone ") {
-		t.Errorf("boot = %v, %v; want the copy to end", vm, err)
+	canceled := errors.Is(err, context.Canceled)
+
+	if running != nil || !canceled || !strings.Contains(err.Error(), "clone ") {
+		t.Errorf("boot = %v, %v; want the copy to end", running, err)
 	}
 
 	left, err := os.ReadDir(dir)
@@ -303,24 +298,42 @@ func TestConsoleFile(t *testing.T) {
 		return // nilaway doesn't know that Fatalf stops.
 	}
 
-	made, err := makeDisks(t.Context(), driver.Dir, sources(t, diskSize))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	_, err = console.Write(make([]byte, 2*consoleLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	vm := new(machineVM)
-	vm.log, vm.disks = log, made
+	ended := new(machineVM)
+	ended.log = log
 
-	err = vm.release()
-	left, readErr := os.ReadDir(driver.Dir)
+	err = ended.release()
+	if err != nil || !errors.Is(log.Close(), os.ErrClosed) {
+		t.Errorf("release() = %v, and it has to close the file", err)
+	}
 
-	if err != nil || readErr != nil || len(left) != 1 || !errors.Is(log.Close(), os.ErrClosed) ||
-		len(read(t, filepath.Join(driver.Dir, consoleName))) != consoleLimit {
+	if size := len(read(t, filepath.Join(driver.Dir, consoleName))); size != consoleLimit {
+		t.Errorf("the console's file has %d bytes", size)
+	}
+}
+
+// The VM's end removes the disks that it made, and keeps their sources.
+func TestReleaseDisks(t *testing.T) {
+	t.Parallel()
+
+	disks, dir := sources(t, diskSize), t.TempDir()
+
+	made, err := makeDisks(t.Context(), dir, disks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended := new(machineVM)
+	ended.disks = made
+
+	err = ended.release()
+	left, readErr := os.ReadDir(dir)
+
+	if err != nil || readErr != nil || len(left) != 0 || len(read(t, disks[0].Path)) == 0 {
 		t.Errorf("after the VM's end, %v: %v, %v", left, err, readErr)
 	}
 }
