@@ -29,6 +29,7 @@ go_test(
         "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/workload",
+        "//internal/bootstrap/localworkload",
         "//internal/bootstrap/worker",
         "//internal/domain/agentrun",
         "//internal/domain/port",
@@ -52,11 +53,9 @@ go_test(
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/bootstrap/localworkload",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/bootstrap/localworkload",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/vmprovider",

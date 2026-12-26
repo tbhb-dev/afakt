@@ -102,7 +102,8 @@ func runNamed(
 
 	opts := AgentWorkerOptions(fatal, cancelServe)
 	queue := workflow.WorkerQueue(cfg.WorkerName)
-	poller := startAgentPoller(conn, queue, opts, log, cfg.WorkerName, deps)
+	poller := deps.newWorker(conn, queue, opts)
+	registerAgent(poller, log, cfg.WorkerName, deps)
 
 	err = poller.Start()
 	if err != nil {
@@ -149,19 +150,11 @@ func AgentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Op
 	return opts
 }
 
-//nolint:ireturn // Matches worker.New.
-func startAgentPoller(
-	conn client.Client, queue string, opts worker.Options,
-	log *slog.Logger, name string, deps workerDeps,
-) agentWorker {
+func registerAgent(poller agentWorker, log *slog.Logger, name string, deps workerDeps) {
 	agent := app.Agent{Run: deps.runner, Log: log}
-	harness := &activities.AgentHarness{
-		Worker: name, Run: agent.Launch, View: deps.view, Log: log, Beat: 0,
-	}
 
-	poller := deps.newWorker(conn, queue, opts)
 	poller.RegisterWorkflow(workflow.AgentLauncher)
-	poller.RegisterActivity(harness)
-
-	return poller
+	poller.RegisterActivity(&activities.AgentHarness{
+		Worker: name, Run: agent.Launch, View: deps.view, Log: log, Beat: 0,
+	})
 }

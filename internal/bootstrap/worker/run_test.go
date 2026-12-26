@@ -54,19 +54,22 @@ func (w *fakePoller) Start() error {
 	return w.startErr
 }
 
-//nolint:gochecknoglobals // Shared rapid case table.
-var stopCases = []struct {
+type stopCase struct {
 	name, events string
 	err          error
-}{
-	{caseUnnamed, "serve", nil},
-	{caseUnusable, "", errFakeUnsupported},
-	{caseDialFail, "checksum dial", errFakeDial},
-	{"start-fail", "checksum dial wf act start close", errFakeStart},
-	{"idle-cancel", fullSeq, nil},
-	{"active-cancel", fullSeq, nil},
-	{"fatal-sdk", fullSeq, errFakeFatal},
-	{"serve-fail", fullSeq, errFakeServe},
+}
+
+func stopCases() []stopCase {
+	return []stopCase{
+		{caseUnnamed, "serve", nil},
+		{caseUnusable, "", errFakeUnsupported},
+		{caseDialFail, "checksum dial", errFakeDial},
+		{"start-fail", "checksum dial wf act start close", errFakeStart},
+		{"idle-cancel", fullSeq, nil},
+		{"active-cancel", fullSeq, nil},
+		{"fatal-sdk", fullSeq, errFakeFatal},
+		{"serve-fail", fullSeq, errFakeServe},
+	}
 }
 
 type stopProbe struct {
@@ -79,14 +82,8 @@ type stopProbe struct {
 
 func (p *stopProbe) deps(ctx context.Context, name string, cancel context.CancelFunc) workerDeps {
 	return workerDeps{
-		supported: func() error {
-			if name == caseUnusable {
-				return errFakeUnsupported
-			}
-
-			return nil
-		},
-		checksum: func(sum string) { p.sum = sum; p.events <- "checksum" },
+		supported: func() error { return map[string]error{caseUnusable: errFakeUnsupported}[name] },
+		checksum:  func(sum string) { p.sum = sum; p.events <- "checksum" },
 		dial: func(_ context.Context, opts client.Options) (client.Client, error) {
 			p.dial = opts
 			p.events <- "dial"
@@ -158,12 +155,14 @@ func TestWorkerStop(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		scenario := rapid.SampledFrom(stopCases).Draw(trial, "case")
+		scenario := rapid.SampledFrom(stopCases()).Draw(trial, "case")
 		ver := rapid.SampledFrom([]string{"", "v1.2.3"}).Draw(trial, "version")
 
 		var cfg config.Config
 
-		probe := stopProbe{events: make(chan string, 16)} //nolint:exhaustruct_v5 // Test.
+		var probe stopProbe
+
+		probe.events = make(chan string, 16)
 		cfg.Version, cfg.TemporalAddress, cfg.TemporalNamespace = ver, "127.0.0.1:7233", "ns"
 
 		if scenario.name != caseUnnamed {
@@ -211,10 +210,12 @@ func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 		trial.Fatalf("%s: sum=%q dial=%+v", name, probe.sum, probe.dial)
 	}
 
-	if name == caseDialFail {
-		return
+	if name != caseDialFail {
+		assertPollerRegistered(trial, name, probe)
 	}
+}
 
+func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
 	harness, isHarness := probe.poller.act.(*activities.AgentHarness)
 	wfMatch := reflect.ValueOf(probe.poller.wf).Pointer() ==
 		reflect.ValueOf(workflow.AgentLauncher).Pointer()
