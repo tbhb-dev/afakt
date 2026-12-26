@@ -6,12 +6,14 @@ import json
 import os
 import shlex
 import sys
+import threading
 from itertools import accumulate
 from typing import TYPE_CHECKING
 
 import pytest
-
-from agent_use.run import CHECKS, main
+import recovery
+import run as agent_run
+from run import CHECKS, main
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -120,6 +122,11 @@ def note(*words):
     with calls.open("a") as stream:
         stream.write(json.dumps(words) + "\n")
 
+def pick(value, index):
+    if isinstance(value, list):
+        return value[index] if index < len(value) else value[-1]
+    return value
+
 def until(event):
     deadline = time.monotonic() + 20
     while event and not any(
@@ -134,23 +141,31 @@ _, verb, *args = sys.argv[1:]
 name = args[-2] if verb == "launch" else args[-1]
 folder = name.removeprefix("agent-use-widget-").rsplit("-", 1)[0]
 case = json.loads(os.environ["TEST_CASE"]).get(folder, {})
+prev = calls.read_text().splitlines() if calls.exists() else []
+index = sum(
+    1 for v, n, *_ in map(json.loads, prev) if v == verb and f"-{folder}-" in n
+)
 note(verb, name, *args)
 print("secret-host", file=sys.stderr)
 if verb == "launch":
     until(case.get("launch_until"))
     note("launched", name)
     print("launched on secret-host")
-    sys.exit(case.get("refuse", 0))
+    if stderr := pick(case.get("err", ""), index):
+        print(stderr, file=sys.stderr)
+    sys.exit(pick(case.get("refuse", 0), index))
 if verb == "wait":
-    time.sleep(0.3)
+    time.sleep(0.05 if os.environ.get("TEST_FAST") else 0.3)
     if case.get("interrupt"):
         os.kill(int(os.environ["TEST_PID"]), signal.SIGINT)
     until(case.get("wait_until"))
-    print("exit_code=0 host=secret-host")
-    sys.exit(case.get("fail", 0))
+    print(pick(case.get("wait_out", "exit_code=0 host=secret-host"), index))
+    sys.exit(pick(case.get("fail", 0), index))
 if verb == "log":
     good = "" if "noprops" not in folder else "types=FAILED"
-    print(case.get("reply", "```tsx\n" + case.get("code", good) + "\n```"))
+    default = "```tsx\n" + pick(case.get("code", good), index) + "\n```"
+    print(pick(case.get("reply", default), index))
+    sys.exit(pick(case.get("log_exit", 0), index))
 sys.exit(case.get(verb, 0))
 """
 
@@ -222,6 +237,7 @@ def test_saved_answers(
     for run in json.loads((answers / "result.json").read_bytes())["runs"]:
         words = dict(word.split("=") for word in (good | contents)[run["name"]].split())
         assert run["checks"] == {check: words.get(check, "PASSED") for check in CHECKS}
+        assert run["attempts"] == 0
 
 
 type Trial = Callable[..., tuple[int, str, str, list[list[str]]]]
@@ -264,8 +280,30 @@ def trial(
     return run
 
 
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    now = [0.0]
+    waits: list[float] = []
+
+    def fake_pause(stop: threading.Event, seconds: float) -> bool:
+        waits.append(seconds)
+        now[0] += seconds
+        return stop.is_set()
+
+    monkeypatch.setattr(agent_run.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(recovery, "pause", fake_pause)
+    return waits
+
+
 def cleaned(calls: list[list[str]]) -> set[str]:
     return {call[1] for call in calls if call[0] == "clean"}
+
+
+def test_pause_respects_stop() -> None:
+    stop = threading.Event()
+    assert not recovery.pause(stop, 0.0)
+    stop.set()
+    assert recovery.pause(stop, 1.0)
 
 
 @posix
@@ -312,13 +350,18 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
     ],
 )
 def test_model_verdicts(
-    trial: Trial, scenario: tuple[dict[str, object], int, int, str]
+    answers: Path,
+    trial: Trial,
+    scenario: tuple[dict[str, object], int, int, str],
 ) -> None:
     case, required, expected_code, expected = scenario
     code, out, _, log = trial(case, required)
     assert code == expected_code
     assert expected in out
+    assert "Retrying" not in out
     assert len(cleaned(log)) == 8
+    result = json.loads((answers / "result.json").read_text(encoding="utf-8"))
+    assert all(run["attempts"] == 1 for run in result["runs"])
 
 
 @posix
@@ -342,8 +385,7 @@ def test_skipped_models(answers: Path, trial: Trial) -> None:
 @pytest.mark.parametrize(
     "scenario",
     [
-        ({"coda-1": {"refuse": 3, "kill": 1}}, "coda-1: launch exited 3"),
-        ({"coda-1": {"fail": 124}}, "coda-1: wait exited 124"),
+        ({"coda-1": {"refuse": 2, "kill": 1}}, "coda-1: launch exited 2"),
         ({"coda-1": {"interrupt": 1}}, "interrupted"),
     ],
 )
@@ -373,3 +415,193 @@ def test_stops_every_run(
             assert steps[2:5] == ["wait", "kill", "log"]
         if "-claudia-3-" in agent:
             assert steps[-3:] == ["launched", "kill", "clean"]
+
+
+@posix
+def test_slot_refusals_wait_and_retry(
+    trial: Trial, clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_FAST", "1")
+    code, out, err, log = trial({"coda-1": {"refuse": [3, 200, 201, 0]}})
+    assert code == 0
+    assert clock == [30, 30, 30]
+    assert "Retrying" not in out
+    assert "secret-host" not in out + err
+    coda_launches = [c[1] for c in log if c[0] == "launch" and "-coda-1-" in c[1]]
+    assert len(coda_launches) == 4
+    # The launcher cleans up refused runs itself.
+    assert not any(c[0] == "clean" and c[1] in coda_launches[:3] for c in log)
+
+
+@posix
+def test_slot_refusals_timeout_and_stop(
+    trial: Trial,
+    clock: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    answers: Path,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("TEST_FAST", "1")
+    code, out, err, _ = trial({"coda-1": {"refuse": 200}})
+    assert code == 2
+    assert err == "Agent use: couldn't run: no free slot\n"
+    assert sum(clock) == 600
+    assert "secret-host" not in out + err
+
+    # Stop set during a slot-refusal wait returns without retrying.
+    fake_program(tmp_path, "tbhbdev", FAKE_TBHBDEV)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("TEST_CASE", json.dumps({"gemma-1": {"refuse": 3}}))
+    now = [0.0]
+
+    def stop_on_pause(stop: threading.Event, _seconds: float) -> bool:
+        stop.set()
+        return True
+
+    monkeypatch.setattr(agent_run.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(recovery, "pause", stop_on_pause)
+    model = {"name": "gemma", "harness": "agy", "model": "g-m", "effort": "high"}
+    failures, attempts, uncleaned = agent_run.launch_runs(
+        "widget", answers.parents[1], answers, {"gemma-1": model}
+    )
+    assert (failures, attempts, uncleaned) == ({}, {"gemma-1": 1}, False)
+
+
+@posix
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        (
+            {
+                "fail": 1,
+                "wait_out": "You've hit your 5-hour limit · resets 3pm (UTC)",
+            },
+            ("claude", "3pm (UTC)"),
+        ),
+        (
+            {"fail": 1, "reply": "limit: session (resets 4pm (UTC))"},
+            ("claude", "4pm (UTC)"),
+        ),
+        (
+            {"fail": 1, "wait_out": "You've hit your usage limit"},
+            ("codex", "usage limit reached"),
+        ),
+        (
+            {"log_exit": 1, "reply": "error: quota limit\nYou've hit your usage limit"},
+            ("codex", "usage limit reached"),
+        ),
+    ],
+)
+def test_usage_limits_stop_and_keep_answers(
+    answers: Path,
+    trial: Trial,
+    monkeypatch: pytest.MonkeyPatch,
+    case: dict[str, object],
+    expected: tuple[str, str],
+) -> None:
+    monkeypatch.setenv("TEST_FAST", "1")
+    case = dict(case, launch_until=["clean", "claudia-1"])
+    code, out, err, _ = trial({"coda-1": case})
+    assert code == 2
+    assert "secret-host" not in out + err
+    assert all(word in err for word in expected)
+    assert (answers / "claudia-1/answer.tsx").exists()
+
+
+@posix
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        (
+            {"fail": 1, "reply": "error: individual quota reached, Resets in 2h15m"},
+            ("agy", "in 2h15m"),
+        ),
+        (
+            {"refuse": 1, "err": "quota exceeded, resets 45m"},
+            ("agy", "45m"),
+        ),
+    ],
+)
+def test_agy_limits(
+    answers: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: dict[str, object],
+    expected: tuple[str, str],
+) -> None:
+    answers.mkdir(parents=True)
+    (answers / "brief.md").write_text("brief", encoding="utf-8")
+    (answers / "claudia-1").mkdir()
+    saved = answers / "claudia-1/answer.tsx"
+    saved.write_text("kept", encoding="utf-8")
+    fake_program(tmp_path, "tbhbdev", FAKE_TBHBDEV)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("TEST_FAST", "1")
+    monkeypatch.setenv("TEST_CASE", json.dumps({"gemma-1": case}))
+    model = {"name": "gemma", "harness": "agy", "model": "g-m", "effort": "high"}
+    with pytest.raises(ValueError, match="usage limit reached") as exc:
+        agent_run.launch_runs("widget", answers.parents[1], answers, {"gemma-1": model})
+    message = str(exc.value)
+    assert "secret-host" not in message
+    assert all(word in message for word in expected)
+    assert saved.read_text(encoding="utf-8") == "kept"
+
+
+@posix
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ({"fail": [1, 0]}, "wait exited 1"),
+        (
+            {
+                "fail": [1, 0],
+                "reply": [
+                    "the run used a tool\n```tsx\nBAD\n```",
+                    "```tsx\n\n```",
+                ],
+            },
+            "the run used a tool",
+        ),
+        ({"fail": [124, 0]}, "timeout (exit 124)"),
+        ({"fail": [137, 0]}, "lost run (exit 137)"),
+        ({"fail": [75, 0]}, "unreachable host (exit 75)"),
+        ({"log_exit": [1, 0]}, "log exited 1"),
+    ],
+)
+def test_retries_once_then_succeeds(
+    answers: Path,
+    trial: Trial,
+    monkeypatch: pytest.MonkeyPatch,
+    case: dict[str, object],
+    reason: str,
+) -> None:
+    monkeypatch.setenv("TEST_FAST", "1")
+    code, out, err, log = trial({"coda-1": case})
+    assert code == 0
+    assert f"Retrying coda-1 (attempt 2): {reason}" in out
+    assert "secret-host" not in out + err
+    coda_launches = [c[1] for c in log if c[0] == "launch" and "-coda-1-" in c[1]]
+    assert len(coda_launches) == 2
+    assert coda_launches[0] != coda_launches[1]
+    assert cleaned(log) >= set(coda_launches)
+    saved = (answers / "coda-1/answer.tsx").read_text(encoding="utf-8")
+    assert "BAD" not in saved
+    result = json.loads((answers / "result.json").read_text(encoding="utf-8"))
+    attempts = {run["name"]: run["attempts"] for run in result["runs"]}
+    assert attempts["coda-1"] == 2
+    assert attempts["claudia-1"] == 1
+
+
+@posix
+def test_two_crashes_stop_with_reason(
+    trial: Trial, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_FAST", "1")
+    code, out, err, log = trial({"coda-1": {"fail": 124}})
+    assert code == 2
+    assert "Retrying coda-1 (attempt 2): timeout (exit 124)" in out
+    assert err == "Agent use: coda-1: timeout (exit 124)\n"
+    assert "secret-host" not in out + err
+    coda_launches = [c[1] for c in log if c[0] == "launch" and "-coda-1-" in c[1]]
+    assert len(coda_launches) == 2
+    assert cleaned(log) >= set(coda_launches)
