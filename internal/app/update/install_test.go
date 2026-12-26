@@ -24,7 +24,8 @@ func TestInstallAfterStops(t *testing.T) {
 	t.Parallel()
 
 	steps := rapid.SampledFrom([]string{
-		"lock", list, clean, verify, download, current, updater, useCurrent, useUpdater, "link",
+		"lock", list, clean, verify, download, current, updater, useCurrent, useUpdater,
+		"link afakt", "link afaktup",
 	})
 	version := rapid.SampledFrom([]string{"", "v1", newest, "v3"})
 
@@ -42,7 +43,7 @@ func TestInstallAfterStops(t *testing.T) {
 		host.failAt, host.installed = "", false
 		install(run, host)
 
-		if host.installed != wanted || !host.ready || host.current < newest ||
+		if host.installed != wanted || !host.ready || !host.updaterReady || host.current < newest ||
 			host.updater < newest {
 			run.Fatalf("the run that nothing stopped left %+v", host)
 		}
@@ -96,5 +97,23 @@ func TestInstallKeepsForeignFiles(t *testing.T) {
 	_, err := on(host).Install(t.Context())
 	if !errors.Is(err, update.ErrForeign) || len(host.calls) > 0 {
 		t.Errorf("%v, calls %q", err, host.calls)
+	}
+}
+
+func TestFirstInstallLinksAfaktBeforeUpdaterTrial(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("", "")
+	host.failAt = useUpdater
+	host.stop = func() {
+		if !host.ready {
+			t.Error("afakt is missing during the afaktup trial")
+		}
+	}
+
+	_, err := on(host).Install(t.Context())
+	if !errors.Is(err, errFake) || host.current != newest || host.updater != "" ||
+		!host.ready || host.updaterReady {
+		t.Errorf("after the afaktup trial failed: %v, %+v", err, host)
 	}
 }
