@@ -2,22 +2,33 @@
 # Copyright Tony Burns
 # cspell:words noprops
 
-"""Assemble documentation briefs and check saved answers."""
+"""Have agents do a task from documentation, and check their answers."""
 
 import argparse
 import json
 import os
 import re
+import secrets
+import shutil
 import subprocess  # nosec B404
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypedDict, cast
 
 CHECKS = ("types", "imports", "raw_values", "use")
 VERDICTS = {"PASSED", "FAILED", "FLAKY", "TIMEOUT"}
+INCONCLUSIVE = {"FLAKY", "TIMEOUT"}
+INCONCLUSIVE_EXIT = 3
+# The harnesses whose launch takes `--no-tools`.
+HARNESSES = ("claude", "codex")
+AT_ONCE = 5
+# By whether the pages were full, then by whether the answer passed.
+RESULTS = (("expected failure", "the task doesn't need the props"), ("fail", "pass"))
 TSX = re.compile(
-    r"^ {0,3}(`{3,}|~{3,})[ \t]*tsx[ \t]*\n.*?^ {0,3}\1[ \t]*$",
+    r"^ {0,3}(`{3,}|~{3,})[ \t]*tsx[ \t]*\n(.*?)^ {0,3}\1[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
 PROPS = re.compile(
@@ -33,6 +44,7 @@ class Options(argparse.Namespace):
     answers: Path
     instructions: Path
     task: Path
+    models: Path
     pages: list[Path]
     brief: bool
     check: bool
@@ -41,8 +53,9 @@ class Options(argparse.Namespace):
 class Run(TypedDict):
     name: str
     props: bool
-    passed: bool
-    failed: list[str]
+    passed: bool | None  # None: a check timed out or was flaky.
+    checks: dict[str, str]
+    reason: str
 
 
 def write_briefs(options: Options, answers: Path) -> None:
@@ -134,9 +147,11 @@ def show_logs(name: str, check: str, uris: list[str]) -> None:
             print(f"Test log unavailable at {uri}")
 
 
-def check_answers(options: Options, workspace: Path, answers: Path) -> int:
+def check_answers(
+    options: Options, workspace: Path, answers: Path, failures: dict[str, str]
+) -> list[Run]:
     names = sorted(path.parent.name for path in answers.glob("*/answer.tsx"))
-    if not names:
+    if not (names or failures):
         message = f"No answers found in {options.answers}."
         raise ValueError(message)
     labels = {
@@ -146,60 +161,208 @@ def check_answers(options: Options, workspace: Path, answers: Path) -> int:
         }
         for name in names
     }
-    summaries = test_answers(
-        workspace, [label for checks in labels.values() for label in checks.values()]
-    )
+    every = [label for checks in labels.values() for label in checks.values()]
+    summaries = test_answers(workspace, every) if every else {}
     runs: list[Run] = []
     print("Answer | Pages | Result | Failed checks")
-    for name, checks in labels.items():
-        failed = [
-            check for check, label in checks.items() if summaries[label][0] != "PASSED"
-        ]
+    for name in sorted([*names, *failures]):
+        checks = {
+            check: summaries[label][0] for check, label in labels.get(name, {}).items()
+        }
+        reason = failures.get(name, "")
         props = "noprops" not in name
-        passed = not failed
-        verdict = "pass" if passed else "fail"
-        if not props:
-            verdict = (
-                "the task doesn't need the props" if passed else "expected failure"
-            )
-        pages = "full" if props else "no props"
-        print(f"{name} | {pages} | {verdict} | {', '.join(failed)}")
-        runs.append({"name": name, "props": props, "passed": passed, "failed": failed})
-    for run in runs:
-        name = run["name"]
-        for check in run["failed"]:
-            show_logs(name, check, summaries[labels[name][check]][1])
-    result = {"component": options.component, "runs": runs}
-    (answers / "result.json").write_text(
-        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+        passed = not reason and set(checks.values()) <= {"PASSED"}
+        passed = None if INCONCLUSIVE & set(checks.values()) else passed
+        verdict = "inconclusive" if passed is None else RESULTS[props][passed]
+        problems = reason or ", ".join(
+            check if status == "FAILED" else f"{check} ({status})"
+            for check, status in checks.items()
+            if status != "PASSED"
+        )
+        print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
+        row = Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
+        runs.append(row)
+    show_failures(labels, summaries)
+    return runs
+
+
+def show_failures(labels: dict[str, dict[str, str]], summaries: Summaries) -> None:
+    for name, checks in labels.items():
+        for check, label in checks.items():
+            if summaries[label][0] != "PASSED":
+                show_logs(name, check, summaries[label][1])
+
+
+def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
+    result = {"component": options.component, "runs": runs} | more
+    (answers / "result.json").write_text(json.dumps(result, indent=2) + "\n", "utf-8")
+
+
+def exit_code(runs: list[Run], *, failed: bool) -> int:
+    unsure = INCONCLUSIVE_EXIT if any(run["passed"] is None for run in runs) else 0
+    return 1 if failed else unsure
+
+
+def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
+    # The launcher's lines name machines, so callers never print them.
+    result = subprocess.run(  # nosec B603 B607
+        ["tbhbdev", "agent", *args],
+        cwd=workspace,
+        env=bazel_env(),
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+        start_new_session=True,  # Ctrl-C must not cut a launch in half.
     )
-    return int(any(run["props"] != run["passed"] for run in runs))
+    return result.returncode, result.stdout
+
+
+def save_answer(folder: Path, reply: str) -> dict[str, str]:
+    blocks = TSX.findall(reply)
+    if len(blocks) != 1:
+        return {folder.name: "no single tsx block"}
+    folder.mkdir()
+    (folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
+    return {}
+
+
+def clean(workspace: Path, agent: str, live: set[str]) -> None:
+    if not tbhbdev(workspace, "clean", "--force", agent)[0]:
+        live.discard(agent)
+
+
+# Returns why each unsaved reply failed, and whether a run is left uncleaned.
+def launch_runs(
+    component: str, workspace: Path, answers: Path, plan: dict[str, dict[str, str]]
+) -> tuple[dict[str, str], bool]:
+    suffix = secrets.token_hex(3)
+    stop = threading.Event()
+    live: set[str] = set()
+    failures: dict[str, str] = {}
+
+    def call(folder: str, *args: str) -> str:
+        code, output = tbhbdev(workspace, *args)
+        if code:
+            stop.set()  # Before this thread can take the next run.
+            message = f"{folder}: {args[0]} exited {code}"
+            raise ValueError(message)
+        return output
+
+    def exercise(folder: str, model: dict[str, str]) -> None:
+        if stop.is_set():
+            return
+        agent = f"agent-use-{component}-{folder}-{suffix}"
+        live.add(agent)
+        brief = "brief-noprops.md" if "noprops" in folder else "brief.md"
+        call(
+            folder,
+            *("launch", "--profile", "scratch", "--no-tools"),
+            *("--harness", model["harness"], "--model", model["model"]),
+            *("--effort", model["effort"], "--timeout", "600"),
+            *("--reason", f"agent use test {component}"),
+            *(agent, str(answers / brief)),
+        )
+        if stop.is_set():
+            return
+        call(folder, "wait", agent)
+        failures.update(save_answer(answers / folder, call(folder, "log", agent)))
+        clean(workspace, agent, live)
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        futures = [pool.submit(exercise, *run) for run in plan.items()]
+        try:
+            for future in as_completed(futures):
+                future.result()
+        except BaseException:
+            stop.set()
+            # Killing ends the waits. A launch that's under way ends by itself,
+            # and only then can its run be killed.
+            for agent in live.copy():
+                tbhbdev(workspace, "kill", agent)
+            pool.shutdown()
+            for agent in live.copy():
+                tbhbdev(workspace, "kill", agent)
+                clean(workspace, agent, live)
+            raise
+        finally:
+            sys.stderr.writelines(f"Agent use: couldn't clean {a}\n" for a in [*live])
+    return failures, bool(live)
+
+
+def run_agents(options: Options, workspace: Path, answers: Path) -> int:
+    config = json.loads(options.models.read_bytes())
+    plan: dict[str, dict[str, str]] = {}
+    full: dict[str, list[str]] = {}
+    skipped: dict[str, str] = {}
+    for model in config["models"]:
+        name = model["name"]
+        if model["stage"] != 1:
+            skipped[name] = f"stage {model['stage']}"
+        elif model["harness"] not in HARNESSES:
+            skipped[name] = f"no tool-free launch for {model['harness']} yet"
+        else:
+            full[name] = [f"{name}-{n + 1}" for n in range(config["runs"])]
+            noprops = range(1, config["without_props"] + 1)
+            folders = full[name] + [f"{name}-noprops-{n}" for n in noprops]
+            plan |= dict.fromkeys(folders, model)
+    answers.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(answers)
+    write_briefs(options, answers)
+    failures, uncleaned = launch_runs(options.component, workspace, answers, plan)
+    runs = check_answers(options, workspace, answers, failures)
+    finish(options, answers, runs, skipped=skipped)
+    passed = {run["name"]: run["passed"] for run in runs}
+    failed = any(run["passed"] for run in runs if not run["props"])
+    print("\nModel | Passed | Result")
+    for name, folders in full.items():
+        results = [passed[folder] for folder in folders]
+        passes = results.count(True)
+        verdict = "pass"
+        if passes < config["required"]:
+            verdict = "inconclusive"
+            if passes + results.count(None) < config["required"]:
+                verdict, failed = "fail", True
+        print(f"{name} | {passes} of {len(folders)} | {verdict}")
+    for name, why in skipped.items():
+        print(f"{name} | | not run: {why}")
+    if skipped:
+        count = f"{len(skipped)} of {len(config['models'])}"
+        print(f"Not a full pass: {count} models didn't run.")
+    unsupported = any(why.startswith("no ") for why in skipped.values())
+    return 2 if uncleaned else exit_code(runs, failed=failed) or int(unsupported)
+
+
+def check_saved(options: Options, workspace: Path, answers: Path) -> int:
+    runs = check_answers(options, workspace, answers, {})
+    finish(options, answers, runs)
+    wrong = any(run["passed"] not in (run["props"], None) for run in runs)
+    return exit_code(runs, failed=wrong)
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("component")
     parser.add_argument("package")
-    for path in ("answers", "instructions", "task"):
+    for path in ("answers", "instructions", "task", "models"):
         parser.add_argument(path, type=Path)
     parser.add_argument("pages", nargs="+", type=Path)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--brief", action="store_true", help="write both briefs")
     modes.add_argument("--check", action="store_true", help="check saved answers")
     options = parser.parse_args(argv, namespace=Options())
-    if not (options.brief or options.check):
-        print("Use --brief or --check. Model launches come later.")
-        return 0
     try:
         workspace = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
         answers = workspace / options.answers
         if options.brief:
             write_briefs(options, answers)
             return 0
-        return check_answers(options, workspace, answers)
-    except (OSError, KeyError, ValueError) as error:
-        print(f"Agent use: {error}", file=sys.stderr)
-        return 2
+        if options.check:
+            return check_saved(options, workspace, answers)
+        return run_agents(options, workspace, answers)
+    except (KeyboardInterrupt, OSError, KeyError, ValueError) as error:
+        print(f"Agent use: {str(error) or 'interrupted'}", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":
