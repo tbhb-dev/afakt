@@ -18,10 +18,13 @@ import (
 )
 
 // testsQuery lists the tests that depend on the changed packages, without the
-// manual ones, and every domain test that depends on them.
+// manual ones, and every domain test that depends on them. The universe of the
+// search is the tests, and it must not be //...: Bazel then loads what every
+// target needs, and downloads gigabytes of tools for every platform.
 const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) in " +
-	"(kind('go_test rule', rdeps(//..., $changed)) " +
-	`except attr(tags, '(^\[|, )manual(, |\]$)', //...)) ` +
+	"let tests = kind('go_test rule', //...) " +
+	`except attr(tags, '(^\[|, )manual(, |\]$)', //...) in ` +
+	"(rdeps($tests, $changed) intersect $tests) " +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
 
 // profileOf names a test's profile, below Bazel's execution root. A test with a

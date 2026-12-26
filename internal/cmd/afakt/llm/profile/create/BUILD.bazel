@@ -23,6 +23,7 @@ go_library(
 go_test(
     name = "create_test",
     srcs = ["create_test.go"],
+    data = ["testdata/agy"],
     visibility = ["//:__pkg__"],
     deps = [
         ":create",

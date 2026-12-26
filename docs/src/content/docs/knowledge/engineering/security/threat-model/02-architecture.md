@@ -30,7 +30,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 | GitHub's API | GitHub | Says whose a packages token is, and what it can do |
 | `sigstore` | The project behind it | Publishes the keys for checking who signed an image |
-| Model provider | Anthropic or OpenAI | Answers model requests |
+| Model provider | Anthropic, OpenAI, or Google | Answers model requests |
 | Servers on the internet | Anyone | Answer the programs in the guest |
 | Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
 
@@ -56,7 +56,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Guest to the supervisor | One virtual socket connection for each boot, with Transport Layer Security (TLS) 1.3 and HTTP/2. The guest dials it. Each side accepts only the other one's certificate for this boot. The supervisor then closes the port |
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
-| `afakt-server` to the model provider | HTTPS to `api.anthropic.com` for Claude Code or `chatgpt.com` for Codex, with the user's credential |
+| `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses. The programs in the guest choose the protocol and check the other side |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
 | `afakt-server` to the registry | HTTPS to `ghcr.io`, with the packages token |

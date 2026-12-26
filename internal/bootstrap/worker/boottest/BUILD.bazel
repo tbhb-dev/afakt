@@ -15,7 +15,6 @@ go_test(
         "create_test.go",
         "retention_test.go",
         "vz_darwin_test.go",
-        "workload_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [

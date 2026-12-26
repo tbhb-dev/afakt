@@ -37,6 +37,7 @@ import (
 const (
 	agentAlpha    = "alpha"
 	agentBeta     = "beta"
+	bootFailure   = "boot"
 	cancelRun     = "cancel-run"
 	agentDeadline = "deadline"
 	agentLost     = "lost"

@@ -22,12 +22,12 @@ x-afakt-requirements:
   - id: off-without-address
     text: Without an address from the user, afakt doesn't connect to a collector.
     evidence:
-      - test: internal/support/telemetry/telemetry_test.go#TestSend
+      - test: internal/support/telemetry/telemetry_test.go#TestNoConnection
         shows: stand-in
   - id: off-with-broken-address
     text: With an address that isn't an HTTP or HTTPS URL, afakt doesn't connect to a collector.
     evidence:
-      - test: internal/support/telemetry/telemetry_test.go#TestSend
+      - test: internal/support/telemetry/telemetry_test.go#TestNoConnection
         shows: stand-in
   - id: no-error-text
     text: A record of a failed call has the name of the fault instead of the error's text.
@@ -55,8 +55,8 @@ A record has a fixed set of fields. The user's input fills one of them, with the
 
 | What must be true | Tests |
 | --- | --- |
-| Without an address from the user, afakt doesn't connect to a collector. | `TestSend` |
-| With an address that isn't an HTTP or HTTPS URL, afakt doesn't connect to a collector. | `TestSend` |
+| Without an address from the user, afakt doesn't connect to a collector. | `TestNoConnection` |
+| With an address that isn't an HTTP or HTTPS URL, afakt doesn't connect to a collector. | `TestNoConnection` |
 | A record of a failed call has the name of the fault instead of the error's text. | `TestTelemetry` |
 | A record doesn't have the name of the image or the workload's ID. | None |
 

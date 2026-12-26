@@ -296,22 +296,6 @@ func TestFullMemory(t *testing.T) {
 	}
 }
 
-type ledger struct {
-	action workload.Action
-	state  workload.LeaseState
-}
-
-func (record *ledger) RecordLease(
-	_ context.Context,
-	lease workload.Lease,
-	action workload.Action,
-) error {
-	record.action = action
-	record.state = lease.State
-
-	return nil
-}
-
 func supervisor(t *testing.T, provider vmprovider.Provider) *os.Process {
 	t.Helper()
 
@@ -345,31 +329,67 @@ func supervisor(t *testing.T, provider vmprovider.Provider) *os.Process {
 func TestCrash(t *testing.T) {
 	provider, spec := vzFixture(t)
 
-	var record ledger
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
 
-	var limits app.Limits
-
-	session, err := app.Create(t.Context(), provider, &record, t.Name(), 1, spec, limits)
-	if err != nil || session == nil {
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
 		return
 	}
 
-	defer func() { _ = session.Revoke(context.Background()) }()
+	defer func() { _ = guest.Kill(context.Background()) }()
 
-	_, err = session.Start(t.Context(), "running", shell("sleep 60"), io.Discard, io.Discard)
-	check(t, err)
-	child := supervisor(t, provider)
-	check(t, child.Kill())
-	check(t, session.Wait())
-
-	if record.action != workload.Crash || record.state != workload.Terminated {
-		t.Fatal(record)
+	watcher, ok := guest.(interface{ Done() <-chan struct{} })
+	if !ok {
+		t.Fatal("guest does not expose Done")
 	}
 
+	proc, err := guest.Start(ctx, shell("sleep 60"), io.Discard, io.Discard)
+	if err != nil || proc == nil {
+		t.Fatalf("start failed: %v", err)
+
+		return
+	}
+
+	child := supervisor(t, provider)
+	check(t, child.Kill())
+	awaitCrash(ctx, t, watcher.Done(), proc)
+
+	// For an unmanaged guest, reap removes the folder before closing Done.
 	checkEmptyState(t, provider)
-	t.Log("killed", child.Pid, "parent", os.Getpid(), record, "no disks")
+
+	// Kill only verifies nothing remained on disk; reap removed the files.
+	check(t, guest.Kill(ctx))
+	checkEmptyState(t, provider)
+	t.Log("killed", child.Pid, "parent", os.Getpid(), "no disks")
+}
+
+func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc port.Process) {
+	t.Helper()
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("guest did not report supervisor exit:", ctx.Err())
+	}
+
+	waitErr := make(chan error, 1)
+
+	go func() {
+		_, err := proc.Wait()
+		waitErr <- err
+	}()
+
+	select {
+	case err := <-waitErr:
+		if err == nil {
+			t.Fatal("command succeeded after supervisor crash")
+		}
+	case <-ctx.Done():
+		t.Fatal("command hung after supervisor crash:", ctx.Err())
+	}
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.

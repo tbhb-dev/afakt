@@ -5,8 +5,6 @@
 // caller specification isn't checked for meaning.
 package workload
 
-import "time"
-
 // Workload is a guest resource with its own lifecycle and lease generation.
 type Workload struct {
 	ID, WorkspaceID string
@@ -41,16 +39,15 @@ type Owner struct {
 	Generation uint64 `json:"generation"`
 }
 
-// WorkloadSpec describes the requested guest and lease limits.
+// WorkloadSpec describes the requested guest.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
-	Owner            Owner `json:"-"` // Adoption must match the immutable boot record.
-	ImageRef         string
-	Workspace        *Workspace // nil requests a blank disk.
-	Resources        Resources
-	Egress           EgressMode
-	DeclaredPorts    []uint16
-	TTL, IdleTimeout time.Duration // Zero disables the corresponding deadline.
-	Labels           map[string]string
+	Owner         Owner `json:"-"` // Adoption must match the immutable boot record.
+	ImageRef      string
+	Workspace     *Workspace // nil requests a blank disk.
+	Resources     Resources
+	Egress        EgressMode
+	DeclaredPorts []uint16
+	Labels        map[string]string
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted,
 	// unless ImageCommand is set.
@@ -98,12 +95,8 @@ type ExposedPort struct {
 	Authorized bool
 }
 
-type (
-	// Exit reports a completed command.
-	Exit struct{ Code int }
-	// LeaseExpired identifies a lease that hit its deadline.
-	LeaseExpired struct{ LeaseID string }
-)
+// Exit reports a completed command.
+type Exit struct{ Code int }
 
 // TerminalSize gives the dimensions of a terminal.
 type TerminalSize struct{ Rows, Columns uint16 }

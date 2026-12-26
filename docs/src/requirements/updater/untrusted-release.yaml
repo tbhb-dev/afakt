@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvth7f3gthz3rhej3x9db
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a release has no valid signature from afakt's own release process, or a file differs from the signed one
+  system: updater
+  shall: install nothing from that release, and say why
+x-afakt-reason: Whoever can change a download could otherwise run their own program on every computer with afakt.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  changed-file:
+    method: test
+    level: part
+    shows: Somebody changes one byte of a release. `afaktup install` fails, the error says that the file isn't the signed one, and the installed version stays.
+  no-signature:
+    method: test
+    level: part
+    shows: Without a signature on the release, `afaktup install` fails and says so, before it downloads the programs.
+  other-signer:
+    method: test
+    level: part
+    shows: A release has a valid signature from somebody else. `afaktup install` refuses it.
+  right-signature:
+    method: test
+    level: part
+    shows: The same release with its own signature installs.

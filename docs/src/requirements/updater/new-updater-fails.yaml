@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqvyvk5edktpk365waac2tb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the new `afaktup` can't check for a release
+  system: updater
+  shall: keep the old `afaktup`, and still change `afakt` to the new version
+x-afakt-reason: A broken `afaktup` couldn't install its own repair, and somebody would have to visit each computer.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  broken-updater:
+    method: test
+    level: part
+    shows: The new `afaktup` starts and can't find a release. After `afaktup install`, `afaktup version` prints the old version and `afakt version` the new one. The next release then replaces both.
+  both-work:
+    method: test
+    level: part
+    shows: Both new programs work. After `afaktup install`, both commands print the new version.
