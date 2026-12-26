@@ -17,6 +17,8 @@ rules/**/workspace.json -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.svg -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.png binary linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text linguist-generated
+# Converted from tokens.json; //design/packages/tokens:equal_test compares the two until the switch.
+design/packages/tokens/*.tokens.json linguist-generated
 internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof

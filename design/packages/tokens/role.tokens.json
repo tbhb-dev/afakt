@@ -1,0 +1,1670 @@
+{
+  "role": {
+    "gray": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.slate.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.slate.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.slate.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.slate.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.slate.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.slate.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.slate.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.slate.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.slate.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.slate.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.slate.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.slate.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.slate.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.slate.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.slate.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.slate.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.slate.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.slate.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.slate.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.slate.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.slate.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.slate.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.slate.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.slate.a12}"
+      }
+    },
+    "accent": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.cyan.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.cyan.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.cyan.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.cyan.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.cyan.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.cyan.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.cyan.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.cyan.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.cyan.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.cyan.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.cyan.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.cyan.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.cyan.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.cyan.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.cyan.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.cyan.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.cyan.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.cyan.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.cyan.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.cyan.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.cyan.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.cyan.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.cyan.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.cyan.a12}"
+      }
+    },
+    "alarm-now": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.red.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.red.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.red.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.red.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.red.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.red.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.red.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.red.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.red.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.red.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.red.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.red.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.red.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.red.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.red.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.red.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.red.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.red.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.red.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.red.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.red.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.red.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.red.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.red.a12}"
+      }
+    },
+    "alarm-today": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.amber.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.amber.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.amber.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.amber.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.amber.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.amber.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.amber.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.amber.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.amber.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.amber.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.amber.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.amber.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.amber.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.amber.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.amber.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.amber.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.amber.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.amber.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.amber.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.amber.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.amber.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.amber.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.amber.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.amber.a12}"
+      }
+    },
+    "added": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.blue.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.blue.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.blue.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.blue.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.blue.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.blue.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.blue.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.blue.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.blue.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.blue.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.blue.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.blue.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.blue.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.blue.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.blue.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.blue.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.blue.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.blue.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.blue.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.blue.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.blue.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.blue.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.blue.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.blue.a12}"
+      }
+    },
+    "removed": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.brown.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.brown.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.brown.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.brown.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.brown.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.brown.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.brown.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.brown.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.brown.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.brown.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.brown.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.brown.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.brown.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.brown.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.brown.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.brown.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.brown.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.brown.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.brown.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.brown.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.brown.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.brown.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.brown.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.brown.a12}"
+      }
+    },
+    "series-1": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.blue.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.blue.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.blue.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.blue.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.blue.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.blue.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.blue.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.blue.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.blue.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.blue.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.blue.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.blue.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.blue.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.blue.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.blue.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.blue.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.blue.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.blue.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.blue.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.blue.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.blue.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.blue.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.blue.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.blue.a12}"
+      }
+    },
+    "series-2": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.teal.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.teal.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.teal.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.teal.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.teal.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.teal.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.teal.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.teal.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.teal.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.teal.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.teal.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.teal.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.teal.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.teal.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.teal.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.teal.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.teal.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.teal.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.teal.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.teal.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.teal.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.teal.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.teal.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.teal.a12}"
+      }
+    },
+    "series-3": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.iris.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.iris.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.iris.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.iris.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.iris.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.iris.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.iris.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.iris.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.iris.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.iris.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.iris.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.iris.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.iris.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.iris.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.iris.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.iris.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.iris.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.iris.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.iris.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.iris.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.iris.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.iris.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.iris.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.iris.a12}"
+      }
+    },
+    "series-4": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.brown.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.brown.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.brown.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.brown.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.brown.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.brown.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.brown.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.brown.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.brown.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.brown.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.brown.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.brown.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.brown.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.brown.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.brown.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.brown.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.brown.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.brown.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.brown.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.brown.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.brown.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.brown.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.brown.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.brown.a12}"
+      }
+    },
+    "series-5": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.grass.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.grass.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.grass.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.grass.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.grass.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.grass.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.grass.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.grass.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.grass.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.grass.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.grass.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.grass.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.grass.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.grass.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.grass.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.grass.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.grass.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.grass.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.grass.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.grass.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.grass.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.grass.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.grass.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.grass.a12}"
+      }
+    },
+    "syntax-blue": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.blue.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.blue.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.blue.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.blue.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.blue.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.blue.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.blue.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.blue.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.blue.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.blue.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.blue.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.blue.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.blue.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.blue.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.blue.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.blue.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.blue.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.blue.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.blue.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.blue.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.blue.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.blue.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.blue.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.blue.a12}"
+      }
+    },
+    "syntax-teal": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.teal.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.teal.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.teal.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.teal.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.teal.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.teal.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.teal.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.teal.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.teal.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.teal.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.teal.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.teal.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.teal.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.teal.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.teal.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.teal.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.teal.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.teal.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.teal.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.teal.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.teal.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.teal.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.teal.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.teal.a12}"
+      }
+    },
+    "syntax-iris": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.iris.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.iris.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.iris.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.iris.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.iris.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.iris.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.iris.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.iris.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.iris.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.iris.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.iris.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.iris.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.iris.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.iris.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.iris.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.iris.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.iris.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.iris.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.iris.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.iris.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.iris.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.iris.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.iris.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.iris.a12}"
+      }
+    },
+    "syntax-brown": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.brown.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.brown.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.brown.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.brown.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.brown.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.brown.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.brown.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.brown.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.brown.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.brown.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.brown.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.brown.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.brown.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.brown.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.brown.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.brown.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.brown.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.brown.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.brown.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.brown.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.brown.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.brown.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.brown.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.brown.a12}"
+      }
+    },
+    "syntax-grass": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.grass.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.grass.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.grass.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.grass.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.grass.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.grass.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.grass.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.grass.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.grass.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.grass.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.grass.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.grass.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.grass.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.grass.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.grass.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.grass.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.grass.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.grass.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.grass.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.grass.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.grass.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.grass.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.grass.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.grass.a12}"
+      }
+    },
+    "tip": {
+      "1": {
+        "$type": "color",
+        "$value": "{palette.teal.1}"
+      },
+      "2": {
+        "$type": "color",
+        "$value": "{palette.teal.2}"
+      },
+      "3": {
+        "$type": "color",
+        "$value": "{palette.teal.3}"
+      },
+      "4": {
+        "$type": "color",
+        "$value": "{palette.teal.4}"
+      },
+      "5": {
+        "$type": "color",
+        "$value": "{palette.teal.5}"
+      },
+      "6": {
+        "$type": "color",
+        "$value": "{palette.teal.6}"
+      },
+      "7": {
+        "$type": "color",
+        "$value": "{palette.teal.7}"
+      },
+      "8": {
+        "$type": "color",
+        "$value": "{palette.teal.8}"
+      },
+      "9": {
+        "$type": "color",
+        "$value": "{palette.teal.9}"
+      },
+      "10": {
+        "$type": "color",
+        "$value": "{palette.teal.10}"
+      },
+      "11": {
+        "$type": "color",
+        "$value": "{palette.teal.11}"
+      },
+      "12": {
+        "$type": "color",
+        "$value": "{palette.teal.12}"
+      },
+      "a1": {
+        "$type": "color",
+        "$value": "{palette.teal.a1}"
+      },
+      "a2": {
+        "$type": "color",
+        "$value": "{palette.teal.a2}"
+      },
+      "a3": {
+        "$type": "color",
+        "$value": "{palette.teal.a3}"
+      },
+      "a4": {
+        "$type": "color",
+        "$value": "{palette.teal.a4}"
+      },
+      "a5": {
+        "$type": "color",
+        "$value": "{palette.teal.a5}"
+      },
+      "a6": {
+        "$type": "color",
+        "$value": "{palette.teal.a6}"
+      },
+      "a7": {
+        "$type": "color",
+        "$value": "{palette.teal.a7}"
+      },
+      "a8": {
+        "$type": "color",
+        "$value": "{palette.teal.a8}"
+      },
+      "a9": {
+        "$type": "color",
+        "$value": "{palette.teal.a9}"
+      },
+      "a10": {
+        "$type": "color",
+        "$value": "{palette.teal.a10}"
+      },
+      "a11": {
+        "$type": "color",
+        "$value": "{palette.teal.a11}"
+      },
+      "a12": {
+        "$type": "color",
+        "$value": "{palette.teal.a12}"
+      }
+    }
+  }
+}
