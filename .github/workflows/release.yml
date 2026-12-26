@@ -37,12 +37,11 @@ jobs:
         id: version
         run: .github/release/version.sh >> "$GITHUB_OUTPUT"
 
-  # A release can wait a little for a macOS runner, and a queued pull request
-  # can't. The queue is busy for hours at times, so the release then goes on.
+  # A release can wait for a macOS runner, and a queued pull request can't.
   queue:
     name: Let the merge queue go first
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
       actions: read
       contents: read
@@ -53,7 +52,6 @@ jobs:
       - name: Wait for the merge queue's macOS jobs
         env:
           GH_TOKEN: ${{ github.token }}
-          WAIT_SECONDS: 480
         run: bash .github/merge-queue.sh wait
 
   build:
