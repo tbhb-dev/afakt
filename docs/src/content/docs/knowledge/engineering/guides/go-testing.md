@@ -62,7 +62,7 @@ Seeds find nothing new. For that, a job on `main` fuzzes each target for a minut
 You can do the same for one test file. The first argument is the folder for the findings:
 
 ```sh
-BAZEL=bazelisk .github/fuzz.sh /tmp/fuzz internal/support/wire/wire_test.go
+BAZEL=bazelisk ci/run/fuzz.sh /tmp/fuzz internal/support/wire/wire_test.go
 ```
 
 ## Start the built program

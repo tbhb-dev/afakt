@@ -442,7 +442,7 @@ js_test(
 
 # The code and tests that the control pages name.
 CONTROL_CODE = [
-    "//:.github/workflows/vz.yml",
+    "//.github:workflows/vz.yml",
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
     "//internal/adapter/inbound/guestconn:repo_files",
@@ -556,7 +556,7 @@ js_test(
     entry_point = "vale_alerts.test.mjs",
 )
 
-# CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, beside //:hooks_test.
+# CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, beside //ci/run:hooks_test.
 js_test(
     name = "vale_alerts_check",
     data = ["vale_alerts.mjs"],

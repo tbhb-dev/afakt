@@ -50,7 +50,7 @@ afakt has no program that watches a project between two updates. For `dependenci
 These read afakt's own files:
 
 - `//ci/renovate:renovate_test` fails when a patch update no longer waits 5 days, and when a security update waits or gets another group. It also fails when the hold on `typescript` or `@storybook-astro/framework` disappears, which is a part of `dependencies-008`.
-- `//:zizmor_test` fails on an action without a full commit hash.
+- `//ci/workflows:zizmor_test` fails on an action without a full commit hash.
 - `go_mod_tidy_test` and `go_mod_scan_test` read `rules/go` alone. The first fails when `go.mod` or `go.sum` is stale. The other fails on a retracted, deprecated, or malicious module, and doesn't look for known vulnerabilities.
 
 For `dependencies-007`, `vulnscan` looks up the packages in each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` of the repository, apart from the files in its `left-out.json`. It doesn't run on a schedule yet. That's planned in tbhb-dev/afakt#948. It can't read `images/base-alpine/apk.lock.json`. The Alpine packages there need another scan, and afakt doesn't have one yet. `govulncheck_test`, `pip_audit_test`, and `pnpm_audit_test` find known vulnerabilities too, but CI runs none of them on afakt's own lock files. `lock_cooldown_test` checks that `uv` keeps a lock file with a wait of 5 days, and it uses a sample.

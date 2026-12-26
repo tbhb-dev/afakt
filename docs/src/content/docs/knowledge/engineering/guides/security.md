@@ -37,4 +37,4 @@ The repository is public, so a pushed secret is public too. Replace the credenti
 
 ## Workflows
 
-`//:zizmor_test` looks for unsafe patterns in workflows. It doesn't match action versions to advisories.
+`//ci/workflows:zizmor_test` looks for unsafe patterns in workflows. It doesn't match action versions to advisories.

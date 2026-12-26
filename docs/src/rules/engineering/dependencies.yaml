@@ -131,7 +131,7 @@ x-afakt-rules:
     reason: A moved tag can't change what a build runs.
     verification:
       - method: test
-        program: //:zizmor_test
+        program: //ci/workflows:zizmor_test
         shows: Each `uses:` line in `.github/workflows/` and `.github/actions/` names a full commit hash or a path in this repository.
       - method: inspection
         shows: In the workflows below `rules/repo/baseline/`, each action has a full commit hash or `{{rules_sha}}`, which stands for one.

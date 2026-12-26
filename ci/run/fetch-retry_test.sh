@@ -5,7 +5,7 @@
 # Tests the warm-up helpers with stand-ins for Bazel and sleep.
 set -euo pipefail
 
-script=$PWD/.github/fetch-retry.sh
+script=$PWD/ci/run/fetch-retry.sh
 bin=$TEST_TMPDIR/bin
 log=$TEST_TMPDIR/calls.log
 count=$TEST_TMPDIR/count
@@ -88,7 +88,7 @@ if command -v pwsh >/dev/null; then
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 function Start-Sleep($Seconds) { & sleep $Seconds }
-.github/fetch-retry.ps1 --config=ci "--test_timeout=60,180,300,900" "--@rules_go//go/config:pure" //a:target "arg with spaces"
+ci/run/fetch-retry.ps1 --config=ci "--test_timeout=60,180,300,900" "--@rules_go//go/config:pure" //a:target "arg with spaces"
 exit $LASTEXITCODE
 POWERSHELL
   )
