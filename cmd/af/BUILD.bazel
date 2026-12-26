@@ -124,6 +124,7 @@ linked_test(
         visibility = [
             "//images/base-alpine:__pkg__",
             "//images/base-ubuntu:__pkg__",
+            "//images/workload-agents:__pkg__",
         ],
     )
     for arch in [

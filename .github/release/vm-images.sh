@@ -6,7 +6,9 @@ set -euo pipefail
 # newest: print the version and both digests of the newest build that both VM
 # images have, up to their latest tags, once their signatures verify.
 # check [FILE]: verify the pins in FILE by their digests, without looking up a tag.
-# Both read the commit of a version from the Git history of the current folder.
+# check-hyperv [FILE]: the same for FILE with the one pin of the Hyper-V image,
+# which has a version of its own.
+# All read the commit of a version from the Git history of the current folder.
 repo=ghcr.io/tbhb-dev/afakt-vm-base
 # What sign-image.sh demands. vm-images_test.sh keeps the two files equal.
 identity=https://github.com/tbhb-dev/afakt/.github/workflows/base-images.yml@refs/heads/main
@@ -17,23 +19,28 @@ fail() {
   exit 1
 }
 
-# VERSION AMD64_DIGEST ARM64_DIGEST: base-images.yml signed both images at the
-# commit that the version names.
-verify_pair() {
-  local version=$1 count short commit actual pin arch digest
-  local both="$repo-amd64@$2 and $repo-arm64@$3"
+# VERSION "ARCH DIGEST"...: base-images.yml signed each image at the commit that
+# the version names.
+verify_images() {
+  local version=$1 count short commit actual pin arch digest images=""
+  shift
+  for pin; do
+    images+="${images:+ and }$repo-${pin/ /@}"
+  done
   [[ $version =~ ^v[0-9]+\.[0-9]+\.0-dev\.([0-9]+)_([0-9a-f]{7,40})$ ]] ||
-    fail "Not a development version: $version, of $both"
+    fail "Not a development version: $version, of $images"
   count=${BASH_REMATCH[1]} short=${BASH_REMATCH[2]}
-  [[ $2 =~ ^sha256:[0-9a-f]{64}$ && $3 =~ ^sha256:[0-9a-f]{64}$ ]] ||
-    fail "Not a registry digest in $both, version $version"
+  for pin; do
+    [[ ${pin#* } =~ ^sha256:[0-9a-f]{64}$ ]] ||
+      fail "Not a registry digest in $images, version $version"
+  done
   # A branch or tag with the name of the abbreviation would win over the commit.
   commit=$(git rev-parse --verify --quiet "${short}^{commit}") && [[ $commit == "$short"* ]] ||
-    fail "No single commit $short for version $version, of $both"
+    fail "No single commit $short for version $version, of $images"
   actual=$(git rev-list --count "$commit")
   [[ $actual == "$count" ]] ||
-    fail "Commit $commit is build $actual and not $count: version $version, of $both"
-  for pin in "amd64 $2" "arm64 $3"; do
+    fail "Commit $commit is build $actual and not $count: version $version, of $images"
+  for pin; do
     read -r arch digest <<<"$pin"
     cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" \
       --certificate-github-workflow-sha "$commit" "$repo-$arch@$digest" >/dev/null ||
@@ -70,13 +77,17 @@ newest() {
     | .[0] | "\(.tag) \(.digest) \($b[.tag].digest)"' 2>&1) ||
     fail "Couldn't select a build of $repo-amd64 and $repo-arm64: $selected"
   read -r version amd64 arm64 <<<"$selected"
-  verify_pair "$version" "$amd64" "$arm64"
+  verify_images "$version" "amd64 $amd64" "arm64 $arm64"
   printf 'version=%s\namd64_digest=%s\narm64_digest=%s\n' "$version" "$amd64" "$arm64"
 }
 
+# FILE ARCH...: FILE has one version line, one pin of each ARCH and no other,
+# and the pins verify.
 check() {
-  local file=$1 line version="" amd64="" arm64=""
-  local pin='^ghcr\.io/tbhb-dev/afakt-vm-base-(amd64|arm64)@(sha256:[0-9a-f]{64})$'
+  local file=$1 line version="" pins=()
+  local pin='^ghcr\.io/tbhb-dev/afakt-vm-base-([a-z0-9-]+)@(sha256:[0-9a-f]{64})$'
+  shift
+  local wanted="$*"
   [[ -f $file ]] || fail "No pin file $file"
   while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^#[[:space:]]*version: ]]; then
@@ -85,24 +96,24 @@ check() {
       version=${BASH_REMATCH[1]}
     elif [[ -z ${line//[[:space:]]/} || $line == "#"* ]]; then
       continue
-    elif [[ $line =~ $pin && ${BASH_REMATCH[1]} == amd64 && -z $amd64 ]]; then
-      amd64=${BASH_REMATCH[2]}
-    elif [[ $line =~ $pin && ${BASH_REMATCH[1]} == arm64 && -z $arm64 ]]; then
-      arm64=${BASH_REMATCH[2]}
+    elif [[ $line =~ $pin && " $wanted " == *" ${BASH_REMATCH[1]} "* &&
+      " ${pins[*]-} " != *" ${BASH_REMATCH[1]} "* ]]; then
+      pins+=("${BASH_REMATCH[1]} ${BASH_REMATCH[2]}")
     else
       fail "$file has a line that isn't the one pin of an image: $line"
     fi
   done <"$file"
-  [[ -n $version && -n $amd64 && -n $arm64 ]] ||
-    fail "$file needs a version line and a pin for amd64 and for arm64"
-  verify_pair "$version" "$amd64" "$arm64"
+  [[ -n $version && ${#pins[@]} == "$#" ]] ||
+    fail "$file needs a version line and a pin for ${wanted// / and for }"
+  verify_images "$version" "${pins[@]}"
 }
 
 case ${1:-} in
 newest) newest ;;
-check) check "${2:-internal/adapter/outbound/vmimage/images.txt}" ;;
+check) check "${2:-internal/adapter/outbound/vmimage/images.txt}" amd64 arm64 ;;
+check-hyperv) check "${2:-internal/adapter/outbound/vmimage/hyperv/images.txt}" hyperv-amd64 ;;
 *)
-  echo "usage: vm-images.sh newest | check [FILE]" >&2
+  echo "usage: vm-images.sh newest | check [FILE] | check-hyperv [FILE]" >&2
   exit 2
   ;;
 esac

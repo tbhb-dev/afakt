@@ -59,8 +59,8 @@ func TestJSXAmbiguity(t *testing.T) {
 	page := kbmarkdown.Parse("page.mdx", []byte(src))
 	assertMarkdown(t, page, "https://example.com", "## `<Example note={1}>`")
 
-	if len(page.Headings) != 1 || page.Headings[0].Title != "<Example note={1}>" {
-		t.Fatal(page.Headings)
+	if len(page.Outline.Headings) != 1 || page.Outline.Headings[0].Title != "<Example note={1}>" {
+		t.Fatal(page.Outline.Headings)
 	}
 
 	src = "---\ntitle: Example\n---\n\n<Example note={x > [visible](good.md)}>\n\n## Visible\n"
@@ -117,8 +117,8 @@ func assertMarkdown(t *testing.T, page *kb.Page, link, heading string) {
 	start := strings.Index(src, heading)
 
 	wantSpan := kb.Span{Start: start, End: start + len(heading)}
-	if len(page.Headings) != 1 || page.Headings[0].At != wantSpan {
-		t.Errorf("headings = %v, want span %v", page.Headings, wantSpan)
+	if len(page.Outline.Headings) != 1 || page.Outline.Headings[0].At != wantSpan {
+		t.Errorf("headings = %v, want span %v", page.Outline.Headings, wantSpan)
 	}
 }
 
