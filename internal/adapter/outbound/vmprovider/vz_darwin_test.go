@@ -313,7 +313,14 @@ func checkGuestFinish(t *testing.T, bootErr error) {
 	over := make(chan struct{})
 	defer close(over)
 
-	err := finish(machine, guestThat(saves), newMainExit(), over, nil, func() error { return bootErr })
+	err := finish(
+		machine,
+		guestThat(saves),
+		newMainExit(),
+		over,
+		nil,
+		func() error { return bootErr },
+	)
 	if !errors.Is(err, bootErr) {
 		t.Fatalf("finish after sign-in: %v, want %v", err, bootErr)
 	}
