@@ -23,6 +23,7 @@ cancel-closed.yml:
   Report cancellation of the older preview push run: Reports cancellation requested by the concurrency group.
 ci.yml:
   Turn on Go coverage: Prepares the machine.
+  Trial only, end the Bazel server: A trial that nobody merges.
   Record the memory for a crash report: Watches the runner and checks nothing.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
   Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.

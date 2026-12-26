@@ -444,6 +444,9 @@ jobs:
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
           //test/e2e/bundle:bundle_test
+      - name: Trial only, end the Bazel server
+        if: runner.os == 'macOS'
+        run: (sleep 25; pid=$(cat "$HOME/.bazel/server/server.pid.txt"); kill -9 "$pid") >/dev/null 2>&1 &
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
