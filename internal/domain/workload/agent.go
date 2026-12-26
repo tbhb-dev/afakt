@@ -4,6 +4,7 @@
 package workload
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -56,43 +57,30 @@ type AgentResult struct {
 	Reason     string           `json:"reason"` // Why it didn't succeed, in kebab case.
 }
 
-// LaunchFieldError is an [ErrInvalidLaunch] about one field. It holds nothing of
-// what's in the field, so anyone may see its text.
-type LaunchFieldError struct{ Field, Limit string }
-
-func (e *LaunchFieldError) Error() string { return e.Field + " " + e.Limit }
-
-func (e *LaunchFieldError) Unwrap() error { return ErrInvalidLaunch }
-
-// Validate returns a [LaunchFieldError] for the first field outside its limit.
+// Validate returns an [ErrInvalidLaunch] that names the first field outside its
+// limit. The error doesn't repeat what's in the field.
 func (l AgentLaunch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
 
 	for _, field := range []struct {
-		valid       bool
-		name, limit string
+		valid bool
+		name  string
 	}{
-		{idErr == nil && launchID == l.LaunchID, "launch_id", "must be an agent_launch ID"},
-		{
-			workerName.MatchString(l.Worker), "worker",
-			"must be 1 to 63 of a-z, 0-9, and hyphens, and start with a letter",
-		},
-		{l.Harness == "claude", "harness", "must be claude"},
-		{
-			profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile",
-			"must be claude-code:NAME, with 1 to 63 of a-z, 0-9, and hyphens after a first letter in NAME",
-		},
-		{imageDigest.MatchString(l.ImageDigest), "image_digest", "must be sha256: and 64 of 0-9 and a-f"},
+		{idErr == nil && launchID == l.LaunchID, "launch_id"},
+		{workerName.MatchString(l.Worker), "worker name"},
+		{l.Harness == "claude", "harness"},
+		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
+		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		// claude -p -- ends option parsing, so prompts may start with a hyphen.
 		{
 			len(l.Prompt) <= maxAgentPrompt && utf8.ValidString(l.Prompt) &&
 				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0),
-			"prompt", "must be at most 4096 bytes of UTF-8, not blank, and without a NUL character",
+			"prompt",
 		},
 	} {
 		if !field.valid {
-			return &LaunchFieldError{Field: field.name, Limit: field.limit}
+			return fmt.Errorf("%w: %s", ErrInvalidLaunch, field.name)
 		}
 	}
 

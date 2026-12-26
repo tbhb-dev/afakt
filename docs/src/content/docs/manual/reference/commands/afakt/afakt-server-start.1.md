@@ -109,7 +109,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `prompt`
 : At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
 
-A field that's missing or outside its limit gets status 400 with `invalid-request`. `errors` then has the field's name, and its `detail` says the limit. An unknown or repeated field, or a value that isn't a string, gets the same status without a field's name. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`. No route answers there yet, so the server doesn't return the run's result. No `afakt` command starts a launch yet either.
 

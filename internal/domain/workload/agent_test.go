@@ -49,7 +49,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 		bad   []string
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
-		"worker":      {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
+		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
 		"harness":     {&changed.Harness, []string{"", "codex"}},
 		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
@@ -64,19 +64,12 @@ func TestAgentLaunchValidate(t *testing.T) {
 		for _, value := range check.bad {
 			changed = valid
 			*check.value = value
-			expectFieldError(t, changed, field, value)
+
+			got := changed.Validate()
+			if !errors.Is(got, workload.ErrInvalidLaunch) ||
+				!strings.HasSuffix(fmt.Sprint(got), ": "+field) {
+				t.Errorf("%s %.20q: %v", field, value, got)
+			}
 		}
-	}
-}
-
-func expectFieldError(t *testing.T, launch workload.AgentLaunch, field, value string) {
-	t.Helper()
-
-	got := launch.Validate()
-
-	bad, ok := errors.AsType[*workload.LaunchFieldError](got)
-	if !ok || !errors.Is(got, workload.ErrInvalidLaunch) || bad.Field != field ||
-		fmt.Sprint(got) != field+" "+bad.Limit {
-		t.Errorf("%s %.20q: %v", field, value, got)
 	}
 }

@@ -101,11 +101,9 @@ type ProbeSpec struct {
 	TCP  *int     `json:"tcp,omitzero"`
 }
 
-const typeWorker = "worker"
-
 //nolint:gochecknoglobals // The fixed table defines the workload types and their defaults.
 var defaultRestartPolicies = map[string]RestartPolicy{
-	"empty": "", "agent": "", "job": RestartNever, "app": RestartAlways, typeWorker: RestartAlways,
+	"empty": "", "agent": "", "job": RestartNever, "app": RestartAlways, "worker": RestartAlways,
 }
 
 // resolve fills in missing type-specific defaults without modifying the input.

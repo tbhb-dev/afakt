@@ -77,7 +77,7 @@ func (s SpecDocument) check() error {
 	_, known := defaultRestartPolicies[s.Type]
 	problems.require(known, "/type", "unknown type")
 	problems.require(len(s.Containers) > 0, "/containers", "requires a main container")
-	single := s.holding() || s.Type == typeWorker
+	single := s.holding() || s.Type == "worker"
 	problems.require(
 		!single || len(s.Containers) <= 1,
 		"/containers",
