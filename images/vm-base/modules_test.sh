@@ -37,7 +37,6 @@ pack() {
   gzip -c archive >"packs/$name.cpio.gz"
 }
 pack docker bridge veth
-pack fuse fuse
 pack kvm kvm kvm_intel kvm_amd
 sha256sum packs/* >SHA256SUMS
 echo vmx >proc/cpuinfo
@@ -52,12 +51,16 @@ mv manifest SHA256SUMS
 
 # A bad last pack must prevent even the first insertion.
 cp packs/kvm.cpio.gz original
-cp packs/fuse.cpio.gz packs/kvm.cpio.gz
-if sh "$src/load-modules.sh"; then exit 1; fi
-test ! -e loaded
-grep -qx 0 "$lock"
+cp packs/docker.cpio.gz packs/kvm.cpio.gz
+for cmdline in 'panic=1' 'panic=1 afakt.packs=none'; do
+  echo "$cmdline" >proc/cmdline
+  if sh "$src/load-modules.sh"; then exit 1; fi
+  test ! -e loaded
+  grep -qx 0 "$lock"
+done
 mv original packs/kvm.cpio.gz
-if FAIL_MODULE=fuse sh "$src/load-modules.sh"; then exit 1; fi
+echo panic=1 >proc/cmdline
+if FAIL_MODULE=kvm sh "$src/load-modules.sh"; then exit 1; fi
 grep -qx 0 "$lock"
 
 for pair in vmx:intel svm:amd; do
@@ -67,7 +70,7 @@ for pair in vmx:intel svm:amd; do
   echo "${pair%:*}" >proc/cpuinfo
   : >loaded
   sh "$src/load-modules.sh"
-  printf '%s\n' bridge veth fuse kvm "kvm_${pair#*:}" >expected
+  printf '%s\n' bridge veth kvm "kvm_${pair#*:}" >expected
   cmp expected loaded
   grep -qx 1 "$lock"
 done
@@ -77,26 +80,36 @@ mkdir run
 echo 0 >"$lock"
 : >loaded
 pack gpu virtio_gpu
-sha256sum packs/docker.cpio.gz packs/fuse.cpio.gz packs/gpu.cpio.gz >SHA256SUMS
+sha256sum packs/docker.cpio.gz packs/gpu.cpio.gz >SHA256SUMS
 sh "$src/load-modules.sh"
-printf '%s\n' bridge veth fuse virtio_gpu >expected
+printf '%s\n' bridge veth virtio_gpu >expected
 cmp expected loaded
 grep -qx 1 "$lock"
 
-# Load only the packs that the host names, and fail when one is missing.
-for case in 'fuse:fuse' 'fuse,docker:bridge veth fuse' 'fuse,none:'; do
+# Lock after loading only the named packs. FUSE is built in.
+for selection in 'none:' 'fuse:' 'docker:bridge veth' 'fuse,docker:bridge veth' 'gpu,docker:bridge veth virtio_gpu'; do
   rm -rf run
   mkdir run
   echo 0 >"$lock"
   : >loaded
-  echo "panic=1 afakt.packs=${case%%:*} afakt.work=1" >proc/cmdline
-  if [ -z "${case#*:}" ]; then
-    if sh "$src/load-modules.sh"; then exit 1; fi
-    grep -qx 0 "$lock"
-    continue
-  fi
+  echo "afakt.packs=${selection%%:*} panic=1 afakt.work=1" >proc/cmdline
   sh "$src/load-modules.sh"
-  echo "${case#*:}" | tr ' ' '\n' >expected
+  : >expected
+  if [ -n "${selection#*:}" ]; then
+    printf '%s\n' "${selection#*:}" | tr ' ' '\n' >expected
+  fi
   cmp expected loaded
   grep -qx 1 "$lock"
+done
+
+# Refuse invalid selections before inserting modules or setting the lock.
+rm -rf run
+mkdir run
+echo 0 >"$lock"
+: >loaded
+for selection in none,docker docker,unknown fuse,none fuse,unknown; do
+  echo "panic=1 afakt.packs=$selection" >proc/cmdline
+  if sh "$src/load-modules.sh"; then exit 1; fi
+  test ! -s loaded
+  grep -qx 0 "$lock"
 done

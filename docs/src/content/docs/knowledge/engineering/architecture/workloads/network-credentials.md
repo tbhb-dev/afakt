@@ -167,9 +167,9 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 | Head of a request | 64 KiB, within 10 seconds |
 | Body of a request | 32 MiB. 128 MiB at a time for each workload, and 512 MiB for the server |
 | Upload | 30 seconds without progress, or 5 minutes in total |
-| Supervisor link without a frame from the server | Send an HTTP/2 ping after 15 seconds |
-| Supervisor link read without progress | 30 seconds |
-| Supervisor link write without progress | 30 seconds, including the connection preface |
+| Supervisor connection without a frame from the server | Send an HTTP/2 ping after 15 seconds |
+| Supervisor connection read without progress | 30 seconds |
+| Supervisor connection write without progress | 30 seconds, including the connection preface |
 | Complete provider response head | 4 minutes and 45 seconds from arrival at the gateway, including preparation |
 | Gap in the answer, or a harness that stops reading | 5 minutes |
 | Idle connection of a harness | 60 seconds |

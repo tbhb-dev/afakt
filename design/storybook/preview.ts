@@ -1,6 +1,8 @@
-import { options } from '../accessibility.mjs'
 import '@afakt/tokens'
-import '@afakt/ui'
+import '../packages/ui/Base/Base.css'
+import '../packages/ui/Disabled/Disabled.css'
+import '../packages/ui/Designed/Designed.css'
+import '../packages/ui/Controls/Controls.css'
 import './doc-page.css'
 import { addons } from 'storybook/preview-api'
 import { GLOBALS_UPDATED, SET_GLOBALS } from 'storybook/internal/core-events'
@@ -53,7 +55,6 @@ export default {
   initialGlobals: { mode: 'dark' },
   decorators: [mode],
   parameters: {
-    a11y: { options },
     options: {
       storySort: (a, b) => {
         // List overview pages and examples whose reading order differs from source order.
