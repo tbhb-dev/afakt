@@ -477,7 +477,10 @@ pytest_test(
 python_tool(
     name = "bundle",
     main = ".github/release/bundle.py",
-    visibility = ["//test/e2e/bundle:__pkg__"],
+    visibility = [
+        "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
+    ],
 )
 
 actionlint_test(

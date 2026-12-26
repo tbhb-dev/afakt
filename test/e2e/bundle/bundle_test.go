@@ -34,6 +34,23 @@ func platforms() []string {
 	return []string{"linux_amd64", "linux_arm64", macOS, "windows_amd64"}
 }
 
+// additional are the files of other projects in platform's bundle: the name there,
+// the path below the binaries, and the mode.
+func additional(platform string) [][3]string {
+	if platform != "linux_amd64" {
+		return nil
+	}
+
+	const folder, texts = "cloud-hypervisor/", "cloud-hypervisor-LICENSE-"
+
+	return [][3]string{
+		{"cloud-hypervisor", folder + "cloud-hypervisor-linux_amd64", "755"},
+		{texts + "Apache-2.0", folder + texts + "Apache-2.0", "644"},
+		{texts + "BSD-3-Clause", folder + texts + "BSD-3-Clause", "644"},
+		{texts + "COPYRIGHT", folder + texts + "COPYRIGHT", "644"},
+	}
+}
+
 // virtualizes tells whether the build gives program the entitlement for virtual
 // machines.
 func virtualizes(program string) bool { return program == "afakt" || program == "afakt-workload" }
@@ -107,6 +124,12 @@ func stage(t *testing.T, source, platform string) map[string]string {
 		}
 
 		members[program+suffix] = "755 " + string(read(t, file))
+	}
+
+	for _, extra := range additional(platform) {
+		name, mode := extra[0], extra[2]
+		write(t, filepath.Join(source, extra[1]), name)
+		members[name] = mode + " " + name
 	}
 
 	return members

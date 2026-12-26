@@ -38,6 +38,27 @@ build_targets() {
   done
 }
 
+# The Linux bundle also holds the hypervisor that afakt-workload starts, with the
+# license texts and copyright lines from the sources of the same release.
+add_hypervisor() {
+  local out=out/cloud-hypervisor repos sources program archive name
+  local targets=(@cloud_hypervisor//file @cloud_hypervisor_source//file)
+  bazel build --config=ci "${targets[@]}"
+  repos=$(bazel info output_base)
+  program=$(bazel cquery --config=ci --output=files "${targets[0]}")
+  archive=$(bazel cquery --config=ci --output=files "${targets[1]}")
+  sources=$(mktemp -d)
+  tar -xJf "$repos/$archive" -C "$sources" --strip-components=1 --exclude='*/vendor'
+  mkdir -p "$out"
+  install -m 755 "$repos/$program" "$out/cloud-hypervisor-linux_amd64"
+  for name in Apache-2.0 BSD-3-Clause; do
+    install -m 644 "$sources/LICENSES/$name.txt" "$out/cloud-hypervisor-LICENSE-$name"
+  done
+  grep -rhE '^// (Portions )?Copyright' --include='*.rs' "$sources" |
+    sed 's,^// ,,' | LC_ALL=C sort -u >"$out/cloud-hypervisor-LICENSE-COPYRIGHT"
+  rm -rf "$sources"
+}
+
 # Group targets only when they share the same .bazel-bin configuration.
 # The guest pins its own architecture and Darwin mixes pure Go and cgo.
 case "$(uname -s)" in
@@ -45,6 +66,7 @@ Linux)
   commands=(//cmd/afakt //cmd/afakt-server //cmd/afakt-worker //cmd/afakt-workload //cmd/afaktup)
   build_targets linux_amd64 "${commands[@]}"
   build_targets linux_amd64 //cmd/afakt-guest-init:guest_amd64
+  add_hypervisor
   build_targets linux_arm64 "${commands[@]}"
   build_targets linux_arm64 //cmd/afakt-guest-init
   build_targets windows_amd64 "${commands[@]}"
