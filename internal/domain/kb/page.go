@@ -114,33 +114,24 @@ func (c *Corpus) HasFile(name string) bool {
 	return index < len(c.Files) && strings.HasPrefix(c.Files[index], name)
 }
 
-// The keys under which a page names code.
-const (
-	pathsKey = "x-afakt-paths"
-	codeKey  = "x-afakt-code"
-)
-
 // Paths returns the entries under x-afakt-paths. A folder ends in a slash.
 func (p *Page) Paths() []string {
-	values, _ := p.Data[pathsKey].([]any)
+	values, _ := p.Data["x-afakt-paths"].([]any)
 
 	return stringsIn(values)
 }
 
 // CodeFiles returns the files under x-afakt-code.
 func (p *Page) CodeFiles() []string {
-	entries, _ := p.Data[codeKey].([]any)
+	entries, _ := p.Data["x-afakt-code"].([]any)
 
-	var files []string
-
+	files := make([]any, 0, len(entries))
 	for _, entry := range entries {
 		fields, _ := entry.(map[string]any)
-		if file, ok := fields["file"].(string); ok {
-			files = append(files, file)
-		}
+		files = append(files, fields["file"])
 	}
 
-	return files
+	return stringsIn(files)
 }
 
 // CodeKey returns the key under which the page names the file or folder at name,
@@ -155,12 +146,12 @@ func (p *Page) CodeKey(name string) string {
 
 		below := isFolder && (name == folder || strings.HasPrefix(name, entry))
 		if below || !isFolder && isFile(entry) {
-			return pathsKey
+			return "x-afakt-paths"
 		}
 	}
 
 	if slices.ContainsFunc(p.CodeFiles(), isFile) {
-		return codeKey
+		return "x-afakt-code"
 	}
 
 	return ""

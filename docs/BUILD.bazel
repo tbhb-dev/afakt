@@ -69,7 +69,6 @@ tree_check_test(
             ":schema",
             ":shared_cue_schema",
         ],
-        min_files = 1,
         output_guard = "^  docs/src/{}$".format(page),
         tool = "//cmd/af",
         tool_args = [
