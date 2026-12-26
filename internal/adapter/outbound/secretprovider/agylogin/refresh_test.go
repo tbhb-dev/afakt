@@ -184,9 +184,10 @@ func TestRefreshRun(t *testing.T) {
 
 	if !slices.Equal(names, []string{
 		"AGY_CLI_DISABLE_AUTO_UPDATE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
-		"HOME", "LANG", "PATH", "TMPDIR",
+		"AGY_UNIFIED_LOGIN", "HOME", "LANG", "PATH", "TMPDIR",
 	}) || !strings.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true\n") ||
 		!strings.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n") ||
+		!strings.Contains(env, "AGY_UNIFIED_LOGIN=0\n") ||
 		!strings.Contains(env, "HOME="+home+"\n") {
 		t.Fatalf("environment: %q", env)
 	}

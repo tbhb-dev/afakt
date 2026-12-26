@@ -104,9 +104,11 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	// The second variable keeps the run from replacing the person's program.
+	// The second variable keeps the run from replacing the person's program, and the third
+	// asks agy for the older sign-in that works in a workload.
 	_, _, _ = tool.Output(run, home, []string{ //nolint:dogsled // Only the file says what happened.
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+		"AGY_UNIFIED_LOGIN=0",
 	}, "models")
 
 	return renewed(old, unifiedPath, oldPath)

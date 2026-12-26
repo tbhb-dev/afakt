@@ -5,7 +5,7 @@
 # which works in a workload.
 d="$HOME/.gemini/antigravity-cli" && mkdir -p "$d" || exit
 if [ "${AGY_UNIFIED_LOGIN:-}" = 0 ]; then
-  echo '{"token":"old"}' >"$d/antigravity-oauth-token"
+	echo '{"token":"old"}' >"$d/antigravity-oauth-token"
 else
-  echo '{"token":"new","unified":true}' >"$d/antigravity-oauth-token-unified"
+	echo '{"token":"new","unified":true}' >"$d/antigravity-oauth-token-unified"
 fi
