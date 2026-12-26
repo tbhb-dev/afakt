@@ -29,6 +29,7 @@ python_tool(
 stage_rules(
     name = "rule_files",
     srcs = RULE_FILES,
+    visibility = ["//ci/renovate:__pkg__"],
 )
 
 filegroup(
@@ -74,6 +75,7 @@ repo_layout_test(
         ".vale",
         "LICENSES",
         "api",
+        "ci",
         "cmd",
         "deploy",
         "design",
@@ -192,47 +194,6 @@ go_fix_test(
 )
 
 pytest_test(
-    name = "renovate_test",
-    srcs = [
-        ".github/workflows/ci.yml",
-        ".github/workflows/renovate.yml",
-        "MODULE.bazel",
-        "mise.lock",
-        "mise.toml",
-        "renovate.json5",
-        "renovate_validator_test.sh",
-        "test_renovate.py",
-        ":rule_files",
-        "//internal/adapter/outbound/vmimage:images.txt",
-    ],
-    args = ["test_renovate.py"],
-    coverage = ["test_renovate"],
-)
-
-sh_test(
-    name = "renovate_approval_test",
-    size = "small",
-    srcs = [".github/renovate-approval_test.sh"],
-    data = [
-        ".github/renovate-approval.jq",
-        ".github/renovate-approval.sh",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-# Hosted Linux runners provide Docker. Keep the daemon access local.
-sh_test(
-    name = "renovate_validator_test",
-    srcs = ["renovate_validator_test.sh"],
-    data = ["renovate.json5"],
-    tags = [
-        "no-remote",
-        "no-sandbox",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
     name = "cancel_dropped_test",
     srcs = [
         ".github/workflows/ci.yml",
@@ -267,13 +228,13 @@ pytest_test(
         ".github/actions/affected-targets/action.yml",
         ".github/actions/ci-conclusion/action.yml",
         ".github/choose-jobs.sh",
-        ".github/release/bundle.py",
-        ".github/release/latest-build.sh",
-        ".github/release/push-built.sh",
-        ".github/release/push-tag.sh",
-        ".github/release/sign-image.sh",
-        ".github/release/version.sh",
         "test_workflow_bases.py",
+        "//ci/release:bundle.py",
+        "//ci/release:latest-build.sh",
+        "//ci/release:push-built.sh",
+        "//ci/release:push-tag.sh",
+        "//ci/release:sign-image.sh",
+        "//ci/release:version.sh",
     ] + glob(
         [
             ".github/workflows/*.yml",
@@ -283,30 +244,6 @@ pytest_test(
     ),
     args = ["test_workflow_bases.py"],
     coverage = ["test_workflow_bases"],
-)
-
-genrule(
-    name = "oras",
-    testonly = True,
-    srcs = select({
-        "@platforms//cpu:arm64": ["@oras_linux_arm64//:oras"],
-        "//conditions:default": ["@oras_linux_amd64//:oras"],
-    }),
-    outs = ["third_party_tools/oras"],
-    cmd = "cp $< $@",
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "push_built_test",
-    srcs = [
-        ".github/release/push-built.sh",
-        "test_push_built.py",
-        ":oras",
-    ],
-    args = ["test_push_built.py"],
-    coverage = ["test_push_built"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 pytest_test(
@@ -323,22 +260,6 @@ pytest_test(
     ),
     args = ["test_outside_bazel.py"],
     coverage = ["test_outside_bazel"],
-)
-
-pytest_test(
-    name = "release_bundle_test",
-    srcs = [
-        ".github/release/build.sh",
-        ".github/release/bundle.py",
-        ".github/release/macos-sign.sh",
-        ".github/workflows/prune.yml",
-        ".github/workflows/release.yml",
-        "LICENSE",
-        "test_release_bundles.py",
-        "//cmd/afakt-workload:sign.sh",
-    ],
-    args = ["test_release_bundles.py"],
-    coverage = ["test_release_bundles"],
 )
 
 sh_test(
@@ -365,75 +286,6 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-sh_test(
-    name = "release_images_test",
-    size = "small",
-    srcs = [".github/release/images_test.sh"],
-    args = ["$(rootpath //images/vm-base:program_packages)"],
-    data = [
-        ".github/release/latest-build.sh",
-        ".github/release/module_signatures.py",
-        ".github/release/prepare-vm-base.sh",
-        ".github/release/push-built.sh",
-        ".github/release/select-image.sh",
-        ".github/release/sign-image.sh",
-        ".github/release/verify_vm.py",
-        ".github/release/version.sh",
-        "//images/vm-base:program_packages",
-        "//images/vm-base:programs",  # So that CI selects the test when their packages change.
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_hold_test",
-    size = "small",
-    srcs = [".github/release/hold_test.sh"],
-    data = [".github/release/hold.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_push_tag_test",
-    size = "small",
-    srcs = [".github/release/push-tag_test.sh"],
-    data = [".github/release/push-tag.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "vm_images_test",
-    size = "small",
-    srcs = [".github/release/vm-images_test.sh"],
-    data = [
-        ".github/release/sign-image.sh",
-        ".github/release/vm-images.sh",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_version_test",
-    size = "small",
-    srcs = [".github/release/version_test.sh"],
-    data = [".github/release/version.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "prune_bases_test",
-    srcs = [
-        ".github/release/prune.py",
-        ".github/release/prune_bases.py",
-        ".github/release/test_prune_bases.py",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
-        "//internal/adapter/outbound/vmimage:hyperv/images.txt",
-        "//internal/adapter/outbound/vmimage:images.txt",
-    ],
-    args = [".github/release/test_prune_bases.py"],
-    coverage = ["prune_bases"],
-)
-
 pytest_test(
     name = "previews_test",
     srcs = [
@@ -451,45 +303,6 @@ pytest_test(
     args = [".github/previews/test_previews.py"],
     # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
     coverage = None,
-)
-
-pytest_test(
-    name = "release_prune_test",
-    srcs = [
-        ".github/release/prune.py",
-        "test_release_prune.py",
-    ],
-    args = ["test_release_prune.py"],
-    coverage = ["prune"],
-)
-
-python_tool(
-    name = "bundle",
-    main = ".github/release/bundle.py",
-    visibility = ["//test/e2e/bundle:__pkg__"],
-)
-
-genrule(
-    name = "release_cloud_hypervisor",
-    srcs = [
-        "@cloud_hypervisor//file",
-        "@cloud_hypervisor_arm64//file",
-        "@cloud_hypervisor_licenses//:Apache-2.0.txt",
-        "@cloud_hypervisor_licenses//:BSD-3-Clause.txt",
-    ],
-    outs = [
-        "cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0",
-        "cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause",
-        "cloud-hypervisor/cloud-hypervisor-linux_amd64",
-        "cloud-hypervisor/cloud-hypervisor-linux_arm64",
-    ],
-    cmd = """
-        cp $(location @cloud_hypervisor_licenses//:Apache-2.0.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0)
-        cp $(location @cloud_hypervisor_licenses//:BSD-3-Clause.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause)
-        cp $(location @cloud_hypervisor//file) $(location cloud-hypervisor/cloud-hypervisor-linux_amd64)
-        cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
-    """,
-    tags = ["manual"],
 )
 
 actionlint_test(
@@ -628,6 +441,21 @@ exports_files([
     "third_party/zig-downloader.cfg",
 ])
 
+# For the tests in ci, which read these.
+exports_files(
+    [
+        ".github/workflows/ci.yml",
+        ".github/workflows/prune.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/renovate.yml",
+        "LICENSE",
+        "mise.lock",
+        "mise.toml",
+        "renovate.json5",
+    ],
+    visibility = ["//ci:__subpackages__"],
+)
+
 # For the tests in .vale and test, which read these.
 exports_files(
     [
@@ -662,6 +490,7 @@ exports_files(
 exports_files(
     ["MODULE.bazel"],
     visibility = [
+        "//ci/renovate:__pkg__",
         "//images/vm-base:__pkg__",
         "@afakt_rules//repo/tests:__pkg__",
     ],
@@ -862,38 +691,6 @@ sh_test(
         "@rules_go//go",
     ],
     tags = ["requires-network"],
-)
-
-# Signing requires a fresh OIDC token and the runner's native trust store.
-sh_test(
-    name = "signature_test",
-    size = "large",
-    timeout = "eternal",
-    srcs = [".github/sign.sh"],
-    args = ["$(rootpath //cmd/afakt)"],
-    data = ["//cmd/afakt"],
-    tags = [
-        "local",
-        "manual",
-        "no-cache",
-        "requires-network",
-    ],
-)
-
-# It makes keychains of its own, which the sandbox refuses, and asks Apple for
-# the time of each signature.
-sh_test(
-    name = "macos_sign_test",
-    srcs = [".github/release/macos-sign_test.sh"],
-    data = [
-        ".github/release/macos-sign.sh",
-        "//images/vm-base:vz.plist",
-    ],
-    tags = [
-        "local",
-        "requires-network",
-    ],
-    target_compatible_with = ["@platforms//os:macos"],
 )
 
 HOOK_TOOLS = select({

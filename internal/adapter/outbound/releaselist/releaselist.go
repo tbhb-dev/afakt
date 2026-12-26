@@ -85,7 +85,7 @@ type entry struct {
 // check refuses a release that hosts must not trust.
 func (r Release) check() error {
 	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
-	// The platforms that .github/release/bundle.py packs.
+	// The platforms that ci/release/bundle.py packs.
 	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
 
 	for field, missing := range map[string]bool{

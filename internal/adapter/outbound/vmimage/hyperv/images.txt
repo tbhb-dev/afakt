@@ -5,6 +5,6 @@
 # own version, apart from the pair in ../images.txt, and a person changes it.
 #
 # Take the digest of the image with the tag latest, and its version tag. CI
-# checks the signature with .github/release/vm-images.sh check-hyperv.
+# checks the signature with ci/release/vm-images.sh check-hyperv.
 # version: v0.1.0-dev.5605_fc00318
 ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@sha256:bd276d859c1ad0f7ab1302c0a90796fd0b5da141f5a7addbbc51a2049aacd8e9

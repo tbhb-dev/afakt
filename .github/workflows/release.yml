@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - name: Choose the release version
         id: version
-        run: .github/release/version.sh >> "$GITHUB_OUTPUT"
+        run: ci/release/version.sh >> "$GITHUB_OUTPUT"
 
   # A release can wait for a macOS runner, and a queued pull request can't.
   queue:
@@ -83,7 +83,7 @@ jobs:
         timeout-minutes: ${{ runner.os == 'macOS' && 15 || 30 }}
         run: |
           trap 'echo "$RUNNER_OS build time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          .github/release/build.sh "$VERSION"
+          ci/release/build.sh "$VERSION"
           if [[ $RUNNER_OS == Linux ]]; then
             # A call of its own, without --platforms, so .bazel-bin holds the image.
             bazel test --config=ci --remote_download_outputs=toplevel --stamp --embed_label="$VERSION" \
@@ -134,7 +134,7 @@ jobs:
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
-        run: .github/release/macos-sign.sh release out
+        run: ci/release/macos-sign.sh release out
       # Name the files, so nothing else from the build reaches publish.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -187,7 +187,7 @@ jobs:
           git config user.name 'afakt release'
           git config user.email release@afakt
           git config gpg.format ssh
-          git config gpg.ssh.allowedSignersFile "$PWD/.github/release/allowed_signers"
+          git config gpg.ssh.allowedSignersFile "$PWD/ci/release/allowed_signers"
           git -c user.signingkey="$key" tag -s "$VERSION" -m "$VERSION"
           git verify-tag "$VERSION"
       - name: Set up cosign
@@ -217,7 +217,7 @@ jobs:
             (cd "$dir" && "$(go env GOPATH)/bin/oras" push "ghcr.io/tbhb-dev/${dir##*/}:$IMAGE" ./*)
           done
           gopath=$(go env GOPATH)
-          PATH="$gopath/bin:$PATH" .github/release/push-built.sh \
+          PATH="$gopath/bin:$PATH" ci/release/push-built.sh \
             "$RUNNER_TEMP/server-image" "$SERVER_IMAGE_DIGEST" \
             "ghcr.io/tbhb-dev/afakt-server:$IMAGE"
       # The bundles stay outside out/, which holds only what the build made.
@@ -227,7 +227,7 @@ jobs:
           oras="$(go env GOPATH)/bin/oras"
           ref="ghcr.io/tbhb-dev/afakt-bundle:$IMAGE"
           dir="$RUNNER_TEMP/bundles"
-          python3 .github/release/bundle.py out LICENSE "$dir"
+          python3 ci/release/bundle.py out LICENSE "$dir"
           cd "$dir"
           layers=()
           for file in *.tar.gz; do
@@ -252,7 +252,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
-          .github/release/push-tag.sh "$VERSION"
+          ci/release/push-tag.sh "$VERSION"
 
   # GITHUB_TOKEN pushes do not start another push workflow.
   prune:
@@ -280,4 +280,4 @@ jobs:
       - name: Wait until 20 minutes after the run began
         env:
           STARTED: ${{ needs.version.outputs.started }}
-        run: .github/release/hold.sh "$STARTED"
+        run: ci/release/hold.sh "$STARTED"

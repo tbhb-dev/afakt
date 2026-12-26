@@ -40,7 +40,7 @@ def test_windows_workspace_status_override() -> None:
         (
             "Build, sign and verify afakt",
             "runner.os == 'Windows'",
-            "//:signature_test",
+            "//ci/release:signature_test",
             2,
         ),
     ],

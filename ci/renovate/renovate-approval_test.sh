@@ -3,8 +3,8 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# shellcheck source=.github/renovate-approval.sh disable=SC1091
-source .github/renovate-approval.sh
+# shellcheck source=ci/renovate/renovate-approval.sh disable=SC1091
+source ci/renovate/renovate-approval.sh
 # shellcheck disable=SC2016
 check() { rule "$1" -e >/dev/null; }
 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

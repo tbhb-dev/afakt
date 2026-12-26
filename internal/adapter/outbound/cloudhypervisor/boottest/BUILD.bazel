@@ -6,10 +6,13 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# The root package's go_fix_test loads the embed.
+# The root package's go_fix_test loads the embed, and prune_bases_test checks the pins.
 exports_files(
     ["images.txt"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/release:__pkg__",
+    ],
 )
 
 # It needs bubblewrap, /dev/kvm, Landlock ABI 8 and the network,

@@ -30,11 +30,11 @@ SIGNING_ACTIONS = {
 # Whole lines, so that nothing hides behind a pipe, a substitution or a wrapper.
 SIGNING_LINES = {
     'repo="ghcr.io/tbhb-dev/afakt-$IMAGE"',
-    "version=$(.github/release/version.sh | sed -n 's/^image=//p')",
+    "version=$(ci/release/version.sh | sed -n 's/^image=//p')",
     'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin',
-    '.github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"',
+    'ci/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"',
     "if [[ -z $DIGEST ]]; then exit 0; fi",
-    '.github/release/sign-image.sh "$repo" "$DIGEST" "$version"',
+    'ci/release/sign-image.sh "$repo" "$DIGEST" "$version"',
     "if [[ -f $RUNNER_TEMP/vm-base/version ]]; then",
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
@@ -48,10 +48,7 @@ SIGNING_LINES = {
     ),
     '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
-    (
-        '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
-        '"$digest" "$VERSION"'
-    ),
+    ('ci/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"'),
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
@@ -82,9 +79,9 @@ KNOWN_BUILDERS = {
     "release.yml:publish": {"go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
     "base-images.yml:vm-base-publish": {
-        'openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")',
+        'openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")',
         (
-            "PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "
+            "PATH=$openssl:$PATH ci/release/prepare-vm-base.sh publish "
             '"$RUNNER_TEMP/vm-base" \\'
         ),
         '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
@@ -445,7 +442,7 @@ def test_only_main_image_publishers_can_sign() -> None:
         assert job["environment"] == "image-signing"
         runs = "".join(step.get("run", "") for step in job["steps"])
         # Only sign-image.sh moves latest, after it verifies.
-        assert ".github/release/sign-image.sh" in runs
+        assert "ci/release/sign-image.sh" in runs
         assert "latest" not in runs
 
 
@@ -459,7 +456,7 @@ def test_pruning_images_only_lists_them() -> None:
     # A deleted signature can't be made again, so deleting waits for the operator's yes.
     assert job["permissions"] == {"contents": "read", "packages": "read"}
     run = job["steps"][-1]["run"]
-    assert run.endswith("\npython3 .github/release/prune_bases.py --dry-run\n")
+    assert run.endswith("\npython3 ci/release/prune_bases.py --dry-run\n")
     assert run.count("prune_bases.py") == 1
 
 
@@ -545,7 +542,7 @@ def test_no_job_that_can_sign_runs_a_build() -> None:
                 found[key] = names
     assert found == KNOWN_BUILDERS
     for script in SIGNING_SCRIPTS:
-        text = Path(".github/release", script).read_text()
+        text = Path("ci/release", script).read_text()
         assert not BUILD_COMMAND.findall(re.sub(r"(?m)^\s*#.*$", "", text)), script
 
 
@@ -554,12 +551,12 @@ def test_no_job_that_can_sign_runs_a_build() -> None:
     [
         {"steps": [{"run": "bazel build //images/base-alpine:index"}]},
         {"steps": [{"run": "make install"}]},
-        {"steps": [{"run": ".github/release/build.sh v1"}]},
+        {"steps": [{"run": "ci/release/build.sh v1"}]},
         {"steps": [{"uses": "docker/build-push-action@abc"}]},
         {"uses": "./.github/workflows/build.yml"},
         {"steps": [{"run": "pip install build"}]},
         {"steps": [{"run": "just build"}]},
-        {"steps": [{"run": ".github/release/build"}]},
+        {"steps": [{"run": "ci/release/build"}]},
         {"steps": [{"run": 'echo "version=$version" >> "$GITHUB_OUTPUT"; just'}]},
         {"steps": [{"run": "fi", "shell": "just {0}"}]},
     ],

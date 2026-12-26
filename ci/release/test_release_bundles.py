@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
-PROGRAMS = runpy.run_path(".github/release/bundle.py")["PROGRAMS"]
+PROGRAMS = runpy.run_path("ci/release/bundle.py")["PROGRAMS"]
 HYPERVISOR_LICENSES = (
     "LICENSE-cloud-hypervisor-Apache-2.0",
     "LICENSE-cloud-hypervisor-BSD-3-Clause",
@@ -63,8 +63,8 @@ BUILD_STUBS = {
 for target; do
   case $target in
   --platforms=*windows*) suffix=.exe ;;
-  //:release_cloud_hypervisor)
-    dir=.bazel-bin/cloud-hypervisor
+  //ci/release:release_cloud_hypervisor)
+    dir=.bazel-bin/ci/release/cloud-hypervisor
     mkdir -p "$dir"
     touch "$dir"/cloud-hypervisor-linux_{amd64,arm64}
     touch "$dir"/LICENSE-cloud-hypervisor-{Apache-2.0,BSD-3-Clause}
@@ -121,12 +121,12 @@ def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, lis
     (work / "LICENSE").write_text("license")
     if step_name == PACKAGES_STEP:
         # The server's image has its own test, in test_push_built.py.
-        script = work / ".github/release/push-built.sh"
+        script = work / "ci/release/push-built.sh"
         script.parent.mkdir(parents=True)
         script.write_text("#!/usr/bin/env bash\n")
         script.chmod(0o755)
     else:
-        (work / ".github").symlink_to(Path(".github").resolve())
+        (work / "ci").symlink_to(Path("ci").resolve())
     stand_in(stub, STUBS)
     [step] = [step for step in steps() if step.get("name") == step_name]
     result = subprocess.run(
@@ -155,7 +155,7 @@ def test_the_build_makes_every_program(tmp_path: Path, system: str) -> None:
     (work / "cmd/afakt-workload").symlink_to(Path("cmd/afakt-workload").resolve())
     path = f"{stub}{os.pathsep}{os.environ['PATH']}"
     subprocess.run(
-        ["bash", Path(".github/release/build.sh").resolve(), "v1"],
+        ["bash", Path("ci/release/build.sh").resolve(), "v1"],
         cwd=work,
         check=True,
         env={**os.environ, "PATH": path, "STUB": str(stub), "SYSTEM": system},
@@ -178,7 +178,7 @@ def test_the_build_makes_every_program(tmp_path: Path, system: str) -> None:
 
 
 def test_the_signing_script_takes_every_program() -> None:
-    script = Path(".github/release/macos-sign.sh").read_text()
+    script = Path("ci/release/macos-sign.sh").read_text()
     assert f"\nprograms=({' '.join(PROGRAMS)})\n" in script
 
 

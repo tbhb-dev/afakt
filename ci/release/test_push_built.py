@@ -195,7 +195,7 @@ def home(tmp_path: Path) -> Path:
     """Give one test a home with the pinned oras and no stored credentials."""
     # Copied once: an oras that has just run can still be busy to overwrite.
     (tmp_path / "bin").mkdir()
-    shutil.copyfile("third_party_tools/oras", tmp_path / "bin" / "oras")
+    shutil.copyfile("ci/release/third_party_tools/oras", tmp_path / "bin" / "oras")
     (tmp_path / "bin" / "oras").chmod(0o755)
     return tmp_path
 
@@ -208,7 +208,7 @@ def push(
         [
             "/usr/bin/env",
             "bash",
-            ".github/release/push-built.sh",
+            "ci/release/push-built.sh",
             str(layout.path),
             layout.digest,
             f"localhost:{registry.server_port}/afakt:v1",

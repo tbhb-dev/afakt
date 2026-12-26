@@ -3,7 +3,7 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-script="$PWD/.github/release/version.sh"
+script="$PWD/ci/release/version.sh"
 dir=$(mktemp -d "${TEST_TMPDIR:?}/version.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 cd "$dir"

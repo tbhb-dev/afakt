@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+pytest_test(
+    name = "renovate_test",
+    srcs = [
+        "renovate_validator_test.sh",
+        "test_renovate.py",
+        "//:.github/workflows/ci.yml",
+        "//:.github/workflows/renovate.yml",
+        "//:MODULE.bazel",
+        "//:mise.lock",
+        "//:mise.toml",
+        "//:renovate.json5",
+        "//:rule_files",
+        "//internal/adapter/outbound/vmimage:images.txt",
+    ],
+    args = ["ci/renovate/test_renovate.py"],
+    coverage = ["test_renovate"],
+)
+
+sh_test(
+    name = "renovate_approval_test",
+    size = "small",
+    srcs = ["renovate-approval_test.sh"],
+    data = [
+        "renovate-approval.jq",
+        "renovate-approval.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Hosted Linux runners provide Docker. Keep the daemon access local.
+sh_test(
+    name = "renovate_validator_test",
+    srcs = ["renovate_validator_test.sh"],
+    data = ["//:renovate.json5"],
+    tags = [
+        "no-remote",
+        "no-sandbox",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)

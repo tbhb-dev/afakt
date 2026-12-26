@@ -85,7 +85,7 @@ change internal/guest/hostconn/session.go kernel amd64_image arm_image gazelle
 change images/kernel/common.config kernel amd64_image arm_image
 change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
-change .github/release/with-btf-tools.sh binary kernel amd64_image arm_image
+change ci/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/driver/linux/cloudhypervisor/vm.go kernel gazelle
 change internal/driver/linux/cloudhypervisor/vm_test.go kernel gazelle
@@ -97,10 +97,10 @@ change test/e2e/workload/workload_test.go boot gazelle
 change cmd/afakt-workload/main.go binary boot gazelle
 change internal/adapter/outbound/vmimage/images.txt boot vm_pins
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
-change .github/release/vm-images.sh binary vm_pins
+change ci/release/vm-images.sh binary vm_pins
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
-change .github/release/prune.py binary
+change ci/release/prune.py binary
 # The image with the agents, the bases that its job tests, and their af program.
 change images/workload-agents/version_test.sh agents
 change images/base-alpine/rootfs.sh agents
@@ -163,22 +163,22 @@ change internal/driver/service/service.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
-change .github/release/macos-sign.sh binary mac
-change .github/release/macos-sign_test.sh binary mac
-change .github/release/bundle.py binary
+change ci/release/macos-sign.sh binary mac
+change ci/release/macos-sign_test.sh binary mac
+change ci/release/bundle.py binary
 change cmd/afakt/BUILD.bazel binary mac gazelle gazelle_js
 change cmd/afakt-server/BUILD.bazel binary mac gazelle gazelle_js
 change cmd/afakt-worker/BUILD.bazel binary mac gazelle gazelle_js
-# In the root BUILD.bazel, only the rule that signs counts.
-printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >BUILD.bazel
+# In ci/release/BUILD.bazel, only the rule that signs counts.
+printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >ci/release/BUILD.bazel
 git add .
 git commit -qm rules
 BASE_SHA=$(git rev-parse HEAD)
-echo '# other' >>BUILD.bazel
+echo '# other' >>ci/release/BUILD.bazel
 git commit -qam other
 chosen binary gazelle gazelle_js
 BASE_SHA=$(git rev-parse HEAD)
-perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' BUILD.bazel
+perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' ci/release/BUILD.bazel
 git commit -qam signature
 chosen binary mac gazelle gazelle_js
 # Under rules/, docs, docs rules and lint test data don't count, while build files do.

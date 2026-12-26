@@ -82,14 +82,14 @@ PROGRAMS = {
     for program in (guest, launcher)
 }.keys()
 
-# The packages that they build from, for //:release_images_test. A change to
+# The packages that they build from, for //ci/release:release_images_test. A change to
 # vendor/ comes with one to go.mod, and the root only configures nogo.
 genquery(
     name = "program_packages",
     expression = "filter('^//(?!vendor/|:)', kind('source file', deps(%s)))" % " + ".join(PROGRAMS),
     opts = ["--output=package"],
     scope = PROGRAMS,
-    visibility = ["//:__pkg__"],
+    visibility = ["//ci/release:__pkg__"],
 )
 
 # A genquery's scope is no dependency in the graph that CI selects tests by, so
@@ -97,7 +97,7 @@ genquery(
 filegroup(
     name = "programs",
     srcs = PROGRAMS,
-    visibility = ["//:__pkg__"],
+    visibility = ["//ci/release:__pkg__"],
 )
 
 sh_test(
@@ -146,7 +146,7 @@ sh_test(
 exports_files(
     ["vz.plist"],
     visibility = [
-        "//:__pkg__",
+        "//ci/release:__pkg__",
         "//cmd/afakt-workload:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],

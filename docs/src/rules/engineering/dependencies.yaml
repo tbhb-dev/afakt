@@ -141,7 +141,7 @@ x-afakt-rules:
     reason: Maintainers and scanners withdraw a compromised release within that window.
     verification:
       - method: test
-        program: //:renovate_test
+        program: //ci/renovate:renovate_test
         shows: The settings in `renovate.json5` make a patch update wait 5 days.
       - method: inspection
         shows: In `renovate.json5`, the entry with `minimumReleaseAge` names all four kinds of update, and no later entry sets another age.
@@ -151,7 +151,7 @@ x-afakt-rules:
     reason: A known vulnerability gets its fix without a wait.
     verification:
       - method: test
-        program: //:renovate_test
+        program: //ci/renovate:renovate_test
         shows: The settings for security updates in `renovate.json5` turn the cooldown off.
       - method: inspection
         shows: "In `renovate.json5`, `vulnerabilityAlerts` has `enabled: true` and no `schedule`."
@@ -200,7 +200,7 @@ x-afakt-rules:
     reason: Fixes that change the same lock file don't conflict with each other, and any other fix can merge by itself.
     verification:
       - method: test
-        program: //:renovate_test
+        program: //ci/renovate:renovate_test
         shows: In `renovate.json5`, the group of a security update is its ecosystem for Go modules and npm, and the name of the package for anything else.
 x-afakt-retired-rules:
   - dependencies-006

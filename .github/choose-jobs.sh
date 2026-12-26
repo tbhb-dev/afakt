@@ -93,10 +93,10 @@ mac_code() {
   return 1
 }
 
-# signature_rule REV: how the root BUILD.bazel signs afakt. Most changes to that
+# signature_rule REV: how ci/release/BUILD.bazel signs afakt. Most changes to that
 # file leave this alone, so the whole file doesn't count.
 signature_rule() {
-  git show "$1:BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
+  git show "$1:ci/release/BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
 }
 
 # The change reaches what signs or packages a Mac program: the files that sign,
@@ -107,7 +107,7 @@ mac_signing() {
   before=$(signature_rule "$BASE_SHA") || true
   after=$(signature_rule HEAD) || true
   [[ $before == "$after" ]] || return 0
-  paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
+  paths "kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
     buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
     //cmd/afakt-worker:afakt-worker + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
@@ -155,7 +155,7 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        '.github/release/macos-sign*' .github/fetch-retry.{ps1,sh} \
+        'ci/release/macos-sign*' .github/fetch-retry.{ps1,sh} \
         .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
@@ -165,7 +165,7 @@ needs() {
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
-    global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
+    global || touches '.github/*' 'ci/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
       feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
         //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
@@ -181,13 +181,13 @@ needs() {
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
-    global || touches .github/release/with-btf-tools.sh ||
+    global || touches ci/release/with-btf-tools.sh ||
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
         //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
     ;;
   # What goes into one guest image.
-  amd64_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
-  arm_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
+  amd64_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
+  arm_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
   hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
   # The Linux guest boot and local workload tests.
   boot)
@@ -217,7 +217,7 @@ needs() {
   # The signatures of the VM images that the two images.txt pin, and their check.
   vm_pins)
     touches internal/adapter/outbound/vmimage/images.txt \
-      internal/adapter/outbound/vmimage/hyperv/images.txt .github/release/vm-images.sh
+      internal/adapter/outbound/vmimage/hyperv/images.txt ci/release/vm-images.sh
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2

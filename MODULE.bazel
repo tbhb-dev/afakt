@@ -123,7 +123,7 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
-# The oras that the publish jobs install, for //:push_built_test. Keep the
+# The oras that the publish jobs install, for //ci/release:push_built_test. Keep the
 # version equal to the one in .github/workflows/base-images.yml.
 [
     http_archive(

@@ -12,7 +12,11 @@ exports_files(
         "hyperv/images.txt",
         "images.txt",
     ],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/release:__pkg__",
+        "//ci/renovate:__pkg__",
+    ],
 )
 
 go_library(

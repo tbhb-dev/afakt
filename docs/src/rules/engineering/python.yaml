@@ -28,7 +28,7 @@ x-afakt-rules:
         program: "@afakt_rules//tools:pyrefly_test"
         shows: The environment that Bazel makes from `rules/uv.lock` has every package that the `afakt_rules` module imports, tests included.
       - method: inspection
-        shows: What a test imports, or a file in `.github/`, `deploy/`, or the root, is in the `pyproject.toml` for that folder, and each dependency that a change adds to a `pyproject.toml` is in the `uv.lock` beside it too.
+        shows: What a test imports, or a file in `ci/`, `deploy/`, or `test/`, is in the `pyproject.toml` for that folder, and each dependency that a change adds to a `pyproject.toml` is in the `uv.lock` beside it too.
   python-003:
     level: must
     rule: Pass `pyrefly` with the `strict` preset on `src` and `tests`, checking the `linux` platform.
@@ -75,7 +75,7 @@ x-afakt-rules:
         program: "@afakt_rules_python//private:complexipy_test"
         shows: Those in `rules/python/private/` stay within the same limit.
       - method: inspection
-        shows: "`complexipy` counts 15 or less for each changed function in `.github/`, `deploy/`, and the root, and no `pyproject.toml` sets a higher limit for it or for `mccabe`."
+        shows: "`complexipy` counts 15 or less for each changed function in `ci/`, `deploy/`, and `test/`, and no `pyproject.toml` sets a higher limit for it or for `mccabe`."
   python-007:
     level: must
     rule: Remove unused code instead of keeping it for a later caller.
@@ -101,7 +101,7 @@ x-afakt-rules:
         program: "@afakt_rules_python//private:bandit_test"
         shows: The source files in `rules/python/private/` pass too.
       - method: inspection
-        shows: In the changed source files of `.github/` and `deploy/`, each line that `bandit` reports has a `nosec` comment.
+        shows: In the changed source files of `ci/` and `deploy/`, each line that `bandit` reports has a `nosec` comment.
   python-010:
     level: must
     rule: "Give each `__init__.py` a short docstring and nothing else: no imports, re-exports, or code."

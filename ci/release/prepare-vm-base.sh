@@ -15,18 +15,18 @@ build)
     echo "::notice::Skipping $IMAGE publication because the production module certificate is absent. Keeping latest."
     exit 0
   fi
-  .github/release/with-btf-tools.sh "${target##*-}" build "//images/vm-base:$target"
+  ci/release/with-btf-tools.sh "${target##*-}" build "//images/vm-base:$target"
   mkdir -p "$dir"
   cp ".bazel-bin/images/vm-base/$target.tar" "$dir/unsigned.tar"
-  python3 .github/release/module_signatures.py extract "$dir/unsigned.tar" "$dir/modules"
+  python3 ci/release/module_signatures.py extract "$dir/unsigned.tar" "$dir/modules"
   echo sign=true >>"$GITHUB_OUTPUT"
   ;;
 publish)
   signed=${3:?signed modules}
   mkdir -p "$dir/signed"
-  python3 .github/release/module_signatures.py attach "$dir/unsigned.tar" "$signed" "$dir/signed/$target.tar"
+  python3 ci/release/module_signatures.py attach "$dir/unsigned.tar" "$signed" "$dir/signed/$target.tar"
   # verify_vm.py needs OpenSSL 4 on PATH: OpenSSL 3 cannot verify ML-DSA CMS signatures.
-  if ! python3 .github/release/verify_vm.py "$dir/signed/$target.tar" "$cert"; then
+  if ! python3 ci/release/verify_vm.py "$dir/signed/$target.tar" "$cert"; then
     echo "::error::Refusing to publish $IMAGE because module packs failed signature verification. Keeping latest."
     exit 1
   fi

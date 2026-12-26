@@ -50,4 +50,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
-        run: bash .github/renovate-approval.sh
+        run: bash ci/renovate/renovate-approval.sh

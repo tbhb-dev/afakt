@@ -48,9 +48,9 @@ Linux)
   build_targets linux_arm64 "${commands[@]}"
   build_targets linux_arm64 //cmd/afakt-guest-init
   build_targets windows_amd64 "${commands[@]}"
-  bazel build --config=ci --remote_download_outputs=toplevel //:release_cloud_hypervisor
+  bazel build --config=ci --remote_download_outputs=toplevel //ci/release:release_cloud_hypervisor
   mkdir -p out/cloud-hypervisor
-  cp .bazel-bin/cloud-hypervisor/{cloud-hypervisor-linux_amd64,cloud-hypervisor-linux_arm64,LICENSE-cloud-hypervisor-Apache-2.0,LICENSE-cloud-hypervisor-BSD-3-Clause} out/cloud-hypervisor/
+  cp .bazel-bin/ci/release/cloud-hypervisor/{cloud-hypervisor-linux_amd64,cloud-hypervisor-linux_arm64,LICENSE-cloud-hypervisor-Apache-2.0,LICENSE-cloud-hypervisor-BSD-3-Clause} out/cloud-hypervisor/
   ;;
 Darwin)
   build_targets darwin_arm64 //cmd/afakt

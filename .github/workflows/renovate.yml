@@ -57,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          selected=$(.github/release/vm-images.sh newest)
+          selected=$(ci/release/vm-images.sh newest)
           printf '%s\n' "$selected" >> "$GITHUB_OUTPUT"
 
   renovate:

@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+exports_files(
+    [
+        "bundle.py",
+        "latest-build.sh",
+        "push-built.sh",
+        "push-tag.sh",
+        "sign-image.sh",
+        "version.sh",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+genrule(
+    name = "oras",
+    testonly = True,
+    srcs = select({
+        "@platforms//cpu:arm64": ["@oras_linux_arm64//:oras"],
+        "//conditions:default": ["@oras_linux_amd64//:oras"],
+    }),
+    outs = ["third_party_tools/oras"],
+    cmd = "cp $< $@",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "push_built_test",
+    srcs = [
+        "push-built.sh",
+        "test_push_built.py",
+        ":oras",
+    ],
+    args = ["ci/release/test_push_built.py"],
+    coverage = ["test_push_built"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "release_bundle_test",
+    srcs = [
+        "build.sh",
+        "bundle.py",
+        "macos-sign.sh",
+        "test_release_bundles.py",
+        "//:.github/workflows/prune.yml",
+        "//:.github/workflows/release.yml",
+        "//:LICENSE",
+        "//cmd/afakt-workload:sign.sh",
+    ],
+    args = ["ci/release/test_release_bundles.py"],
+    coverage = ["test_release_bundles"],
+)
+
+sh_test(
+    name = "release_images_test",
+    size = "small",
+    srcs = ["images_test.sh"],
+    args = ["$(rootpath //images/vm-base:program_packages)"],
+    data = [
+        "latest-build.sh",
+        "module_signatures.py",
+        "prepare-vm-base.sh",
+        "push-built.sh",
+        "select-image.sh",
+        "sign-image.sh",
+        "verify_vm.py",
+        "version.sh",
+        "//images/vm-base:program_packages",
+        "//images/vm-base:programs",  # So that CI selects the test when their packages change.
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_hold_test",
+    size = "small",
+    srcs = ["hold_test.sh"],
+    data = ["hold.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_push_tag_test",
+    size = "small",
+    srcs = ["push-tag_test.sh"],
+    data = ["push-tag.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "vm_images_test",
+    size = "small",
+    srcs = ["vm-images_test.sh"],
+    data = [
+        "sign-image.sh",
+        "vm-images.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_version_test",
+    size = "small",
+    srcs = ["version_test.sh"],
+    data = ["version.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "prune_bases_test",
+    srcs = [
+        "prune.py",
+        "prune_bases.py",
+        "test_prune_bases.py",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
+        "//internal/adapter/outbound/vmimage:hyperv/images.txt",
+        "//internal/adapter/outbound/vmimage:images.txt",
+    ],
+    args = ["ci/release/test_prune_bases.py"],
+    coverage = ["prune_bases"],
+)
+
+pytest_test(
+    name = "release_prune_test",
+    srcs = [
+        "prune.py",
+        "test_release_prune.py",
+    ],
+    args = ["ci/release/test_release_prune.py"],
+    coverage = ["prune"],
+)
+
+python_tool(
+    name = "bundle",
+    main = "bundle.py",
+    visibility = ["//test/e2e/bundle:__pkg__"],
+)
+
+genrule(
+    name = "release_cloud_hypervisor",
+    srcs = [
+        "@cloud_hypervisor//file",
+        "@cloud_hypervisor_arm64//file",
+        "@cloud_hypervisor_licenses//:Apache-2.0.txt",
+        "@cloud_hypervisor_licenses//:BSD-3-Clause.txt",
+    ],
+    outs = [
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0",
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause",
+        "cloud-hypervisor/cloud-hypervisor-linux_amd64",
+        "cloud-hypervisor/cloud-hypervisor-linux_arm64",
+    ],
+    cmd = """
+        cp $(location @cloud_hypervisor_licenses//:Apache-2.0.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0)
+        cp $(location @cloud_hypervisor_licenses//:BSD-3-Clause.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause)
+        cp $(location @cloud_hypervisor//file) $(location cloud-hypervisor/cloud-hypervisor-linux_amd64)
+        cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
+    """,
+    tags = ["manual"],
+)
+
+# Signing requires a fresh OIDC token and the runner's native trust store.
+sh_test(
+    name = "signature_test",
+    size = "large",
+    timeout = "eternal",
+    srcs = ["sign.sh"],
+    args = ["$(rootpath //cmd/afakt)"],
+    data = ["//cmd/afakt"],
+    tags = [
+        "local",
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
+)
+
+# It makes keychains of its own, which the sandbox refuses, and asks Apple for
+# the time of each signature.
+sh_test(
+    name = "macos_sign_test",
+    srcs = ["macos-sign_test.sh"],
+    data = [
+        "macos-sign.sh",
+        "//images/vm-base:vz.plist",
+    ],
+    tags = [
+        "local",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)

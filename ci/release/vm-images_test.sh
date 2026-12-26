@@ -6,10 +6,10 @@
 # shellcheck disable=SC2312
 set -euo pipefail
 
-script=$PWD/.github/release/vm-images.sh
+script=$PWD/ci/release/vm-images.sh
 for name in identity issuer; do
   ours=$(grep "^$name=" "$script")
-  theirs=$(grep "^$name=" .github/release/sign-image.sh)
+  theirs=$(grep "^$name=" ci/release/sign-image.sh)
   [[ $ours == "$theirs" ]]
 done
 

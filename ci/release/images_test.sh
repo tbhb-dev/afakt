@@ -20,8 +20,8 @@ git init -q -b main
 git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
-mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-{guest-init,launch}
-cp "$root/.github/release/version.sh" .github/release/
+mkdir -p ci/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-{guest-init,launch}
+cp "$root/ci/release/version.sh" ci/release/
 git add .
 git commit -qm initial
 
@@ -86,7 +86,7 @@ publish_commit() {
   list_versions "v0.1.0-dev.9_abcdef0 latest v0.1.0-dev.10_$commit"
 }
 select_image() {
-  IMAGE=$1 "$root/.github/release/select-image.sh"
+  IMAGE=$1 "$root/ci/release/select-image.sh"
 }
 case_name="first image publication"
 list_versions 404
@@ -148,8 +148,8 @@ while IFS= read -r package; do
   check_change "$package/code.go" vm-base vm-base-{arm64,amd64,hyperv-amd64}
 done <"$packages"
 check_change .bazelrc all
-check_change .github/release/sign-image.sh all
-check_change .github/release/push-built.sh all
+check_change ci/release/sign-image.sh all
+check_change ci/release/push-built.sh all
 check_change go.mod all
 # A failed or superseded run leaves latest at the pre-change commit.
 case_name="pending publication"
@@ -266,27 +266,27 @@ done
 # The build job stages the modules for signing; the publish job attaches the
 # signed ones and pushes only with publish=true.
 mkdir -p .bazel-bin/images/vm-base packs
-cp "$root/.github/release/verify_vm.py" "$root/.github/release/module_signatures.py" .github/release/
+cp "$root/ci/release/verify_vm.py" "$root/ci/release/module_signatures.py" ci/release/
 export GITHUB_OUTPUT="$dir/output" IMAGE=vm-base-arm64
 prepare() {
   : >"$GITHUB_OUTPUT"
   rm -rf work signed
-  "$root/.github/release/prepare-vm-base.sh" build work >notice
+  "$root/ci/release/prepare-vm-base.sh" build work >notice
 }
 publish() {
   : >"$GITHUB_OUTPUT"
   rm -rf work/signed
-  "$root/.github/release/prepare-vm-base.sh" publish work signed >notice 2>&1
+  "$root/ci/release/prepare-vm-base.sh" publish work signed >notice 2>&1
 }
 case_name="missing signing certificate"
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
-cat >.github/release/with-btf-tools.sh <<'STUB'
+cat >ci/release/with-btf-tools.sh <<'STUB'
 #!/usr/bin/env bash
 [[ $* == "arm64 build //images/vm-base:arm64" ]]
 STUB
-chmod +x .github/release/with-btf-tools.sh
+chmod +x ci/release/with-btf-tools.sh
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null
@@ -387,7 +387,7 @@ grep -q 'Unexpected signed files' notice
 
 # The Hyper-V image is an amd64 target with a name of its own.
 export IMAGE=vm-base-hyperv-amd64
-cat >.github/release/with-btf-tools.sh <<'STUB'
+cat >ci/release/with-btf-tools.sh <<'STUB'
 #!/usr/bin/env bash
 [[ $* == "amd64 build //images/vm-base:hyperv-amd64" ]]
 STUB
@@ -436,7 +436,7 @@ demanded="--certificate-identity https://github.com/tbhb-dev/afakt/.github/workf
 demanded+=" --certificate-oidc-issuer https://token.actions.githubusercontent.com"
 sign_image() {
   : >"$CALLS"
-  "$root/.github/release/sign-image.sh" "$repo" "$1" v0.1.0-dev.10_abcdef0 >notice 2>&1
+  "$root/ci/release/sign-image.sh" "$repo" "$1" v0.1.0-dev.10_abcdef0 >notice 2>&1
 }
 case_name="sign an index and its platforms before latest"
 MANIFEST="{\"manifests\":[{\"digest\":\"$amd64\"},{\"digest\":\"$arm64\"}]}"
@@ -548,7 +548,7 @@ built=$(sha256sum blob | cut -d' ' -f1)
 cp blob "layout/blobs/sha256/$built"
 push_built() {
   : >"$CALLS"
-  "$root/.github/release/push-built.sh" "$dir/layout" "$1" "$repo:v1" >notice 2>&1
+  "$root/ci/release/push-built.sh" "$dir/layout" "$1" "$repo:v1" >notice 2>&1
 }
 case_name="push the image the build digested"
 push_built "sha256:$built"
