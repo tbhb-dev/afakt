@@ -50,6 +50,11 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/bootstrap/server/agy_internal_test.go#TestAgyReachesGoogle
         shows: stand-in
+  - id: token-answer-placeholder
+    text: The answer to `agy`'s token request has only the placeholder.
+    evidence:
+      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyUnifiedMarkedTokenAndRenewal
+        shows: stand-in
   - id: provider-certificate
     text: The server refuses a provider without a valid certificate for its name.
     evidence:
@@ -106,6 +111,7 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 | The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestHarnessUnaltered` |
 | A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount`, `TestCodexReachesChatGPT` |
 | Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection`, `TestAgyReachesGoogle` |
+| The answer to `agy`'s token request has only the placeholder. | `TestAgyUnifiedMarkedTokenAndRenewal` |
 | The server refuses a provider without a valid certificate for its name. | `TestHostileProvider` |
 | The server refuses a provider at a private address. | `TestRefusedAddress` |
 | The server doesn't follow a redirect. | `TestHarnessUnaltered` |
