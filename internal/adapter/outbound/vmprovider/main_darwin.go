@@ -177,6 +177,7 @@ func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
+
 		if !logged {
 			close(tried)
 		}

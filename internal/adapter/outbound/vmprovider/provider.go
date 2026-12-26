@@ -146,25 +146,6 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	return handle, nil
 }
 
-func (p Provider) confirmLaunch(ctx context.Context, handle *guest, workloadID string) error {
-	err := handle.ready(ctx, cmp.Or(p.launch, launchLimit))
-	if err != nil {
-		// The command of an unattached workload can exit before the first health reply.
-		_, exited, _ := p.Exited(workloadID)
-		if p.client != nil || handle.owner.Generation != 0 || !exited || ctx.Err() != nil {
-			return err
-		}
-	}
-
-	if handle.owner.Generation != 0 {
-		return handle.authorize(ctx, 'B')
-	}
-
-	handle.keep.Store(!handle.remove)
-
-	return nil
-}
-
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	workloadID := spec.Labels["afakt.workload"]
 	if spec.Owner.Generation != 0 && (workloadID == "" || spec.Owner.WorkloadID != workloadID) {
@@ -209,6 +190,25 @@ func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	}
 
 	return specs, stranded, nil
+}
+
+func (p Provider) confirmLaunch(ctx context.Context, handle *guest, workloadID string) error {
+	err := handle.ready(ctx, cmp.Or(p.launch, launchLimit))
+	if err != nil {
+		// The command of an unattached workload can exit before the first health reply.
+		_, exited, _ := p.Exited(workloadID)
+		if p.client != nil || handle.owner.Generation != 0 || !exited || ctx.Err() != nil {
+			return err
+		}
+	}
+
+	if handle.owner.Generation != 0 {
+		return handle.authorize(ctx, 'B')
+	}
+
+	handle.keep.Store(!handle.remove)
+
+	return nil
 }
 
 func (p Provider) controlSocket(dir string) string {
