@@ -72,6 +72,7 @@ go_test(
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     embed = [":runtime"],
+    target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
