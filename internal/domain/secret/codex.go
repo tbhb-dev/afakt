@@ -4,10 +4,12 @@
 package secret
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -21,8 +23,11 @@ var (
 	errCodexTokens  = errors.New("tokens must be an object")
 	errCodexAccess  = errors.New("tokens.access_token must be a JWT")
 	errCodexRefresh = errors.New("tokens.refresh_token must be a nonempty string")
+	errCodexID      = errors.New("tokens.id_token must be a nonempty string")
 	errCodexAccount = errors.New("tokens.account_id must be a nonempty string without controls")
 	errCodexExpiry  = errors.New("tokens.access_token.exp must be a Unix timestamp in seconds")
+	errCodexOrigin  = errors.New("tokens.oauth_provenance must be absent, null, " +
+		"or an object with the OpenAI issuer and client ID")
 )
 
 // ParseCodexLogin reads the access token, account ID, and expiry from a Codex
@@ -45,8 +50,9 @@ func ParseCodexLogin(raw []byte) (string, string, time.Time, error) {
 		return "", "", time.Time{}, errCodexTokens
 	}
 
-	if strings.TrimSpace(codexString(tokens["refresh_token"])) == "" {
-		return "", "", time.Time{}, errCodexRefresh
+	err = codexExtraChecks(tokens)
+	if err != nil {
+		return "", "", time.Time{}, err
 	}
 
 	accountID := codexString(tokens["account_id"])
@@ -62,6 +68,44 @@ func ParseCodexLogin(raw []byte) (string, string, time.Time, error) {
 	}
 
 	return accessToken, accountID, expiry, nil
+}
+
+func codexExtraChecks(tokens map[string]json.RawMessage) error {
+	if strings.TrimSpace(codexString(tokens["refresh_token"])) == "" {
+		return errCodexRefresh
+	}
+
+	if strings.TrimSpace(codexString(tokens["id_token"])) == "" {
+		return errCodexID
+	}
+
+	trimmed := bytes.TrimSpace(tokens["oauth_provenance"])
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil
+	}
+
+	var prov map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &prov) != nil || prov == nil ||
+		!codexFieldOK(prov, "issuer", "", "https://auth.openai.com", "https://auth.openai.com/") ||
+		!codexFieldOK(prov, "client_id", "", "app_EMoamEEZ73f0CkXaXp7hrann") {
+		return errCodexOrigin
+	}
+
+	return nil
+}
+
+func codexFieldOK(fields map[string]json.RawMessage, key string, allowed ...string) bool {
+	raw, ok := fields[key]
+	if !ok {
+		return true
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+
+	var val string
+
+	return len(trimmed) > 0 && trimmed[0] == '"' &&
+		json.Unmarshal(trimmed, &val) == nil && slices.Contains(allowed, val)
 }
 
 func codexString(raw json.RawMessage) string {
