@@ -146,7 +146,7 @@ The driver configures the framework with these parts:
 | Part | Class | Setting |
 | --- | --- | --- |
 | Boot loader | [`VZLinuxBootLoader`](https://developer.apple.com/documentation/virtualization/vzlinuxbootloader) | Kernel, `initrd`, and command line with `console=hvc0` |
-| Boot disks | [`VZVirtioBlockDeviceConfiguration`](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration) | One for each disk, with its identifier. The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) is `full` (proposed), so that a flush in the guest gets to the drive |
+| Boot disks | [`VZVirtioBlockDeviceConfiguration`](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration) | One for each disk, with its identifier. The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) is `full`, so that a flush in the guest gets to the drive. The [caching mode](https://developer.apple.com/documentation/virtualization/vzdiskimagecachingmode) is `cached`, because other modes damaged the guest's memory on an M1 Mac with macOS 27.2 |
 | Connection | [`VZVirtioSocketDevice`](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice) | One |
 | Console (proposed) | `VZVirtioConsoleDeviceSerialPortConfiguration` | Output to a file with a size limit |
 | Random numbers | `VZVirtioEntropyDeviceConfiguration` | One |
