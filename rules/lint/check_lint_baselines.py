@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Reject growing lint allowances between the merge base and the PR head."""
+"""Reject growing lint allowances, and loosened settings that don't go alone."""
 
 import argparse
 import json
@@ -655,6 +655,129 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
+SETTINGS = re.compile(
+    r"(?:^|/)(?:\.golangci[\w.-]*\.ya?ml|\.go-arch-lint\.yml|nogo_config\.json|\.vale\.ini"
+    r"|\.?ruff\.toml|\.?rumdl\.toml|\.ryl\.toml|tombi\.toml|pyproject\.toml|\.cspell\.jsonc"
+    r"|\.gitleaks\.toml|\.editorconfig-checker\.json|zizmor\.yml|actionlint\.yaml"
+    r"|agent-instruction-budgets\.toml)$|(?:^|/)\.vale/|^rules/lint/"
+)
+# New words and a check's own tests neither count as settings nor as other changes.
+NEUTRAL = re.compile(
+    r"(?:^|/)(?:\.cspell-words|accept)\.txt$|^rules/lint/(?:tests|vocabulary)/|^\.vale/.+/tests/"
+)
+CONFIG_EXT = (".yml", ".yaml", ".toml", ".json", ".jsonc", ".ini", ".txt")
+KEY = re.compile(r"""(?:- )?["']?([\w.-]+)["']?\s*[:=]""")
+SWITCH_OFF_KEY = re.compile(
+    r"exclu|ignore(?!case)|disable|allow-?list|skip|^common[CV]", re.IGNORECASE
+)
+SWITCH_ON_KEY = re.compile(
+    r"^(?:enable|deny|forbid|select|extend-select|only_files|BasedOnStyles)$|banned-api"
+)
+QUOTED_OR_COMMENT = re.compile(r""""[^"]*"|'[^']*'|\s+#.*""")
+ANY_DEPENDENCY = re.compile(r"\b(?:any\w*Deps|depOnAny\w+)\s*:\s*(true|false)")
+
+
+def _entries(path: str, content: bytes) -> list[tuple[tuple[str, ...], str]]:
+    """Return each line of a settings file with its section and parent keys."""
+    section = ""
+    parents: list[tuple[int, str]] = []
+    found: list[tuple[tuple[str, ...], str]] = []
+    for line in content.decode("utf-8", errors="replace").splitlines():
+        body = line.strip()
+        if not body or body.startswith(("#", ";", "//")):
+            continue
+        if line.startswith("["):
+            section = body.strip("[]")
+            parents.clear()
+            continue
+        indent = len(line) - len(line.lstrip()) + body.startswith("-")
+        while parents and parents[-1][0] >= indent:
+            parents.pop()
+        key = KEY.match(body)
+        parents.append((indent, key[1] if key else ""))
+        found.append(((section, *(name for _, name in parents)), body))
+    # Only a pyproject.toml's tool tables are settings, and uv's aren't.
+    if path.endswith("pyproject.toml"):
+        return [e for e in found if re.match(r"tool\.(?!uv\b)", e[0][0])]
+    return found
+
+
+def _switches(path: str, entries: list[tuple[tuple[str, ...], str]]) -> list[int]:
+    """Count what a settings file switches off and on."""
+    off = on = 0
+    for keys, body in entries:
+        code = QUOTED_OR_COMMENT.sub(lambda m: "" if "#" in m[0][:2] else "_", body)
+        value = re.sub(r"^[^=:\[{]*[=:]", "", code)
+        items = sum(1 for item in value.split(",") if item.strip(" []{}"))
+        if path.endswith("/alerts.txt"):
+            off += int(body.split()[0])
+        elif switch := ANY_DEPENDENCY.search(body):
+            off += switch[1] == "true"
+        elif re.search(r"""[=:]\s*"error\"""", body):
+            on += items
+        elif any(map(SWITCH_OFF_KEY.search, keys)) or re.search(
+            r"""[=:]\s*(?:NO\b|false\b|"ignore")""", body
+        ):
+            off += items
+        elif any(map(SWITCH_ON_KEY.search, keys)) or path.endswith("/reject.txt"):
+            on += items
+    return [off, on]
+
+
+def _judge(path: str, before: bytes | None, after: bytes) -> tuple[bool, str] | None:
+    """Say whether a settings file got looser, and what a reviewer has to check.
+
+    None stands for an ordinary change to a pyproject.toml, outside its settings.
+    """
+    old, new = _entries(path, before or b""), _entries(path, after)
+    if Counter(old) == Counter(new):
+        return None if path.endswith("pyproject.toml") else (False, "")
+    (off, on), (now_off, now_on) = _switches(path, old), _switches(path, new)
+    # A new rule with its exceptions can't be told apart this way.
+    looser = now_on < on or (now_off > off and now_on <= on)
+    if before is not None and looser and path.endswith(CONFIG_EXT):
+        return True, ""
+    if before is not None and path.endswith(".go-arch-lint.yml"):
+        # A new component is free. Name an old one whose dependencies changed.
+        had = {name for keys, _ in old if keys[1:2] == ("deps",) for name in keys[2:3]}
+        added = {name for keys, _ in Counter(new) - Counter(old) for name in keys[2:3]}
+        names = ", ".join(sorted(had & added))
+        return False, f"{path}: dependencies of {names}" if names else ""
+    return False, path
+
+
+def check_settings(root: Path, base: str, head: str) -> list[str]:
+    """Refuse a loosened setting beside other changes, and list what's unclear."""
+    diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
+    paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
+    paths = [path for path in paths if not NEUTRAL.search(path)]
+    settings = [
+        path
+        for path in paths
+        if SETTINGS.search(path)
+        and not (is_excluded(path) or re.search(r"(?:^|/)(?:tests|e2e)/", path))
+    ]
+    before, after = _batch_read(root, base, settings), _batch_read(root, head, settings)
+    judged = {
+        path: verdict
+        for path in settings
+        if (verdict := _judge(path, before.get(path), after.get(path, b"")))
+    }
+    if len(judged) == len(paths):
+        return []
+    if unclear := "".join(f"- {note}\n" for _, note in judged.values() if note):
+        text = f"Settings changed beside other files. Is a rule looser?\n{unclear}"
+        with Path(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull)).open("a") as out:
+            out.write(text)
+        sys.stdout.write(text)
+    if not (loosened := [path for path, (looser, _) in judged.items() if looser]):
+        return []
+    return [
+        f"a looser setting goes alone: {', '.join(loosened)}",
+        "move it into its own pull request, and merge that one first",
+    ]
+
+
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     return (
@@ -662,6 +785,7 @@ def check(root: Path, base: str, head: str) -> list[str]:
         + check_instruction_budgets(root, base, head)
         + check_go_lengths(root, base, head)
         + check_suppressions(root, base, head)
+        + check_settings(root, base, head)
     )
 
 

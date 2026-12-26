@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -569,3 +570,39 @@ def test_a_build_added_to_a_signing_job_is_caught(job: dict[str, Any]) -> None:
         assert can_sign({}, {**job, "permissions": permissions})
         assert can_sign({"permissions": permissions}, job)
     assert builds(job)
+
+
+LINT_CHECK = "Check switched-off linters and lone settings"
+
+
+@pytest.mark.parametrize("judge", ["base", "head"])
+def test_the_merge_base_judges_the_lint(tmp_path: Path, judge: str) -> None:
+    env = {"GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ["PATH"]}
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=CI", "-c", "user.email=ci"]
+
+    def run(*args: str) -> str:
+        return subprocess.check_output([*git, *args], env=env, text=True).strip()
+
+    script = tmp_path / "rules/lint/check_lint_baselines.py"
+    script.parent.mkdir(parents=True)
+    wrapper = "from lint.check_lint_baselines import main\n\nmain()\n"
+    (tmp_path / "rules/check_lint_baselines.py").write_text(wrapper)
+    run("init", "-q")
+    shas: list[str] = []
+    for verdict in (judge, "head"):
+        if verdict == "base" or shas:  # The base of the second case lacks it.
+            script.write_text(f"def main():\n    raise SystemExit('{verdict}')\n")
+        run("add", "-A")
+        run("commit", "-qm", "x", "--allow-empty", "--no-gpg-sign")
+        shas.append(run("rev-parse", "HEAD"))
+    # Stands in for `bazel run TARGET -- ARGS`, which runs the hermetic Python.
+    skip = 'while [ "$1" != -- ]; do shift; done\nshift\n'
+    (tmp_path / "bazel").write_text(f'#!/bin/sh\n{skip}exec {sys.executable} "$@"\n')
+    (tmp_path / "bazel").chmod(0o755)
+    env["PATH"] = f"{tmp_path}{os.pathsep}{env['PATH']}"
+    check = step("files", LINT_CHECK)
+    env |= {"BASE_SHA": shas[0], "TMPDIR": str(tmp_path)}
+    status, errors = bash(check["run"], env, tmp_path)
+    assert (status, errors.strip()) == (1, judge)
+    assert check["if"] == "github.event_name != 'push'"
+    assert "files" in ci()["jobs"]["conclusion"]["needs"]
