@@ -17,15 +17,15 @@ x-afakt-relations:
   mitigates:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [storage, clone]
-  - file: internal/adapter/outbound/vz/configuration.go
+  - file: internal/driver/macos/vz/configuration.go
     names: [storage]
 x-afakt-requirements:
   - id: read-only-system-disk
     text: A guest can't write to the system disk.
     evidence:
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
         shows: real-guest
   - id: read-only-image-disk
     text: A guest can't write to the image disk.
@@ -36,9 +36,9 @@ x-afakt-requirements:
   - id: removed-on-delete
     text: Deleting a workload removes its disks.
     evidence:
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
         shows: real-guest
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload
+      - test: internal/bootstrap/localworkload/local_test.go#TestLostWorkload
         shows: stand-in
       - test: internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard
         shows: stand-in
@@ -77,4 +77,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.
+`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.

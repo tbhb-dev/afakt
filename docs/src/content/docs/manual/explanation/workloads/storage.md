@@ -4,7 +4,7 @@ title: "Storage in a local workload"
 sidebar:
   label: Storage
   order: 3
-description: Where a workload's files are, how much room they have, and what's left on your Mac after you delete it.
+description: Where a workload's files are, how much room they have, and what's left on your computer after you delete it.
 tags: [afakt, workloads, storage]
 status: stable
 updated: "2026-12-25"
@@ -50,9 +50,9 @@ When a workload starts, `afakt` checks that the scratch disk is empty before it 
 
 ## Disk space
 
-The scratch disk can hold 64 GiB and the work disk 32 GiB, but your Mac stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
+The scratch disk can hold 64 GiB and the work disk 32 GiB, but your computer stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
 
-Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
+Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This works on the Apple File System. On Linux, afakt shares blocks where the file system supports it, or copies only the parts that have data.
 
 ## After you delete a workload
 

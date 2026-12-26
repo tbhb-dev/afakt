@@ -16,7 +16,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/releasebundle/releasebundle.go
     names: [imageIdentity, VerifyImage]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [PullImage]
 x-afakt-requirements:
   - id: only-the-publisher
@@ -29,14 +29,14 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatures
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageUnsigned
+      - test: internal/bootstrap/localworkload/local_test.go#TestPullImageUnsigned
         shows: stand-in
   - id: every-pull
     text: The server checks the signature on every download, also for an image in the cache.
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatureOfCachedDigest
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestPullImage
+      - test: internal/bootstrap/localworkload/local_test.go#TestPullImage
         shows: stand-in
 ---
 
@@ -70,4 +70,4 @@ The workflow that publishes afakt's private image also signs it. The server turn
 
 ## Source files
 
-`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `PullImage` in [`local_darwin.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin.go) downloads the image.
+`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `PullImage` in [`local.go`](../../../../../../../../internal/bootstrap/localworkload/local.go) downloads the image.
