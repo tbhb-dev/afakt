@@ -73,11 +73,13 @@ func TestExitShutdownWait(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		const drain = 20 * time.Second
+
 		tried, output := make(chan struct{}), make(chan struct{})
 		close(tried)
 		time.AfterFunc(drain, func() { close(output) })
 
 		began := time.Now()
+
 		stopAfterExit(tried, nil, output, func() {
 			if took := time.Since(began); took != drain {
 				t.Errorf("shutdown after %v, want %v", took, drain)

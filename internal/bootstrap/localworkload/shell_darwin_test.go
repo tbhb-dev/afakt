@@ -935,7 +935,7 @@ func checkRetainedRun(t *testing.T, terminal, command, output string) {
 	defer cancel()
 
 	began := sync.OnceValue(time.Now)
-	stdout := &writes{Buffer: bytes.Buffer{}}
+	stdout := new(writes)
 	stdout.seen = func() {
 		// go-testing-024: Pace the live VM's output at 150 kB per second.
 		time.Sleep(time.Until(began().Add(time.Duration(stdout.Len()) * time.Second / 150_000)))
