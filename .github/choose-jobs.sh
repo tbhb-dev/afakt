@@ -36,6 +36,20 @@ touches() {
   return 1
 }
 
+# Every changed path belongs to the design system or is Markdown in rules/.
+design_only() {
+  local path
+  [[ -s $work/changed ]] || return 1
+  while IFS= read -r path; do
+    case $path in
+    design/* | rules/design/*) ;;
+    rules/*/*) return 1 ;;
+    rules/*.md) ;;
+    *) return 1 ;;
+    esac
+  done <"$work/changed"
+}
+
 # The files that the whole build graph reads.
 global() {
   touches '*MODULE.bazel*' '*WORKSPACE*' '*REPO.bazel' '*bazelrc*' '*.bazelversion' \
@@ -149,6 +163,14 @@ split_lint() {
 }
 
 needs() {
+  case $1 in
+  mac | binary | agents)
+    if [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == merge_group ]] && design_only; then
+      return 1
+    fi
+    ;;
+  esac
+
   case $1 in
   # The macOS entry of the binary job. Pull requests and merge groups take a
   # macOS runner only for a change that can behave differently there.
