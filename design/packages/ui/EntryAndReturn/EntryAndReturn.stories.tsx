@@ -2,6 +2,7 @@ import { TimesSample as exampleTimes } from '@afakt/fixtures'
 import { RecordText } from '../RecordText/RecordText'
 import { SbC32PatternStatesBDraftComment as draftComment } from '@afakt/fixtures'
 import React, { useState } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { Count, Work, Sheet } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { RangeIndicator } from '../RangeIndicator/RangeIndicator'
@@ -484,6 +485,21 @@ function EntryExample({
 }
 
 export const EntryAndReturn = () => <EntryExample />
+EntryAndReturn.play = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const canvas = within(canvasElement)
+  const strip = canvas.getByRole('region', { name: 'Alarm counts' }).querySelector('[role=status]')!
+  for (const [mode, expected] of [
+    ['Active', 'Now 1'], ['Unknown', 'Alarms unknown'], ['Quiet', 'Nobody has to act'], ['Loading', 'Alarms unknown'], ['Active', 'Now 1'],
+  ]) {
+    await userEvent.selectOptions(canvas.getByLabelText('Coverage'), mode)
+    expect(strip.textContent).toContain(expected)
+    if (expected === 'Alarms unknown') expect(strip.textContent).not.toMatch(/\d|Nobody/)
+    await userEvent.click(canvas.getByRole('button', { name: 'Alarms' }))
+    const dialog = within(document.body).getByRole('dialog', { name: 'Alarms' })
+    expect(dialog.textContent).toContain(mode === 'Active' ? 'Route updates stopped' : expected)
+    await userEvent.click(within(dialog).getAllByText('Back')[0])
+  }
+}
 export const Products = () => <EntryExample initialLayer={0} />
 export const Intent = () => <EntryExample initialLayer={1} />
 export const Planning = () => <EntryExample initialLayer={2} />
