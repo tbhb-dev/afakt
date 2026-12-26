@@ -19,8 +19,6 @@ import { cases } from './raw-values.fixtures.mjs'
 
 // Paths are relative to the repository root. Generated outputs are untracked and not listed.
 const allowedPaths = [
-  'design/packages/tokens/tokens.json', // base tokens
-  'design/packages/tokens/generate.mjs',
   'rules/tokens/e2e/', // the token rule's test palettes
 ]
 const allowedSuffixes = ['.svg'] // rendered D2 diagrams

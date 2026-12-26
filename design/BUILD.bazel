@@ -28,8 +28,10 @@ site_files()
 npm_link_all_packages(name = "node_modules")
 
 GENERATED = [
-    "//design/packages/tokens:generate",
+    "//design/packages/tokens:bundle",
+    "//design/packages/tokens:css",
     "//design/packages/tokens:editor_extension",
+    "//design/packages/tokens:values",
     "//design/packages/ui/line-overview:generate",
 ]
 

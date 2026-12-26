@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
-load("@afakt_rules_tokens//:defs.bzl", "radix_palettes", "tokens_css", "tokens_test", "tokens_values")
+load("@afakt_rules_tokens//:defs.bzl", "radix_palettes", "tokens_bundle", "tokens_css", "tokens_test", "tokens_values")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary", "js_test")
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -12,25 +11,6 @@ load("//design:project.bzl", "design_project")
 # gazelle:exclude values.mjs
 package(default_visibility = ["//design:__subpackages__"])
 
-js_binary(
-    name = "generator",
-    data = ["//design:node_modules/@radix-ui/colors"],
-    entry_point = "generate.mjs",
-)
-
-js_run_binary(
-    name = "generate",
-    srcs = ["tokens.json"],
-    outs = [
-        "tokens.css",
-        "values.json",
-        "values.mjs",
-    ],
-    chdir = "design/packages/tokens",
-    tool = ":generator",
-    visibility = ["//design:__subpackages__"],
-)
-
 design_project(
     name = "tokens",
     srcs = [
@@ -38,7 +18,7 @@ design_project(
         "extension/light.json",  # keep
         "index.ts",
         "space.ts",
-        "tokens.json",
+        "tokens.json",  # keep
         "values.d.mts",
     ],
     assets = [
@@ -74,18 +54,6 @@ npm_package(
     visibility = ["//visibility:public"],
 )
 
-js_test(
-    name = "contrast",
-    data = [
-        "luminance.mjs",
-        "tokens.css",
-        "tokens.json",
-        "values.json",
-        "//design:node_modules/@radix-ui/colors",
-    ],
-    entry_point = "contrast.mjs",
-)
-
 npm_link_all_packages(name = "node_modules")
 
 js_binary(
@@ -114,7 +82,6 @@ js_run_binary(
 js_test(
     name = "editor_test",
     data = [
-        "tokens.json",
         "values.json",
         ":editor_extension",
         "//design:node_modules/colorjs.io",
@@ -122,8 +89,6 @@ js_test(
     entry_point = "editor.test.mjs",
 )
 
-# The DTCG form of tokens.json, built into dtcg/ while equal_test compares it
-# with generate.mjs.
 SCALES = [
     "slate",
     "cyan",
@@ -154,36 +119,166 @@ DTCG = [
 ]
 
 tokens_css(
-    name = "dtcg_css",
+    name = "css",
     srcs = DTCG,
-    out = "dtcg/tokens.css",
+    out = "tokens.css",
     palette = "",
     prefix = "afakt",
     resolver = "tokens.resolver.json",
 )
 
 tokens_values(
-    name = "dtcg_values",
+    name = "values",
     srcs = DTCG,
-    json = "dtcg/values.json",
-    mjs = "dtcg/values.mjs",
     resolver = "tokens.resolver.json",
 )
+
+tokens_bundle(
+    name = "bundle",
+    srcs = DTCG,
+    resolver = "tokens.resolver.json",
+)
+
+SURFACES = [
+    "color.surface.canvas",
+    "color.surface.level-*",
+    "color.surface.field-*",
+    "color.surface.control*",
+    "color.surface.selected*",
+    "color.surface.overlay",
+    "color.state.decision.subtle",
+    "color.accent.subtle",
+    "color.highlight.bg",
+    "color.alarm.*.subtle",
+    "diff.*.bg",
+    "diff.*.emphasis",
+]
+
+CALLOUTS = ["note", "tip", "caution", "danger", "success"]
 
 tokens_test(
-    name = "dtcg_test",
+    name = "tokens_test",
     srcs = DTCG,
-    resolver = "tokens.resolver.json",
-)
-
-playwright_js_test(
-    name = "equal_test",
-    data = [
-        "tokens.css",
-        "values.json",
-        ":dtcg_css",
-        ":dtcg_values",
-        "//design:node_modules/playwright",
+    alias_rules = [
+        {
+            "tokens": "docs.*",
+            "targets": ["*", "!docs.*", "!palette.*"],
+        },
+        {
+            "tokens": "docs.diagram.*",
+            "targets": [
+                "color.fg.*",
+                "color.border.*",
+                "color.surface.*",
+                "color.accent.*",
+                "color.chart.series.*",
+            ],
+            "not_values_of": ["palette.violet.*", "role.alarm-*"],
+        },
+        {
+            "tokens": "editor.*",
+            "targets": "*",
+        },
     ],
-    entry_point = "equal.test.mjs",
+    contrast = [
+        {
+            "foreground": [
+                "color.fg.*",
+                "color.link.*",
+                "color.syntax.*",
+                "color.chart.axis.label",
+                "color.chart.axis.title",
+                "*.fg",
+                "*.fg-on-subtle",
+                "*.icon",
+                "*.placeholder",
+                "*.helper",
+                "*.invalid-text",
+                "*.mark",
+                "!docs.*",
+                "!*inverse*",
+                "!color.fg.on-solid-disabled",
+                "!button.armed.fg",
+                "!toggle.mark",
+                "!color.quality.invalid.fg",
+                "!color.highlight.fg",
+            ],
+            "background": SURFACES,
+        },
+        {
+            "foreground": [
+                "color.border.*",
+                "*.border",
+                "*.border-hover",
+                "*.border-disabled",
+                "*.border-invalid",
+                "*.ring",
+                "*.track-on",
+                "*.track-off",
+                "!docs.*",
+                "!*inverse*",
+                "!color.border.focus-inset",
+            ],
+            "background": SURFACES,
+            "large_text": True,
+        },
+        {
+            "foreground": [
+                "color.fg.inverse*",
+                "color.link.inverse",
+                "color.fg.on-solid-disabled",
+                "button.armed.fg",
+                "toggle.mark",
+            ],
+            "background": "color.surface.inverse",
+        },
+        {
+            "foreground": [
+                "color.border.*inverse",
+                "color.border.focus-inset",
+                "button.armed.focus-inset",
+            ],
+            "background": "color.surface.inverse",
+            "large_text": True,
+        },
+        {
+            "foreground": "color.quality.invalid.fg",
+            "background": "color.quality.invalid.bg",
+        },
+        {
+            "foreground": "color.highlight.fg",
+            "background": "color.highlight.bg",
+        },
+        {
+            "foreground": "toggle.thumb",
+            "background": ["toggle.track-off", "toggle.track-on"],
+            "large_text": True,
+        },
+    ] + [
+        {
+            "foreground": "color.alarm." + priority + ".on-solid",
+            "background": "color.alarm." + priority + ".solid",
+        }
+        for priority in ["now", "today"]
+    ] + [
+        {
+            "foreground": "docs.badge." + kind + ".fg",
+            "background": "docs.badge." + kind + ".bg",
+        }
+        for kind in CALLOUTS + ["default"]
+    ] + [
+        {
+            "foreground": "docs.callout." + kind + ".fg",
+            "background": "docs.callout." + kind + ".bg",
+        }
+        for kind in CALLOUTS
+    ] + [
+        {
+            "foreground": "docs.callout." + kind + ".icon",
+            "background": "docs.callout." + kind + ".bg",
+            "large_text": True,
+        }
+        for kind in CALLOUTS
+    ],
+    resolver = "tokens.resolver.json",
 )

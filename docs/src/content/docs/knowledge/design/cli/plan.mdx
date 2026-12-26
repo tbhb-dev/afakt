@@ -55,7 +55,7 @@ Packages under `internal/support/` separate generated token data, pure output re
 direction: down
 cmd: "Commands and factory"
 cmdutil: "internal/cmdutil\nExit and output modes"
-tokens_json: "tokens.json\ndesign/packages/tokens"
+values_json: "values.json\nBazel token export"
 cliprompt: "internal/support/cliprompt\nPrompts & spinners"
 cliout: "internal/support/cliout\nProfiles, styles, tables, errors"
 clitokens: "internal/support/clitokens\nPalette and marks\n(stdlib only)"
@@ -67,7 +67,7 @@ cmdutil -> cliout: "diagnostics"
 cmd -> cliprompt: "prompt & wait"
 cmd -> cliout: "render"
 cliprompt -> cliout: "progress style"
-tokens_json -> clitokens: "generate"
+values_json -> clitokens: "generate"
 cliout -> clitokens: "palette & marks"
 cliprompt -> xterm: "reads keys"
 cliout -> charm_style: "wraps"
@@ -81,7 +81,7 @@ Callers supply streams and environment lookups so nothing reads `os.Stdin`, `os.
 
 ### `internal/support/clitokens`
 
-- **Wraps.** Nothing (Go standard library only, generated from `design/packages/tokens/tokens.json`).
+- **Wraps.** Nothing (Go standard library only, generated from Bazel's `values.json`).
 - **Exports.** Light and dark hex constants, 16-color `ANSI` attribute constants, and Unicode and plain-text symbol pairs. Generate the colors and define the symbol pairs alongside them.
 
 ```go
@@ -260,16 +260,16 @@ Add two guards alongside `.go-arch-lint.yml`.
 1. **`.golangci.yml` `depguard` (`all files`).** Deny `charm.land/lipgloss/v2/compat` everywhere with a message explaining its `init()` side effects.
 2. **`arch_violation_test.sh`.** Add negative fixtures confirming that importing `charm.land/lipgloss/v2` from `internal/cmd/afakt/workload/list` or from `internal/support/cliprompt` fails `go_arch_lint_test`.
 
-## Token generation from `tokens.json`
+## Token generation from resolved values
 
-Generate `internal/support/clitokens/tokens_gen.go` from `design/packages/tokens/tokens.json` in Bazel.
+Generate `internal/support/clitokens/tokens_gen.go` from `//design/packages/tokens:values.json` in Bazel.
 
-`design/packages/tokens/BUILD.bazel` already runs `generate.mjs` (verifying the SHA-256 digests of the light and dark Radix palettes) to produce `values.json`, and then runs `editor.mjs` against `values.json` to emit the editor themes. Adding `design/packages/tokens/terminal.mjs` follows the same pipeline:
+The shared `tokens_values` rule resolves the DTCG source for light and dark. The editor theme build already reads that export. The terminal generator follows the same pipeline:
 
 - Reads Bazel's `values.json` and emits `internal/support/clitokens/tokens_gen.go` with the Apache-2.0 header, `// Code generated ... DO NOT EDIT.`, and resolved light and dark hex constants for each terminal role.
 - Marks `internal/support/clitokens/tokens_gen.go` as `linguist-generated` in `.gitattributes`.
-- Adds a Bazel diff test (`clitokens_sync_test`) so any change to `tokens.json` that affects terminal roles fails CI until `tokens_gen.go` regenerates.
-- Extends `//design/packages/tokens:contrast` to check generated foregrounds on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases. Check selected text on its own fill. Compare the unrounded result against 4.5:1.
+- Adds a Bazel diff test (`clitokens_sync_test`) so any token change that affects terminal roles fails CI until `tokens_gen.go` regenerates.
+- Extends `//design/packages/tokens:tokens_test` to check generated foregrounds on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases. Check selected text on its own fill. Compare the unrounded result against 4.5:1.
 - Uses neutral `color.state.ended.fg` for completion. For warnings, the [light warning color](/knowledge/design/cli/tokens-and-color/) uses step 12 because step 11 misses 4.5:1. Keep step 11 for dark terminals.
 
 The executable uses compiled constants without parsing a token file at startup.

@@ -9,9 +9,11 @@ updated: "2026-12-24"
 
 import { tokenFile } from "@afakt/tokens"
 
-Trace a property in the <a href={tokenFile}>token definitions</a> from its use to its source.
+Trace a property from its use to its source in the <a href={tokenFile}>DTCG 2025.10 token bundle</a>. The download contains the resolver, both modes, and all the token definitions in one file.
 
-1. **Base and palette.** Base tokens hold literal dimensions, weights, durations, and other values. The build reads Radix Colors 3.0.0 for each mode and checks the opaque and alpha steps against the approved palette digests.
+Edit the sources in `design/packages/tokens/`. The `tokens.resolver.json` file assembles `base.tokens.json`, `role.tokens.json`, and `semantic.tokens.json` with the palette and the overrides in `light.tokens.json` or `dark.tokens.json`.
+
+1. **Base and palette.** Base tokens hold literal dimensions, weights, durations, and other values. Bazel generates the opaque and alpha steps for each mode from Radix Colors 3.0.0.
 2. **Roles.** A role assigns a scale to a purpose. The role `role.accent.3` selects `palette.cyan.3`.
 3. **Semantic and component tokens.** Use `color.highlight.bg` for a match or `button.primary.border` for the primary outline. A token can refer to another semantic token or to a role. It can also refer to a base value. Typography combines references into a font shorthand.
 
@@ -19,7 +21,7 @@ Import `@afakt/tokens` to load the styles and read the values of each mode from 
 
 ## Behavior rules
 
-These rules describe what the interface does. The generator doesn’t emit CSS properties for them.
+These rules describe interface behavior. They’re outside the token bundle.
 
 | Rule | Behavior |
 | --- | --- |

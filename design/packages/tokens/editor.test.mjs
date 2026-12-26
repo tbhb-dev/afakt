@@ -41,16 +41,6 @@ function distinguish(mode, entries) {
   }
 }
 
-function aliases(group) {
-  for (const token of Object.values(group)) {
-    if (!('$value' in token)) aliases(token)
-    else for (const alias of [token.$value, token.$light ?? token.$value]) {
-      assert.match(alias, /^\{[\w.-]+\}$/)
-    }
-  }
-}
-aliases(read('tokens.json').semantic.editor)
-
 for (const { path, uiTheme } of themes) {
   const mode = uiTheme === 'vs' ? 'light' : 'dark'
   const { colors, tokenColors, semanticTokenColors, type } = read('extension/' + path)

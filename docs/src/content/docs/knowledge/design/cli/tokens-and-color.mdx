@@ -9,11 +9,11 @@ status: draft
 updated: "2026-12-24"
 ---
 
-Terminal output draws its palette from the same [design tokens](/knowledge/design/foundations/tokens/) as the web interface. Bazel generates the Go palette from `design/packages/tokens/tokens.json`. Keep hex values and raw escape codes out of commands.
+Use the same [design tokens](/knowledge/design/foundations/tokens/) for the terminal and the web interface. Generate the Go palette from the resolved light and dark values in Bazel's `values.json`. Keep hex values and raw escape codes out of commands.
 
 ## Which tokens belong in a terminal
 
-A terminal sets its own font, cell size, line height, and background surface, so most web layout tokens in `tokens.json` don't apply here.
+A terminal sets its own font, cell size, line height, and background surface.
 
 - **Use in a terminal.** Apply semantic ink colors, selection fills, alarm hues, and motion timing rules.
 - **Skip in a terminal.** Omit pixel spacing, font sizes, border radii (`corner.4`, `corner.8`), shadows, elevation levels, and `color.surface.canvas` page backgrounds.
@@ -55,7 +55,7 @@ Apply the plain output and color restrictions first. The terminal wrapper picks 
 
 | Profile | Trigger | How roles render |
 | --- | --- | --- |
-| 24-bit color | `COLORTERM` is `truecolor` or `24bit` on a terminal | Exact light or dark hex values generated from `tokens.json` |
+| 24-bit color | `COLORTERM` is `truecolor` or `24bit` on a terminal | Exact light or dark hex values from `values.json` |
 | 256-color | `TERM` advertises 256 colors on a terminal | Nearest xterm-256 index mapped from the generated hex tokens |
 | 16-color ANSI | Basic color terminal, or unknown light/dark background | Explicit ANSI slots from the next table so the terminal theme controls contrast |
 | No color | Nonempty `NO_COLOR` on an interactive terminal | Omit foreground and background colors. Keep other terminal features. |
