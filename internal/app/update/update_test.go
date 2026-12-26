@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,7 +146,22 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 			t.Fatalf("before %d minutes: %v, then %v, %q", minutes, failed, early, host.calls)
 		}
 
+		checkRetryTime(t, early, host.saved.RetryAt)
+
 		host.now = host.now.Add(time.Second)
+	}
+}
+
+func checkRetryTime(t *testing.T, err error, want time.Time) {
+	t.Helper()
+
+	_, after, found := strings.Cut(err.Error(), update.ErrWaiting.Error()+" until ")
+	until, _, ended := strings.Cut(after, " (")
+
+	parsed, parseErr := time.Parse(time.RFC3339, until)
+	if !found || !ended || parseErr != nil || !parsed.Equal(want.Truncate(time.Second)) {
+		t.Fatalf("waiting message %q has retry time %q, want %s (%v)",
+			err, until, want.Format(time.RFC3339), parseErr)
 	}
 }
 
