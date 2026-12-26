@@ -162,6 +162,7 @@ components:
   driver_linux_terminal: {in: internal/driver/linux/terminal}
   driver_macos_terminal: {in: internal/driver/macos/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
+  driver_linux_service: {in: internal/driver/linux/service}
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_macos_service: {in: internal/driver/macos/service}
   driver_windows_programs: {in: internal/driver/windows/programs}
@@ -403,6 +404,7 @@ deps:
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
   driver_macos_terminal: {canUse: [xsys]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
+  driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, drv_files], canUse: [rapid]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
   driver_macos_service: {mayDependOn: [driver_macos_service, driver_service, drv_files], canUse: [rapid]}
   driver_windows_programs:

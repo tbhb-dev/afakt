@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload's workspace fills up
-description: Work in /workspace needs more than its 2 GiB disk holds.
+description: Work in /workspace needs more than its 32 GiB disk holds.
 x-afakt-id: 01maff46v6eh8svd10ff496jhk
 x-afakt-fault-status: draft
 generated:
@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/disks.go
-    names: [diskSize]
+    names: [workspaceSize]
 ---
 
 # A workload's workspace fills up
@@ -28,7 +28,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Read in code | No |
 
-`/workspace` holds 2 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
+`/workspace` holds 32 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
 
 ## Effect
 

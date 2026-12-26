@@ -82,6 +82,7 @@ func machine(
 	host, credentials, err := guestconn.New()
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
+	image.WorkingDir = "/workspace" // Not the image's /go: the next boot reads these files.
 	err = errors.Join(err, cloneErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
@@ -89,7 +90,7 @@ func machine(
 		t.Fatal(err)
 	}
 
-	args := "panic=1 afakt.packs=fuse" + newScratch
+	args := "panic=1 afakt.packs=none" + newScratch
 	disks := []workload.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},

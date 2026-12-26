@@ -23,6 +23,8 @@ import (
 const (
 	workspaceDisk = "workspace.ext4"
 	diskSize      = 2 << 30
+	workspaceSize = 32 << 30
+	scratchSize   = 64 << 30
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
@@ -108,30 +110,36 @@ $b sleep 0.01
 done; return 1; }
 work=$(disk work); base=$(disk base)
 $b mount -t erofs -o ro $base /base
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF $work
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF -J size=64 $work
 $b umount /base
 $b umount /sys; $b umount /dev
 exec /init`
+
+// formatsWork reports whether the first boot formats disk, a local workload's
+// own copy of the workspace disk.
+func (plan boot) formatsWork(disk string) (bool, error) {
+	if plan.Managed || plan.Spec.Workspace != nil {
+		return false, nil
+	}
+
+	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	return blankDisk(disk)
+}
 
 // firstBoot ends args with the script that formats disk, a local workload's own
 // copy of the workspace disk, if that is marked new and the copy is blank.
 // Nothing may follow it.
 func (plan boot) firstBoot(args, disk string) (string, error) {
-	if plan.Managed || plan.Spec.Workspace != nil {
-		return args, nil
-	}
-
-	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
-	if errors.Is(err, os.ErrNotExist) {
-		return args, nil
-	}
-
-	if err != nil {
-		return args, err
-	}
-
-	empty, err := blankDisk(disk)
-	if err != nil || !empty {
+	format, err := plan.formatsWork(disk)
+	if err != nil || !format {
 		return args, err
 	}
 

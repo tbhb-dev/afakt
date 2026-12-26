@@ -8,7 +8,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 
 | Family | Load from | Contents |
 | --- | --- | --- |
-| Agent use | `@afakt_rules//agent_use:run.py` | Assemble design briefs and check saved answers with Bazel. |
+| Agent use | `@afakt_rules//agent_use:run.py` | Have agents do a design task from its documentation, and check their answers with Bazel. |
 | docs | `@afakt_rules//docs:defs.bzl` | `arc42_docs` |
 | shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |

@@ -8,18 +8,6 @@ load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 
-# Packages tested in Chromium before all story tests move off jsdom.
-_CHROMIUM = [
-    "AppShell",
-    "AppShellAndNavigation",
-    "ContextMenu",
-    "DataTable",
-    "DropdownMenu",
-    "FileTree",
-    "NavigationAndAudiences",
-    "Select",
-]
-
 def _sources(dep):
     if dep.endswith(":styles") or dep.startswith("//design:"):
         return dep
@@ -48,35 +36,32 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
         deps = [_sources(d) for d in deps if ":node_modules/" not in d],
         testonly = testonly or examples,
     )
-    if not testonly:
-        return
-    for kind, suffix in [("unit", ".test.tsx"), ("stories", ".stories.tsx")]:
-        files = [package.removeprefix("design/") + "/" + f for f in srcs if f.endswith(suffix)]
-        if files:
-            js_test(
-                name = name + "_" + kind,
-                args = [kind] + files,
-                chdir = "design",
-                data = [
-                    ":" + name + "_sources",
-                    "//design:node_modules",
-                    "//design:test_support",
-                ],
-                entry_point = "//design:runner",
-            )
-            if kind == "stories" and package.split("/")[-1] in _CHROMIUM:
-                storybook_test(
-                    name = name + "_chromium",
-                    srcs = [
-                        ":" + name + "_sources",
-                        "//design:package.json",
-                        "//design/storybook:storybook_sources",
-                    ],
-                    config_dir = "storybook",
-                    framework = "react",
-                    node_modules = "//design:node_modules",
-                    package = "design",
-                )
+    if any([f.endswith(".stories.tsx") for f in srcs]):
+        storybook_test(
+            name = name + "_stories",
+            srcs = [
+                ":" + name + "_sources",
+                "//design:package.json",
+                "//design/storybook:storybook_sources",
+            ],
+            config_dir = "storybook",
+            framework = "react",
+            node_modules = "//design:node_modules",
+            package = "design",
+        )
+    unit_files = [package.removeprefix("design/") + "/" + f for f in srcs if f.endswith(".test.tsx")]
+    if testonly and unit_files:
+        js_test(
+            name = name + "_unit",
+            args = unit_files,
+            chdir = "design",
+            data = [
+                ":" + name + "_sources",
+                "//design:node_modules",
+                "//design:test_support",
+            ],
+            entry_point = "//design:runner",
+        )
 
 def site_files():
     """Stage source files in their owning package for the Storybook build."""

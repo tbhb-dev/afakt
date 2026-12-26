@@ -8,7 +8,7 @@ set -eu
 init=$PWD/images/vm-base/init
 # A question on a console waits for good.
 all=$(grep -c 'mkfs\.ext4 ' "$init")
-forced=$(grep -c 'mkfs\.ext4 -qF ' "$init")
+forced=$(grep -c 'mkfs\.ext4 -qF -J size=64 ' "$init")
 test "$all" = "$forced"
 cd "$TEST_TMPDIR"
 mkdir new

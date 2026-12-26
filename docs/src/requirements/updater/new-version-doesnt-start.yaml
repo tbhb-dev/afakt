@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthgedma8t2zhw58cxdh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a program of the new release, other than `afaktup`, is missing or doesn't start
+  system: updater
+  shall: keep `afakt` on the version that worked before
+x-afakt-reason: A broken release would otherwise stop the factory on the computers that install it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  broken-program:
+    method: test
+    level: part
+    shows: One program of the new release ends with an error at its start. `afaktup install` fails and names it, and `afakt version` prints the old version.
+  missing-program:
+    method: test
+    level: part
+    shows: The new release has no `afakt-server`. `afaktup install` fails and says so, and `afakt version` prints the old version.
