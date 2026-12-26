@@ -726,7 +726,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	p.inherit(cmd, lock)
 
 	var output *os.File
 	if handle.owner.Generation == 0 {
@@ -740,7 +739,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 
 	process.Detach(cmd)
 
-	err = cmd.Start()
+	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
 		_ = output.Close() // It fails for a managed one, which has none.
 		_ = os.RemoveAll(dir)
@@ -752,16 +751,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 	go handle.reap(cmd, dir, lock, output)
 
 	return nil
-}
-
-// inherit gives a supervisor the owner lock, and then the pipe of a command
-// that waits for it.
-func (p Provider) inherit(cmd *exec.Cmd, lock files.Lock) {
-	lock.ShareWith(cmd)
-
-	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
-	}
 }
 
 // imageSource is where a boot gets its images, with progress and telemetry for the caller.

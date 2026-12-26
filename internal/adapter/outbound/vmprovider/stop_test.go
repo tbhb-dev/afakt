@@ -364,15 +364,19 @@ func TestManagedDisksStay(t *testing.T) {
 	}
 }
 
-// startLockHolder runs a shell that waits for stdin while holding lock via inherit.
+// startLockHolder starts a stand-in worker, whose supervisor kills it and holds
+// the locks until stdin closes.
 func startLockHolder(
-	ctx context.Context, lock files.Lock,
+	ctx context.Context, provider Provider, lock files.Lock,
 ) (io.WriteCloser, func() error, error) {
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo; read line || true")
-	new(Provider).inherit(cmd, lock)
+	const script = `exec 9<&0; sh -c 'kill -KILL "$1" && echo && read line' sh "$$" <&9 & wait`
+
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
 
 	stdin, err := cmd.StdinPipe()
-	if err != nil {
+
+	err = errors.Join(err, files.Create(provider.workerLock("alpha")))
+	if err != nil || stdin == nil {
 		return nil, nil, errors.Join(err, lock.Unlock())
 	}
 
@@ -381,7 +385,7 @@ func startLockHolder(
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
 
-	err = cmd.Start()
+	err = provider.startSupervisor(cmd, lock, "first")
 	if err != nil {
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
@@ -437,12 +441,16 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), ownerLock)
 
+	var provider Provider
+
+	provider.State, provider.client = filepath.Dir(path), new(AgentClient("alpha"))
+
 	lock := createExclusiveLock(t, path)
 	if lock == nil {
 		return // Unreachable after createExclusiveLock.
 	}
 
-	stdin, wait, err := startLockHolder(ctx, lock)
+	stdin, wait, err := startLockHolder(ctx, provider, lock)
 	if err != nil || stdin == nil || wait == nil {
 		t.Fatal(err)
 
@@ -458,17 +466,9 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, path)
 
-	err = errors.Join(stdin.Close(), wait())
-	if err != nil {
-		t.Fatal(err)
-	}
+	assertLockHeld(t, provider.workerLock("alpha"))
 
-	free := createExclusiveLock(t, path)
-	if free == nil {
-		return // Unreachable after createExclusiveLock.
-	}
-
-	err = free.Unlock()
+	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, func(string, ...any) {}, "alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}

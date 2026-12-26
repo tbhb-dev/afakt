@@ -27,6 +27,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	app "go.tbhb.dev/afakt/internal/app/workload"
+	bootworker "go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -83,8 +84,7 @@ func absentWorkload(context.Context, string) (workload.LocalView, error) {
 func pollAgent(t *testing.T, conn client.Client, entry any, harness *activities.AgentHarness) {
 	t.Helper()
 
-	var opts worker.Options
-
+	opts := bootworker.AgentWorkerOptions(nil, t.Fail)
 	opts.MaxHeartbeatThrottleInterval = 50 * time.Millisecond
 	registry := worker.New(conn, workflow.WorkerQueue(harness.Worker), opts)
 	registry.RegisterWorkflow(entry)
@@ -100,19 +100,27 @@ func TestAgentWorker(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	var opts client.Options
-
 	srv := temporalserver.Start("agent-boottest")
 	t.Cleanup(srv.Stop)
 
-	conn := srv.NewClientWithOptions(opts)
+	conn := srv.GetDefaultClient()
 	early := launchFor(agentAlpha)
-	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 8*time.Minute)
+	// Two hours, so that the execution timeout cuts no activity timeout.
+	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 2*time.Hour)
 
 	for _, name := range []string{agentAlpha, agentBeta} {
+		var busy atomic.Int32
+
 		appRunner := app.Agent{Run: func(
-			_ context.Context, _ workload.LocalOptions, argv []string, out, stderr io.Writer,
+			_ context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
 		) (string, int, error) {
+			if busy.Add(1) > 1 || opts.Worker != name {
+				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
+			}
+			defer busy.Add(-1)
+
+			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
+
 			_, outErr := io.WriteString(out, name)
 			_, err := io.WriteString(stderr, argv[len(argv)-1])
 
@@ -122,7 +130,6 @@ func TestAgentWorker(t *testing.T) {
 		var harness activities.AgentHarness
 
 		harness.Worker, harness.Run, harness.View = name, appRunner.Launch, absentWorkload
-
 		pollAgent(t, srv.GetDefaultClient(), workflow.AgentLauncher, &harness)
 	}
 
@@ -176,7 +183,7 @@ func assertAgentHistory(
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
 				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != 7*time.Minute ||
+				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -250,7 +257,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "-bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:
