@@ -414,10 +414,11 @@ func TestStorageCopies(t *testing.T) {
 }
 
 // A second start in a workload directory leaves its existing disks untouched.
-//
-//nolint:paralleltest // storage clones disks into the working folder.
 func TestStorageSecondStartLeavesDisks(t *testing.T) {
-	plan := boot{Assets: t.TempDir(), Templates: t.TempDir()}
+	var plan boot
+
+	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
+
 	err := errors.Join(PrepareDisks(plan.Templates),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
 	if err != nil {
@@ -426,38 +427,48 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	if _, _, err = plan.storage(scratchSize, workspaceSize); err != nil {
+	_, _, err = plan.storage(scratchSize, workspaceSize)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, name := range []string{scratchDisk, workDisk} {
-		file, e := os.OpenFile(name, os.O_RDWR, 0) //nolint:gosec // Test directory path.
-		if e == nil {
-			_, e = file.WriteAt([]byte("data"), 0)
-			e = errors.Join(e, file.Close())
+		file, openErr := os.OpenFile(name, os.O_RDWR, 0) //nolint:gosec // Test directory path.
+		if openErr != nil {
+			t.Fatal(openErr)
 		}
 
-		if e != nil {
-			t.Fatal(e)
+		_, writeErr := file.WriteAt([]byte(originalWork), 0)
+		writeErr = errors.Join(writeErr, file.Close())
+		if writeErr != nil {
+			t.Fatal(writeErr)
 		}
 	}
 
-	if _, _, err = plan.storage(scratchSize*2, workspaceSize*2); !errors.Is(err, os.ErrExist) {
+	_, _, err = plan.storage(scratchSize*2, workspaceSize*2)
+	if !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second storage: got %v, want %v", err, os.ErrExist)
 	}
 
 	for name, want := range map[string]int64{scratchDisk: scratchSize, workDisk: workspaceSize} {
-		info, e := os.Stat(name)
-		var buf [4]byte
+		checkDiskContents(t, name, want)
+	}
+}
 
-		file, oe := os.Open(name) //nolint:gosec // Test directory path.
-		if oe == nil {
-			_, oe = file.ReadAt(buf[:], 0)
-			oe = errors.Join(oe, file.Close())
-		}
+func checkDiskContents(t *testing.T, name string, wantSize int64) {
+	t.Helper()
 
-		if e != nil || oe != nil || info.Size() != want || string(buf[:]) != "data" {
-			t.Fatalf("second start changed %s: %v %q %v/%v", name, info, buf, e, oe)
-		}
+	file, err := os.Open(name) //nolint:gosec // Test directory path.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info, statErr := file.Stat()
+	buf := make([]byte, len(originalWork))
+	_, readErr := file.ReadAt(buf, 0)
+
+	err = errors.Join(readErr, file.Close())
+	if statErr != nil || err != nil || info.Size() != wantSize || string(buf) != originalWork {
+		t.Fatalf("second start changed %s: %v %q %v", name, info, buf, errors.Join(statErr, err))
 	}
 }
