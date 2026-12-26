@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Guard the Bazel test time budget in the binary matrix."""
+"""Guard the Bazel warm-ups and test time budget in the binary matrix."""
 
+import re
 import shlex
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 import yaml
+
+# An expression that gives one system its own words.
+BY_SYSTEM = re.compile(r"\$\{\{ runner\.os == '(\w+)' && '([^']*)' \|\| '([^']*)' \}\}")
+# A build or test, by itself or under the hang watchdog.
+COMMAND = re.compile(r"(?:\bbazel|\s--)\s+(--output_base=\S+ )?(build|test)\s(.*)")
 
 
 def test_windows_workspace_status_override() -> None:
@@ -57,3 +64,42 @@ def test_binary_watchdog(
     minutes = int(args[args.index("-Minutes") + 1])
     assert minutes > dump_interval
     assert 2 * minutes < step["timeout-minutes"] < job["timeout-minutes"]
+
+
+def words(step: dict[str, str], system: str) -> str:
+    run = step.get("run", "").replace("\\\n", " ")
+    return BY_SYSTEM.sub(lambda m: m[2] if m[1] == system else m[3], run)
+
+
+def runs_on(step: dict[str, str], system: str) -> bool:
+    terms = step.get("if", "").split("||")
+    found = [re.match(r"\s*runner\.os (==|!=) '(\w+)'", term) for term in terms]
+    return any(not m or (m[2] == system) == (m[1] == "==") for m in found)
+
+
+@pytest.mark.parametrize(("system", "commands"), [("macOS", 4), ("Windows", 3)])
+def test_each_command_has_its_own_warm_up(system: str, commands: int) -> None:
+    """The step before a build or test loads what it does, within a time limit."""
+    job = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]["binary"]
+    # .bazelrc gives these to `test` alone, and `build` needs them spelled out.
+    lines = re.findall(r"(?m)^test(|:macos) (--\S+)", Path(".bazelrc").read_text())
+    test_only = [
+        option
+        for config, option in lines
+        if (not config or system == "macOS") and not option.startswith("--test_output=")
+    ]
+    steps = [step for step in job["steps"] if runs_on(step, system)]
+    checked = 0
+    for before, step in pairwise(steps):
+        if not (command := COMMAND.search(words(step, system))):
+            continue
+        startup, verb, args = command.groups()
+        want = (startup or "").split() + args.split()
+        want += test_only if verb == "test" else []
+        warm_up, *got = words(before, system).split()
+        assert warm_up == ".github/fetch-retry.sh", step["name"]
+        assert sorted(got) == sorted(want), step["name"]
+        assert before["continue-on-error"] is True
+        assert before["timeout-minutes"] < job["timeout-minutes"]
+        checked += 1
+    assert checked == commands

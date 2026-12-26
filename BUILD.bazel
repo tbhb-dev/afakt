@@ -265,6 +265,7 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
+        ".bazelrc",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],

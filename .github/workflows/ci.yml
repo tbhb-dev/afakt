@@ -463,17 +463,73 @@ jobs:
       - name: Record the memory for a crash report
         if: runner.os == 'macOS'
         run: .github/keep-crash.sh watch >/dev/null 2>&1 &
-      - name: Load and analyze targets
+      # Each Bazel command below that can download has a warm-up before it: the
+      # same options and targets as `build --nobuild`, tried again after a failed
+      # download (tbhb-dev/afakt#1415). The command then finds its analysis done.
+      # For `test`, that includes the options that .bazelrc gives only to tests.
+      # A client of Bazel can hang on macOS after its work is done, so a warm-up
+      # has a time limit, and the job goes on to the command.
+      - name: Load and analyze the workload supervisor
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: >-
+          .github/fetch-retry.sh --config=ci //cmd/afakt-workload:signed
+      - name: Build the workload supervisor
+        if: runner.os == 'macOS'
+        run: bazel build --config=ci //cmd/afakt-workload:signed
+      - name: Load and analyze the second supervisor build
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: >-
+          .github/fetch-retry.sh --output_base="$RUNNER_TEMP/second" --config=ci --disk_cache=
+          --remote_upload_local_results=false //cmd/afakt-workload:signed
+      # Not on a push alone: main skips macOS when the merge group passed it.
+      - name: Check workload supervisor cache keys
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          bazel aquery --config=ci --output=text \
+            'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
+          grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
+          pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
+          grep -F "${pin:?}" "$RUNNER_TEMP/actions"
+          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache= \
+            --remote_upload_local_results=false //cmd/afakt-workload:signed
+      - name: Load and analyze the pure Go supervisor
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        continue-on-error: true
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: >-
+          .github/fetch-retry.sh --config=ci //cmd/afakt-workload
+      - name: Build the pure Go supervisor
+        if: runner.os != 'macOS'
+        run: bazel build --config=ci //cmd/afakt-workload
+      - name: Test afakt
+        if: runner.os == 'Linux'
+        run: >-
+          bazel test --config=ci
+          //cmd/afakt:deps_test //internal/cmdutil/...
+          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
+          //internal/adapter/control:control_test
+          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/bootstrap/localworkload:localworkload_test
+          //internal/support/process:process_test //internal/support/program:program_test
+          //test/e2e/bundle:bundle_test
+      - name: Load and analyze the tests
         if: runner.os == 'macOS' || runner.os == 'Windows'
+        timeout-minutes: 8
+        continue-on-error: true
         shell: bash
         env:
           MSYS_NO_PATHCONV: "1"
         run: >-
           .github/fetch-retry.sh --config=ci --experimental_enable_thread_dump
-          --experimental_thread_dump_interval=5m --nozip_undeclared_test_outputs
-          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
-          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          ${{ runner.os == 'macOS' && '//cmd/afakt-workload:signed' || '//cmd/afakt-workload' }}
+          --experimental_thread_dump_interval=5m --test_timeout=60,180,300,900
+          ${{ runner.os == 'macOS' && '--@rules_go//go/config:pure' || '' }}
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
@@ -494,35 +550,6 @@ jobs:
           ${{ runner.os == 'Windows' && '//internal/driver/windows/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/...' || '//internal/driver/windows/...' }}
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
-          //:signature_test
-      - name: Build the workload supervisor
-        if: runner.os == 'macOS'
-        run: bazel build --config=ci //cmd/afakt-workload:signed
-      # Not on a push alone: main skips macOS when the merge group passed it.
-      - name: Check workload supervisor cache keys
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
-        run: |
-          bazel aquery --config=ci --output=text \
-            'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
-          grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
-          pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
-          grep -F "${pin:?}" "$RUNNER_TEMP/actions"
-          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache= \
-            --remote_upload_local_results=false //cmd/afakt-workload:signed
-      - name: Build the pure Go supervisor
-        if: runner.os != 'macOS'
-        run: bazel build --config=ci //cmd/afakt-workload
-      - name: Test afakt
-        if: runner.os == 'Linux'
-        run: >-
-          bazel test --config=ci
-          //cmd/afakt:deps_test //internal/cmdutil/...
-          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test
-          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
-          //internal/bootstrap/localworkload:localworkload_test
-          //internal/support/process:process_test //internal/support/program:program_test
-          //test/e2e/bundle:bundle_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -553,10 +580,34 @@ jobs:
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Load and analyze the signature test on macOS
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        continue-on-error: true
+        run: >-
+          .github/fetch-retry.sh --config=ci --nozip_undeclared_test_outputs
+          --test_timeout=60,180,300,900 --@rules_go//go/config:pure
+          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
+          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
+          //:signature_test
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
+          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
+          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
+          //:signature_test
+      - name: Load and analyze the signature test on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        continue-on-error: true
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: >-
+          .github/fetch-retry.sh --config=ci --experimental_enable_thread_dump
+          --experimental_thread_dump_interval=2m --nozip_undeclared_test_outputs
+          --test_timeout=60,180,300,900
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test

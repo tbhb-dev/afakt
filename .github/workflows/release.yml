@@ -76,14 +76,6 @@ jobs:
       - uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-      - name: Load and analyze release binaries
-        if: runner.os == 'macOS'
-        run: >-
-          .github/fetch-retry.sh --config=ci --remote_download_outputs=toplevel --stamp
-          --embed_label="$VERSION"
-          //cmd/afakt //cmd/afakt-server //cmd/afakt-worker //cmd/afakt-workload //cmd/afaktup
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
       - id: build
         name: Build release binaries
         run: |

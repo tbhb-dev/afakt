@@ -74,6 +74,14 @@ run_case "fails once" 0 1
 run_case "fails twice" 0 2
 run_case "fails every time" 42 5 42
 
+# A startup option goes before the command.
+: >"$log"
+rm -f "$count"
+CALL_LOG=$log COUNT_FILE=$count FAIL_COUNT=1 "$script" --output_base=/second //a:target 2>/dev/null ||
+  fail "startup option: expected success"
+got=$(grep -Fxc 'bazel <--output_base=/second> <build> <--nobuild> <//a:target>' "$log" || true)
+[[ $got -eq 2 ]] || fail "startup option: expected 2 calls with it first, got $got"
+
 : >"$log"
 rm -f "$count"
 status=0
