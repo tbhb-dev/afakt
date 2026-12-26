@@ -265,6 +265,7 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
+        ".github/hang-watchdog.ps1",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],
