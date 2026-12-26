@@ -15,9 +15,11 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestEndOfVM"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestStopDuringBoot"
+  - test: "internal/adapter/outbound/vmprovider/supervise_test.go#TestStopDuringBoot"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
@@ -40,7 +42,11 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/supervisor/firstboot.go
+    names: [FirstBoot]
+  - file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    names: [finish, tail]
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve, see, sign]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
@@ -67,6 +73,8 @@ The workload doesn't start. Severity is 2 because the workload needs to start ag
 A busy Mac, an image that lacks a program, [a damaged image disk](image-disk-damaged.md), a guest that hangs while starting, or a guest whose kernel panics. Probability is a guess, because nobody has measured a busy Mac. Stand-in tests exercise the time limit of the sign-in, and a test supplies a failed launch to `run` and checks the returned status.
 
 At `f1d15148e`, the first process of the guest ended at each boot. Each panic restarted the guest in the same virtual machine until `run` failed after 61 seconds. `images/vm-base/supervisor-test.sh` repeats it with the pinned image. With the Linux 7.3.11 image, an oops triggers the `panic=1` path. A crash printed its trace and ended the boot in the Mac trial for tbhb-dev/afakt#1165. The cause of the first fault is still unknown.
+
+If disk lookup or formatting fails during first boot, the kernel panics before the guest signs in.
 
 A failed module lock check or module pack failure stops `/init`. `images/vm-base/modules_test.sh` exercises bad checksums and pack selections, and uses a stand-in to simulate a failed insertion.
 
@@ -98,7 +106,7 @@ The guest console reports a bad pack selection as `invalid module pack:` followe
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. afakt doesn't record the guest's console output. If the guest hangs, the log may not say why. After a Ctrl-C, afakt deletes the log too.
+It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. On Linux, a failed hypervisor writes `the hypervisor failed`, its status, and the last 2 KiB of the console as a quoted attribute before cleanup. A stand-in emits a console line and exits with a failure status to exercise this. If the guest hangs, the log may omit the cause. After a Ctrl-C, afakt deletes the log too.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
@@ -112,4 +120,4 @@ If the error has the guest's reason, fix that first, such as a program that the 
 
 ### Not built yet
 
-Nobody has decided how to record the guest's console, or how a worker's second try can work.
+Recording the guest console on macOS and retrying a worker launch are still open.

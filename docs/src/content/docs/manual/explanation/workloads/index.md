@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. They can connect to public addresses on the internet, but not to your Mac or to private networks. With an LLM profile, they can also use a model, through the afakt server.
+A workload is a place to run commands that you don't want to run directly on your computer. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. They can connect to public addresses on the internet, but not to your Mac or to private networks. With an LLM profile, they can also use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 
@@ -36,7 +36,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 
 ## The image in the virtual machine
 
-Before the boot, `afakt` unpacks the container image on your Mac into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, which your command and its changes don't alter, and starts the container there.
+Before the boot, `afakt` unpacks the container image on your computer into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, which your command and its changes don't alter, and starts the container there.
 
 ## What happens when you run a command
 
@@ -95,4 +95,4 @@ afakt treats everything in the virtual machine as untrusted, even its root user.
 
 ## Where it runs
 
-Local workloads run on macOS, on Apple's Virtualization framework. No worker takes part, and the afakt server only passes on model requests. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.
+Local workloads use Apple's Virtualization framework on macOS and Cloud Hypervisor on Linux amd64. No worker takes part. On macOS, the afakt server passes on model requests for workloads with an LLM profile. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.
