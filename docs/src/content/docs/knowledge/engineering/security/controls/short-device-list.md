@@ -3,7 +3,7 @@ type: Security Control
 title: "Short device list (C2)"
 sidebar:
   order: 2
-description: "The virtual machine has four disks, a socket device and a source of random numbers. Linux also adds a serial port. It has no other devices."
+description: "The virtual machine has four disks and two other devices for sockets and random numbers. Linux adds only a serial port."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
@@ -24,7 +24,7 @@ x-afakt-code:
     names: [hypervisorArgs]
 x-afakt-requirements:
   - id: no-other-device
-    text: On macOS the virtual machine has only four disks, a socket device and a source of random numbers. On Linux it also has a serial port and no other devices.
+    text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. Linux adds only a serial port.
     evidence: []
 ---
 
@@ -36,7 +36,9 @@ x-afakt-requirements:
 
 ## How it works
 
-On macOS the virtual machine has four disks, a socket device and a source of random numbers. It has no console. On Linux it also has a serial port that carries guest console text for the hypervisor failure log. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`. Neither system adds a network interface, shared folder or display. That leaves [the supervisor](one-kind-of-guest-request.md) as the way to other computers.
+The macOS guest has no console. Linux adds a serial port for the guest console. The driver quotes its output in the hypervisor failure log. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
+
+Guests have no shared folder or display. With no network interface on either system, it reaches other computers through [the supervisor](one-kind-of-guest-request.md).
 
 Each device is code on the host that reads what the guest sends. A short list leaves less to attack.
 
@@ -44,7 +46,7 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 | What must be true | Tests |
 | --- | --- |
-| On macOS the virtual machine has only four disks, a socket device and a source of random numbers. On Linux it also has a serial port and no other devices. | None |
+| On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. Linux adds only a serial port. | None |
 
 ## Limits
 

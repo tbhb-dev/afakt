@@ -42,9 +42,9 @@ x-afakt-requirements:
 
 ## How it works
 
-The supervisor gets the home folder and the temporary folder from the user's environment, and no other variable. A registry token in the user's shell stays out of it.
+`afakt` fetches the images before starting the supervisor, which gets only `HOME` and `TMPDIR` from the user's environment. A registry token in the user's shell stays out of the supervisor, which doesn't download files.
 
-The supervisor doesn't download anything. `afakt` fetches the images before it starts the supervisor. On macOS the supervisor starts no other programs. On Linux it starts `afakt-workload launch-hypervisor` with an empty environment. The launcher then becomes bubblewrap, which runs the confinement mode that starts Cloud Hypervisor.
+On macOS the supervisor uses Apple's Virtualization framework and doesn't start other programs. On Linux the supervisor runs `afakt-workload launch-hypervisor` with an empty environment, and the launcher becomes `/usr/bin/bwrap` to run the confinement mode that starts Cloud Hypervisor.
 
 ## Requirements
 
