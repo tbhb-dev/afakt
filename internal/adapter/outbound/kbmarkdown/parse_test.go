@@ -29,9 +29,9 @@ func TestParse(t *testing.T) {
 
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(string(src), "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 3 || len(page.Links) != 15 ||
-			page.Headings[0].Title+"|"+page.Headings[1].Title != "A title|#literal" {
-			t.Fatal(page.Unreadable, page.Headings, page.Links)
+		if page.Unreadable != "" || len(page.Outline.Headings) != 3 || len(page.Links) != 15 ||
+			page.Outline.Headings[0].Title+"|"+page.Outline.Headings[1].Title != "A title|#literal" {
+			t.Fatal(page.Unreadable, page.Outline.Headings, page.Links)
 		}
 
 		for key, want := range map[string]string{
@@ -42,9 +42,9 @@ func TestParse(t *testing.T) {
 			checkSpan(t, page, page.Place(key), want)
 		}
 
-		checkSpan(t, page, page.Headings[0].At, "## A *title*")
-		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
-		checkSpan(t, page, page.Headings[2].At, "##")
+		checkSpan(t, page, page.Outline.Headings[0].At, "## A *title*")
+		checkSpan(t, page, page.Outline.Headings[1].At, "#literal"+ending+"-----------")
+		checkSpan(t, page, page.Outline.Headings[2].At, "##")
 
 		sources := []string{
 			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]",
@@ -108,8 +108,8 @@ func checkOutline(t *testing.T, page *kb.Page) {
 	}
 
 	outline := page.Outline
-	if page.Unreadable != "" || len(outline.Headings) != len(want) || len(page.Headings) != 6 {
-		t.Fatal(page.Unreadable, outline, page.Headings)
+	if page.Unreadable != "" || len(outline.Headings) != len(want) {
+		t.Fatal(page.Unreadable, outline)
 	}
 
 	if !slices.Equal(outline.Preamble, []string{paragraphBlock, listBlock}) {
@@ -197,10 +197,6 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 		_ = src[span.Start:span.End]
 	}
 
-	for _, h := range page.Headings {
-		_ = src[h.At.Start:h.At.End]
-	}
-
 	checkFuzzOutline(t, page)
 
 	for _, citation := range page.Citations {
@@ -221,16 +217,12 @@ func checkFuzzPage(t *testing.T, page *kb.Page) {
 func checkFuzzOutline(t *testing.T, page *kb.Page) {
 	t.Helper()
 
-	remaining := page.Headings
 	for _, heading := range page.Outline.Headings {
 		_ = page.Source[heading.At.Start:heading.At.End]
 
-		index := slices.Index(remaining, heading.Heading)
-		if heading.Blocks == nil || index < 0 {
+		if heading.Blocks == nil {
 			t.Fatalf("invalid outline heading %v in %q", heading, page.Source)
 		}
-
-		remaining = remaining[index+1:]
 	}
 }
 
@@ -308,7 +300,7 @@ func TestParserReuse(t *testing.T) {
 		got := reused.Parse(doc.name, []byte(doc.src))
 		want := kbmarkdown.Parse(doc.name, []byte(doc.src))
 
-		if got.Unreadable != want.Unreadable || !slices.Equal(got.Headings, want.Headings) ||
+		if got.Unreadable != want.Unreadable || !reflect.DeepEqual(got.Outline, want.Outline) ||
 			!slices.Equal(got.Links, want.Links) {
 			t.Fatalf("%s mismatch: got %+v, want %+v", doc.name, got, want)
 		}

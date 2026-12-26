@@ -3,19 +3,33 @@
 
 """The agents' programs, each from its maker's own address and pinned by SHA-256."""
 
+# The base: Ubuntu 26.04 with certificates, curl and Git. This was the tag
+# resolute-scm on 2026-12-25.
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "agents_base",
+    digest = "sha256:dc2adf03be474756b89a5099503f6390db6ca0f4cfbb867846bd108fac420639",
+    image = "docker.io/library/buildpack-deps",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64/v8",
+    ],
+)
+use_repo(oci, "agents_base", "agents_base_linux_amd64", "agents_base_linux_arm64_v8")
+
 # Claude Code's hashes are in its release's manifest.json.
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 [
     http_file(
-        name = "claude_musl_" + arch,
+        name = "claude_glibc_" + arch,
         downloaded_file_path = "claude",
         sha256 = sha256,
-        url = "https://downloads.claude.ai/claude-code-releases/2.1.352/linux-%s-musl/claude" % cpu,
+        url = "https://downloads.claude.ai/claude-code-releases/2.1.352/linux-%s/claude" % cpu,
     )
     for arch, cpu, sha256 in [
-        ("amd64", "x64", "ab4bf3550a626975d2460a1f779ab86458cb953de7c54e7450af44dee4c5cfcb"),
-        ("arm64_v8", "arm64", "25faf184d030daada8f53e358b7d54f6b1f57a2e0937d8d7f1423c9213caede4"),
+        ("amd64", "x64", "8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa"),
+        ("arm64_v8", "arm64", "c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588"),
     ]
 ]
 
@@ -69,3 +83,20 @@ filegroup(name = "programs", srcs = glob(
         ("arm64_v8", "arm64", "eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564"),
     ]
 ]
+
+# mise installs the locked tools of the checked-out repository. Its hashes are
+# the digests of its GitHub release's assets. Each call is literal, because
+# Renovate can't read a loop.
+http_archive(
+    name = "mise_amd64",
+    build_file_content = """exports_files(["mise/bin/mise"])""",
+    sha256 = "242c1857896a8784cc23591a21edbd31cfe868e362946e01e5afee5106bb7b23",
+    url = "https://github.com/jdx/mise/releases/download/v2026.12.18/mise-v2026.12.18-linux-x64.tar.gz",
+)
+
+http_archive(
+    name = "mise_arm64_v8",
+    build_file_content = """exports_files(["mise/bin/mise"])""",
+    sha256 = "b5879cc14029d1841f5ef1123052fb4ab1ac0feb720ed1a7e4fd034553963e63",
+    url = "https://github.com/jdx/mise/releases/download/v2026.12.18/mise-v2026.12.18-linux-arm64.tar.gz",
+)
