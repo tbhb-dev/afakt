@@ -10,9 +10,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -131,15 +134,30 @@ func TestScratchWithDataRefused(t *testing.T) {
 func TestPackArgument(t *testing.T) {
 	t.Parallel()
 
-	var resources workload.Resources
+	rapid.Check(t, func(draw *rapid.T) {
+		resources := workload.Resources{
+			VCPUs:       rapid.Int().Draw(draw, "vcpus"),
+			MemoryBytes: rapid.Int64().Draw(draw, "memory"),
+			DiskBytes:   rapid.Int64().Draw(draw, "disk"),
+			Arch:        rapid.String().Draw(draw, "arch"),
+			Docker:      rapid.Bool().Draw(draw, "docker"),
+		}
 
-	plain := packArgument(resources)
-	resources.Docker = true
+		got := packArgument(resources)
 
-	docker := packArgument(resources)
-	if plain != " afakt.packs=fuse" || docker != " afakt.packs=fuse,docker" {
-		t.Fatalf("%q, with Docker %q", plain, docker)
-	}
+		want := " afakt.packs=none"
+		if resources.Docker {
+			want = " afakt.packs=docker"
+		}
+
+		value, ok := strings.CutPrefix(got, " afakt.packs=")
+		packs := strings.Split(value, ",")
+
+		if got != want || !ok || strings.Contains(got, "fuse") ||
+			slices.Contains(packs, "none") == resources.Docker {
+			draw.Fatalf("packArgument(%+v) = %q, want %q", resources, got, want)
+		}
+	})
 }
 
 // Only a local workload with a blank disk marked new gets the script, linked or

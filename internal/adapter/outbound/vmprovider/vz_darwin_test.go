@@ -46,7 +46,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	spec, err := plan.machine()
 	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
-		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") ||
+		!strings.Contains(spec.CommandLine, " afakt.packs=none ") ||
 		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.scratch=%d ", scratchSize)) ||
 		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.work=%d ", workspaceSize)) {
 		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
