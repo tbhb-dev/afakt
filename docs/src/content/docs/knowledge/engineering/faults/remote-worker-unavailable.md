@@ -64,7 +64,7 @@ Once a workflow starts, its activity can spend at most an hour waiting and runni
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
-On restart, the worker logs `checking the previous agent workload` with its ID. After two minutes with a busy slot, startup fails and names the workload.
+On restart, the worker logs `worker slot check` with its ID. After two minutes with a busy slot, startup fails and names the workload.
 
 ## Handling
 

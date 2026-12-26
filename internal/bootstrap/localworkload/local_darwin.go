@@ -67,7 +67,6 @@ var (
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
-	Worker string //exhaustruct:optional // Name of the worker running an agent.
 	//exhaustruct:optional
 	answerWait time.Duration // Set only by tests.
 	// Telemetry records the calls of Create and Run. Nil records nothing.
@@ -246,17 +245,6 @@ func (w Workloads) Run(
 	})
 }
 
-// WaitWorker waits for the last supervisor of this named worker.
-func (w Workloads) WaitWorker(ctx context.Context, log *slog.Logger) error {
-	local, err := provider(ctx)
-	if err != nil {
-		return err
-	}
-	local.Worker = w.Worker
-
-	return errors.Join(local.WaitWorker(ctx, log))
-}
-
 // RunMain runs command as the main process of a new workload, without a terminal
 // or input, copies its output, and removes the workload. The end of ctx stops the
 // workload. The exit status is -1 if nobody knows it. With a known status, an error
@@ -275,8 +263,8 @@ func (w Workloads) RunMain(
 		//coverage:ignore Only a real hypervisor runs a VM, as TestRunMain does.
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
-			local.Telemetry, local.Worker = w.Telemetry, w.Worker
-			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: true})
+			local.Telemetry = w.Telemetry
+			launched, err := local.Run(ctx, spec, vmprovider.AgentClient(opts.Worker))
 			attached = launched
 
 			return errors.Join(err)

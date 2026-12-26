@@ -12,8 +12,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -29,6 +32,7 @@ const (
 	idLabel = "afakt.workload"
 	// A new folder gets its boot record well within this.
 	recordGrace  = time.Second
+	workerWait   = 2 * time.Minute
 	lockAttempts = 20 // A reader holds the lock only for an instant.
 )
 
@@ -38,6 +42,28 @@ var (
 	errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
 		"wait a moment and run the command again")
 )
+
+// WaitWorker waits for a previous supervisor before this worker polls Temporal.
+func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
+	path := p.workerLock(name)
+
+	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.Join(os.MkdirAll(p.State, privateDir), files.Create(path))
+	}
+
+	log("worker slot check", "workload", string(workloadID))
+
+	wait, cancel := context.WithTimeout(ctx, workerWait)
+	defer cancel()
+
+	lock, err := host.New().WaitLock(wait, path, files.Exclusive)
+	if err != nil {
+		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
+	}
+
+	return errors.Join(lock.Unlock())
+}
 
 // Lost reports whether an unmanaged workload's supervisor is gone, and then
 // deletes the boot files that a killed one leaves behind. It changes nothing else.
@@ -289,4 +315,34 @@ func removeLocal(dir, log, socket string) error {
 	}
 
 	return errors.Join(os.RemoveAll(dir))
+}
+
+func (p Provider) workerLock(name string) string { return filepath.Join(p.State, ".worker-"+name) }
+
+// startSupervisor keeps the named worker's slot locked across a worker crash.
+// The supervisor inherits the slot after the owner lock and attachment pipe.
+func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID string) error {
+	lock.ShareWith(cmd)
+
+	if p.client != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+	}
+
+	if p.client != nil && p.client.Worker != "" {
+		slot, err := host.New().TryLock(p.workerLock(p.client.Worker), files.Exclusive)
+		if err != nil {
+			return fmt.Errorf("reserve worker slot: %w", err)
+		}
+
+		defer func() { _ = slot.Close() }()
+
+		err = os.WriteFile(p.workerLock(p.client.Worker), []byte(workloadID), privateFile)
+		if err != nil {
+			return fmt.Errorf("record worker workload: %w", err)
+		}
+
+		slot.ShareWith(cmd)
+	}
+
+	return errors.Join(cmd.Start())
 }

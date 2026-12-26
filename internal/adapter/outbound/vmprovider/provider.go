@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -42,7 +41,6 @@ const (
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
-	workerWait  = 2 * time.Minute
 	bootLog     = 1 << 20 // More than a supervisor logs until the container runs.
 	reasonLog   = 1 << 16 // The end of a log, which has the reason for the end.
 	// Release this lock with Unlock. A close alone leaves it held while a process
@@ -73,8 +71,6 @@ type Provider struct {
 	Link string // The server's link.sock, for a workload with a profile.
 	//exhaustruct:optional
 	Profile string // The LLM profile of a new workload. Empty means none.
-	//exhaustruct:optional
-	Worker string // A named agent worker reserves its slot until the supervisor exits.
 
 	//exhaustruct:optional
 	client *Client // Set for a command that waits for the main process.
@@ -168,28 +164,6 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	return workloadID, nil
 }
 
-// WaitWorker waits for a previous supervisor before this worker polls Temporal.
-func (p Provider) WaitWorker(ctx context.Context, log *slog.Logger) error {
-	path := p.workerLock()
-
-	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return errors.Join(os.MkdirAll(p.State, privateDir), files.Create(path))
-	}
-
-	log.InfoContext(ctx, "checking the previous agent workload", "workload", string(workloadID))
-
-	wait, cancel := context.WithTimeout(ctx, workerWait)
-	defer cancel()
-
-	lock, err := host.New().WaitLock(wait, path, files.Exclusive)
-	if err != nil {
-		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
-	}
-
-	return errors.Join(lock.Unlock())
-}
-
 // Running reads the boot records held by live supervisors after a worker restart.
 // It marks each folder whose supervisor is gone as lost. It fails only when it
 // can't read the state folder, not a workload's.
@@ -222,8 +196,6 @@ func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 
 	return specs, stranded, nil
 }
-
-func (p Provider) workerLock() string { return filepath.Join(p.State, ".worker-"+p.Worker) }
 
 func (p Provider) controlSocket(dir string) string {
 	if p.Sockets != "" {
@@ -779,36 +751,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 	go handle.reap(cmd, dir, lock, output)
 
 	return nil
-}
-
-// startSupervisor keeps the named worker's slot locked across a worker crash.
-// The supervisor inherits the slot after the owner lock and attachment pipe.
-func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID string) error {
-	lock.ShareWith(cmd)
-
-	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
-	}
-
-	if p.Worker != "" {
-		path := p.workerLock()
-
-		slot, err := host.New().TryLock(path, files.Exclusive)
-		if err != nil {
-			return fmt.Errorf("reserve worker slot: %w", err)
-		}
-
-		defer func() { _ = slot.Close() }()
-
-		err = os.WriteFile(path, []byte(workloadID), privateFile)
-		if err != nil {
-			return fmt.Errorf("record worker workload: %w", err)
-		}
-
-		slot.ShareWith(cmd)
-	}
-
-	return errors.Join(cmd.Start())
 }
 
 // imageSource is where a boot gets its images, with progress and telemetry for the caller.

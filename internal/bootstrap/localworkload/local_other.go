@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"os"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -21,7 +20,6 @@ var errUnsupported = errors.New("local workloads require macOS")
 
 // Workloads reports unsupported operations outside macOS.
 type Workloads struct {
-	Worker    string            //exhaustruct:optional // Named workers cannot start here.
 	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
 }
 
@@ -85,7 +83,7 @@ func (Workloads) Shell(
 }
 
 // WaitWorker reports that named workers are unavailable.
-func (Workloads) WaitWorker(context.Context, *slog.Logger) error { return errUnsupported }
+func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
 
 // ServerPuller returns nil outside macOS, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }

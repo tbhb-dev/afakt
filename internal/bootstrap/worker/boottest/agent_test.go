@@ -112,10 +112,10 @@ func TestAgentWorker(t *testing.T) {
 		var busy atomic.Int32
 
 		appRunner := app.Agent{Run: func(
-			_ context.Context, _ workload.LocalOptions, argv []string, out, stderr io.Writer,
+			_ context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
 		) (string, int, error) {
-			if busy.Add(1) > 1 {
-				t.Error("a second launch started before the first one ended")
+			if busy.Add(1) > 1 || opts.Worker != name {
+				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
 			}
 			defer busy.Add(-1)
 

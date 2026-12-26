@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -370,11 +369,14 @@ func TestManagedDisksStay(t *testing.T) {
 func startLockHolder(
 	ctx context.Context, provider Provider, lock files.Lock,
 ) (io.WriteCloser, func() error, error) {
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c",
-		`exec 9<&0; sh -c 'kill -KILL "$1"; echo; read -r line || true' supervisor "$$" <&9 & wait`)
+	const script = `exec 9<&0; sh -c 'kill -KILL "$1" && echo && read line' sh "$$" <&9 & wait`
+
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
 
 	stdin, err := cmd.StdinPipe()
-	if err != nil {
+
+	err = errors.Join(err, files.Create(provider.workerLock("alpha")))
+	if err != nil || stdin == nil {
 		return nil, nil, errors.Join(err, lock.Unlock())
 	}
 
@@ -383,11 +385,7 @@ func startLockHolder(
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
 
-	err = provider.WaitWorker(ctx, slog.Default())
-	if err == nil {
-		err = provider.startSupervisor(cmd, lock, "first")
-	}
-
+	err = provider.startSupervisor(cmd, lock, "first")
 	if err != nil {
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
@@ -441,10 +439,11 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()
 
+	path := filepath.Join(t.TempDir(), ownerLock)
+
 	var provider Provider
 
-	provider.State, provider.Worker = t.TempDir(), "alpha"
-	path := filepath.Join(provider.State, ownerLock)
+	provider.State, provider.client = filepath.Dir(path), new(AgentClient("alpha"))
 
 	lock := createExclusiveLock(t, path)
 	if lock == nil {
@@ -467,9 +466,9 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, path)
 
-	assertLockHeld(t, provider.workerLock())
+	assertLockHeld(t, provider.workerLock("alpha"))
 
-	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, slog.Default()))
+	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, func(string, ...any) {}, "alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}
