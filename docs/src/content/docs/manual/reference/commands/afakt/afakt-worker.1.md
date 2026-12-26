@@ -46,6 +46,12 @@ afakt worker start [OPTION...]
 `--port`, `--name`, `--temporal-address`, `--temporal-namespace`, `--postgres-url`, `--nats-url`, `--no-user-config`
 : Described in [afakt-worker-start(1)](afakt-worker-start.1.md#options).
 
+## Security notes
+
+A named worker stores prompts and answers in the workflow history of Temporal in readable form: for 24 hours or until restart with the built-in Temporal server, or for the namespace's retention period with an external one. Never put a secret into a prompt.
+
+Anyone who can write to a worker's queue starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address. Temporal doesn't check the caller today, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
+
 ## See also
 
 [afakt(1)](afakt.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)

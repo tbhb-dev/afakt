@@ -26,8 +26,8 @@ const vet = (file: string, source: string) => refuse(file, source)
 const fits = (finding: string | undefined, want: Want) =>
   typeof want === "string" ? finding === want : want.test(/^page\.bad-value (.*)/.exec(finding ?? "")?.[1] ?? "")
 
-// The examples share IDs and link to pages that don't exist, so these rules find mistakes in most of them.
-const otherRules = ["id.duplicate", "link.broken", "relation.broken"]
+// The examples share IDs, and name pages and code that don't exist, so these rules find mistakes in most of them.
+const otherRules = ["id.duplicate", "link.broken", "path.missing", "relation.broken"]
 
 // Returns the findings for each page: the rule with the key or, for a missing section, its title.
 function check(batch: Example[]) {

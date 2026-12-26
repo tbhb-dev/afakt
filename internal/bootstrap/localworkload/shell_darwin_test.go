@@ -26,6 +26,7 @@ import (
 	"golang.org/x/term"
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -1028,5 +1029,25 @@ func TestExitedWorkloadDoesNotDial(t *testing.T) {
 
 	if len(asked) != 0 {
 		t.Fatalf("%d dials after the exit", len(asked))
+	}
+}
+
+func TestStartImageDigest(t *testing.T) {
+	t.Parallel()
+
+	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
+
+	var prov vmprovider.Provider
+
+	prov.Assets = t.TempDir()
+	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+		got = spec.ImageRef
+
+		return nil
+	}
+	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{"true"}, capture)
+
+	if err != nil || got != ref {
+		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }

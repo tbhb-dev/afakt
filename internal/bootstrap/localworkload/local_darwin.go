@@ -268,7 +268,7 @@ func (w Workloads) RunMain(
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 			local.Telemetry = w.Telemetry
-			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: true})
+			launched, err := local.Run(ctx, spec, vmprovider.AgentClient(opts.Worker))
 			attached = launched
 
 			return errors.Join(err)

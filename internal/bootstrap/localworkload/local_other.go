@@ -82,6 +82,9 @@ func (Workloads) Shell(
 	return 0, errUnsupported
 }
 
+// WaitWorker reports that named workers are unavailable.
+func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
+
 // ServerPuller returns nil outside macOS, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }
 

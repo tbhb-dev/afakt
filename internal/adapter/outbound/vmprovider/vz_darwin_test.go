@@ -34,9 +34,9 @@ import (
 func TestMachineChecksScratch(t *testing.T) {
 	var plan boot
 
-	plan.Assets = t.TempDir()
+	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
 
-	err := errors.Join(PrepareDisks(plan.Assets),
+	err := errors.Join(PrepareDisks(plan.Templates),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,8 @@ func TestMachineChecksScratch(t *testing.T) {
 	}
 
 	for name, want := range map[string]int64{scratchDisk: diskSize, workspaceDisk: diskSize} {
-		if info, e := os.Stat(filepath.Join(plan.Assets, name)); e != nil || info.Size() != want {
+		info, e := os.Stat(filepath.Join(plan.Templates, name))
+		if e != nil || info.Size() != want {
 			t.Fatalf("template %s: %v, %v", name, info, e)
 		}
 	}
@@ -68,7 +69,7 @@ func TestMachineChecksScratch(t *testing.T) {
 		t.Fatalf("Docker: %v", err)
 	}
 
-	writeLate(t, filepath.Join(plan.Assets, scratchDisk))
+	writeLate(t, filepath.Join(plan.Templates, scratchDisk))
 	t.Chdir(t.TempDir())
 
 	spec, err = plan.machine()
@@ -268,14 +269,18 @@ func TestStorageSizes(t *testing.T) {
 	targets := rapid.SampledFrom([]int64{2 << 10, 2 << 20, workspaceSize, scratchSize})
 
 	rapid.Check(t, func(draw *rapid.T) {
-		plan := boot{Assets: t.TempDir(), Managed: rapid.Bool().Draw(draw, "managed")}
+		plan := boot{
+			Assets:    t.TempDir(),
+			Templates: t.TempDir(),
+			Managed:   rapid.Bool().Draw(draw, "managed"),
+		}
 		artifact := rapid.Bool().Draw(draw, "artifact")
 		marked := rapid.Bool().Draw(draw, "marked")
 		workBlank := rapid.Bool().Draw(draw, "workBlank")
 		srcScratch, srcWork := sizes.Draw(draw, "srcS"), sizes.Draw(draw, "srcW")
 		wantScratch, wantWork := targets.Draw(draw, "wantS"), targets.Draw(draw, "wantW")
-		workPath := filepath.Join(plan.Assets, workspaceDisk)
-		scratchPath := filepath.Join(plan.Assets, scratchDisk)
+		workPath := filepath.Join(plan.Templates, workspaceDisk)
+		scratchPath := filepath.Join(plan.Templates, scratchDisk)
 
 		err := errors.Join(
 			os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile),
@@ -288,7 +293,7 @@ func TestStorageSizes(t *testing.T) {
 
 		if artifact {
 			plan.Spec.Workspace = &workload.Workspace{ArtifactDigest: "abc"}
-			workPath = filepath.Join(plan.Assets, "workspaces", "abc.ext4")
+			workPath = filepath.Join(plan.Templates, "workspaces", "abc.ext4")
 			err = errors.Join(err, os.MkdirAll(filepath.Dir(workPath), privateDir),
 				writeSparse(workPath, srcWork, workBlank))
 		}
@@ -375,8 +380,8 @@ func checkDiskState(draw *rapid.T, src, dst string, srcSize, dstSize int64, empt
 //
 //nolint:paralleltest // storage clones disks into the working folder.
 func TestStorageSecondStartLeavesDisks(t *testing.T) {
-	plan := boot{Assets: t.TempDir()}
-	err := errors.Join(PrepareDisks(plan.Assets),
+	plan := boot{Assets: t.TempDir(), Templates: t.TempDir()}
+	err := errors.Join(PrepareDisks(plan.Templates),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
 	if err != nil {
 		t.Fatal(err)

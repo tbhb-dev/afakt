@@ -15,6 +15,18 @@ generated:
       at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 21}
+x-afakt-paths:
+  - internal/adapter/inbound/llmproxy/
+  - internal/app/llmgateway/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/no-credentials.yaml
+    - ../../../../../../requirements/server/replace-sign-in.yaml
+    - ../../../../../../requirements/server/locked-credential-store.yaml
+    - ../../../../../../requirements/server/other-accounts-refused.yaml
+    - ../../security/controls/credential-in-the-server.md
+    - ../../security/controls/private-model-socket.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

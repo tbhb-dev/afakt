@@ -522,7 +522,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	handle.socket = p.controlSocket(dir)
 	plan := boot{
-		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client = p.client
@@ -719,7 +719,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	p.inherit(cmd, lock)
 
 	var output *os.File
 	if handle.owner.Generation == 0 {
@@ -733,7 +732,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 
 	process.Detach(cmd)
 
-	err = cmd.Start()
+	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
 		_ = output.Close() // It fails for a managed one, which has none.
 		_ = os.RemoveAll(dir)
@@ -745,16 +744,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 	go handle.reap(cmd, dir, lock, output)
 
 	return nil
-}
-
-// inherit gives a supervisor the owner lock, and then the pipe of a command
-// that waits for it.
-func (p Provider) inherit(cmd *exec.Cmd, lock files.Lock) {
-	lock.ShareWith(cmd)
-
-	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
-	}
 }
 
 // imageSource is where a boot gets its images, with progress and telemetry for the caller.
@@ -824,24 +813,13 @@ func (l launchLog) Report(ctx context.Context, report faults.Report) {
 }
 
 func writeBoot(dir string, plan boot) error {
-	file, err := os.CreateTemp(dir, "spec-*")
-	if err != nil {
-		return errors.Join(err)
-	}
-	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
-
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	data, err := json.Marshal(plan)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	_, err = file.Write(data)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(os.Rename(file.Name(), filepath.Join(dir, "spec")))
+	return errors.Join(files.Replace(filepath.Join(dir, "spec"), data))
 }
 
 // A local supervisor outlives the invoking CLI and its output pipes.
