@@ -94,10 +94,21 @@ func (i Installation) Folder(version string) string {
 }
 
 // Has reports whether version is installed.
-func (i Installation) Has(version string) bool {
-	info, err := os.Lstat(i.Folder(version))
+func (i Installation) Has(version string) (bool, error) {
+	if version == "" {
+		return false, nil
+	}
 
-	return err == nil && info != nil && info.IsDir() && version != ""
+	info, err := os.Lstat(i.Folder(version))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("find installed version: %w", err)
+	}
+
+	return info.IsDir(), nil
 }
 
 // Clean removes each version that no link leads to and no program runs from, apart
@@ -105,6 +116,7 @@ func (i Installation) Has(version string) bool {
 // it all the same. The error then names its folder. An error concerns only the old
 // versions, so an update that came before is still complete.
 func (i Installation) Clean(next string) error {
+	// Keep the named versions even if moving the home folder broke the links.
 	current, currentErr := i.Linked(Current)
 	updater, updaterErr := i.Linked(Updater)
 

@@ -42,7 +42,7 @@ var (
 	// ErrNotInstalled asks for the first install.
 	ErrNotInstalled = errors.New(`afakt isn't installed: run "afaktup install"`)
 	// ErrWaiting reports a run that changed nothing, because earlier ones failed.
-	ErrWaiting = errors.New("waiting after a failed update")
+	ErrWaiting = errors.New("last update failed")
 
 	errUnfinished = errors.New("the update still runs, or it stopped before its end")
 )
@@ -74,19 +74,31 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 		return "", errors.Join(fmt.Errorf("update: %w", err), u.unread(ctx, before, err))
 	}
 
+	now := u.Now()
+	wait := retryWait(before, now)
+
 	switch {
 	case !moves(release, current, updater):
 		// The version before stays until the next release, as a way back by hand.
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
-	case before.Release == release.Version() && u.waits(before):
-		//nolint:gosmopolitan // A person reads it.
-		until := before.RetryAt.Local().Format(time.TimeOnly)
-
-		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`,
-			ErrWaiting, until, before.Error)
+	case before.Release == release.Version() && wait > 0:
+		return "", waitingError(before, wait, now.Location())
 	default:
 		return u.try(ctx, release, before)
 	}
+}
+
+func waitingError(before Record, wait time.Duration, zone *time.Location) error {
+	until := before.RetryAt.In(zone).Format("15:04 MST")
+	minutes := (wait + time.Minute - 1) / time.Minute
+	unit := "minutes"
+
+	if minutes == 1 {
+		unit = "minute"
+	}
+
+	return fmt.Errorf(`tries again in %d %s, at %s ("afaktup install" tries now): %w: %s`,
+		minutes, unit, until, ErrWaiting, before.Error)
 }
 
 // moves reports whether a link is missing or older than release.
@@ -102,18 +114,21 @@ func (u Updater) linked() (string, string, error) {
 	return current, updater, errors.Join(currentErr, updaterErr)
 }
 
-// waits reports whether it's too early for another try. A time that's further ahead
-// than any wait comes from a clock that was wrong.
-func (u Updater) waits(before Record) bool {
-	wait := before.RetryAt.Sub(u.Now())
+// retryWait returns the remaining wait. A time that's further ahead than any
+// wait comes from a clock that was wrong.
+func retryWait(before Record, now time.Time) time.Duration {
+	wait := before.RetryAt.Sub(now)
+	if wait > lastWait {
+		return 0
+	}
 
-	return wait > 0 && wait <= lastWait
+	return max(0, wait)
 }
 
 // unread remembers that the list couldn't be read. That cost little, so it sets no
 // wait. During a wait, the release that failed says more.
 func (u Updater) unread(ctx context.Context, before Record, failed error) error {
-	if u.waits(before) || errors.Is(ctx.Err(), context.Canceled) {
+	if retryWait(before, u.Now()) > 0 || errors.Is(ctx.Err(), context.Canceled) {
 		return nil
 	}
 

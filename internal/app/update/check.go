@@ -41,8 +41,9 @@ type Programs interface {
 	// UseUpdater lets version's afaktup check for an update with a copy of the
 	// state, and then makes it the updater.
 	UseUpdater(ctx context.Context, version string) error
-	// LinkCommands adds the commands that a person types.
-	LinkCommands() error
+	// LinkCurrent and LinkUpdater add the commands that lead through those links.
+	LinkCurrent() error
+	LinkUpdater() error
 }
 
 // Folders are the places that an installation changes.
@@ -53,7 +54,7 @@ type Folders interface {
 	// Foreign returns the paths of the commands where something else is in the way.
 	Foreign() []string
 	// Has reports whether version is installed.
-	Has(version string) bool
+	Has(version string) (bool, error)
 	// Clean removes what a stopped run left behind, and the versions that nothing
 	// uses, apart from next. What has to stay is no failure, so it only tells a
 	// person about that.

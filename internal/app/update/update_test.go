@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,7 +138,7 @@ func wrongDownload(after, before *host, record update.Record) bool {
 }
 
 func downloads(before *host, record update.Record) bool {
-	return !before.Has(before.listed) || record.Release == before.listed && record.Failures == 1
+	return !before.has(before.listed) || record.Release == before.listed && record.Failures == 1
 }
 
 func TestUpdateWaitsLongerEachTime(t *testing.T) {
@@ -295,6 +296,75 @@ func TestUpdateMovesEachLink(t *testing.T) {
 		if err != nil || version != test[2] || host.current != test[2] ||
 			host.updater != test[3] || checkErr != nil || status.Update {
 			t.Errorf("%q: %q, %v, then %+v, %v", test, version, err, status, checkErr)
+		}
+	}
+}
+
+func TestUpdateStopsWhenUpdaterCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v3", "v3")
+	host.failAt = updater
+
+	_, err := on(host).Update(t.Context())
+	if !errors.Is(err, errFake) || host.current != "v3" || host.updater != "v3" {
+		t.Fatalf("with an unreadable updater: %v, %+v", err, host)
+	}
+
+	for _, call := range []string{list, download, clean} {
+		if slices.Contains(host.calls, call) {
+			t.Fatalf("with an unreadable updater, the run continued to %s", call)
+		}
+	}
+
+	host.failAt, host.updater = "", ""
+
+	_, err = on(host).Update(t.Context())
+	if err != nil || host.current != "v3" || host.updater != newest ||
+		!slices.Contains(host.calls, download) {
+		t.Errorf("with a missing updater: %v, %+v", err, host)
+	}
+}
+
+func TestUpdateStopsWhenVersionCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v1", "v1")
+	host.failAt = "has"
+
+	_, err := on(host).Update(t.Context())
+	if !errors.Is(err, errFake) || host.current != "v1" || host.updater != "v1" ||
+		slices.Contains(host.calls, download) || slices.Contains(host.calls, clean) {
+		t.Errorf("with an unreadable version: %v, %+v", err, host)
+	}
+}
+
+func TestUpdateShowsRetryWaitAndZone(t *testing.T) {
+	t.Parallel()
+
+	zone := time.FixedZone("EST", -5*60*60)
+	retry := time.Date(2026, time.November, 1, 1, 5, 0, 0, zone).UTC()
+
+	for _, test := range []struct {
+		wait time.Duration
+		want string
+	}{
+		{4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EST"},
+		{time.Second, "tries again in 1 minute, at 01:05 EST"},
+	} {
+		host := newHost("v1", "v1")
+		host.now = retry.Add(-test.wait).In(zone)
+		host.saved = update.Record{
+			LastRun: retry.Add(-10 * time.Minute), Error: broken, Release: newest,
+			Failures: 1, RetryAt: retry,
+		}
+		before := host.saved
+
+		_, err := on(host).Update(t.Context())
+		if !errors.Is(err, update.ErrWaiting) || !strings.HasPrefix(err.Error(), test.want) ||
+			!strings.Contains(err.Error(), `"afaktup install" tries now`) ||
+			!strings.HasSuffix(err.Error(), broken) || host.saved != before {
+			t.Errorf("with %v left: %v, saved %+v", test.wait, err, host.saved)
 		}
 	}
 }

@@ -58,11 +58,17 @@ func (i Installation) Add(version string, archive io.Reader) error {
 // place moves the folder fresh to its version, or its files if the version is there.
 func (i Installation) place(fresh, version string) error {
 	folder := i.Folder(version)
-	if i.Has(version) {
+
+	installed, err := i.Has(version)
+	if err != nil {
+		return err
+	}
+
+	if installed {
 		return errors.Join(repair(fresh, folder), i.driver.Sync(folder))
 	}
 
-	err := i.driver.Sync(fresh)
+	err = i.driver.Sync(fresh)
 	if err == nil {
 		err = os.Rename(fresh, folder)
 	}
