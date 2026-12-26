@@ -72,5 +72,7 @@ jobs:
           bazel query --config=ci --output=label \
             'kind("go_(library|binary|test) rule", //...) except attr(tags, manual, //...)' \
             > "$RUNNER_TEMP/targets"
+          .github/fetch-retry.sh --config=ci --jobs=32 --keep_going --skip_incompatible_explicit_targets \
+            --target_pattern_file="$RUNNER_TEMP/targets"
           bazel build --config=ci --jobs=32 --keep_going --skip_incompatible_explicit_targets \
             --target_pattern_file="$RUNNER_TEMP/targets"

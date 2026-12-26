@@ -24,6 +24,7 @@ cancel-closed.yml:
 ci.yml:
   Turn on Go coverage: Prepares the machine.
   Record the memory for a crash report: Watches the runner and checks nothing.
+  Load and analyze targets: Runs bazel build --nobuild through fetch-retry.sh, which retries download failures.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
   Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
@@ -89,6 +90,7 @@ release.yml:
   Record when the run began: Records a time for the last job and checks nothing.
   Choose the release version: Publishing.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
+  Load and analyze release binaries: Runs bazel build --nobuild through fetch-retry.sh, which retries download failures.
   Build release binaries: Publishing; copies the server image out for the job that pushes it.
   Sign, notarize and check: Publishing; uses release credentials to sign and obtain notarization from Apple.
   Sign and verify locally before publishing: Signing.

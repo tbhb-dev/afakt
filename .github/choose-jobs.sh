@@ -155,7 +155,7 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        '.github/release/macos-sign*' .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
+        '.github/release/macos-sign*' .github/fetch-retry.sh .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
