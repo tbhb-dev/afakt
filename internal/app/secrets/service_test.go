@@ -704,7 +704,8 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 	fix.check(t, 1, err)
 }
 
-const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r","expiry":"2000-01-01T00:00:00Z"}}`
+const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r",` +
+	`"expiry":"2000-01-01T00:00:00Z"},"unified":true}`
 
 type renewalCase struct {
 	state                      secret.State
