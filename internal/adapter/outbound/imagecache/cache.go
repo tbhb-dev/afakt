@@ -175,7 +175,8 @@ func entries(dir string) ([]entry, int64, error) {
 	return found, total, nil
 }
 
-// removePartials removes what broken downloads left. A writer holds a lock on its file.
+// removePartials removes unfinished downloads and their lock files while Clean
+// holds the cache's exclusive lock. Every writer holds Use while downloading.
 func removePartials(folder string) error {
 	list, err := os.ReadDir(folder)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -183,18 +184,7 @@ func removePartials(folder string) error {
 	}
 
 	for _, file := range list {
-		name := filepath.Join(folder, file.Name())
-
-		held, lockErr := host.New().TryLock(name, files.Exclusive)
-		if errors.Is(lockErr, files.ErrLocked) {
-			continue
-		}
-
-		if lockErr == nil {
-			lockErr = errors.Join(os.Remove(name), held.Unlock())
-		}
-
-		err = errors.Join(err, lockErr)
+		err = errors.Join(err, os.Remove(filepath.Join(folder, file.Name())))
 	}
 
 	return errors.Join(err)

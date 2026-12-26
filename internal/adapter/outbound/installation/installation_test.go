@@ -37,6 +37,15 @@ func check(t *testing.T, err error) {
 	}
 }
 
+func has(t *testing.T, inst installation.Installation, version string) bool {
+	t.Helper()
+
+	found, err := inst.Has(version)
+	check(t, err)
+
+	return found
+}
+
 // install returns an installation with these versions, in a folder of its own.
 func install(t *testing.T, versions ...string) installation.Installation {
 	t.Helper()
@@ -128,7 +137,7 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 		}
 
 		left := slices.DeleteFunc(slices.Clone(all), func(version string) bool {
-			return !inst.Has(version)
+			return !has(t, inst, version)
 		})
 		if moved := list(t, staging); !slices.Equal(left, want) || len(moved) != 0 {
 			t.Errorf("left %v and in staging %v, want %v", left, moved, want)
@@ -153,8 +162,25 @@ func TestCleanWithoutLinks(t *testing.T) {
 	write(t, filepath.Join(inst.Root, installation.Current), "a file")
 
 	err := inst.Clean("")
-	if err == nil || !inst.Has("v1") || inst.Has("") {
+	if err == nil || !has(t, inst, "v1") || has(t, inst, "") {
 		t.Errorf("with a file in the place of a link: %v", err)
+	}
+}
+
+func TestCleanKeepsVersionAfterMove(t *testing.T) {
+	t.Parallel()
+
+	inst := install(t, "v1", "v2")
+	use(t, inst, installation.Current, "v1")
+
+	moved := filepath.Join(t.TempDir(), "moved")
+	check(t, os.Rename(inst.Root, moved))
+	inst.Root = moved
+
+	check(t, inst.Clean(""))
+
+	if !has(t, inst, "v1") || has(t, inst, "v2") {
+		t.Error("cleanup must keep the named version and remove the unused one")
 	}
 }
 
@@ -184,7 +210,7 @@ func TestLinkCommands(t *testing.T) {
 	// The second time, the links to the commands are there and stay.
 	for _, version := range []string{"v1", "v2"} {
 		use(t, inst, installation.Current, version)
-		check(t, inst.LinkCommands())
+		check(t, inst.LinkCurrent())
 
 		current, err := inst.Linked(installation.Current)
 		updater, updaterErr := inst.Linked(installation.Updater)
@@ -193,12 +219,19 @@ func TestLinkCommands(t *testing.T) {
 		got, want := list(t, inst.Commands), []string{
 			"L afakt " + filepath.Join(inst.Root, "current", "afakt") + " " + version,
 			"- afakt.next  theirs",
-			"L afaktup " + filepath.Join(inst.Root, "updater", "afaktup") + " ",
 		}
 		if !slices.Equal(got, want) || inst.Foreign() != nil ||
 			current != version || updater != "" {
 			t.Errorf("current %q, updater %q, commands %q, want %q", current, updater, got, want)
 		}
+	}
+
+	use(t, inst, installation.Updater, "v2")
+	check(t, inst.LinkUpdater())
+
+	target, err := os.Readlink(filepath.Join(inst.Commands, updater))
+	if err != nil || target != filepath.Join(inst.Root, installation.Updater, updater) {
+		t.Errorf("afaktup leads to %q: %v", target, err)
 	}
 }
 
@@ -219,7 +252,7 @@ func TestLinkCommandsKeepsForeignEntries(t *testing.T) {
 			check(t, put(path))
 
 			before := list(t, inst.Commands)
-			err := inst.LinkCommands()
+			err := inst.LinkCurrent()
 			after, foreign := list(t, inst.Commands), inst.Foreign()
 
 			// The other command is missing, and gets no link.
@@ -228,6 +261,109 @@ func TestLinkCommandsKeepsForeignEntries(t *testing.T) {
 				t.Errorf("%s: %q became %q, foreign %v: %v", name, before, after, foreign, err)
 			}
 		}
+	}
+}
+
+func TestLinkedHere(t *testing.T) {
+	t.Parallel()
+
+	const local, remote = "local", "remote"
+
+	for _, test := range []struct {
+		name, target, want string
+		folders            []string
+	}{
+		{"same folder", local, "v1", []string{local}},
+		{"missing link", "", "", []string{local}},
+		{"missing target", remote, "", []string{local}},
+		{"missing version", remote, "", []string{remote}},
+		{"moved", remote, "", []string{local, remote}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			inst := install(t, "v2")
+			use(t, inst, installation.Current, "v1")
+
+			link := filepath.Join(inst.Root, installation.Current)
+			paths := map[string]string{
+				local:  inst.Folder("v1"),
+				remote: filepath.Join(t.TempDir(), "v1"),
+			}
+			check(t, os.Remove(link))
+
+			for _, folder := range test.folders {
+				check(t, os.Mkdir(paths[folder], folderMode))
+			}
+
+			if test.target != "" {
+				check(t, os.Symlink(paths[test.target], link))
+			}
+
+			got, err := inst.LinkedHere(installation.Current)
+			if err != nil || got != test.want {
+				t.Errorf("linked %q, want %q: %v", got, test.want, err)
+			}
+		})
+	}
+}
+
+func TestLinkedHereReportsPermissionErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("target", func(t *testing.T) {
+		t.Parallel()
+
+		inst := install(t, "v2")
+		use(t, inst, installation.Current, "v1")
+
+		link := filepath.Join(inst.Root, installation.Current)
+		folder := filepath.Join(t.TempDir(), "v1")
+		check(t, os.Mkdir(folder, folderMode))
+		check(t, errors.Join(os.Remove(link), os.Symlink(folder, link)))
+		denySearch(t, filepath.Dir(folder), link)
+
+		got, err := inst.LinkedHere(installation.Current)
+		if got != "" || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), link) {
+			t.Errorf("linked %q: %v, want permission error for %s", got, err, link)
+		}
+	})
+
+	t.Run("version", func(t *testing.T) {
+		t.Parallel()
+
+		inst := install(t, "v1")
+		use(t, inst, installation.Current, "v1")
+
+		link := filepath.Join(inst.Root, installation.Current)
+		missing := filepath.Join(t.TempDir(), "v1")
+		check(t, errors.Join(os.Remove(link), os.Symlink(missing, link)))
+
+		folder := inst.Folder("v1")
+		denySearch(t, filepath.Dir(folder), folder)
+
+		got, err := inst.LinkedHere(installation.Current)
+		if got != "" || !errors.Is(err, os.ErrPermission) ||
+			!strings.Contains(err.Error(), folder) {
+			t.Errorf("linked %q: %v, want permission error for %s", got, err, folder)
+		}
+
+		found, err := inst.Has("v1")
+		if found || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), folder) {
+			t.Errorf("Has reports %t: %v, want permission error for %s", found, err, folder)
+		}
+	})
+}
+
+func denySearch(t *testing.T, parent, path string) {
+	t.Helper()
+
+	check(t, os.Chmod(parent, fileMode))
+	t.Cleanup(func() { check(t, fileshost.New().MakePrivate(parent)) })
+
+	_, err := os.Stat(path)
+	if err == nil {
+		t.Skip("the test user can search a folder without permission")
 	}
 }
 
