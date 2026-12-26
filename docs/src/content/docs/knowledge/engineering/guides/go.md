@@ -31,7 +31,7 @@ The repository has two Go modules of its own: the root module, and the rules mod
 
 ## Change the rules module
 
-Put a new package's tests into `//:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
+In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
 
 After a change to `.golangci.yml`, copy it to the rules module, or `//:rules_go_golangci_config_test` fails:
 
