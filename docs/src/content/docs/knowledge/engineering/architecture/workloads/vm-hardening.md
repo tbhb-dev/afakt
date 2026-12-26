@@ -289,15 +289,15 @@ Prototypes in place of afakt's programs went through this list. Across all three
 
 ## In the first iteration
 
-Only macOS runs workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
+macOS and Linux run local workloads. [Virtual machine process](../../security/zones/virtual-machine-process.md) and the pages around it describe today's protection.
 
 | Topic | Now |
 | --- | --- |
-| Virtual machine | One for each workload. Four disks, a socket, and random numbers. No network, and no console |
-| Hypervisor process | Apple's process and sandbox |
+| Virtual machine | One for each workload. Four disks, a socket, and random numbers. The guest has no network interface. On Linux it has an output-only serial console. macOS has no console |
+| Hypervisor process | Apple's process and sandbox on macOS. Cloud Hypervisor in the launcher's sandbox on Linux |
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
-| Linux | The launcher with the sandbox for the hypervisor process is in `internal/driver/linux/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
+| Linux | Local workloads start Cloud Hypervisor in the sandbox in `internal/driver/linux/vmsandbox` |
 | Windows | [The driver](windows-vmm.md#in-the-first-iteration), which doesn't have a sandbox or a service. Only its boot test uses it |
 | Images | The command downloads and checks them before the supervisor starts |
 | Output | `exec` passes on control characters. There's no `logs` yet |

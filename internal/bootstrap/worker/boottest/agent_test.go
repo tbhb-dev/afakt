@@ -418,6 +418,8 @@ func expectResult(
 	}
 }
 
+const slotTestLimit = 2 * time.Minute
+
 func lockSlotFile(t *testing.T, path string) func() error {
 	t.Helper()
 
@@ -428,38 +430,54 @@ func lockSlotFile(t *testing.T, path string) func() error {
 		panic(err) // The analyzer needs a terminating path.
 	}
 
-	return lock.Unlock
+	unlock := sync.OnceValue(lock.Unlock)
+
+	t.Cleanup(func() { _ = unlock() })
+
+	return unlock
 }
 
-func activityStarted(
+// waitForScheduledLaunch follows history until Temporal has enqueued the activity.
+func waitForScheduledLaunch(
 	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
-) bool {
+) {
 	t.Helper()
 
 	events := conn.GetWorkflowHistory(
-		ctx, run.GetID(), run.GetRunID(), false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+		ctx, run.GetID(), run.GetRunID(), true, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
 	)
 	for events.HasNext() {
 		event, err := events.Next()
 		check(t, err)
 
-		if event.GetEventType() == enums.EVENT_TYPE_ACTIVITY_TASK_STARTED {
-			return true
+		if event.GetEventType() == enums.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED {
+			return
 		}
 	}
 
-	return false
+	t.Fatal("workflow ended without scheduling the second launch")
 }
 
-// V1 (#1906): with a real flock held after launch 1 finishes (across every end
-// outcome), launch 1's result is already recorded in Temporal and launch 2 starts
-// only after the lock is released. go-testing-023: real Temporal and OS flock
-// require real time outside synctest; ctx bounds the test.
+func requireQueuedLaunch(
+	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
+) {
+	t.Helper()
+
+	// Temporal keeps the start of a retryable activity in mutable state until the attempt ends.
+	info, err := conn.DescribeWorkflowExecution(ctx, run.GetID(), run.GetRunID())
+	check(t, err)
+
+	pending := info.GetPendingActivities()
+	if len(pending) != 1 || pending[0].GetState() != enums.PENDING_ACTIVITY_STATE_SCHEDULED {
+		t.Fatalf("second launch should still be scheduled: %v", pending)
+	}
+}
+
+// V1 (#1906): launch 2 stays queued while launch 1's flock is held and runs after
+// its release. go-testing-023: the test waits for real Temporal and OS lock
+// events, with a separate watchdog for each case.
 func TestAgentSlotWait(t *testing.T) {
 	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	t.Cleanup(cancel)
 
 	srv := temporalserver.Start("agent-slot-wait")
 	t.Cleanup(srv.Stop)
@@ -480,156 +498,178 @@ func TestAgentSlotWait(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
-			checkSlotWaitCase(ctx, t, conn, scenario.name, scenario.outcome, scenario.reason)
+			checkSlotWaitCase(t, conn, scenario.name, scenario.outcome, scenario.reason)
 		})
 	}
 }
 
 func lockWaiter(
-	lockPath string, limit time.Duration, entered chan<- struct{},
+	lockPath string, waiting chan<- struct{}, expire <-chan struct{},
 ) func(context.Context) error {
-	var once sync.Once
+	contended := sync.OnceFunc(func() { close(waiting) })
+	fs := host.New()
 
-	return func(wctx context.Context) error {
-		if entered != nil {
-			once.Do(func() { close(entered) })
-		}
+	return func(ctx context.Context) error {
+		return files.Poll(ctx, func() error {
+			lock, err := fs.TryLock(lockPath, files.Exclusive)
+			switch {
+			case err == nil:
+				return errors.Join(lock.Unlock())
+			case !errors.Is(err, files.ErrLocked):
+				return errors.Join(err)
+			}
 
-		waitCtx := wctx
+			contended()
 
-		if limit > 0 {
-			var done context.CancelFunc
+			if expire == nil {
+				return files.ErrLocked
+			}
 
-			waitCtx, done = context.WithTimeout(wctx, limit)
-			defer done()
-		}
-
-		lock, err := host.New().WaitLock(waitCtx, lockPath, files.Exclusive)
-		if err != nil {
-			return fmt.Errorf("clear slot: %w", err)
-		}
-
-		return errors.Join(lock.Unlock())
+			// This test drives the timeout after it has observed the queued launch and the held lock.
+			select {
+			case <-expire:
+				return fmt.Errorf("clear slot: %w", context.DeadlineExceeded)
+			case <-ctx.Done():
+				return errors.Join(ctx.Err())
+			}
+		})
 	}
 }
 
+type slotHarnessProbe struct {
+	firstStarted, secondStarted chan struct{}
+	finishFirst                 func()
+	calls                       atomic.Int32
+}
+
 func newSlotHarness(
-	t *testing.T, name, lockPath string, outcome agentrun.Outcome, reason string,
-	locked chan<- func() error, inFirst chan<- struct{}, hold <-chan struct{},
-) (*activities.AgentHarness, *atomic.Int32) {
-	t.Helper()
+	name string, outcome agentrun.Outcome, reason string,
+) (*activities.AgentHarness, *slotHarnessProbe) {
+	hold := make(chan struct{})
 
 	var (
-		calls   atomic.Int32
 		harness activities.AgentHarness
+		probe   slotHarnessProbe
 	)
+
+	probe.firstStarted, probe.secondStarted = make(chan struct{}), make(chan struct{})
+	probe.finishFirst = sync.OnceFunc(func() { close(hold) })
 
 	harness.Worker, harness.View = name, absentWorkload
 	harness.Run = func(work context.Context, launch workload.AgentLaunch) workload.AgentResult {
 		var res workload.AgentResult
 
 		res.LaunchID, res.Worker, res.Outcome = launch.LaunchID, name, agentrun.Succeeded
-		if calls.Add(1) != 1 {
-			return res
-		}
 
-		locked <- lockSlotFile(t, lockPath)
+		switch probe.calls.Add(1) {
+		case 1:
+			close(probe.firstStarted)
 
-		res.Outcome, res.Reason = outcome, reason
+			select {
+			case <-hold:
+			case <-work.Done():
+			}
 
-		if inFirst != nil {
-			close(inFirst)
-			waitForHold(work, hold)
+			res.Outcome, res.Reason = outcome, reason
+		case 2:
+			close(probe.secondStarted)
 		}
 
 		return res
 	}
 
-	return &harness, &calls
+	return &harness, &probe
 }
 
-func waitForHold(work context.Context, hold <-chan struct{}) {
-	if hold != nil {
-		<-hold
+type slotLaunchPair struct {
+	first, second client.WorkflowRun
+	unlock        func() error
+}
 
-		return
+func queueSlotLaunches(
+	ctx context.Context, t *testing.T, conn client.Client,
+	name, lockPath string, probe *slotHarnessProbe,
+) slotLaunchPair {
+	t.Helper()
+	t.Cleanup(probe.finishFirst)
+
+	first := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+
+	select {
+	case <-probe.firstStarted:
+	case <-ctx.Done():
+		t.Fatalf("first launch did not enter the harness: %v", ctx.Err())
 	}
 
-	<-work.Done()
+	unlock := lockSlotFile(t, lockPath)
+	second := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+	waitForScheduledLaunch(ctx, t, conn, second)
+
+	return slotLaunchPair{first: first, second: second, unlock: unlock}
+}
+
+func requireSlotWait(ctx context.Context, t *testing.T, waiting, secondStarted <-chan struct{}) {
+	t.Helper()
+
+	select {
+	case <-waiting:
+	case <-secondStarted:
+		t.Fatal("second launch entered the harness before the worker waited for the held slot")
+	case <-ctx.Done():
+		t.Fatalf("worker did not reach the held slot: %v", ctx.Err())
+	}
 }
 
 func checkSlotWaitCase(
-	ctx context.Context, t *testing.T, conn client.Client,
-	name string, outcome agentrun.Outcome, reason string,
+	t *testing.T, conn client.Client, name string, outcome agentrun.Outcome, reason string,
 ) {
 	t.Helper()
 
+	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
+	defer cancel()
+
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
-	waiting, inFirst := make(chan struct{}), make(chan struct{})
-	locked := make(chan func() error, 1)
+	waiting := make(chan struct{})
 
-	var entered chan<- struct{}
+	harness, probe := newSlotHarness(name, outcome, reason)
+	wait := lockWaiter(lockPath, waiting, nil)
+	pollAgent(t, conn, workflow.AgentLauncher, harness, nil, t.Fail, wait)
+
+	runs := queueSlotLaunches(ctx, t, conn, name, lockPath, probe)
 	if name == slotCancel {
-		entered = inFirst
-	}
-
-	harness, calls := newSlotHarness(t, name, lockPath, outcome, reason, locked, entered, nil)
-	pollAgent(t, conn, workflow.AgentLauncher, harness, nil, t.Fail,
-		lockWaiter(lockPath, 0, waiting))
-
-	run1 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
-	if name == slotCancel {
-		<-inFirst
-		check(t, conn.CancelWorkflow(ctx, run1.GetID(), run1.GetRunID()))
+		check(t, conn.CancelWorkflow(ctx, runs.first.GetID(), runs.first.GetRunID()))
+	} else {
+		probe.finishFirst()
 	}
 
 	var first workload.AgentResult
 
-	check(t, run1.Get(ctx, &first))
+	check(t, runs.first.Get(ctx, &first))
 
-	unlock := <-locked
-
-	t.Cleanup(func() { _ = unlock() })
-
-	run2 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
-
-	select {
-	case <-waiting:
-	case <-ctx.Done():
-		t.Fatal("worker did not wait for slot lock")
+	if first.Outcome != outcome || first.Reason != reason {
+		t.Fatalf("first=%+v, want %s %q", first, outcome, reason)
 	}
 
-	assertSecondWaits(ctx, t, conn, run2, calls, first, outcome, reason)
-	check(t, unlock())
+	requireSlotWait(ctx, t, waiting, probe.secondStarted)
+	requireQueuedLaunch(ctx, t, conn, runs.second)
+	check(t, runs.unlock())
 
 	var second workload.AgentResult
 
-	check(t, run2.Get(ctx, &second))
+	check(t, runs.second.Get(ctx, &second))
 
-	if second.Outcome != agentrun.Succeeded || calls.Load() != 2 {
-		t.Fatalf("second=%+v calls=%d", second, calls.Load())
+	if second.Outcome != agentrun.Succeeded || probe.calls.Load() != 2 {
+		t.Fatalf("second=%+v calls=%d", second, probe.calls.Load())
 	}
 }
 
-func assertSecondWaits(
-	ctx context.Context, t *testing.T, conn client.Client, run2 client.WorkflowRun,
-	calls *atomic.Int32, first workload.AgentResult, outcome agentrun.Outcome, reason string,
-) {
-	t.Helper()
-
-	if calls.Load() != 1 || activityStarted(ctx, t, conn, run2) ||
-		first.Outcome != outcome || first.Reason != reason {
-		t.Fatalf("first=%+v calls=%d", first, calls.Load())
-	}
-}
-
-// V2 (#1906): with a real flock that nobody releases, the worker ends with a slot
-// error and the queued second launch stays unstarted. go-testing-023: real
-// Temporal and OS flock require real time outside synctest; ctx bounds the test.
+// V2 (#1906): expiry while a flock is held stops the worker and leaves the
+// second launch queued. go-testing-023: this uses real Temporal and OS lock
+// events, with a watchdog for the fixture and explicit control of expiry.
 func TestAgentSlotTimeout(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	defer cancel()
 
 	srv := temporalserver.Start("agent-slot-timeout")
@@ -637,45 +677,49 @@ func TestAgentSlotTimeout(t *testing.T) {
 
 	conn, name := srv.GetDefaultClient(), "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
+	waiting, expire := make(chan struct{}), make(chan struct{})
 	fatal := make(chan error, 1)
 
-	stopCtx, stopWorker := context.WithCancel(ctx)
+	stopped, stopWorker := context.WithCancel(t.Context())
 	defer stopWorker()
 
-	inFirst, hold := make(chan struct{}), make(chan struct{})
-	locked := make(chan func() error, 1)
-	harness, _ := newSlotHarness(t, name, lockPath, agentrun.Succeeded, "", locked, inFirst, hold)
+	harness, probe := newSlotHarness(name, agentrun.Succeeded, "")
 	stop := pollAgent(t, conn, workflow.AgentLauncher, harness, fatal, stopWorker,
-		lockWaiter(lockPath, 200*time.Millisecond, nil))
+		lockWaiter(lockPath, waiting, expire))
 
-	run1 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
-
-	<-inFirst
-
-	unlock := <-locked
-
-	t.Cleanup(func() { _ = unlock() })
-
-	run2 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
-
-	close(hold)
+	runs := queueSlotLaunches(ctx, t, conn, name, lockPath, probe)
+	probe.finishFirst()
 
 	var first workload.AgentResult
 
-	check(t, run1.Get(ctx, &first))
+	check(t, runs.first.Get(ctx, &first))
 
+	if first.Outcome != agentrun.Succeeded {
+		t.Fatalf("first=%+v, want succeeded", first)
+	}
+
+	requireSlotWait(ctx, t, waiting, probe.secondStarted)
+	requireQueuedLaunch(ctx, t, conn, runs.second)
+	close(expire)
+
+	select {
+	case <-stopped.Done():
+	case <-probe.secondStarted:
+		t.Fatal("second launch started after expiry while the slot lock was held")
+	case <-ctx.Done():
+		t.Fatalf("worker did not stop after slot expiry: %v", ctx.Err())
+	}
+
+	// AgentWorkerOptions sends the fatal error before it cancels the worker.
 	select {
 	case err := <-fatal:
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("fatal=%v, want DeadlineExceeded", err)
 		}
-	case <-stopCtx.Done():
-		t.Fatal("worker stopped without fatal error")
+	default:
+		t.Fatal("worker stopped without reporting the slot deadline")
 	}
 
 	stop()
-
-	if activityStarted(ctx, t, conn, run2) {
-		t.Fatal("queued launch was started despite stuck slot")
-	}
+	requireQueuedLaunch(ctx, t, conn, runs.second)
 }

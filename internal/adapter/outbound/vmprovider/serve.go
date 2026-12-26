@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 import (
@@ -23,6 +25,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -56,14 +59,14 @@ type session interface {
 }
 
 // machine clones the workload's disks and describes the VM to boot.
-func (plan boot) machine() (workload.Machine, error) {
+func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 	var none workload.Machine
 
 	if plan.Spec.Egress == workload.EgressPolicy || plan.Spec.Resources.Docker {
 		return none, workload.ErrUnsupported
 	}
 
-	disks, diskArgs, err := plan.storage(scratchSize, workspaceSize)
+	disks, diskArgs, err := plan.storage(ctx, scratchSize, workspaceSize)
 	if err != nil {
 		return none, err
 	}
@@ -284,7 +287,7 @@ func (plan boot) run(
 		return err
 	}
 
-	spec, err := plan.machine()
+	spec, err := plan.machine(context.WithoutCancel(ctx))
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -496,7 +499,7 @@ func supervise(
 	}
 
 	if !ended {
-		_, _ = fmt.Fprintln(log, "forcing vz stop")
+		_, _ = fmt.Fprintln(log, "forcing the VM to stop")
 	}
 
 	// The hypervisor doesn't wait on the guest.
@@ -574,13 +577,15 @@ func awaitEnd(
 	return none, false
 }
 
-func (plan boot) storage(scratchBytes, workBytes int64) ([]workload.Disk, string, error) {
+func (plan boot) storage(
+	ctx context.Context, scratchBytes, workBytes int64,
+) ([]workload.Disk, string, error) {
 	var disks []workload.Disk
 
 	var diskArgs strings.Builder
 
 	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
-		path, err := plan.clone(serial)
+		path, err := plan.clone(ctx, serial)
 		if err != nil {
 			return nil, "", err
 		}
@@ -708,7 +713,7 @@ func hungUp(raw syscall.RawConn) bool {
 	return err != nil || closed
 }
 
-func (plan boot) clone(serial string) (string, error) {
+func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	if serial == baseDisk {
 		return filepath.Join(plan.Assets, serial), nil
 	}
@@ -724,7 +729,7 @@ func (plan boot) clone(serial string) (string, error) {
 		}
 	}
 
-	err := unix.Clonefile(filepath.Join(plan.Templates, name), serial, 0)
+	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
 	if err != nil {
 		return "", fmt.Errorf("clone %s: %w", serial, err)
 	}

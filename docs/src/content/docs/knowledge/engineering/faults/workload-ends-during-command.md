@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestEndReason"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestSuperviseEnds"
+  - test: "internal/adapter/outbound/vmprovider/supervise_test.go#TestSuperviseEnds"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

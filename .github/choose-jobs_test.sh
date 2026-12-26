@@ -32,7 +32,11 @@ case "$*" in
 *hostile_test*) echo //internal/driver/linux/vmsandbox:launcher.go ;;
 *boottest_test*) printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
   //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-  //internal/adapter/outbound/vmimage:{,hyperv/}images.txt ;;
+  //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
+  if [[ $* == *//test/e2e/workload:workload_test* ]]; then
+    printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
+  fi
+  ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -89,6 +93,8 @@ change internal/driver/linux/cloudhypervisor/vm_test.go kernel gazelle
 change images/vm-base/containerd_osv_test.go gazelle
 change internal/driver/linux/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
+change test/e2e/workload/workload_test.go boot gazelle
+change cmd/afakt-workload/main.go binary boot gazelle
 change internal/adapter/outbound/vmimage/images.txt boot vm_pins
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
 change .github/release/vm-images.sh binary vm_pins
