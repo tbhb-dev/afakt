@@ -55,7 +55,7 @@ func (r *Reader) Query(
 		return none, fmt.Errorf("load repository: %w", rootErr)
 	}
 
-	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree, false), true)
+	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree), true)
 	if err != nil {
 		return none, err
 	}

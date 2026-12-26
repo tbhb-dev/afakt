@@ -177,7 +177,7 @@ func (h hook) check(ctx context.Context, call hookCall) string {
 }
 
 func (h hook) text(ctx context.Context, root string, touched func(string) bool) string {
-	report, now, err := h.load(ctx, root, "", false, nil, touched)
+	report, now, err := h.load(ctx, root, "", nil, touched)
 	if err != nil {
 		return "af kb check failed, so nothing checked your change: " + excerpt(err.Error()) +
 			"\nRun `bazel test //docs:kb_check_test` instead.\n"

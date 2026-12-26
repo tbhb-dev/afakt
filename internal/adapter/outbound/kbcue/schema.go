@@ -138,7 +138,9 @@ func readInputs(files map[string][]byte) ([]string, map[string]bool, error) {
 
 	enum := doc.Properties.Type.Enum
 	if len(enum) == 0 || slices.Contains(enum, "") {
-		return nil, nil, fmt.Errorf("%w: %s has invalid properties.type.enum", kb.ErrSchema, typesFile)
+		return nil, nil, fmt.Errorf(
+			"%w: %s has invalid properties.type.enum", kb.ErrSchema, typesFile,
+		)
 	}
 
 	declared := make(map[string]bool, len(enum))

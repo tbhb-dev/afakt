@@ -6,6 +6,7 @@ package kb_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/kb"
@@ -30,13 +31,16 @@ func TestAssemblePinnedDespiteWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := kb.New().Assemble(t.Context(), root, "HEAD", []string{"internal/x"}, []string{"none"})
+	got, err := kb.New().Assemble(
+		t.Context(), root, "HEAD", []string{"internal/x"}, []string{"none"},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	items := append(got.Binding, got.Index...)
-	if got.Commit != want || len(items) != 1 || items[0].Title != "Committed" || len(got.Gaps) != 1 {
+	items := slices.Concat(got.Binding, got.Index)
+	if got.Commit != want || len(got.Gaps) != 1 ||
+		len(items) != 1 || items[0].Title != "Committed" {
 		t.Errorf("got %+v, want the page of commit %s and one gap", got, want)
 	}
 }

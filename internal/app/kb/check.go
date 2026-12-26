@@ -160,7 +160,9 @@ func checkPage(
 	return findings, nil
 }
 
-func pageRules(set *kblint.Set, input checkInput, page *kb.Page, emit func(kblint.Rule) kblint.Emit) {
+func pageRules(
+	set *kblint.Set, input checkInput, page *kb.Page, emit func(kblint.Rule) kblint.Emit,
+) {
 	for _, rule := range set.All() {
 		switch evaluate := rule.Check.(type) {
 		case kblint.PageCheck:

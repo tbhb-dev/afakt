@@ -27,5 +27,4 @@ go_test(
     embed = [":gitsnapshot"],
     pure = "on",
     visibility = ["//:__pkg__"],
-    deps = ["//internal/domain/kb"],
 )

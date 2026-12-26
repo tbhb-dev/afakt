@@ -11,12 +11,11 @@ var ErrSchema = errors.New("invalid schema")
 // ViewKind names the source of a view's files.
 type ViewKind uint8
 
-// A view shows a folder without Git, the files that Git tracks or could track
-// on disk, the staged files, or the files of a commit.
+// A view shows a folder without Git, the files on disk that Git tracks or could
+// track, or the files of a commit.
 const (
 	DirectoryView ViewKind = iota
 	WorktreeView
-	IndexView
 	CommitView
 )
 

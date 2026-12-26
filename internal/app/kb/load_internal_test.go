@@ -6,6 +6,7 @@ package kb
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"slices"
 	"testing"
 
@@ -19,14 +20,7 @@ type memoryView struct {
 }
 
 func (v memoryView) List(context.Context, string) ([]string, error) {
-	names := []string{v.locked}
-	for name := range v.files {
-		names = append(names, name)
-	}
-
-	slices.Sort(names)
-
-	return names, nil
+	return slices.Sorted(maps.Keys(v.files)), nil
 }
 
 func (v memoryView) Has(_ context.Context, name string) (bool, error) {
@@ -62,7 +56,7 @@ func TestBulkReadOneBadPage(t *testing.T) {
 	const folder = "docs/src/content/docs/"
 
 	view := memoryView{locked: folder + "b.md", files: map[string][]byte{
-		folder + "a.md": []byte("a"), folder + "c.md": []byte("c"), folder + "empty.md": {},
+		folder + "a.md": []byte("a"), folder + "b.md": nil, folder + "c.md": []byte("c"), folder + "empty.md": {},
 		"docs/src/pages/x/[id].astro": nil, "README.md": nil,
 	}}
 

@@ -5,7 +5,7 @@ af kb check --root . --plain
 stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
 ! stderr .
 
-! af kb check --root . --staged --plain
+! af kb check --root= --plain
 stderr 'usage'
 ! stdout .
 
@@ -113,15 +113,6 @@ af kb check --plain
 stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
 ! stderr .
 
-# The staged page has a mistake that the one on disk doesn't have.
-cp draft.txt docs/src/content/docs/fault.md
-exec git add docs/src/content/docs/fault.md
-rm docs/src/content/docs/fault.md
-af kb check --plain
-! af kb check --plain --staged
-stdout '^  8:1 error section\.missing: '
-exec git reset -q
-
 cd docs/src/content/docs
 cp broken.txt page.md
 ! af kb check --plain page.md
@@ -148,33 +139,27 @@ stdout '^  5:19 error rule\.invalid-citation: No readable rule file defines topi
 stdout '"line":4,"column":6,"page":"docs/src/content/docs/citing.md","end":{"line":4,"column":15},"rule":"rule.invalid-citation","level":"error","key":"","message":"Rule topic-002 is retired.","fix":"Cite a current rule or remove the reference.","value":"topic-002","allowed_values":\[\],"related":\[{"line":7,"column":5,"page":"docs/src/rules/topic.yaml","end":{"line":7,"column":14},"note":"Retired here"}\]'
 stdout '"line":5,"column":19,"page":"docs/src/rules/topic.yaml","end":{"line":5,"column":28},"rule":"rule.invalid-citation","level":"error","key":"x-afakt-rules.topic-001.reason","message":"No readable rule file defines topic-999.","fix":"Cite a current rule or remove the reference.","value":"topic-999"'
 
-# Staging a retirement fails the staged check while the active worktree passes.
+# Retiring a rule makes the pages that cite it wrong.
 cp topic-active.txt docs/src/rules/topic.yaml
 cp citing-active.txt docs/src/content/docs/citing.md
-exec git add docs/src/content/docs/page.md docs/src/rules/topic.yaml docs/src/content/docs/citing.md
-exec git commit -qm rules
-cp topic-retired.txt docs/src/rules/topic.yaml
-exec git add docs/src/rules/topic.yaml
-cp topic-active.txt docs/src/rules/topic.yaml
 af kb check --plain
-! af kb check --plain --staged
+cp topic-retired.txt docs/src/rules/topic.yaml
+! af kb check --plain
 stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
 cp citing-clean.txt docs/src/content/docs/citing.md
-exec git add docs/src/content/docs/citing.md
-af kb check --plain --staged
+af kb check --plain
 
-# A named deletion still reports links to it from the chosen view.
+# A named deletion still reports links to it, also after the commit.
 cp docs/src/content/docs/broken.txt docs/src/content/docs/page.md
 cp clean.txt docs/src/content/docs/missing.md
-exec git add docs/src/content/docs/page.md docs/src/content/docs/missing.md
+exec git add docs/src
 exec git commit -qm before-delete
 exec git branch origin/main
-exec git rm -q --cached docs/src/content/docs/missing.md
-af kb check --plain docs/src/content/docs/missing.md
-! af kb check --staged --plain docs/src/content/docs/missing.md
+exec git rm -q docs/src/content/docs/missing.md
+! af kb check --plain docs/src/content/docs/missing.md
 stdout '4:10 error link.broken: Missing document docs/src/content/docs/missing.md.'
 exec git commit -qm delete
-! af kb check --staged --json docs/src/content/docs/missing.md
+! af kb check --json docs/src/content/docs/missing.md
 stdout '"line":4,"column":10,"page":"docs/src/content/docs/page.md".*"rule":"link.broken"'
 stderr 'findings'
 

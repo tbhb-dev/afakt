@@ -142,11 +142,6 @@ func openWorktree(ctx context.Context, root string) (*Snapshot, error) {
 	)
 }
 
-// openIndex lists files in the index.
-func openIndex(ctx context.Context, root string) (*Snapshot, error) {
-	return open(ctx, root, kb.IndexView, "ls-files", "-z", "--stage")
-}
-
 // openCommit lists files at the resolved commit.
 func openCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
 	id, err := resolveCommit(ctx, root, rev)
@@ -168,7 +163,7 @@ func open(
 		return nil, err
 	}
 
-	objects := kind == kb.IndexView || kind == kb.CommitView
+	objects := kind == kb.CommitView
 	snapshot := &Snapshot{
 		root:    root,
 		objects: objects,
@@ -187,7 +182,7 @@ func open(
 			continue
 		}
 
-		name, oid, ok := parseObjectEntry(entry, kind)
+		name, oid, ok := parseObjectEntry(entry)
 		if !ok {
 			continue
 		}
@@ -198,7 +193,7 @@ func open(
 	return snapshot, errors.Join(ctx.Err())
 }
 
-func parseObjectEntry(entry string, kind kb.ViewKind) (string, string, bool) {
+func parseObjectEntry(entry string) (string, string, bool) {
 	metadata, name, ok := strings.Cut(entry, "\t")
 	if !ok {
 		return "", "", false
@@ -209,10 +204,6 @@ func parseObjectEntry(entry string, kind kb.ViewKind) (string, string, bool) {
 	parts := strings.SplitN(metadata, " ", expectedParts)
 	if len(parts) != expectedParts || (parts[0] != "100644" && parts[0] != "100755") {
 		return "", "", false
-	}
-
-	if kind == kb.IndexView {
-		return name, parts[1], parts[2] == "0"
 	}
 
 	return name, parts[2], parts[1] == "blob"

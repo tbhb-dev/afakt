@@ -87,6 +87,8 @@ type schemas struct {
 
 // next returns a schema that no other caller has, because only one
 // goroutine may use it.
+//
+//nolint:ireturn // Schemas.Compile returns the schema.
 func (s *schemas) next() (Schema, error) {
 	if schema := s.spare.Swap(nil); schema != nil {
 		return *schema, nil

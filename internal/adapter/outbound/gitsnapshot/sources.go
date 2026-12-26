@@ -102,29 +102,25 @@ func resolvePage(name string) (string, error) {
 //
 //nolint:ireturn // The use case declares the view that it reads.
 func (Sources) Open(ctx context.Context, spec kb.ViewSpec) (app.View, error) {
-	var (
-		snapshot *Snapshot
-		err      error
-	)
-
-	switch spec.Kind {
-	case kb.DirectoryView:
-		snapshot, err = openDir(ctx, spec.Root)
-	case kb.WorktreeView:
-		snapshot, err = openWorktree(ctx, spec.Root)
-	case kb.IndexView:
-		snapshot, err = openIndex(ctx, spec.Root)
-	case kb.CommitView:
-		snapshot, err = openCommit(ctx, spec.Root, spec.Commit)
-	default:
-		err = fmt.Errorf("%w: %d", errViewKind, spec.Kind)
-	}
-
-	if err != nil {
+	snapshot, err := openSnapshot(ctx, spec)
+	if err != nil || snapshot == nil {
 		return nil, err
 	}
 
 	return snapshot, nil
+}
+
+func openSnapshot(ctx context.Context, spec kb.ViewSpec) (*Snapshot, error) {
+	switch spec.Kind {
+	case kb.DirectoryView:
+		return openDir(ctx, spec.Root)
+	case kb.WorktreeView:
+		return openWorktree(ctx, spec.Root)
+	case kb.CommitView:
+		return openCommit(ctx, spec.Root, spec.Commit)
+	default:
+		return nil, fmt.Errorf("%w: %d", errViewKind, spec.Kind)
+	}
 }
 
 // ResolveCommit returns the full object ID of a commit.
@@ -141,7 +137,7 @@ func (Sources) MergeBase(ctx context.Context, root, rev string) (string, error) 
 func (Sources) HasFolder(_ context.Context, root, name string) bool {
 	info, err := os.Stat(filepath.Join(root, name))
 
-	return err == nil && info.IsDir()
+	return err == nil && info != nil && info.IsDir()
 }
 
 // Recent lists the files and folders at and below a folder that were modified

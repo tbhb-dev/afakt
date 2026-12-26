@@ -23,8 +23,7 @@ var (
 // Selected paths may be absolute or relative to dir. With changed, the report covers
 // all pages, but only the changed ones are checked against the schemas.
 func (r *Reader) Load(
-	ctx context.Context, dir, tree string, staged bool, pages []string,
-	changed func(page string) bool,
+	ctx context.Context, dir, tree string, pages []string, changed func(page string) bool,
 ) (kblint.Report, *kb.Corpus, error) {
 	root, err := r.sources.Root(ctx, dir, tree)
 	if err != nil {
@@ -38,7 +37,7 @@ func (r *Reader) Load(
 		return kblint.Report{}, nil, errors.Join(err)
 	}
 
-	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree, staged), false)
+	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree), false)
 	if err != nil {
 		return kblint.Report{}, nil, err
 	}
@@ -106,15 +105,11 @@ func failedRaw(err error) *rawCorpus {
 	return raw
 }
 
-func (r *Reader) loadCurrentRaw(
-	ctx context.Context, root, tree string, staged bool,
-) *rawCorpus {
+func (r *Reader) loadCurrentRaw(ctx context.Context, root, tree string) *rawCorpus {
 	kind := kb.WorktreeView
 
 	if tree != "" {
 		kind = kb.DirectoryView
-	} else if staged {
-		kind = kb.IndexView
 	}
 
 	view, err := r.sources.Open(ctx, kb.ViewSpec{Root: root, Commit: "", Kind: kind})
@@ -168,13 +163,16 @@ func (r *Reader) validateSelection(
 	return nil
 }
 
+//nolint:ireturn // Sources.Open returns the view.
 func (r *Reader) openAncestor(ctx context.Context, root string) (View, error) {
 	merge, err := r.sources.MergeBase(ctx, root, "origin/main")
 	if err != nil {
 		return nil, fmt.Errorf("resolve ancestor: %w", err)
 	}
 
-	ancestor, err := r.sources.Open(ctx, kb.ViewSpec{Root: root, Commit: merge, Kind: kb.CommitView})
+	ancestor, err := r.sources.Open(ctx, kb.ViewSpec{
+		Root: root, Commit: merge, Kind: kb.CommitView,
+	})
 
 	return ancestor, errors.Join(err)
 }

@@ -13,8 +13,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
 func repository(t *testing.T) string {
@@ -95,9 +93,6 @@ func TestSources(t *testing.T) {
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-qm", "base")
 
-	staged := "package p; type Staged int"
-	write(t, root, name, staged)
-	runGit(t, root, "add", "--", name)
 	write(t, root, name, "package p; func Disk() {}")
 	write(t, root, "untracked", "untracked")
 	write(t, root, "ignored", "ignored")
@@ -116,13 +111,6 @@ func TestSources(t *testing.T) {
 		return
 	}
 
-	index, err := openIndex(ctx, root)
-	if err != nil || index == nil {
-		t.Errorf("open index: %v", err)
-
-		return
-	}
-
 	commit, err := openCommit(ctx, root, "HEAD")
 	if err != nil || commit == nil {
 		t.Errorf("open commit: %v", err)
@@ -131,7 +119,6 @@ func TestSources(t *testing.T) {
 	}
 
 	checkView(t, disk, []string{ignoreFile, name, "untracked"}, name, "Disk", "untracked")
-	checkView(t, index, []string{ignoreFile, goneFile, name}, name, "Staged", goneFile)
 	checkView(t, commit, []string{ignoreFile, goneFile, name}, name, "Old", goneFile)
 	checkSnapshotEdges(t, disk, commit, goneFile)
 }
@@ -157,7 +144,7 @@ func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
 	}
 
 	for _, entry := range []string{"no-tab", "100644 blob\tfile", "120000 blob abc\tlink"} {
-		if _, _, ok := parseObjectEntry(entry, kb.CommitView); ok {
+		if _, _, ok := parseObjectEntry(entry); ok {
 			t.Fatalf("accepted invalid object entry %q", entry)
 		}
 	}
@@ -314,8 +301,6 @@ func TestConcurrentHasAndStages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	checkIndexStages(t, root)
-
 	disk, err := openWorktree(t.Context(), root)
 	if err != nil {
 		t.Fatal(err)
@@ -336,20 +321,5 @@ func TestConcurrentHasAndStages(t *testing.T) {
 		if !<-results {
 			t.Fatal("concurrent Has returned unexpected result")
 		}
-	}
-}
-
-func checkIndexStages(t *testing.T, root string) {
-	t.Helper()
-
-	oid := runGit(t, root, "rev-parse", "HEAD:present")
-
-	if _, _, ok := parseObjectEntry("100644 "+oid+" 1\tconflict", kb.IndexView); ok {
-		t.Fatal("accepted non-zero index stage")
-	}
-
-	name, gotOID, ok := parseObjectEntry("100644 "+oid+" 0\tpresent", kb.IndexView)
-	if !ok || name != "present" || gotOID != oid {
-		t.Fatalf("parseObjectEntry = %q, %q, %v", name, gotOID, ok)
 	}
 }
