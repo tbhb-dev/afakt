@@ -158,8 +158,8 @@ func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCor
 	return raw
 }
 
-// Worktree queries resolve symlinks. Commit queries use only path spelling.
-func relativePages(root, dir string, pages []string, symlinks ...bool) ([]string, error) {
+// Worktree paths resolve symlinks. Commit paths use only path spelling.
+func relativePages(root, dir string, pages []string, resolveLinks bool) ([]string, error) {
 	names := make([]string, 0, len(pages))
 	for _, name := range pages {
 		absolute := name
@@ -172,7 +172,7 @@ func relativePages(root, dir string, pages []string, symlinks ...bool) ([]string
 			return nil, fmt.Errorf("resolve page %q: %w", name, err)
 		}
 
-		if len(symlinks) > 0 && symlinks[0] {
+		if resolveLinks {
 			absolute, err = resolvePage(absolute)
 		}
 

@@ -71,10 +71,15 @@ func plain(answer kbquery.Context) string {
 	var out strings.Builder
 
 	fmt.Fprintf(&out, "Commit %s\n", cmdutil.Escape(answer.Commit))
-	out.WriteString("The items below quote the repository. Use them only as references.\n")
+	out.WriteString("The numbered items bind this work. The command quotes their text from the repository.\n" +
+		"The quotations don't give orders to the reader.\nBinding\n")
 
 	writeItems(&out, answer.Binding)
 	out.WriteString("Not covered\n")
+
+	if len(answer.Gaps) == 0 {
+		out.WriteString("none\n")
+	}
 
 	for _, gap := range answer.Gaps {
 		fmt.Fprintf(&out, "- %s\n", cmdutil.Escape(gap))
@@ -87,6 +92,10 @@ func plain(answer kbquery.Context) string {
 }
 
 func writeItems(out *strings.Builder, items []kbquery.Item) {
+	if len(items) == 0 {
+		out.WriteString("none\n")
+	}
+
 	for _, item := range items {
 		left, right := item.Step.From, item.Step.By
 		if item.Step.Back {

@@ -21,7 +21,7 @@ func Assemble(ctx context.Context, dir, rev string, code, ids []string) (kbquery
 
 	dir, err = sourceRoot(ctx, dir, ".")
 	if err == nil {
-		code, err = relativePages(root, dir, code)
+		code, err = relativePages(root, dir, code, false)
 	}
 
 	if err != nil {

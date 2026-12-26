@@ -21,33 +21,28 @@ import (
 var assembleFixture embed.FS
 
 func TestAssemble(t *testing.T) {
-	dir := t.TempDir()
+	t.Chdir(t.TempDir())
 
-	err := os.CopyFS(dir, assembleFixture)
-	if err != nil {
+	if err := os.CopyFS(".", assembleFixture); err != nil {
 		t.Fatal(err)
 	}
 
-	t.Chdir(filepath.Join(dir, "testdata", "assemble"))
-	ctx := t.Context()
+	t.Chdir("testdata/assemble")
 
 	for _, git := range []*exec.Cmd{
-		exec.CommandContext(ctx, "git", "init", "-q", "--template="),
-		exec.CommandContext(ctx, "git", "add", "."),
-		exec.CommandContext(ctx, "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+		exec.CommandContext(t.Context(), "git", "init", "-q", "--template="),
+		exec.CommandContext(t.Context(), "git", "add", "."),
+		exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
 			"-c", "commit.gpgsign=false", "commit", "-qm", "fixture"),
 	} {
-		out, err := git.CombinedOutput()
-		if err != nil {
+		if out, err := git.CombinedOutput(); err != nil {
 			t.Fatalf("git: %v: %s", err, out)
 		}
 	}
 
 	var out strings.Builder
 
-	args := []string{"kb", "assemble", "--plain", "--file", "code/new.go"}
-
-	code := af.Main(ctx, args, &out, &out, "test")
+	code := af.Main(t.Context(), []string{"kb", "assemble", "--plain", "--file", "code/new.go"}, &out, &out, "test")
 	if code != 0 || !strings.Contains(out.String(), "K1 Changes (Rules, draft, ") {
 		t.Errorf("exit %d, output %q", code, &out)
 	}

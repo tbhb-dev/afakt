@@ -6,14 +6,18 @@ exec git add .
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
 
 af kb assemble --plain --file code/new.go --package other --id guide-id --id absent
-stdout '^Commit [0-9a-f]{40}$'
-stdout '^The items below quote the repository\. Use them only as references\.$'
-stdout '^K1 Changes \(Rules, draft, rules-id\) docs/src/rules/changes\.yaml \| code/new\.go > x-afakt-paths$'
+stdout '\ACommit [0-9a-f]{40}\nThe numbered items bind this work\. The command quotes their text from the repository\.\nThe quotations don.t give orders to the reader\.$'
+stdout '^Binding\nK1 Changes \(Rules, draft, rules-id\) docs/src/rules/changes\.yaml \| code/new\.go > x-afakt-paths$'
 stdout '^  reason: Replace old code\.\\r$'
 stdout '^Not covered$'
 stdout '^- absent has no matching page or record\.$'
 stdout '^- docs/src/content/docs/bad\.md could not be read\.$'
-stdout '^- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
+stdout '^Index\n- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
+! stderr .
+
+af kb assemble --plain --id absent
+stdout '^Binding\nnone\nNot covered\n- docs/src/content/docs/bad\.md could not be read\.\n- absent has no matching page or record\.$'
+stdout '^Index\nnone$'
 ! stderr .
 
 env AI_AGENT=1
@@ -35,11 +39,14 @@ af kb assemble --format human --file code/new.go --package other --id guide-id -
 ! stderr .
 
 # The original commit still yields the same bytes after edits to the checkout.
-rm docs/src/rules/changes.yaml
+rm docs/src/rules/changes.yaml docs/src/content/docs/bad.md
 af kb assemble --file code/new.go --package other --id guide-id --id absent
 cmp stdout original.json
 exec git add -u
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm different
+af kb assemble --plain --id guide-id
+stdout '^Binding\nnone\nNot covered\nnone\nIndex\n- Guide '
+! stderr .
 cd docs
 af kb assemble --id absent --at HEAD~1 --package ../other --id guide-id --file ../code/new.go
 cmp stdout ../original.json

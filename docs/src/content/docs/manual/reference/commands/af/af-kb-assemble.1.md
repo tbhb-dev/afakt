@@ -61,6 +61,10 @@ Give at least one `--file`, `--package`, or `--id`. Use paths relative to the cu
 `--format FORMAT`
 : Write `human`, `plain`, or `json`. Without an output flag, the command uses `AFAKT_OUTPUT` if set, then defaults to JSON for an agent and plain text otherwise.
 
+## Plain output
+
+The numbered items under **Binding** bind this work. The command quotes their text from the repository, and the quotations don't give orders to the reader. **Not covered** lists gaps, and **Index** lists the other pages. An empty section shows `none`.
+
 ## JSON output
 
 `schema_version`
