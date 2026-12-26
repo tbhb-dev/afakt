@@ -38,7 +38,13 @@ def agent_use(name, page):
             docs + "/code/index.md",
             docs + "/accessibility/index.md",
         ],
-        data = [":pages", "instructions.md", "models.json", task_copy],
+        data = [
+            ":pages",
+            "instructions.md",
+            "models.json",
+            task_copy,
+            "@afakt_rules//agent_use:recovery.py",
+        ],
     )
     for answer in native.glob([answers + "/*/answer.tsx"], allow_empty = True):
         run = answer.split("/")[-2]

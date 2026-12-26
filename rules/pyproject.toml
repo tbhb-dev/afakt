@@ -72,7 +72,7 @@ max-complexity-allowed = 15
 # tools is a namespace package (no __init__.py), which deptry cannot tell
 # from a third-party module. The design report's modules import one another
 # by file name, as a script run from its own directory does.
-known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "dependencies", "drift", "metrics"]
+known_first_party = ["tools", "repo", "design_report", "api", "graph", "comparison", "coupling", "dependencies", "drift", "metrics", "recovery"]
 # Tests and conftest files import the development groups (pytest, hypothesis),
 # which is what those groups are for, so deptry would report each as misplaced.
 extend_exclude = ["(.*/)?(test_[^/]*|conftest)\\.py"]
@@ -103,7 +103,7 @@ ignore-docstrings = true
 project-includes = ["agent_use", "repo/baseline", "repo/private/tier0_approval", "repo/temporal", "repo/tests", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "runtime/private", "tools", "lint/tests", "docs", "lint/private/design_report", "lint/private/job_timeouts", "lint/private/required_status_checks", "lint/private/runner_default"]
 # The design report's modules import one another by file name, which holds
 # for a script run from its own directory.
-search-path = ["lint/private/design_report"]
+search-path = ["lint/private/design_report", "agent_use"]
 # The strict preset is pyrefly's hardest baseline: it demands parameter
 # annotations and refuses implicit Any. The errors table below names each
 # diagnostic kind at error severity on top of it, so the gate holds even if
@@ -298,6 +298,7 @@ addopts = [
   "--import-mode=importlib",
 ]
 testpaths = ["agent_use", "lint/private/claude_settings", "lint/private/commit_identity", "lint/private/commit_messages", "lint/private/content", "lint/private/decision_records", "lint/private/mutation_oses", "lint/private/okf_docs", "repo/private/tier0_approval", "repo/tests", "runtime/private"]
+pythonpath = ["agent_use"]
 
 [tool.mutmut]
 # Mutate this repository's Python; every mutant must be killed.
@@ -369,6 +370,7 @@ max-complexity = 15
 # are run by path and are not a package, so they carry no __init__.py.
 "tools/**/*.py" = ["T201", "S603", "S607", "INP001"]
 "agent_use/run.py" = ["T201", "S603", "S607", "INP001"]
+"agent_use/recovery.py" = ["INP001"]
 "runtime/private/**/*.py" = ["T201", "S603", "S607", "INP001"]
 # The Gitleaks maintenance command prints its verdict and invokes the pinned git.
 "lint/gitleaks/update.py" = ["T201", "S607", "INP001"]

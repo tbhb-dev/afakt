@@ -13,10 +13,14 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypedDict, cast
+
+import recovery
 
 CHECKS = ("types", "imports", "raw_values", "use")
 VERDICTS = {"PASSED", "FAILED", "FLAKY", "TIMEOUT"}
@@ -56,6 +60,7 @@ class Run(TypedDict):
     passed: bool | None  # None: a check timed out or was flaky.
     checks: dict[str, str]
     reason: str
+    attempts: int
 
 
 def write_briefs(options: Options, answers: Path) -> None:
@@ -148,7 +153,11 @@ def show_logs(name: str, check: str, uris: list[str]) -> None:
 
 
 def check_answers(
-    options: Options, workspace: Path, answers: Path, failures: dict[str, str]
+    options: Options,
+    workspace: Path,
+    answers: Path,
+    failures: dict[str, str],
+    attempts: dict[str, int] | None = None,
 ) -> list[Run]:
     names = sorted(path.parent.name for path in answers.glob("*/answer.tsx"))
     if not (names or failures):
@@ -180,7 +189,14 @@ def check_answers(
             if status != "PASSED"
         )
         print(f"{name} | {'full' if props else 'no props'} | {verdict} | {problems}")
-        row = Run(name=name, props=props, passed=passed, checks=checks, reason=reason)
+        row = Run(
+            name=name,
+            props=props,
+            passed=passed,
+            checks=checks,
+            reason=reason,
+            attempts=(attempts or {}).get(name, 0),
+        )
         runs.append(row)
     show_failures(labels, summaries)
     return runs
@@ -203,7 +219,7 @@ def exit_code(runs: list[Run], *, failed: bool) -> int:
     return 1 if failed else unsure
 
 
-def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
+def tbhbdev(workspace: Path, *args: str) -> tuple[int, str, str]:
     # The launcher's lines name machines, so callers never print them.
     result = subprocess.run(  # nosec B603 B607
         ["tbhbdev", "agent", *args],
@@ -215,7 +231,7 @@ def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
         check=False,
         start_new_session=True,  # Ctrl-C must not cut a launch in half.
     )
-    return result.returncode, result.stdout
+    return result.returncode, result.stdout, result.stderr
 
 
 def save_answer(folder: Path, reply: str) -> dict[str, str]:
@@ -232,62 +248,110 @@ def clean(workspace: Path, agent: str, live: set[str]) -> None:
         live.discard(agent)
 
 
-# Returns why each unsaved reply failed, and whether a run is left uncleaned.
+@dataclass
+class _Batch:
+    component: str
+    workspace: Path
+    answers: Path
+    stop: threading.Event = field(default_factory=threading.Event)
+    live: set[str] = field(default_factory=set)
+    failures: dict[str, str] = field(default_factory=dict)
+    attempts: dict[str, int] = field(default_factory=dict)
+
+    def launch_one(self, folder: str, model: dict[str, str], brief: Path) -> str | None:
+        deadline = time.monotonic() + recovery.RETRY_WINDOW
+        while True:
+            agent = f"agent-use-{self.component}-{folder}-{secrets.token_hex(3)}"
+            self.live.add(agent)
+            code, _, err = tbhbdev(
+                self.workspace,
+                *("launch", "--profile", "scratch", "--no-tools"),
+                *("--harness", model["harness"], "--model", model["model"]),
+                *("--effort", model["effort"], "--timeout", "600"),
+                *("--reason", f"agent use test {self.component}"),
+                *(agent, str(brief)),
+            )
+            if not code:
+                return agent
+            if code not in recovery.RETRY_LAUNCH_CODES:
+                self.stop.set()
+                err_msg = recovery.launch_error(folder, model["harness"], code, err)
+                raise ValueError(err_msg)
+            self.live.discard(agent)  # The launcher cleans up a refused run itself.
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.stop.set()
+                message = "couldn't run: no free slot"
+                raise ValueError(message)
+            if recovery.pause(self.stop, min(recovery.RETRY_INTERVAL, remaining)):
+                return None
+
+    def attempt(
+        self, folder: str, model: dict[str, str]
+    ) -> tuple[str | None, str | None]:
+        brief = "brief-noprops.md" if "noprops" in folder else "brief.md"
+        agent = self.launch_one(folder, model, self.answers / brief)
+        if agent is None or self.stop.is_set():
+            return None, None
+        wait_code, wait_out, _ = tbhbdev(self.workspace, "wait", agent)
+        log_code, log_out, _ = tbhbdev(self.workspace, "log", agent)
+        if self.stop.is_set():
+            return None, None
+        if wait_code or log_code:
+            if limit := recovery.find_limit(log_out, wait_out):
+                self.stop.set()
+                raise ValueError(limit)
+            code, verb = (wait_code, "wait") if wait_code else (log_code, "log")
+            reason = recovery.failure_reason(code, log_out, verb)
+            clean(self.workspace, agent, self.live)
+            return None, reason
+        clean(self.workspace, agent, self.live)
+        return log_out, None
+
+    def exercise(self, folder: str, model: dict[str, str]) -> None:
+        attempt = 1
+        while True:
+            if self.stop.is_set():
+                return
+            self.attempts[folder] = attempt
+            reply, reason = self.attempt(folder, model)
+            if reason is None:
+                if reply is not None:
+                    self.failures.update(save_answer(self.answers / folder, reply))
+                return
+            if attempt == recovery.MAX_ATTEMPTS:
+                self.stop.set()
+                message = f"{folder}: {reason}"
+                raise ValueError(message)
+            attempt += 1
+            print(f"Retrying {folder} (attempt {attempt}): {reason}")
+
+
 def launch_runs(
     component: str, workspace: Path, answers: Path, plan: dict[str, dict[str, str]]
-) -> tuple[dict[str, str], bool]:
-    suffix = secrets.token_hex(3)
-    stop = threading.Event()
-    live: set[str] = set()
-    failures: dict[str, str] = {}
-
-    def call(folder: str, *args: str) -> str:
-        code, output = tbhbdev(workspace, *args)
-        if code:
-            stop.set()  # Before this thread can take the next run.
-            message = f"{folder}: {args[0]} exited {code}"
-            raise ValueError(message)
-        return output
-
-    def exercise(folder: str, model: dict[str, str]) -> None:
-        if stop.is_set():
-            return
-        agent = f"agent-use-{component}-{folder}-{suffix}"
-        live.add(agent)
-        brief = "brief-noprops.md" if "noprops" in folder else "brief.md"
-        call(
-            folder,
-            *("launch", "--profile", "scratch", "--no-tools"),
-            *("--harness", model["harness"], "--model", model["model"]),
-            *("--effort", model["effort"], "--timeout", "600"),
-            *("--reason", f"agent use test {component}"),
-            *(agent, str(answers / brief)),
-        )
-        if stop.is_set():
-            return
-        call(folder, "wait", agent)
-        failures.update(save_answer(answers / folder, call(folder, "log", agent)))
-        clean(workspace, agent, live)
-
+) -> tuple[dict[str, str], dict[str, int], bool]:
+    batch = _Batch(component, workspace, answers)
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        futures = [pool.submit(exercise, *run) for run in plan.items()]
+        futures = [pool.submit(batch.exercise, *run) for run in plan.items()]
         try:
             for future in as_completed(futures):
                 future.result()
         except BaseException:
-            stop.set()
+            batch.stop.set()
             # Killing ends the waits. A launch that's under way ends by itself,
             # and only then can its run be killed.
-            for agent in live.copy():
+            for agent in batch.live.copy():
                 tbhbdev(workspace, "kill", agent)
             pool.shutdown()
-            for agent in live.copy():
+            for agent in batch.live.copy():
                 tbhbdev(workspace, "kill", agent)
-                clean(workspace, agent, live)
+                clean(workspace, agent, batch.live)
             raise
         finally:
-            sys.stderr.writelines(f"Agent use: couldn't clean {a}\n" for a in [*live])
-    return failures, bool(live)
+            sys.stderr.writelines(
+                f"Agent use: couldn't clean {a}\n" for a in [*batch.live]
+            )
+    return batch.failures, batch.attempts, bool(batch.live)
 
 
 def run_agents(options: Options, workspace: Path, answers: Path) -> int:
@@ -309,8 +373,10 @@ def run_agents(options: Options, workspace: Path, answers: Path) -> int:
     answers.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(answers)
     write_briefs(options, answers)
-    failures, uncleaned = launch_runs(options.component, workspace, answers, plan)
-    runs = check_answers(options, workspace, answers, failures)
+    failures, attempts, uncleaned = launch_runs(
+        options.component, workspace, answers, plan
+    )
+    runs = check_answers(options, workspace, answers, failures, attempts)
     finish(options, answers, runs, skipped=skipped)
     passed = {run["name"]: run["passed"] for run in runs}
     failed = any(run["passed"] for run in runs if not run["props"])

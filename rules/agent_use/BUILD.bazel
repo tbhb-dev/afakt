@@ -6,7 +6,10 @@ load("//repo:defs.bzl", "repo_files")
 
 repo_files()
 
-exports_files(["run.py"])
+exports_files([
+    "recovery.py",
+    "run.py",
+])
 
 pytest_test(
     name = "pytest_test",
