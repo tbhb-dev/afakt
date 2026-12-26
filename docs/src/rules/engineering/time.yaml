@@ -33,7 +33,7 @@ x-afakt-rules:
     reason: A wall clock that steps backward leaves timers, timeouts, and deadlines correct, while a displayed age compares a stored timestamp from an earlier process with the current time.
     verification:
       - method: inspection
-        shows: Each timer, timeout, and deadline uses a monotonic clock, such as `time.Since` in Go with a `time.Now` reading from the same process that still has its monotonic reading, `time.monotonic` in Python, or `performance.now` in a browser, and any use of wall-clock arithmetic, including `time.Since` on a stored timestamp, is only for an age that the program displays.
+        shows: Each timer, timeout, and deadline uses a monotonic clock, such as `time.Since` in Go with a `time.Now` reading from the same process that still has its monotonic reading, `time.monotonic` in Python, or `performance.now` in a browser.
   time-005:
     level: should
     rule: Take the current time as a parameter or an injected clock in domain code.
