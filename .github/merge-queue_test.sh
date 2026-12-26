@@ -54,6 +54,7 @@ busy() {
 }
 busy no
 JOB=$skipped busy no
+JOB='in_progress null afakt (macos-latest)' busy no
 JOB='queued null afakt (macos-latest)' busy yes
 JOB=$'queued null afakt (ubuntu-26.04)\nqueued null afakt (macos-latest)' busy yes
 # A matrix without macOS wants no runner.

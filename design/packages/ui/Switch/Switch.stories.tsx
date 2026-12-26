@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { Switch } from './Switch'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -34,4 +35,14 @@ export const Hover = {
 export const Focus = {
   render: () => <Default />,
   play: interaction('button', 'focus'),
+}
+export const Activation = {
+  tags: ['test-case'],
+  render: () => <Switch>Notify</Switch>,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const control = within(canvasElement).getByRole('switch', { name: 'Notify' })
+    await expect(control).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(control)
+    await expect(control).toHaveAttribute('aria-checked', 'true')
+  },
 }

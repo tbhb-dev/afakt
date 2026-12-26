@@ -257,7 +257,7 @@ func updates(t *testing.T, site *releasetest.Site, folder string) {
 	for _, data := range []string{"{", `{"release":"` + broken + `","failures":-1}`} {
 		must(t, root.WriteFile(record, []byte(data), 0o600))
 		run(t, site, 1, "it gives another version", "update")
-		run(t, site, 1, "waiting after a failed update", "update")
+		run(t, site, 1, "tries again in", "update")
 	}
 
 	idle := site.Next()
