@@ -31,6 +31,8 @@ Registers a per-user scheduled job named `updater` that runs [`afaktup update`](
 
 It refuses if `afakt` or `afaktup` is missing.
 
+Don't turn automatic updates on yet, because the job can't replace a new `afaktup` that passes its check and then fails at each `update`.
+
 The job invokes the `afaktup` executable through the installation's stable `updater` link. The scheduled definition never changes across updates. There's no `--now` option: enabling always starts the job at once, where the user session allows it.
 
 The command prints nothing on standard output. If the system's service manager returns a note (for example, when no user holds a screen session on a Mac), that note goes to standard error.
