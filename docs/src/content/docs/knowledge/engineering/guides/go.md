@@ -24,16 +24,16 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
-- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//:crypto_imports_test` read `rules/go` too.
+- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//test/lint:crypto_imports_test` read `rules/go` too.
 - **Rules module:** it has its own test targets, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`, and a copy of the root's `.golangci.yml`. New packages join these targets by themselves. The [exception in the rules for Go](../../../../../rules/engineering/go.yaml) names the older files that may keep their present form.
 
 `//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
 ## Change the rules module
 
-In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
+In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
 
-After a change to `.golangci.yml`, copy it to the rules module, or `//:rules_go_golangci_config_test` fails:
+After a change to `.golangci.yml`, copy it to the rules module, or `//test/lint:rules_go_golangci_config_test` fails:
 
 ```sh
 cp .golangci.yml rules/go/.golangci.yml

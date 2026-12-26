@@ -8,4 +8,4 @@ Load `elk_layout` from `@afakt_rules_design//:defs.bzl` to lay out routes with t
 
 The rule uses the module's pinned `elkjs`. Consumers supply their graph and use the generated file as a Bazel dependency.
 
-From the afakt root, build the line overview layout with `bazel build //design/packages/ui/line-overview:generate`. Run the consumer tests with `bazel test //:rules_smoke_design_e2e_smoke`.
+From the afakt root, build the line overview layout with `bazel build //design/packages/ui/line-overview:generate`. Run the consumer tests with `bazel test //test/rules:rules_smoke_design_e2e_smoke`.
