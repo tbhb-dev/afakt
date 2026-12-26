@@ -47,6 +47,9 @@ relations: {
 	"will-replace": {says: "will replace", back: "To be replaced by", pairs: {
 		"Architecture": ["Architecture"]
 	}, one: ["Architecture"]}
+	"describes": {says: "describes", back: "Described by", pairs: {
+		"Architecture": ["System", "Requirement", "Constraint", "Security Control", "Threat"]
+	}}
 	"alias-of": {says: "is another name for", back: "Also called", pairs: {
 		"Term Alias": ["Term"]
 	}, one: ["Term Alias"]}

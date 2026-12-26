@@ -53,8 +53,9 @@ func corpus() *kb.Corpus {
 	carrots.Data["status"] = ripe
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
+	pears.Data["x-afakt-paths"], pears.Data["x-afakt-reason"] = []any{"cmd/"}, "Because."
 
-	return &kb.Corpus{SitePages: nil, Pages: []*kb.Page{
+	return &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{
 		carrots,
 		withStatus(pears, "x-fruit-status", ripe),
 		unreadable,
@@ -62,13 +63,15 @@ func corpus() *kb.Corpus {
 	}}
 }
 
+func asIs(argument string) (string, error) { return argument, nil }
+
 func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
 	answer, err := kbquery.Run(
 		kbquery.Input{
 			Corpus: corpus(), Filters: filters, Relations: nil,
-			Path: nil, HasFolder: nil, Texts: nil,
+			Path: asIs, HasFolder: nil, Texts: nil,
 		},
 	)
 	if err != nil {
@@ -99,6 +102,8 @@ func TestRun(t *testing.T) {
 		{[]string{"type:Root", reds}, nil, nil},
 		{[]string{"status:ripe"}, []string{apple, pear}, nil},
 		{[]string{raw}, nil, []string{raw}},
+		{[]string{"code:cmd/new/main.go"}, []string{pear}, nil},
+		{[]string{"code:cmdutil/a.go"}, nil, []string{"code:cmdutil/a.go"}},
 	} {
 		answer := run(t, row.filters...)
 
@@ -119,9 +124,17 @@ func TestResultFields(t *testing.T) {
 	want := []kbquery.Result{
 		{
 			ID: "apple", Path: apple, Type: fruit, Status: ripe,
-			Title: "Apple", Description: "Red.",
+			Title: "Apple", Description: "Red.", Lines: nil,
 		},
-		{ID: "ns:pear", Path: pear, Type: fruit, Status: ripe, Title: pear, Description: ""},
+		{
+			ID:          "ns:pear",
+			Path:        pear,
+			Type:        fruit,
+			Status:      ripe,
+			Title:       pear,
+			Description: "",
+			Lines:       []kb.Line{{Key: "reason", Text: "Because."}},
+		},
 	}
 	if got := run(t, fruits).Results; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -147,7 +160,7 @@ func TestResultTexts(t *testing.T) {
 		page := file(pear, row.kind, "pear", row.title, row.description)
 
 		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:  &kb.Corpus{SitePages: nil, Pages: []*kb.Page{page}},
+			Corpus:  &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{page}},
 			Filters: nil, Relations: nil, Path: nil, HasFolder: nil, Texts: texts,
 		})
 		if err != nil {
@@ -170,7 +183,7 @@ func TestUsageErrors(t *testing.T) {
 		filters []string
 		want    string
 	}{
-		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: folder, id, status, tag, type, without`},
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: code, folder, id, status, tag, type, without`},
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},

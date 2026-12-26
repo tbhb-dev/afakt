@@ -15,6 +15,15 @@ generated:
       at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
+x-afakt-paths:
+  - internal/app/secrets/
+  - internal/domain/secret/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/secrets-stay-inside.yaml
+    - ../../../../../../requirements/server/sign-in-too-large.yaml
+    - ../../../../../../requirements/server/taken-profile-name.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

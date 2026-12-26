@@ -20,15 +20,18 @@ load("//docs:sidebar.bzl", "sidebar_configs")
 
 repo_files()
 
+# Every file, because a page can name any code. A pull request needs a very good
+# reason to check everything. Whoever moves code sees the page that still names
+# the old place, and corrects it in the same change. On main alone, it would fail
+# after the merge, for somebody else. At 42b66c7d5, the test took 3.5 seconds in
+# the CI job "Build and test", which took 13 minutes. //:vale_test and
+# //:cspell_test read every file too, with 122 and 42 seconds. A pull request
+# that changes neither the docs nor af now runs this test as well.
 tree_check_test(
     name = "kb_check_test",
     size = "small",
-    srcs = [
-        ":repo_files",
-        ":schema",
-        ":shared_cue_schema",
-    ],
-    min_files = 1,
+    srcs = ["//:all_files"],
+    min_files = 1000,
     output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\.$",
     tool = "//cmd/af",
     tool_args = [
@@ -61,6 +64,36 @@ tree_check_test(
         "type:Policy",
     ],
 )
+
+# The code of a change leads to the pages about it. The first three files don't exist yet.
+[
+    tree_check_test(
+        name = "code_query_{}_test".format(name),
+        size = "small",
+        srcs = [
+            ":repo_files",
+            ":schema",
+            ":shared_cue_schema",
+        ],
+        output_guard = "^  docs/src/{}$".format(page),
+        tool = "//cmd/af",
+        tool_args = [
+            "kb",
+            "query",
+            "--plain",
+            "--root",
+            ".",
+            "code:" + code,
+        ],
+    )
+    for name, code, page in [
+        ("kb_verb", "internal/cmd/af/kb/verb/verb.go", "content/docs/knowledge/processes/requirements-management/manage-requirements\\.md"),
+        ("command", "internal/cmd/afakt/verb/verb.go", "rules/engineering/go/cli\\.yaml"),
+        ("provider", "internal/adapter/outbound/secretprovider/new/new.go", "content/docs/knowledge/engineering/architecture/secrets/providers\\.md"),
+        ("dns", "internal/guest/dns/server.go", "content/docs/knowledge/engineering/architecture/workloads/network-egress\\.md"),
+        ("changes", "internal/adapter/outbound/secretprovider/new/new.go", "rules/engineering/changes\\.yaml"),
+    ]
+]
 
 exports_files(["package.json"])
 

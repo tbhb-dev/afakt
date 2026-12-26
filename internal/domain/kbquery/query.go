@@ -30,7 +30,15 @@ type Input struct {
 }
 
 // Result describes a file that matches every filter.
-type Result struct{ ID, Path, Type, Status, Title, Description string }
+type Result struct {
+	ID          string    `json:"id"`
+	Path        string    `json:"path"`
+	Type        string    `json:"type"`
+	Status      string    `json:"status"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Lines       []kb.Line `json:"lines,omitempty"`
+}
 
 // Answer lists the matching files and what the search couldn't cover.
 type Answer struct {
@@ -72,6 +80,7 @@ func (input Input) kinds() (map[string]kind, error) {
 			return func(page *kb.Page) bool { return slices.Contains(page.Tags(), value) }, nil
 		}},
 		"folder": {once: false, quiet: false, parse: input.folder},
+		"code":   {once: false, quiet: false, parse: input.code},
 		// Without a match, every file has the key, and that's no typing mistake.
 		"without": {once: false, quiet: true, parse: input.without},
 	}
@@ -127,6 +136,16 @@ func (input Input) folder(value string) (matcher, error) {
 	}, nil
 }
 
+// code matches the files that name the code at a path, which needn't exist yet.
+func (input Input) code(value string) (matcher, error) {
+	name, err := input.Path(value)
+	if err != nil {
+		return nil, usage("code: %v", err)
+	}
+
+	return func(page *kb.Page) bool { return page.CodeKey(name) != "" }, nil
+}
+
 func (input Input) without(key string) (matcher, error) {
 	known := input.Corpus == nil
 	for _, page := range input.readable() {
@@ -176,7 +195,7 @@ func (input Input) targets(name, value string) ([]string, error) {
 		return []string{value}, nil
 	}
 
-	readable := kb.Corpus{Pages: input.readable(), SitePages: nil}
+	readable := kb.Corpus{Pages: input.readable(), SitePages: nil, Files: nil}
 	if pages := readable.WithID(value); len(pages) > 0 {
 		targets := make([]string, 0, len(pages))
 		for _, page := range pages {
@@ -326,5 +345,6 @@ func result(page *kb.Page, pieces []kb.Piece) Result {
 		Status:      page.Status(),
 		Title:       cmp.Or(page.Title(), text, page.Path),
 		Description: description,
+		Lines:       page.Lines(),
 	}
 }

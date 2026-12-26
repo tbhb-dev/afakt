@@ -104,6 +104,12 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `relation.broken`
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
+`path.missing`
+: A page or record names code that isn't there, in `x-afakt-paths` or `x-afakt-code`. A folder in `x-afakt-paths` ends in a slash, and has to have a file. Correct the path, or remove the entry.
+
+`relation.loop`
+: Following `superseded-by` from a page leads back to it. Point the relation to the page that's current.
+
 `rule.invalid-citation`
 : A citation refers to a retired rule or an ID that no readable Rules record declares. Cite a current rule or remove the reference. A retirement finding also gives the location in the retirement list.
 
@@ -144,7 +150,7 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-Output is one JSON object. To check links, relations, IDs, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
+Output is one JSON object. To check links, relations, IDs, code paths, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
@@ -165,6 +171,7 @@ The command can't see these changes, so no answer comes for them:
 - In Codex and Antigravity, a command changes a page and then runs for more than 5 seconds.
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
+- Code moves or goes away. Run `af kb check` to find the pages that still name it.
 
 The next answer in that checkout counts broken links, broken relations, duplicate IDs, and invalid rule citations from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 

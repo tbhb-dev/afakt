@@ -13,6 +13,8 @@ generated:
     harness: claude-code
     model: anthropic:claude-opus-5-6
     at: "2026-12-23T04:44:00Z"
+x-afakt-paths:
+  - internal/adapter/outbound/secretprovider/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

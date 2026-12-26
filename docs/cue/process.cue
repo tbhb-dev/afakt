@@ -20,6 +20,7 @@ package docs
 	type:                            "Procedure"
 	"x-afakt-relations"?:            #Relations & {#type: "Procedure", #retired: S == "retired"}
 	"x-afakt-procedure-status"~(S)!: #Approval
+	"x-afakt-paths"?:                #Paths
 }
 
 // Guides that belong to no process can be approved without a validation.
