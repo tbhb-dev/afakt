@@ -451,6 +451,91 @@ def _test_fix_proxy_not_a_proxy(name):
         expect_failure = True,
     )
 
+# The fixture packages that each part reads, in order. The roots of the second
+# set add two packages to the first, and leave no part empty.
+_FEW_PARTS = [["a"], ["b"], ["clean"], []]
+
+_MORE_PARTS = [["a", "targets/child"], ["b"], ["clean"], ["targets"]]
+
+def _report_parts_test(name, roots, expected):
+    # The binary builds `clean` in a second Go configuration.
+    util.helper_target(
+        go_binary,
+        name = name + "_windows",
+        embed = [FIXTURE + "/clean"],
+        goarch = "arm64",
+        goos = "windows",
+        pure = "on",
+    )
+    subjects = {}
+    for subject, attrs in [("whole", {})] + [("part%d" % i, {"report_part": i, "report_parts": 4}) for i in range(4)]:
+        util.helper_target(
+            fixture_lint_test,
+            name = name + "_" + subject,
+            srcs = [FIXTURE + "/b:b_test", FIXTURE + "/clean", ":" + name + "_windows"] + roots,
+            testonly = True,
+            **attrs
+        )
+        subjects[subject] = name + "_" + subject
+
+    def impl(env, targets):
+        def reports(target, extension):
+            files = target[DefaultInfo].default_runfiles.files.to_list()
+            return [f for f in files if f.extension == extension]
+
+        def package(report):
+            return report.owner.package.removeprefix("tests/golangci/fixture/")
+
+        whole = reports(targets.whole, "txt")
+
+        # One report of `clean` for each of the two configurations.
+        env.expect.that_int(len([f for f in whole if package(f) == "clean"])).equals(2)
+        parts = [reports(getattr(targets, "part%d" % i), "txt") for i in range(4)]
+
+        # Full paths as often as the whole has them, so a part shares none with another.
+        env.expect.that_collection([f.path for part in parts for f in part]).contains_exactly([f.path for f in whole])
+        for i in range(4):
+            env.expect.that_collection({package(f): True for f in parts[i]}.keys()).contains_exactly(expected[i])
+
+            # Each part still refuses a file that nothing lints.
+            env.expect.that_collection([f.path for f in reports(getattr(targets, "part%d" % i), "covers")]).contains_exactly(
+                [f.path for f in reports(targets.whole, "covers")],
+            )
+
+    analysis_test(name = name, impl = impl, targets = subjects)
+
+def _test_report_parts(name):
+    # Only `a`, `b` and `clean`, so the last part is empty.
+    _report_parts_test(name, [], _FEW_PARTS)
+
+def _test_report_parts_more_roots(name):
+    # Roots beside the main ones, as the images' are, with two more packages.
+    _report_parts_test(name, [FIXTURE + "/targets:go_targets"], _MORE_PARTS)
+
+def _invalid_part_test(name, part, parts):
+    util.helper_target(
+        fixture_lint_test,
+        name = name + "_subject",
+        srcs = [FIXTURE + "/clean"],
+        report_part = part,
+        report_parts = parts,
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("report_part is {}, and must be at least 0 and below report_parts, which is {}".format(part, parts)),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_report_part_too_high(name):
+    _invalid_part_test(name, 4, 4)
+
+def _test_report_part_negative(name):
+    _invalid_part_test(name, -1, 4)
+
+def _test_report_parts_none(name):
+    _invalid_part_test(name, 0, 0)
+
 def analysis_test_suite(name):
     test_suite(
         name = name,
@@ -470,6 +555,11 @@ def analysis_test_suite(name):
             _test_gomutants_target_compatible_with,
             _test_gomutants_mutation_oses,
             _test_mutation_oses_bad_name,
+            _test_report_part_negative,
+            _test_report_part_too_high,
+            _test_report_parts,
+            _test_report_parts_more_roots,
+            _test_report_parts_none,
             _test_library,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,

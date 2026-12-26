@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload runs coding agents in workloads.
 package workload
 
 import (

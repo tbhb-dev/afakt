@@ -1,6 +1,7 @@
 import { interaction } from '@afakt/fixtures'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Button } from '../Button/Button'
 import { Dialog } from './Dialog'
 
@@ -30,14 +31,21 @@ const Example = ({ defaultOpen = false, disabled = false }) => (
   </div>
 )
 
-export const Default = () => <Example />
+export const Default = {
+  render: () => <Example />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(within(document.body).queryByRole('dialog')).toBeNull()
+    await expect(within(canvasElement).getByRole('button', { name: 'View issue' }))
+      .toHaveAttribute('aria-expanded', 'false')
+  },
+}
 export const Open = () => <Example defaultOpen />
 export const Disabled = () => <Example disabled />
 export const Focus = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('button', 'focus'),
 }
 export const Hover = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('button', 'hover'),
 }

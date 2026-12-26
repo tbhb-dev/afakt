@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { HoverCard } from './HoverCard'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -27,13 +28,19 @@ const Example = (
     </span>
   </HoverCard>
 )
-export const Default = () => <Example />
+export const Default = {
+  render: () => <Example />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const assignee = issues[0].assignee
+    await expect(within(canvasElement).getByRole('link', { name: assignee })).toHaveAttribute('href', '#' + assignee)
+  },
+}
 export const Open = () => <Example defaultOpen />
 export const Hover = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('a', 'hover'),
 }
 export const Focus = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('a', 'focus'),
 }
