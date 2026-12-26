@@ -27,7 +27,6 @@ go_library(
         "//internal/adapter/supervisor",
         "//internal/domain/llmprofile",
         "//internal/domain/network",
-        "//internal/domain/port",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/driver/hypervisor",

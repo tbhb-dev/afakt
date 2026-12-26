@@ -21,8 +21,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
 	"go.tbhb.dev/afakt/internal/support/capture"
 )
@@ -75,8 +75,8 @@ func (*Driver) Name() string { return "cloud-hypervisor" }
 // Cloud Hypervisor runs, before the guest has connected. The VM ends if this
 // process dies.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, error) {
+//nolint:ireturn // Start has to match hypervisor.Driver, also for Cloud Hypervisor.
+func (d *Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor.VM, error) {
 	err := d.host.check(ctx, d.program, d.launcher)
 	if err != nil {
 		return nil, err

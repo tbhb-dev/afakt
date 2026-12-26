@@ -18,8 +18,8 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 )
 
 const (
@@ -161,7 +161,7 @@ func sender(guest session) sendFunc {
 
 // finishGuest runs the signed-in guest under its own lifetime. bootErr still
 // reports whether the boot was canceled before the room opened.
-type finishGuest func(machine port.VM, guest session, exit mainExit, bootErr func() error) error
+type finishGuest func(machine hypervisor.VM, guest session, exit mainExit, bootErr func() error) error
 
 func (plan boot) finish(room *reception, attached attachment, stopping *halt) finishGuest {
 	hasClient := plan.Client != nil
@@ -171,7 +171,7 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 		first = workload.Hangup
 	}
 
-	return func(machine port.VM, guest session, exit mainExit, bootErr func() error) error {
+	return func(machine hypervisor.VM, guest session, exit mainExit, bootErr func() error) error {
 		if hasClient {
 			go attached.abandon(first, sender(guest), exit.ended)
 		}
