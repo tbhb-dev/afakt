@@ -512,6 +512,7 @@ genrule(
         cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
     """,
     tags = ["manual"],
+    visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
 actionlint_test(
@@ -651,6 +652,11 @@ exports_files([
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+exports_files(
+    ["LICENSE"],
+    visibility = ["//test/e2e/bundle:__pkg__"],
+)
 
 # The security pages name the tests that it runs with a real guest.
 exports_files(
