@@ -15,7 +15,7 @@ import (
 const (
 	createLimit = 15 * time.Minute
 	checkLimit  = 2 * time.Minute
-	// refreshLimit is less than the SaveLimit that a stopping server waits.
+	// A provider can report a saved replacement after this deadline.
 	refreshLimit = 45 * time.Second
 )
 
@@ -44,13 +44,19 @@ func Check(
 	})
 }
 
-// Refresh gives the provider at most 45 seconds to renew the value. Every error is a
-// *port.SecretError.
+// Refresh asks the provider to stop after 45 seconds and waits for its result.
+// A replacement returned at the deadline must still be saved.
 func Refresh(
 	ctx context.Context, refresher port.SecretRefresher, home string, value port.SecretValue,
 ) (port.SecretResult, error) {
-	return guarded(ctx, refreshLimit, func(ctx context.Context) (port.SecretResult, error) {
-		return refresher.Refresh(ctx, home, value)
+	wait := context.WithoutCancel(ctx)
+
+	return guarded(wait, 0, func(run context.Context) (port.SecretResult, error) {
+		run, stop := context.WithTimeout(run, refreshLimit)
+		defer stop()
+		defer context.AfterFunc(ctx, stop)()
+
+		return refresher.Refresh(run, home, value)
 	})
 }
 
@@ -69,8 +75,12 @@ func Prepare(ctx context.Context, preparer port.SecretPreparer, home string) (st
 func guarded[T any](
 	ctx context.Context, limit time.Duration, task func(context.Context) (T, error),
 ) (T, error) {
-	ctx, stop := context.WithTimeout(ctx, limit)
-	defer stop()
+	if limit > 0 {
+		var stop context.CancelFunc
+
+		ctx, stop = context.WithTimeout(ctx, limit)
+		defer stop()
+	}
 
 	result, err := safego.Run(ctx, task)
 	if err == nil {

@@ -26,48 +26,29 @@ To give a secret a new value, a person **rotates** it. The server also does it a
 
 ## Versions
 
-**Each value is one item in the [store](stores.md), and nobody changes an item after writing it (proposed).** The record in the database says which version is current. To replace version 7, the secrets service takes these steps:
+Each value is one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
 
-1. [Lock](#one-writer-at-a-time) the secret. The lock reserves number 8 for this attempt.
-2. Write the item for version 8.
-3. Change the record from 7 to 8, only if it still says 7, and release the lock.
-4. Delete the item for version 7 after 10 minutes, once the last request with it has ended.
-
-A failed attempt leaves a gap in the numbers, so two attempts never write the same item. A crash after any step leaves at least one complete version. Overwriting one item in place lost, because a crash halfway could leave neither value.
-
-- **A refresh takes the lock first,** because the vendor's tool spends the current refresh token.
-- **A rotation by a person calls the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
-- **A `create` takes no lock.** It writes the [`created` audit entry](access.md#audit-entries) with the new ID first, then the item, and the record last.
-
-**The gateway closes a connection that outlasts its version (proposed).** In a test, Codex ran a whole turn over one WebSocket, and finished it with the old key. After a rotation by a person, or at the end of a grant, the gateway lets the answer under way finish. Then it closes the connection, and Codex connects again.
-
-People can't return to an older version. For a key, `rotate` with the old key does the same.
+1. Check that it holds the database lock. Share the renewal with other callers for the same secret.
+2. Read the current value through an audited profile grant. Run `agy models` in a private temporary home.
+3. Write the new item as version 8. Change the record from 7 to 8, only if it still says 7 and the secret is still present.
+4. Delete version 7 as soon as the record names version 8. Requests already using version 7 have the value in memory.
+5. Remove the temporary home after saving the replacement. If the save fails, retry with the same replacement once a minute while the server runs and holds the lock.
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one fails, and [can end the whole sign-in](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2). OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
+A request through an `agy` profile starts renewal when its access token has less than four minutes left. [The installed tool](providers.md#renewing-agys-sign-in) gets 45 seconds to renew it. Workloads receive only the placeholder credential.
 
-Workloads have no copy, so any number of them can use one secret at once.
+![A workload request triggers renewal. The server saves a new version and deletes the old item before forwarding the request.](./refresh.d2)
 
-![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. From then on, new requests use version 8, starting with one from workload 2. Later, the item for version 7 goes.](./refresh.d2)
-
-- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. [`agy`](providers.md#renewing-agys-sign-in) gets 45 seconds. For Codex that's an account query to its app server, and for `agy` it's `agy models`. Neither sends a model request, and afakt never calls the vendor's token address itself.
-- **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
-  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, and a test with a made-up sign-in agreed.
-  - **`agy`** has no documented time. In a test with 1.6.4, it refreshed a token with less than 5 minutes left, and wrote the new sign-in into the same file.
-- **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
+Each caller gets up to 60 seconds for renewal and another read of the profile. Renewal continues if the caller leaves. After a failure, the server can still forward a request with an unexpired token. A failure delays the next run of `agy` for at least a minute. The server renews a sign-in only when a workload uses it.
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again or the profile gets another one. The server also runs a [check](providers.md#checks) of the stored value:
-
-- **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
-- **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.
-- **Only `value-refused` changes the state** to `needs-rotation`. After `check-failed`, it stays.
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets that 401 unchanged. The LLM profile shows the reason `secret-refused` beside its state until the vendor accepts the secret again or the profile gets another one. The plan calls for a check after a 401.
 
 ## One writer at a time
 
-A **lock** is a row in the database (proposed). It has the reserved version. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
+The server shares one renewal for each secret. The database lock also keeps another server from using the same stored refresh token. A stopping server stops retrying saves and waits up to two minutes for work it already admitted. If the server loses the lock, it interrupts renewals and leaves any saved item for the next server to recover.
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
@@ -76,23 +57,17 @@ A **lock** is a row in the database (proposed). It has the reserved version. Whi
 
 **A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server sends a query on the lock's session. Without an answer it does neither, until it starts again.
 
-An open transaction as the lock lost, because a long one blocks the database's cleanup.
-
 ## After a crash
 
 At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`. The server then deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
 
-The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
+Before renewing a used sign-in, the server looks for saved items newer than its record. It promotes the newest saved version and deletes the older items. A database error that leaves the result of the move uncertain leaves both items in the store until the server can read the record again.
 
-1. **An item with the reserved version in the store.** The server changes the record to that version.
-2. **The folder of the interrupted refresh.** The server calls [`Refresh`](providers.md#the-interface) with it once more, and gets the newer sign-in from there.
-3. **Neither.** The current version stays, and the server [checks](providers.md#checks) it.
-
-afakt can't prevent one case. If the power fails between the vendor's answer and the write to the store, a folder in memory disappears too. Then the current version has a spent refresh token. The vendor refuses it at the check or at the next refresh, and a person has to sign in again.
+If the server stops after Google accepted the old refresh token but before it saves the replacement in the keychain, [a person may have to sign in again](../../faults/sign-in-not-renewed.md).
 
 ## Rotation by a person
 
-[`afakt secret rotate`](../../../../manual/reference/commands/afakt/afakt-secret-rotate.1.md) calls the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
+[`afakt secret rotate`](../../../../manual/reference/commands/afakt/afakt-secret-rotate.1.md) is a future command. Its design uses the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.

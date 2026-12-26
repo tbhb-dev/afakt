@@ -37,7 +37,8 @@ type SecretPreparer interface {
 // the secrets use case.
 type SecretRefresher interface {
 	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
-	// folder. It returns an error if the tool didn't replace it.
+	// folder that the caller removes after saving the replacement. It returns
+	// an error if the tool didn't replace the value.
 	Refresh(ctx context.Context, home string, value SecretValue) (SecretResult, error)
 }
 

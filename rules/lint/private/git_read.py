@@ -10,8 +10,9 @@ lazy from pathlib import Path
 GitError = subprocess.CalledProcessError
 
 
-def git_output(root: Path, *args: str) -> bytes:
+def git_output(root: Path, *args: str, input_bytes: bytes | None = None) -> bytes:
     return subprocess.check_output(  # noqa: S603  # nosec B603, B607
         ["git", *args],  # noqa: S607
         cwd=root,
+        input=input_bytes,
     )
