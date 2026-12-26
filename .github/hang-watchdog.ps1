@@ -8,7 +8,9 @@
 # (tbhb-dev/afakt#1835), so three idle checks in a row count as a hang too.
 # This then saves server thread dumps under OutDir, kills Bazel, and retries
 # once. A hang on the last attempt fails.
-# A command that ends by itself returns its own exit code with no retry.
+# A command that ends by itself returns its own exit code with no retry. With 37,
+# the client lost its server, so this saves the threads of a server that still
+# runs (tbhb-dev/afakt#1805).
 #
 #   hang-watchdog.ps1 -Minutes 12 -OutDir DIR -- test --config=ci //pkg:target
 param(
@@ -41,6 +43,18 @@ function Save-Threads([string]$File) {
   }
 }
 
+# Saves the server's threads, and what keep-crash.sh recorded about the client's
+# connection. A failure here must not change the result of the command.
+function Save-Connection([string]$Dir) {
+  try {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    Copy-Item "$env:RUNNER_TEMP/server-memory.log" $Dir -ErrorAction SilentlyContinue
+    Save-Threads "$Dir/jcmd-threads.txt"
+  } catch {
+    Write-Output "::warning::couldn't save the state of the connection: $_"
+  }
+}
+
 # Bazel's server has this thread only between two commands. A long, quiet test
 # doesn't look idle.
 function Test-ServerIdle {
@@ -67,7 +81,10 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   while (-not $client.WaitForExit($checkSeconds * 1000) -and $idle -lt 3 -and (Get-Date) -lt $limit) {
     if (Test-ServerIdle) { $idle++ } else { $idle = 0 }
   }
-  if ($client.HasExited) { exit $client.ExitCode }
+  if ($client.HasExited) {
+    if ($client.ExitCode -eq 37) { Save-Connection "$OutDir/lost-connection" }
+    exit $client.ExitCode
+  }
 
   $dir = Join-Path $OutDir "attempt$attempt"
   New-Item -ItemType Directory -Force $dir | Out-Null
@@ -84,7 +101,7 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
       $sample = Start-Process sample -ArgumentList $client.Id, 2, '-file', "$dir/client-stacks.txt" -NoNewWindow -PassThru
       if (-not $sample.WaitForExit(15000)) { $sample.Kill() }
     }
-    Save-Threads "$dir/jcmd-threads.txt"
+    Save-Connection $dir
     $serverPid = Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue
     if ($serverPid -match '^[1-9][0-9]+$') {
       $server = Get-Process -Id $serverPid -ErrorAction SilentlyContinue
