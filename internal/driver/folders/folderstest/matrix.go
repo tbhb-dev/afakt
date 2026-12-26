@@ -40,8 +40,9 @@ func Matrix(
 		for _, home := range []string{"", "home", root + "home"} {
 			for _, file := range []string{"", "file", root + "file"} {
 				for _, env := range []string{"", "env", root + "env"} {
+					assets := folders.Assets{File: file, Env: env}
 					fmt.Fprintf(&got, "local=%t home=%q file=%q env=%q: %s\n",
-						local, home, file, env, answer(t, driver, home, file, env, local))
+						local, home, file, env, answer(t, driver, home, assets, local))
 				}
 			}
 		}
@@ -63,11 +64,11 @@ func Matrix(
 }
 
 func answer(
-	t *testing.T, driver folders.Resolver, home, file, env string, local bool,
+	t *testing.T, driver folders.Resolver, home string, assets folders.Assets, local bool,
 ) string {
 	t.Helper()
 
-	vars := map[string]string{"HOME": home, folders.AssetsEnv: env}
+	vars := map[string]string{"HOME": home}
 	lookup := func(name string) (string, bool) { return vars[name], vars[name] != "" }
 
 	var (
@@ -76,9 +77,9 @@ func answer(
 	)
 
 	if local {
-		found, err = driver.Local(t.Context(), lookup, file)
+		found, err = driver.Local(t.Context(), lookup, assets)
 	} else {
-		found, err = driver.Resolve(lookup, file, false)
+		found, err = driver.Resolve(lookup, assets, false)
 	}
 
 	return fmt.Sprintf("%+v, %v", found, err)

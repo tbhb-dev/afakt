@@ -159,7 +159,8 @@ needs() {
         .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
-        'internal/driver/programs/*' 'internal/driver/service/*' ||
+        'internal/driver/programs/*' 'internal/driver/service/*' \
+        'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' ||
       rules_build || mac_code || mac_signing
     ;;

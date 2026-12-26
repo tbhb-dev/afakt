@@ -53,8 +53,10 @@ func TestResolve(t *testing.T) {
 		Cache: "/home/user/.cache/afakt", Store: "", Link: "", Socket: "",
 		Runtime: "/home/user/.local/state/afakt/run",
 	}
-	check := func(name, assets string) {
+	check := func(name, file, override string) {
 		t.Helper()
+
+		assets := folders.Assets{File: file, Env: override}
 
 		got, err := Resolver{}.Resolve(environment(env), assets, false)
 		if err != nil || got != want {
@@ -62,7 +64,7 @@ func TestResolve(t *testing.T) {
 		}
 	}
 
-	check("relative paths", "")
+	check("relative paths", "", "")
 
 	env[dataEnv], env[stateEnv] = "/data", "/state"
 	env[cacheEnv], env[runtimeEnv] = "/cache", "/runtime"
@@ -70,23 +72,22 @@ func TestResolve(t *testing.T) {
 	want.Assets, want.State, want.Logs = "/data/afakt/workloads", "/state/afakt", "/state/afakt"
 	want.Cache, want.Runtime = "/cache/afakt", "/runtime/afakt"
 
-	check("absolute paths", "")
+	check("absolute paths", "", "")
 
 	env["STATE_DIRECTORY"] = "/unit/state:/other"
 	env["LOGS_DIRECTORY"], env["RUNTIME_DIRECTORY"] = "/unit/logs", "/unit/run"
 
 	want.State, want.Store, want.Logs, want.Runtime = "/unit/state", "/unit/state", "/unit/logs", "/unit/run"
 
-	check("unit", "")
+	check("unit", "", "")
 
 	want.Assets, want.Store = "/file", "/file/run"
 
-	check("assets from a file", "/file")
+	check("assets from a file", "/file", "")
 
-	env[folders.AssetsEnv] = "/override"
 	want.Assets, want.Store = "/override", "/override/run"
 
-	check("environment", "/file")
+	check("environment", "/file", "/override")
 }
 
 // An empty or relative folder would put a workload's disks, keys or sockets into
@@ -106,14 +107,14 @@ func TestLocal(t *testing.T) {
 		}
 
 		override := rapid.SampledFrom([]string{"", relativeDir, ownDir}).Draw(trial, "override")
-		env[folders.AssetsEnv] = override
 		// The loader refuses a relative folder from a file.
 		file := rapid.SampledFrom([]string{"", "/file"}).Draw(trial, "file")
+		assets := folders.Assets{File: file, Env: override}
 		own := map[string]string{
 			"": file, relativeDir: filepath.Join(workdir, relativeDir), ownDir: ownDir,
 		}[override]
 
-		got, err := Resolver{}.Local(t.Context(), environment(env), file)
+		got, err := Resolver{}.Local(t.Context(), environment(env), assets)
 		if errors.Is(err, os.ErrInvalid) && !filepath.IsAbs(env[homeEnv]) {
 			return
 		}
@@ -121,17 +122,17 @@ func TestLocal(t *testing.T) {
 		absolute := !slices.ContainsFunc([]string{got.Assets, got.State, got.Cache, got.Runtime},
 			func(path string) bool { return !filepath.IsAbs(path) })
 		if err != nil || !absolute {
-			trial.Fatalf("%v, file %q: got %+v, %v, want absolute folders", env, file, got, err)
+			trial.Fatalf("%v, %+v: got %+v, %v, want absolute folders", env, assets, got, err)
 		}
 
 		checkLocalState(trial, got, own)
 
-		server, _ := Resolver{}.Resolve(environment(env), file, false)
+		server, _ := Resolver{}.Resolve(environment(env), assets, false)
 		checkLocalLink(trial, got.Link, server, override)
 
 		placed := []string{got.Assets, got.State, got.Logs}
 		if own != "" && !slices.Equal(placed, []string{own, own + "/local", ""}) {
-			trial.Errorf("%v, file %q: got %+v, want the state in %q", env, file, got, own)
+			trial.Errorf("%v, %+v: got %+v, want the state in %q", env, assets, got, own)
 		}
 	})
 }
