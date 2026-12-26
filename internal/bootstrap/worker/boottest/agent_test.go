@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package boottest_test runs the worker's agent launches through Temporal, and the
+// provider with real guests.
 package boottest_test
 
 import (
@@ -55,6 +57,14 @@ const (
 var _ error = (*temporal.TimeoutError)(nil)
 
 var errAgentProbe = errors.New("reply with ready")
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func launchFor(target string) workload.AgentLaunch {
 	return workload.AgentLaunch{
