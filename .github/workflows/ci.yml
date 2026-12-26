@@ -186,7 +186,7 @@ jobs:
           test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
-            "${test[@]}" //internal/adapter/outbound/vmsandbox/hostile:hostile_test
+            "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
           fi
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
@@ -333,7 +333,7 @@ jobs:
           # go vet reads the source tree, which lacks the generated files.
           bazel run --config=ci "$GO_ACTION_ENV" //api:generate
           bazel run --config=ci "$GO_ACTION_ENV" //internal/support/faults:generate
-          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+          vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
   # A change to what every lint report reads lints on four runners, each a
@@ -521,7 +521,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vz:vz_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/vz:vz_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
