@@ -34,7 +34,7 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 	base := cmd.Flags().String("base", "",
 		"Compare with the merge base of this commit (default $AFAKT_PR_BASE, else origin/main)")
 	hook := cmd.Flags().
-		Bool("hook", false, "Leave out the two slow Go linters, and a push of anything but HEAD")
+		Bool("hook", false, "Leave out the slow Go linters and systems_test, and a push of anything but HEAD")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		output, err := mode()
 		if err != nil {

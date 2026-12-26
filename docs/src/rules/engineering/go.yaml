@@ -47,6 +47,9 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: The formatters `gci`, `gofumpt`, `goimports`, and `golines` have nothing to change in the Go files of the root module.
       - method: test
+        program: //test/systems:systems_test
+        shows: In the root module's Go files that macOS builds and Linux doesn't, each line has at most 120 characters, also a comment.
+      - method: test
         program: "@afakt_rules_go//:format_test"
         shows: "`gci` and `gofumpt`, the two formatters in the configuration of the rules module, have nothing to change in its Go files."
       - method: inspection
@@ -69,6 +72,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: With every linter on that `.golangci.yml` doesn't turn off, the targets in the test's `srcs` have no finding, in the changed packages of a pull request and in every package on `main`.
+      - method: test
+        program: //:golangci_lint_macos_test
+        shows: The same linters have no finding in the packages with a Go file that macOS builds without cgo and Linux doesn't build.
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: The targets that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists have no finding under the rules module's own, shorter list of linters.

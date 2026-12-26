@@ -8,11 +8,16 @@
 # file (plus direct importers of changed modules in go.mod), which //:golangci_lint_test
 # and //:go_fix_test then check. It prints `all` when the change reaches how
 # they check or which linters run, or when it can't read the change.
+# If one of these packages holds a Go file that macOS builds without cgo and
+# Linux doesn't build, `;macos:` and a list of those packages follow, for
+# //:golangci_lint_macos_test.
 set -euo pipefail
 
 everything() {
+  local macos
   echo "lint-packages: checking every package: $1" >&2
-  echo all
+  macos=$(macos_packages | paste -sd, -)
+  echo "all${macos:+;macos:$macos}"
   exit 0
 }
 
@@ -26,6 +31,38 @@ package_of() {
   done
   [[ $dir != "$1" ]] || dir=''
   printf '%s\n' "$dir"
+}
+
+# macos_packages: prints the packages with a Go file that macOS builds without
+# cgo and Linux doesn't build. go-layout-011 keeps the names and constraints of
+# those files in the forms that this reads.
+macos_packages() {
+  local files file package
+  files=$(
+    {
+      git -c core.quotePath=false ls-files -co --exclude-standard -- '*_darwin*.go' ':!vendor' ':!rules' &&
+        {
+          git -c core.quotePath=false grep --untracked -E '^//go:build ' -- '*.go' ':!vendor' ':!rules' ||
+            (($? == 1))
+        }
+    } | awk -F '://go:build ' '
+      $2 ~ /(^|[ (])cgo/ { cgo[$1] }
+      NF == 1 || $2 ~ /(^|[ (])darwin|!linux/ && $2 !~ /(^|[ (])linux|!darwin/ { macos[$1] }
+      END { for (file in macos) if (!(file in cgo)) print file }
+    '
+  ) || return 1
+  while IFS= read -r file; do
+    [[ -f $file ]] || continue
+    package=$(package_of "$file")
+    [[ -n $package ]] || continue
+    # The rule refuses a package without a target to lint.
+    ! grep -q '"no-go-lint"' "$package/BUILD.bazel" || continue
+    [[ $package != *[,\;\"]* ]] || {
+      echo "lint-packages: can't list the package of $file" >&2
+      return 1
+    }
+    printf '%s\n' "$package"
+  done <<<"$files" | LC_ALL=C sort -u
 }
 
 # gomod_facts: reads a go.mod on stdin and prints normalized directives.
@@ -101,7 +138,7 @@ check_gomod() {
   while IFS= read -r imp; do
     [[ -n $imp ]] || continue
     case $imp in
-    *,* | '"'*) everything "can't list the package of $imp" ;;
+    *[,\;]* | '"'*) everything "can't list the package of $imp" ;;
     *) ;;
     esac
     packages+=("$(package_of "$imp")")
@@ -212,13 +249,16 @@ while IFS= read -r path; do
   vendor/*) continue ;;
   go.mod) check_gomod ;;
   MODULE.bazel) check_module_bazel ;;
-  *,* | '"'*) everything "can't list the package of $path" ;;
+  *[,\;]* | '"'*) everything "can't list the package of $path" ;;
   *) ;;
   esac
   packages+=("$(package_of "$path")")
 done <"$changed"
 
 # The bash of macOS calls an empty array unset.
-list=$(printf '%s\n' ${packages[@]+"${packages[@]}"} | LC_ALL=C sort -u | paste -sd, -)
+printf '%s\n' ${packages[@]+"${packages[@]}"} | LC_ALL=C sort -u >"$work/packages"
+list=$(paste -sd, - <"$work/packages")
+macos_packages >"$work/macos"
+macos=$(LC_ALL=C comm -12 "$work/packages" "$work/macos" | paste -sd, -)
 echo "lint-packages: checking $list" >&2
-echo "only:$list"
+echo "only:$list${macos:+;macos:$macos}"

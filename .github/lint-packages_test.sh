@@ -13,7 +13,7 @@ cd repo
 git config user.name test
 git config user.email test@example.com
 
-# expect WANT BASE: then drop the change.
+# expect WANT BASE [keep]: then drop the change, unless told to keep it.
 expect() {
   local got
   got=$(bash "$script" "$2" 2>/dev/null)
@@ -21,6 +21,7 @@ expect() {
     echo "want $1, got $got" >&2
     exit 1
   }
+  [[ -z ${3:-} ]] || return 0
   git reset -q --hard
   git clean -qfd
 }
@@ -172,6 +173,52 @@ expect all HEAD
 sed -i.bak 's/0.65.0/0.66.0/' MODULE.bazel
 rm -f MODULE.bazel.bak
 expect all HEAD
+
+# The packages with a Go file that macOS builds without cgo and Linux doesn't.
+mkdir -p mac/{named,windows,notlinux,shared,other,neither,cgo,tagged}
+for dir in mac/*; do
+  touch "$dir/BUILD.bazel"
+  echo 'package p' >"$dir/p.go"
+done
+echo 'package p' >mac/named/a_darwin_test.go
+echo 'package p' >root_darwin.go
+echo 'package p' >mac/tagged/a_darwin.go
+echo 'tags = ["no-go-lint"]' >mac/tagged/BUILD.bazel
+printf '//go:build cgo\n\npackage p\n' >mac/cgo/a_darwin.go
+constrain() { printf '//go:build %s\n\npackage p\n' "$2" >"mac/$1/${3:-a}.go"; }
+constrain windows '(darwin && arm64) || windows'
+constrain notlinux '!linux'
+constrain shared 'linux || darwin'
+constrain other '!darwin'
+constrain neither '!linux && !darwin'
+constrain cgo 'darwin && cgo' b
+macos=mac/named,mac/notlinux,mac/windows
+# Before the commit, Git doesn't track the files.
+expect "only:,mac/cgo,mac/named,mac/neither,mac/notlinux,mac/other,mac/shared,mac/tagged,mac/windows;macos:$macos" \
+  HEAD keep
+git add -A
+git commit -qm macos
+
+echo >>mac/named/p.go
+echo >>a/a.go
+expect 'only:a,mac/named;macos:mac/named' HEAD
+echo >>mac/shared/a.go
+expect only:mac/shared HEAD
+echo >>.golangci.yml
+expect "all;macos:$macos" HEAD
+touch 'a/x;y'
+expect "all;macos:$macos" HEAD
+
+# A package whose name breaks the list stops the script.
+mkdir 'mac/x;y'
+touch 'mac/x;y/BUILD.bazel' 'mac/x;y/a_darwin.go'
+if bash "$script" HEAD >out 2>/dev/null || [[ -s out ]]; then
+  echo "printed a selection without the Mac files: $(<out)" >&2
+  exit 1
+fi
+git clean -qfd
+git rm -qr mac root_darwin.go
+git commit -qm 'no macos'
 
 # No change and unknown base: all.
 expect all HEAD

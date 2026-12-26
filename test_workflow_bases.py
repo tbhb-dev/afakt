@@ -6,6 +6,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -193,6 +194,15 @@ def test_four_jobs_share_the_lint() -> None:
     assert jobs["checks"]["outputs"] == {"delegated": delegated}
 
 
+def test_mac_lint_requires_the_binary_job() -> None:
+    assert "needs.choose.outputs.macos_lint != ''" in ci()["jobs"]["binary"]["if"]
+    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
+    assert (
+        "needs.choose.outputs.binary == 'false' && "
+        "needs.choose.outputs.macos_lint == '' && 'binary' || ''"
+    ) in skippable
+
+
 def needs(split: str = "true") -> dict[str, Any]:
     """Shape `toJSON(needs)` for a run whose four parts passed."""
     passed = {"result": "success", "outputs": {"ran": "success"}}
@@ -264,7 +274,7 @@ def build_and_test(
     """
     (tmp_path / ".github").mkdir()
     shutil.copy(".github/choose-jobs.sh", tmp_path / ".github")
-    (tmp_path / ".github/lint-packages.sh").write_text(f"echo {lint}\n")
+    (tmp_path / ".github/lint-packages.sh").write_text(f"echo {shlex.quote(lint)}\n")
     (tmp_path / "bazel").write_text(
         "#!/usr/bin/env bash\nfor arg; do [[ $arg != --target_pattern_file=* ]] || "
         f'cp "${{arg#*=}}" got; done\nexit {status}\n'
@@ -298,7 +308,7 @@ def build_and_test(
     [["//:golangci_lint_test", "//a:a_test"], ["//:golangci_lint_test"], [], ["//..."]],
 )
 def test_the_lint_jobs_take_the_lint_test(tmp_path: Path, selection: list[str]) -> None:
-    got = build_and_test(tmp_path, selection, "all", ".golangci.yml")
+    got = build_and_test(tmp_path, selection, "all;macos:internal/mac", ".golangci.yml")
     left = [*selection, "-//:golangci_lint_test"]
     assert got == (0, left, "split_lint=true\n")
 

@@ -113,6 +113,7 @@ fixture_lint_test(
     expect_linted_exclude_files = [
         FIXTURE + "/a:repo_files",
         FIXTURE + "/b:repo_files",
+        FIXTURE + "/mac:repo_files",
         FIXTURE + "/targets:repo_files",
     ],
 )
@@ -164,6 +165,21 @@ fixture_lint_test(
     srcs = [FIXTURE + "/clean"],
     expect_linted = [FIXTURE + ":repo_files"],
     tags = PROOF_TAGS,
+)
+
+# With a platform, the test lints the files that this platform builds,
+# whatever machine it runs on.
+fixture_lint_test(
+    name = "proof_platform_macos",
+    srcs = [FIXTURE + "/mac"],
+    platform = "@rules_go//go/toolchain:darwin_arm64",
+    tags = PROOF_TAGS,
+)
+
+fixture_lint_test(
+    name = "platform_linux_test",
+    srcs = [FIXTURE + "/mac"],
+    platform = "@rules_go//go/toolchain:linux_amd64",
 )
 
 # A run that does not complete (here, a config golangci-lint rejects) is a
@@ -228,6 +244,7 @@ PROOF_REASONS = {
     "proof_part": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_parity_divergence": "differ from the oracle's",
     "proof_planted_findings": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
+    "proof_platform_macos": "mac/mac_darwin.go:10:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_unreached": "^not linted: tests/golangci/fixture/a/a.go$",
 }
 

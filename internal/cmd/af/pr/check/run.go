@@ -224,8 +224,9 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the fault handling, architecture and format tests, and the two Go linters
-// outside the hook.
+// checkLint runs the fault handling, architecture and format tests, and outside
+// the hook, the Go linters and the test of the files for one system. Bazel can't
+// run the lint of the files for macOS if the change has none, so it skips that.
 func (c *checker) checkLint(ctx context.Context, base string) error {
 	args := []string{
 		"--keep_going", "--skip_incompatible_explicit_targets",
@@ -239,7 +240,8 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 		}
 
 		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+packages,
-			"//:golangci_lint_test", "//:go_fix_test")
+			"--skip_incompatible_explicit_targets", "//:golangci_lint_test", "//:go_fix_test",
+			"//:golangci_lint_macos_test", "//test/systems:systems_test")
 	}
 
 	return c.bazel(ctx, "test", args...)
