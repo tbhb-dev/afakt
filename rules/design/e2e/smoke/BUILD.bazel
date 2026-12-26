@@ -3,8 +3,9 @@
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
-load("@afakt_rules_design//:defs.bzl", "elk_layout")
+load("@afakt_rules_design//:defs.bzl", "design_docs_test", "elk_layout")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load(":docs_fixture.bzl", "docs_fixture")
 
 OPTIONS = {
     "node": {
@@ -53,4 +54,61 @@ expect_failure_test(
     exit_status = 1,
     pattern = 'Route "review", edge 1 "Open" to "Approved": unknown stop "Approved"',
     test = ":unknown_stop",
+)
+
+DOCS = docs_fixture(
+    design = "fixture_design",
+    pages = "fixture_pages",
+)
+
+design_docs_test(
+    name = "docs_smoke_test",
+    srcs = DOCS.ok,
+    design = "fixture_design",
+    pages = "fixture_pages",
+)
+
+design_docs_test(
+    name = "docs_missing_props_table",
+    srcs = DOCS.missing_props,
+    design = "missing_props_fixture_design",
+    pages = "missing_props_fixture_pages",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "docs_missing_props_table_test",
+    exit_status = 1,
+    pattern = "each UI component has a props table|Link needs its PropsTable",
+    test = ":docs_missing_props_table",
+)
+
+design_docs_test(
+    name = "docs_wrong_heading_order",
+    srcs = DOCS.wrong_headings,
+    design = "wrong_headings_fixture_design",
+    pages = "wrong_headings_fixture_pages",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "docs_wrong_heading_order_test",
+    exit_status = 1,
+    pattern = "index\\.mdx headings",
+    test = ":docs_wrong_heading_order",
+)
+
+design_docs_test(
+    name = "docs_mismatched_status",
+    srcs = DOCS.mismatched_status,
+    design = "mismatched_status_fixture_design",
+    pages = "mismatched_status_fixture_pages",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "docs_mismatched_status_test",
+    exit_status = 1,
+    pattern = "status matches Link",
+    test = ":docs_mismatched_status",
 )

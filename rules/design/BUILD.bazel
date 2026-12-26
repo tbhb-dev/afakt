@@ -28,6 +28,16 @@ repo_files(
 npm_link_all_packages(name = "node_modules")
 
 js_binary(
+    name = "docs_test_tool",
+    entry_point = "docs.test.mjs",
+    node_options = [
+        "--test",
+        "--test-reporter=tap",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+js_binary(
     name = "layout",
     data = [":node_modules/elkjs"],
     entry_point = "layout.mjs",
@@ -43,7 +53,10 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["@aspect_rules_js//js:defs"],
+    deps = [
+        "@afakt_rules//lint:defs",
+        "@aspect_rules_js//js:defs",
+    ],
 )
 
 # Keep the standalone workspace's lint configs in sync with the parent module.

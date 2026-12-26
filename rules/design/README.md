@@ -9,3 +9,12 @@ Load `elk_layout` from `@afakt_rules_design//:defs.bzl` to lay out routes with t
 The rule uses the module's pinned `elkjs`. Consumers supply their graph and use the generated file as a Bazel dependency.
 
 From the afakt root, build the line overview layout with `bazel build //design/packages/ui/line-overview:generate`. Run the consumer tests with `bazel test //:rules_smoke_design_e2e_smoke`.
+
+Load `design_docs_test` from `@afakt_rules_design//:defs.bzl` to check the design system's component and pattern documentation pages with Node's test runner over a copy of `srcs`. This rule knows the page layout of this design system and has one caller (`//design:docs_test`).
+
+- `srcs` must include both the `design` tree and the `pages` tree.
+- `design` defaults to `"design"`.
+- `pages` defaults to `"docs/src/content/docs/knowledge/design"`.
+- Other keyword arguments pass through to `tree_check_test`.
+
+From the afakt root, run the check with `bazel test //design:docs_test`.
