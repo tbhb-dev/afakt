@@ -79,7 +79,6 @@ expect_failure_test(
 
 expect_failure_test(
     name = "proof_exemption_fails",
-    args = ["agent-use/checks/proof_exemption"],
     pattern = "token-check exemptions are not allowed in agent answers",
     test = ":proof_exemption_raw_values_test",
 )
@@ -92,8 +91,6 @@ expect_failure_test(
 
 expect_failure_test(
     name = "proof_raw_values_fails",
-    # expect_failure_test doesn't forward the test's own args.
-    args = ["agent-use/checks/proof_raw_values"],
     pattern = "literal values need a token",
     test = ":proof_raw_values_raw_values_test",
 )

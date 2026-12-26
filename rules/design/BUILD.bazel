@@ -13,7 +13,7 @@ load(
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_design_npm//:defs.bzl", "npm_link_all_packages")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 
@@ -34,6 +34,27 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
+RAW_VALUES_DEPS = [
+    ":node_modules/postcss",
+    ":node_modules/typescript",
+]
+
+js_binary(
+    name = "raw_values",
+    data = RAW_VALUES_DEPS,
+    entry_point = "raw-values.mjs",
+    visibility = ["//visibility:public"],
+)
+
+js_test(
+    name = "raw_values_fixtures_test",
+    data = [
+        "raw-values.fixtures.mjs",
+        "raw-values.mjs",
+    ] + RAW_VALUES_DEPS,
+    entry_point = "raw-values.test.mjs",
+)
+
 biome_test(
     name = "biome_test",
     srcs = [":repo_files"],
@@ -43,7 +64,10 @@ bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
     visibility = ["//visibility:public"],
-    deps = ["@aspect_rules_js//js:defs"],
+    deps = [
+        "@afakt_rules//lint:defs",
+        "@aspect_rules_js//js:defs",
+    ],
 )
 
 # Keep the standalone workspace's lint configs in sync with the parent module.
