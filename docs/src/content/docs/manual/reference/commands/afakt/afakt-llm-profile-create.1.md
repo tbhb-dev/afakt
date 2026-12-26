@@ -114,7 +114,7 @@ These happen before the command creates a profile:
 : The new secret can't have the name `claude-code-NAME` or `agy-NAME`, because another one has it or it's too long. No command replaces the value of a secret yet. Choose another name for the profile, with at most 51 characters for `claude-code` and 59 for `agy`.
 
 `value-invalid`
-: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line of the file.
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line that [the sign-in command](#sign-in-to-agy) prints. Sign in again with that command.
 
 `value-refused`
 : Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.

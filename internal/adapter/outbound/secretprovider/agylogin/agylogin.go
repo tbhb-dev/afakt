@@ -18,11 +18,13 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	driver "go.tbhb.dev/afakt/internal/driver/secret"
 )
 
 const (
 	// signInDir is where agy keeps its sign-in files below HOME, if it's told to use files.
-	// On Linux, agy 1.6.4 reads signInFile and writes a renewed sign-in to unifiedSignInFile.
+	// agy 1.6.4 still reads signInFile, without the suffix, so Refresh puts its input there.
+	// agy writes a renewed sign-in to unifiedSignInFile.
 	signInDir             = ".gemini/antigravity-cli"
 	signInFile            = signInDir + "/antigravity-oauth-token"
 	unifiedSignInFile     = signInDir + "/antigravity-oauth-token-unified"
@@ -79,19 +81,16 @@ func (p *Provider) Refresh(
 		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
 	}
 
-	oldPath := filepath.Join(home, signInFile)
-	unifiedPath := filepath.Join(home, unifiedSignInFile)
-
-	err = writeSignIn(oldPath, raw)
-	if err != nil {
-		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+	inputs := []string{signInFile}
+	if driver.AgyMayReadUnifiedFile {
+		inputs = append(inputs, unifiedSignInFile)
 	}
 
-	err = writeSignIn(unifiedPath, raw)
-	if err != nil {
-		_ = os.Remove(oldPath)
-
-		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+	for _, name := range inputs {
+		err = writeSignIn(filepath.Join(home, name), raw)
+		if err != nil {
+			return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+		}
 	}
 
 	run := ctx
@@ -108,7 +107,7 @@ func (p *Provider) Refresh(
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
 	}, "usage", "--json")
 
-	return renewed(old, unifiedPath, oldPath)
+	return renewed(old, filepath.Join(home, unifiedSignInFile))
 }
 
 // writeSignIn refuses a file that already exists.
@@ -129,36 +128,17 @@ func writeSignIn(path string, value []byte) error {
 	return errors.Join(err, file.Close())
 }
 
-// renewed returns the newer file whose sign-in replaces old, preferring the first path on a tie.
-func renewed(old secret.AgySignIn, paths ...string) (port.SecretResult, error) {
-	var best []byte
-
-	var expiry time.Time
-
-	defer func() { clear(best) }()
-
-	for _, path := range paths {
-		data, next, ok := readRenewed(path, old)
-		if !ok {
-			continue
-		}
-
-		if expiry.IsZero() || next.After(expiry) {
-			clear(best)
-			best, expiry = data, next
-
-			continue
-		}
-
-		clear(data)
-	}
-
-	if expiry.IsZero() {
+// renewed returns the sign-in in path, if it replaces old.
+func renewed(old secret.AgySignIn, path string) (port.SecretResult, error) {
+	data, expiry, ok := readRenewed(path, old)
+	if !ok {
 		return port.SecretResult{}, failure(port.SecretToolFailed, "agy didn't renew the sign-in")
 	}
 
+	defer clear(data)
+
 	return port.SecretResult{
-		Value:         port.NewSecretValue(best),
+		Value:         port.NewSecretValue(data),
 		Account:       port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires:       time.Time{},
 		AccessExpires: expiry,
@@ -217,8 +197,9 @@ func (*Provider) Create(
 
 	_, err = secret.ParseAgySignIn(value)
 	if err != nil {
-		return result, failure(port.SecretValueInvalid, "this isn't a whole agy sign-in: "+
-			"sign in again, and give all of the file antigravity-oauth-token-unified, unchanged")
+		return result, failure(port.SecretValueInvalid, "afakt can't use this agy sign-in: "+
+			"sign in again with the command in afakt-llm-profile-create(1), and give all of "+
+			"the file antigravity-oauth-token-unified, unchanged")
 	}
 
 	result.Value = port.NewSecretValue(value)

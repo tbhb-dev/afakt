@@ -52,12 +52,12 @@ func TestAgySignInThroughAPI(t *testing.T) {
 
 	expect(createRoute, upload(file, ""), http.StatusBadGateway, "can't check an agy sign-in yet")
 	expect(createRoute, upload(file[:len(file)-30], skip), http.StatusUnprocessableEntity,
-		"isn't a whole agy sign-in")
+		"sign in again with the command in afakt-llm-profile-create(1)")
+	expect(createRoute, upload(strings.Replace(file, `,"unified":true`, "", 1), skip),
+		http.StatusUnprocessableEntity, "sign in again with the command in")
 	checkKept(t, state, values, 0)
 
-	var record struct {
-		ID string `json:"id"`
-	}
+	var record map[string]any
 
 	uploaded := upload(file+"\n", skip)
 	created := expect(createRoute, uploaded, http.StatusCreated, `"state":"unchecked"`)
@@ -72,7 +72,7 @@ func TestAgySignInThroughAPI(t *testing.T) {
 		t.Errorf("the server kept another file than agy wrote: %v", err)
 	}
 
-	profile := fmt.Sprintf(`{"provider":"agy","name":"primary","secret_id":%q}`, record.ID)
+	profile := fmt.Sprintf(`{"provider":"agy","name":"primary","secret_id":%q}`, record["id"])
 	expect("POST /api/v1/llm-profiles", profile, http.StatusCreated, `"provider":"agy"`)
 	expect("GET /api/v1/llm-profiles/agy:primary", "", http.StatusOK, `"state":"ready"`)
 	requireOK(t, stop())

@@ -120,8 +120,8 @@ For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool
 **The provider has the installed `agy` renew its own sign-in.** The server starts the tool when a workload needs a token close to expiry.
 
 - **Which `agy`:** from 1.6.4 up to, but not including, 2.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs Google's signature.
-- **What runs:** `Refresh` writes the saved file unchanged to both `.gemini/antigravity-cli/antigravity-oauth-token` and `.gemini/antigravity-cli/antigravity-oauth-token-unified` in the temporary home, and runs `agy usage --json`. On Linux, `agy` 1.6.4 reads the first name and writes a renewed sign-in to the second. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
-- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if either file contains a whole sign-in of at most 32 KiB with another access token and a later end. If both do, afakt takes the later expiry (and `antigravity-oauth-token-unified` on a tie). That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the files.
+- **What runs:** `Refresh` writes the saved file unchanged to `.gemini/antigravity-cli/antigravity-oauth-token` in the temporary home, the name that `agy` 1.6.4 reads, and runs `agy usage --json`. On a Mac, it also writes `antigravity-oauth-token-unified` beside it, because nobody has checked which of the two `agy` reads there. `agy` writes a renewed sign-in to `antigravity-oauth-token-unified`. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
+- **The file decides.** Neither the exit status nor the output counts. A refresh succeeds if `antigravity-oauth-token-unified` contains a whole sign-in of at most 32 KiB with another access token and a later end. That way, a new sign-in isn't lost if `agy` then fails or hangs. afakt ends a hung `agy` 2 seconds before the limit, to leave time for reading the files.
 - **Never use `agy login --status` for this.** In a test with 1.6.4, it renewed without saving. Google may accept a refresh token only once, so the next use of the saved one can fail.
 
 ## Checks
@@ -132,7 +132,7 @@ For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
 | `codex-login` | Reads the file locally and records the access token's expiry | None |
-| `agy-login` | None yet. The server reads the tokens and their end time from the file, and saves it only with `skip_check`. | None |
+| `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skip_check`. | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |

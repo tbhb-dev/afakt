@@ -171,7 +171,7 @@ afakt llm profile create agy primary --secret agy-primary
 
 Set `socket` to the server's Unix socket, whose default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server keeps the file unchanged, apart from space at both ends, and it doesn't need `agy` for this.
 
-The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens and their end time gets status 422 and `value-invalid`.
+The server can't check an `agy` sign-in yet, so the secret has the state `unchecked`. Without `skip_check`, the response has status 502 and `check-failed`. A file without both tokens, their end time, and `"unified": true` gets status 422 and `value-invalid`. Sign in again as above, and send the whole file.
 
 ## Failures
 

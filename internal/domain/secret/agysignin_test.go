@@ -35,7 +35,16 @@ func agyFile(run *rapid.T, access, refresh, bad, spoil string) []byte {
 		token[expiry] = access
 	}
 
-	value, err := json.Marshal(map[string]any{"token": token, "auth_method": "consumer"})
+	file := map[string]any{"token": token, "auth_method": "consumer", "unified": true}
+
+	switch spoil {
+	case "unmarked":
+		delete(file, "unified")
+	case "mismarked":
+		file["unified"] = rapid.SampledFrom([]any{false, nil, "true", 1}).Draw(run, "mark")
+	}
+
+	value, err := json.Marshal(file)
 	// A failed encoding leaves no value, which then fails the case that wants a sign-in.
 	if spoil == "cut" && err == nil && len(value) > 0 {
 		return value[:rapid.IntRange(0, len(value)-1).Draw(run, "length")]
@@ -50,7 +59,9 @@ func TestParseAgySignIn(t *testing.T) {
 
 	visible := rapid.StringMatching(`[!-~]{1,20}`)
 	bads := rapid.SampledFrom([]string{"", "\x00", "\t", "\n", "\r", " ", "\x7f", "\u0085", "é"})
-	spoils := rapid.SampledFrom([]string{"", "access", "refresh", "missing", "cut", "type"})
+	spoils := rapid.SampledFrom([]string{
+		"", "access", "refresh", "missing", "cut", "type", "unmarked", "mismarked",
+	})
 
 	rapid.Check(t, func(run *rapid.T) {
 		access, refresh := visible.Draw(run, "access"), visible.Draw(run, "refresh")

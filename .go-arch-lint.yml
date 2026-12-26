@@ -367,7 +367,7 @@ deps:
     mayDependOn: [domain, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
-    mayDependOn: [domain, out_vendortool, out_secretprovider_agylogin]
+    mayDependOn: [domain, driver_secret, out_vendortool, out_secretprovider_agylogin]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin: {mayDependOn: [domain]}
   out_secretprovider_githubpackages:

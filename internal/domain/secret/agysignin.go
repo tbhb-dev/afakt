@@ -28,8 +28,8 @@ func (s AgySignIn) Due(now time.Time) bool { return s.Expiry.Sub(now) < 4*time.M
 // can quote the value.
 var ErrInvalidSignIn = errors.New("invalid sign-in")
 
-// ParseAgySignIn reads agy's file antigravity-oauth-token-unified. Both tokens have only visible
-// ASCII, so neither can split the line of a header.
+// ParseAgySignIn reads agy's file antigravity-oauth-token-unified, which says "unified": true.
+// Both tokens have only visible ASCII, so neither can split the line of a header.
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
 	var file struct {
 		Token struct {
@@ -37,13 +37,14 @@ func ParseAgySignIn(value []byte) (AgySignIn, error) {
 			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
 			Expiry       time.Time `json:"expiry"`
 		} `json:"token"`
+		Unified bool `json:"unified"`
 	}
 
 	err := json.Unmarshal(value, &file)
 	token := file.Token
 
-	if err != nil || !visible(token.AccessToken) || !visible(token.RefreshToken) ||
-		token.Expiry.IsZero() {
+	if err != nil || !file.Unified || !visible(token.AccessToken) ||
+		!visible(token.RefreshToken) || token.Expiry.IsZero() {
 		return AgySignIn{}, ErrInvalidSignIn
 	}
 

@@ -358,7 +358,7 @@ func TestAgySignIn(t *testing.T) {
 	})
 }
 
-// The line that the person gets signs in with agy, and prints the unified sign-in.
+// The line that the person gets signs in with agy, and prints the sign-in.
 func TestAgyCommand(t *testing.T) {
 	t.Parallel()
 
