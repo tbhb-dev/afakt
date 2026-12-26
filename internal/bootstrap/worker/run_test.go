@@ -118,9 +118,7 @@ func (p *stopProbe) deps(ctx context.Context, name string, cancel context.Cancel
 
 			return "", -1, rc.Err()
 		},
-		view: func(context.Context, string) (workload.LocalView, error) {
-			return workload.LocalView{}, nil //nolint:exhaustruct_v5 // Unused in unit test.
-		},
+		view: nil, // The runner returns no workload ID to look up.
 	}
 }
 
@@ -135,7 +133,6 @@ func (p *stopProbe) serve(
 	case "fatal-sdk":
 		p.gotOpts.OnFatalError(errFakeFatal)
 	case "active-cancel":
-		done := make(chan struct{})
 		harness, _ := p.poller.act.(*activities.AgentHarness)
 		launch := workload.AgentLaunch{
 			LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: testWorker,
@@ -143,10 +140,9 @@ func (p *stopProbe) serve(
 			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
 		}
 
-		go func() { defer close(done); _, _ = harness.RunHarness(ctx, launch) }()
+		go cancel()
 
-		cancel()
-		<-done
+		_, _ = harness.RunHarness(ctx, launch) // It returns only once canceled.
 	default:
 		cancel()
 	}
@@ -215,12 +211,10 @@ func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 		trial.Fatalf("%s: sum=%q dial=%+v", name, probe.sum, probe.dial)
 	}
 
-	if name != caseDialFail {
-		assertPollerRegistered(trial, name, probe)
+	if name == caseDialFail {
+		return
 	}
-}
 
-func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
 	harness, isHarness := probe.poller.act.(*activities.AgentHarness)
 	wfMatch := reflect.ValueOf(probe.poller.wf).Pointer() ==
 		reflect.ValueOf(workflow.AgentLauncher).Pointer()

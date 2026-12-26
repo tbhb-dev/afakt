@@ -591,5 +591,5 @@ deps:
     canUse: [temporal_sdk, rapid]
   boot_worker_boot:
     mayDependOn: [domain, app, boot_localworkload, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
-                  out_temporalserver, s_faults]
+                  out_temporalserver, s_faults, boot_worker]
     canUse: [temporal_sdk, rapid]

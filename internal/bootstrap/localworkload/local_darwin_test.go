@@ -430,14 +430,13 @@ func TestStartImageDigest(t *testing.T) {
 	t.Parallel()
 
 	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
-	opts := workload.LocalOptions{Image: ref}
 	prov := vmprovider.Provider{Assets: t.TempDir()} //nolint:exhaustruct_v5 // Test.
 	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 		got = spec.ImageRef
 
 		return nil
 	}
-	_, err := start(prov, opts, []string{"claude", "-p", "--", "- item"}, capture)
+	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{"true"}, capture)
 
 	if err != nil || got != ref {
 		t.Fatalf("started %q (err %v), want %q", got, err, ref)

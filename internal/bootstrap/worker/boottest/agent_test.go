@@ -27,6 +27,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	app "go.tbhb.dev/afakt/internal/app/workload"
+	bootworker "go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -83,8 +84,7 @@ func absentWorkload(context.Context, string) (workload.LocalView, error) {
 func pollAgent(t *testing.T, conn client.Client, entry any, harness *activities.AgentHarness) {
 	t.Helper()
 
-	var opts worker.Options
-
+	opts := bootworker.AgentWorkerOptions(nil, t.Fail)
 	opts.MaxHeartbeatThrottleInterval = 50 * time.Millisecond
 	registry := worker.New(conn, workflow.WorkerQueue(harness.Worker), opts)
 	registry.RegisterWorkflow(entry)
@@ -107,12 +107,21 @@ func TestAgentWorker(t *testing.T) {
 
 	conn := srv.NewClientWithOptions(opts)
 	early := launchFor(agentAlpha)
-	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 8*time.Minute)
+	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 2*time.Hour) // Caps no activity timeout.
 
 	for _, name := range []string{agentAlpha, agentBeta} {
+		var busy atomic.Int32
+
 		appRunner := app.Agent{Run: func(
 			_ context.Context, _ workload.LocalOptions, argv []string, out, stderr io.Writer,
 		) (string, int, error) {
+			if busy.Add(1) > 1 {
+				t.Error("a second launch started before the first one ended")
+			}
+			defer busy.Add(-1)
+
+			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
+
 			_, outErr := io.WriteString(out, name)
 			_, err := io.WriteString(stderr, argv[len(argv)-1])
 
@@ -176,7 +185,7 @@ func assertAgentHistory(
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
 				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != 7*time.Minute ||
+				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}

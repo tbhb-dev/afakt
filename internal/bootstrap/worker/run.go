@@ -100,7 +100,7 @@ func runNamed(
 
 	fatal := make(chan error, 1)
 
-	opts := agentWorkerOptions(fatal, cancelServe)
+	opts := AgentWorkerOptions(fatal, cancelServe)
 	queue := workflow.WorkerQueue(cfg.WorkerName)
 	poller := startAgentPoller(conn, queue, opts, log, cfg.WorkerName, deps)
 
@@ -129,9 +129,13 @@ func runNamed(
 	return nil
 }
 
-func agentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Options {
+// AgentWorkerOptions returns the options of a named worker, which runs one
+// launch at a time. A fatal error goes to fatal and calls cancel.
+func AgentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Options {
 	var opts worker.Options
 
+	// A Mac has the memory for one virtual machine. Other launches stay queued.
+	opts.MaxConcurrentActivityExecutionSize = 1
 	opts.MaxHeartbeatThrottleInterval = agentHeartbeatThrottle
 	opts.OnFatalError = func(err error) {
 		select {
