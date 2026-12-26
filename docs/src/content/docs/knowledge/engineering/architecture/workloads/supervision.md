@@ -15,6 +15,14 @@ generated:
       at: "2026-12-24T21:30:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
+x-afakt-paths:
+  - internal/bootstrap/worker/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/worker.yaml
+    - ../../../../../../requirements/worker/ended-workload-is-lost.yaml
+    - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
+    - ../../../../../../requirements/worker/stuck-supervisor.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
