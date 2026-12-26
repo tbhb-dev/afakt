@@ -137,7 +137,8 @@ func pack(tb testing.TB, files map[string]string) []byte {
 
 	var archive bytes.Buffer
 
-	zipped := gzip.NewWriter(&archive)
+	// Fast, because a bundle can have a program, and the race detector slows this.
+	zipped, zipErr := gzip.NewWriterLevel(&archive, gzip.BestSpeed)
 	writer := tar.NewWriter(zipped)
 
 	for name, content := range files {
@@ -160,7 +161,7 @@ func pack(tb testing.TB, files map[string]string) []byte {
 		}
 	}
 
-	err := errors.Join(writer.Close(), zipped.Close())
+	err := errors.Join(zipErr, writer.Close(), zipped.Close())
 	if err != nil {
 		tb.Fatal(err)
 	}

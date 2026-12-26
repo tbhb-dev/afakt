@@ -161,6 +161,11 @@ needs() {
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' ||
+      # A broken afaktup can't update itself, so its own code takes a Mac. A push to main
+      # runs the macOS job that the queue left out, so shared packages get tested there.
+      touches 'cmd/afaktup/*' 'internal/app/update/*' 'internal/bootstrap/afaktup/*' \
+        'internal/cmd/afaktup/*' 'internal/support/program/*' 'test/e2e/afaktup/*' \
+        internal/adapter/outbound/{installation,bundlefetch,releasebundle,releasefeed,releaselist,releasetest}'/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -177,7 +182,8 @@ needs() {
         //internal/support/cliprompt:cliprompt_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +
-        //internal/driver/macos/... + //internal/driver/windows/...'
+        //internal/driver/macos/... + //internal/driver/windows/... +
+        //test/e2e/afaktup:afaktup_test'
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
