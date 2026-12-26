@@ -67,22 +67,16 @@ func newWorld(t *testing.T) *world {
 }
 
 // programs are the shell scripts of each bundle, beside the stand-in as afaktup.
-func programs() []string {
-	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"}
-}
+func programs() []string { return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"} }
 
 // firstStarts are what a first install starts: itself, each script, and the new
 // afaktup on trial.
-func firstStarts() []string {
-	return append(programs(), "afaktup-check---json", "afaktup-install")
-}
+func firstStarts() []string { return append(programs(), "afaktup-check---json", "afaktup-install") }
 
 // updateStarts are what one update to a new release starts: the run itself,
 // --version of each of the four other programs, and check --json of the new
 // afaktup on trial.
-func updateStarts() []string {
-	return append(programs(), "afaktup-check---json", "afaktup-update")
-}
+func updateStarts() []string { return append(programs(), "afaktup-check---json", "afaktup-update") }
 
 // publish releases the next version. Each of its programs records its start. A
 // fault is "forged" for a wrong signature, or the name of a program and what it
@@ -215,6 +209,15 @@ func (w *world) waitingUpdate(version string) func() {
 		w.Fatal(err)
 	}
 
+	var done bool
+
+	w.Cleanup(func() {
+		if !done {
+			_ = command.Process.Kill()
+			_ = command.Wait()
+		}
+	})
+
 	said := bufio.NewReader(stderr)
 
 	line, err := said.ReadString('\n')
@@ -226,6 +229,7 @@ func (w *world) waitingUpdate(version string) func() {
 		w.Helper()
 
 		rest, readErr := io.ReadAll(said)
+		done = true
 
 		err := errors.Join(readErr, command.Wait())
 		if err != nil || out.String() != version+"\n" {

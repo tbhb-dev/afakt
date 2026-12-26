@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -81,14 +82,15 @@ func (w *world) lock(path string, mode files.Mode) func() {
 		return func() {} // For the nil analyzer.
 	}
 
-	return func() {
-		w.Helper()
-
+	unlock := sync.OnceFunc(func() {
 		err := lock.Unlock()
 		if err != nil {
 			w.Fatal(err)
 		}
-	}
+	})
+	w.Cleanup(unlock)
+
+	return unlock
 }
 
 // stopOnce makes the registry call stop in the middle of one bundle, the next one
@@ -130,12 +132,6 @@ func (w *world) waits(current, updater string) {
 	}
 }
 
-func hasData(path string) bool {
-	info, err := os.Stat(path)
-
-	return err == nil && info != nil && info.Size() > 0
-}
-
 // kill ends the updater, once a part of the bundle is in the file at path.
 func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	process := <-updater
@@ -143,7 +139,12 @@ func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
 
-	for !hasData(path) {
+	for {
+		info, err := os.Stat(path)
+		if err == nil && info.Size() > 0 {
+			break
+		}
+
 		select {
 		case <-req.Context().Done(): // The updater gave up by itself.
 			return
@@ -199,8 +200,7 @@ func TestStoppedRuns(t *testing.T) {
 
 			stopNext.Store(test.stop != nil)
 
-			script := test.shell + `exec "$0" update`
-			command := here.program("/bin/sh", "-c", script, here.installed())
+			command := here.program("/bin/sh", "-c", test.shell+`exec "$0" update`, here.installed())
 			out := here.start(command)
 
 			started <- command.Process

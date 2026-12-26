@@ -160,9 +160,15 @@ needs() {
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' ||
-      rules_build || mac_code || mac_signing ||
-      # A broken afaktup can't update itself, so its test runs on a Mac, too.
-      feeds //test/e2e/afaktup:afaktup_test
+      # A broken afaktup can't update itself, so its own code takes a Mac. A push to
+      # main always runs the macOS job, so the shared packages still get tested there.
+      touches 'cmd/afaktup/*' 'internal/app/update/*' 'internal/bootstrap/afaktup/*' \
+        'internal/cmd/afaktup/*' 'internal/adapter/outbound/installation/*' \
+        'internal/adapter/outbound/bundlefetch/*' 'internal/adapter/outbound/releasebundle/*' \
+        'internal/adapter/outbound/releasefeed/*' 'internal/adapter/outbound/releaselist/*' \
+        'internal/adapter/outbound/releasetest/*' 'internal/support/program/*' \
+        'test/e2e/afaktup/*' ||
+      rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)

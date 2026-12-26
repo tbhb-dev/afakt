@@ -73,8 +73,8 @@ func main() {
 	case "idle": // It does nothing, and reports success.
 		os.Exit(0)
 	case "kill":
-		if parent == strconv.Itoa(os.Getppid()) {
-			kill(os.Getppid())
+		if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
+			kill(ppid)
 		}
 
 		os.Exit(1)
