@@ -894,6 +894,9 @@ func (m *mainWait) endInput(noPendingSignal bool) {
 	}
 }
 
+// CheckSupported reports whether local workloads run on this system.
+func CheckSupported() error { return nil }
+
 // ServerPuller returns the private-image puller that this host's server uses.
 func ServerPuller() port.ImagePuller { return PullImage }
 

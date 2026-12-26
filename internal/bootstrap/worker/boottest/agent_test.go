@@ -107,7 +107,9 @@ func TestAgentWorker(t *testing.T) {
 
 	conn := srv.NewClientWithOptions(opts)
 	early := launchFor(agentAlpha)
-	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 8*time.Minute)
+	check(t, (temporalserver.AgentStarter{Client: conn}).Start(ctx, early))
+
+	run := conn.GetWorkflow(ctx, "agent-launch/"+early.LaunchID, "")
 
 	for _, name := range []string{agentAlpha, agentBeta} {
 		appRunner := app.Agent{Run: func(
@@ -250,7 +252,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "-bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:

@@ -8,7 +8,6 @@ generated:
   by: codex/gpt-6
   at: "2026-12-25T20:09:25Z"
 x-afakt-fault-step: run
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -23,6 +22,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
+  - file: internal/bootstrap/worker/run.go
+    names: [Run, runNamed]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go
@@ -54,7 +55,7 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 ## Detection
 
-Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
+Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the server's eight-minute workflow execution timeout applies. A 202 response means Temporal accepted the launch. The worker may still be away.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
@@ -70,4 +71,4 @@ Check that the worker is polling the expected queue in the server's current Temp
 
 ### Not built yet
 
-The installed worker doesn't yet start polling for agent launches.
+A result route would let callers check the launch through afakt. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.

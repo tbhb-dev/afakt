@@ -152,7 +152,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	done := make(chan error, 1)
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil)
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil)
 	}()
 
 	defer func() {

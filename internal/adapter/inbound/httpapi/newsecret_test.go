@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+const tcpNetwork, unixNetwork = "tcp", "unix"
+
 const (
 	madeUp    = "made-up-value-9c41"
 	newSecret = `{"name":"claude","type":"claude-code-oauth-token"`
@@ -75,7 +77,7 @@ func serve(t *testing.T, network string, register registerFunc) *server {
 	requireOK(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	address := map[string]string{"unix": dir + "/s", "tcp": "127.0.0.1:0"}[network]
+	address := map[string]string{unixNetwork: dir + "/s", tcpNetwork: "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
@@ -267,7 +269,7 @@ func TestNewSecretAnswers(t *testing.T) {
 func TestNewSecretRefusesCallerFirst(t *testing.T) {
 	t.Parallel()
 
-	for network, uid := range map[string]int{"tcp": os.Geteuid(), "unix": os.Geteuid() + 1} {
+	for network, uid := range map[string]int{tcpNetwork: os.Geteuid(), unixNetwork: os.Geteuid() + 1} {
 		srv := start(t, network, uid, nil)
 		begin := time.Now()
 
