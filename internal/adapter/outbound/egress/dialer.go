@@ -65,7 +65,7 @@ type Dialer struct {
 	config Config
 	// check and connect are fields, so that a test of this package can connect
 	// to loopback, or stop before a packet leaves the host.
-	check   func(netip.Addr) error
+	check   func(netip.AddrPort) error
 	connect func(context.Context, netip.AddrPort) (Conn, error)
 }
 
@@ -106,7 +106,7 @@ func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (Conn, erro
 	ctx, cancel := context.WithTimeout(ctx, d.config.Timeout)
 	defer cancel()
 
-	addrs, err := d.resolve(ctx, host)
+	addrs, err := d.resolve(ctx, host, port)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func (d *Dialer) internal(ctx context.Context, host string, port uint16) (Conn, 
 }
 
 // resolve returns the addresses of host, only if the policy allows every one.
-func (d *Dialer) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+func (d *Dialer) resolve(ctx context.Context, host string, port uint16) ([]netip.Addr, error) {
 	literal, err := netip.ParseAddr(host)
 	addrs := []netip.Addr{literal}
 
@@ -145,7 +145,7 @@ func (d *Dialer) resolve(ctx context.Context, host string) ([]netip.Addr, error)
 	}
 
 	for _, addr := range addrs {
-		err := d.check(addr)
+		err := d.check(netip.AddrPortFrom(addr, port))
 		if err != nil {
 			return nil, fmt.Errorf("connect to %s: %w", host, err)
 		}
@@ -212,5 +212,5 @@ func (d *Dialer) control(_ context.Context, network, address string, _ syscall.R
 		return fmt.Errorf("%w: %w", ErrDenied, err)
 	}
 
-	return d.check(target.Addr())
+	return d.check(target)
 }
