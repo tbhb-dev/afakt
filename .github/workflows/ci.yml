@@ -465,6 +465,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
+          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/vmimage:vmimage_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/driver/windows/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/...' || '//internal/driver/windows/...' }}
           ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 // Package vmimage fetches VM and workload images from registries into a
 // cache that names every entry by its digest.
 package vmimage
@@ -17,20 +15,20 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"syscall"
 	"time"
 
 	"oras.land/oras-go/v2/content"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
 	entryFile   = 0o400
 	privateFile = 0o600
 	privateDir  = 0o700
-	lockPause   = 100 * time.Millisecond
 )
 
 var (
@@ -39,14 +37,10 @@ var (
 	// ErrShort means that a transfer ended before all of the content arrived.
 	ErrShort = errors.New("the transfer ended early")
 
-	errBlob    = errors.New("invalid digest or size")
-	errDir     = errors.New("the cache has no folder")
-	errPartial = errors.New("the partial file isn't a regular file")
+	errBlob = errors.New("invalid digest or size")
+	errDir  = errors.New("the cache has no folder")
 
 	validDigest = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
-
-	// The errortype analyzer needs this to know how the package uses the type.
-	_ error = syscall.Errno(0)
 )
 
 // Blob names content by its digest and size.
@@ -61,6 +55,7 @@ type Source func(ctx context.Context, offset int64) (io.ReadCloser, int64, error
 
 // Cache is a folder of blobs that every image shares. Its entries are read-only,
 // and are only ever replaced, never written in place.
+// Callers hold imagecache.Use for a cache that imagecache.Clean can reach.
 type Cache struct{ Dir string }
 
 // Place puts the verified content of blob at dest, from the cache or else from
@@ -125,17 +120,11 @@ func (c Cache) entry(digest string) string {
 // were checked, whatever happens to the entry meanwhile. A clone is as separate
 // as a plain copy: a later write to one file doesn't reach the other.
 func give(ctx context.Context, entry, dest string, blob Blob) error {
-	source, err := openRegular(entry)
+	source, err := openRegular(entry, os.O_RDONLY)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = source.Close() }()
-
-	// Here, so that it also covers an entry that was left writable.
-	err = source.Chmod(entryFile)
-	if err != nil {
-		return errors.Join(err)
-	}
 
 	// The copy gets its name only when it's ready, so build it beside dest.
 	folder, err := os.MkdirTemp(filepath.Dir(dest), ".vmimage-*")
@@ -180,17 +169,29 @@ func untilDone(ctx context.Context, source io.Reader) io.Reader {
 	})
 }
 
-// openRegular opens a file for reading, and refuses anything else.
-func openRegular(path string) (*os.File, error) {
-	// Don't follow a link, or wait for the writer of a pipe.
-	//nolint:gosec // A cache file, or a copy of one.
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
+// openRegular opens a regular file, creating it when opened for writing.
+func openRegular(path string, flags int) (*os.File, error) {
+	before, err := os.Lstat(path)
+	create := errors.Is(err, os.ErrNotExist) && flags == os.O_RDWR
+
+	switch {
+	case create:
+		flags |= os.O_CREATE | os.O_EXCL
+	case err != nil:
 		return nil, errors.Join(err)
+	case !before.Mode().IsRegular() || !os.SameFile(before, before):
+		// SameFile loads the file ID on Windows before the open.
+		return nil, ErrMismatch
 	}
 
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
+	//nolint:gosec // A cache file, or a copy of one.
+	file, err := os.OpenFile(path, flags, privateFile)
+	if err != nil || create {
+		return file, errors.Join(err)
+	}
+
+	after, err := file.Stat()
+	if err != nil || !os.SameFile(before, after) {
 		_ = file.Close()
 
 		return nil, errors.Join(err, ErrMismatch)
@@ -200,7 +201,7 @@ func openRegular(path string) (*os.File, error) {
 }
 
 func verify(ctx context.Context, path string, blob Blob) error {
-	file, err := openRegular(path)
+	file, err := openRegular(path, os.O_RDONLY)
 	if err != nil {
 		return err
 	}
@@ -224,21 +225,60 @@ func verify(ctx context.Context, path string, blob Blob) error {
 // partial file that a later caller resumes. Only verified content gets the
 // entry's name.
 func download(ctx context.Context, blob Blob, partial, entry string, source Source) error {
-	file, err := lock(ctx, partial)
+	name := partial + ".lock"
+
+	err := files.Create(name)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
-	// Closing releases the lock.
-	defer func() { _ = file.Close() }()
+
+	held, err := host.New().WaitLock(ctx, name, files.Exclusive)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = held.Unlock() }()
 
 	// Another caller fetched it while this one waited.
 	if verify(ctx, entry, blob) == nil {
-		return errors.Join(os.Remove(partial))
+		return removeIfExists(partial)
 	}
 
 	// A cancel can end that check, and then the entry may well be good.
 	if ctx.Err() != nil {
 		return errors.Join(ctx.Err())
+	}
+
+	err = preparePartial(ctx, blob, partial, source)
+	if err == nil {
+		err = removeIfExists(entry)
+	}
+
+	if err == nil {
+		err = os.Rename(partial, entry)
+	}
+
+	return errors.Join(err)
+}
+
+func removeIfExists(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return errors.Join(err)
+}
+
+// preparePartial seals and closes the verified file before it can be moved.
+func preparePartial(ctx context.Context, blob Blob, partial string, source Source) error {
+	file, err := openRegular(partial, os.O_RDWR)
+	if err != nil {
+		// A failed rename can leave the verified partial ready to move.
+		if errors.Is(err, os.ErrPermission) && verify(ctx, partial, blob) == nil {
+			return nil
+		}
+
+		return err
 	}
 
 	resumed, err := fill(ctx, blob, file, source)
@@ -250,69 +290,17 @@ func download(ctx context.Context, blob Blob, partial, entry string, source Sour
 		}
 	}
 
+	if err == nil {
+		err = file.Chmod(entryFile)
+	}
+
+	err = errors.Join(err, file.Close())
+
 	if errors.Is(err, ErrMismatch) {
 		return errors.Join(err, os.Remove(partial))
 	}
 
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(os.Rename(partial, entry))
-}
-
-// lock opens path and waits until no other caller holds it.
-func lock(ctx context.Context, path string) (*os.File, error) {
-	for {
-		file, err := tryLock(path)
-		if file != nil || err != nil {
-			return file, err
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, errors.Join(ctx.Err())
-		case <-time.After(lockPause):
-		}
-	}
-}
-
-// tryLock returns neither a file nor an error while another caller holds path.
-func tryLock(path string) (*os.File, error) {
-	// Don't follow a link to a file outside the cache.
-	const flags = os.O_CREATE | os.O_RDWR | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
-
-	//nolint:gosec // Named by a checked digest in the private cache.
-	file, err := os.OpenFile(path, flags, privateFile)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = file.Close()
-
-		return nil, errors.Join(err, errPartial)
-	}
-
-	err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if err == nil {
-		// The last holder may have renamed or removed the file.
-		held, heldErr := file.Stat()
-		named, namedErr := os.Stat(path)
-
-		if heldErr == nil && namedErr == nil && os.SameFile(held, named) {
-			return file, nil
-		}
-	}
-
-	_ = file.Close()
-
-	if err != nil && !errors.Is(err, syscall.EWOULDBLOCK) {
-		return nil, errors.Join(err)
-	}
-
-	return nil, nil //nolint:nilnil // Neither means: try again.
+	return errors.Join(err)
 }
 
 // fill completes file and verifies it. It reports whether it kept bytes that

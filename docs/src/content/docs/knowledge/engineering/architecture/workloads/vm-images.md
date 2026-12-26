@@ -449,6 +449,7 @@ The signature must come from this identity alone. afakt has both values built in
 | --- | --- |
 | `blobs/HASH` | Each file, by digest. [Container images](container-images.md) use the same folder |
 | `partial/HASH` | Unfinished downloads |
+| `partial/HASH.lock` | A lock for each download. Cleanup removes it |
 | `guest/HASH.json` | One for each complete set. Records its version and arrival time as well as the file digests |
 | `templates/` | Unpacked templates, one for each size |
 | `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
