@@ -18,11 +18,15 @@ x-afakt-verification:
   short-sign-in:
     method: test
     level: part
-    shows: A provider gives out sign-ins that last a minute. Model requests over ten minutes all work.
+    shows: A provider gives out sign-ins that last a minute, and refuses each one after that. Model requests over ten minutes all work.
   two-workloads:
     method: test
     level: part
     shows: While the sign-in ends, two workloads send requests at the same moment. The provider gets one request to renew it.
+  crash-while-renewing:
+    method: test
+    level: part
+    shows: The server ends right after the provider has sent the new sign-in. After the restart, it doesn't send the old one to the provider again. A model request then works, or the server says that the profile needs a new sign-in.
   renewal-refused:
     method: test
     level: part

@@ -21,4 +21,8 @@ x-afakt-verification:
   provider-away:
     method: test
     level: part
-    shows: The provider doesn't answer. The error says that the check failed, and that the same token still works for another try.
+    shows: The provider doesn't answer. The error says that the check failed, and leaves open whether the token is good.
+  unchecked:
+    method: test
+    level: part
+    shows: For a provider whose sign-ins the server can't check, the command says that nothing has checked this one.

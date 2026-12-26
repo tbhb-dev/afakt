@@ -13,12 +13,11 @@ x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
     - "../../content/docs/knowledge/engineering/security/threats/model-credential-misuse.md"
-    - "../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
 x-afakt-verification:
   other-account:
     method: test
     level: whole
-    shows: From another account on the computer, a person requests the list of secrets and sends a model request. The server refuses both.
+    shows: From another account on the computer, a person requests the list of secrets and sends a model request. The server refuses both, and answers the same two requests from the person who started it.
   over-the-network-address:
     method: test
     level: part

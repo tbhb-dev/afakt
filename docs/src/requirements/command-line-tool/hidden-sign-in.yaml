@@ -17,8 +17,8 @@ x-afakt-verification:
   accepted:
     method: test
     level: part
-    shows: A person pastes a made-up token at the prompt. The output in the terminal and the arguments of each started program don't contain it.
+    shows: A person pastes a made-up token at the prompt. The output in the terminal doesn't contain it, and neither do the arguments and variables of each started program.
   refused:
     method: test
     level: part
-    shows: After the provider refuses the token, the error doesn't contain any part of it.
+    shows: After the provider refuses the token, the error doesn't contain it, not even its first ten characters.
