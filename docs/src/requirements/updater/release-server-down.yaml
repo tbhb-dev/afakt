@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvtj5ebetbzyaqnecmybd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the updater can't get the list or a release
+  system: updater
+  shall: end within a minute after the last byte with an error that says which server didn't answer, and leave the installed version working
+x-afakt-reason: Laptops are often offline, and an update isn't urgent enough to stop any work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  offline:
+    method: test
+    level: part
+    shows: Without a network connection, `afaktup install` fails and says which server it couldn't get to. `afakt version` prints the version from before.
+  silent-server:
+    method: test
+    level: part
+    shows: A server takes the request and never answers. `afaktup install` ends with an error within a minute.
