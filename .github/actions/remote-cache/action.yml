@@ -31,6 +31,27 @@ inputs:
 runs:
   using: composite
   steps:
+    # Bazel asks its disk cache first and the remote cache only for the rest.
+    # GitHub keeps the disk cache, and only the job `checks` on main saves it,
+    # for the platform that it runs on. A release doesn't read it.
+    - name: Restore Bazel's disk cache
+      id: disk
+      if: >-
+        runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-disk
+        key: bazel-disk-linux-x64-${{ github.sha }}
+        restore-keys: bazel-disk-linux-x64-
+    - name: Use the disk cache
+      if: steps.disk.conclusion == 'success'
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/bazel-disk
+        # Bazel renews a file's time when it uses it, so older files are unused.
+        touch "${RUNNER_TEMP}/bazel-disk-start"
+        printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
     - name: Use the remote cache
       shell: bash
       env:
