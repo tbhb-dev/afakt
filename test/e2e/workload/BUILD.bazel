@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+go_test(
+    name = "workload_test",
+    size = "medium",
+    timeout = "long",
+    srcs = ["workload_test.go"],
+    data = [
+        "//cmd/afakt",
+        "//cmd/afakt-workload",
+        "@cloud_hypervisor//file",
+    ],
+    env = {
+        "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
+        "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
+        "AFAKT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload)",
+    },
+    exec_compatible_with = ["@platforms//cpu:x86_64"],
+    rundir = ".",
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)

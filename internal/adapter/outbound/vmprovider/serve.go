@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package vmprovider
 
 import (
@@ -23,6 +25,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -287,6 +290,7 @@ func (plan *boot) run(
 		return err
 	}
 
+	//nolint:contextcheck // Preparing disks precedes the cancellable guest boot.
 	spec, err := plan.machine()
 	if err != nil {
 		return errors.Join(err)
@@ -519,7 +523,7 @@ func supervise(
 	}
 
 	if !ended {
-		_, _ = fmt.Fprintln(log, "forcing vz stop")
+		_, _ = fmt.Fprintln(log, "forcing the VM to stop")
 	}
 
 	// The hypervisor doesn't wait on the guest.
@@ -705,7 +709,7 @@ func hungUp(raw syscall.RawConn) bool {
 	var closed bool
 
 	err := raw.Control(func(fd uintptr) {
-		//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
+		//nolint:gosec // File descriptors are signed 32-bit integers.
 		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT, Revents: 0}}
 		ready, pollErr := unix.Poll(fds, 0)
 		closed = pollErr == nil && ready > 0 &&
@@ -729,7 +733,7 @@ func (plan boot) clone(serial string) (string, error) {
 
 	path := filepath.Join(plan.Assets, name)
 	if serial != baseDisk {
-		err := unix.Clonefile(path, serial, 0)
+		err := cow.Clone(context.Background(), path, serial)
 		if err != nil {
 			return "", fmt.Errorf("clone %s: %w", serial, err)
 		}

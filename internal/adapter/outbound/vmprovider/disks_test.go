@@ -8,11 +8,15 @@ package vmprovider //nolint:testpackage // Damage a disk under its private names
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -180,4 +184,43 @@ func TestFirstBootGate(t *testing.T) {
 	if !errors.Is(missingErr, os.ErrNotExist) {
 		t.Fatal(missingErr)
 	}
+}
+
+func TestCommandLinePrintable(t *testing.T) {
+	t.Parallel()
+
+	_, script, _ := strings.Cut(supervisor.FirstBoot, ` sh -c "`)
+	check := exec.CommandContext(t.Context(), "/bin/sh", "-n")
+	check.Stdin = strings.NewReader(strings.TrimSuffix(script, `"`))
+
+	out, err := check.CombinedOutput()
+	if err != nil || script == "" {
+		t.Fatalf("first boot script: %v, %s", err, out)
+	}
+
+	var plan boot
+
+	plan.Assets = t.TempDir()
+
+	err = PrepareDisks(plan.Assets)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	disk := filepath.Join(plan.Assets, workspaceDisk)
+	rapid.Check(t, func(draw *rapid.T) {
+		size := rapid.Int64Range(diskSize, scratchSize)
+		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
+
+		var resources workload.Resources
+
+		resources.Docker = rapid.Bool().Draw(draw, "docker")
+		args := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d", scratch, work)
+		line, err := plan.firstBoot(args+packArgument(resources), disk)
+
+		if err != nil || !strings.HasSuffix(line, supervisor.FirstBoot) ||
+			strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
+			draw.Fatalf("kernel command line: %q, %v", line, err)
+		}
+	})
 }

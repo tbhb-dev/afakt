@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise private supervision.
 
@@ -67,7 +67,7 @@ func hangs(ctx context.Context) error {
 func TestSuperviseEnds(t *testing.T) {
 	t.Parallel()
 
-	const forcing = "forcing vz stop\n"
+	const forcing = "forcing the VM to stop\n"
 
 	for name, test := range map[string]struct {
 		save  func(context.Context) error

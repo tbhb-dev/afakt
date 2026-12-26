@@ -42,7 +42,7 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
+Local workloads need the pinned static `cloud-hypervisor` executable beside `afakt-workload`. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one about every three to five months.
 
 Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
@@ -60,7 +60,7 @@ Each supervisor gets a transient service from the [user's systemd manager](https
 
 **The unit has no file system options.** With `PrivateTmp` or `ProtectSystem`, systemd starts the program under an AppArmor label that makes `bubblewrap` fail. The worker's own service can have these options, because a new unit doesn't take them over.
 
-With `--local`, `afakt` asks for a transient **scope** instead of a service. A scope keeps the groups of the shell, so a developer who's in the `kvm` group can start right away.
+With `--local`, `afakt` starts the supervisor directly so that it has the same groups as the shell. A transient scope comes later.
 
 ### Cgroups
 
@@ -217,11 +217,12 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 
 | Folder | Contents |
 | --- | --- |
-| `$XDG_DATA_HOME/afakt/workloads/` | Disks of local workloads |
-| `$XDG_STATE_HOME/afakt/` | State files and logs |
+| `$XDG_DATA_HOME/afakt/workloads/` | Disk templates for local workloads |
+| `$XDG_DATA_HOME/afakt/local/` | Disks and state of each local workload |
+| `$XDG_STATE_HOME/afakt/` | Logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
-| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder |
+| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, use `$XDG_STATE_HOME/afakt/run/` |
 
 These variables come from the [specification for base directories](https://specifications.freedesktop.org/basedir/latest/). A worker that runs as a system service takes `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` from [systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) instead.
 
@@ -336,11 +337,11 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. Only its tests use it so far, and no command does. One of them boots the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
+The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. On Linux amd64, local workload commands use this driver. Its boot test starts the pinned `amd64` guest through it, with the pinned `cloud-hypervisor`. The guest [signs in](vm-control-api.md#in-the-first-iteration) with the certificates of its boot, as on a Mac. Further boots cover a guest with another boot's certificate, a closed session, a destroyed virtual machine, and the death of the process that started it. CI runs that test on `amd64` on `main`, and on a change that affects it.
 
 The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 
-- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. Only the driver's tests start it.
+- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. The supervisor starts it for each local workload.
 - **`afakt-workload check` doesn't exist yet.**
 - **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.

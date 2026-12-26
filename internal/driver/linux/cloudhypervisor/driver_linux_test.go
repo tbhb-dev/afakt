@@ -5,11 +5,13 @@ package cloudhypervisor_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -215,8 +217,14 @@ func checkRemoved(t *testing.T, dir string) {
 	}
 }
 
+//nolint:paralleltest // This test captures the process-wide log handler.
 func TestEndOfVM(t *testing.T) {
-	t.Parallel()
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	for send, want := range map[string]workload.VMExit{
 		"0": {Status: 0, Reason: workload.VMStopped},
@@ -231,6 +239,13 @@ func TestEndOfVM(t *testing.T) {
 		}
 
 		checkEnd(t, running, dir, want)
+	}
+
+	if !strings.Contains(
+		logs.String(),
+		`msg="the hypervisor failed" status=9 console="console says console=ttyS0 wait\n"`,
+	) {
+		t.Errorf("failure log: %q", &logs)
 	}
 }
 
@@ -439,8 +454,14 @@ func TestMissingFromHost(t *testing.T) {
 	}
 
 	cases := []hostCase{
-		{absent, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
-		{sealed, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
+		{
+			absent,
+			self,
+			os.DevNull,
+			passes,
+			"cloud-hypervisor is missing beside afakt-workload: install the release again",
+		},
+		{sealed, self, os.DevNull, passes, "not an executable file"},
 		{dir, self, os.DevNull, passes, "not an executable file"},
 		{self, absent, os.DevNull, passes, "install afakt-workload"},
 		{self, self, os.DevNull, fails, "the sandbox can't run: unsupported operation"},

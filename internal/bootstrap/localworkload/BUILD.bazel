@@ -6,6 +6,13 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
+_LOCAL_SYSTEMS = [
+    "android",
+    "darwin",
+    "ios",
+    "linux",
+]
+
 go_library(
     name = "localworkload",
     srcs = [
@@ -14,22 +21,23 @@ go_library(
         "exec.go",
         "killed.go",
         "leave.go",
-        "local_darwin.go",
+        "local.go",
         "local_other.go",
         "repository.go",
-        "shell_darwin.go",
+        "shell.go",
         "space.go",
     ],
     embedsrcs = ["repository.sh"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/localworkload",
     visibility = ["//:__subpackages__"],
+    # keep: use one dependency list on all platforms that build the local commands.
     deps = [
         "//internal/adapter/outbound/gitbundle",
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
     ] + select({
-        "@rules_go//go/platform:darwin": [
+        "@rules_go//go/platform:" + system: [
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
@@ -43,24 +51,9 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
             "//vendor/oras.land/oras-go/v2/errdef",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/imagecache",
-            "//internal/adapter/outbound/registryhttp",
-            "//internal/adapter/outbound/releasebundle",
-            "//internal/adapter/outbound/vmimage",
-            "//internal/adapter/outbound/vmprovider",
-            "//internal/config",
-            "//internal/driver/diskspace",
-            "//internal/driver/files",
-            "//internal/driver/files/host",
-            "//internal/support/program",
-            "//vendor/golang.org/x/sys/unix",
-            "//vendor/golang.org/x/term",
-            "//vendor/oras.land/oras-go/v2/errdef",
-        ],
-        "//conditions:default": [],
-    }),
+        ]
+        for system in _LOCAL_SYSTEMS
+    } | {"//conditions:default": []}),
 )
 
 go_test(
@@ -70,14 +63,15 @@ go_test(
         "exec_test.go",
         "killed_test.go",
         "leave_test.go",
-        "local_darwin_test.go",
         "local_other_test.go",
+        "local_test.go",
         "repository_test.go",
-        "shell_darwin_test.go",
+        "shell_test.go",
         "space_test.go",
     ],
     embed = [":localworkload"],
     visibility = ["//:__pkg__"],
+    # keep: use one dependency list on all platforms that build the local commands.
     deps = [
         "//internal/adapter/outbound/gitbundle",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
@@ -86,7 +80,7 @@ go_test(
         "//internal/support/faults",
         "//vendor/pgregory.net/rapid",
     ] + select({
-        "@rules_go//go/platform:darwin": [
+        "@rules_go//go/platform:" + system: [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
             "//internal/adapter/outbound/vmimage",
@@ -97,19 +91,7 @@ go_test(
             "//vendor/github.com/creack/pty",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/registryhttp",
-            "//internal/adapter/outbound/releasebundle",
-            "//internal/adapter/outbound/vmimage",
-            "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//internal/adapter/outbound/vmprovider",
-            "//internal/driver/files",
-            "//internal/driver/files/host",
-            "//vendor/github.com/creack/pty",
-            "//vendor/golang.org/x/sys/unix",
-            "//vendor/golang.org/x/term",
-        ],
-        "//conditions:default": [],
-    }),
+        ]
+        for system in _LOCAL_SYSTEMS
+    } | {"//conditions:default": []}),
 )

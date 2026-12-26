@@ -191,8 +191,9 @@ jobs:
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
             boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
-            bazel build --config=ci "$GO_ACTION_ENV" "$boot"
-            timeout -k 10s 5m "${test[@]}" "$boot"
+            workload=//test/e2e/workload:workload_test
+            bazel build --config=ci "$GO_ACTION_ENV" "$boot" "$workload"
+            timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
           fi
 
       - name: Report the 20 slowest tests

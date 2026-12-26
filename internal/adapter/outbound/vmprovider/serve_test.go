@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise the private boot listener.
 
@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -29,8 +28,6 @@ import (
 
 // The guest formats the scratch disk on the host's word, so the host has to look
 // at the very copy that it attaches.
-//
-//nolint:paralleltest // The supervisor makes the disks in its working folder.
 func TestMachineChecksScratch(t *testing.T) {
 	var plan boot
 
@@ -262,7 +259,6 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // storage clones disks into the working folder.
 func TestStorageSizes(t *testing.T) {
 	sizes := rapid.SampledFrom([]int64{4 << 10, 1 << 20, diskSize})
 	targets := rapid.SampledFrom([]int64{2 << 10, 2 << 20, workspaceSize, scratchSize})
@@ -371,51 +367,43 @@ func checkDiskState(draw *rapid.T, src, dst string, srcSize, dstSize int64, empt
 	}
 }
 
-// A second start in a workload directory leaves its existing disks untouched.
-//
-//nolint:paralleltest // storage clones disks into the working folder.
-func TestStorageSecondStartLeavesDisks(t *testing.T) {
-	plan := boot{Assets: t.TempDir()}
-	err := errors.Join(PrepareDisks(plan.Assets),
-		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
-	if err != nil {
-		t.Fatal(err)
-	}
+// The copies can change without altering their templates. A second clone
+// refuses the destination and preserves its contents.
+func TestStorageCopies(t *testing.T) {
+	const size = 4 << 10
+
+	var plan boot
+
+	plan.Assets = t.TempDir()
 
 	t.Chdir(t.TempDir())
 
-	if _, _, err = plan.storage(scratchSize, workspaceSize); err != nil {
-		t.Fatal(err)
-	}
+	for template, copy := range map[string]string{scratchDisk: scratchDisk, workspaceDisk: workDisk} {
+		source := filepath.Join(plan.Assets, template)
 
-	for _, name := range []string{scratchDisk, workDisk} {
-		file, e := os.OpenFile(name, os.O_RDWR, 0) //nolint:gosec // Test directory path.
-		if e == nil {
-			_, e = file.WriteAt([]byte("data"), 0)
-			e = errors.Join(e, file.Close())
+		err := writeSparse(source, size, true)
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		if e != nil {
-			t.Fatal(e)
-		}
-	}
-
-	if _, _, err = plan.storage(scratchSize*2, workspaceSize*2); !errors.Is(err, unix.EEXIST) {
-		t.Fatalf("second storage: got %v, want EEXIST", err)
-	}
-
-	for name, want := range map[string]int64{scratchDisk: scratchSize, workDisk: workspaceSize} {
-		info, e := os.Stat(name)
-		var buf [4]byte
-
-		file, oe := os.Open(name) //nolint:gosec // Test directory path.
-		if oe == nil {
-			_, oe = file.ReadAt(buf[:], 0)
-			oe = errors.Join(oe, file.Close())
+		disk, err := plan.clone(copy)
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		if e != nil || oe != nil || info.Size() != want || string(buf[:]) != "data" {
-			t.Fatalf("second start changed %s: %v %q %v/%v", name, info, buf, e, oe)
+		err = os.WriteFile(disk, []byte("changed"), privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, replaced := plan.clone(copy)
+		blank, blankErr := blankDisk(source)
+		data, readErr := os.ReadFile(filepath.Clean(disk))
+
+		if !errors.Is(replaced, os.ErrExist) || !blank || string(data) != "changed" ||
+			errors.Join(blankErr, readErr) != nil {
+			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %q, %v",
+				template, replaced, blank, blankErr, data, readErr)
 		}
 	}
 }

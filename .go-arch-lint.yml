@@ -38,6 +38,7 @@ components:
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
+  workload_e2e: {in: test/e2e/workload}
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
@@ -435,7 +436,7 @@ deps:
     canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
+    mayDependOn: [out_vmprovider, out_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_errs, s_faults, domain, drv_files, drv_files_host, s_guestconn, s_process,
                   api]
     canUse: [oci_registry, winio, vsock, xsys, rapid]
