@@ -324,3 +324,4 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 @echo off
 "%PROGRAM%" workload run --local --image hello-world
 echo %errorlevel%
+exit /b 0
