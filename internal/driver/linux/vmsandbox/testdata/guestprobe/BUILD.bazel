@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "guestprobe_lib",
+    testonly = True,
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox/testdata/guestprobe",
     target_compatible_with = ["@platforms//os:linux"],
@@ -30,6 +31,7 @@ go_library(
 # The initramfs has no C library.
 go_binary(
     name = "guestprobe",
+    testonly = True,
     embed = [":guestprobe_lib"],
     pure = "on",
     target_compatible_with = ["@platforms//os:linux"],
