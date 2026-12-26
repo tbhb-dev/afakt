@@ -26,8 +26,9 @@ type Attached struct {
 	life    *os.File      // The supervisor reads the other end, which ends when we exit.
 }
 
-// Run launches a workload for a command that waits for its main process. First,
-// it removes what the dead callers of earlier runs left.
+// Run launches a workload for a command that waits for its main process. Without
+// a command in spec, that's the image's own one, because a held container would
+// never end. First, it removes what the dead callers of earlier runs left.
 func (p Provider) Run(
 	ctx context.Context, spec workload.WorkloadSpec, client Client,
 ) (*Attached, error) {
@@ -40,6 +41,8 @@ func (p Provider) Run(
 
 	p.client, p.life = &client, life
 	p.discardAbandoned()
+
+	spec.ImageCommand = len(spec.Command) == 0
 
 	launched, err := p.Launch(ctx, spec)
 	handle, ok := launched.(*guest)
