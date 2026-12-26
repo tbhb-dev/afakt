@@ -38,7 +38,7 @@ const (
 	agyInfoHost = "www.googleapis.com"
 	agyRefresh  = "made-up-refresh-token"
 	agySignIn   = `{"token":{"access_token":"` + routeValue +
-		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"}}`
+		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"},"unified":true}`
 	agyHead = " HTTP/1.1\r\nHost: " + llmproxy.Name + "\r\nAuthorization: Bearer placeholder\r\n"
 )
 

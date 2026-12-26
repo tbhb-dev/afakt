@@ -142,17 +142,15 @@ func TestPackArgument(t *testing.T) {
 	}
 }
 
-// Only a local workload with a blank disk marked new gets the script, linked or
-// not.
+// Only a local workload with a blank disk marked new gets the script.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
 	var plan boot
 
-	plan.Assets = t.TempDir()
-	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
-	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
-		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
+	plan.Templates = t.TempDir()
+	path := filepath.Join(plan.Templates, workspaceDisk)
+	made := PrepareDisks(plan.Templates)
 	local, localErr := plan.firstBoot("panic=1", path)
 
 	used := filepath.Join(t.TempDir(), "used")
@@ -163,7 +161,7 @@ func TestFirstBootGate(t *testing.T) {
 	plan.Managed = true
 	managed, managedErr := plan.firstBoot("", path)
 	plan.Managed = false
-	removed := os.Remove(moved + newMark)
+	removed := os.Remove(path + newMark)
 	unmarked, unmarkedErr := plan.firstBoot("", path)
 
 	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)

@@ -716,6 +716,10 @@ func hungUp(raw syscall.RawConn) bool {
 }
 
 func (plan boot) clone(serial string) (string, error) {
+	if serial == baseDisk {
+		return filepath.Join(plan.Assets, serial), nil
+	}
+
 	name := serial
 
 	if serial == workDisk {
@@ -727,17 +731,12 @@ func (plan boot) clone(serial string) (string, error) {
 		}
 	}
 
-	path := filepath.Join(plan.Assets, name)
-	if serial != baseDisk {
-		err := unix.Clonefile(path, serial, 0)
-		if err != nil {
-			return "", fmt.Errorf("clone %s: %w", serial, err)
-		}
-
-		path = serial
+	err := unix.Clonefile(filepath.Join(plan.Templates, name), serial, 0)
+	if err != nil {
+		return "", fmt.Errorf("clone %s: %w", serial, err)
 	}
 
-	return path, nil
+	return serial, nil
 }
 
 // authority orders adoption and termination at the VM, even across workers.

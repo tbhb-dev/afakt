@@ -29,7 +29,7 @@ To give a secret a new value, a person **rotates** it. The server also does it a
 Each value is one immutable item in the [store](stores.md). The database record says which version is current. To renew version 7, the server takes these steps:
 
 1. Check that it holds the database lock. Share the renewal with other callers for the same secret.
-2. Read the current value through an audited profile grant. Run `agy models` in a private temporary home.
+2. Read the current value through an audited profile grant. Run `agy usage --json` in a private temporary home.
 3. Write the new item as version 8. Change the record from 7 to 8, only if it still says 7 and the secret is still present.
 4. Delete version 7 as soon as the record names version 8. Requests already using version 7 have the value in memory.
 5. Remove the temporary home after saving the replacement. If the save fails, retry with the same replacement once a minute while the server runs and holds the lock.
