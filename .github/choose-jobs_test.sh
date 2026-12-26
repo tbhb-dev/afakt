@@ -82,6 +82,9 @@ change images/kernel/common.config kernel amd64_image arm_image
 change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
 change .github/release/with-btf-tools.sh binary kernel amd64_image arm_image
+# Either warm-up helper can change behavior on macOS and Windows.
+change .github/fetch-retry.sh binary mac
+change .github/fetch-retry.ps1 binary mac
 # The host's code boots the kernel, but it isn't in the image.
 change internal/driver/linux/cloudhypervisor/vm.go kernel gazelle
 change internal/driver/linux/cloudhypervisor/vm_test.go kernel gazelle

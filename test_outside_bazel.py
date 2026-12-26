@@ -20,7 +20,7 @@ LIST = ".github/outside-bazel.yml"
 # One command alone, maybe under `timeout` or the hang watchdog, which starts
 # Bazel itself.
 COMMAND = re.compile(
-    r"(?:(?:timeout (?:-k \S+ )?\S+ )?bazel "
+    r"(?:(?:timeout (?:-k \S+ )?\S+ )?bazel (?:--output_base=[^\s;&|<>`]+ )?"
     r"|\.github/hang-watchdog\.ps1 -Minutes \d+ -OutDir \S+ -- )"
     r"(?:test|build|fetch) [^;&|<>`]*"
 )
@@ -87,6 +87,7 @@ def test_only_listed_steps_run_outside_bazel_test() -> None:
         "bazel test --config=ci //...",
         'timeout -k 30s 80m bazel test "$GO_ACTION_ENV" //...',
         "# Why.\nbazel build \\\n  //cmd/afakt-workload\n",
+        'bazel --output_base="$RUNNER_TEMP/second" build //cmd/afakt-workload:signed',
         ".github/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //:signature_test",
         "bazel test //a ${{ runner.os == 'Windows' && '//b' || '' }}",
     ],

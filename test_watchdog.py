@@ -13,8 +13,10 @@ import yaml
 
 # An expression that gives one system its own words.
 BY_SYSTEM = re.compile(r"\$\{\{ runner\.os == '(\w+)' && '([^']*)' \|\| '([^']*)' \}\}")
-# A build or test, by itself or under the hang watchdog.
-COMMAND = re.compile(r"(?:\bbazel|\s--)\s+(--output_base=\S+ )?(build|test)\s(.*)")
+# A Bazel command, by itself or under the hang watchdog.
+COMMAND = re.compile(
+    r"(?:\bbazel|\s--)\s+(--output_base=\S+ )?(aquery|build|test)\s(.*)"
+)
 
 
 def test_windows_workspace_status_override() -> None:
@@ -71,6 +73,10 @@ def words(step: dict[str, str], system: str) -> str:
     return BY_SYSTEM.sub(lambda m: m[2] if m[1] == system else m[3], run)
 
 
+def shell(step: dict[str, str], system: str) -> str:
+    return step.get("shell", "pwsh" if system == "Windows" else "bash")
+
+
 def runs_on(step: dict[str, str], system: str) -> bool:
     terms = step.get("if", "").split("||")
     found = [re.match(r"\s*runner\.os (==|!=) '(\w+)'", term) for term in terms]
@@ -83,23 +89,27 @@ def test_each_command_has_its_own_warm_up(system: str, commands: int) -> None:
     job = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]["binary"]
     # .bazelrc gives these to `test` alone, and `build` needs them spelled out.
     lines = re.findall(r"(?m)^test(|:macos) (--\S+)", Path(".bazelrc").read_text())
-    test_only = [
-        option
-        for config, option in lines
-        if (not config or system == "macOS") and not option.startswith("--test_output=")
-    ]
+    test_only = [option for config, option in lines if not config or system == "macOS"]
     steps = [step for step in job["steps"] if runs_on(step, system)]
     checked = 0
     for before, step in pairwise(steps):
         if not (command := COMMAND.search(words(step, system))):
             continue
         startup, verb, args = command.groups()
-        want = (startup or "").split() + args.split()
-        want += test_only if verb == "test" else []
-        warm_up, *got = words(before, system).split()
-        assert warm_up == ".github/fetch-retry.sh", step["name"]
-        assert sorted(got) == sorted(want), step["name"]
+        if verb == "aquery":
+            assert "--nofetch" in shlex.split(args), step["name"]
+            continue
+        warm_up, *got = shlex.split(words(before, system))
+        suffix = "ps1" if shell(step, system) == "pwsh" else "sh"
+        assert warm_up == f".github/fetch-retry.{suffix}", step["name"]
+        assert shell(before, system) == shell(step, system), step["name"]
+        if verb == "test":
+            for option in test_only:
+                assert option in got, step["name"]
+                got.remove(option)
+        assert got == shlex.split((startup or "") + args), step["name"]
         assert before["continue-on-error"] is True
         assert before["timeout-minutes"] < job["timeout-minutes"]
+        assert "continue-on-error" not in step, step["name"]
         checked += 1
     assert checked == commands

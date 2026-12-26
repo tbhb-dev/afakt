@@ -73,6 +73,7 @@ KNOWN_BUILDERS = {
         "./.github/actions/remote-cache",
         "bazel",
         "bazel-contrib/setup-bazel",
+        "fetch-retry.ps1",  # PowerShell entry point for the same analysis-only warm-up.
         "fetch-retry.sh",  # Only runs bazel build --nobuild to fetch before builds.
         "hang-watchdog.ps1",
         "keep-crash.sh",  # Builds nothing. It only saves logs of the runner.

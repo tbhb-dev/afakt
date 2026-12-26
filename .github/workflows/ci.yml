@@ -467,6 +467,8 @@ jobs:
       # same options and targets as `build --nobuild`, tried again after a failed
       # download (tbhb-dev/afakt#1415). The command then finds its analysis done.
       # For `test`, that includes the options that .bazelrc gives only to tests.
+      # Use the same shell for the warm-up and the command so they share Bazel's
+      # server on Windows, where the shell affects how Bazel finds bash.exe.
       # A client of Bazel can hang on macOS after its work is done, so a warm-up
       # has a time limit, and the job goes on to the command.
       - name: Load and analyze the workload supervisor
@@ -478,6 +480,15 @@ jobs:
       - name: Build the workload supervisor
         if: runner.os == 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload:signed
+      # Not on a push alone: main skips macOS when the merge group passed it.
+      - name: Inspect the first supervisor build's actions
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          bazel aquery --config=ci --nofetch --output=text \
+            'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
+          grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
+          pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
+          grep -F "${pin:?}" "$RUNNER_TEMP/actions"
       - name: Load and analyze the second supervisor build
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
         timeout-minutes: 8
@@ -485,26 +496,18 @@ jobs:
         run: >-
           .github/fetch-retry.sh --output_base="$RUNNER_TEMP/second" --config=ci --disk_cache=
           --remote_upload_local_results=false //cmd/afakt-workload:signed
-      # Not on a push alone: main skips macOS when the merge group passed it.
-      - name: Check workload supervisor cache keys
+      - name: Build the supervisor with a second server
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
-        run: |
-          bazel aquery --config=ci --output=text \
-            'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
-          grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
-          pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
-          grep -F "${pin:?}" "$RUNNER_TEMP/actions"
-          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache= \
-            --remote_upload_local_results=false //cmd/afakt-workload:signed
+        run: >-
+          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache=
+          --remote_upload_local_results=false //cmd/afakt-workload:signed
       - name: Load and analyze the pure Go supervisor
         if: runner.os == 'Windows'
         timeout-minutes: 8
         continue-on-error: true
-        shell: bash
-        env:
-          MSYS_NO_PATHCONV: "1"
+        shell: pwsh
         run: >-
-          .github/fetch-retry.sh --config=ci //cmd/afakt-workload
+          .github/fetch-retry.ps1 --config=ci //cmd/afakt-workload
       - name: Build the pure Go supervisor
         if: runner.os != 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload
@@ -523,13 +526,11 @@ jobs:
         if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 8
         continue-on-error: true
-        shell: bash
-        env:
-          MSYS_NO_PATHCONV: "1"
+        shell: pwsh
         run: >-
-          .github/fetch-retry.sh --config=ci --experimental_enable_thread_dump
-          --experimental_thread_dump_interval=5m --test_timeout=60,180,300,900
-          ${{ runner.os == 'macOS' && '--@rules_go//go/config:pure' || '' }}
+          .github/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
+          --experimental_thread_dump_interval=5m --test_output=errors '--test_timeout=60,180,300,900'
+          ${{ runner.os == 'macOS' && '"--@rules_go//go/config:pure"' || '' }}
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
@@ -586,7 +587,7 @@ jobs:
         continue-on-error: true
         run: >-
           .github/fetch-retry.sh --config=ci --nozip_undeclared_test_outputs
-          --test_timeout=60,180,300,900 --@rules_go//go/config:pure
+          --test_output=errors --test_timeout=60,180,300,900 --@rules_go//go/config:pure
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
@@ -601,13 +602,11 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 8
         continue-on-error: true
-        shell: bash
-        env:
-          MSYS_NO_PATHCONV: "1"
+        shell: pwsh
         run: >-
-          .github/fetch-retry.sh --config=ci --experimental_enable_thread_dump
+          .github/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
           --experimental_thread_dump_interval=2m --nozip_undeclared_test_outputs
-          --test_timeout=60,180,300,900
+          --test_output=errors '--test_timeout=60,180,300,900'
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
