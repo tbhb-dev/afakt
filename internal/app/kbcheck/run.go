@@ -20,12 +20,11 @@ type Schema interface {
 	Check(page *kb.Page) []kblint.Failure
 }
 
-// Input supplies the full repository views and optional report selection.
+// Input supplies the full repository view and optional report selection.
 type Input struct {
-	Now, Base *kb.Corpus
-	Files     kb.Files
-	Schema    func() (Schema, error) // Makes one for each worker that needs it.
-	Pages     []string
+	Now    *kb.Corpus
+	Schema func() (Schema, error) // Makes one for each worker that needs it.
+	Pages  []string
 
 	// Changed selects the pages for the schema rules without limiting the report.
 	// If it's nil, Pages selects them.
@@ -73,47 +72,14 @@ func Run(set *kblint.Set, input Input) (kblint.Report, error) {
 		return kblint.Report{}, err
 	}
 
-	var report kblint.Report
+	kblint.Sort(findings)
 
-	report.Pages = len(input.Now.Pages)
-	if input.Base == nil {
-		report.Skipped = []kblint.Scope{kblint.BaseScope}
-	} else {
-		findings = append(findings, checkBase(set, input)...)
-	}
-
-	kblint.Stamp(findings, input.Now)
-	report.Findings = slices.DeleteFunc(
-		findings,
-		func(f kblint.Finding) bool { return !touches(f, input.Pages) },
-	)
-
-	return report, nil
-}
-
-func checkBase(set *kblint.Set, input Input) []kblint.Finding {
-	var findings []kblint.Finding
-
-	for _, rule := range set.All() {
-		check, ok := rule.Check.(kblint.BaseCheck)
-		if !ok {
-			continue
-		}
-
-		check(input.Now, input.Base, func(problem kblint.Problem) {
-			page := input.Now.At(problem.Page)
-			if page == nil {
-				page = input.Base.At(problem.Page)
-			}
-
-			if (page == nil && rule.AppliesTo("")) ||
-				(page != nil && page.Unreadable == "" && rule.AppliesTo(page.Type())) {
-				findings = append(findings, finding(rule, page, problem))
-			}
-		})
-	}
-
-	return findings
+	return kblint.Report{
+		Pages: len(input.Now.Pages),
+		Findings: slices.DeleteFunc(findings, func(f kblint.Finding) bool {
+			return !touches(f, input.Pages)
+		}),
+	}, nil
 }
 
 func touches(f kblint.Finding, pages []string) bool {
@@ -153,7 +119,7 @@ func checkPages(set *kblint.Set, input Input) ([]kblint.Finding, error) {
 }
 
 func finding(rule kblint.Rule, page *kb.Page, p kblint.Problem) kblint.Finding {
-	return kblint.Finding{Rule: rule.Name, Level: rule.LevelOn(page), Problem: p, Fingerprint: ""}
+	return kblint.Finding{Rule: rule.Name, Level: rule.LevelOn(page), Problem: p}
 }
 
 func checkPage(
@@ -194,9 +160,7 @@ func checkPage(
 			return nil, fmt.Errorf("%w: %q", ErrRule, failure.Rule)
 		}
 
-		if rule.AppliesTo(page.Type()) {
-			emit(rule)(failure.Problem)
-		}
+		emit(rule)(failure.Problem)
 	}
 
 	pageRules(set, input, page, emit)
@@ -206,18 +170,12 @@ func checkPage(
 
 func pageRules(set *kblint.Set, input Input, page *kb.Page, emit func(kblint.Rule) kblint.Emit) {
 	for _, rule := range set.All() {
-		if !rule.AppliesTo(page.Type()) {
-			continue
-		}
-
 		switch check := rule.Check.(type) {
 		case kblint.PageCheck:
 			check(page, emit(rule))
 		case kblint.CorpusCheck:
 			check(page, input.Now, emit(rule))
-		case kblint.FilesCheck:
-			check(page, input.Files, emit(rule))
-		case kblint.SchemaCheck, kblint.BaseCheck:
+		case kblint.SchemaCheck:
 			// Evaluated separately.
 		}
 	}
