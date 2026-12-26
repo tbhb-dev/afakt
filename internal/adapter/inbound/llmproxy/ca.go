@@ -24,8 +24,10 @@ import (
 // Name is the one host name that the model proxy answers for.
 const Name = "llm.afakt.internal"
 
+const agyOAuthHost = "oauth2.googleapis.com"
+
 // AgyTokenHost is Google's token host intercepted locally for agy workloads.
-const AgyTokenHost = "oauth2.googleapis.com" //nolint:gosec // Hostname constant, not a credential.
+const AgyTokenHost = agyOAuthHost
 
 // Placeholder is what an agent's program gets in place of a sign-in's token.
 const Placeholder = port.ModelPlaceholder
