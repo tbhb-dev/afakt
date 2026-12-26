@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -23,5 +23,15 @@ go_library(
         "//internal/driver/programs",
         "//internal/driver/programs/host",
         "//vendor/golang.org/x/mod/semver",
+    ],
+)
+
+go_test(
+    name = "afaktup_test",
+    srcs = ["state_internal_test.go"],
+    embed = [":afaktup"],
+    deps = [
+        "//internal/app/update",
+        "//internal/driver/files/host",
     ],
 )

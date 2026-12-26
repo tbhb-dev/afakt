@@ -22,7 +22,6 @@ import (
 const (
 	ruleName = "page.check"
 	oldPage  = "old.md"
-	baseFlag = "--base"
 	pageFix  = "Correct the page."
 )
 
@@ -43,7 +42,7 @@ func TestCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	base := &kb.Corpus{Pages: []*kb.Page{
+	now := &kb.Corpus{Pages: []*kb.Page{
 		{Path: oldPage, Source: []byte("a\r\néx")},
 		{Path: "new.md", Source: []byte("no location")},
 	}}
@@ -66,8 +65,8 @@ func TestCheck(t *testing.T) {
 			t.Parallel()
 
 			run := runner{rules: rules, format: format, all: false}
-			run.checkFindings(t, base, first, second)
-			run.checkStatus(t, base, second)
+			run.checkFindings(t, now, first, second)
+			run.checkStatus(t, now, second)
 			run.checkUnreadableAndRecordLink(t)
 		})
 	}
@@ -81,10 +80,10 @@ type runner struct {
 	all    bool
 }
 
-func (r runner) checkFindings(t *testing.T, base *kb.Corpus, first, second kblint.Finding) {
+func (r runner) checkFindings(t *testing.T, now *kb.Corpus, first, second kblint.Finding) {
 	t.Helper()
 
-	out, status, diagnostic := r.execute(t, base, first, second)
+	out, status, diagnostic := r.execute(t, now, first, second)
 	expect(t, out, oldPage, "new.md", ruleName, "Use one of: yes, no.", pageFix)
 	expect(t, out, "bad  "+strings.Repeat("é", 195))
 
@@ -124,15 +123,15 @@ func checkPositions(t *testing.T, format, out string) {
 	}
 }
 
-func (r runner) checkStatus(t *testing.T, base *kb.Corpus, second kblint.Finding) {
+func (r runner) checkStatus(t *testing.T, now *kb.Corpus, second kblint.Finding) {
 	t.Helper()
 
-	advice, status, _ := r.execute(t, nil, second)
-	if status != 0 || !strings.Contains(advice, "base") {
-		t.Errorf("advice or skipped scopes: %d %s", status, advice)
+	advice, status, _ := r.execute(t, new(kb.Corpus), second)
+	if status != 0 || !strings.Contains(advice, "advice") {
+		t.Errorf("advice: %d %s", status, advice)
 	}
 
-	empty, status, _ := r.execute(t, base)
+	empty, status, _ := r.execute(t, now)
 	if status != 0 || strings.Count(empty, "\n") != 1 {
 		t.Errorf("empty report: %d %s", status, empty)
 	}
@@ -140,7 +139,7 @@ func (r runner) checkStatus(t *testing.T, base *kb.Corpus, second kblint.Finding
 
 func (r runner) execute(
 	t *testing.T,
-	base *kb.Corpus,
+	now *kb.Corpus,
 	findings ...kblint.Finding,
 ) (string, int, string) {
 	t.Helper()
@@ -149,25 +148,20 @@ func (r runner) execute(
 
 	mode := cmdutil.OutputMode{Format: r.format, Agent: false}
 	load := func(
-		_ context.Context, dir, tree, commit string, staged bool, pages []string,
+		_ context.Context, dir, tree string, staged bool, pages []string,
 		changed func(string) bool,
-	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
-		if dir != "." || tree != "" || commit != "main" || !staged ||
+	) (kblint.Report, *kb.Corpus, error) {
+		if dir != "." || tree != "" || !staged ||
 			!slices.Equal(pages, []string{oldPage}) || changed != nil {
-			t.Errorf("unexpected load inputs: %s %s %v %v", dir, commit, staged, pages)
+			t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
 		}
 
-		report := kblint.Report{Pages: 396, Findings: findings, Skipped: nil}
-		if base == nil {
-			report.Skipped = []kblint.Scope{kblint.BaseScope}
-		}
-
-		return report, &kb.Corpus{Pages: nil, SitePages: nil}, base, nil
+		return kblint.Report{Pages: 396, Findings: findings}, now, nil
 	}
 	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv, Version: "test"}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
-	args := []string{baseFlag, "main", "--staged", oldPage}
+	args := []string{"--staged", oldPage}
 
 	if r.all {
 		args = append(args, "--all")
@@ -187,34 +181,31 @@ func TestDirectoryOptions(t *testing.T) {
 	const rootFlag = "--root"
 
 	for _, row := range []struct {
-		args       []string
-		tree, base string
-		code       int
+		args []string
+		tree string
+		code int
 	}{
-		{[]string{}, "", "origin/main", 0},
-		{[]string{rootFlag, "."}, ".", "", 0},
-		{[]string{baseFlag, ""}, "", "", 0},
-		{[]string{rootFlag, ""}, "", "", 1},
-		{[]string{rootFlag, ".", baseFlag, ""}, "", "", 1},
-		{[]string{rootFlag, ".", baseFlag, "origin/main"}, "", "", 1},
-		{[]string{rootFlag, ".", "--staged=false"}, "", "", 1},
+		{nil, "", 0},
+		{[]string{rootFlag, "."}, ".", 0},
+		{[]string{rootFlag, ""}, "", 1},
+		{[]string{rootFlag, ".", "--staged=false"}, "", 1},
 	} {
 		var out, stderr bytes.Buffer
 
 		called := false
 		mode := cmdutil.OutputMode{Format: cmdutil.ModePlain}
 		load := func(
-			_ context.Context, dir, tree, base string, staged bool, pages []string,
+			_ context.Context, dir, tree string, staged bool, pages []string,
 			_ func(string) bool,
-		) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
+		) (kblint.Report, *kb.Corpus, error) {
 			called = true
 
-			if ([3]string{dir, tree, base}) != [3]string{".", row.tree, row.base} || staged ||
+			if ([2]string{dir, tree}) != [2]string{".", row.tree} || staged ||
 				len(pages) != 0 {
-				t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
+				t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
 			}
 
-			return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
+			return kblint.Report{Pages: 1}, new(kb.Corpus), nil
 		}
 		cmd := check.NewCmdCheck(factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv},
 			func() (cmdutil.OutputMode, error) { return mode, nil }, load, nil, new(kblint.Set))
@@ -238,7 +229,7 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 
 	const record = "docs/src/requirements/team/empty.yaml"
 
-	base := &kb.Corpus{Pages: []*kb.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
+	now := &kb.Corpus{Pages: []*kb.Page{{Path: record}, {Path: oldPage, Source: []byte("link")}}}
 	first := kblint.Finding{
 		Rule: "page.unreadable", Level: kblint.Error, Page: record, Message: "Empty..",
 	}
@@ -248,7 +239,7 @@ func (r runner) checkUnreadableAndRecordLink(t *testing.T) {
 		Related: []kblint.Related{{Page: record, Note: "Target path"}},
 	}
 
-	out, status, diagnostic := r.execute(t, base, first, second)
+	out, status, diagnostic := r.execute(t, now, first, second)
 	if status != 1 {
 		t.Fatalf("status %d: %s", status, diagnostic)
 	}
@@ -309,7 +300,7 @@ func TestReportLimit(t *testing.T) {
 
 			for {
 				findings = append(findings, item)
-				out, _, _ := full.execute(t, nil, findings...)
+				out, _, _ := full.execute(t, new(kb.Corpus), findings...)
 
 				if len(out) > 8000 {
 					findings = findings[:len(findings)-1]
@@ -318,8 +309,8 @@ func TestReportLimit(t *testing.T) {
 				}
 			}
 
-			near, _, _ := limited.execute(t, nil, findings...)
-			want, _, _ := full.execute(t, nil, findings...)
+			near, _, _ := limited.execute(t, new(kb.Corpus), findings...)
+			want, _, _ := full.execute(t, new(kb.Corpus), findings...)
 
 			if near != want || len(near) < 7500 || len(near) > 8000 {
 				t.Fatalf("near limit: %d bytes", len(near))
@@ -337,8 +328,8 @@ func TestReportLimit(t *testing.T) {
 func (r runner) checkLimit(t *testing.T, full runner, findings []kblint.Finding, none bool) {
 	t.Helper()
 
-	out, status, _ := r.execute(t, nil, findings...)
-	unlimited, fullStatus, _ := full.execute(t, nil, findings...)
+	out, status, _ := r.execute(t, new(kb.Corpus), findings...)
+	unlimited, fullStatus, _ := full.execute(t, new(kb.Corpus), findings...)
 
 	if len(out) > 8000 || len(unlimited) <= 8000 || status != 1 || fullStatus != 1 {
 		t.Fatalf("limited: %d bytes, status %d; full: %d bytes, status %d",

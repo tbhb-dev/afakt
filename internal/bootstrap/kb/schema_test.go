@@ -69,49 +69,12 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	statusIn(t, root, `"x-afakt-disk-status"`)
 
 	for staged, want := range map[bool]string{false: "disk", true: "staged"} {
-		_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", staged, nil, nil)
+		_, now, err := kb.Load(t.Context(), root, "", staged, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		checkStatus(t, now, want)
-		checkStatus(t, before, "old")
-	}
-}
-
-//nolint:paralleltest // Git configuration is isolated through the environment.
-func TestUnusableBaseSchemas(t *testing.T) {
-	for name, row := range map[string]struct{ prepare, repair func(root string) }{
-		"absent": {func(string) {}, func(root string) { writeSchemas(t, root) }},
-		"broken": {
-			func(root string) {
-				writeSchemas(t, root)
-				write(t, root, schema, broken)
-			},
-			func(root string) { statusIn(t, root, "status") },
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := repository(t)
-			write(t, root, source, guide)
-			row.prepare(root)
-			commit(t, root)
-
-			_, _, _, err := kb.Load(t.Context(), root, "", "HEAD", false, nil, nil)
-			if err == nil {
-				t.Fatal("accepted these schemas on disk")
-			}
-
-			row.repair(root)
-
-			_, now, before, err := kb.Load(t.Context(), root, "", "HEAD", false, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			checkStatus(t, now, "old")
-			checkStatus(t, before, "")
-		})
 	}
 }
 
@@ -142,7 +105,7 @@ func TestSchemaPlaces(t *testing.T) {
 		write(t, root, source, guide)
 		arrange(root)
 
-		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil, nil)
+		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -196,7 +159,7 @@ func TestUnusableSchemas(t *testing.T) {
 		write(t, root, source, guide)
 		row.arrange(root)
 
-		_, now, _, err := kb.Load(t.Context(), root, root, "", false, nil, nil)
+		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
 		if now != nil || err == nil || !strings.Contains(err.Error(), row.want) {
 			t.Errorf("%s: got %v, want %s", name, err, row.want)
 		}
@@ -207,7 +170,7 @@ func TestUnusableSchemas(t *testing.T) {
 func TestNothingToCheckNeedsNoSchemas(t *testing.T) {
 	root := repository(t)
 
-	report, _, _, err := kb.Load(t.Context(), root, "", "", false, nil, nil)
+	report, _, err := kb.Load(t.Context(), root, "", false, nil, nil)
 	if err != nil || report.Pages != 0 {
 		t.Fatalf("%d pages, %v", report.Pages, err)
 	}
@@ -238,7 +201,7 @@ func TestSchemaSelection(t *testing.T) {
 		"changed page": {nil, func(page string) bool { return page == one[0] }, one, all},
 		"no page":      {nil, func(string) bool { return false }, nil, all},
 	} {
-		report, _, _, err := kb.Load(t.Context(), root, root, "", false, row.pages, row.changed)
+		report, _, err := kb.Load(t.Context(), root, root, false, row.pages, row.changed)
 		if err != nil {
 			t.Fatal(err)
 		}

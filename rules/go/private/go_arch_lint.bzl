@@ -13,7 +13,7 @@ aspect: the contracts are graph-wide and a run takes milliseconds.
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
-load(":go_unit.bzl", "SIBLINGS_ATTR", "sibling_dirs")
+load(":go_unit.bzl", "SIBLINGS_ATTR", "scratch_tree", "sibling_dirs")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -38,24 +38,21 @@ def _go_arch_lint_test_impl(ctx):
         elif not [s for s in siblings if f.short_path.startswith(s)]:
             fail("{} is not in the module directory {}".format(f.short_path, prefix or "."))
 
-    manifest = ctx.actions.declare_file(ctx.label.name + ".files")
-    ctx.actions.write(manifest, "".join([
-        "{}\t{}\n".format(f.short_path, f.short_path[len(prefix):])
-        for f in files
-    ]))
+    entries = [(f, f.short_path[len(prefix):]) for f in files]
+    tree = scratch_tree(ctx, entries, subdir = "")
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
     ctx.actions.expand_template(
         template = ctx.file._runner,
         output = script,
         substitutions = {
             "@@CONFIG@@": shell.quote(ctx.file.config.short_path[len(prefix):]),
-            "@@MANIFEST@@": manifest.short_path,
+            "@@COUNT@@": str(len([rel for _, rel in entries if rel.endswith(".go")])),
+            "@@SOURCES@@": shell.quote(tree.path),
             "@@TOOL@@": ctx.executable.tool.short_path,
         },
         is_executable = True,
     )
-    runfiles = ctx.runfiles(files = [manifest, ctx.executable.tool] + files)
-    runfiles = runfiles.merge(ctx.attr.tool[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [ctx.executable.tool]).merge_all([tree.runfiles, ctx.attr.tool[DefaultInfo].default_runfiles])
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 

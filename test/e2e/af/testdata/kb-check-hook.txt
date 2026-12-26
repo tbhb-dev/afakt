@@ -41,7 +41,7 @@ stdout '\\ndocs/src/content/docs/second.md\\n  3:9 error page.unknown-key: The s
 cp second.txt docs/src/content/docs/second.md
 
 # The command in the answer shows the broken link.
-! af kb check --base '' --plain --all
+! af kb check --plain --all
 stdout '^docs/src/content/docs/first.md$'
 stdout '4:10 error link.broken: '
 

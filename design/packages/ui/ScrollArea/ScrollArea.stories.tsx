@@ -1,4 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { ScrollArea } from './ScrollArea'
 import { FixturesIssues as issues } from '@afakt/fixtures'
@@ -32,14 +33,20 @@ const Example = ({ horizontal = false, ...props }) => (
     </div>
   </ScrollArea>
 )
-export const Default = () => <Example />
+export const Default = {
+  render: () => <Example />,
+  play: async ({ canvas }) => {
+    const viewport = canvas.getByText(issues[0].id).closest('[tabindex]')
+    await expect(viewport).toHaveAttribute('tabindex', '0')
+  },
+}
 export const Horizontal = () => <Example horizontal />
 export const AlwaysVisible = () => <Example type="always" />
 export const Hover = {
-  render: () => <Default />,
+  render: () => <Example />,
   play: interaction('.rx-viewport', 'hover'),
 }
 export const Focus = {
-  render: () => <Default />,
+  render: () => <Example />,
   play: interaction('.rx-viewport', 'focus'),
 }
