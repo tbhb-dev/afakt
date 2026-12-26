@@ -197,7 +197,9 @@ func resolvePage(name string) (string, error) {
 	return filepath.Join(parent, filepath.Base(name)), nil
 }
 
-func validateSelection(ctx context.Context, root, tree string, now *kb.Corpus, names []string) error {
+func validateSelection(
+	ctx context.Context, root, tree string, now *kb.Corpus, names []string,
+) error {
 	var ancestor *gitsnapshot.Snapshot
 
 	for _, name := range names {

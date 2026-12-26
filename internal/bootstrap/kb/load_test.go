@@ -332,6 +332,11 @@ func checkStaged(t *testing.T, root string) {
 		requirePage(t, now, source).Data["title"] != "Staged" {
 		t.Fatalf("staged: %+v, %v", report, err)
 	}
+
+	_, _, err = kb.Load(t.Context(), root, "", true, []string{docs + "absent.md"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "origin/main") {
+		t.Fatalf("missing ancestor: %v", err)
+	}
 }
 
 func checkReadFailure(t *testing.T, root string) {

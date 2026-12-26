@@ -144,7 +144,7 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-The hook returns one JSON object. It reads every page in the checkout to check links, relations, IDs, and rule citations, so retiring a rule can surface a citation on a page you didn't edit. To answer fast, it compares only the changed pages with their schemas.
+Output is one JSON object. To check links, relations, IDs, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
