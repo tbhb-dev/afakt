@@ -26,13 +26,12 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
-// The four ways in which reading the list fails. Any other error is local, such
+// The three ways in which reading the list fails. Any other error is local, such
 // as a state directory that can't be written.
 var (
-	ErrNetwork  = errors.New("could not download the release list")
-	ErrExpired  = errors.New("the release list has expired")
-	ErrInvalid  = errors.New("the release list or its signatures are wrong")
-	ErrNotFound = errors.New("the release list has no such version")
+	ErrNetwork = errors.New("could not download the release list")
+	ErrExpired = errors.New("the release list has expired")
+	ErrInvalid = errors.New("the release list or its signatures are wrong")
 
 	errList  = errors.New("no list of releases")
 	errSetup = errors.New("the release list needs an https URL")
@@ -124,24 +123,9 @@ func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
 	return s.next.RoundTrip(request) //nolint:wrapcheck // As a transport does.
 }
 
-// Newest refreshes the list and returns the newest release of the channel dev.
+// Newest refreshes the list and returns the newest release of the channel dev. It
+// takes it from the signed dev role, which holds what each descriptor file says.
 func (r *Reader) Newest(ctx context.Context) (release.Release, error) {
-	return r.release(ctx, "")
-}
-
-// Find refreshes the list and returns the release with exactly this version. Of
-// several, it returns the newest.
-func (r *Reader) Find(ctx context.Context, version string) (release.Release, error) {
-	if version == "" {
-		return release.Release{}, ErrNotFound
-	}
-
-	return r.release(ctx, version)
-}
-
-// release returns the newest release, or the newest one with version. It takes
-// it from the signed dev role, which holds what each descriptor file says.
-func (r *Reader) release(ctx context.Context, version string) (release.Release, error) {
 	var found release.Release
 
 	client, err := r.refresh(ctx)
@@ -169,17 +153,16 @@ func (r *Reader) release(ctx context.Context, version string) (release.Release, 
 		return found, classify(client, err)
 	}
 
-	found = newest(dev.Signed.Targets, version)
+	found = newest(dev.Signed.Targets)
 	if found.Sequence == 0 {
-		return found, fmt.Errorf("%w: %s", ErrNotFound, version)
+		return found, fmt.Errorf("%w: %w", ErrInvalid, errList)
 	}
 
 	return found, nil
 }
 
-// newest returns the release with the highest sequence, of those with version,
-// or of all without one.
-func newest(files map[string]*metadata.TargetFiles, version string) release.Release {
+// newest returns the release with the highest sequence.
+func newest(files map[string]*metadata.TargetFiles) release.Release {
 	var found release.Release
 
 	for _, file := range files {
@@ -188,7 +171,6 @@ func newest(files map[string]*metadata.TargetFiles, version string) release.Rele
 		}
 
 		if file.Custom != nil && json.Unmarshal(*file.Custom, &listed) == nil &&
-			(version == "" || listed.Release.Version == version) &&
 			listed.Release.Sequence > found.Sequence {
 			found = listed.Release
 		}

@@ -21,7 +21,7 @@ af-kb-query - find knowledge base pages and records by their fields
 ## Synopsis
 
 ```text
-af kb query [--root DIR] [--all] [--text]
+af kb query [--root DIR] [--all]
             [--json | --plain | --format FORMAT] [NAME:VALUE...]
 ```
 
@@ -101,9 +101,6 @@ A type can keep its status in a field of its own, such as `x-afakt-procedure-sta
 `--all`
 : Show every result, without the output limit.
 
-`--text`
-: Show what each result says, as lines with a name and a sentence: the scope, reason, and consequence of a record, what each check of a requirement shows, each requirement of a control, each rule with its level, and each exception. A page without these fields has no lines. The output limit counts them too, so add `--all` to get every result.
-
 `--json`
 : Write JSON, the same as `--format json`.
 
@@ -136,7 +133,7 @@ One object with these fields:
 : The number of unreadable files, and their paths. The limit can cut these paths too.
 
 `results`
-: The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`. With `--text`, a result that has lines also has `lines`, each with a `key` and a `text`.
+: The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`.
 
 ## Exit status
 
@@ -180,12 +177,6 @@ Find what belongs to the process for faults.
 
 ```sh
 af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
-```
-
-Before you change code, read what the pages and rules about it say.
-
-```sh
-af kb query --all --text code:internal/app/llmgateway/agy.go
 ```
 
 See which faults don't list a test.

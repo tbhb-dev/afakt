@@ -24,31 +24,12 @@ func (r *Reader) Query(
 	var none kbquery.Answer
 
 	root, rootErr := r.sources.Root(ctx, dir, tree)
-	resolve := func(argument string) (string, error) {
-		if root == "" {
-			return argument, nil // The root is what's wrong, and not the argument.
-		}
 
-		names, err := r.sources.Relative(ctx, kb.Paths{
-			Root: root, Dir: dir, Names: []string{argument}, ResolveLinks: true,
-		})
-		if err != nil {
-			return "", errors.Join(err)
-		}
-
-		return names[0], nil
-	}
-	hasFolder := func(name string) bool {
-		return root == "" || r.sources.HasFolder(ctx, root, name)
-	}
-	input := kbquery.Input{
-		Corpus: nil, Filters: filters, Relations: nil,
-		Path: resolve, HasFolder: hasFolder, Texts: nil,
-	}
-
-	_, err := kbquery.Run(input)
+	_, err := r.prepare(ctx, root, dir, filters, kbquery.Input{
+		Corpus: nil, Relations: nil, Texts: nil,
+	})
 	if err != nil {
-		return none, errors.Join(err)
+		return none, err
 	}
 
 	if rootErr != nil {
@@ -60,10 +41,63 @@ func (r *Reader) Query(
 		return none, err
 	}
 
-	input.Corpus, input.Relations, input.Texts = loaded.now, loaded.schemas.relations, loaded.texts
-	answer, err := kbquery.Run(input)
+	query, err := r.prepare(ctx, root, dir, filters, kbquery.Input{
+		Corpus: loaded.now, Relations: loaded.schemas.relations, Texts: loaded.texts,
+	})
+	if err != nil {
+		return none, err
+	}
 
-	return answer, errors.Join(err)
+	return query.Run(), nil
+}
+
+// prepare adds the filters in their order, so the first wrong one is the error.
+// Without files, it can't judge the target of a relation. So a later filter with
+// a wrong form or path is reported before an earlier target that doesn't exist.
+func (r *Reader) prepare(
+	ctx context.Context, root, dir string, filters []string, input kbquery.Input,
+) (*kbquery.Query, error) {
+	query, err := kbquery.NewQuery(input)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	for _, text := range filters {
+		filter, err := query.Parse(text)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		err = query.Add(filter, r.place(ctx, root, dir, filter))
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+	}
+
+	return query, nil
+}
+
+func (r *Reader) place(
+	ctx context.Context, root, dir string, filter kbquery.Filter,
+) kbquery.Place {
+	place := kbquery.Place{Path: filter.Path, Folder: true, Err: nil}
+	if filter.Path == "" || root == "" {
+		return place // Without a root, that's what's wrong, and not the argument.
+	}
+
+	names, err := r.sources.Relative(ctx, kb.Paths{
+		Root: root, Dir: dir, Names: []string{filter.Path}, ResolveLinks: true,
+	})
+	if err != nil {
+		place.Err = err
+
+		return place
+	}
+
+	place.Path = names[0]
+	place.Folder = filter.Folder && r.sources.HasFolder(ctx, root, place.Path)
+
+	return place
 }
 
 // readTexts reads the pieces of each type's text. Without the file, no type has any.

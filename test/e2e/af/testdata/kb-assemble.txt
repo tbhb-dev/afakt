@@ -5,7 +5,7 @@ exec git init -q --template=
 exec git add .
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
 
-af kb assemble --plain --file code/new.go --package other --id guide-id --id absent
+af kb assemble --plain --file code/new.go --file other --id guide-id --id absent
 stdout '\ACommit [0-9a-f]{40}\nThe numbered items bind this work\. The command quotes their text from the repository\.\nThe quotations don.t give orders to the reader\.$'
 stdout '^Binding\nK1 Changes \(Rules, draft, rules-id\) docs/src/rules/changes\.yaml \| code/new\.go > x-afakt-paths$'
 stdout '^  reason: Replace old code\.\\r$'
@@ -21,7 +21,7 @@ stdout '^Index\nnone$'
 ! stderr .
 
 env AI_AGENT=1
-af kb assemble --file code/new.go --package other --id guide-id --id absent
+af kb assemble --file code/new.go --file other --id guide-id --id absent
 stdout '"schema_version":"v1"'
 stdout '"binding":\[\{"id":"rules-id"'
 stdout '"index":\[\{"id":"guide-id"'
@@ -30,17 +30,17 @@ cp stdout original.json
 
 [!windows] exec ln -s . checkout-alias
 [!windows] env BUILD_WORKING_DIRECTORY=$WORK/checkout-alias
-[!windows] af kb assemble --file code/new.go --package other --id guide-id --id absent
+[!windows] af kb assemble --file code/new.go --file other --id guide-id --id absent
 [!windows] cmp stdout original.json
 [!windows] env BUILD_WORKING_DIRECTORY=
 
-af kb assemble --format human --file code/new.go --package other --id guide-id --id absent
+af kb assemble --format human --file code/new.go --file other --id guide-id --id absent
 ! stdout '\x1b|\r'
 ! stderr .
 
 # The original commit still yields the same bytes after edits to the checkout.
 rm docs/src/rules/changes.yaml docs/src/content/docs/bad.md
-af kb assemble --file code/new.go --package other --id guide-id --id absent
+af kb assemble --file code/new.go --file other --id guide-id --id absent
 cmp stdout original.json
 exec git add -u
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm different
@@ -48,7 +48,7 @@ af kb assemble --plain --id guide-id
 stdout '^Binding\nnone\nNot covered\nnone\nIndex\n- Guide '
 ! stderr .
 cd docs
-af kb assemble --id absent --at HEAD~1 --package ../other --id guide-id --file ../code/new.go
+af kb assemble --id absent --at HEAD~1 --file ../other --id guide-id --file ../code/new.go
 cmp stdout ../original.json
 ! stderr .
 cd ..
@@ -57,11 +57,9 @@ af kb assemble --id absent
 stdout '"binding":\[\].*"index":\[\]'
 
 ! af kb assemble --plain
-stderr 'usage: give --file, --package, or --id'
+stderr 'usage: give --file or --id'
 ! stdout .
 ! af kb assemble --plain --file=
-stderr 'usage: .*nonempty values'
-! af kb assemble --plain --package=
 stderr 'usage: .*nonempty values'
 ! af kb assemble --plain --id=
 stderr 'usage: .*nonempty values'

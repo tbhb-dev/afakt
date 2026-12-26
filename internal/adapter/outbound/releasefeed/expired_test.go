@@ -120,8 +120,8 @@ func (f *fixture) cache(cached bool) {
 	}
 }
 
-// late reads version, or the newest release, at epoch.
-func (f *fixture) late(version string) (release.Release, error) {
+// late reads the newest release at epoch.
+func (f *fixture) late() (release.Release, error) {
 	f.t.Helper()
 
 	var (
@@ -136,11 +136,7 @@ func (f *fixture) late(version string) (release.Release, error) {
 		reader, newErr := releasefeed.New(f.state, f.address, f.root, client)
 		check(t, newErr)
 
-		if version == "" {
-			got, err = reader.Newest(t.Context())
-		} else {
-			got, err = reader.Find(t.Context(), version)
-		}
+		got, err = reader.Newest(t.Context())
 	})
 
 	return got, err //nolint:wrapcheck // The test compares the whole error.
@@ -169,12 +165,12 @@ type failer interface {
 }
 
 // refused reads a list with these expired files, and checks what comes back.
-func (f *fixture) refused(test failer, expired []bool, version string, cached bool) {
+func (f *fixture) refused(test failer, expired []bool, cached bool) {
 	test.Helper()
 
 	until := f.expire(expired)
 	f.cache(cached)
-	got, err := f.late(version)
+	got, err := f.late()
 
 	if !slices.Contains(expired, true) {
 		if err != nil || got.Sequence != 1 {
@@ -203,16 +199,13 @@ func TestReaderShowsBothTimesOfAnExpiredList(t *testing.T) {
 		alone := make([]bool, len(files()))
 		alone[index] = true
 
-		for _, version := range []string{"", "v1"} {
-			list.refused(t, alone, version, false)
-			list.refused(t, alone, version, true)
-		}
+		list.refused(t, alone, false)
+		list.refused(t, alone, true)
 	}
 
 	rapid.Check(t, func(run *rapid.T) {
 		list.refused(run,
 			rapid.SliceOfN(rapid.Bool(), len(files()), len(files())).Draw(run, "expired"),
-			rapid.SampledFrom([]string{"", "v1"}).Draw(run, "version"),
 			rapid.Bool().Draw(run, "cached"))
 	})
 }
@@ -243,7 +236,7 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		list.cache(true)
 		list.forge(list.stored(role))
 
-		_, err := list.late("")
+		_, err := list.late()
 		if err == nil || err.Error() != message(expired, until) {
 			t.Fatalf("cached %s: got %v", role, err)
 		}
@@ -253,7 +246,7 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		list.forge(list.served(role))
 		list.root = list.read(list.RootFile)
 
-		_, err = list.late("")
+		_, err = list.late()
 		if !errors.Is(err, releasefeed.ErrInvalid) || strings.Contains(err.Error(), "1999-02-03") {
 			t.Fatalf("served %s: got %v", role, err)
 		}

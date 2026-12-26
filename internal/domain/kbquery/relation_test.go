@@ -73,14 +73,16 @@ func garden() *kb.Corpus {
 	return corpus
 }
 
-// inOrchard resolves arguments as if someone had typed them in orchard.
-func inOrchard(argument string) (string, error) {
+// inOrchard places arguments as if someone had typed them in orchard.
+func inOrchard(argument string) kbquery.Place {
 	name := path.Join("orchard", argument)
 	if strings.HasPrefix(name, "..") {
-		return "", fmt.Errorf("%w: %q", errOutside, argument)
+		return kbquery.Place{
+			Path: "", Folder: false, Err: fmt.Errorf("%w: %q", errOutside, argument),
+		}
 	}
 
-	return name, nil
+	return kbquery.Place{Path: name, Folder: name != "orchard/typo", Err: nil}
 }
 
 // search has the relations of the schemas only with files, like the command.
@@ -91,12 +93,9 @@ func search(
 		relations = nil
 	}
 
-	answer, err := kbquery.Run(kbquery.Input{
-		Corpus: corpus, Filters: filters, Relations: relations, Path: inOrchard, Texts: nil,
-		HasFolder: func(name string) bool { return name != "orchard/typo" },
-	})
-
-	return answer, errors.Join(err)
+	return query(
+		kbquery.Input{Corpus: corpus, Relations: relations, Texts: nil}, filters, inOrchard,
+	)
 }
 
 func TestPlaces(t *testing.T) {
@@ -197,12 +196,9 @@ func TestFolderParts(t *testing.T) {
 		want := len(file) > len(folder) && slices.Equal(file[:len(folder)], folder)
 
 		//nolint:exhaustruct_v5 // The query reads only the path.
-		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:    &kb.Corpus{Pages: []*kb.Page{{Path: path.Join(file...)}}},
-			Filters:   []string{"folder:" + path.Join(folder...)},
-			Path:      func(argument string) (string, error) { return argument, nil },
-			HasFolder: func(string) bool { return true },
-		})
+		answer, err := query(kbquery.Input{
+			Corpus: &kb.Corpus{Pages: []*kb.Page{{Path: path.Join(file...)}}},
+		}, []string{"folder:" + path.Join(folder...)}, asIs)
 		if err != nil || (len(answer.Results) == 1) != want {
 			run.Errorf("got %+v, %v", answer, err)
 		}
