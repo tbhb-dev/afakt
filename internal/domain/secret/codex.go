@@ -85,7 +85,7 @@ func codexExtraChecks(tokens map[string]json.RawMessage) error {
 	}
 
 	var prov map[string]json.RawMessage
-	if json.Unmarshal(trimmed, &prov) != nil || prov == nil ||
+	if json.Unmarshal(trimmed, &prov) != nil ||
 		!codexFieldOK(prov, "issuer", "", "https://auth.openai.com", "https://auth.openai.com/") ||
 		!codexFieldOK(prov, "client_id", "", "app_EMoamEEZ73f0CkXaXp7hrann") {
 		return errCodexOrigin
@@ -102,10 +102,7 @@ func codexFieldOK(fields map[string]json.RawMessage, key string, allowed ...stri
 
 	trimmed := bytes.TrimSpace(raw)
 
-	var val string
-
-	return len(trimmed) > 0 && trimmed[0] == '"' &&
-		json.Unmarshal(trimmed, &val) == nil && slices.Contains(allowed, val)
+	return trimmed[0] == '"' && slices.Contains(allowed, codexString(trimmed))
 }
 
 func codexString(raw json.RawMessage) string {
