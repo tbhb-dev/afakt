@@ -1045,7 +1045,7 @@ func TestStartImageDigest(t *testing.T) {
 
 		return nil
 	}
-	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{"true"}, capture)
+	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{trueCommand}, capture)
 
 	if err != nil || got != ref {
 		t.Fatalf("started %q (err %v), want %q", got, err, ref)

@@ -392,14 +392,14 @@ func TestFetchTogether(t *testing.T) {
 
 	asked.Add(2)
 
-	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if req.Method == http.MethodHead {
 			asked.Done()
 			asked.Wait()
 		}
 
 		return false
-	}
+	})
 
 	plan := reg.plan()
 	plan.Spec.ImageRef = ubuntuImage
@@ -433,7 +433,8 @@ func TestFetchFailsTogether(t *testing.T) {
 		reg.Image(t, "test/"+base, runtime.GOARCH)
 
 		started := make(chan struct{})
-		reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+
+		reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 			if strings.Contains(req.URL.Path, waiting) {
 				close(started)
 				<-req.Context().Done()
@@ -445,7 +446,7 @@ func TestFetchFailsTogether(t *testing.T) {
 			http.NotFound(writer, req)
 
 			return true
-		}
+		})
 
 		plan := reg.plan()
 		plan.Spec.ImageRef = ubuntuImage
@@ -598,11 +599,11 @@ func TestFetchDeadline(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
 		<-r.Context().Done()
 
 		return true
-	}
+	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()

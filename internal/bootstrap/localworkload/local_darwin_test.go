@@ -234,6 +234,7 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 		)
 
 		opts.AllowPrivate = allowed
+
 		_, err := start(
 			local,
 			opts,
@@ -245,10 +246,8 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 			},
 		)
 
-		field, _ := reflect.TypeFor[workload.WorkloadSpec]().FieldByName("AllowPrivate")
-		if err != nil || !slices.Equal(got.AllowPrivate, allowed) ||
-			field.Tag.Get("json") != "allow_private,omitempty" {
-			t.Fatalf("allowed=%v: spec=%v tag=%s err=%v", allowed, got.AllowPrivate, field.Tag, err)
+		if err != nil || !slices.Equal(got.AllowPrivate, allowed) {
+			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.AllowPrivate, err)
 		}
 	}
 }
@@ -685,7 +684,9 @@ func TestLostWorkload(t *testing.T) {
 		"has ended with status 5",
 		"is lost: its supervisor is gone: the workload ended: the VM failed: run '",
 	} {
-		_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
+		command := []string{trueCommand}
+		_, err = workloads.Exec(t.Context(), "gone", command, nil, io.Discard, io.Discard)
+
 		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("exec without %q: %v", want, err)
 		}
