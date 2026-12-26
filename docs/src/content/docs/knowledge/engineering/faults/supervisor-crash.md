@@ -23,6 +23,8 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md, workload-ends-during-command.md]
 x-afakt-code:
+  - file: internal/driver/windows/hcs/driver_windows.go
+    names: [release]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [Serve, supervise]
   - file: internal/adapter/outbound/vmprovider/lost.go
@@ -44,6 +46,8 @@ Everything running in the workload ends, and so does anything not yet written to
 ## Cause
 
 A bug in the supervisor or the hypervisor library, or macOS ending the process. Nobody has seen one, so probability is a guess.
+
+With the driver for Windows, which no command starts yet, the files `NAME.vhd` of the disks then stay in the workload's folder. The driver refuses to start a virtual machine there until someone removes them. A removal that fails at the virtual machine's end leaves them too. This comes from reading the code.
 
 Reproduced at `34fcbfc18` with a real workload: a test ended its supervisor with `SIGKILL` while a command wrote a line to a file each second. The virtual machine ended within 2 seconds. Its disk had a file that the command had synced, but none of the lines from the 6 seconds before the crash.
 

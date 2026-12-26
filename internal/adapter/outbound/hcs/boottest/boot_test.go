@@ -40,11 +40,11 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/hcs"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/windows/hcs"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -161,9 +161,8 @@ func rawSize(t *testing.T, path string) int64 {
 	return size
 }
 
-// addFooters turns the raw disks into those that the driver takes, and returns the
-// kernel's arguments, with the size of each disk.
-func addFooters(t *testing.T, disks []workload.Disk) string {
+// arguments are the kernel's, with the raw size of each disk.
+func arguments(t *testing.T, disks []workload.Disk) string {
 	t.Helper()
 
 	var args strings.Builder
@@ -172,11 +171,6 @@ func addFooters(t *testing.T, disks []workload.Disk) string {
 
 	for _, disk := range disks {
 		fmt.Fprintf(&args, " afakt.%s=%d", disk.Name, rawSize(t, disk.Path))
-
-		err := hcs.AddFooter(disk.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
 	}
 
 	return args.String()
@@ -249,7 +243,7 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 		}
 	}
 
-	commandLine := addFooters(t, disks)
+	commandLine := arguments(t, disks)
 	if work != "" {
 		commandLine += " afakt.scratch.blank=1"
 	}
@@ -275,22 +269,16 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 	}, config
 }
 
-// start boots spec. After the test it destroys the VM, and logs the console of a
-// failed test.
+// start boots spec, with the driver's own folder for the disks and the console.
+// After the test it destroys the VM, and logs the console of a failed test.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
 func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "console")
-
-	console, err := os.Create(path) //nolint:gosec // The test's own folder.
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	dir := t.TempDir()
 	read := func() string {
-		data, _ := os.ReadFile(path) //nolint:gosec // The test's own file.
+		data, _ := os.ReadFile(filepath.Join(dir, "console")) //nolint:gosec // The test's own file.
 
 		return string(data)
 	}
@@ -299,11 +287,9 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 		if t.Failed() {
 			t.Logf("console:\n%s", read())
 		}
-
-		_ = console.Close()
 	})
 
-	driver := hcs.Driver{Console: console}
+	driver := hcs.Driver{Dir: dir, Console: nil}
 	began := time.Now()
 
 	running, err := driver.Start(t.Context(), spec)

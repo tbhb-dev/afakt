@@ -21,7 +21,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateReportsFilesLeft"
     shows: stand-in
+  - test: "internal/driver/windows/hcs/disk_windows_test.go#TestMakeDisksTaken"
+    shows: stand-in
 x-afakt-code:
+  - file: internal/driver/windows/hcs/disk_windows.go
+    names: [makeDisks]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [prepare, provider, create]
   - file: internal/adapter/outbound/vmprovider/provider.go
@@ -50,6 +54,8 @@ The workload can't start. Severity is 2 because a person needs to correct the lo
 ## Cause
 
 A file is in place of a folder, afakt lacks write permission on a folder, or the storage is unavailable. Probability is 2, a guess. Read in code for `run`.
+
+The driver for Windows also makes each disk's file in the workload's folder. It fails when a file has that name already, when a writable disk is on another volume, or when the folder's disk is full. It then removes the files that it made. No command starts this driver yet, and this part comes from reading the code.
 
 ## Prevention
 

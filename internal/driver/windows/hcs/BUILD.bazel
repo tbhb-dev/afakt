@@ -9,21 +9,23 @@ repo_files()
 go_library(
     name = "hcs",
     srcs = [
-        "computecore.go",
-        "console.go",
-        "disk.go",
-        "doc.go",
-        "document.go",
-        "driver.go",
-        "vm.go",
+        "computecore_windows.go",
+        "console_windows.go",
+        "disk_windows.go",
+        "doc_windows.go",
+        "document_windows.go",
+        "driver_windows.go",
+        "vm_windows.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/hcs",
+    importpath = "go.tbhb.dev/afakt/internal/driver/windows/hcs",
+    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/domain/workload",
-    ] + select({
+    deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/adapter/outbound/cow",
             "//internal/domain/port",
+            "//internal/domain/workload",
+            "//internal/driver/files",
             "//vendor/github.com/Microsoft/go-winio",
             "//vendor/github.com/Microsoft/go-winio/pkg/guid",
             "//vendor/golang.org/x/sys/windows",
@@ -35,17 +37,18 @@ go_library(
 go_test(
     name = "hcs_test",
     srcs = [
-        "disk_test.go",
-        "hcs_test.go",
-        "vm_test.go",
+        "disk_windows_test.go",
+        "hcs_windows_test.go",
     ],
     embed = [":hcs"],
+    tags = ["windows"],
+    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/domain/workload",
-    ] + select({
+    deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/domain/workload",
             "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

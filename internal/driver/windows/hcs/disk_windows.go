@@ -4,6 +4,7 @@
 package hcs
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -11,6 +12,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -18,10 +22,59 @@ const (
 	footerCookie = "conectix"
 )
 
-// AddFooter turns the raw disk at path into the fixed VHD that [Driver] takes,
-// by adding one sector. The guest doesn't see that sector. A disk that already
-// ends in its footer stays as it is. The file's name has to end in .vhd.
-func AddFooter(path string) error {
+// makeDisks gives the VM a file of its own for each disk, dir/NAME.vhd, and
+// returns the disks with those paths. It copies a read-only disk, because
+// workloads can share it, and links a writable one, which is this VM's own. A
+// failed or canceled call leaves none of the files.
+func makeDisks(
+	ctx context.Context, dir string, disks []workload.Disk,
+) (_ []workload.Disk, failure error) {
+	made := make([]workload.Disk, 0, len(disks))
+
+	defer func() {
+		if failure != nil {
+			failure = errors.Join(failure, removeDisks(made))
+		}
+	}()
+
+	for _, disk := range disks {
+		source := disk.Path
+		disk.Path = filepath.Join(dir, disk.Name+".vhd")
+
+		var err error
+		if disk.ReadOnly {
+			err = cow.Clone(ctx, source, disk.Path)
+		} else {
+			err = os.Link(source, disk.Path) // Dir has to be on the disk's volume.
+		}
+
+		if err == nil {
+			made = append(made, disk)
+			err = errors.Join(addFooter(disk.Path), ctx.Err())
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("prepare disk %s: %w", disk.Name, err)
+		}
+	}
+
+	return made, nil
+}
+
+// removeDisks removes the files that makeDisks made.
+func removeDisks(disks []workload.Disk) error {
+	failed := make([]error, 0, len(disks))
+	for _, disk := range disks {
+		failed = append(failed, os.Remove(disk.Path))
+	}
+
+	return errors.Join(failed...)
+}
+
+// addFooter turns the raw disk at path into a fixed VHD, by adding one sector.
+// The guest doesn't see that sector. A disk that already ends in its footer
+// stays as it is. Windows takes the file only if its name ends in .vhd.
+func addFooter(path string) error {
 	file, err := os.OpenFile(filepath.Clean(path), os.O_RDWR, 0)
 	if err != nil {
 		return fmt.Errorf("add a disk's footer: %w", err)
@@ -30,7 +83,7 @@ func AddFooter(path string) error {
 	return errors.Join(grow(file), file.Close())
 }
 
-// grow is AddFooter on the open file.
+// grow is addFooter on the open file.
 func grow(file *os.File) error {
 	size, err := file.Seek(0, io.SeekEnd)
 	if err != nil {

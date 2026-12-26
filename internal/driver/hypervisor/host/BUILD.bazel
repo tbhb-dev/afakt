@@ -36,6 +36,9 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/driver/linux/cloudhypervisor",
         ],
+        "@rules_go//go/platform:windows": [
+            "//internal/driver/windows/hcs",
+        ],
         "//conditions:default": [],
     }),
 )

@@ -23,7 +23,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/driver/linux/cloudhypervisor/host_linux.go
     names: [check]
-  - file: internal/adapter/outbound/hcs/computecore.go
+  - file: internal/driver/windows/hcs/computecore_windows.go
     names: [checkHost, failure]
 ---
 

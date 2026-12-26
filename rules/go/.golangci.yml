@@ -227,7 +227,7 @@ linters:
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
-      - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
+      - path: '(^|/)internal/driver/windows/hcs/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers

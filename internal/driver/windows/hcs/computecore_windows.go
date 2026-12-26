@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build windows
-
 //nolint:gosec // The service's functions take pointers.
 package hcs
 

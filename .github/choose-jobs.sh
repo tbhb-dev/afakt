@@ -171,7 +171,6 @@ needs() {
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/driver/macos/vz:vz_test +
-        //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/driver/macos/programs:programs_test +

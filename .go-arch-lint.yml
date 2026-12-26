@@ -167,6 +167,7 @@ components:
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_macos_service: {in: internal/driver/macos/service}
   driver_windows_programs: {in: internal/driver/windows/programs}
+  driver_windows_hcs: {in: internal/driver/windows/hcs}
   driver_linux_vmsandbox: {in: internal/driver/linux/vmsandbox/**}
   driver_linux_cloudhypervisor: {in: internal/driver/linux/cloudhypervisor}
   driver_macos_vz: {in: internal/driver/macos/vz}
@@ -186,7 +187,6 @@ components:
   out_installation: {in: internal/adapter/outbound/installation}
   out_releasetest: {in: internal/adapter/outbound/releasetest}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
-  out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_cliprompt: {in: internal/support/cliprompt}
   s_errs: {in: internal/support/errs}
@@ -441,7 +441,7 @@ deps:
     canUse: [oci_registry, winio, vsock, xsys, rapid]
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain]}
   drv_hypervisor_host:
-    mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz]
+    mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz, driver_windows_hcs]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   driver_linux_vmsandbox: {canUse: [bpf, xsys]}
   driver_linux_cloudhypervisor:
@@ -455,9 +455,12 @@ deps:
   out_vz_boot:
     mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [xsys]
-  out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
+  # The driver copies a read-only disk with cow, which keeps its holes.
+  driver_windows_hcs:
+    mayDependOn: [driver_windows_hcs, out_cow, domain, drv_files]
+    canUse: [winio, xsys]
   out_hcs_boot:
-    mayDependOn: [out_hcs, out_cow, out_imagedisk, supervisor, control, domain, s_guestconn, api]
+    mayDependOn: [driver_windows_hcs, out_cow, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [xsys]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
