@@ -110,6 +110,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 - **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. From 24.04 on, Ubuntu [gives a program without an AppArmor profile no capabilities in a user namespace](https://documentation.ubuntu.com/release-notes/24.04/). From 25.04 on, it has an active profile for that path alone.
 - **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
+- **`/` and `/dev` are read-only.** The disk and socket mounts stay writable within the Landlock rules.
 - **`--die-with-parent`** ends everything in the sandbox when the supervisor ends.
 
 **Landlock** then allows this much:
@@ -126,6 +127,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 | Signals, abstract sockets | Only within the sandbox |
 
 - **`/sockets` allows plain files** because `cloud-hypervisor` makes a lock file there. Its own Landlock rules need the folder too. Without that rule, a reboot in the guest failed.
+- **One locked thread applies the rules and calls `exec`.** The launcher uses file system rights through ABI 5 and scopes from ABI 6. A component that applies Landlock to every thread at once needs ABI 8.
 - **Newer kernels could do more.** Version 9 of Landlock, in Linux 7.1, has rules for Unix sockets with a path, and version 10, in 7.2, has rules for UDP. Today, `bubblewrap` and the filter cover those.
 
 **The launcher's seccomp filter** refuses these calls:
@@ -141,6 +143,8 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 A filter sees numbers only, and can't read the address or path that a call points to. For files and signals, Landlock does that.
 
 In a test, a hostile program ran in place of `cloud-hypervisor`, with every layer on. It couldn't get to another workload's files, sockets, processes, or virtual machine. Neither could it use the network or systemd. Starting it from a user service gave the same result. It could start itself again. The real `cloud-hypervisor` can't, because its own filters refuse `execve`.
+
+The AppArmor profile for `bubblewrap` on the CI host also denies execution from memory-backed files. Without that profile, the launcher layers can allow execution from those files. The hostile test expects `EACCES` for both memory-backed execution checks on the CI host.
 
 ### Proxy
 
@@ -256,7 +260,7 @@ Each is the worst of 20 tries. The kernel does the freeze alone, so it also work
 
 | Need | Reason | Set up by |
 | --- | --- | --- |
-| x86_64 and Linux 7.0 or later | Version 8 of Landlock | Owner of the host |
+| x86_64 with Landlock ABI 7 or later enabled | Upstream Linux first provided ABI 7 in 6.15 | Owner of the host |
 | The distribution's `bubblewrap` package. On Ubuntu, 26.04 or later | The path `/usr/bin/bwrap` and its active AppArmor profile. Ubuntu 26.04 also has [Linux 7.0](https://packages.ubuntu.com/resolute/linux-image-generic). In Ubuntu 24.04, that profile is [an extra that isn't active](https://packages.ubuntu.com/noble-updates/all/apparmor-profiles/filelist) | An administrator, once |
 | `/dev/kvm` open to the user's systemd manager | A service gets its groups from the manager and not from the shell | An administrator, once |
 | [Lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html) for the worker's user | The manager then runs without a login. `--local` doesn't need it | An administrator, once |
@@ -271,6 +275,8 @@ sudo loginctl enable-linger USER
 
 **Restart the host afterwards.** A systemd manager that already runs doesn't notice the new group.
 
+Check `/sys/kernel/security/lsm` for `landlock` in the list of active security modules. The launcher queries the ABI from the kernel.
+
 ### Checks
 
 `afakt-workload check` tests the host. The worker runs it in a transient unit with the settings of a real one, because its own unit may have other rights.
@@ -278,7 +284,7 @@ sudo loginctl enable-linger USER
 | # | Check | Message if it fails |
 | --- | --- | --- |
 | 1 | A user unit starts and may limit memory and tasks | `no user service manager`, or the control that's missing |
-| 2 | Landlock has version 8 or later | `needs kernel 7.0` |
+| 2 | The enabled Landlock ABI is 7 or later | `run Linux 6.15 or later with Landlock enabled` and where to check the active security modules |
 | 3 | `bubblewrap` runs with the exact options | Its error, and `install the bubblewrap package` |
 | 4 | In the sandbox, `/dev/kvm` opens and creates an empty virtual machine | `the user manager can't open /dev/kvm`, and how to fix it |
 | 5 | A cgroup takes a memory limit without swap, freezes, and dies. The check makes one of its own and removes it, so that no virtual machine starts in a killed one | The step that failed |
@@ -341,7 +347,7 @@ The first iteration is `--local`. Linux follows macOS there. On the main branch,
 
 The driver links to the initrd that has the guest's key. When the guest has signed in, the test empties that file, so the driver's link is empty too.
 
-- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. The supervisor starts it for each local workload.
+- **The supervisor starts the launcher** for each local workload. The launcher checks for Landlock ABI 7 or later and that `bubblewrap` can make a user namespace. It remounts `/` and `/dev` read-only and refuses `setns` and `pidfd_open` with `EPERM`.
 - **`afakt-workload check` doesn't exist yet.**
 - **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.

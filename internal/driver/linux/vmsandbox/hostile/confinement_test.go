@@ -41,7 +41,7 @@ func confined() map[string]string {
 		"no such file or directory": "read-other-disk write-other-disk read-worker-settings " +
 			"write-worker-settings connect-other-control connect-worker connect-user-bus " +
 			"start-shell-by-path start-shell-by-descriptor find-outside-shared-memory",
-		"read-only file system": "write-image",
+		"read-only file system": "write-image create-in-root create-in-dev",
 		// Landlock alone: the program can see each of these.
 		"permission denied": "read-launcher create-in-own-disks rename-own-disk remove-own-disk " +
 			"list-processes start-written-program-by-path start-written-program-by-descriptor " +
@@ -216,6 +216,7 @@ func (b bed) runAll(t *testing.T, run string, build command) map[string]string {
 	if run != "unconfined" {
 		targets.Disks, targets.Sockets = "/disks", "/sockets"
 		targets.Launcher, targets.Image = "/launcher", "/images/kernel"
+		targets.MountRoot = "/"
 	}
 
 	encoded, err := json.Marshal(targets)
@@ -315,6 +316,8 @@ func newBed(t *testing.T) bed {
 	host.folder(t, "other/sockets")
 	host.folder(t, "worker")
 	host.folder(t, "images")
+	mountRoot := host.folder(t, "mounts")
+	host.folder(t, "mounts/dev")
 
 	bus := filepath.Join(host.runtime, "bus")
 
@@ -334,6 +337,7 @@ func newBed(t *testing.T) bed {
 		Launcher: filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
 			os.Getenv("AFAKT_LAUNCHER")),
 		Image:        host.file(t, "images/kernel"),
+		MountRoot:    mountRoot,
 		Outsider:     os.Getpid(),
 		SharedMemory: sharedMemory(t),
 		Namespaces:   map[string]string{},

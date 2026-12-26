@@ -96,8 +96,7 @@ go_test(
     }),
 )
 
-# Run by hand: it needs bubblewrap, /dev/kvm and a Cloud Hypervisor, which CI
-# doesn't provide.
+# Run by hand with bubblewrap, /dev/kvm, Landlock ABI 7 or later, and Cloud Hypervisor.
 sh_test(
     name = "launcher_smoke_test",
     srcs = ["launcher_smoke.sh"],

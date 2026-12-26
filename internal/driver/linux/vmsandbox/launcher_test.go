@@ -304,6 +304,7 @@ func TestBubblewrapArgs(t *testing.T) {
 		roBind, "/workload/images", "/images",
 		"--bind", "/workload/disks", "/disks", "--bind", "/workload/sockets", "/sockets",
 		"--proc", "/proc", "--dev", "/dev", "--dev-bind", "/dev/kvm", "/dev/kvm",
+		"--remount-ro", "/dev", "--remount-ro", "/",
 	}
 	if !slices.Equal(args, want) {
 		t.Fatalf("bubblewrap arguments = %q; want %q", args, want)
@@ -332,15 +333,16 @@ func TestBubblewrapRejectsInvalidSources(t *testing.T) {
 func TestMinimumLandlockABI(t *testing.T) {
 	t.Parallel()
 
-	for _, abi := range []uintptr{0, 7} {
+	for abi := range uintptr(7) {
 		err := checkLandlockABI(abi)
 		if err == nil || !errors.Is(err, unix.ENOTSUP) ||
-			!strings.Contains(err.Error(), "landlock") {
+			!strings.Contains(err.Error(), "Linux 6.15") ||
+			!strings.Contains(err.Error(), "/sys/kernel/security/lsm") {
 			t.Errorf("ABI %d: expected Landlock unsupported error, got %v", abi, err)
 		}
 	}
 
-	for _, abi := range []uintptr{8, 9} {
+	for abi := uintptr(7); abi <= 9; abi++ {
 		err := checkLandlockABI(abi)
 		if err != nil {
 			t.Errorf("ABI %d: %v", abi, err)

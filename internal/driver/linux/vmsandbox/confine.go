@@ -23,7 +23,7 @@ const (
 	fsWrite = fsRead | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_TRUNCATE
 	fsList  = unix.LANDLOCK_ACCESS_FS_READ_DIR
 
-	// Every filesystem right in Landlock ABI 8. A right that no rule grants is denied.
+	// Filesystem rights through Landlock ABI 5. A right that no rule grants is denied.
 	fsAll = fsWrite | fsList | unix.LANDLOCK_ACCESS_FS_EXECUTE |
 		unix.LANDLOCK_ACCESS_FS_REMOVE_DIR | unix.LANDLOCK_ACCESS_FS_REMOVE_FILE |
 		unix.LANDLOCK_ACCESS_FS_MAKE_CHAR | unix.LANDLOCK_ACCESS_FS_MAKE_DIR |
@@ -69,7 +69,9 @@ func deviceRules() []landlockRule {
 // executes the hypervisor in it. It runs inside bubblewrap, and returns only
 // when nothing started.
 func ConfineHypervisor(args []string) error {
-	// Landlock and seccomp bind to the calling thread, which must be the one that executes.
+	// Keep the calling thread locked from restriction through exec. The rules
+	// use filesystem rights through ABI 5 and scopes from ABI 6. Components
+	// that synchronize Landlock across threads need ABI 8.
 	runtime.LockOSThread()
 
 	err := confine(append(mountRules("/"), deviceRules()...))
@@ -109,7 +111,7 @@ func applyLandlock(rules []landlockRule) error {
 		Handled_access_net: unix.LANDLOCK_ACCESS_NET_BIND_TCP |
 			unix.LANDLOCK_ACCESS_NET_CONNECT_TCP,
 		Scoped: unix.LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | unix.LANDLOCK_SCOPE_SIGNAL,
-		// No denial is kept out of the audit log.
+		// ABI 7 accepts the trailing audit fields when they are zero.
 		Quiet_access_fs: 0, Quiet_access_net: 0, Quiet_scoped: 0,
 	}
 

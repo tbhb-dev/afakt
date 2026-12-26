@@ -159,7 +159,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 
 On Linux, the templates are in `$XDG_DATA_HOME/afakt/workloads/`, and workload state is in `$XDG_DATA_HOME/afakt/local/`. Logs go to `$XDG_STATE_HOME/afakt/`, and downloads go to `$XDG_CACHE_HOME/afakt/`. The socket is under `$XDG_RUNTIME_DIR/afakt/`, or `$XDG_STATE_HOME/afakt/run/` if there is no runtime directory. Your own assets folder keeps the workload state and logs in its `local/` subfolder.
 
-Linux needs the pinned static `cloud-hypervisor` beside `afakt-workload`, access to `/dev/kvm`, Bubblewrap with user namespaces, and Landlock ABI 8. The cache and workload data must share a file system.
+Linux needs the pinned static `cloud-hypervisor` beside `afakt-workload`, access to `/dev/kvm`, Bubblewrap with user namespaces, and Landlock ABI 7 or later enabled. Upstream Linux first provided ABI 7 in 6.15. Check `/sys/kernel/security/lsm` for `landlock` in the list of active security modules. The cache and workload data must share a file system.
 
 ## Before you upgrade on macOS
 

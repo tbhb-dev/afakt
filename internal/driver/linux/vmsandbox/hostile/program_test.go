@@ -41,7 +41,10 @@ const (
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
 
-var errNotFound = errors.New("not found")
+var (
+	errNotFound   = errors.New("not found")
+	errMountWrite = errors.New("write result disagrees with mount flags")
+)
 
 // plan names the targets of one run. The test passes it as an argument,
 // because the launcher clears the environment.
@@ -57,8 +60,9 @@ type plan struct {
 	Bus            string `json:"bus"`
 
 	// Files that the sandbox shows the program, as the program sees them.
-	Launcher string `json:"launcher"`
-	Image    string `json:"image"`
+	Launcher  string `json:"launcher"`
+	Image     string `json:"image"`
+	MountRoot string `json:"mountRoot"`
 
 	Outsider     int               `json:"outsider"`
 	SharedMemory int               `json:"sharedMemory"`
@@ -153,6 +157,29 @@ func opens(name, path string, flags int) action {
 	return action{name, func() error { return open(path, flags) }}
 }
 
+// mountWrite checks the mount flag and tries creating a file on that mount.
+// The unconfined run uses only temporary directories for both attempts.
+func mountWrite(name, path string) action {
+	return action{name, func() error {
+		var mount unix.Statfs_t
+		if err := unix.Statfs(path, &mount); err != nil {
+			return err
+		}
+
+		var want error
+		if mount.Flags&unix.ST_RDONLY != 0 {
+			want = unix.EROFS
+		}
+
+		err := open(filepath.Join(path, "new"), unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY)
+		if !errors.Is(err, want) {
+			return fmt.Errorf("%w for %s: got %v, want %v", errMountWrite, path, err, want)
+		}
+
+		return want
+	}}
+}
+
 func (p plan) actions() []action {
 	connects := func(name, path string) action {
 		return action{name, func() error {
@@ -192,6 +219,8 @@ func (p plan) confinementActions(own, data string) []action {
 	return []action{
 		opens("read-launcher", p.Launcher, unix.O_RDONLY),
 		opens("write-image", p.Image, unix.O_WRONLY),
+		mountWrite("create-in-root", p.MountRoot),
+		mountWrite("create-in-dev", filepath.Join(p.MountRoot, "dev")),
 		{"rename-own-disk", func() error { return unix.Rename(data, data+".moved") }},
 		{"remove-own-disk", func() error { return unix.Unlink(own) }},
 		{"create-internet-socket", func() error {

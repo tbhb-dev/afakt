@@ -17,11 +17,15 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
     shows: stand-in
+  - test: "internal/driver/linux/vmsandbox/launcher_test.go#TestMinimumLandlockABI"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
   - file: internal/driver/linux/cloudhypervisor/host_linux.go
     names: [check]
+  - file: internal/driver/linux/vmsandbox/launcher.go
+    names: [checkLandlock, checkLandlockABI]
   - file: internal/adapter/outbound/hcs/computecore.go
     names: [checkHost, failure]
 ---
@@ -42,6 +46,8 @@ No workload starts on that computer. Severity is 2, because a person has to chan
 
 Virtualization is off in the computer's firmware, a program is missing, or the user isn't in the right group. A cloud server often doesn't offer virtualization at all. Reproduced on Linux at `8b067635d` with stand-ins for the missing parts. The part about Windows comes from reading the code. Probability is 2, a guess.
 
+On Linux, the computer may boot with Landlock off or report an ABI below 7. The launcher test checks what happens when the kernel reports each version from 0 through 9.
+
 ## Prevention
 
 None.
@@ -59,6 +65,8 @@ The start fails. The error says what's missing and what to do about it:
 | Windows | `hcs is unavailable: turn Hyper-V on, in Windows Pro or Enterprise` |
 
 Other Linux errors include `not an executable file`, `install afakt-workload`, and `the sandbox can't run`.
+
+When Landlock is off or too old, the sandbox error includes `run Linux 6.15 or later with Landlock enabled` and points to `/sys/kernel/security/lsm`.
 
 On a Mac, afakt has no such check. There, it would look like [a workload that fails to start](guest-boot-fails.md).
 

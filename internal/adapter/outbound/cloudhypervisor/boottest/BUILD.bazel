@@ -12,7 +12,7 @@ exports_files(
     visibility = ["//:__pkg__"],
 )
 
-# It needs bubblewrap, /dev/kvm, Landlock ABI 8 and the network,
+# It needs bubblewrap, /dev/kvm, Landlock ABI 7 or later and the network,
 # for the images that this images.txt and vmimage's pin, and fails without them.
 # CI runs it when a diff reaches it. To run it by hand:
 # bazelisk test --test_output=all //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test

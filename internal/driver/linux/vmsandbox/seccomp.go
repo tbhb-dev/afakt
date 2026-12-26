@@ -66,11 +66,11 @@ func applySeccomp() error {
 }
 
 // seccompFilter builds the outer filter for the process pid. It refuses with
-// EPERM: sockets other than Unix sockets, io_uring, tracing, new links, new
-// namespaces, and signals to any other process. It refuses clone3 whole, as
-// unknown, because a filter can't read the flags that it takes in memory; musl
-// and glibc then make threads and processes with clone. tkill names a thread, not a process, so
-// Landlock's signal scope confines it instead; musl needs it for its threads.
+// EPERM: sockets other than Unix sockets, io_uring, tracing, opening pidfds, new
+// links, creating or joining namespaces, and signals to any other process. The
+// filter returns ENOSYS for clone3 because it can't read the flags in memory.
+// Musl and glibc then use clone. Landlock's signal scope confines tkill, which
+// musl uses for its threads.
 func seccompFilter(goarch string, pid int) ([]unix.SockFilter, error) {
 	calls, err := syscallsOf(goarch)
 	if err != nil {

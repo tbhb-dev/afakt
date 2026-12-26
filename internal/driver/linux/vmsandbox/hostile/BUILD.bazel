@@ -6,7 +6,7 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# Needs bubblewrap, /dev/kvm, Landlock ABI 8 and a systemd user bus, and fails
+# Needs bubblewrap, /dev/kvm, Landlock ABI 7 or later and a systemd user bus, and fails
 # without them. CI runs it in its own step. The test binary is also the hostile
 # program, so it must be static.
 go_test(

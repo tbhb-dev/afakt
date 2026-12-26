@@ -29,7 +29,7 @@ x-afakt-verification:
     level: part
     platforms:
       - Linux
-    shows: On a kernel with version 7 of Landlock, `create` fails and says that it needs Linux 7.0. It doesn't start a workload with less protection. A kernel that gives the same release number and has version 8 passes.
+    shows: When the kernel reports a Landlock ABI below 7, `create` fails with guidance to run Linux 6.15 or later with Landlock enabled. The Landlock check accepts ABI 7 and later.
   blocked-sandbox:
     method: test
     level: part

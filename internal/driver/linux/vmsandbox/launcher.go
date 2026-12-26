@@ -20,7 +20,7 @@ import (
 
 const (
 	// MinimumLandlockABI is the oldest Landlock version the launcher accepts.
-	MinimumLandlockABI = 8
+	MinimumLandlockABI = 7
 
 	// Modes of afakt-workload. The second runs only inside bubblewrap.
 	confineMode = "confine-hypervisor"
@@ -163,7 +163,8 @@ func checkRootProgram(mode, owner uint32) error {
 }
 
 // What to do about a kernel without a new enough Landlock.
-const enableLandlock = "run Linux 7.0 or later, with landlock in the lsm= boot option"
+const enableLandlock = "run Linux 6.15 or later with Landlock enabled; " +
+	"check /sys/kernel/security/lsm for landlock in the active security modules"
 
 func checkLandlock() error {
 	abi, _, errno := unix.Syscall(
@@ -212,6 +213,7 @@ func (p HypervisorPaths) BubblewrapArgs() ([]string, error) {
 		"--bind", p.Sockets, sandboxSockets,
 		"--proc", "/proc", "--dev", "/dev",
 		"--dev-bind", kvmDevice, kvmDevice,
+		"--remount-ro", "/dev", "--remount-ro", "/",
 	}, nil
 }
 

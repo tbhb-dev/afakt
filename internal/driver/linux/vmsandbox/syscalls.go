@@ -22,11 +22,13 @@ const (
 	amd64ProcessVMReadv, arm64ProcessVMReadv     = 310, 270
 	amd64ProcessVMWritev, arm64ProcessVMWritev   = 311, 271
 	amd64PidfdGetfd, arm64PidfdGetfd             = 438, 438
+	amd64PidfdOpen, arm64PidfdOpen               = 434, 434
 	amd64Kcmp, arm64Kcmp                         = 312, 272
 	amd64PidfdSendSignal, arm64PidfdSendSignal   = 424, 424
 	amd64Linkat, arm64Linkat                     = 265, 37
 	amd64Symlinkat, arm64Symlinkat               = 266, 36
 	amd64Unshare, arm64Unshare                   = 272, 97
+	amd64Setns, arm64Setns                       = 308, 268
 	amd64Clone3, arm64Clone3                     = 435, 435
 	amd64Clone, arm64Clone                       = 56, 220
 	amd64Socket, arm64Socket                     = 41, 198
@@ -55,8 +57,8 @@ func syscallsOf(goarch string) (syscalls, error) {
 			denied: []uint32{
 				amd64IOUringSetup, amd64IOUringEnter, amd64IOUringRegister,
 				amd64Ptrace, amd64ProcessVMReadv, amd64ProcessVMWritev,
-				amd64PidfdGetfd, amd64Kcmp, amd64PidfdSendSignal,
-				amd64Linkat, amd64Symlinkat, amd64Unshare, amd64Link, amd64Symlink,
+				amd64PidfdGetfd, amd64PidfdOpen, amd64Kcmp, amd64PidfdSendSignal,
+				amd64Linkat, amd64Symlinkat, amd64Unshare, amd64Setns, amd64Link, amd64Symlink,
 			},
 			clone3: amd64Clone3, clone: amd64Clone,
 			socket: amd64Socket, socketpair: amd64Socketpair,
@@ -69,8 +71,8 @@ func syscallsOf(goarch string) (syscalls, error) {
 			denied: []uint32{
 				arm64IOUringSetup, arm64IOUringEnter, arm64IOUringRegister,
 				arm64Ptrace, arm64ProcessVMReadv, arm64ProcessVMWritev,
-				arm64PidfdGetfd, arm64Kcmp, arm64PidfdSendSignal,
-				arm64Linkat, arm64Symlinkat, arm64Unshare,
+				arm64PidfdGetfd, arm64PidfdOpen, arm64Kcmp, arm64PidfdSendSignal,
+				arm64Linkat, arm64Symlinkat, arm64Unshare, arm64Setns,
 			},
 			clone3: arm64Clone3, clone: arm64Clone,
 			socket: arm64Socket, socketpair: arm64Socketpair,
