@@ -29,7 +29,7 @@ What the user types or pipes into a workload, and what its commands print.
 
 ## Location
 
-Guest memory and the scratch disk. The command given to `create` or `run` is also in the workload's folder on the computer, and it can contain a secret that the user typed. `view` shows that command only with `--show-command`. The supervisor saves the exit status of the main process there too.
+Guest memory and the scratch disk. The command given to `create` or `run` is also in the workload's folder on the computer, and it can contain a secret that the user typed. `view` shows that command only with `--show-command`. The supervisor saves the exit status of the main process there too. On Linux, that folder also has a console file, where root in the guest can write output.
 
 For an agent that a worker started, the workflow history of Temporal has the prompt and the output in readable form. Any account on the computer can read it, because the service has no sign-in.
 

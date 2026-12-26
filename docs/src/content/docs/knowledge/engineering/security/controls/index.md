@@ -12,11 +12,11 @@ updated: "2026-12-26"
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. They need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).
-- **Tested** says how much of the control CI tests. Each page lists what must be true, with the tests for it. **In part** means that some of the list has no test. **Real guest** means that CI tests the whole list on a Mac with a running virtual machine, after a merge to `main`. CI boots a guest on Linux too, but these pages don't count that yet.
+- **Tested** says how much of the control CI tests. Each page lists what must be true, with the tests for it. **In part** means that some of the list has no test. **Real guest** means that CI tests the whole list on a Mac with a running virtual machine, after a merge to `main`. CI boots a guest on Linux too, but these pages don't count that.
 
 ## Isolation
 

@@ -28,7 +28,7 @@ x-afakt-relations:
 
 ## Attack
 
-This needs a saved packages token. Hostile code from a workload takes over a process on the computer and reads the token from the server's memory. Another account on the computer tries to use it through the server.
+This needs a saved packages token, which the server can have only on a Mac. Hostile code from a workload takes over a process on the computer and reads the token from the server's memory. Another account on the computer tries to use it through the server.
 
 With the token, they can download each private package that `tbhb-agent` can read. They can't change one.
 
