@@ -143,7 +143,11 @@ func (b *box) main(
 }
 
 func (b *box) exec(_ context.Context, params guestv1.ExecParams) (guestv1.ExecResult, error) {
-	time.Sleep(b.before)
+	b.mu.Lock()
+	before := b.before
+	b.mu.Unlock()
+
+	time.Sleep(before)
 
 	program, result := params.Command.Args[0], guestv1.ExecResult{ExecId: params.Id, Started: true}
 	if program == nosuch {
@@ -243,13 +247,15 @@ func echo(stream *control.Stream) string {
 }
 
 const (
-	sleep  = "sleep"
-	nosuch = "nosuch"
-	termed = `"TERM" 4 "" 7 <nil>`
-	catted = `"abc" 3 "80x24" 7 <nil>`
-	zeros  = `"\x00\x00\x00\x00\x00\x00\x00\x00\x00" 1048576 "" 7 <nil>`
-	full   = `control error -32004 too_many_tasks: "too many commands are open: at most 64 can be at once"`
-	cutOff = ` 0 the connection to the guest was lost, and the command may still be running`
+	sleep      = "sleep"
+	nosuch     = "nosuch"
+	termed     = `"TERM" 4 "" 7 <nil>`
+	catted     = `"abc" 3 "80x24" 7 <nil>`
+	zeros      = `"\x00\x00\x00\x00\x00\x00\x00\x00\x00" 1048576 "" 7 <nil>`
+	full       = `control error -32004 too_many_tasks: "too many commands are open: at most 64 can be at once"`
+	cutOff     = ` 0 the connection to the guest was lost, and the command may still be running`
+	statusLost = ` 0 the workload lost the command's exit status, and maybe some of its output: ` +
+		`its system disk may be full, and the command may still be running`
 )
 
 func (b *box) expect(got, want string) {
@@ -286,7 +292,7 @@ func TestCommands(t *testing.T) {
 
 		box.expect(read(stream), termed)
 		box.expect(fmt.Sprint(healthy.UptimeMs, err, healthErr), "42 <nil> <nil>")
-		box.expect(read(box.start("full")), `"kept" 4 ""`+cutOff)
+		box.expect(read(box.start("full")), `"kept" 4 ""`+statusLost)
 
 		box.expect(read(first)+read(second), zeros+zeros)
 
@@ -300,7 +306,7 @@ func TestCommands(t *testing.T) {
 		_ = box.conn.Close()
 
 		box.expect(read(stream), `"" 0 ""`+cutOff)
-		refused(params("cat-late"), `-32006 unavailable: "guest connection lost"`)
+		refused(params("cat-late"), `-32006 not_sent: "call not sent to the guest"`)
 	})
 }
 
@@ -455,7 +461,9 @@ func (b *box) places(events []string) string {
 		"end": func() { drop(1, true) }, "leave": func() { drop(1, false) },
 		"all leave": func() { drop(64, false) }, "missing program": func() { start(1, nosuch) },
 		"leave early": func() {
+			b.mu.Lock()
 			b.before = time.Second
+			b.mu.Unlock()
 
 			ctx, cancel := context.WithTimeout(b.t.Context(), time.Millisecond)
 			defer cancel()
@@ -464,7 +472,9 @@ func (b *box) places(events []string) string {
 
 			time.Sleep(time.Minute)
 
+			b.mu.Lock()
 			b.before = 0
+			b.mu.Unlock()
 		},
 	}
 

@@ -130,9 +130,7 @@ A draft can leave the list out. An approved requirement needs at least one check
 Each record has its own ID, and it never changes. This prints a new one:
 
 ```sh
-python3 -c 'import os, time
-n = int(time.time() * 1000) << 80 | 7 << 76 | int.from_bytes(os.urandom(10), "big") & ~(15 << 76 | 3 << 62) | 2 << 62
-print("".join("0123456789abcdefghjkmnpqrstvwxyz"[n >> i * 5 & 31] for i in range(25, -1, -1)))'
+bazelisk run //cmd/af -- kb generate-id
 ```
 
 ## Add a part of afakt

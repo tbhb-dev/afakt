@@ -44,9 +44,12 @@ filegroup(
 
 repo_files(
     exclude = [
+        ".vale/.vale-config/**",
         ".vale/Google/**",
         ".vale/ai-tells/**",
         ".vale/ai-tells-experimental/**",
+        ".vale/config/scripts/**",
+        ".vale/config/templates/**",
         ".vale/proselint/**",
         ".vale/write-good/**",
         "vendor/**",
@@ -209,6 +212,7 @@ pytest_test(
         "renovate_validator_test.sh",
         "test_renovate.py",
         ":rule_files",
+        "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = ["test_renovate.py"],
     coverage = ["test_renovate"],
@@ -403,6 +407,17 @@ sh_test(
     size = "small",
     srcs = [".github/release/push-tag_test.sh"],
     data = [".github/release/push-tag.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "vm_images_test",
+    size = "small",
+    srcs = [".github/release/vm-images_test.sh"],
+    data = [
+        ".github/release/sign-image.sh",
+        ".github/release/vm-images.sh",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -637,6 +652,7 @@ test_suite(
     name = "rules_tests",
     tests = [
         "@afakt_rules//:package_tests",
+        "@afakt_rules//agent_use:package_tests",
         "@afakt_rules//docs:package_tests",
         "@afakt_rules//format/tests:package_tests",
         "@afakt_rules//lint:package_tests",
@@ -685,6 +701,7 @@ test_suite(
         "@afakt_rules_go//tools:package_tests",
         "@afakt_rules_go//tools/sdkchecksums:package_tests",
         "@afakt_rules_playwright//:package_tests",
+        "@afakt_rules_playwright//private:package_tests",
         "@afakt_rules_python//:package_tests",
         "@afakt_rules_python//private:package_tests",
         "@afakt_rules_python//tests/analysis:package_tests",
@@ -886,6 +903,7 @@ pytest_test(
     srcs = [
         ".gitignore",
         ".vale.ini",
+        "BUILD.bazel",
         "test_vale_sync.py",
     ],
     args = ["test_vale_sync.py"],
@@ -945,6 +963,15 @@ sh_test(
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
+)
+
+sh_test(
+    name = "fuzz_script_test",
+    size = "small",
+    srcs = [".github/fuzz_test.sh"],
+    args = ["$(rootpath .github/fuzz.sh)"],
+    data = [".github/fuzz.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(

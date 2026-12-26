@@ -55,6 +55,15 @@ type Link struct {
 	At     Span
 }
 
+// Citation records a rule ID and its source location. Key is set for YAML fields.
+// InCode marks IDs read from inline code that is not a rule link's matching label.
+type Citation struct {
+	ID     string
+	At     Span
+	Key    string
+	InCode bool
+}
+
 // Kind describes the schema metadata for a page type.
 type Kind struct{ StatusKey string }
 
@@ -68,6 +77,7 @@ type Page struct {
 	Headings   []Heading
 	Outline    Outline
 	Links      []Link
+	Citations  []Citation
 	Unreadable string
 }
 

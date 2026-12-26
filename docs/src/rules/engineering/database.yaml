@@ -29,11 +29,13 @@ x-afakt-rules:
         shows: Each `CREATE TABLE` declares one column as `PRIMARY KEY`, and its name is `id`.
   database-004:
     level: must
-    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`.
+    rule: Call a foreign key column `<referenced table in the singular>_id`, such as `user_id` for a key to `users`. If the table's name alone leaves open which row is meant, put the row's role in front, in one or more words, as in `cache_worker_id` for a key to `workers`.
     reason: A reader can tell the referenced table from the column name.
     verification:
       - method: inspection
-        shows: A column with a `REFERENCES` clause has the table from that clause in its name, in the singular, with `_id` after it.
+        shows: Each foreign key column, whether the column or a `FOREIGN KEY` of its table has the `REFERENCES` clause, has the table from that clause in its name, in the singular, with `_id` after it.
+      - method: inspection
+        shows: The row's role stands in front if the table's name alone leaves open which row is meant, and nothing stands there otherwise.
   database-005:
     level: must
     rule: End the name of a `timestamptz` column with `_at` or, for an instant that ends a period, `_until` (as in `blocked_until`). Reserve both suffixes for `timestamptz`.
@@ -50,11 +52,13 @@ x-afakt-rules:
         shows: Every column of the type `boolean` begins with `is_` or `has_`.
   database-007:
     level: must
-    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with the suffix `key` for unique, `fkey`, `check`, `excl`, or `idx`.
-    reason: Postgres picks these names by default. A constraint error then states the table and columns it guards. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
+    rule: Name a primary key `<table>_pkey`, and give each other constraint and index the name `<table>_<columns>_<suffix>`, with every column that the key, the check, or the index lists. The table's name is the one that it has at the end of the migration, and a column that only the `WHERE` of a partial index uses doesn't count. The suffix is `key` for a unique constraint or a unique index, `fkey`, `check`, `excl`, or `idx` for any other index. Only three kinds of names differ. For a check on more than one column, one of them or a word for its purpose is enough, and a name can have both, as in `workload_execs_state_ended_check`. A partial index can have a word for its purpose instead of the columns, as in `outbox_messages_pending_idx`. If another constraint or index already has the name, a word for the purpose follows the columns, as in `outbox_messages_event_document_size_check`.
+    reason: A constraint error then states the table and what the constraint guards. For most of them, Postgres picks the same name by default. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html)
     verification:
       - method: inspection
-        shows: Each name after `CONSTRAINT` or `CREATE INDEX` is the table, then in full each column that the key, the check, or the index lists, then the suffix for its kind, and the name of a primary key has no column in it.
+        shows: Each name after `CONSTRAINT`, `CREATE INDEX`, or `CREATE UNIQUE INDEX` starts with the name that the table has at the end of the migration, and ends in the suffix for its kind, with nothing between the two for a primary key.
+      - method: inspection
+        shows: Any other name has each listed column in full after the table, except for one that only the `WHERE` of an index uses, unless the name is of one of the three kinds that the rule lets differ.
   database-008:
     level: should
     rule: Write each constraint and index name in the migration instead of leaving Postgres to choose it.
@@ -86,10 +90,10 @@ x-afakt-rules:
   database-012:
     level: must
     rule: Make each `id` primary key a `uuid` with the default `uuidv7()`, or a version 7 value from the app's UUID generator. Only a table whose `id` is the subject of a bearer token uses a random version 4 value from `gen_random_uuid()`, and its design says so.
-    reason: Postgres 19 generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/19/functions-uuid.html)
+    reason: Since version 18, Postgres generates version 7 natively. Version 7 values sort by creation time, so new rows go to the end of the key's index. A version 7 `id` shows its creation time to a client. A predictable `id` helps an attacker guess or forge a bearer credential. Associated data for sealed data and certificate subjects need only a unique `id`, which version 7 provides. [UUID functions](https://www.postgresql.org/docs/18/functions-uuid.html)
     verification:
       - method: inspection
-        shows: Each `id` is a `uuid` that has `DEFAULT uuidv7()` or gets its value from `typeid.New` in the Go code, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token, and for the fixed `smallint` in the one row of `schema_info`.
+        shows: Each primary key `id` is a `uuid` that has `DEFAULT uuidv7()` or gets a version 7 value from the app's UUID generator, except for a random one from `gen_random_uuid()` where the design of the table calls the `id` the subject of a bearer token.
   database-013:
     level: must
     rule: Store each instant as `timestamptz`, without a precision modifier, and never as `timestamp`, `date`, or text.
@@ -195,20 +199,18 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
-  database-028:
-    level: must
-    rule: Never edit, rename, or delete a migration file after it reaches the main branch. Fix it with a new migration.
-    reason: Each database records the versions it has applied. A changed file leaves databases with different schemas at the same version.
-    verification:
-      - method: inspection
-        shows: Compared with the main branch, the diff doesn't change, move, or delete a file that's already in a `migrations` folder.
   database-029:
     level: must
-    rule: Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number.
-    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. It doesn't check the numbers, so a gap or a repeated number gives later files the wrong version. It never runs a down file.
+    rule: For a new table or a change to data alone, add an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. To change an existing table or constraint while nobody has data to keep, edit the migration that created it. Add a new index on an existing table to that table's migration. Because the store compares only version numbers in `schema_migrations`, an old database skips edits to applied files, so its owner has to delete it and start again.
+    reason: The store applies the files in the order of their names and takes a file's place in that order as its version. A gap or a repeated number would give later files the wrong version. The server doesn't check the numbers or the contents, so nobody learns from it that an old database lacks an edit. It never runs a down file.
     verification:
+      - method: test
+        program: //internal/adapter/outbound/store/postgres:postgres_test
+        shows: The first file has the number 1, and each later file has the next number.
       - method: inspection
-        shows: The name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, and no `.down.sql` file comes with it.
+        shows: A change to an existing table or constraint edits the migration that created it while nobody has data to keep, and a new index goes in the migration that created its table.
+      - method: inspection
+        shows: A new table or a change to data alone gets a file named with the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
   database-030:
     level: should
     rule: Keep each migration file to one change, such as one new table with its constraints and indexes.
@@ -216,34 +218,13 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One short sentence can say what the whole file does, such as that it creates a table with its constraints and indexes.
-  database-033:
-    level: must
-    rule: Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration.
-    reason: "`VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. All files that a start applies share one transaction, so this helps only if an earlier start applied the first file. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)"
-    verification:
-      - method: inspection
-        shows: Where `ALTER TABLE` adds a `check` constraint or a foreign key, `NOT VALID` stands at its end, and a file with a higher number has the `VALIDATE CONSTRAINT` for it.
   database-034:
     level: must
     rule: Keep the owner role's `lock_timeout` of 10 seconds or less in every migration.
-    reason: A migration waiting on a lock queues every later query on that table, so it must give up fast and retry.
+    reason: While a migration waits for a lock on a table, later queries that conflict with it wait too, so it must give up fast. The next start of the server tries it again.
     verification:
       - method: inspection
         shows: No migration contains `lock_timeout`, and provisioning gives the owner role a limit above zero and of at most 10 seconds.
-  database-035:
-    level: must
-    rule: "Change a column or table that the running release reads in two releases: add the new form in the first, and remove the old form only after no running release uses it."
-    reason: The deploy agent can roll the service back without a schema change.
-    verification:
-      - method: inspection
-        shows: A change that adds the new form leaves the old column or table in place, and a change that removes the old one says which earlier release stopped reading it.
-  database-036:
-    level: must
-    rule: Change a column's type, or rename or drop a column or table that the running release reads, only through the two releases in `database-035`.
-    reason: Each of these breaks the release that reads the old form, and a type change rewrites the table under an exclusive lock. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html)
-    verification:
-      - method: inspection
-        shows: For each `RENAME`, `DROP COLUMN`, `DROP TABLE`, or new `TYPE` in a migration, the code of the release that runs now doesn't read that column or table any more.
   database-037:
     level: must
     rule: Put an `UPDATE` or `DELETE` of existing rows in its own migration file, apart from schema changes.
@@ -253,12 +234,12 @@ x-afakt-rules:
         shows: A file whose `UPDATE` or `DELETE` touches existing rows has no `CREATE`, `ALTER`, or `DROP` beside it.
   database-038:
     level: must
-    rule: Keep a test that applies every migration to an empty database and then checks that the database is at the latest version and not dirty.
+    rule: Keep a test that applies every migration to an empty database and then checks that the database is at the latest version.
     reason: Each migration runs in order in the test before a deploy applies it.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
-        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file and isn't dirty, but without `AFAKT_TEST_POSTGRES` the test skips and still passes.
+        shows: After the store opens an empty database on the Postgres of the CI step `Run store contracts on Postgres 18`, it has the number of the last `.up.sql` file, but without `AFAKT_TEST_POSTGRES` the parts that need a database skip and the test still passes.
   database-039:
     level: must
     rule: Run the migration test on the Postgres major version that production runs, connected as a role without superuser.
@@ -342,7 +323,7 @@ x-afakt-rules:
   database-050:
     level: must
     rule: List each extension a database uses in ops provisioning, which creates it as the superuser with `CREATE EXTENSION <name> VERSION '<version>'`.
-    reason: "`pgvector`, `pgvectorscale`, `pg_textsearch` and Apache Graph Extension (AGE) all need a superuser to create, and migrations run as the owner role without one. [`CREATE EXTENSION`](https://www.postgresql.org/docs/19/sql-createextension.html)"
+    reason: "`pgvector`, `pgvectorscale`, `pg_textsearch` and Apache Graph Extension (AGE) all need a superuser to create, and migrations run as the owner role without one. [`CREATE EXTENSION`](https://www.postgresql.org/docs/18/sql-createextension.html)"
     verification:
       - method: inspection
         shows: Provisioning has an entry for each extension that a migration names, and creates it as the superuser with `CREATE EXTENSION` and a `VERSION`.
@@ -356,7 +337,7 @@ x-afakt-rules:
   database-052:
     level: must
     rule: Change an extension's version in one change that bumps the image's pin and runs `ALTER EXTENSION <name> UPDATE TO '<version>'` in provisioning.
-    reason: Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/19/sql-alterextension.html)
+    reason: Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/18/sql-alterextension.html)
     verification:
       - method: inspection
         shows: One pull request has both the new pin in the build of the image and an `ALTER EXTENSION` with the same version in provisioning.
@@ -428,11 +409,14 @@ x-afakt-rules:
       - method: inspection
         shows: No `CREATE INDEX` or `DROP INDEX` in a migration file has `CONCURRENTLY`, not even as the only statement of its file.
 x-afakt-retired-rules:
+  - database-028
   - database-031
   - database-032
+  - database-033
+  - database-035
+  - database-036
 x-afakt-exceptions:
   - "`database-020`: `secret_audit_events.secret_id` doesn't declare a foreign key, because an entry can precede its secret's record and remains after that record is gone."
-  - "`database-012`: a singleton `schema_info` table stores one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/database.md

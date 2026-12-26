@@ -60,6 +60,8 @@ None.
 
 At the deadline, the server logs an unresolved `provider-unreachable` fault for a silent provider. Look for status 504, reason `upstream-timeout`, and outcome `refused` in the `model request` line. A test with a simulated clock stalls the handshake, request write, or response head.
 
+The 4-minute-and-45-second limit includes the upload. A slow upload can leave the provider only seconds to answer, so this fault alone doesn't prove the provider is down.
+
 Claude Code can try again before showing an error. With its default ten retries, eleven attempts that each take 4 minutes and 45 seconds add up to about 55 minutes including pauses. That estimate differs from the earlier measurements below, taken with Claude Code 2.1.330 before the gateway returned a 504 for silence.
 
 | What the provider does | What Claude Code did |
@@ -106,8 +108,8 @@ Look at the provider's status page, and check the network of the computer with t
 
 If afakt refused the provider, waiting doesn't help:
 
-- **For an address,** look up `api.anthropic.com` on that computer. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
-- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt `api.anthropic.com` there.
+- **For an address,** look up the provider's name on that computer: `api.anthropic.com` for a `claude-code` profile, and `chatgpt.com` for a `codex` one. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
+- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt the provider's name there.
 
 ### Not built yet
 

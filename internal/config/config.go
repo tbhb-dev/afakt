@@ -13,11 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
@@ -29,9 +31,10 @@ type Config struct {
 
 	Folders Folders
 
-	Port   uint16
-	Source string
-	Server Server
+	Port       uint16
+	Source     string
+	WorkerName string
+	Server     Server
 
 	Version string
 
@@ -40,7 +43,13 @@ type Config struct {
 
 var _ error = (*fs.PathError)(nil)
 
-var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
+var (
+	errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
+	errWorkerName      = errors.New("--name must match ^[a-z][a-z0-9-]{0,62}$")
+	errWorkerTemporal  = errors.New("--name requires --temporal-address and --temporal-namespace")
+	errWorkerAddress   = errors.New("--name requires --temporal-address")
+	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
+)
 
 func defaults(defaultPort uint16) Config {
 	var paths Folders
@@ -53,8 +62,9 @@ func defaults(defaultPort uint16) Config {
 		WebhookSecretFile: "",
 		Version:           "",
 
-		Port:   defaultPort,
-		Source: "default",
+		Port:       defaultPort,
+		Source:     "default",
+		WorkerName: "",
 		Server: Server{
 			Socket:               "",
 			API:                  "127.0.0.1",
@@ -137,11 +147,32 @@ func (c *Config) load(
 	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
 	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
+	if name, ok := changed["name"]; ok {
+		invalid = c.loadWorkerName(invalid, name)
+	}
+
 	if invalid != nil {
 		return Config{}, invalid
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadWorkerName(invalid error, name string) error {
+	switch {
+	case !workload.ValidWorkerName(name):
+		return errors.Join(invalid, errWorkerName)
+	case c.TemporalAddress == "" && c.TemporalNamespace == "":
+		return errors.Join(invalid, errWorkerTemporal)
+	case c.TemporalAddress == "":
+		return errors.Join(invalid, errWorkerAddress)
+	case c.TemporalNamespace == "":
+		return errors.Join(invalid, errWorkerNamespace)
+	}
+
+	c.WorkerName = name
+
+	return invalid
 }
 
 func (l Loader) loadFolders(
@@ -159,10 +190,16 @@ func (l Loader) loadFolders(
 		return err
 	}
 
-	cfg.Folders, err = resolveFolders(lookup, cfg.Folders.Assets, false)
-	cfg.setSocket()
+	cfg.Folders, err = l.Folders.Resolve(lookup, cfg.Folders.Assets, false)
+	if err != nil {
+		return err //nolint:wrapcheck // The driver says which folder is missing.
+	}
 
-	return err
+	if cfg.Server.Socket == "" && slices.Contains(cfg.Server.UnauthenticatedBinds, "unix") {
+		cfg.Server.Socket = cfg.Folders.Socket
+	}
+
+	return nil
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {

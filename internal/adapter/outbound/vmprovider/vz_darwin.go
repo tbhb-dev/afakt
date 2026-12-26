@@ -66,7 +66,7 @@ func (plan boot) machine() (workload.Machine, error) {
 		return none, workload.ErrUnsupported
 	}
 
-	disks, diskArgs, err := plan.storage()
+	disks, diskArgs, err := plan.storage(scratchSize, workspaceSize)
 	if err != nil {
 		return none, err
 	}
@@ -314,9 +314,14 @@ func (plan *boot) run(
 	go func() { defer close(kept); exit.keep(over, ".") }()
 	defer func() { close(over); <-kept }() // After the guest's last report.
 
+	create, err := containerCreate(plan.Image, plan.Spec)
+	if err != nil {
+		return err
+	}
+
 	var config supervisor.Config
 
-	config.Host, config.Create = host, plan.Image.Container(plan.Spec.Command)
+	config.Host, config.Create = host, create
 	config.SignedIn = func() { room.signedIn.Store(true); discardSigned() }
 	config.Exited = exit.report
 
@@ -324,13 +329,11 @@ func (plan *boot) run(
 		config.OnAttach = attached.start
 	}
 
-	if plan.Model != nil {
-		end, err := connect(plan.Spec.Labels[idLabel], *plan.Model, &config)
-		if err != nil {
-			return err
-		}
-		defer end() // After the guest's session, and before the VM is destroyed.
+	end, err := plan.connect(connect, &config)
+	if err != nil {
+		return err
 	}
+	defer end() // After the guest's session, and before the VM is destroyed.
 
 	guest, err := supervisor.Start(ctx, vm.Guest(), config)
 	if err != nil {
@@ -345,7 +348,12 @@ func (plan *boot) run(
 	defer guest.Close()
 
 	if plan.Client != nil {
-		go attached.abandon(sender(guest), exit.ended)
+		first := workload.Terminate
+		if plan.Spec.Streams.Terminal != "" {
+			first = workload.Hangup
+		}
+
+		go attached.abandon(first, sender(guest), exit.ended)
 	}
 
 	room.router, err = control.NewRouter(guest, slog.Default())
@@ -386,6 +394,7 @@ func sign(spec *workload.Machine) (*guestconn.Host, error) {
 // discardSigned empties and deletes the initramfs that has the guest's key.
 func discardSigned() {
 	err := guestconn.DiscardInitrd(filepath.Join(bootDir, signedInitrd))
+	// ast-grep-ignore: fault-handling-002 -- The key works for one sign-in only, and later cleanup tries again.
 	if err != nil {
 		slog.Error("the guest's key wasn't deleted", "reason", err)
 	}
@@ -576,13 +585,18 @@ func awaitEnd(
 	return none, false
 }
 
-func (plan boot) storage() ([]workload.Disk, string, error) {
+func (plan boot) storage(scratchBytes, workBytes int64) ([]workload.Disk, string, error) {
 	var disks []workload.Disk
 
 	var diskArgs strings.Builder
 
 	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
 		path, err := plan.clone(serial)
+		if err != nil {
+			return nil, "", err
+		}
+
+		err = plan.growCopy(serial, path, scratchBytes, workBytes)
 		if err != nil {
 			return nil, "", err
 		}
@@ -610,6 +624,37 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 	disks = append(disks, workload.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
 
 	return disks, diskArgs.String(), nil
+}
+
+func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) error {
+	switch serial {
+	case scratchDisk:
+		return growDisk(path, scratchBytes)
+	case workDisk:
+		format, err := plan.formatsWork(path)
+		if err != nil || !format {
+			return err
+		}
+
+		return growDisk(path, workBytes)
+	default:
+		return nil
+	}
+}
+
+// growDisk enlarges a sparse disk file to size bytes if it is smaller. It
+// never shrinks a disk.
+func growDisk(path string, size int64) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if info.Size() >= size {
+		return nil
+	}
+
+	return errors.Join(os.Truncate(path, size))
 }
 
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc, fence *authority) {

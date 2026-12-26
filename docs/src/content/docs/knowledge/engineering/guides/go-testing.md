@@ -57,11 +57,19 @@ When a model finds a way for progress to stop, keep its counterexample. It's oft
 
 Bazel runs the generated cases and the seeds of each fuzz target like any other test. When one of them fails, reduce the input and add it as a regression case.
 
+Seeds find nothing new. For that, a job on `main` fuzzes each target for a minute every night, and when one fails, the artifact `fuzz-failures` of that run has the input, and a file `repeat.txt` with the command that runs it again.
+
+You can do the same for one test file. The first argument is the folder for the findings:
+
+```sh
+BAZEL=bazelisk .github/fuzz.sh /tmp/fuzz internal/support/wire/wire_test.go
+```
+
 ## Start the built program
 
 1. Add the binary to the `data` of the `go_test` target.
 2. Find it through `runfiles`.
-3. Start it with `testscript`, with a home folder, environment, and `PATH` of its own.
+3. Start it with a home folder, environment, and `PATH` of its own. Use `testscript` for a test that runs commands one after another and compares what they print. Use `os/exec` if a script can't do it, such as when the test kills the program in the middle of a migration.
 4. Compare each output stream and the exit status with what you expect.
 
 If the program calls another one, build a small helper and put it on that `PATH`.
@@ -77,6 +85,18 @@ If someone imports a shared fake into production code by mistake, Bazel refuses 
 ## Control time
 
 In a `synctest` bubble, time moves only when every goroutine waits. Check that nothing happens before the deadline, and that the effect is there when it passes. Call `synctest.Wait()` before you look at what other goroutines did. The Go blog has [an introduction](https://go.dev/blog/testing-time).
+
+## Look for data races
+
+A job runs the Go tests with the race detector on `main`. No pull request does, so run it yourself when you change code with goroutines:
+
+```sh
+bazelisk test --config=race //internal/guest/rpc:all
+```
+
+The detector sees only what happens in that run. If a race depends on timing, add `--runs_per_test=20`.
+
+A test with `pure = "on"` in its `BUILD.bazel` runs without the detector, because that needs cgo. The job also leaves out the targets that `.github/workflows/race.yml` names, each with the reason.
 
 ## Reach every condition of the domain
 
@@ -99,7 +119,7 @@ find -L "$(bazelisk info --config=cover bazel-testlogs)" -name go.cover -exec ca
 .bazel-bin/cmd/af/af_/af pr coverage "$base" "$profile"
 ```
 
-Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. Write a test for each block on its list.
+Each test writes a `go.cover` file. The last command compares these files with the lines that changed since `base`. If ten or more of them can run, write tests until at least 80% do.
 
 On a Mac, these commands leave out the tests that use cgo. `bazelisk run //cmd/af -- pr check` counts them too.
 
@@ -129,3 +149,14 @@ The check fails on some markers:
 - One under `internal/domain`
 
 It also lists each marker that the pull request adds or changes. A reviewer then judges the reason.
+
+## Build afakt inside a local workload
+
+`test/self-build/self-build.sh` clones the public repository inside a new local workload and installs `bazelisk` from `mise.lock` after checking its SHA-256 checksum. Then it builds `//cmd/afakt` and runs `version`. Each step prints its name first. The exit status is the build's. Because it passes `--rm`, the workload deletes itself even after Ctrl-C. It isn't in `bazel test //...` since it needs a Mac, a signed `afakt`, network access, and minutes to run.
+
+Pass up to two optional arguments: the `afakt` program (default: `afakt`) and the branch or commit (default: `main`).
+
+```sh
+test/self-build/self-build.sh
+test/self-build/self-build.sh /path/to/afakt main
+```

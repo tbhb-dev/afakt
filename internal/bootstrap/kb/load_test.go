@@ -78,6 +78,7 @@ func write(t *testing.T, root, name, content string) {
 		t.Fatal(err)
 	}
 
+	//nolint:gosec // Each test names its own files.
 	err = os.WriteFile(file, []byte(content), 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +153,46 @@ func requirePage(t *testing.T, corpus *model.Corpus, name string) *model.Page {
 	}
 
 	return page
+}
+
+//nolint:paralleltest // Git configuration is isolated through the environment.
+func TestCitationSnapshots(t *testing.T) {
+	root := repository(t)
+	writeSchemas(t, root)
+	write(t, root, source, "---\ntype: Guide\n---\nSee `topic-001`.\n")
+
+	const (
+		topic   = "docs/src/rules/topic.yaml"
+		active  = "type: Rules\nx-afakt-rules-status: approved\nx-afakt-rules: {topic-001: {}}\n"
+		retired = "type: Rules\nx-afakt-rules-status: retired\nx-afakt-retired-rules: [topic-001]\n"
+	)
+
+	write(t, root, topic, active)
+	git(t, root, "add", ".")
+	git(t, root, "commit", "-qm", "active")
+	write(t, root, topic, retired)
+	git(t, root, "add", topic)
+	write(t, root, topic, active)
+
+	for _, staged := range []bool{false, true, false} {
+		report, _, base, err := kb.Load(t.Context(), root, "", "HEAD", staged, []string{topic}, nil)
+		if err != nil || base == nil {
+			t.Fatalf("load: %v", err)
+
+			return
+		}
+
+		if requirePage(t, base, topic).Status() != "approved" {
+			t.Fatal("the base topic changed")
+		}
+
+		want := map[string]kblint.Name{}
+		if staged {
+			want[source] = "rule.invalid-citation"
+		}
+
+		checkFindings(t, report, want)
+	}
 }
 
 //nolint:paralleltest // Git configuration is isolated through the environment.

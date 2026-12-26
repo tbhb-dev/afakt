@@ -7,13 +7,17 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -111,8 +115,6 @@ func (g *guest) health(t *testing.T, result *guestv1.HealthResult) chan error {
 	return done
 }
 
-const healthy = `{"jsonrpc":"2.0","id":"ID","result":{"uptime_ms":2}}`
-
 // Answers come out of order, late, never and twice.
 func TestAnswers(t *testing.T) {
 	t.Parallel()
@@ -152,10 +154,15 @@ func TestAnswers(t *testing.T) {
 
 		machine.send(t, late, healthy)
 
+		if machine.reason() != nil {
+			t.Fatal("a first late answer ended the session")
+		}
+
 		machine.send(t, late, healthy)
 
-		if machine.reason() != nil {
-			t.Error("a late or a second answer ended the session")
+		err = machine.reason()
+		if !errors.Is(err, guestconn.ErrViolation) || !guestconn.IsViolation(err) {
+			t.Errorf("a second late answer: %v", err)
 		}
 	})
 }
@@ -212,6 +219,115 @@ func (g *guest) canceled(t *testing.T, id string) {
 	}
 }
 
+// checkCallTimeout runs one syncClock or health call and asserts that it either
+// answers just before want or times out at want, without $/cancelRequest.
+func checkCallTimeout(
+	t *testing.T, run *rapid.T, method string, meta *guestv1.Meta,
+	caller, want time.Duration, answer bool,
+) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := commanded(t)
+
+		ctx, cancel := context.WithTimeout(t.Context(), caller)
+		defer cancel()
+
+		var params any = guestv1.HealthParams{UnderscoreMeta: meta}
+
+		reply := healthy
+
+		if method == "syncClock" {
+			params = guestv1.SyncClockParams{UnderscoreMeta: meta, Now: "2026-01-02T03:04:05Z"}
+			reply = `{"jsonrpc":"2.0","id":"ID","result":{}}`
+		}
+
+		began := time.Now()
+		done := machine.call(ctx, method, params)
+		callID := machine.receive(t)
+
+		if answer {
+			time.Sleep(want - time.Millisecond)
+			machine.send(t, callID, reply)
+
+			err := <-done
+			if err != nil {
+				run.Fatalf("%s answered before %v: %v", method, want, err)
+			}
+
+			return
+		}
+
+		err := <-done
+		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != want {
+			run.Fatalf("%s after %v (want %v): %v", method, time.Since(began), want, err)
+		}
+
+		// Only exec sends a cancel notice, so the guest reads the next request.
+		machine.health(t, nil)
+
+		next, err := shared.ReadMessage(machine.from)
+		if err != nil || !strings.Contains(string(next), `"method":"health"`) {
+			run.Fatalf("after the timeout of %s: %s: %v", method, next, err)
+		}
+	})
+}
+
+func drawClockTimeout(run *rapid.T) (*guestv1.Meta, time.Duration) {
+	want := 2 * time.Second
+
+	switch rapid.IntRange(0, 5).Draw(run, "kind") {
+	case 0: // nil _meta
+		return nil, want
+	case 1: // empty _meta
+		return new(guestv1.Meta), want
+	case 2: // zero
+		return &guestv1.Meta{TimeoutMs: new(0)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 3: // negative (invalid)
+		neg := rapid.IntRange(-5000, -1).Draw(run, "neg")
+
+		return &guestv1.Meta{TimeoutMs: new(neg)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	case 4: // above ceiling (invalid)
+		over := rapid.IntRange(5001, 20000).Draw(run, "over")
+
+		return &guestv1.Meta{TimeoutMs: new(over)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	default: // valid positive within ceiling
+		ms := rapid.IntRange(1, 5000).Draw(run, "ms")
+		want = time.Duration(ms)*time.Millisecond + time.Second
+
+		return &guestv1.Meta{TimeoutMs: new(ms)}, want //nolint:exhaustruct_v5 // only timeout_ms
+	}
+}
+
+// TestCallTimeout checks that syncClock honors valid _meta.timeout_ms values
+// up to the five-second ceiling, while health ignores _meta.timeout_ms and an
+// earlier caller deadline still wins.
+func TestCallTimeout(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		meta, want := drawClockTimeout(run)
+
+		caller := time.Minute
+
+		if rapid.Bool().Draw(run, "shortCaller") {
+			ms := rapid.IntRange(10, int(want.Milliseconds())-1).Draw(run, "caller")
+			caller = time.Duration(ms) * time.Millisecond
+			want = caller
+		}
+
+		checkCallTimeout(
+			t, run, "syncClock", meta, caller, want, rapid.Bool().Draw(run, "answer"),
+		)
+	})
+
+	// Health ignores _meta.timeout_ms and keeps its 2-second host limit.
+	//nolint:exhaustruct_v5 // only timeout_ms
+	checkCallTimeout(
+		t, nil, "health", &guestv1.Meta{TimeoutMs: new(5000)}, time.Minute, 2*time.Second, false,
+	)
+}
+
 // The grace period of a shutdown comes on top of its time limit.
 func TestShutdownGrace(t *testing.T) {
 	t.Parallel()
@@ -221,14 +337,12 @@ func TestShutdownGrace(t *testing.T) {
 		began, grace := time.Now(), 5000
 		done := machine.call(t.Context(), "shutdown",
 			guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: &grace})
-		callID := machine.receive(t)
+		machine.receive(t)
 
 		err := <-done
 		if !errors.Is(err, guestconn.ErrNoAnswer) || time.Since(began) != 16*time.Second {
 			t.Errorf("shutdown after %v: %v", time.Since(began), err)
 		}
-
-		machine.canceled(t, callID)
 	})
 }
 
@@ -239,12 +353,12 @@ func TestCancel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		done := machine.call(ctx, "health", struct{}{})
+		done := machine.call(ctx, "exec", struct{}{})
 		callID := machine.receive(t)
 
 		go cancel()
 
-		machine.send(t, callID, healthy)
+		machine.send(t, callID, executed)
 
 		err := <-done
 		if (err != nil && !errors.Is(err, context.Canceled)) || machine.reason() != nil {
@@ -290,7 +404,7 @@ func TestLateAnswers(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 		}
 
-		// This one fills the window, so the notices for the last ones have to wait.
+		// This request and the health checks fit in the window without a reader.
 		limited, cancel := context.WithTimeout(t.Context(), 11*time.Second)
 		defer cancel()
 
@@ -301,12 +415,15 @@ func TestLateAnswers(t *testing.T) {
 
 		unanswered(t, calls)
 
-		if kept := machine.control.Kept(); kept != 0 {
-			t.Error("kept:", kept)
-		}
-
 		for range 200 {
 			machine.send(t, machine.receive(t), healthy)
+		}
+
+		synctest.Wait()
+
+		if kept, left := machine.control.Kept(), machine.control.Abandoned(); kept != 0 ||
+			left != 0 {
+			t.Errorf("kept %d, abandoned %d", kept, left)
 		}
 
 		next := health()
@@ -396,9 +513,12 @@ func TestStalledMessage(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := commanded(t)
-		// An answer of 78 bytes that nobody waits for.
-		message := "\x00\x00\x00N" +
-			strings.ReplaceAll(healthy, "ID", "c_00000000000000000000000000")
+		never := machine.health(t, nil)
+		late := machine.receive(t)
+		machine.waitErr(t, never, guestconn.ErrNoAnswer)
+
+		// A 78-byte late answer to a real abandoned call.
+		message := "\x00\x00\x00N" + strings.ReplaceAll(healthy, "ID", late)
 		_, begun := io.WriteString(machine.sender, message[:5])
 
 		time.Sleep(time.Hour)
@@ -525,8 +645,10 @@ func TestCallWaits(t *testing.T) {
 		<-machine.control.Done()
 
 		err = <-machine.call(t.Context(), "container.start", started)
-		if kept := machine.control.Kept(); kept != 0 || !errors.Is(err, guestconn.ErrNotSent) {
-			t.Errorf("after the end: %v, kept: %d", err, kept)
+
+		kept, left := machine.control.Kept(), machine.control.Abandoned()
+		if kept != 0 || left != 0 || !errors.Is(err, guestconn.ErrNotSent) {
+			t.Errorf("after the end: %v, kept: %d, abandoned: %d", err, kept, left)
 		}
 	})
 }
@@ -635,38 +757,418 @@ func TestExitBeforeDone(t *testing.T) {
 	})
 }
 
-// Answers that no call waits for are dropped, at 100 a second and with bursts of
-// 200.
-func TestDroppedAnswers(t *testing.T) {
+const (
+	healthy      = `{"jsonrpc":"2.0","id":"ID","result":{"uptime_ms":2}}`
+	clockOK      = `{"jsonrpc":"2.0","id":"ID","result":{}}`
+	methodHealth = "health"
+	methodClock  = "syncClock"
+	actAbandon   = "abandon"
+	actReply     = "reply"
+)
+
+func violationProblem(peer *guest, msg string) string {
+	err := peer.reason()
+	if !errors.Is(err, guestconn.ErrViolation) || !guestconn.IsViolation(err) {
+		return fmt.Sprintf("%s: reason = %v, want ErrViolation", msg, err)
+	}
+
+	return ""
+}
+
+func (g *guest) waitErr(t *testing.T, done chan error, want error) {
+	t.Helper()
+
+	if err := <-done; !errors.Is(err, want) { //nolint:noinlineerr // test assertion
+		t.Fatalf("got %v, want %v", err, want)
+	}
+}
+
+func (g *guest) abandonHealth(t *testing.T) string {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := g.call(ctx, methodHealth, guestv1.HealthParams{UnderscoreMeta: nil})
+	callID := g.receive(t)
+
+	cancel()
+	g.waitErr(t, done, guestconn.ErrNoAnswer)
+
+	return callID
+}
+
+// TestLongPauseHealthChecks keeps a session across an hour of 5-second health
+// checks sent while the guest holds off reading, then answers them in a burst.
+//
+//nolint:cyclop,gocognit // linear test script inside synctest.Test
+func TestLongPauseHealthChecks(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine := commanded(t)
-		drop := func(count int) {
-			for range count {
-				machine.send(t, "c_00000000000000000000000000", healthy)
+		machine := start(t)
+		machine.window = 208 << 10
+		sender, from := machine.command(t)
+		peer := &guest{machine, <-machine.control, sender, from}
+
+		const total = 720
+
+		var sent, unsent int
+
+		calls := make([]chan error, total)
+
+		for idx := range total {
+			calls[idx] = peer.health(t, nil)
+
+			time.Sleep(5 * time.Second)
+		}
+
+		synctest.Wait()
+
+		for _, done := range calls {
+			switch err := <-done; {
+			case errors.Is(err, guestconn.ErrNoAnswer):
+				sent++
+			case errors.Is(err, guestconn.ErrNotSent):
+				unsent++
 			}
 		}
 
-		drop(200)
-		time.Sleep(2 * time.Second) // all of the burst comes back
-		drop(200)
-
-		for range 300 {
-			time.Sleep(10 * time.Millisecond)
-			drop(1)
+		if sent != total || unsent != 0 || peer.control.Abandoned() != total {
+			t.Fatalf("sent=%d unsent=%d abandoned=%d", sent, unsent, peer.control.Abandoned())
 		}
 
-		reason := machine.reason()
-		if reason != nil {
-			t.Fatal("within the limit:", reason)
+		for range total {
+			peer.send(t, peer.receive(t), healthy)
 		}
 
-		drop(1)
+		synctest.Wait()
 
-		reason = machine.reason()
-		if !errors.Is(reason, guestconn.ErrLimit) {
-			t.Error("past the limit:", reason)
+		if peer.reason() != nil || peer.control.Kept() != 0 || peer.control.Abandoned() != 0 {
+			t.Fatalf("kept=%d abandoned=%d", peer.control.Kept(), peer.control.Abandoned())
+		}
+
+		next := peer.health(t, new(guestv1.HealthResult))
+		peer.send(t, peer.receive(t), healthy)
+
+		if err := errors.Join(<-next, peer.reason()); err != nil { //nolint:noinlineerr // test
+			t.Error(err)
+		}
+	})
+}
+
+func playUnknown(t *testing.T, peer *guest, kind string) {
+	t.Helper()
+
+	switch kind {
+	case "unknown ULID":
+		peer.send(t, "c_00000000000000000000000000", healthy)
+	case "forgotten ID":
+		for range 2 {
+			peer.call(t.Context(), execute, []string{strings.Repeat("a", 40<<10)})
+		}
+
+		synctest.Wait()
+
+		before := peer.control.PendingIDs()
+		ctx, cancel := context.WithCancel(t.Context())
+		done := peer.call(ctx, methodHealth, struct{}{})
+
+		synctest.Wait()
+
+		extra := slices.DeleteFunc(peer.control.PendingIDs(), func(id string) bool {
+			return slices.Contains(before, id)
+		})
+
+		cancel()
+		peer.waitErr(t, done, guestconn.ErrNotSent)
+		peer.send(t, extra[0], healthy)
+	case "second on-time":
+		done := peer.health(t, new(guestv1.HealthResult))
+		callID := peer.receive(t)
+		peer.send(t, callID, healthy)
+		peer.waitErr(t, done, nil)
+		peer.send(t, callID, healthy)
+	case "second late":
+		callID := peer.abandonHealth(t)
+		peer.send(t, callID, healthy)
+
+		if peer.reason() != nil {
+			t.Fatal("first late answer ended session")
+		}
+
+		peer.send(t, callID, healthy)
+	}
+}
+
+func TestUnknownAnswersEndSession(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []string{"unknown ULID", "forgotten ID", "second on-time", "second late"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				peer := commanded(t)
+				playUnknown(t, peer, kind)
+
+				if problem := violationProblem(peer, kind); problem != "" {
+					t.Error(problem)
+				}
+			})
+		})
+	}
+}
+
+//nolint:cyclop,gocognit // linear test loop inside synctest.Test
+func checkEviction(t *testing.T, limit, steps, pick int) string {
+	t.Helper()
+
+	var wrong string
+
+	synctest.Test(t, func(t *testing.T) {
+		peer := commanded(t)
+		interleave := limit < 4096
+
+		if interleave {
+			peer.control.SetAbandonedLimit(limit)
+		}
+
+		var retained, evicted []string
+
+		for step := range steps {
+			retained = append(retained, peer.abandonHealth(t))
+			if len(retained) > limit {
+				evicted, retained = append(evicted, retained[0]), retained[1:]
+			}
+
+			if got := peer.control.Abandoned(); got != len(retained) || got > limit {
+				wrong = fmt.Sprintf("step %d: abandoned=%d want=%d", step, got, len(retained))
+
+				return
+			}
+
+			if interleave && step%3 == 0 && len(retained) > 1 {
+				idx := (pick + step) % len(retained)
+				peer.send(t, retained[idx], healthy)
+				retained = slices.Delete(retained, idx, idx+1)
+
+				synctest.Wait()
+			}
+		}
+
+		for _, callID := range retained {
+			peer.send(t, callID, healthy)
+		}
+
+		synctest.Wait()
+
+		if peer.reason() != nil || peer.control.Abandoned() != 0 {
+			wrong = fmt.Sprintf("after retained: abandoned=%d", peer.control.Abandoned())
+
+			return
+		}
+
+		if len(evicted) > 0 {
+			peer.send(t, evicted[pick%len(evicted)], healthy)
+			wrong = violationProblem(peer, "evicted")
+		}
+	})
+
+	return wrong
+}
+
+// TestAbandonedLimit checks the 4,096-entry bound and FIFO eviction order.
+func TestAbandonedLimit(t *testing.T) {
+	t.Parallel()
+
+	t.Run("4097", func(t *testing.T) {
+		t.Parallel()
+
+		if wrong := checkEviction(t, 4096, 4097, 0); wrong != "" {
+			t.Error(wrong)
+		}
+	})
+
+	t.Run("eviction order", func(t *testing.T) {
+		t.Parallel()
+
+		rapid.Check(t, func(run *rapid.T) {
+			limit := rapid.IntRange(2, 8).Draw(run, "limit")
+			steps := rapid.IntRange(limit+1, limit+10).Draw(run, "steps")
+			pick := rapid.IntRange(0, 1000).Draw(run, "pick")
+
+			if wrong := checkEviction(t, limit, steps, pick); wrong != "" {
+				run.Fatal(wrong)
+			}
+		})
+	})
+}
+
+type modelCall struct {
+	id, method string
+	done       chan error
+	cancel     context.CancelFunc
+}
+
+type lateModel struct {
+	t      *testing.T
+	peer   *guest
+	paused bool
+	unread int
+
+	pending                       []modelCall
+	abandoned, answered, lateDone []string
+}
+
+func (m *lateModel) step(action string, pick int) {
+	switch action {
+	case "call":
+		m.sendCall(pick)
+	case "pause":
+		m.paused = true
+	case "resume":
+		m.paused = false
+
+		for range m.unread {
+			m.abandoned = append(m.abandoned, m.peer.receive(m.t))
+		}
+
+		m.unread = 0
+	case actAbandon, actReply:
+		m.finishPending(pick, action == actAbandon)
+	case "late":
+		if len(m.abandoned) > 0 {
+			idx := pick % len(m.abandoned)
+			m.peer.send(m.t, m.abandoned[idx], healthy)
+			m.lateDone = append(m.lateDone, m.abandoned[idx])
+			m.abandoned = slices.Delete(m.abandoned, idx, idx+1)
+		}
+	}
+}
+
+func (m *lateModel) sendCall(pick int) {
+	method := [3]string{methodHealth, execute, methodClock}[pick%3]
+	params := any(guestv1.HealthParams{UnderscoreMeta: nil})
+
+	switch method {
+	case execute:
+		params = struct{}{}
+	case methodClock:
+		//nolint:exhaustruct_v5 // no _meta
+		params = guestv1.SyncClockParams{Now: "2026-01-02T03:04:05Z"}
+	}
+
+	ctx, cancel := context.WithCancel(m.t.Context())
+	m.t.Cleanup(cancel)
+
+	done := m.peer.call(ctx, method, params)
+
+	synctest.Wait()
+
+	if m.paused {
+		cancel()
+		synctest.Wait()
+
+		if errors.Is(<-done, guestconn.ErrNoAnswer) {
+			m.unread++
+		}
+
+		return
+	}
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, guestconn.ErrNotSent) {
+			m.t.Errorf("call: %v", err)
+		}
+	default:
+		m.pending = append(m.pending, modelCall{m.peer.receive(m.t), method, done, cancel})
+	}
+}
+
+func (m *lateModel) finishPending(pick int, abandon bool) {
+	if len(m.pending) == 0 {
+		return
+	}
+
+	idx := pick % len(m.pending)
+	item := m.pending[idx]
+	m.pending = slices.Delete(m.pending, idx, idx+1)
+
+	if abandon {
+		item.cancel()
+		synctest.Wait()
+		m.peer.waitErr(m.t, item.done, guestconn.ErrNoAnswer)
+		m.abandoned = append(m.abandoned, item.id)
+
+		return
+	}
+
+	reply := map[string]string{execute: executed, methodClock: clockOK, methodHealth: healthy}
+	m.peer.send(m.t, item.id, reply[item.method])
+	m.peer.waitErr(m.t, item.done, nil)
+	m.answered = append(m.answered, item.id)
+}
+
+func (m *lateModel) finish(fault string, pick int) string {
+	m.step("resume", 0)
+	synctest.Wait()
+
+	if m.peer.reason() != nil || m.peer.control.Abandoned() != len(m.abandoned) {
+		return fmt.Sprintf("prefix: reason=%v abandoned=%d want=%d",
+			m.peer.reason(), m.peer.control.Abandoned(), len(m.abandoned))
+	}
+
+	for len(m.pending) > 0 {
+		m.finishPending(0, false)
+	}
+
+	for len(m.abandoned) > 0 {
+		m.step("late", 0)
+	}
+
+	synctest.Wait()
+
+	if m.peer.reason() != nil || m.peer.control.Abandoned() != 0 {
+		return fmt.Sprintf("after drain: abandoned=%d", m.peer.control.Abandoned())
+	}
+
+	choices := map[string][]string{
+		"unknown": {"c_00000000000000000000000000"}, "dup-ontime": m.answered, "dup-late": m.lateDone,
+	}[fault]
+	if len(choices) > 0 {
+		m.peer.send(m.t, choices[pick%len(choices)], healthy)
+
+		return violationProblem(m.peer, fault)
+	}
+
+	return ""
+}
+
+// TestLateAndUnknownAnswers checks call, pause, reply, and fault sequences.
+func TestLateAndUnknownAnswers(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		ops := rapid.SliceOfN(rapid.SampledFrom(
+			[]string{"call", "pause", "resume", actAbandon, actReply, "late"},
+		), 4, 24).Draw(run, "ops")
+		fault := rapid.SampledFrom([]string{"none", "unknown", "dup-ontime", "dup-late"}).
+			Draw(run, "fault")
+		pick := rapid.IntRange(0, 1000).Draw(run, "pick")
+
+		var wrong string
+
+		synctest.Test(t, func(t *testing.T) {
+			model := &lateModel{t: t, peer: commanded(t)} //nolint:exhaustruct_v5 // starts empty
+			for idx, op := range ops {
+				model.step(op, pick+idx)
+			}
+
+			wrong = model.finish(fault, pick)
+		})
+
+		if wrong != "" {
+			run.Fatal(wrong)
 		}
 	})
 }
@@ -717,7 +1219,7 @@ func TestManyCommands(t *testing.T) {
 		machine := commanded(t)
 
 		for turn := range 1000 {
-			time.Sleep(10 * time.Millisecond) // within the limit on dropped answers
+			time.Sleep(10 * time.Millisecond) // stay within the limit on new streams
 
 			ctx, cancel := context.WithCancel(t.Context())
 			machine.call(ctx, "container.start", started)
@@ -726,7 +1228,6 @@ func TestManyCommands(t *testing.T) {
 			switch turn % 3 {
 			case 0:
 				machine.send(t, callID, accepted)
-				machine.send(t, callID, refused) // a second reply, so the exit still comes
 				machine.send(t, callID, exited)
 				<-machine.exited
 			case 1:

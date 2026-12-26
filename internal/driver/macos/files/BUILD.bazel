@@ -10,6 +10,7 @@ go_library(
     name = "files",
     srcs = [
         "files_darwin.go",
+        "locks_darwin.go",
         "private_darwin.go",
         "sparse_darwin.go",
     ],

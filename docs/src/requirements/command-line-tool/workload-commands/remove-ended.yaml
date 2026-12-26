@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maka347hemea7pqxk6vy8x6c
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person asks to remove the workloads that have ended by themselves
+  when: a person asks to remove the workloads that have ended by themselves, and no others
   system: workload commands
   shall: delete each workload whose main command has ended by itself, and leave all others alone
 x-afakt-reason: Old workloads fill up the disk unless someone deletes each one by hand. A lost one, or one that somebody stopped, can have the only copy of someone's work.

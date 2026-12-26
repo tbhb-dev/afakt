@@ -6,10 +6,13 @@ package afaktup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/mod/semver"
 
@@ -19,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/app/update"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
@@ -46,8 +50,11 @@ func Published(root []byte) Source {
 	}
 }
 
-// New returns the use cases for the user in the environment.
-func New(source Source, environment programs.Lookup) (update.Updater, error) {
+// New returns the use cases for the user in the environment. notice gets what a
+// person should know while a command runs.
+func New(
+	source Source, environment programs.Lookup, notice func(string),
+) (update.Updater, error) {
 	var updater update.Updater
 
 	folders, err := host.Driver{}.Folders(environment)
@@ -56,15 +63,42 @@ func New(source Source, environment programs.Lookup) (update.Updater, error) {
 	}
 
 	inst := installation.New(folders, host.Driver{})
-	updater.Programs = installed{inst}
-	updater.Releases = list{source, inst}
+	here := installed{inst, notice}
+	updater.Programs, updater.Folders = here, here
+	updater.Releases = list{source, inst, notice}
+	updater.State = stateFile{filepath.Join(inst.State(), "last-run.json")}
+	updater.Now = time.Now
 
 	return updater, nil
+}
+
+// stateFile keeps the record of the last run.
+type stateFile struct{ path string }
+
+// Load returns an empty record for one that can't be read or makes no sense, so
+// that no file on an unattended host can stop the updates.
+func (s stateFile) Load() update.Record {
+	var saved, none update.Record
+
+	data, err := os.ReadFile(s.path)
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Failures < 0 {
+		return none
+	}
+
+	return saved
+}
+
+func (s stateFile) Save(record update.Record) error {
+	data, err := json.Marshal(record)
+
+	return errors.Join(err, fileshost.New().MakePrivate(filepath.Dir(s.path)),
+		files.Replace(s.path, data))
 }
 
 type list struct {
 	source Source
 	inst   installation.Installation
+	notice func(string)
 }
 
 //nolint:ireturn // As the port does.
@@ -113,10 +147,101 @@ func (r release) Verify(ctx context.Context) error {
 		filepath.Join(r.from.inst.State(), "sigstore"))
 }
 
-type installed struct{ installation.Installation }
+func (r release) Install(ctx context.Context) error {
+	const megabyte = 1_000_000
 
-//nolint:wrapcheck // The use case wraps it.
-func (i installed) Current() (string, error) { return i.Linked(installation.Current) }
+	platform := host.Driver{}.Platform()
+	r.from.notice(fmt.Sprintf("downloading %s (%d MB)",
+		r.listed.Version, r.listed.Platforms[platform].Size/megabyte))
 
-//nolint:wrapcheck // The use case wraps it.
-func (i installed) Updater() (string, error) { return i.Linked(installation.Updater) }
+	folder, err := r.from.inst.Staging()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	// Also after a failure, so that a full disk gets its space back.
+	defer func() { _ = os.RemoveAll(folder) }()
+
+	path := filepath.Join(folder, "bundle")
+	fetcher := bundlefetch.Fetcher{Transport: r.from.source.Transport}
+
+	err = fetcher.Archive(ctx, r.listed, platform, path)
+	if err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+
+	archive, err := os.Open(path) //nolint:gosec // In the installation's own folder.
+	if err == nil {
+		err = errors.Join(r.from.inst.Add(r.listed.Version, archive), archive.Close())
+	}
+
+	return errors.Join(err)
+}
+
+type installed struct {
+	installation.Installation
+
+	notice func(string)
+}
+
+func (i installed) Lock(ctx context.Context) (func(), error) {
+	//nolint:wrapcheck // The use case wraps it.
+	return i.Installation.Lock(ctx, func() { i.notice("waiting for another afaktup") })
+}
+
+func (i installed) Clean(next string) {
+	_, err := i.Staging()
+
+	err = errors.Join(err, i.Installation.Clean(next))
+	if err != nil {
+		i.notice("warning: " + err.Error())
+	}
+}
+
+func (i installed) UseCurrent(ctx context.Context, version string) error {
+	err := i.TryPrograms(ctx, version)
+	if err == nil {
+		err = i.Use(installation.Current, version)
+	}
+
+	return errors.Join(err)
+}
+
+func (i installed) UseUpdater(ctx context.Context, version string) error {
+	err := i.TryCheck(ctx, version)
+	if err == nil {
+		err = i.Use(installation.Updater, version)
+	}
+
+	return errors.Join(err)
+}
+
+func (i installed) LinkCommands() error {
+	err := i.Installation.LinkCommands()
+
+	hidden := i.Hidden(os.Getenv("PATH"))
+	if err == nil && hidden != "" {
+		i.notice("warning: " + hidden)
+	}
+
+	return errors.Join(err)
+}
+
+func (i installed) Current() (string, error) { return i.linked(installation.Current) }
+
+func (i installed) Updater() (string, error) { return i.linked(installation.Updater) }
+
+// linked returns nothing if link doesn't lead to its version in this installation, as
+// after a move of the home folder. The next install then repairs the link.
+func (i installed) linked(link string) (string, error) {
+	version, err := i.Linked(link)
+	// Without one of the two folders, they aren't the same.
+	target, _ := os.Stat(filepath.Join(i.Root, link))
+	folder, _ := os.Stat(i.Folder(version))
+
+	if err != nil || !os.SameFile(target, folder) {
+		return "", errors.Join(err)
+	}
+
+	return version, nil
+}

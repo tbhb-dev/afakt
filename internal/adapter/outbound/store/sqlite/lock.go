@@ -12,13 +12,15 @@ import (
 	"sync/atomic"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const maxSymlinkHops = 16
 
 // LockServer takes the lock that keeps a second server off the database file at
-// path. It's the system's lock on a file beside the database.
+// path. It's the system's lock on a file beside the database, which doesn't have to
+// exist.
 func LockServer(path string) (*ServerLock, error) {
 	beside, err := lockPath(path)
 	if err != nil {
@@ -30,9 +32,10 @@ func LockServer(path string) (*ServerLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	lock, err := files.TryLock(beside, files.Exclusive)
+	lock, err := host.New().TryLock(beside, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
-		return nil, fmt.Errorf("%w (%s)", port.ErrServerRunning, beside)
+		return nil, fmt.Errorf("%w: another afakt server uses the folder %s",
+			port.ErrServerRunning, filepath.Dir(beside))
 	}
 
 	if err != nil {
@@ -44,7 +47,7 @@ func LockServer(path string) (*ServerLock, error) {
 
 // ServerLock is a [port.ServerLock].
 type ServerLock struct {
-	lock     *files.Lock
+	lock     files.Lock
 	path     string
 	released atomic.Bool
 }

@@ -13,6 +13,16 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: For the commits of the pull request, `git log --no-merges --format='%an <%ae> -> %cn <%ce>'` prints only lines that `ALLOWED_PAIRS` in `rules/lint/private/commit_identity.bzl` has.
+  commit-identity-002:
+    level: must
+    rule: Include the agent identity trailers from the [commit identity guide](../../content/docs/knowledge/engineering/guides/commit-identity.md) in every non-merge commit with `agent@tonyburns.net` as author or committer, and omit `Signed-off-by` and `Co-authored-by` lines from those commits.
+    reason: Reviewers and tools can trace which harness, model, and tool produced each commit.
+    verification:
+      - method: test
+        program: "@afakt_rules//lint/tests:commit_identity_trailers_test"
+        shows: "`rules/lint/private/commit_identity/check_trailers.py` (invoked by `@afakt_rules//lint:commit_identity`) checks agent identity trailers, their order, their attribute grammar, and the forbidden sign-off and co-author lines, though CI doesn't run `@afakt_rules//lint:commit_identity` for afakt yet."
+      - method: inspection
+        shows: Each non-merge commit of an agent in the pull request has valid `Generated-by` or `Assisted-by` trailers in the guide's order and grammar, no `Merged-by` trailer, and no `Signed-off-by` or `Co-authored-by` line.
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/commit-identity.md

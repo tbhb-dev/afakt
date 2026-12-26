@@ -813,6 +813,14 @@ vale_test(
 ]
 
 sh_test(
+    name = "shell_select_test",
+    size = "small",
+    srcs = ["shell_select_test.sh"],
+    args = ["$(rootpath //lint/private:shell_select.sh)"],
+    data = ["//lint/private:shell_select.sh"],
+)
+
+sh_test(
     name = "vale_folder_test",
     srcs = ["vale_folder_test.sh"],
     args = [

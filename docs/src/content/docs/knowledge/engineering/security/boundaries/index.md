@@ -23,6 +23,10 @@ The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) 
 | [TB5](command-to-registry.md) | `afakt` to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C10](../controls/image-digests.md) |
 | [TB6](supervisor-to-server.md) | Supervisor to the server | [Z3](../zones/user-account.md) | [Z3](../zones/user-account.md) | [C13](../controls/private-model-socket.md) |
 | [TB7](server-to-model-provider.md) | Server to the model provider | [Z3](../zones/user-account.md) | [Z5](../zones/model-provider.md) | [C12](../controls/credential-in-the-server.md) |
+| [TB8](supervisor-to-internet.md) | Supervisor to the internet | [Z3](../zones/user-account.md) | [Z6](../zones/internet.md) | [C14](../controls/public-addresses-only.md) |
+| [TB9](server-to-registry.md) | Server to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
+| [TB10](server-to-signature-services.md) | Server to the token and signature services | [Z3](../zones/user-account.md) | [Z7](../zones/signature-services.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
+| [TB11](command-to-telemetry-collector.md) | `afakt` to the telemetry collector | [Z3](../zones/user-account.md) | [Z8](../zones/telemetry-collector.md) | [C19](../controls/telemetry-off-by-default.md) |
 
 ---
 

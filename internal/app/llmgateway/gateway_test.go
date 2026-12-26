@@ -23,20 +23,23 @@ import (
 )
 
 const (
-	project   = "project"
-	secretID  = "secret"
-	named     = "claude-code:test"
-	pauseText = "after one minute"
-	final     = "||false" // The harness ends its turn.
-	again     = "|5|"     // It tries again after 5 seconds.
-	deleted   = "403|secret-not-found" + final
-	missing   = "403|secret-missing" + final
-	rotate    = "403|secret-needs-rotation" + final
-	locked    = "503|secret-store-locked" + again
-	denied    = "503|secret-store-denied" + again
-	lost      = "503|secret-store-unavailable" + again
-	noData    = "503|database-unavailable" + again
-	noAudit   = "503|audit-unavailable" + again
+	project     = "project"
+	secretID    = "secret"
+	profileName = "test"
+	named       = "claude-code:" + profileName
+	codexName   = "codex:" + profileName
+	pauseText   = "after one minute"
+	final       = "||false" // The harness ends its turn.
+	again       = "|5|"     // It tries again after 5 seconds.
+	deleted     = "403|secret-not-found" + final
+	missing     = "403|secret-missing" + final
+	rotate      = "403|secret-needs-rotation" + final
+	locked      = "503|secret-store-locked" + again
+	denied      = "503|secret-store-denied" + again
+	unheard     = "503|secret-store-unanswered" + again
+	lost        = "503|secret-store-unavailable" + again
+	noData      = "503|database-unavailable" + again
+	noAudit     = "503|audit-unavailable" + again
 )
 
 var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
@@ -50,6 +53,7 @@ type backing struct {
 	*secretstoretest.Fake
 
 	profiles                        *llmprofiles.Service
+	kind                            secret.Type  // The secret's.
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
 	grants                          int // The audit entries.
@@ -62,6 +66,7 @@ func newBacking(t *testing.T) *backing {
 
 	back.Fake = secretstoretest.NewFake(0)
 	back.atProfile, back.atSecret = secret.Ready, secret.Ready
+	back.kind = secret.ClaudeCodeOAuthToken
 	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
 	back.profiles = llmprofiles.New(&back, &back, service)
 
@@ -78,7 +83,8 @@ func (b *backing) ReadLLMProfile(
 ) (llmprofile.Record, error) {
 	var record llmprofile.Record
 
-	if projectID != project || key.Ref.String() != named {
+	if projectID != project || key.Ref.Name != profileName ||
+		key.Ref.Provider.SecretType() != b.kind {
 		return record, llmprofile.ErrNotFound
 	}
 
@@ -91,7 +97,7 @@ func (b *backing) ReadLLMProfile(
 func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 	var record secret.Secret
 
-	record.ID, record.Type = secretID, secret.ClaudeCodeOAuthToken
+	record.ID, record.Type = secretID, b.kind
 	record.Version, record.State = 1, b.atSecret
 
 	return record, b.secretErr
@@ -145,7 +151,9 @@ func (b *backing) ask(
 
 // wantRefusal expects a message about the pause if the load failed, and otherwise
 // no grant.
-func (b *backing) wantRefusal(t *testing.T, profile, message, want string, paused bool) {
+func (b *backing) wantRefusal(
+	t *testing.T, profile, message, want string, paused bool,
+) string {
 	t.Helper()
 
 	// Without a provider, sending would panic.
@@ -171,6 +179,8 @@ func (b *backing) wantRefusal(t *testing.T, profile, message, want string, pause
 	if strings.Contains(body, pauseText) != paused || (!paused && b.grants != 0) {
 		t.Errorf("paused is %t, but %d grants and %q", paused, b.grants, body)
 	}
+
+	return body
 }
 
 func TestGatewayRefuses(t *testing.T) {
@@ -205,6 +215,7 @@ func TestGatewayRefuses(t *testing.T) {
 		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
 		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
 		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
+		"unanswered":        {named, store(port.ErrSecretStoreUnanswered), unheard, true},
 		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
 		"database":          {named, first(secret.Ready, errDatabase), noData, false},
 		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
@@ -218,7 +229,13 @@ func TestGatewayRefuses(t *testing.T) {
 				test.change(back)
 			}
 
-			back.wantRefusal(t, test.profile, message, test.want, test.paused)
+			body := back.wantRefusal(t, test.profile, message, test.want, test.paused)
+
+			// An agent reads this, and mustn't take the window for its own to answer.
+			const window = "a person has to choose Always Allow there"
+			if test.want == unheard && !strings.Contains(body, window) {
+				t.Errorf("the refusal doesn't say what a person does: %q", body)
+			}
 		})
 	}
 }

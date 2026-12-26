@@ -2,13 +2,6 @@
   "name": "@afakt/design",
   "private": true,
   "type": "module",
-  "scripts": {
-    "tokens": "cd packages/tokens && node generate.mjs && mkdir -p extension && node editor.mjs",
-    "generate-storybook": "node --run tokens && node packages/ui/line-overview/layout.mjs",
-    "storybook": "node --run generate-storybook && storybook dev -c storybook",
-    "build-storybook": "node --run generate-storybook && storybook build -c storybook",
-    "shots": "node storybook/shots.mjs"
-  },
   "dependencies": {
     "@headless-tree/core": "1.8.1",
     "@headless-tree/react": "1.8.1",
@@ -29,7 +22,6 @@
     "@ibm/plex-sans": "2.0.0"
   },
   "devDependencies": {
-    "@napi-rs/canvas": "1.2.1",
     "@storybook/addon-a11y": "11.0.5",
     "@storybook/addon-docs": "11.0.5",
     "@storybook/react-vite": "11.0.5",
@@ -37,7 +29,7 @@
     "@testing-library/react": "16.3.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "axe-core": "4.14.1",
+    "colorjs.io": "0.7.1",
     "jsdom": "31.3.0",
     "postcss": "8.5.35",
     "playwright": "1.66.0",

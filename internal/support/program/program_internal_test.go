@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // The folders of version v1, before and after its cleanup.
@@ -57,6 +58,7 @@ func play(role string) {
 
 		os.Exit(0)
 	case "fails":
+		_, _ = os.Stdout.WriteString("some output")
 		_, _ = os.Stderr.WriteString("no such option\n")
 	case "tries another":
 		// The second program would answer.
@@ -99,7 +101,7 @@ func TestTry(t *testing.T) {
 
 	for role, want := range map[string]struct{ out, reason string }{
 		"answers":       {"1--version,v1", ""},
-		"fails":         {"", "no such option"},
+		"fails":         {"some output", "no such option"},
 		"tries another": {"", "refused"},
 		"unknown":       {"", "exit status 1"},
 	} {
@@ -242,8 +244,8 @@ func TestHoldRefusesDuringCleanup(t *testing.T) {
 	old, oldLock := install(t, root, removed)
 	folder, inUse := install(t, root, installed)
 
-	lock, lockErr := files.TryLock(oldLock, files.Shared)
-	cleanup, cleanupErr := files.TryLock(inUse, files.Exclusive)
+	lock, lockErr := host.New().TryLock(oldLock, files.Shared)
+	cleanup, cleanupErr := host.New().TryLock(inUse, files.Exclusive)
 	opened, openErr := os.Open(old) //nolint:gosec // The test's own folder.
 
 	err := errors.Join(lockErr, cleanupErr, openErr)
@@ -270,7 +272,7 @@ func TestHoldRefusesDuringCleanup(t *testing.T) {
 		t.Errorf("replaced during the check: %v", err)
 	}
 
-	_, err = files.TryLock(oldLock, files.Exclusive)
+	_, err = host.New().TryLock(oldLock, files.Exclusive)
 	if err != nil {
 		t.Errorf("a refusal kept its lock: %v", err)
 	}

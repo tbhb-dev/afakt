@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-Commands run in it as tasks beside its first process. Today a workload has one, whose first process is the command from `create` or `run`, or `sleep infinity` without one. afakt plans main containers, init containers, and sidecars, with `catatonit` to hold open a container that has no command. See [container processes](../engineering/architecture/workloads/container-init.md).
+Commands run in it as tasks beside its first process. Today a workload has one. Its first process is the command from `create` or `run`, behind the image's entry point if it has one. `run` with an image and no command uses the image's own. Without a command, `create` makes it `catatonit`, which holds the container open. afakt plans main containers, init containers, and sidecars. See [container processes](../engineering/architecture/workloads/container-init.md).

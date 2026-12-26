@@ -15,12 +15,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // localFolder makes the folder of the workload "one". The returned function
@@ -48,7 +50,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	path := filepath.Join(dir, ownerLock)
 	check(files.Create(path))
-	lock, err := files.TryLock(path, files.Exclusive)
+	lock, err := host.New().TryLock(path, files.Exclusive)
 	check(err)
 
 	end := sync.OnceFunc(func() {
@@ -125,7 +127,8 @@ func TestDiscard(t *testing.T) {
 	}
 
 	// A reader holds the lock only for an instant, so a discard waits for it.
-	reader, readErr := files.TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
+	reader, readErr := host.New().
+		TryLock(filepath.Join(provider.Folder("one"), ownerLock), files.Shared)
 
 	time.AfterFunc(2*retryDelay, func() { _ = reader.Unlock() })
 
@@ -173,6 +176,34 @@ func TestDiscardRefused(t *testing.T) {
 				t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
 			}
 		})
+	}
+}
+
+// A folder that can't be marked keeps its first reason, and says that the mark is missing.
+func TestMarkFails(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	dir := provider.Folder("one")
+	// A folder stands where the mark belongs.
+	err := os.MkdirAll(filepath.Join(dir, lostRecord), privateDir)
+
+	// An old folder isn't waited for.
+	old := time.Now().Add(-time.Hour)
+	err = errors.Join(err, os.Chtimes(dir, old, old))
+	_, stranded, runErr := provider.Running()
+
+	if errors.Join(err, runErr) != nil || len(stranded) != 1 {
+		t.Fatalf("stranded: %v, %v, %v", stranded, err, runErr)
+	}
+
+	for _, left := range stranded {
+		if !errors.Is(left.Reason, errNoOwner) || !errors.Is(left.Reason, syscall.EISDIR) ||
+			!strings.Contains(left.Reason.Error(), "mark the folder as lost: ") {
+			t.Error(left.Reason)
+		}
 	}
 }
 
@@ -239,6 +270,11 @@ func TestUnasked(t *testing.T) {
 		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
 		if err.Error() != "the workload ended: "+test.want.Error() {
 			t.Errorf("%s: %v", name, err)
+		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
 		}
 	}
 }
@@ -393,4 +429,38 @@ func controlSocket(dir string) (*net.UnixListener, error) {
 	listener, err := net.ListenUnix(address.Net, address)
 
 	return listener, errors.Join(err)
+}
+
+// Safety: a run removes what a dead caller left, if that caller wanted nothing of
+// its workload. A live caller's folder stays.
+func TestRunDiscardsAbandoned(t *testing.T) {
+	t.Parallel()
+
+	var refused workload.WorkloadSpec
+
+	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
+
+	for _, remove := range []bool{true, false} {
+		provider, end := localFolder(t)
+		dir := provider.Folder("one")
+		record, err := readBoot(dir)
+		record.Client = &Client{Remove: remove}
+
+		err = errors.Join(err, writeBoot(dir, record))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // Beside a live one.
+		_, live := os.Stat(dir)
+
+		end()
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // After its death.
+		_, dead := os.Stat(dir)
+
+		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
+			t.Error(remove, live, dead)
+		}
+	}
 }

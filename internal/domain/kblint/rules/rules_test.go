@@ -7,15 +7,175 @@ import (
 	"reflect"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
+//nolint:exhaustruct_v5 // The fixtures supply only citation and registry evidence.
+func citationFixture(ids []string) ([]*kb.Page, []*kb.Page, map[string]kblint.Related) {
+	current, retired, unknown := ids[:2], ids[2:4], ids[4:]
+	topic := func(name, status string, active, history any) *kb.Page {
+		return &kb.Page{
+			Path: "docs/src/rules/" + name + ".yaml",
+			Kind: kb.Kind{StatusKey: rulesStatusKey},
+			Data: map[string]any{
+				typeKey: rulesType, rulesStatusKey: status,
+				"x-afakt-rules": active, "x-afakt-retired-rules": history,
+			},
+			Fields: map[string]kb.Span{"x-afakt-retired-rules[1]": {Start: 20, End: 28}},
+		}
+	}
+	active := topic("active", "approved", map[string]any{
+		current[0]: map[string]any{}, current[1]: map[string]any{}, retired[0]: map[string]any{},
+	}, []any{retired[1]})
+	history := topic("a-history", "retired", map[string]any{unknown[0]: map[string]any{}},
+		[]any{false, retired[0]})
+	duplicate := topic("z-history", "retired", nil, []any{retired[0]})
+	bad := topic("bad", "draft", "invalid rule map", "invalid retirement list")
+	unreadable := topic("unreadable", "approved", nil, []any{current[0]})
+	unreadable.Unreadable = "invalid YAML"
+	other := topic("other", "approved", nil, []any{current[0]})
+	other.Data["type"] = "Requirement"
+	guide := topic("guide", "approved", nil, []any{current[1]})
+	guide.Path = "docs/src/content/docs/guide.md"
+	related := map[string]kblint.Related{
+		retired[0]: {
+			Page: history.Path,
+			At:   history.Place("x-afakt-retired-rules[1]"),
+			Note: "Retired here",
+		},
+		retired[1]: {
+			Page: active.Path,
+			At:   active.Place("x-afakt-retired-rules[0]"),
+			Note: "Retired here",
+		},
+	}
+
+	return []*kb.Page{active, history, duplicate, bad, unreadable, other, guide},
+		[]*kb.Page{guide, active}, related
+}
+
+//nolint:exhaustruct_v5 // The fixtures supply only citation and registry evidence.
+func TestCitationRegistry(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		ids := rapid.SliceOfNDistinct(
+			rapid.StringMatching(`[a-z]{1,6}-0[0-9]{2}`),
+			6, 12, func(ruleID string) string { return ruleID },
+		).Draw(run, "IDs")
+		current := ids[:2]
+		pages, citing, related := citationFixture(ids)
+		wants := make(map[*kb.Page][]kblint.Problem)
+
+		for _, page := range citing {
+			sample := append(append([]string{}, ids...), ids[2])
+			order := rapid.Permutation(sample).Draw(run, page.Path)
+
+			for index, ruleID := range order {
+				at := kb.Span{Start: 32 * index, End: 32*index + len(ruleID)}
+				page.Citations = append(
+					page.Citations, kb.Citation{ID: ruleID, At: at, Key: "description"},
+				)
+				want := kblint.Problem{At: at, Key: "description", Got: ruleID}
+
+				switch place, found := related[ruleID]; {
+				case found:
+					want.Message = "Rule " + ruleID + " is retired."
+					want.Related = []kblint.Related{place}
+				case ruleID != current[0] && ruleID != current[1]:
+					want.Message = "No readable rule file defines " + ruleID + "."
+				default:
+					continue
+				}
+
+				wants[page] = append(wants[page], want)
+			}
+		}
+
+		corpus := &kb.Corpus{Pages: rapid.Permutation(pages).Draw(run, "topics")}
+		for _, page := range corpus.Pages {
+			got := corpusProblems(t, "rule.invalid-citation", page, corpus)
+			if !reflect.DeepEqual(got, wants[page]) {
+				run.Fatalf("%s: got %+v, want %+v", page.Path, got, wants[page])
+			}
+		}
+	})
+}
+
+//nolint:exhaustruct_v5 // The fixtures supply only citation and registry evidence.
+func TestCitationNames(t *testing.T) {
+	t.Parallel()
+
+	active := &kb.Page{
+		Path: "docs/src/rules/go.yaml",
+		Kind: kb.Kind{StatusKey: rulesStatusKey},
+		Data: map[string]any{
+			typeKey: rulesType, rulesStatusKey: "approved",
+			"x-afakt-rules": map[string]any{
+				"go-001": map[string]any{}, "invalid": map[string]any{},
+			},
+		},
+	}
+	retired := &kb.Page{
+		Path: "docs/src/rules/old.yaml",
+		Kind: kb.Kind{StatusKey: rulesStatusKey},
+		Data: map[string]any{
+			typeKey: rulesType, rulesStatusKey: "retired",
+			"x-afakt-retired-rules": []any{"old-001"},
+		},
+	}
+	ids := []string{
+		sha256Name, "aes-256", "xterm-256", "go-tesing-003",
+		"go-109", "old-109", "sha-056", "nohyphen",
+	}
+	guide := &kb.Page{Path: "docs/src/content/docs/guide.md"}
+
+	for index, ruleID := range ids {
+		guide.Citations = append(guide.Citations, kb.Citation{
+			ID: ruleID, At: kb.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: true,
+		})
+	}
+
+	links := []string{"go-tesing-103", sha256Name}
+	for offset, ruleID := range links {
+		index := len(ids) + offset
+		guide.Citations = append(guide.Citations, kb.Citation{
+			ID: ruleID, At: kb.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: false,
+		})
+	}
+
+	got := problems(t, "rule.invalid-citation", guide, active, retired)
+	wantIDs := []string{
+		"go-tesing-003", "go-109", "old-109", "sha-056", "go-tesing-103", sha256Name,
+	}
+
+	gotIDs := make([]string, 0, len(got))
+
+	for _, problem := range got {
+		if problem.Message != "No readable rule file defines "+problem.Got+"." {
+			t.Errorf("unexpected message: %+v", problem)
+		}
+
+		gotIDs = append(gotIDs, problem.Got)
+	}
+
+	if !reflect.DeepEqual(gotIDs, wantIDs) {
+		t.Fatalf("got %+v, want IDs %v", got, wantIDs)
+	}
+}
+
 const (
 	root            = "docs/src/content/docs/"
 	permanentID     = "one"
 	idKey           = "x-afakt-id"
+	typeKey         = "type"
+	rulesStatusKey  = "x-afakt-rules-status"
+	rulesType       = "Rules"
+	sha256Name      = "sha-256"
 	missingMarkdown = "missing.md"
 	missingMDX      = "missing.mdx"
 )

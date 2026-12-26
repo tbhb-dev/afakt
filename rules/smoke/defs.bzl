@@ -14,12 +14,10 @@ _EXTRA_COMMANDS = {
     # The govulncheck proofs name a vulnerable x/text and need the Go proxy.
     "rules/go/e2e/smoke": ["test //:govulncheck_proofs"],
 }
+
+# With a cold cache on a busy machine, this one needs more than the 300 seconds
+# that afakt's .bazelrc allows for "long". Its retry then starts from zero.
 _TIMEOUTS = {
-    # Cold runs without disk or remote cache take more than `long` (300s):
-    # 557s on origin/main (f1d15148e, load avg 79-127 on 24 CPUs) and 338s with
-    # this change (cf053cebb, load avg 62), both with identical 896 actions
-    # and 30 GolangciLint actions. CI took 225.8s cached on main, 300.0s flaky
-    # on #1567, and timed out twice at 300s on #1586.
     "rules/go/e2e/smoke": "eternal",
 }
 

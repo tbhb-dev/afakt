@@ -3,6 +3,7 @@ bazel-*
 .worktrees/
 
 # Packages installed by //:vale_sync.
+.vale/.vale-config/
 .vale/Google/
 .vale/ai-tells/
 .vale/ai-tells-experimental/
@@ -13,10 +14,10 @@ bazel-*
 
 /node_modules/
 /design/node_modules/
+/design/agent-use/answers/
+/design/agent-use/node_modules/
 /design/packages/*/node_modules/
 /.github/previews/node_modules/
-/design/storybook-static/
-/design/storybook-shots/
 /design/packages/tokens/tokens.css
 /design/packages/tokens/values.mjs
 /design/packages/tokens/values.json
@@ -27,8 +28,9 @@ bazel-*
 /docs/.astro/
 /docs/dist/
 /docs/.cache/
-# Written by docs/page-dates.mjs before a build that gets published.
+# Written by docs/page-dates.mjs and docs/rule-changes.mjs before a build that gets published.
 /docs/page-dates.json
+/docs/rule-changes.json
 
 # Copied from Bazel's outputs by go generate ./api/...
 /api/**/gen/

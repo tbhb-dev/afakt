@@ -131,11 +131,11 @@ func TestCheck(t *testing.T) {
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
 				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci", "systems_test", "cue_test"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "systems_test", "kb_check_test"},
 		},
-		"wrong front matter": {
-			pages: "docs/src/content/docs/a.md\n", fail: "cue_test", args: []string{hookFlag},
-			want: []string{"bazelisk test //docs:cue_test\n", "FAIL front matter\n", "PASS JS"},
+		"wrong knowledge base": {
+			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
+			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
@@ -147,7 +147,7 @@ func TestCheck(t *testing.T) {
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
-			without: []string{"deleted.go", "testdata", "front matter"},
+			without: []string{"deleted.go", "testdata", "knowledge base"},
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
@@ -169,6 +169,41 @@ func TestCheck(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// With //... as its universe, the query downloads tools for every platform.
+func TestTestsQuery(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var test scenario
+
+	test.diff = goFile
+
+	got, err := run(t, test)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, query, _ := strings.Cut(got, "bazelisk query ")
+	query, _, _ = strings.Cut(query, "\n")
+
+	if strings.Contains(query, "rdeps(//...") {
+		t.Errorf("the universe of the query is every target:\n%s", query)
+	}
+
+	for _, part := range []string{
+		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
+		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
+	} {
+		if !strings.Contains(query, part) {
+			t.Errorf("%q is missing in the query:\n%s", part, query)
+		}
 	}
 }
 

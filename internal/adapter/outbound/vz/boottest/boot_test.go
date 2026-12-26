@@ -52,6 +52,12 @@ const (
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
+
+	consoleLimit = 64 << 10
+
+	// newScratch is what afakt adds for a scratch disk without data, so the guest
+	// doesn't read all of it before it formats it.
+	newScratch = " afakt.scratch.blank=1"
 )
 
 // machine describes a VM with a fresh scratch disk over the published files in
@@ -76,7 +82,7 @@ func machine(
 	host, credentials, err := guestconn.New()
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
-	image.WorkingDir = "/workspace" // This is a mount.
+	image.WorkingDir = "/workspace" // Not the image's /go: the next boot reads these files.
 	err = errors.Join(err, cloneErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
@@ -84,7 +90,7 @@ func machine(
 		t.Fatal(err)
 	}
 
-	args := "panic=1"
+	args := "panic=1 afakt.packs=none" + newScratch
 	disks := []workload.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},
@@ -130,20 +136,27 @@ func inputs(t *testing.T) string {
 	return folder
 }
 
-// boot starts a VM, and destroys it after the test.
+// boot starts a VM, and destroys it after the test. console gets what the guest
+// writes there, and a failed test shows it.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
-func boot(t *testing.T, spec workload.Machine) port.VM {
+func boot(t *testing.T, spec workload.Machine, console *bytes.Buffer) port.VM {
 	t.Helper()
 
-	var driver vz.Driver
+	driver := vz.Driver{Console: console}
 
 	running, err := driver.Start(t.Context(), spec)
 	if err != nil || running == nil {
 		panic(fmt.Sprint("start: ", err))
 	}
 
-	t.Cleanup(func() { destroy(t, running) })
+	t.Cleanup(func() {
+		destroy(t, running) // The console is whole after this.
+
+		if t.Failed() {
+			t.Logf("the guest's console:\n%.*s", consoleLimit, console.String())
+		}
+	})
 
 	return running
 }
@@ -167,7 +180,7 @@ func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (port
 	t.Helper()
 
 	began := time.Now()
-	running := boot(t, spec)
+	running := boot(t, spec, new(bytes.Buffer))
 
 	connected, err := connect(t, running.Guest(), config)
 	if err != nil {
@@ -298,7 +311,7 @@ func TestAttach(t *testing.T) {
 func TestWrongCertificate(t *testing.T) {
 	spec, _ := machine(t, "")
 	_, other := machine(t, "")
-	running, began := boot(t, spec), time.Now()
+	running, began := boot(t, spec, new(bytes.Buffer)), time.Now()
 
 	_, err := connect(t, running.Guest(), other)
 	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") ||
@@ -333,11 +346,13 @@ func TestDestroy(t *testing.T) {
 }
 
 // Nobody has told this guest that its scratch disk is empty, so it looks for data
-// itself, and stops before it formats a disk that has some.
+// itself, and stops before it formats a disk that has some. The console of this
+// failed start says why.
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestScratchWithData(t *testing.T) {
 	spec, _ := machine(t, "")
+	spec.CommandLine = strings.Replace(spec.CommandLine, newScratch, "", 1)
 
 	const last = scratchSize - 1<<19
 
@@ -353,7 +368,9 @@ func TestScratchWithData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	running := boot(t, spec)
+	var console bytes.Buffer
+
+	running := boot(t, spec, &console)
 
 	// The VM restarts whenever its init fails, so it never ends by itself. An
 	// ordinary guest dials in within a second, or a few on a busy Mac.
@@ -374,6 +391,12 @@ func TestScratchWithData(t *testing.T) {
 	if errors.Join(firstErr, lateErr) != nil || late[0] != 'x' ||
 		!bytes.Equal(first, make([]byte, len(first))) {
 		t.Errorf("the guest changed the disk: %v, %v", firstErr, lateErr)
+	}
+
+	destroy(t, running) // The console is whole after this.
+
+	if !strings.Contains(console.String(), "scratch is not blank") {
+		t.Errorf("the console doesn't say why: %q", console.String())
 	}
 }
 

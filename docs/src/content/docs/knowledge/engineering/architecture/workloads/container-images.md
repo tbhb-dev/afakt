@@ -26,7 +26,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 **Guests never download their own images.** Instead, the worker fetches them on the host and checks the digests before passing the files to the guest as a disk. Containers start without a download, and guests don't need registry access.
 
-**afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the worker performs using a short-lived token.
+**afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the server performs using a classic GitHub token that never leaves the server. No command or worker receives a credential for images.
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
@@ -126,19 +126,22 @@ The program that runs an agent is its harness. The image contains that program. 
 - **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
-- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The settings are `DISABLE_AUTOUPDATER=1` for Claude Code, `check_for_update_on_startup = false` for Codex, and `AGY_CLI_DISABLE_AUTO_UPDATE=1` for `agy`.
+- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
 - **Claude Code starts without questions.** `/home/agent/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
+- **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
+- **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
+- **`agy` starts without questions and doesn't contain a real token.** Below `/home/agent/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores a placeholder sign-in with an expiry in 2099 so that `agy` doesn't ask Google for a token, `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a compatibility layer.
+Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a layer that imitates `glibc`. For `agy`, which has only a `glibc` build, Alpine gets `glibc`'s own loader and six core libraries beside `musl`, copied from the pinned Ubuntu image.
 
 | Harness | Ubuntu | Alpine |
 | --- | --- | --- |
 | Claude Code | The build for `glibc` | The build for `musl` |
 | Codex | The build for `musl`, which is static. There's no other one for Linux | The same file |
-| `agy` | The build for `musl`, which is static | The same file |
+| `agy` | The build for `glibc` | The same file, with `glibc`'s loader and six core libraries from the pinned Ubuntu image |
 
-In tests, all three finished their turns on both distributions and both CPU types, and none needed Node.js. For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+Its build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
 
 ### Private packages
 
@@ -156,7 +159,7 @@ The images with agents are private packages on GitHub's registry, `ghcr.io`, for
 
 The private repository's workflow signs `ghcr.io/tbhb-dev/afakt-workload-agents` with `cosign`. [`sigstore`](https://docs.sigstore.dev/about/overview/) confirms which workflow that was. There's no key to keep. The registry stores each signature beside the image, as a manifest that refers to the image's digest.
 
-The function that [pulls the private image](#sign-in-to-a-private-registry) always checks this, before any part of the image arrives. No command calls it yet.
+The server's `POST /api/v1/image-pulls` route [pulls the private image](#sign-in-to-a-private-registry) on a Mac and always checks this, before any part of the image arrives. No workload command calls the route yet.
 
 1. It turns the tag into a digest. A digest that's already in the cache gets the same check, because the cache only shows that content is whole.
 2. It lists the signatures of that digest. More than 16 end the fetch, even if a good one is among them.
@@ -177,21 +180,9 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 ### Sign-in to a private registry
 
-The worker pulls every image. Neither the supervisor nor the guest ever sees a token for the registry.
+GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-1. A GitHub App has the right to read packages, and no other right. Its key is a typed [secret](network-credentials.md#place-of-each-secret) on the server.
-2. When a worker needs an image from this registry, it asks the server.
-3. The server uses the key to get a token. It sends the token to the worker. The token expires after one hour.
-4. After pulling the image, the worker discards the token. It lives in memory only, never in a file, an argument, the environment, or a log.
-
-- **No worker has a lasting credential.** Somebody who takes over a worker can read these images for as long as the token works.
-- **With `--local`, `afakt` pulls the image with the same code.** The token comes from `afakt server` on the same computer (proposed), which a local agent needs for its model anyway.
-- **An image in the cache doesn't need a token.** Its digest is enough. afakt's own private image is the exception, because each pull reads its signature from the registry.
-- **Public images don't need a sign-in,** and the worker doesn't send a token for them.
-
-**Nobody has tested yet whether GitHub's registry accepts such a token outside GitHub Actions.** The documentation only mentions classic personal access tokens. See [Open questions](#open-questions).
-
-Today, one function in afakt, `PullImage`, downloads `ghcr.io/tbhb-dev/afakt-workload-agents` on a Mac. No command calls it yet. Its input is a token, the folder of the cache, and a tag or a digest:
+On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
 
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
@@ -237,7 +228,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 | --- | --- | --- |
 | 1 | Server | Turns the tag into a digest, once, when it accepts the spec. It picks the host's CPU type, and records the digest. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
-| 3 | Worker | Downloads each part by digest, if the disk is missing. For a private image, it first gets a [token](#sign-in-to-a-private-registry). A part only gets its final name in the cache after the check |
+| 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
 | 5 | Supervisor | Attaches the file to the virtual machine as a disk, before it boots |
 | 6 | Guest agent | Mounts it. containerd uses it as the lower layer of the container's root |
@@ -341,7 +332,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. No command signs in to a registry yet, so they all only get public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code, Codex, and `agy`. Because `agy` has only a `glibc` build, the image adds `glibc`'s loader and six core libraries from the pinned Ubuntu image beside `musl`, with no layer that imitates `glibc`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/agent/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). No command signs in to a registry yet, so they all only get public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |
@@ -352,8 +343,6 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Does GitHub's registry accept the token of a GitHub App outside GitHub Actions?** Recommendation: test that before anything else here. If GitHub rejects it, the server stores a classic personal access token with the scope `read:packages` as a secret and gives it to the worker for each pull. That token works until somebody revokes it.
-- **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.

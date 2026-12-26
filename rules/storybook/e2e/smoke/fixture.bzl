@@ -11,7 +11,7 @@ NOT_WINDOWS = select({
     "//conditions:default": [],
 })
 
-def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False):
+def storybook_fixture(framework, heading, refusals = False, node_modules = "//:node_modules", empty_tree = False, stories = [], brand = "", generated = [], addons = False):
     """This package's Storybook for `framework`, built, tested and served.
 
     Args:
@@ -20,12 +20,17 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
         refusals: Whether the dev test also proves the dev server's refusals.
         node_modules: The npm_link_all_packages target the renderer comes from.
         empty_tree: Whether that target links no package.
+        stories: Targets of subpackages with more stories to build and test.
+        brand: The title the manager config gives the sidebar, if there is one.
+        generated: Targets whose files the stories import.
+        addons: Whether the config adds addon-docs, for an MDX page, and the
+            add-on in .storybook/addon, both of which the dev test asks for.
     """
     srcs = native.glob([".storybook/**", "src/**", "package.json"])
 
     storybook_build(
         name = "dist",
-        srcs = srcs,
+        srcs = srcs + stories + generated,
         framework = framework,
         node_modules = node_modules,
     )
@@ -46,6 +51,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
             "/storybook/{}/".format(framework),
             "greeting--static",
             "'{}'".format(heading),
+            "'{}'".format(brand),
         ],
         data = [
             ":dist",
@@ -67,7 +73,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
 
     storybook_test(
         name = "storybook_test",
-        srcs = srcs,
+        srcs = srcs + stories + generated,
         framework = framework,
         node_modules = node_modules,
     )
@@ -75,6 +81,7 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
     storybook_dev(
         name = "dev",
         framework = framework,
+        generated = generated,
         node_modules = node_modules,
     )
 
@@ -92,10 +99,12 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
             ":dev",
             ":dist_launcher",
             "//:dev_test",
-        ] + files,
+        ] + files + generated,
         entry_point = "//:dev_test",
         env = {
+            "AFAKT_SMOKE_ADDONS": "1" if addons else "0",
             "AFAKT_SMOKE_EMPTY_TREE": "1" if empty_tree else "0",
+            "AFAKT_SMOKE_GENERATED": " ".join(["$(rlocationpaths {})".format(label) for label in generated]),
             "AFAKT_SMOKE_NODE_MODULES": "/".join([p for p in [node_modules[2:].split(":")[0] if node_modules.startswith("//") else native.package_name(), "node_modules"] if p]),
         },
         target_compatible_with = NOT_WINDOWS,

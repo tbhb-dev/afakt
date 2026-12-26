@@ -10,7 +10,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: GitHub
   fact: requires a classic personal access token to pull a private image outside GitHub Actions and Codespaces
-x-afakt-consequence: GitHub documents no narrower kind of token for this. Anyone can pull a public image without one.
+x-afakt-consequence: GitHub's registry refused a GitHub App token in a trial on 2026-12-24. Anyone can pull a public image without signing in.
 x-afakt-platforms:
   - macOS
   - Linux

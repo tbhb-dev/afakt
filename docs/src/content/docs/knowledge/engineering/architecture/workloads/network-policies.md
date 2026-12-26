@@ -317,8 +317,8 @@ There's one record for each connection. Requests inside a connection only show u
 
 ## In the first iteration
 
-- **A workload gets to its model at most,** and only if a person chose an LLM profile for it. There's nothing else to decide.
-- **When more of the network comes, the built-in deny list is its only rule.** All other addresses are open.
+- **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
+- **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
 - **Rows, Cedar, revisions, and audit records follow later.**
 - **For `--local`, the built-in deny list alone is the final design.**
 

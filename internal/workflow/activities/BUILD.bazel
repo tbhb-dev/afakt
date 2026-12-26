@@ -9,14 +9,17 @@ repo_files()
 go_library(
     name = "activities",
     srcs = [
+        "agent.go",
         "create.go",
         "doc.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/workflow/activities",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/agentrun",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/support/faults",
         "//vendor/go.temporal.io/sdk/activity",
         "//vendor/go.temporal.io/sdk/temporal",
     ],

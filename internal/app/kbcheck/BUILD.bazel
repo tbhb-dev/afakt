@@ -25,5 +25,7 @@ go_test(
         ":kbcheck",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//internal/domain/kblint/rules",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -15,8 +15,8 @@ read -r _ </run/ready
 s6-rc-init -c /compiled /run/service
 s6-rc -u change guest-ready
 # Exercise the kernel lock on every boot, before starting workloads.
-test -d /sys/module/fuse
-/guest check-module-lock <"/run/fuse/root/lib/modules/$(uname -r)/kernel/fs/fuse/fuse.ko"
+grep -qw fuse /proc/filesystems
+/guest check-module-lock </dev/null
 s6-svscanctl -t /run/service
 wait "$scan"
 cmdline=$(cat /proc/cmdline)
@@ -48,19 +48,37 @@ set +f
 base=$(disk base "$base_size" 1)
 scratch=$(disk scratch "$scratch_size" 0)
 work=$(disk work "$work_size" 0)
+step() {
+	if [ -c "${2:-/dev/console}" ]; then
+		{ echo "init: $1" >"${2:-/dev/console}"; } 2>/dev/null || :
+	fi
+}
+step "mount base"
 mount -t erofs -o ro "$base" /base
+step "mount work check"
 mount -t ext4 "$work" /new
+step "umount work check"
 umount /new
 # Never format a disk with data, wherever on the disk that is. The host can see
 # at once that a file has none, and says so. Otherwise, read the whole disk.
+step "check scratch blank"
 [ "$scratch_blank" = 1 ] || /guest blank "$scratch"
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q "$scratch"
+# -F, because a restart finds the disk formatted, and nobody can answer a question
+# on the console.
+step "format scratch"
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF -J size=64 "$scratch"
+step "mount scratch"
 mount -t ext4 "$scratch" /scratch
+step "mount overlay"
 mkdir /scratch/up /scratch/work /scratch/state /scratch/tmp
 mount -t overlay overlay -o lowerdir=/base,upperdir=/scratch/up,workdir=/scratch/work /new
+step "mount work"
 mount -t ext4 "$work" /new/work
+step "bind state"
 mount -o bind /scratch/state /new/var/lib
+step "bind tmp"
 mount -o bind /scratch/tmp /new/tmp
+step "copy guest"
 echo "127.0.0.1 localhost" >/new/etc/hosts
 touch /new/etc/resolv.conf
 ln -sf busybox /new/bin/gzip
@@ -71,10 +89,13 @@ cp /launch /new/usr/lib/afakt/container/bin/afakt-launch
 cp /usr/bin/catatonit /new/usr/lib/afakt/container/bin/catatonit
 # The host adds the certificates of this boot. The key stays in memory: the rest of
 # /run is on the scratch disk.
+step "copy guestconn"
 if [ -e /guestconn ]; then
 	mkdir -p /new/run/afakt
 	mount -t tmpfs -o size=64k,mode=0700,nosuid,nodev,noexec tmpfs /new/run/afakt
 	cp -a /guestconn /new/run/afakt/
 fi
+step "move mounts"
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
+step "switch_root" /new/dev/console
 exec switch_root /new /sbin/afakt-guest-init

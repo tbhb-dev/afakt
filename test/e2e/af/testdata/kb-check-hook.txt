@@ -6,7 +6,7 @@ exec git init -q
 # A clean page, named relative to the working folder.
 stdin first.json
 af kb check --format hook
-stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, and IDs of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
+stdout '^{"hookSpecificOutput":{"additionalContext":"af kb check: no mistakes\. Checked the links, relations, IDs, and rule citations of 5 pages, and the fields and sections of the changed ones\.\\n","hookEventName":"PostToolUse"}}$'
 ! stderr .
 
 # A broken link in it.
@@ -33,7 +33,7 @@ cp mistyped.txt docs/src/content/docs/second.md
 stdin first.json
 af kb check --format hook
 stdout 'af kb check: 1 error and 0 advice on 1 page\.'
-stdout 'On pages that didn.t change, this covers links, relations, and IDs, but not fields and sections\.'
+stdout 'On pages that didn.t change, this covers links, relations, IDs, and rule citations, but not fields and sections\.'
 stdin second.json
 af kb check --format hook
 stdout 'af kb check: 2 errors and 0 advice on 2 pages\.'
@@ -164,6 +164,24 @@ stdin first.json
 ! stdout .
 stderr 'usage'
 
+# Retiring a rule brings the unchanged citing page into the hook answer.
+mkdir docs/src/rules
+cp topic-active.txt docs/src/rules/topic.yaml
+cp citing-active.txt docs/src/content/docs/citing.md
+age docs
+cp topic-retired.txt docs/src/rules/topic.yaml
+stdin topic.json
+af kb check --format hook
+stdout '\\ndocs/src/content/docs/citing\.md\\n  4:6 error rule\.invalid-citation: Rule topic-001 is retired\. Cite a current rule or remove the reference\.'
+! stderr .
+
+# Correcting the citing page clears the citation error.
+cp citing-clean.txt docs/src/content/docs/citing.md
+stdin citing.json
+af kb check --format hook
+! stdout 'rule\.invalid-citation'
+! stderr .
+
 -- docs/cue/schema.cue --
 package docs
 
@@ -171,7 +189,12 @@ package docs
 #Record: {}
 generic: frontmatter: #Common
 pages: Index: generic
-records: {}
+records: rules: {
+	type!: string
+	"x-afakt-rules-status"?: string
+	"x-afakt-rules"?: {[string]: {}}
+	"x-afakt-retired-rules"?: [...string]
+}
 relations: {}
 -- rules/docs/schemas/docs.cue --
 package docs
@@ -243,3 +266,27 @@ type: Guide
 {"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":"docs","duration_ms":600000,"tool_input":{"command":"true"}}
 -- antigravity.json --
 {"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command","args":{"CommandLine":"rm second.md"}},"result":"removed","error":""}
+-- topic-active.txt --
+type: Rules
+x-afakt-rules-status: approved
+x-afakt-rules:
+  topic-001: {}
+-- topic-retired.txt --
+type: Rules
+x-afakt-rules-status: retired
+x-afakt-retired-rules:
+  - topic-001
+-- citing-active.txt --
+---
+type: Guide
+---
+See `topic-001`.
+-- citing-clean.txt --
+---
+type: Guide
+---
+No rule.
+-- topic.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/rules/topic.yaml"}}
+-- citing.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/citing.md"}}

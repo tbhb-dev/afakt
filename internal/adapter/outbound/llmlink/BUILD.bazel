@@ -17,9 +17,14 @@ go_library(
 go_test(
     name = "llmlink_test",
     srcs = ["client_test.go"],
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":llmlink",
         "//internal/domain/port",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -6,7 +6,7 @@ sidebar:
 description: "Workloads use up the processors, memory or disk space of the Mac."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsnexyrw3m91cddywp7
 x-afakt-label: R6
 x-afakt-threat-severity: low
@@ -22,6 +22,15 @@ x-afakt-values:
   - text: 50 GB
     file: internal/adapter/outbound/imagecache/cache.go
     code: "Limit = 50_000_000_000"
+  - text: 96 GiB
+    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    code: "plan.storage(scratchSize, workspaceSize)"
+  - text: 64 GiB
+    file: internal/adapter/outbound/vmprovider/disks.go
+    code: "scratchSize = 64 << 30"
+  - text: 32 GiB
+    file: internal/adapter/outbound/vmprovider/disks.go
+    code: "workspaceSize = 32 << 30"
 ---
 
 # Mac exhausted by workloads (R6)
@@ -32,7 +41,7 @@ x-afakt-values:
 
 ## Attack
 
-A program in a guest runs all its processors and fills its memory and disks. Or the user forgets workloads, and each one goes on running.
+A program in a guest runs all its processors and fills its memory and disks. It can also use up the internet connection. Or the user forgets workloads, and each one goes on running.
 
 ## Controls
 
@@ -40,6 +49,8 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 
 ## Residual
 
-afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
+One workload can fill 96 GiB of the Mac (64 GiB for scratch and 32 GiB for workspace). afakt checks the free space only at the start, and a full disk also hits the Mac's other programs.
+
+afakt doesn't limit the number of workloads, how long they run, or how much they transfer. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
 
 The image cache can stay over 50 GB, because afakt keeps the images of each running or stopped workload. It also skips the cleanup while another `create` or `run` downloads.

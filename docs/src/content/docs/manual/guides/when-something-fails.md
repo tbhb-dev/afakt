@@ -15,7 +15,7 @@ generated:
 
 # When something fails
 
-To troubleshoot a problem, look for the error or the behavior that you see. Each link goes to a page with the cause and what to do.
+To troubleshoot a problem, look for the error or the behavior that you see. Each link goes to a page with the cause and what to do. You can also paste a whole line from the terminal into the search of the [list of all faults](/knowledge/engineering/faults/).
 
 ## The server doesn't start
 
@@ -36,7 +36,8 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | `the server may have saved the token` | [Something ends the creation of a secret partway](../../knowledge/engineering/faults/secret-create-interrupted.md) |
 | `version-mismatch` | [The server and afakt have different versions](../../knowledge/engineering/faults/server-older-than-afakt.md) |
 | `tool-missing` or `tool-untested` | [A vendor's tool is missing, too old, or too new](../../knowledge/engineering/faults/vendor-tool-unusable.md) |
-| `secret-store-locked` | [The Mac locks its keychain](../../knowledge/engineering/faults/keychain-locked.md), or [asks again](../../knowledge/engineering/faults/keychain-asks-again.md) for permission |
+| `secret-store-locked` | [The Mac locks its keychain](../../knowledge/engineering/faults/keychain-locked.md) |
+| `secret-store-unanswered` | [The keychain asks again](../../knowledge/engineering/faults/keychain-asks-again.md) for permission |
 | A window of macOS that asks about `afakt` and an item in the keychain | [The keychain asks again](../../knowledge/engineering/faults/keychain-asks-again.md) |
 
 ## A workload doesn't start
@@ -59,6 +60,7 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | A command still runs after its terminal closed | [A running command loses its connection](../../knowledge/engineering/faults/client-disconnects.md) |
 | `I/O error` or `no space left on device` | [The system disk](../../knowledge/engineering/faults/system-disk-full.md) or [the workspace](../../knowledge/engineering/faults/workspace-full.md) is full |
 | `connection reset by peer` from a program that uses the network | [A workload can't reach a server](../../knowledge/engineering/faults/destination-unreachable.md) |
+| `certificate is not yet valid` or `certificate has expired` from a program that uses the network | [A guest's clock is wrong](../../knowledge/engineering/faults/guest-clock-wrong.md) |
 | The workload is `lost` | [Its supervisor crashed](../../knowledge/engineering/faults/supervisor-crash.md), or [the Mac restarted](../../knowledge/engineering/faults/mac-restarts.md) |
 
 ## An agent can't use its model
@@ -69,6 +71,7 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | `You've hit your 5-hour limit` | [An account reaches its usage limit](../../knowledge/engineering/faults/usage-limit-reached.md) |
 | `upstream-unreachable` | [The model provider doesn't answer](../../knowledge/engineering/faults/provider-unreachable.md) |
 | `server-unavailable` | [The server is away](../../knowledge/engineering/faults/server-away-during-request.md). If it runs, [its socket for model requests is missing](../../knowledge/engineering/faults/model-socket-missing.md) |
+| `server-hung` | [The server stopped answering](../../knowledge/engineering/faults/server-hangs.md). Check for a stopped process or restart the server |
 
 ## Cleaning up fails
 

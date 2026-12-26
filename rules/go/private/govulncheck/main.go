@@ -15,6 +15,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -28,7 +29,9 @@ import (
 )
 
 func main() {
-	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(scratch.UntilStopped(func(ctx context.Context) int {
+		return runMain(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	}))
 }
 
 const (
@@ -52,7 +55,7 @@ type runConfig struct {
 	sarif       string
 }
 
-func runMain(args []string, stdout, stderr io.Writer) int {
+func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var c runConfig
 
 	fs := flag.NewFlagSet("govulncheck", flag.ContinueOnError)
@@ -84,7 +87,7 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	found, err := run(c, stdout)
+	found, err := run(ctx, c, stdout)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "govulncheck: %v\n", err)
 
@@ -105,7 +108,7 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 
 // run scans the module and prints govulncheck's text report to stdout. It
 // reports whether the code calls a vulnerable function.
-func run(c runConfig, stdout io.Writer) (bool, error) {
+func run(ctx context.Context, c runConfig, stdout io.Writer) (bool, error) {
 	entries, err := scratch.ReadManifest(c.manifest)
 	if err != nil {
 		return false, fmt.Errorf("read the manifest: %w", err)
@@ -121,52 +124,71 @@ func run(c runConfig, stdout io.Writer) (bool, error) {
 	}
 	defer w.Close()
 
-	return render(c, w, stdout)
+	return render(ctx, c, w, stdout)
 }
 
 // render scans the scratch module once and renders that scan as SARIF, when
 // asked, and as text.
-func render(c runConfig, w *scratch.Work, stdout io.Writer) (bool, error) {
+func render(
+	ctx context.Context,
+	c runConfig,
+	w *scratch.Work,
+	stdout io.Writer,
+) (bool, error) {
 	// In JSON mode govulncheck exits 0 whatever it finds, so a status other
 	// than 0 is a failed scan.
 	var scan bytes.Buffer
-	if err := govulncheck(c, w, nil, &scan, "-format", "json", "./..."); err != nil {
+	if err := govulncheck(ctx, c, w, nil, &scan, "-format", "json", "./..."); err != nil {
 		return false, fmt.Errorf("scan: %w", err)
 	}
+
+	var report []byte
 
 	if c.sarif != "" {
 		var sarif bytes.Buffer
 
-		err := govulncheck(c, w, scan.Bytes(), &sarif, "-mode=convert", "-format", "sarif")
+		err := govulncheck(ctx, c, w, scan.Bytes(), &sarif, "-mode=convert", "-format", "sarif")
 		if err != nil {
 			return false, fmt.Errorf("convert to SARIF: %w", err)
 		}
 
-		if err := writeSarif(c.sarif, sarif.Bytes(), c.prefix); err != nil {
+		report, err = prepareSarif(sarif.Bytes(), c.prefix)
+		if err != nil {
 			return false, err
 		}
 	}
 
-	err := govulncheck(c, w, scan.Bytes(), stdout, "-mode=convert", "-format", "text")
+	var text bytes.Buffer
+
+	err := govulncheck(ctx, c, w, scan.Bytes(), &text, "-mode=convert", "-format", "text")
 
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == exitFound {
-		return true, nil
-	}
 
-	if err != nil {
+	found := errors.As(err, &exit) && exit.ExitCode() == exitFound
+	if err != nil && !found {
 		return false, fmt.Errorf("convert to text: %w", err)
 	}
 
-	return false, nil
+	if err := publish(ctx, c.sarif, report, &text, stdout); err != nil {
+		return false, err
+	}
+
+	return found, nil
 }
 
 // govulncheck runs the binary in the scratch module with stdin, writing its
 // standard output to out. Its standard error is part of the error.
-func govulncheck(c runConfig, w *scratch.Work, stdin []byte, out io.Writer, args ...string) error {
+func govulncheck(
+	ctx context.Context,
+	c runConfig,
+	w *scratch.Work,
+	stdin []byte,
+	out io.Writer,
+	args ...string,
+) error {
 	var stderr bytes.Buffer
 
-	cmd := scratch.Command(c.govulncheck, args, w.Mod, w.Env, &stderr)
+	cmd := scratch.Command(ctx, c.govulncheck, args, w.Mod, w.Env, &stderr)
 	cmd.Stdin = bytes.NewReader(stdin)
 
 	cmd.Stdout = out
@@ -177,28 +199,49 @@ func govulncheck(c runConfig, w *scratch.Work, stdin []byte, out io.Writer, args
 	return nil
 }
 
-// writeSarif writes the SARIF report to name, with the module's files named
+// prepareSarif encodes the SARIF report with the module's files named
 // from the repository root: Code Scanning reads a relative location from
-// there, and govulncheck's are from the module's directory.
-func writeSarif(name string, sarif []byte, prefix string) error {
+// there, and govulncheck names files from the module's directory.
+func prepareSarif(sarif []byte, prefix string) ([]byte, error) {
 	var doc any
 	if err := json.Unmarshal(sarif, &doc); err != nil {
-		return fmt.Errorf("unreadable SARIF: %w", err)
+		return nil, fmt.Errorf("unreadable SARIF: %w", err)
 	}
 
 	moveToRoot(doc, prefix)
 
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode the SARIF: %w", err)
+		return nil, fmt.Errorf("encode the SARIF: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(name), sarifDirMode); err != nil {
-		return fmt.Errorf("write the SARIF: %w", err)
+	return append(out, '\n'), nil
+}
+
+// publish checks for a stop before writing either prepared report.
+func publish(
+	ctx context.Context,
+	name string,
+	sarif []byte,
+	text *bytes.Buffer,
+	stdout io.Writer,
+) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stopped before the report: %w", err)
 	}
 
-	if err := os.WriteFile(name, append(out, '\n'), sarifMode); err != nil {
-		return fmt.Errorf("write the SARIF: %w", err)
+	if name != "" {
+		if err := os.MkdirAll(filepath.Dir(name), sarifDirMode); err != nil {
+			return fmt.Errorf("write the SARIF: %w", err)
+		}
+
+		if err := os.WriteFile(name, sarif, sarifMode); err != nil {
+			return fmt.Errorf("write the SARIF: %w", err)
+		}
+	}
+
+	if _, err := text.WriteTo(stdout); err != nil {
+		return fmt.Errorf("write the text report: %w", err)
 	}
 
 	return nil

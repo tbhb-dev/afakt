@@ -4,11 +4,14 @@
 package guesttest_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +20,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
 type disks = []guestv1.SavedDisk // what a guest says that it saved
@@ -37,12 +41,14 @@ func save(
 	var got string
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, grace := newMachine(t), 0
+		var grace atomic.Int64
+
+		machine := newMachine(t)
 		machine.calls.Exec = hang
 		machine.calls.Shutdown = func(
 			_ context.Context, params guestv1.ShutdownParams,
 		) (guestv1.ShutdownResult, error) {
-			grace += *params.GraceMs
+			grace.Add(int64(*params.GraceMs))
 
 			time.Sleep(delay)
 
@@ -65,7 +71,7 @@ func save(
 		// Closing the port takes a millisecond.
 		took := time.Since(began).Truncate(time.Second / 10)
 		over := isOver(guest)
-		got = fmt.Sprint(took, over, grace, " ", err)
+		got = fmt.Sprint(took, over, grace.Load(), " ", err)
 
 		time.Sleep(time.Hour) // until nothing sleeps anymore
 	})
@@ -173,7 +179,7 @@ func watch(t *testing.T, healthy, closes bool, last time.Duration, pauses ...int
 // A check comes after 5 seconds, and waits for 2. So a pause of 8 seconds or more
 // gives one line, and a second one within 7 seconds and a quarter of the pause. A
 // pause of less than 2 seconds gives none. After a day, the guest answers all checks
-// at once. The host drops late answers, but more than 200 would end the session.
+// at once and keeps its session, with fewer checks queued by the backoff.
 func TestWatch(t *testing.T) {
 	t.Parallel()
 
@@ -193,6 +199,325 @@ func TestWatch(t *testing.T) {
 		got := watch(t, healthy, closes, time.Second, pauses...)
 		if got != strings.Repeat(twoLines, len(long)) {
 			run.Fatalf("%d long pauses: %s", len(long), got)
+		}
+	})
+}
+
+type clockTrace struct {
+	before, jump, during   time.Duration
+	delivery, apply, every time.Duration
+	silent, refuse         bool
+	stop                   string
+	want                   int32 // live calls, beside the one at boot
+}
+
+// guestClock keeps wall time and the applied guest time as offsets from the
+// virtual clock. A host wall jump changes only the host offset.
+type guestClock struct {
+	t     *testing.T
+	trace clockTrace
+
+	wallOffset, guestOffset          atomic.Int64
+	calls, checks, lastCheck, active atomic.Int32
+}
+
+func (c *guestClock) wallTime() time.Time {
+	return time.Now().Round(0).Add(time.Duration(c.wallOffset.Load()))
+}
+
+func (c *guestClock) difference() time.Duration {
+	applied := time.Now().Round(0).Add(time.Duration(c.guestOffset.Load()))
+
+	return applied.Sub(c.wallTime())
+}
+
+func (c *guestClock) health(ctx context.Context, machine *testVM) (guestv1.HealthResult, error) {
+	select {
+	case <-time.After(500 * time.Millisecond):
+	case <-ctx.Done():
+		return guestv1.HealthResult{}, context.Canceled
+	}
+
+	if c.checks.Add(1) == 1 && c.trace.delivery > 0 {
+		// The health reply gets through. The following request sits unread.
+		machine.pause(c.trace.delivery)
+	}
+
+	//nolint:exhaustruct_v5 // no containerd
+	return guestv1.HealthResult{UptimeMs: 1}, nil
+}
+
+var errClockBusy = errors.New("clock busy")
+
+func (c *guestClock) apply(
+	_ context.Context,
+	params guestv1.SyncClockParams,
+) (guestv1.SyncClockResult, error) {
+	if c.active.Add(1) != 1 {
+		c.t.Error("clock corrections overlapped")
+	}
+
+	defer c.active.Add(-1)
+
+	call := c.calls.Add(1)
+	if call > 1 {
+		check := c.checks.Load()
+		if check == 0 || c.lastCheck.Swap(check) == check {
+			c.t.Error("correction without a new health answer")
+		}
+
+		if params.UnderscoreMeta != nil {
+			c.t.Error("live correction requested a different time limit")
+		}
+	}
+
+	if call == 2 {
+		time.Sleep(c.trace.apply)
+
+		if c.trace.refuse {
+			return guestv1.SyncClockResult{}, errClockBusy
+		}
+	}
+
+	stamp, err := time.Parse(time.RFC3339Nano, params.Now)
+	if err == nil {
+		c.guestOffset.Store(int64(stamp.Sub(time.Now().Round(0))))
+	}
+
+	return guestv1.SyncClockResult{}, err //nolint:wrapcheck // stand-in returns the parse failure
+}
+
+func (c *guestClock) shift(machine *testVM, expect func(int32)) time.Time {
+	trace := c.trace
+	if trace.before != 0 {
+		c.wallOffset.Add(int64(trace.before))
+		time.Sleep(6 * time.Second)
+		expect(1)
+	}
+
+	c.wallOffset.Add(int64(trace.jump))
+
+	wake := time.Now()
+
+	if trace.silent {
+		machine.pause(9 * time.Second)
+		time.Sleep(8 * time.Second)
+		expect(1)
+	}
+
+	if trace.during != 0 || trace.stop != "" {
+		time.Sleep(6 * time.Second)
+		c.wallOffset.Add(int64(trace.during))
+
+		wake = time.Now()
+	}
+
+	return wake
+}
+
+func watchClock(t *testing.T, trace clockTrace, report func(string, ...any)) {
+	t.Helper()
+
+	synctest.Test(t, func(t *testing.T) {
+		machine := newMachine(t)
+		//nolint:exhaustruct_v5 // offsets and counts start at zero
+		clock := &guestClock{t: t, trace: trace}
+
+		machine.config.WallClock = clock.wallTime
+		machine.calls.Health = func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+			return clock.health(ctx, machine)
+		}
+		machine.calls.SyncClock = clock.apply
+
+		guest, _ := machine.connect(t)
+		expect := func(want int32) {
+			synctest.Wait()
+
+			if got := clock.calls.Load(); got != want {
+				report("got %d clock calls, want %d (including boot)", got, want)
+			}
+		}
+		expect(1)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		done := make(chan time.Time, 1)
+
+		go func() {
+			guest.Watch(ctx, cmp.Or(trace.every, 5*time.Second), io.Discard)
+
+			done <- time.Now()
+		}()
+
+		wake := clock.shift(machine, expect)
+
+		switch trace.stop {
+		case "cancel":
+			expect(2)
+			checkWatchEnds(t, cancel, done, trace.apply)
+
+			return
+		case "close":
+			expect(2)
+			checkWatchEnds(t, guest.Close, done, trace.apply)
+
+			return
+		}
+
+		time.Sleep(time.Until(wake.Add(time.Minute)))
+		expect(1 + trace.want)
+
+		if skew := clock.difference(); skew.Abs() > 2*time.Second {
+			report("applied guest clock is %s off at one minute", skew)
+		}
+
+		time.Sleep(15 * time.Second)
+		expect(1 + trace.want)
+	})
+}
+
+func checkWatchEnds(t *testing.T, stop func(), done <-chan time.Time, delay time.Duration) {
+	t.Helper()
+
+	stopping := time.Now()
+
+	stop()
+
+	synctest.Wait()
+
+	select {
+	case ended := <-done:
+		if !ended.Equal(stopping) {
+			t.Errorf("Watch took %s to stop", ended.Sub(stopping))
+		}
+	default:
+		t.Error("Watch remained in the clock call")
+	}
+
+	time.Sleep(delay) // let the stand-in finish its delayed application
+}
+
+//nolint:exhaustruct_v5 // each trace sets only the events it needs
+func TestWatchSyncsClockAfterSleep(t *testing.T) {
+	t.Parallel()
+
+	const sleep = 10 * time.Minute
+
+	for _, witness := range []struct {
+		name  string
+		trace clockTrace
+	}{
+		{"ordinary ticks", clockTrace{}},
+		{"sleep before first check", clockTrace{jump: sleep, want: 1}},
+		{"accumulated forward threshold", clockTrace{before: 999 * time.Millisecond, jump: time.Millisecond, want: 1}},
+		{"backward threshold", clockTrace{jump: -time.Second, want: 1}},
+		{"silence", clockTrace{jump: sleep, silent: true, want: 1}},
+		{"slow application", clockTrace{jump: sleep, apply: 3 * time.Second, want: 2}},
+		{"serial corrections", clockTrace{
+			jump: sleep, apply: 750 * time.Millisecond, every: 100 * time.Millisecond, want: 1,
+		}},
+		{"reply arrives after timeout", clockTrace{jump: sleep, delivery: 3 * time.Second, want: 2}},
+		{"refusal", clockTrace{jump: sleep, refuse: true, want: 2}},
+		{"second sleep during correction", clockTrace{jump: sleep, during: sleep, apply: 750 * time.Millisecond, want: 2}},
+		{"wall step back to boot offset", clockTrace{jump: sleep, during: -sleep, apply: 750 * time.Millisecond, want: 2}},
+		{"timestamp too old on reply", clockTrace{
+			jump: sleep, during: 500 * time.Millisecond, delivery: time.Second, apply: 750 * time.Millisecond, want: 2,
+		}},
+		{"cancel in flight", clockTrace{jump: sleep, apply: 3 * time.Second, stop: "cancel"}},
+		{"close in flight", clockTrace{jump: sleep, apply: 3 * time.Second, stop: "close"}},
+	} {
+		t.Run(witness.name, func(t *testing.T) {
+			t.Parallel()
+
+			watchClock(t, witness.trace, t.Errorf)
+		})
+	}
+
+	t.Run("generated jumps", func(t *testing.T) {
+		t.Parallel()
+
+		rapid.Check(t, func(run *rapid.T) {
+			ms := rapid.OneOf(rapid.IntRange(-1100, 1100), rapid.IntRange(-86400000, 86400000)).
+				Draw(run, "wall step ms")
+			trace := clockTrace{jump: time.Duration(ms) * time.Millisecond}
+
+			if trace.jump.Abs() >= time.Second {
+				trace.want = 1
+			}
+
+			watchClock(t, trace, run.Errorf)
+		})
+	})
+}
+
+// TestWatchLogsClockRefusal checks that Watch logs one line per refusal episode
+// when the guest refuses syncClock, and nothing for transient errors.
+func TestWatchLogsClockRefusal(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			log        strings.Builder
+			wallOffset atomic.Int64
+			call       atomic.Int32
+		)
+
+		machine := newMachine(t)
+		machine.config.WallClock = func() time.Time {
+			return time.Now().Round(0).Add(time.Duration(wallOffset.Load()))
+		}
+		//nolint:exhaustruct_v5 // no containerd
+		machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 1})
+		machine.calls.SyncClock = func(
+			context.Context, guestv1.SyncClockParams,
+		) (guestv1.SyncClockResult, error) {
+			switch call.Add(1) {
+			case 1, 6: // boot, and recovery after first refusal episode
+				return guestv1.SyncClockResult{}, nil
+			case 2: // transient timeout
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeDeadlineExceeded, Reason: "deadline_exceeded",
+					Err: errClockBusy,
+				}
+			case 3: // transient saturation
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeResourceExhausted, Reason: "too_many_calls",
+					Err: errClockBusy,
+				}
+			case 4, 5: // first refusal episode (2 tries -> 1 log line)
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeInternal, Reason: "settimeofday_failed",
+					Err: errClockBusy,
+				}
+			default: // second refusal episode (2 tries -> 1 log line)
+				return guestv1.SyncClockResult{}, &hostconn.CallError{
+					Code: guestv1.ErrorCodeMethodNotFound, Reason: "unknown_method",
+					Err: errClockBusy,
+				}
+			}
+		}
+
+		guest, _ := machine.connect(t)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+
+		go func() { defer close(done); guest.Watch(ctx, 5*time.Second, &log) }()
+
+		wallOffset.Add(int64(10 * time.Minute))
+		time.Sleep(26 * time.Second) // calls 2..6
+
+		wallOffset.Add(int64(10 * time.Minute))
+		time.Sleep(11 * time.Second) // calls 7..8
+
+		cancel()
+		<-done
+
+		want := "the guest refused its clock: settimeofday_failed\n" +
+			"the guest refused its clock: unknown_method\n"
+		if got := log.String(); got != want {
+			t.Errorf("log = %q, want %q", got, want)
 		}
 	})
 }

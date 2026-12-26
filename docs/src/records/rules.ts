@@ -12,7 +12,6 @@ export const ruleList = {
   engineering: { title: "Rules", description: "Repository rules and how to verify them." },
   design: { title: "Design rules", description: "Rules for the design of afakt and how to verify them." },
 }
-export const verificationLabel = { test: "Program", inspection: "Review" } as const
 const catalog = (area: Area) => `/knowledge/${area}/rules/`
 
 function address(id: string) {
@@ -33,7 +32,8 @@ export async function topicPaths(area: Area) {
 
 /** What the list of an area shows. */
 export async function list(area: Area) {
-  const sections = await Promise.all((await topics(area)).map(topic))
+  const active = (await topics(area)).filter(({ data }) => data["x-afakt-rules-status"] !== "retired")
+  const sections = await Promise.all(active.map(topic))
   const note = listNote(sections.flatMap(({ rules }) => rules).length, sections.length)
   return { ...ruleList[area], sections, note }
 }

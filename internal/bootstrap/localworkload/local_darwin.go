@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,6 +21,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -27,6 +29,7 @@ import (
 	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
@@ -36,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -52,7 +56,14 @@ const (
 	imageAccount = "tbhb-agent" // Whose token reads the private image.
 )
 
-var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+var (
+	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
+	errModelSocket = errors.New(
+		"the server's socket for model requests is missing, or not private to you. " +
+			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
+			"If that doesn't help, the server's log has the reason",
+	)
+)
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
@@ -106,20 +117,55 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The
 // supervisor could only log it.
-func checkLink(path string) error {
+//
+//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
+func checkLink(ctx context.Context, path string) error {
 	if path == "" {
 		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
 			os.ErrInvalid)
 	}
 
-	return errors.Join(config.CheckSocket(path))
+	err := config.CheckSocket(path)
+	if err != nil {
+		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
+	}
+
+	err = host.New().CheckOwnedDir(filepath.Dir(path))
+	if err != nil {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	owner, err := files.SocketOwner(path, host.Owner)
+	if err != nil || owner != os.Geteuid() {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
+
+	conn, err := dialer.DialContext(ctx, "unix", path)
+	if err == nil {
+		_ = conn.Close()
+
+		return nil
+	}
+
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
+	}
+
+	return nil
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
-// its main process.
+// its main process. Repository copy messages go to stderr.
 func (w Workloads) Create(
-	ctx context.Context, opts workload.LocalOptions, command []string,
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
+	if opts.Repository != "" {
+		return w.createWithRepository(ctx, opts, command, stderr)
+	}
+
 	return create(
 		ctx,
 		opts,
@@ -133,31 +179,35 @@ func (w Workloads) Create(
 	)
 }
 
-// Run boots a workload with command as its main process and waits for it.
-// remove deletes the workload afterwards. Without it, the new ID goes to stderr.
-func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command []string,
-	remove bool, stdout, stderr io.Writer,
+// Run boots a workload with opts.Command as its main process and waits for it.
+// opts.Remove deletes the workload afterwards. Without it, the new ID goes to
+// stderr. A nil stdin gives the command an empty input. With a terminal in
+// opts.Streams, stdin is that one, and it's in raw mode while the command runs.
+func (w Workloads) Run(
+	ctx context.Context, opts workload.LocalRun, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	var attached *vmprovider.Attached
-
-	var workloadID string
+	var (
+		attached   *vmprovider.Attached
+		workloadID string
+	)
 
 	// The same signals cancel ctx, and so does a closed terminal until the
 	// command has started. A canceled launch leaves no workload.
 	launching, stop := hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, opts, command,
+	_, err := create(launching, opts.Options, opts.Command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
+			spec.Streams = opts.Streams
 
 			// The ID must be out before anything can take the terminal away.
-			if !remove {
+			if !opts.Remove {
 				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
 				if err != nil {
 					return errors.Join(err)
@@ -165,7 +215,7 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 			}
 
 			local.Telemetry = w.Telemetry
-			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
+			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: opts.Remove})
 			attached = launched
 
 			return errors.Join(err)
@@ -187,14 +237,89 @@ func (w Workloads) Run(ctx context.Context, opts workload.LocalOptions, command 
 		return 0, err
 	}
 
-	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
+	code, killed, err := attend(ctx, attached, opts.Streams.Terminal != "",
+		stdin, stdout, stderr, signals)
 
-	code, err := wait(attached, signals)
-	if remove && finished(err) {
-		err = errors.Join(err, deletion(workloadID, attached.Remove(context.WithoutCancel(ctx))))
+	return finishRun(code, err, opts.Remove, killed, func() error {
+		return deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
+	})
+}
+
+// RunMain runs command as the main process of a new workload, without a terminal
+// or input, copies its output, and removes the workload. The end of ctx stops the
+// workload. The exit status is -1 if nobody knows it. With a known status, an error
+// means that the removal isn't confirmed. Without one, [workload.ErrNotStarted]
+// says that the process certainly didn't run. A write to stdout or stderr that
+// doesn't return keeps the end of ctx from reaching the removal.
+func (w Workloads) RunMain(
+	ctx context.Context, opts workload.LocalOptions, command []string, stdout, stderr io.Writer,
+) (string, int, error) {
+	var (
+		attached   *vmprovider.Attached
+		workloadID string
+	)
+
+	_, err := create(ctx, opts, command,
+		//coverage:ignore Only a real hypervisor runs a VM, as TestRunMain does.
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			workloadID = spec.Labels[workloadLabel]
+			local.Telemetry = w.Telemetry
+			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: true})
+			attached = launched
+
+			return errors.Join(err)
+		})
+	if err != nil || attached == nil { // The linter can't tell that launch sets it.
+		return workloadID, unknownStatus, errors.Join(workload.ErrNotStarted, err)
 	}
 
-	return code, err
+	code, err := attendHeadless(ctx, attached, stdout, stderr)
+
+	return workloadID, code, err
+}
+
+// mainProcess is the main process of a new workload, which Follow starts.
+type mainProcess interface {
+	port.Process
+
+	Follow(ctx context.Context, size *workload.TerminalSize, out, stderr io.Writer) error
+}
+
+// keyboard is the standard input of a run with -t, which is a terminal.
+type keyboard struct{ *os.File }
+
+// attend starts proc and sees it to its end.
+func attend(
+	ctx context.Context, proc mainProcess, terminal bool,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan os.Signal,
+) (int, bool, error) {
+	var size *workload.TerminalSize
+
+	if file, ok := stdin.(*os.File); ok && terminal {
+		stdin, size = keyboard{file}, usableSize(int(file.Fd()))
+	}
+
+	//nolint:contextcheck // The terminal lasts as long as wait, not as the command's context.
+	return wait(proc, func() error {
+		return proc.Follow(context.WithoutCancel(ctx), size, stdout, stderr)
+	}, stdin, signals, termGrace)
+}
+
+// finishRun applies the cleanup result before adding any advice about the
+// main process's exit status.
+func finishRun(code int, err error, remove, killed bool, cleanup func() error) (int, error) {
+	if remove && finished(err) {
+		err = errors.Join(err, cleanup())
+	}
+
+	switch {
+	case err != nil:
+		return 0, err
+	case code == killedStatus && !killed:
+		return code, errMemory
+	default:
+		return code, nil
+	}
 }
 
 // hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
@@ -229,7 +354,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	if opts.LLMProfile != "" {
-		err = checkLink(local.Link)
+		err = checkLink(ctx, local.Link)
 		if err != nil {
 			return "", err
 		}
@@ -328,7 +453,8 @@ func checkCommand(command []string) error {
 }
 
 // enter finds a live workload whose main process hasn't ended. It gives a silent
-// one until limit to answer, or until answerWait without a limit.
+// one until limit to answer, or until answerWait without a limit. The guest starts
+// commands in the workspace.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
@@ -351,7 +477,8 @@ func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Gu
 		return nil, hasEnded(workloadID, status)
 	}
 
-	return guest, nil
+	// Await in live needs the provider's own type, so this comes last.
+	return workspaceGuest{Guest: guest}, nil
 }
 
 func hasEnded(workloadID string, status int) error {
@@ -384,7 +511,7 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 			workloadID, cause, workloadID, workload.ErrStopped)
 	}
 
-	guest, err := local.Adopt(workloadID)
+	guest, err := local.Adopt(workloadID) //nolint:contextcheck // Its watch outlives the caller.
 	if err != nil {
 		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
@@ -494,7 +621,28 @@ func (w Workloads) Exec(
 		return enter(ctx, workloadID, w.answerWait)
 	}
 
-	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
+	code, err := execute(ctx, connect, args, stdin, stdout, stderr, signals)
+	if err != nil || code != killedStatus {
+		return code, err
+	}
+
+	memory := fmt.Errorf(
+		"%w; run 'afakt workload exec --local %s -- dmesg' to check",
+		errMemory,
+		workloadID,
+	)
+
+	return code, explainKilled(ctx, workloadID, code, memory)
+}
+
+// explainKilled resolves the workload's exit record before polling it.
+func explainKilled(ctx context.Context, workloadID string, code int, otherwise error) error {
+	local, err := provider(ctx)
+	if err != nil {
+		return otherwise
+	}
+
+	return whyKilled(code, func() (int, bool, error) { return local.Exited(workloadID) }, otherwise)
 }
 
 // Delete stops a local workload whose supervisor runs, or discards one without.
@@ -528,50 +676,226 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	return deletion(workloadID, err)
 }
 
-// deletion adds to the error of a deletion that left files how to finish it. A
-// `run --rm` hasn't shown the ID before.
-func deletion(workloadID string, err error) error {
-	if errors.Is(err, workload.ErrFilesLeft) {
-		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
-			"'afakt workload delete --local %s'", workloadID, err, workloadID)
-	}
+func (w Workloads) createWithRepository(
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+) (string, error) {
+	copying, stop := hangup(ctx)
+	defer stop()
 
-	return errors.Join(err)
+	var (
+		local vmprovider.Provider
+		spec  workload.WorkloadSpec
+	)
+
+	return createRepository(copying, opts.Repository, stderr, repositoryCreate{
+		makeBundle: gitbundle.New,
+		create: func(ctx context.Context, launch func() error) (string, error) {
+			return create(
+				ctx, opts, command,
+				func(p vmprovider.Provider, s workload.WorkloadSpec) error {
+					local, spec, local.Telemetry = p, s, w.Telemetry
+
+					return launch()
+				},
+			)
+		},
+		launch: func(ctx context.Context) (port.Guest, error) { return local.Launch(ctx, spec) },
+		send:   sendRepository,
+	})
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
-// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
-	var exit workload.Exit
+// one stops waiting. TERM asks afakt to end, so a kill follows it in grace.
+// The bool reports whether that kill fired, so Run doesn't blame memory. start
+// runs beside the signals, because a guest may never answer it. A non-nil stdin
+// copies input once start succeeds. A keyboard is in raw mode from then until wait
+// returns, and Ctrl-C is a key of the process.
+//
+//nolint:cyclop,gocognit // One loop over all that can happen to a main process.
+func wait(
+	proc port.Process, start func() error, stdin io.Reader,
+	signals <-chan os.Signal, grace time.Duration,
+) (_ int, _ bool, err error) {
+	//nolint:exhaustruct_v5 // Remaining fields hold wait state populated as events arrive.
+	state := &mainWait{
+		proc: proc, stdin: stdin, grace: grace,
+		done: make(chan struct{}), started: make(chan error, 1),
+	}
 
-	var err error
+	defer func() {
+		if state.killTimer != nil {
+			state.killTimer.Stop()
+		}
 
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		exit, err = proc.Wait()
+		if state.restore != nil {
+			err = errors.Join(err, state.restore())
+		}
 	}()
 
-	for interrupted := false; ; interrupted = true {
+	go state.run(start)
+
+	for {
 		select {
-		case <-done:
-			return exit.Code, errors.Join(err)
+		case <-state.done:
+			return state.finish()
+		case startErr := <-state.started:
+			state.started = nil
+
+			attachErr := state.attach(startErr == nil)
+			if attachErr != nil {
+				return 0, false, attachErr
+			}
 		case sig := <-signals:
-			if interrupted {
-				return 0, interruption(stoppedWaiting)
+			sigErr := state.signal(sig)
+			if sigErr != nil {
+				return 0, false, sigErr
 			}
+		case inputErr := <-state.inputEnded:
+			state.inputEnded = nil
 
-			// The send must not delay a second interrupt.
-			go func() { _ = proc.Signal(guestSignal(sig)) }()
-
-			if sig == syscall.SIGTERM {
-				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
+			readErr := state.onInputErr(inputErr)
+			if readErr != nil {
+				return 0, false, readErr
 			}
+		case <-state.endDue:
+			state.endDue = nil
+			state.endInput(len(signals) == 0)
 		}
 	}
 }
+
+type mainWait struct {
+	proc  port.Process
+	stdin io.Reader
+	grace time.Duration
+
+	exit        workload.Exit
+	waitErr     error
+	interrupted bool
+	killed      atomic.Bool
+	killTimer   *time.Timer
+	input       *inputReader
+	inputEnded  <-chan error
+	endDue      <-chan time.Time
+	done        chan struct{}
+	started     chan error
+	restore     func() error // Set while the keyboard is in raw mode.
+	panicked    any          // What run panicked with, for wait to pass on.
+}
+
+func (m *mainWait) run(start func() error) {
+	defer close(m.done)
+	// A panic here would end afakt with the terminal still in raw mode.
+	defer func() { m.panicked = recover() }()
+
+	startErr := start()
+	m.started <- startErr
+
+	if startErr != nil {
+		m.waitErr = startErr
+
+		return
+	}
+
+	m.exit, m.waitErr = m.proc.Wait()
+}
+
+func (m *mainWait) finish() (int, bool, error) {
+	if m.panicked != nil {
+		panic(m.panicked)
+	}
+
+	if m.waitErr != nil && m.input != nil {
+		m.waitErr = fmt.Errorf("%w%s", m.waitErr, m.input.missing())
+	}
+
+	return m.exit.Code, m.killed.Load(), errors.Join(m.waitErr)
+}
+
+func (m *mainWait) attach(running bool) error {
+	keys, terminal := m.stdin.(keyboard)
+
+	switch {
+	case !running: // Wait returns why.
+	case terminal: // Also after a signal: the program got it, and may go on.
+		return m.openKeyboard(keys)
+	case !m.interrupted && m.stdin != nil:
+		m.input = passInput(m.stdin, m.proc.Stdin())
+		m.inputEnded = m.input.ended
+	}
+
+	return nil
+}
+
+func (m *mainWait) openKeyboard(keys keyboard) error {
+	gone := make(chan error, 1)
+
+	restore, err := console(context.Background(), int(keys.Fd()), m.proc, nil,
+		func(failed error) {
+			// A write fails once the program has ended, and its status says how.
+			if errors.Is(failed, errTerminalRead) {
+				gone <- failed
+			}
+		})
+	if err != nil {
+		// Without its terminal, the program would wait for keys forever.
+		return errors.Join(err, m.proc.Signal(workload.Kill))
+	}
+
+	m.restore, m.inputEnded = restore, gone
+
+	return nil
+}
+
+func (m *mainWait) signal(sig os.Signal) error {
+	if m.interrupted {
+		return interruption(stoppedWaiting)
+	}
+
+	m.interrupted = true
+	if m.input != nil {
+		m.input.stopped.Store(true)
+	}
+
+	// The send must not delay a second interrupt.
+	go func() { _ = m.proc.Signal(guestSignal(sig)) }()
+
+	if sig == syscall.SIGTERM {
+		m.killTimer = time.AfterFunc(m.grace, func() {
+			m.killed.Store(true)
+			_ = m.proc.Signal(workload.Kill)
+		})
+	}
+
+	return nil
+}
+
+func (m *mainWait) onInputErr(inputErr error) error {
+	// The terminal is gone. The supervisor hangs the program up once afakt is.
+	if m.restore != nil {
+		return fmt.Errorf("%s: %w", stoppedWaiting, inputErr)
+	}
+
+	if inputErr != nil && m.input != nil {
+		return errors.Join(
+			fmt.Errorf("read standard input: %w%s", inputErr, m.input.missing()),
+			m.proc.Signal(workload.Kill),
+		)
+	}
+
+	m.endDue = time.After(endDelay)
+
+	return nil
+}
+
+func (m *mainWait) endInput(noPendingSignal bool) {
+	if noPendingSignal && !m.interrupted && m.input != nil {
+		m.input.end()
+	}
+}
+
+// ServerPuller returns the private-image puller that this host's server uses.
+func ServerPuller() port.ImagePuller { return PullImage }
 
 // PullImage is a [port.ImagePuller].
 func PullImage(
@@ -606,7 +930,7 @@ func (p imagePull) pull(
 func (p imagePull) fetch(
 	ctx context.Context, token port.SecretValue, cache, reference string,
 ) (string, error) {
-	held, err := imagecache.Use(cache)
+	held, err := imagecache.Use(ctx, cache)
 	if err != nil {
 		return "", errors.Join(err)
 	}

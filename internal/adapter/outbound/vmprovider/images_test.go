@@ -24,11 +24,13 @@ import (
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -37,6 +39,57 @@ const (
 	ubuntuImage  = "ubuntu"
 	vmRepository = "test/vm"
 )
+
+func TestBootConnect(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		var plan boot
+
+		var config supervisor.Config
+
+		var modelErr error
+
+		plan.Managed = rapid.Bool().Draw(run, "managed")
+
+		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
+			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
+		}).Draw(run, "egress")
+
+		calls, want := "", ""
+
+		if !plan.Managed && plan.Spec.Egress == "" {
+			want = "local "
+		}
+
+		if rapid.Bool().Draw(run, "profile") {
+			plan.Model = new(Model)
+			want += "model "
+
+			if rapid.Bool().Draw(run, "broken model") {
+				modelErr = os.ErrNotExist
+			} else {
+				want += "ended"
+			}
+		}
+
+		end, err := plan.connect(Connect{
+			Local: func(*supervisor.Config) { calls += "local " },
+			Model: func(string, Model, *supervisor.Config) (func(), error) {
+				calls += "model "
+
+				return func() { calls += "ended" }, modelErr
+			},
+		}, &config)
+		if err == nil {
+			end()
+		}
+
+		if calls != want || !errors.Is(err, modelErr) {
+			run.Fatalf("callbacks %q, want %q, error %v", calls, want, err)
+		}
+	})
+}
 
 // checkUses wants the VM image's manifest and layer named, for the cache's cleanup.
 func checkUses(t *testing.T, cache, assets string) {
@@ -647,15 +700,26 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 func TestCheckImageConfig(t *testing.T) {
 	t.Parallel()
 
+	const app, refused = "/app", "USER"
+
 	for _, testCase := range []struct {
 		entrypoint, cmd []string
 		user, want      string
 	}{
 		{nil, []string{"bash"}, "", ""},
 		{nil, nil, "1000", ""},
-		{nil, nil, "1000:1000", ""},
-		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
-		{nil, nil, "65532", "USER"},
+		{nil, nil, runUser, ""},
+		{[]string{app}, nil, "", ""},
+		{[]string{app, "-v"}, []string{"x"}, "1000", ""},
+		{nil, nil, "root", ""},
+		{nil, nil, "0", ""},
+		{nil, nil, "root:root", ""},
+		{nil, nil, "0:0", ""},
+		{nil, nil, "65532", refused},
+		{nil, nil, "node", refused},
+		{[]string{app}, nil, "1000:0", refused},
+		{nil, nil, "0:1000", refused},
+		{nil, nil, "root:0", refused},
 	} {
 		var img imagedisk.Image
 
@@ -668,5 +732,79 @@ func TestCheckImageConfig(t *testing.T) {
 			!strings.Contains(err.Error(), testCase.want)) {
 			t.Errorf("%s: %v", testCase.want, err)
 		}
+	}
+}
+
+// Safety: only run asks for the image's own command, and it never holds the
+// container open. Without a command to run, it's refused.
+func TestImageCommand(t *testing.T) {
+	t.Parallel()
+
+	entry, cmd, words := []string{"/entry"}, []string{"serve"}, []string{"word"}
+
+	for _, test := range []struct {
+		entrypoint, cmd, given []string
+		imageCommand           bool
+		want                   []string // Nil holds the container open.
+		err                    error
+	}{
+		{nil, cmd, nil, true, cmd, nil},
+		{entry, cmd, nil, true, slices.Concat(entry, cmd), nil},
+		{entry, nil, nil, true, entry, nil},
+		{nil, nil, nil, true, nil, errNoImageCommand},
+		{entry, cmd, nil, false, nil, nil},
+		{nil, cmd, nil, false, nil, nil},
+		{entry, cmd, words, false, slices.Concat(entry, words), nil},
+		{entry, cmd, words, true, slices.Concat(entry, words), nil},
+	} {
+		var (
+			img  imagedisk.Image
+			spec workload.WorkloadSpec
+			args []string
+		)
+
+		img.Entrypoint, img.Cmd = test.entrypoint, test.cmd
+		spec.Command, spec.ImageCommand = test.given, test.imageCommand
+
+		create, err := containerCreate(img, spec)
+		if create.Args != nil {
+			args = *create.Args
+		}
+
+		if !errors.Is(err, test.err) || !slices.Equal(args, test.want) ||
+			create.Hold != (test.want == nil && test.err == nil) {
+			t.Errorf("%+v: args %q, hold %t, %v", test, args, create.Hold, err)
+		}
+	}
+}
+
+// Safety: run without a command asks for the image's own, so it never waits for a
+// held container. create with the same spec holds it.
+func TestRunImageCommand(t *testing.T) {
+	t.Parallel()
+
+	started := filepath.Join(t.TempDir(), "started")
+	provider := standInProvider(t, newFixtureRegistry(t), "touch '"+started+"'")
+
+	var (
+		spec   workload.WorkloadSpec
+		client Client
+	)
+
+	spec.ImageRef, client.Remove = fixtureImage, true
+
+	attached, err := provider.Run(t.Context(), spec, client)
+	_, statErr := os.Stat(started)
+
+	if attached != nil || !errors.Is(err, errNoImageCommand) ||
+		!errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("run: %v, supervisor: %v", err, statErr)
+	}
+
+	_, err = provider.Launch(t.Context(), spec) // The stand-in ends at once.
+	_, statErr = os.Stat(started)
+
+	if !errors.Is(err, workload.ErrStopped) || statErr != nil {
+		t.Fatalf("create: %v, supervisor: %v", err, statErr)
 	}
 }

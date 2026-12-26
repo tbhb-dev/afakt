@@ -25,13 +25,16 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
+
+// DownloadLimit is how long the download of one part of an image may take.
+const DownloadLimit = 6 * time.Hour // A slow download that still moves may go on.
 
 const (
 	silenceLimit  = 30 * time.Second
 	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, and the waits between them.
-	downloadLimit = 6 * time.Hour   // A slow download that still moves may go on.
 	fetchTries    = 3
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
@@ -154,11 +157,11 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 		err = check(desc, manifestLimit)
 	}
 
-	if err != nil {
-		return desc, errors.Join(err)
+	if err == nil {
+		err = files.Replace(path, []byte(desc.Digest.String()))
 	}
 
-	return desc, replace(path, []byte(desc.Digest.String()))
+	return desc, errors.Join(err)
 }
 
 // ask resolves the reference once. The file at path has the last answer.
@@ -222,7 +225,7 @@ func (p *pull) place(
 
 	cache := Cache{Dir: p.Cache}
 	download := func() error {
-		limits := p.limits("vmimage.download", downloadLimit, faults.ImageDownloadSlow)
+		limits := p.limits("vmimage.download", DownloadLimit, faults.ImageDownloadSlow)
 
 		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
 			err := cache.Place(ctx, blob, dest, source)
@@ -349,23 +352,4 @@ func check(desc ocispec.Descriptor, limit int64) error {
 	}
 
 	return nil
-}
-
-// replace writes a file that no reader ever sees partly written.
-func replace(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "new-*")
-	if err != nil {
-		return errors.Join(err)
-	}
-	// After the rename there is nothing left here to remove.
-	defer func() { _ = os.Remove(file.Name()) }()
-
-	_, err = file.Write(data)
-
-	err = errors.Join(err, file.Close())
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(os.Rename(file.Name(), path))
 }

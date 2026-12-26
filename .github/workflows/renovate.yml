@@ -30,8 +30,41 @@ on:
 permissions: {}
 
 jobs:
+  # This job can only read. It selects and verifies what Renovate may propose for
+  # internal/adapter/outbound/vmimage/images.txt, without the App's token.
+  vm-images:
+    name: Select the VM images
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      amd64_digest: ${{ steps.select.outputs.amd64_digest }}
+      arm64_digest: ${{ steps.select.outputs.arm64_digest }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      # Assigned first, so a failure writes no output.
+      - name: Select the newest verified VM images
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          selected=$(.github/release/vm-images.sh newest)
+          printf '%s\n' "$selected" >> "$GITHUB_OUTPUT"
+
   renovate:
     name: Run self-hosted Renovate
+    needs: vm-images
+    # A failed selection holds back only the VM images.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     # One run at a time. Never cancel: killing Renovate mid-run can leave a
@@ -125,6 +158,15 @@ jobs:
           RENOVATE_HOST_RULES: >-
             [{"matchHost":"api.github.com","hostType":"custom",
             "token":"${{ steps.token.outputs.token }}"}]
+          RENOVATE_CUSTOM_ENV_VARIABLES: >-
+            {"VM_IMAGE_VERSION":"${{ needs.vm-images.outputs.version }}",
+            "VM_IMAGE_AMD64_DIGEST":"${{ needs.vm-images.outputs.amd64_digest }}",
+            "VM_IMAGE_ARM64_DIGEST":"${{ needs.vm-images.outputs.arm64_digest }}"}
+          # Set only when VM image selection failed, so an open VM proposal is not
+          # autoclosed. Because this option is repository-wide, other obsolete
+          # Renovate PRs and orphan branches also wait for the next run whose
+          # selection succeeds.
+          RENOVATE_PRUNE_STALE_BRANCHES: ${{ needs.vm-images.result != 'success' && 'false' || '' }}
         with:
           renovate-image: ${{ env.RENOVATE_IMAGE }}
           token: ${{ steps.token.outputs.token }}

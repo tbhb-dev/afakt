@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Rules
+title: Retired rules that terminate one
+description: How to terminate two.
+x-afakt-id: terminate  # not prose
+x-afakt-rules-status: retired
+x-afakt-scope: These retired rules terminate three.
+x-afakt-retired-rules:
+  - terminate-001  # not prose

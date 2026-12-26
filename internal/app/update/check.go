@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Release is one listed release, for this system.
@@ -18,6 +19,9 @@ type Release interface {
 	// Verify checks the signature of the bundle's listed digest. It downloads
 	// nothing large.
 	Verify(ctx context.Context) error
+	// Install downloads the bundle, checks its digest and adds it as a version, or
+	// repairs that version. The caller holds the lock.
+	Install(ctx context.Context) error
 }
 
 // Releases is the signed list.
@@ -25,18 +29,44 @@ type Releases interface {
 	Newest(ctx context.Context) (Release, error)
 }
 
-// Programs are the installed versions, and the two links to them.
+// Programs are the two links to the installed versions, and the commands that lead
+// through them. The caller holds the lock for a change.
 type Programs interface {
 	// Current is the version whose afakt runs, or nothing before the first install.
 	Current() (string, error)
 	// Updater is the version whose afaktup runs.
 	Updater() (string, error)
+	// UseCurrent tries version's programs, and then makes it the current one.
+	UseCurrent(ctx context.Context, version string) error
+	// UseUpdater lets version's afaktup check for an update with a copy of the
+	// state, and then makes it the updater.
+	UseUpdater(ctx context.Context, version string) error
+	// LinkCommands adds the commands that a person types.
+	LinkCommands() error
+}
+
+// Folders are the places that an installation changes.
+type Folders interface {
+	// Lock waits until no other afaktup changes anything. The function that it
+	// returns ends the lock.
+	Lock(ctx context.Context) (func(), error)
+	// Foreign returns the paths of the commands where something else is in the way.
+	Foreign() []string
+	// Has reports whether version is installed.
+	Has(version string) bool
+	// Clean removes what a stopped run left behind, and the versions that nothing
+	// uses, apart from next. What has to stay is no failure, so it only tells a
+	// person about that.
+	Clean(next string)
 }
 
 // Updater does the work of afaktup's commands.
 type Updater struct {
 	Releases Releases
 	Programs Programs
+	Folders  Folders
+	State    State
+	Now      func() time.Time
 }
 
 // Status is what a check finds.

@@ -9,13 +9,23 @@ generated:
   at: "2026-12-25T04:36:00Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/llmlink/client_test.go#TestSilentServer"
+    shows: stand-in
+  - test: "internal/adapter/outbound/llmlink/client_test.go#TestBlockedPreface"
+    shows: stand-in
+  - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
+    shows: stand-in
+  - test: "internal/bootstrap/workload/models_internal_test.go#TestFrozenUpload"
+    shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+    shows: stand-in
+  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
     shows: stand-in
   - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
@@ -50,22 +60,35 @@ x-afakt-code:
   - file: internal/driver/macos/service/launchd_darwin.go
     names: [Process, Restart, Signal]
   - file: internal/adapter/outbound/llmlink/client.go
-    names: [New, Send]
+    names: [New, Send, sendError]
+  - file: internal/adapter/inbound/llmproxy/errors.go
+    names: [refuseSend]
   - file: internal/adapter/inbound/llmproxy/serve.go
-    names: [forward]
+    names: [forward, answer]
+  - file: internal/bootstrap/workload/models.go
+    names: [modelLink]
 ---
 
 # The server stops answering
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 This isn't a [crash](server-crash.md), which ends the process. The process is still there, and the service manager doesn't notice anything.
 
 ## Effect
 
-No API and no model requests until someone restarts the server. A new server can't start beside it, because the old one still has the database and the port. Severity is 2.
+The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. Severity is 2.
+
+The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
+
+Before the supervisor checked for silence, a test at `00763aa28` paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the supervisor's proxy, with stand-ins for the provider, the keychain, and the guest connection.
+
+- **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
+- **An answer that had begun** ended after 5 minutes without a new piece.
+
+Claude Code displayed a retry message. Agents that still had attempts left could resume when the server did.
 
 ## Cause
 
@@ -73,34 +96,38 @@ A bug such as two parts that wait for each other, a debugger, or a computer with
 
 ## Prevention
 
-Requests have time limits of about 5 seconds, so a slow client can't hold the server.
+The HTTP API has a 5-second read and write limit, so a slow API client can't hold the server.
 
 ## Detection
 
-None from a running part of afakt. `afakt server healthcheck` fails after 4 seconds without a message. In the Docker deployment, the container becomes `unhealthy`.
+The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout.
 
-The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead. These cases escape it:
+The check can miss a stuck request handler when the server still answers HTTP/2 pings.
+
+`afakt server healthcheck` fails after 4 seconds without a reply. In the Docker deployment, the container becomes `unhealthy`.
+
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead.
+
+On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
+
+These cases escape it:
 
 - **A server that hangs before its first answer** counts as `down`.
-- **[A full disk](mac-disk-full.md)** keeps the check from saving its count, so it never reaches three.
 - **A damaged record** makes it forget the server's process. The state is then `down` until the server answers again.
-
-Agents don't notice for a long time. At `00763aa28`, a test paused the server's own code for 10 minutes. Claude Code 2.1.330 sent its requests through the code of the supervisor's proxy. Stand-ins took the place of the provider, the keychain, and the guest connection:
-
-- **A request that waits for its answer** ended after 6 minutes, because the program has a limit of its own. After that, it sends the request again, as with [a provider that doesn't answer](provider-unreachable.md). That can take more than an hour.
-- **An answer that had begun** ended after 5 minutes without a new piece.
-
-In both cases, the program's output says only that it's trying again. Once the server goes on, so do the agents that haven't given up.
 
 ## Handling
 
 ### What afakt does
 
-Nothing by itself. Docker doesn't restart an unhealthy container either. The script that updates the Docker server installs a newer release if there is one.
+If the caller can still read and the response head hasn't arrived, the supervisor sends a 504 with the code `server-hung`. An answer in progress ends incomplete. Once the server responds again, a later request opens a new connection.
+
+Docker doesn't restart an unhealthy container. The script that updates the Docker server installs a newer release if there is one.
 
 If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code, or if `--folder` isn't the folder of the server's database. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
+
+Restart the server by hand if it hangs on a full disk.
 
 These steps are for a Mac or Linux:
 
@@ -113,4 +140,4 @@ These steps are for a Mac or Linux:
 
 ### Not built yet
 
-The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services. Nobody has decided how long the supervisor should wait for the server.
+The plan is that `afaktup` installs the server and the [watchdog](../architecture/fdir/watchdog.md) as services.

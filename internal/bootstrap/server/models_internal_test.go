@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -110,14 +111,15 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 	return next, dial, roots
 }
 
-// certify returns the settings of a server with a certificate for name, and a pool
-// that trusts it.
-func certify(test rapid.TB, name string) (*tls.Config, *x509.CertPool) {
+// certify returns the settings of a server with a certificate for name and more, and
+// a pool that trusts it.
+func certify(test rapid.TB, name string, more ...string) (*tls.Config, *x509.CertPool) {
 	test.Helper()
 
 	var template x509.Certificate
 
-	template.DNSNames, template.NotAfter = []string{name}, time.Now().Add(time.Hour)
+	template.DNSNames = append([]string{name}, more...)
+	template.NotAfter = time.Now().Add(time.Hour)
 	template.Subject.CommonName = name
 
 	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -171,7 +173,7 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 
 	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try")
+	}, "workload", "claude-code:try", func(context.Context) {})
 
 	return func(status int, start string) io.Reader {
 		t.Helper()
@@ -326,8 +328,8 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	requireOK(t, stop())
 }
 
-// serveModels answers model requests with the secret of claude-code:try until the
-// test ends, and returns the path of the socket.
+// serveModels answers model requests with the secrets of claude-code:try and
+// codex:try until the test ends, and returns the path of the socket.
 func serveModels(
 	t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, requests *httpapi.Requests,
 ) string {
@@ -335,6 +337,8 @@ func serveModels(
 
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
+	createCodexProfile(t, state, values)
+	createAgyProfile(t, state, values)
 
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)
@@ -345,14 +349,15 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
-	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests))
+	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
+		newOwnFiles(log), httpapi.Checks{}))
 
 	return cfg.Folders.Link
 }
 
-// harness returns what sends a message as a program in a workload does. The workload's
-// model proxy uses the server's socket.
-func harness(t *testing.T, socket string) func(message string) *http.Response {
+// harness returns what sends a message as a program in a workload with the LLM profile
+// does. The workload's model proxy uses the server's socket.
+func harness(t *testing.T, socket, profile string) func(message string) *http.Response {
 	t.Helper()
 
 	authority, err := llmproxy.NewCA()
@@ -364,7 +369,7 @@ func harness(t *testing.T, socket string) func(message string) *http.Response {
 
 	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "claude-code:try"))
+	}, "workload", profile, func(context.Context) {}))
 	requireOK(t, err)
 
 	done := make(chan struct{})
@@ -467,7 +472,7 @@ func TestCompressedAnswers(t *testing.T) {
 		}
 	}
 	dial, roots := serveTLS(t, providerName, answer)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)))
+	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")
 
 	for coding, parts := range encoded() {
 		message := modelMessage
@@ -552,7 +557,8 @@ func TestFailureDuringSave(t *testing.T) {
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
-	creator := secrets.NewCreator(service, claude, signInHomes(ctx, log, cfg))
+	homes, refusal := signInHomes(ctx, log, cfg)
+	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
@@ -566,7 +572,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	go func() {
 		done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway,
-			newOwnFiles(nil))
+			newOwnFiles(nil), nil)
 	}()
 
 	// The server looks for a program behind its path once link.sock is open.
@@ -582,6 +588,89 @@ func TestFailureDuringSave(t *testing.T) {
 	waitGone(t, link, values, 1)
 
 	requireOK(t, errors.Join(<-saved, store.Close()))
+}
+
+// A lost model socket fails readiness and fresh proxies while an open connection
+// still works. Returning the file or restarting the server restores readiness.
+func TestModelSocketReadiness(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	link, away := filepath.Join(state, "link.sock"), filepath.Join(state, "link.away")
+	createProfile(t, state, values)
+
+	next, dial, roots := standIn(t)
+	ask := supervisor(t, link)
+	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+
+	finish(t, next, ask(http.StatusOK, "one "))
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+
+	requireOK(t, os.Rename(link, away))
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
+	checkProbe(t, send, "/api/v1/health", http.StatusOK, `"model_socket":false`)
+	checkProbe(t, send, "/healthz", http.StatusOK, `"status":"ok"`)
+	finish(t, next, ask(http.StatusOK, "one "))
+
+	fresh := harness(t, link, "claude-code:try")
+	refused := fresh(modelMessage)
+
+	err := refused.Body.Close()
+	if err != nil || refused.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("fresh proxy without socket: %d, %v", refused.StatusCode, err)
+	}
+
+	requireOK(t, os.Rename(away, link))
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+
+	requireOK(t, os.Remove(link))
+	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
+	requireOK(t, stop())
+
+	send, stop = startSignIns(t, &logs, state, values, nil, dial, roots)
+	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+	expectFreshAnswer(t, next, fresh)
+	requireOK(t, stop())
+
+	for _, want := range []string{
+		"fault=model-socket-missing subject=link.sock state=unresolved",
+		"fault=model-socket-missing subject=link.sock state=ended",
+	} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log missing %q:\n%s", want, &logs)
+		}
+	}
+}
+
+func checkProbe(
+	t *testing.T, send func(target, body string) (int, string),
+	route string, wantStatus int, wantBody string,
+) {
+	t.Helper()
+
+	status, body := send("GET "+route, "")
+	if status != wantStatus || !strings.Contains(body, wantBody) {
+		t.Fatalf("%s: got %d %q, want %d containing %q",
+			route, status, body, wantStatus, wantBody)
+	}
+}
+
+func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *http.Response) {
+	t.Helper()
+
+	restarted := fresh(modelMessage)
+	defer func() { _ = restarted.Body.Close() }()
+
+	head := make([]byte, len("one "))
+
+	_, err := io.ReadFull(restarted.Body, head)
+	if err != nil || restarted.StatusCode != http.StatusOK || string(head) != "one " {
+		t.Fatalf("fresh proxy after restart: %d %q, %v", restarted.StatusCode, head, err)
+	}
+
+	finish(t, next, restarted.Body)
 }
 
 // The API works without the model listener.
@@ -607,8 +696,9 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway := newGateway(log, nil, dialPublic, nil)
-		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests))
+		gateway, checks := newGateway(log, nil, dialPublic, nil), httpapi.Checks{}
+		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
+			newOwnFiles(log), checks)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
@@ -616,8 +706,30 @@ func TestNoModels(t *testing.T) {
 			t.Errorf("%s: socket %v, log %q, want %q", name, err, &logs, test.warning)
 		}
 
+		if name == "long path" {
+			checkLongPathLog(t, logs.String(), test.link)
+		}
+
+		check, hasCheck := checks[modelCheck]
+		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
+			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
+				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
+		}
+
 		checkListeners(t, cfg, 1+min(len(test.api), 1))
 		stop()
+	}
+}
+
+func checkLongPathLog(t *testing.T, logged, link string) {
+	t.Helper()
+
+	for _, want := range []string{
+		link, strconv.Itoa(len(link)) + " bytes", "-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Errorf("long path: log %q missing %q", logged, want)
+		}
 	}
 }
 
@@ -633,7 +745,9 @@ func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, tol
 		providerTimeout(faults.LogReporter{Log: log}))
 	forwarder.Forward(
 		t.Context(), answer, strings.NewReader(modelMessage), routeValue, llmgateway.Binding{
-			Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+			Scope: port.ModelScope{
+				WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+			},
 			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
 		},
 	)
@@ -768,7 +882,9 @@ func (m *modelTrial) ask(
 
 	message := &preparedModel{strings.NewReader(modelMessage), prepare}
 	m.gateway.Forward(ctx, answer, message, routeValue, llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+		Scope: port.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
 		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "deadline"},
 	})
 

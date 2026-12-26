@@ -51,10 +51,10 @@ Workloads have no copy, so any number of them can use one secret at once.
 
 ![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. From then on, new requests use version 8, starting with one from workload 2. Later, the item for version 7 goes.](./refresh.d2)
 
-- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
+- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. [`agy`](providers.md#renewing-agys-sign-in) gets 45 seconds. For Codex that's an account query to its app server, and for `agy` it's `agy models`. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
   - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, and a test with a made-up sign-in agreed.
-  - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left. On Linux, version 1.5.32 wrote the new sign-in to a second file beside the old one. The provider keeps only the new one.
+  - **`agy`** has no documented time. In a test with 1.6.4, it refreshed a token with less than 5 minutes left, and wrote the new sign-in into the same file.
 - **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
 
 ### Refused requests
@@ -71,7 +71,7 @@ A **lock** is a row in the database (proposed). It has the reserved version. Whi
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
-- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, even in a crash, the system releases it.
+- **SQLite:** the server holds the system's lock on a file beside the database. Its name is the database's name plus `.lock`. When the process ends, even in a crash, the system releases it. A server with PostgreSQL holds this lock too, for its folder, so no other server uses the same `link.sock` and `sign-ins`.
 - **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler for that connection, which it knows by the process ID that the connection reports. A server whose only address leads through a pooler takes no lock and starts with secrets unavailable, until `AFAKT_POSTGRES_DIRECT_URL` gives it a direct address. It asks PostgreSQL to notice within about a minute that a holder's machine or network has gone away.
 
 **A PostgreSQL server loses the lock permanently if it loses the connection.** Before it hands out a value or writes a record, the server sends a query on the lock's session. Without an answer it does neither, until it starts again.
@@ -96,7 +96,7 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 - **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
-- **A GitHub App can have more than one key (proposed).** Create the new one at GitHub, rotate, and delete the old one there.
+- **To replace a GitHub packages token,** create a new token at GitHub, store it under a new name, and revoke the old token when you no longer need it.
 
 ## Expiry
 

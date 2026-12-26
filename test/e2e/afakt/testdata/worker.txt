@@ -8,6 +8,7 @@ cmp stdout label
 
 afakt-worker --help
 stdout '^  afakt-worker \[flags\]$'
+stdout '^ +--name string +Worker name \(workers do not run agents yet\)$'
 ! stderr .
 
 ! afakt-worker --unknown
@@ -18,8 +19,36 @@ stderr '^error: usage: unknown flag: --unknown$'
 ! stdout .
 stderr '^error: usage: unknown command "start" for "afakt-worker"$'
 
+! afakt worker --unknown
+! stdout .
+stderr '^error: usage: unknown flag: --unknown$'
+
+! afakt worker start
+! stdout .
+stderr '^error: failure: afakt-worker is missing from .+: install the release again$'
+
 env AFAKT_CONFIG=
+env AFAKT_TEMPORAL_ADDRESS=
+env AFAKT_TEMPORAL_NAMESPACE=
+! afakt-worker --no-user-config --name=alpha
+! stdout .
+stderr '^error: usage: --name requires --temporal-address and --temporal-namespace$'
+
+! afakt-worker --no-user-config --name=alpha --temporal-namespace=ns
+! stdout .
+stderr '^error: usage: --name requires --temporal-address$'
+! stderr 'temporal-namespace'
+
+! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233
+! stdout .
+stderr '^error: usage: --name requires --temporal-namespace$'
+! stderr 'temporal-address'
+
 ! afakt-worker --port=65536
+! stdout .
+stderr '\Aerror: usage: --port must be [^\n]+\n\z'
+
+! installed worker --port=65536
 ! stdout .
 stderr '\Aerror: usage: --port must be [^\n]+\n\z'
 

@@ -13,6 +13,7 @@
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//docs:sidebar.bzl", "sidebar_configs")
@@ -74,11 +75,23 @@ genrule(
 
 sidebar_configs()
 
+# Always write a build-time copy (or `null` when absent), so deleting rule-changes.json
+# can't leave a stale file behind in Bazel's output tree.
+genrule(
+    name = "rule_changes",
+    srcs = glob(
+        ["rule-changes.json"],
+        allow_empty = True,
+    ),
+    outs = ["rule-changes.build.json"],
+    cmd = "if [ -n '$(SRCS)' ]; then cp '$(SRCS)' $@; else printf 'null\\n' > $@; fi",
+)
+
 SITE = glob(
     ["src/**"],
     exclude = ["src/content/docs/**/_sidebar.yaml"],
 ) + glob(
-    # The jobs that publish the site write this file with page-dates.mjs.
+    # The jobs that publish the site write page-dates.json with page-dates.mjs.
     ["page-dates.json"],
     allow_empty = True,
 ) + [
@@ -86,7 +99,11 @@ SITE = glob(
     "package.json",
     "public/_headers",
     "public/favicon.svg",
+    # previews-build.yml builds the site for a change to these, and so checks a confirmation.
+    "rule-changes.mjs",
+    "rules-confirmed.json",
     "tsconfig.json",
+    ":rule_changes",
     ":schema",
     ":sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/architecture:pages",
@@ -98,6 +115,7 @@ astro_build(
     name = "dist",
     srcs = SITE,
     node_modules = ":node_modules",
+    visibility = ["//design/agent-use:__pkg__"],
 )
 
 astro_check_test(
@@ -177,26 +195,23 @@ filegroup(
         ":schema",
         ":shared_cue_schema",
     ],
-    visibility = ["//internal/adapter/outbound/kbcue:__pkg__"],
+    visibility = [
+        "//internal/adapter/outbound/kbcue:__pkg__",
+        "//internal/bootstrap/kb:__pkg__",
+        "//internal/cmd/af/kb/generate-id:__pkg__",
+    ],
 )
 
+# Runs `af kb check` on example pages. //docs:kb_check_test checks the site's own.
 js_test(
-    name = "cue_test",
-    size = "medium",
-    data = PAGES + glob(["cue/*.cue"]) + [
-        "src/records/exceptions.ts",
-        ":node_modules/mdast-util-to-string",
-        ":node_modules/remark-gfm",
-        ":node_modules/remark-mdx",
-        ":node_modules/remark-parse",
-        ":node_modules/unified",
-        ":node_modules/yaml",
-        ":schema",
-        ":shared_cue_schema",
-        "@afakt_rules//pins:cue",
+    name = "kb_examples_test",
+    size = "small",
+    data = [
+        ":cue_schemas",
+        "//cmd/af",
     ],
-    entry_point = "cue.test.ts",
-    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+    entry_point = "kb-examples.test.ts",
+    env = {"AF_BIN": "$(rlocationpath //cmd/af)"},
 )
 
 js_test(
@@ -205,6 +220,7 @@ js_test(
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
         "src/records/exceptions.ts",
         "src/records/target.ts",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/yaml",
         "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",
@@ -262,24 +278,30 @@ js_test(
     entry_point = "search.test.mjs",
 )
 
-js_test(
+playwright_js_test(
     name = "terms_page_test",
-    size = "large",
-    chdir = "docs",
-    data = [
+    data = glob([
+        "src/components/TermDrafts.astro",
+        "src/components/TermEntry.astro",
+        "src/content/docs/knowledge/terms/*.md",
+        "src/terms/*",
+    ]) + [
+        "src/records/markdown.ts",
+        "terms.mjs",
         ":dist",
+        ":node_modules/@afakt/starlight-as-markdown",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/astro",
         ":node_modules/axe-core",
+        ":node_modules/mdast-util-to-string",
         ":node_modules/playwright",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
         ":node_modules/vite",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
+        ":node_modules/yaml",
     ],
     entry_point = "terms-page.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
 js_test(
@@ -298,10 +320,8 @@ js_test(
     entry_point = "requirements.test.ts",
 )
 
-js_test(
+playwright_js_test(
     name = "requirements_page_test",
-    size = "large",
-    chdir = "docs",
     data = glob([
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/needs/*.yaml",
@@ -313,60 +333,40 @@ js_test(
         ":node_modules/playwright",
         ":node_modules/vite",
         ":node_modules/yaml",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "requirements-page.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
-js_test(
+playwright_js_test(
     name = "faults_page_test",
-    size = "large",
-    chdir = "docs",
     data = glob([
         "src/content/docs/knowledge/engineering/faults/*.md",
         "src/systems/*.yaml",
     ]) + [
+        "src/records/filter.ts",
+        "src/terms/filter.ts",
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
         ":node_modules/vite",
         ":node_modules/yaml",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "faults-page.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
-js_test(
+playwright_js_test(
     name = "rules_page_test",
-    size = "large",
-    chdir = "docs",
     data = RECORDS + [
         ":dist",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",
         ":node_modules/yaml",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "rules-page.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
 js_test(
@@ -413,10 +413,16 @@ CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
     "//internal/adapter/inbound/guestconn:repo_files",
+    "//internal/adapter/inbound/httpapi:repo_files",
     "//internal/adapter/inbound/llmproxy:repo_files",
     "//internal/adapter/inbound/supervisorlink:repo_files",
+    "//internal/adapter/outbound/egress:repo_files",
+    "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
+    "//internal/adapter/outbound/registryhttp:repo_files",
+    "//internal/adapter/outbound/releasebundle:repo_files",
+    "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
     "//internal/adapter/outbound/vz:repo_files",
@@ -428,7 +434,9 @@ CONTROL_CODE = [
     "//internal/bootstrap/server:repo_files",
     "//internal/bootstrap/worker/boottest:repo_files",
     "//internal/bootstrap/workload:repo_files",
+    "//internal/support/faults:repo_files",
     "//internal/support/guestconn:repo_files",
+    "//internal/support/telemetry:repo_files",
 ]
 
 js_test(
@@ -450,66 +458,39 @@ js_test(
     entry_point = "diagrams.test.mjs",
 )
 
-js_test(
+playwright_js_test(
     name = "lightbox_test",
-    size = "large",
-    chdir = "docs",
     data = [
         ":dist",
         ":node_modules/@afakt/tokens",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "lightbox.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
-js_test(
+playwright_js_test(
     name = "cascade_test",
-    size = "large",
-    chdir = "docs",
     data = [
         ":dist",
         ":node_modules/@afakt/tokens",
         ":node_modules/playwright",
         ":node_modules/vite",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "cascade.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
-js_test(
+playwright_js_test(
     name = "theme_test",
-    size = "large",
-    chdir = "docs",
     data = [
         ":dist",
         ":node_modules/@afakt/tokens",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "theme.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
 )
 
 js_test(
@@ -566,6 +547,29 @@ js_test(
     size = "small",
     data = ["page-dates.mjs"],
     entry_point = "page-dates.test.mjs",
+)
+
+js_test(
+    name = "rule_changes_test",
+    size = "small",
+    data = ["rule-changes.mjs"],
+    entry_point = "rule-changes.test.mjs",
+)
+
+js_test(
+    name = "rule_drafts_test",
+    data = glob(["src/records/*.ts"]) + [
+        "rule-changes.mjs",
+        "src/components/Prose.astro",
+        "src/components/RuleDrafts.astro",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/astro",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+    ],
+    entry_point = "rule-drafts.test.mjs",
 )
 
 js_test(
@@ -633,6 +637,7 @@ js_test(
         ":node_modules/@afakt/starlight-links",
         ":node_modules/@afakt/tokens",
         ":node_modules/@afakt/ui",
+        ":node_modules/colorjs.io",
         ":node_modules/mdast-util-to-string",
         ":node_modules/parse5",
         ":node_modules/react-docgen",

@@ -10,12 +10,26 @@ repo_files()
 
 go_test(
     name = "afaktup_test",
-    srcs = ["afaktup_test.go"],
-    data = ["//cmd/afaktup"],  # keep: scripts run it
+    size = "medium",
+    srcs = [
+        "afaktup_test.go",
+        "install_test.go",
+        "world_test.go",
+    ],
+    # keep: the tests run them
+    data = [
+        "//cmd/afaktup",
+        "//test/e2e/afaktup/standin",
+    ],
     embedsrcs = ["testdata/afaktup.txt"],
-    env = {"AFAKTUP_TEST_BINARY": "$(rootpath //cmd/afaktup)"},
+    env = {
+        "AFAKTUP_TEST_BINARY": "$(rootpath //cmd/afaktup)",
+        "STANDIN": "$(rootpath //test/e2e/afaktup/standin)",
+    },
     rundir = ".",
     deps = [
+        "//internal/adapter/outbound/releasetest",
+        "//internal/driver/programs/host",
         "//internal/support/testkit",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],

@@ -227,6 +227,9 @@ case_name="paired vm-base images split by overlapping runs"
 list_image_versions vm-base-amd64 "latest v0.1.0-dev.11_$commit_a"
 list_image_versions vm-base-arm64 "latest v0.1.0-dev.12_$commit_b"
 expect_pair publish publish
+list_image_versions vm-base-amd64 "latest v0.1.0-dev.12_$commit_b"
+list_image_versions vm-base-arm64 "latest v0.1.0-dev.11_$commit_a"
+expect_pair publish publish
 
 case_name="vm-base-hyperv-amd64 stays independent when paired vm-base images differ"
 list_image_versions vm-base-hyperv-amd64 "latest v0.1.0-dev.12_$commit_b"
@@ -291,7 +294,7 @@ openssl x509 -in "$cert" -outform DER >kernel
 mkdir -p stage/lib/modules/test
 printf module >stage/lib/modules/test/driver.ko
 printf listing >stage/lib/modules/test/modules.dep
-for pack in docker fuse gpu; do
+for pack in docker gpu; do
   (cd stage && find . -mindepth 1 | sort | cpio --quiet -o -H newc | gzip -9n) >"packs/$pack.cpio.gz"
 done
 sha256sum packs/* >SHA256SUMS
@@ -305,14 +308,14 @@ tar -C outer -cf .bazel-bin/images/vm-base/arm64.tar SHA256SUMS architecture bas
 case_name="stage modules for signing"
 prepare
 grep -qx sign=true "$GITHUB_OUTPUT"
-for pack in docker fuse gpu; do
+for pack in docker gpu; do
   printf module | cmp - "work/modules/$pack/lib/modules/test/driver.ko"
 done
 find work/modules -type f >staged
 staged=$(wc -l <staged)
-[[ $staged -eq 3 ]]
+[[ $staged -eq 2 ]]
 
-sign_packs="docker fuse gpu"
+sign_packs="docker gpu"
 # Sign the staged modules as the signing runner would, with key $1 and cms flags.
 sign() {
   local key=$1 signer=$2 pack
@@ -366,7 +369,7 @@ grep -q 'plus one signature' notice
 cp good.ko signed/docker/lib/modules/test/driver.ko
 # A flipped signature byte passes the append check and fails verification.
 case_name="changed signature byte"
-python3 - signed/fuse/lib/modules/test/driver.ko <<'PY'
+python3 - signed/gpu/lib/modules/test/driver.ko <<'PY'
 import sys
 from pathlib import Path
 module = Path(sys.argv[1])
@@ -397,7 +400,7 @@ cp initrd outer/
 tar -C outer -cf .bazel-bin/images/vm-base/hyperv-amd64.tar SHA256SUMS architecture base kernel initrd
 case_name="publish the signed Hyper-V archive"
 prepare
-sign_packs="docker fuse kvm"
+sign_packs="docker kvm"
 sign key "$cert" -noattr
 publish
 grep -qx publish=true "$GITHUB_OUTPUT"

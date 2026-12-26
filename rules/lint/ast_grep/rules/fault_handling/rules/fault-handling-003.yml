@@ -43,6 +43,27 @@ utils:
         all:
           - has: {field: value, regex: '^nil$|^\w*[eE]rr == nil'}
           - has: {stopBy: end, kind: return_statement}
+  # Such as if ready() { return }. A condition on an error is about another failure.
+  leaves-in-an-if:
+    kind: if_statement
+    all:
+      - has: {field: consequence, has: {stopBy: end, matches: leaves}}
+      - not: {has: {field: condition, regex: '[eE]rr\b'}}
+  logs:
+    kind: call_expression
+    has:
+      field: function
+      regex: '(^|\.)(slog|[Ll]og(ger)?)(\.Default\(\))?\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
+  # Such as beat(). A loop that only logs and waits still tries again.
+  works:
+    kind: expression_statement
+    not: {has: {stopBy: end, any: [{matches: logs}, {matches: waits}]}}
+  # An if that does its work and then starts the next turn: what's below it isn't the end of a retry.
+  goes-on-after-a-success:
+    kind: if_statement
+    has:
+      field: consequence
+      has: {stopBy: end, kind: continue_statement, follows: {stopBy: end, matches: works}}
   # A heartbeat goes on as well, but waits at the same place after a success.
   goes-on-after-a-failure:
     kind: if_statement
@@ -52,16 +73,27 @@ utils:
           - has: {field: consequence, has: {stopBy: end, matches: waits}}
           - all:
               - has: {field: consequence, has: {stopBy: end, kind: continue_statement}}
-              - precedes: {stopBy: end, matches: leaves}
-  # Such as errors.Is(err, errBusy). The end of the context isn't a fault.
+              - any:
+                  - precedes: {stopBy: {matches: goes-on-after-a-success}, matches: leaves}
+                  - precedes:
+                      stopBy: {any: [{matches: goes-on-after-a-success}, {matches: works}]}
+                      matches: leaves-in-an-if
+  takes-the-error:
+    has:
+      stopBy: end
+      any:
+        - kind: argument_list
+          has: {kind: identifier, regex: '^\w*[eE]rr$'}
+          not: {regex: 'context\.Canceled'}
+        # Go's parser reads errors.AsType[*busyError](err) as a conversion.
+        - {kind: type_conversion_expression, has: {field: operand, regex: '^\w*[eE]rr$'}}
+  # Such as errors.Is(err, errBusy). A canceled context isn't a fault.
   asks-for-the-kind-of-error:
     kind: if_statement
     all:
-      - has:
-          field: condition
-          all:
-            - has: {stopBy: end, kind: argument_list, has: {kind: identifier, regex: '^\w*[eE]rr$'}}
-            - not: {regex: 'context\.(Canceled|DeadlineExceeded)'}
+      - any:
+          - has: {field: condition, matches: takes-the-error}
+          - has: {field: initializer, matches: takes-the-error}
       - has:
           field: consequence
           has: {stopBy: end, any: [{matches: leaves}, {kind: continue_statement}, {matches: waits}]}

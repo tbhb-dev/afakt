@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 
+	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/bootstrap/server"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
@@ -27,5 +28,6 @@ func Main(ctx context.Context, version string, args []string, streams service.St
 
 	//nolint:contextcheck // The handler reads ctx from the command, which gets it from service.Main.
 	return service.Main(ctx, service.Server, version, args, streams,
-		service.Configured(service.ServerPort, version, streams, server.Run))
+		service.ConfiguredServer(version, streams,
+			server.Run(localworkload.ServerPuller()), server.Try))
 }

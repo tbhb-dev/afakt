@@ -78,27 +78,16 @@ These commands talk to `afakt server` through its socket, so the server has to b
 : The command failed, or an option was wrong. Standard error has a line `error: CODE: MESSAGE`, and the next step.
 
 `2`
-: You pressed Ctrl-C, and the server didn't change anything.
+: You pressed Ctrl-C. It ends a check, but the server finishes a save that has started.
 
 `4`
 : The server needs you to sign in to afakt first.
 
 ## Examples
 
-Sign in to Codex, look at the result, and replace the sign-in later:
+[Store a Codex sign-in](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) through the server's Unix socket and use it with an LLM profile.
 
-```sh
-afakt secret create codex-login codex-primary
-afakt secret view codex-primary
-afakt secret rotate codex-primary
-```
-
-Use a secret in the server's configuration, here to pull private images (proposed):
-
-```toml
-[registries."ghcr.io"]
-secret = "secret:images-app"
-```
+[Store a GitHub packages token](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) through the server's Unix socket.
 
 ## Failures
 

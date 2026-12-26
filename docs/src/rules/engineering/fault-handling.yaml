@@ -18,20 +18,32 @@ x-afakt-rules:
     rule: Report every fault through the [`Reporter` interface](../../content/docs/knowledge/engineering/architecture/fdir/reports.md), including one that the subsystem fixed.
     reason: A fault that keeps coming back shows, and the fault manager sees what more than one of them have in common.
     verification:
+      - method: test
+        program: //:fault_handling_test
+        shows: "In `cmd` and `internal`, `ast-grep` refuses common `if` branches that only log their error, except in tests, in the guest, in `internal/support/faults`, and at a comment with the reason."
       - method: inspection
-        shows: Following each handled failure through the code leads to a call of `Report`, even where a second try fixed it.
+        shows: Following each fault through the code, also where the code drops its error or handles it in an `else`, a `switch`, a helper, or a cleanup, leads to a call of `Report`, even where a second try fixed it.
   fault-handling-003:
     level: must
     rule: Limit the tries and the total time of every automatic retry.
     reason: A subsystem can't hide a fault by trying forever.
     verification:
+      - method: test
+        program: //:fault_handling_test
+        shows: "In `cmd` and `internal`, `ast-grep` refuses common loops that wait and try again after an error in place of `faults.Retry`, except in tests, in the guest, in `internal/support/faults`, and at a comment with the reason."
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "`faults.Retry` doesn't start a try after its time limit, or more tries than allowed."
       - method: inspection
-        shows: For each automatic retry, the code has a number for the most tries and one for the most time, and once either runs out, only the slow checks of `fault-handling-008` go on.
+        shows: For each automatic retry outside `faults.Retry`, also one in a library, in a loop that waits in another function, or in a loop where nothing looks at an error, the code has a number for the most tries and one for the most time, and once either runs out, only the slow checks of `fault-handling-008` go on.
   fault-handling-004:
     level: must
     rule: Wait longer after each failed try, with a random part.
     reason: Large numbers of callers don't all come back at once and add to an overload.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "The first two waits of `faults.Retry` together take between 562 and 938 milliseconds."
       - method: inspection
         shows: The pause before the third try is longer than the one before the second, and each pause has a random part.
   fault-handling-005:
@@ -39,6 +51,12 @@ x-afakt-rules:
     rule: Retry an operation at one level only.
     reason: Retries inside retries multiply.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A `faults.Call` inside `faults.Retry` returns `faults.ErrNested`, and nothing tries again."
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`depguard` refuses Go code that imports the `retry` package of the registry library."
       - method: inspection
         shows: Of all the code between the first caller and the failing call, libraries and Temporal included, only one place tries again.
   fault-handling-006:
@@ -67,6 +85,9 @@ x-afakt-rules:
     rule: Report `ended` only after a check that the condition has ended.
     reason: An action that ran isn't proof that it helped.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "`faults.Retry` reports `ended` only if its last try worked."
       - method: inspection
         shows: Each report of `ended` follows a fresh reading of the condition, such as a request that the service answered, and an action that returned no error doesn't count as one.
   fault-handling-010:
@@ -90,13 +111,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
-  fault-handling-013:
-    level: must
-    rule: Ask the fault manager before starting new work, if the server is there.
-    reason: A restriction takes effect everywhere.
-    verification:
-      - method: inspection
-        shows: Before the first step of new work, such as a workload or an agent launch, the code gets a permit from the fault manager, unless it runs without a server.
   fault-handling-014:
     level: must
     rule: Add a test that causes the fault, and checks the report and the state after the limit.
@@ -104,13 +118,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `x-afakt-tests` list on the fault's page has a test that brings the condition about, and its assertions look at the report and at what's left once the tries run out.
-  fault-handling-015:
-    level: must
-    rule: If code paths don't run into a fault, check for it with a [detector](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md), and change nothing in its check.
-    reason: All detectors count, wait, and report in the same way.
-    verification:
-      - method: inspection
-        shows: For a fault that no ordinary call would run into, there's a `Detector`, and its `Check` method only reads.
   fault-handling-016:
     level: must
     rule: Treat missing or old data as unknown, and never as healthy.
@@ -140,6 +147,12 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`forbidigo` refuses Go code that makes its own HTTP client or dialer in place of `faults.NewHTTPClient` inside `faults.Call` or `faults.Retry`, except in tests, in the guest, and beside a comment with the reason."
+      - method: test
+        program: //:golangci_lint_test
+        shows: "`noctx` refuses common calls of the standard library that make a request or start a program without a context, except beside a comment with the reason."
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A client from `faults.NewHTTPClient` refuses a request outside `faults.Call` and `faults.Retry`, which set the time limit."
       - method: inspection
         shows: Each request, query, and started program, also through a library with a client of its own, gets a context whose time limit a reader can find in the code, and that context comes from the caller where there is one.
   fault-handling-020:
@@ -147,6 +160,9 @@ x-afakt-rules:
     rule: For a download or a stream, limit the silence, and make the deadline a wide upper limit.
     reason: A slow transfer that still moves goes on, and a dead one ends.
     verification:
+      - method: test
+        program: //internal/support/faults:faults_test
+        shows: "A client from `faults.NewHTTPClient` ends a request after a set silence, and lets a slow answer finish that takes longer than that in total."
       - method: inspection
         shows: A transfer ends when no byte has arrived for a set time, and its total limit is far above the longest normal transfer.
   fault-handling-021:
@@ -177,6 +193,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each channel receive, lock, polling loop, and single sleep ends after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
+x-afakt-retired-rules:
+  - fault-handling-013
+  - fault-handling-015
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/fault-handling.md

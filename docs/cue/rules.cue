@@ -32,8 +32,16 @@ import (
 	description!:                     #OneLine
 	"x-afakt-rules-status"~(status)!: #Approval
 	"x-afakt-scope"!:                 #RuleText
-	"x-afakt-rules"!:                 {[#RuleID]: #Rule} & struct.MinFields(1)
+	"x-afakt-rules"?:                 {[#RuleID]: #Rule} & struct.MinFields(1)
 	"x-afakt-retired-rules"?:         [#RuleID, ...#RuleID] & list.UniqueItems()
+	if status == "retired" {
+		"x-afakt-rules"?:         error("a retired file has no rules in force")
+		"x-afakt-retired-rules"!: _
+		"x-afakt-exceptions"?:    error("a retired file has no exceptions")
+	}
+	if status != "retired" {
+		"x-afakt-rules"!: _
+	}
 	"x-afakt-exceptions"?:            [#RuleText, ...#RuleText]
 	"x-afakt-relations"?:             #Relations & {#type: "Rules", #retired: status == "retired"}
 }

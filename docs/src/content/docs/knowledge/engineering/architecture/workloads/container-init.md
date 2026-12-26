@@ -78,7 +78,7 @@ For an image whose program does neither, the command can start an init of its ow
 
 ### With a terminal
 
-**The launcher stays as process 1 of a container with a terminal,** and has the command as its child. This is for containers that the guest agent doesn't start yet. As process 1, the command itself would have trouble with these keys:
+**The launcher stays as process 1 of a container with a terminal,** and has the command as its child. When `container.create` sets `tty`, the guest agent puts `terminal` into both the container's specification and the launcher's request, and applies `tty_size` from `container.start` before starting process 1 (failing the start if resizing fails). The host leaves `tty` off. As process 1, the command itself would have trouble with these keys:
 
 - **Ctrl+C** sends `INT`. Linux drops it for a process 1 without a handler, so a `sleep` would ignore it.
 - **Ctrl+Z** stops a program. Linux drops the stop too if process 1 doesn't handle it. Some programs leave raw mode, stop themselves, and wait for `CONT`. In a container, nobody would send that, and the keys would no longer work.
@@ -173,7 +173,7 @@ For each `exec` or `shell`, the guest agent checks that the container runs and c
 
 | Task | User | Working folder |
 | --- | --- | --- |
-| Main process | The container's `user`. Root is possible | `working_dir`, then the image's, then `/` |
+| Main process | The container's `user`. Root is possible | `working_dir`, then the image's. `/workspace` if that's missing or `/` |
 | Launch | The run user, or root if the agent's profile allows it | From the request, else `/workspace` |
 | Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace`. In a container without that folder, the same as for a main process (proposed) |
 | A [hook](security-presets.md#development-containers) of a development container (proposed) | The image's user for tools. In `strict`, the run user | The same as for a command |
@@ -322,7 +322,7 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 
 A workload has one container. `afakt-guest-init`, process 1 of the guest, starts it and each command beside it, with the Go client for containerd. It sends the signals itself. [The path of a command](command-path.md) describes it.
 
-- **Process 1 in the container** is the container's own command already. In a workload without one, `catatonit` holds the container open.
+- **Process 1 in the container** is the container's own command already, or the launcher as its parent when `container.create` sets `tty`. In a workload without one, `catatonit` holds the container open.
 - **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
 - **A command** starts through the launcher (as user 1000, without capabilities). Its working folder is the main process's, unless the request specifies one. When it ends, its children in the container stay.
 - **Output** goes to a log for each command in the guest's `/run`, with up to 16 MiB that nobody has read yet. It goes away with the command.

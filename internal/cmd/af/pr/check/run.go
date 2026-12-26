@@ -18,10 +18,13 @@ import (
 )
 
 // testsQuery lists the tests that depend on the changed packages, without the
-// manual ones, and every domain test that depends on them.
+// manual ones, and every domain test that depends on them. The universe of the
+// search is the tests, and it must not be //...: Bazel then loads what every
+// target needs, and downloads gigabytes of tools for every platform.
 const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) in " +
-	"(kind('go_test rule', rdeps(//..., $changed)) " +
-	`except attr(tags, '(^\[|, )manual(, |\]$)', //...)) ` +
+	"let tests = kind('go_test rule', //...) " +
+	`except attr(tags, '(^\[|, )manual(, |\]$)', //...) in ` +
+	"(rdeps($tests, $changed) intersect $tests) " +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"
 
 // profileOf names a test's profile, below Bazel's execution root. A test with a
@@ -179,13 +182,15 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
 }
 
-// checkDocs checks the front matter if the branch changes a page or its schema.
+// checkDocs checks the knowledge base if the branch changes a page or its schema.
+// The second test finds invalid MDX and inline exceptions without a reason.
 func (c *checker) checkDocs(ctx context.Context, base string) {
 	docs := []string{"diff", "--name-only", base, "--", "docs/src/content/docs", "docs/cue"}
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		c.report.add("front matter", "", errors.Join(err, c.bazel(ctx, "test", "//docs:cue_test")))
+		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test", "//docs:records_test"))
+		c.report.add("knowledge base", "", err)
 	}
 }
 

@@ -5,8 +5,8 @@
 # Builds the static sites a branch changes against main and uploads each one as
 # an artifact. This job runs pull request code, so it gets no Cloudflare secret:
 # previews-deploy.yml deploys the artifacts from main (tbhb-dev/afakt#305).
-# A pull request event builds its branch. GitHub starts no such run while the
-# pull request conflicts with main, so a push builds a branch that conflicts, and
+# A pull request event builds its merge with main. GitHub starts no such run
+# while the pull request conflicts with main, so a push builds a branch that conflicts, and
 # no other (tbhb-dev/afakt#697). Fork pull requests get no preview.
 name: Previews build
 
@@ -40,7 +40,7 @@ jobs:
       matrix:
         include:
           - site: storybook
-            target: //design:storybook
+            target: //design:storybook_dist
           - site: docs
             target: //docs:dist
     steps:
@@ -49,8 +49,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          # The branch itself, not its merge with main.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Decide whether the change reaches ${{ matrix.site }}
@@ -64,8 +62,9 @@ jobs:
             echo "affected=false" | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Compare with where the branch left main, so main's own changes don't
-          # count. This needs no trial merge, so a conflict doesn't matter.
+          # Compare with where the branch left main, or with the main in a pull
+          # request's merge commit, so main's own changes don't count. This needs
+          # no trial merge, so a conflict doesn't matter.
           BASE_SHA=$(git merge-base origin/main HEAD)
           # The site's own sources and BUILD files count, and so do the
           # toolchain, the lockfile and the preview setup.
@@ -91,6 +90,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           [[ $SITE != docs ]] || node docs/page-dates.mjs
+          [[ $SITE != docs ]] || node docs/rule-changes.mjs
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
           bazel build --config=ci --remote_download_outputs=toplevel "$TARGET"
           root=$(bazel info --config=ci execution_root)

@@ -30,7 +30,7 @@ This page is for people and agents who build the API, the audit log, or a part o
 | --- | --- | --- | --- |
 | The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
-| `afakt` with `--local` | No | No, but it can get an [image token](#tokens-for-private-images) (proposed) | No |
+| `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
 
@@ -60,32 +60,18 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
+| Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Secrets service | One refresh or one check | With the run |
-| Secrets service | One image token (proposed) | When GitHub has answered |
 
 **Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
 
 ## Tokens for private images
 
-Images with agents in them are private packages in GitHub's container registry. **With `--local`, the `afakt` command pulls them with a short-lived token from the server (proposed).**
+Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`.
 
-One GitHub App can only read packages. Its key is a secret of the type `github-app-key`.
+Each request must come from the server's own local user on its Unix socket. Callers send only a tag or a SHA-256 digest while the server fixes the package's name and checks the publishing workflow's signature before any part of the image arrives. A caller can have any version that the workflow ever signed downloaded into its own user's cache, and gets neither the token nor a link. That signature shows who published an image, and not that it's the newest one. The server leaves cleanup of the cache to your next `create`.
 
-**The key never leaves the server.** A setting says which secret belongs to a registry:
-
-```toml
-[registries."ghcr.io"]
-secret = "secret:images-app"
-```
-
-1. The command sends the image's name to the server through the socket. It does that even when the image is in its cache, because only the registry knows which version the name stands for now.
-2. The server writes the audit entry. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
-3. The command pulls with its own Go code, which keeps the token in memory and sends it only to the registry. It doesn't run the `oras` program, which would need the token in a file or on a command line. A pull of more than an hour needs another token.
-4. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
-
-The token is never in a log or the workload either. It reads every package that the App can read, because GitHub documents a narrower limit only for repositories.
-
-**What lost:** a classic personal access token on each machine, the only kind that GitHub [documents](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for such a pull. It works for months, for every package that its owner can read. Pulls through the server lost too, because every image would cross its connection.
+For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
 ## Audit entries
 
@@ -95,7 +81,6 @@ The token is never in a log or the workload either. It reads every package that 
 | --- | --- |
 | Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
 | Granted | Which part, for which purpose, and which launch it's for, if it has one |
-| Token made (proposed) | For whom, for which image, with which permissions, and until when |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
 | Failed | What the server tried, and the error code |
 
@@ -117,7 +102,7 @@ The routes start with `/api/v1` (proposed).
 | `POST /secret-runs/{id}/answer`, `POST /secret-runs/{id}/cancel` | One answer, or the end of the run |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
-| `POST /image-tokens` | A private image, by its name |
+| `POST /image-pulls` | Downloads afakt's private image into the server user's cache for a given `reference` (tag or SHA-256 digest), after checking its signature. Returns the signed `digest`, and never the token or a link |
 | `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
 | `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
 | `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision. An old one gets status 412, also when a new profile has the same name. The server doesn't load a secret for these requests |
@@ -134,7 +119,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 
 A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
-**The server creates secrets only with its own database on disk.** With PostgreSQL or a database in memory, the answer is `secret-store-unavailable`. It's the same when another user could reach the [folder for the vendor's tool](providers.md#vendors-tools).
+**The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, a database in memory, or a data folder (or one above it) that another user could change. The last one points to the warning at the start of the log instead of putting the path in the answer.
 
 This works for a [Claude token](providers.md#claude). How `create` signs in to Codex and Antigravity is open.
 
@@ -152,7 +137,7 @@ No option skips the proof. There's no JSON output either, because scripts and lo
 
 Both are exceptions to the standards for commands, `ux-cli-human-023` and `ux-cli-agent-008`. The change that builds the command records them there.
 
-For `codex-login` and `agy-login`, the command warns that using the copy can end afakt's own sign-in. For `github-app-key` (proposed), it always refuses. GitHub makes a new key at any time.
+For `codex-login` and `agy-login`, the command warns that using the copy can end afakt's own sign-in.
 
 An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. To stop accidents, the command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment.
 
@@ -162,4 +147,4 @@ A program that already controls the person's account can also wait for a real `r
 
 ## Open questions
 
-1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.
+1. **How does the server pull the private image after GitHub refused an App installation token?** Settled: in a trial, GitHub's registry refused a GitHub App token. Pulls go through the server's `POST /api/v1/image-pulls` route, which keeps a classic `github-packages-token` inside the server and never hands the token or a signed link to a caller.

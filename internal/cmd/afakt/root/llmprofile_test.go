@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -24,6 +25,8 @@ import (
 // Run a failed case again with the seed from its output:
 //
 //	bazelisk test //internal/cmd/afakt/root:root_test --test_arg=-rapid.seed=SEED
+
+const readyProfile = `{"state":"ready"}`
 
 // launchers are the commands that start a workload, and their status when afakt fails.
 func launchers() map[string]int { return map[string]int{"create --local": 1, "run --local": 125} }
@@ -97,7 +100,7 @@ func TestLLMProfileStates(t *testing.T) {
 		"", "not-loaded", "unavailable, secret-store-locked", "unavailable, secret-store-denied",
 		"unavailable, secret-store-unavailable", "unavailable, audit-unavailable",
 		"needs-rotation, secret-needs-rotation", "needs-rotation, secret-missing",
-		"secret-deleted, secret-deleted",
+		"secret-deleted, secret-deleted", "unavailable, secret-store-unanswered",
 	} {
 		body := fmt.Sprintf(`{"state":%q}`, state)
 		if name, reason, ok := strings.Cut(state, ", "); ok {
@@ -130,31 +133,109 @@ func TestLLMProfileStates(t *testing.T) {
 	}
 }
 
-// Whatever a person types, the server and the workload get claude-code:NAME with a
-// valid name, or neither gets anything.
+// Both create and run pass agy:primary to the server and the workload, and suggest
+// creating the agy profile when it's missing.
+func TestLLMProfileAgy(t *testing.T) {
+	t.Parallel()
+
+	const agyPrimary = "agy:primary"
+
+	wantMissing := "error: profile-not-found: The afakt server has no LLM profile " +
+		agyPrimary + ". Create it: afakt llm profile create agy primary\n"
+
+	for verb, status := range launchers() {
+		checkAgyLaunch(t, verb, agyPrimary, &profiles{profile: readyProfile},
+			agyPrimary, 0, "")
+		checkAgyLaunch(t, verb, agyPrimary,
+			&profiles{err: cmdutil.NewCodeError("profile-not-found", "none")},
+			"", status, wantMissing)
+	}
+}
+
+func checkAgyLaunch(
+	t *testing.T, verb, arg string, server *profiles,
+	wantStart string, wantCode int, wantErr string,
+) {
+	t.Helper()
+
+	started, code, diagnostic := launch(t.Context(), verb, arg, server)
+	if started != wantStart || !slices.Equal(server.asked, []string{arg}) ||
+		code != wantCode || diagnostic != wantErr {
+		t.Errorf("%s: started %q, asked %q, status %d, %q",
+			verb, started, server.asked, code, diagnostic)
+	}
+}
+
+// Whatever a person types, the server and the workload get claude-code:NAME for a
+// plain valid name, codex:NAME or agy:NAME for such a reference with a valid name, or
+// neither gets anything.
 func TestLLMProfileNames(t *testing.T) {
 	t.Parallel()
 
 	names := rapid.OneOf(
-		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`), rapid.StringMatching(`[a-z0-9:-]{0,65}`),
-		rapid.SampledFrom([]string{"", " ", ":primary", "primary\n", "../a"}), rapid.String(),
+		rapid.StringMatching(`[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(`(codex|agy):[a-z][a-z0-9-]{0,62}`),
+		rapid.StringMatching(
+			`(claude-code|anthropic-api|openai-api|gemini-api):[a-z][a-z0-9-]{0,62}`,
+		),
+		rapid.StringMatching(`[a-z0-9:-]{0,65}`),
+		rapid.SampledFrom([]string{
+			"", " ", ":primary", "codex:", "codex:Primary", "codex:a:b", "agy:", "agy:Primary",
+			"agy:a:b", "claude-code:primary", "primary\n", "../a",
+		}),
+		rapid.String(),
 	)
 
 	rapid.Check(t, func(run *rapid.T) {
-		name := names.Draw(run, "name")
+		value := names.Draw(run, "name")
+		provider, rest, _ := strings.Cut(value, ":")
+		wantRef := ""
+
+		switch {
+		case (provider == "codex" || provider == "agy") && llmprofile.CheckName(rest) == nil:
+			wantRef = value
+		case llmprofile.CheckName(value) == nil:
+			wantRef = "claude-code:" + value
+		}
 
 		for verb, status := range launchers() {
-			server := &profiles{profile: `{"state":"ready"}`}
-			started, code, _ := launch(t.Context(), verb, name, server)
+			server := &profiles{profile: readyProfile}
+			started, code, _ := launch(t.Context(), verb, value, server)
 
-			want := fmt.Sprintf("%q, %q, 0", "claude-code:"+name, []string{"claude-code:" + name})
-			if llmprofile.CheckName(name) != nil {
-				want = fmt.Sprintf(`"", [], %d`, status)
+			want := fmt.Sprintf(`"", [], %d`, status)
+			if wantRef != "" {
+				want = fmt.Sprintf("%q, %q, 0", wantRef, []string{wantRef})
 			}
 
 			if got := fmt.Sprintf("%q, %q, %d", started, server.asked, code); got != want {
-				run.Fatalf("%s: got %s, want %s", verb, got, want)
+				run.Fatalf("%s (%q): got %s, want %s", verb, value, got, want)
 			}
 		}
 	})
+}
+
+// ReadyLLMProfile refuses unsupported references directly, and a missing Codex
+// profile directs the person to create a codex profile.
+func TestCodexLLMProfile(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{
+		"claude-code:primary", "anthropic-api:primary", "codex:Bad", "agy:Bad",
+	} {
+		server := &profiles{profile: readyProfile}
+
+		_, err := factory.ReadyLLMProfile(t.Context(), server, bad)
+		if err == nil || len(server.asked) != 0 {
+			t.Errorf("ReadyLLMProfile(%q): got %v, asked %q", bad, err, server.asked)
+		}
+	}
+
+	server := &profiles{err: cmdutil.NewCodeError("profile-not-found", "none. Name another one")}
+	started, code, diag := launch(t.Context(), "create --local", "codex:primary", server)
+	want := "error: profile-not-found: The afakt server has no LLM profile codex:primary. " +
+		"Create it: afakt llm profile create codex primary\n"
+
+	if started != "" || code != 1 || diag != want {
+		t.Errorf("missing codex profile: started %q, status %d, %q", started, code, diag)
+	}
 }

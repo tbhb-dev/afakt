@@ -18,7 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -51,7 +52,7 @@ var (
 	ownFile = sync.OnceValues(findFile)
 
 	// held keeps the lock. Go closes a file that nothing refers to.
-	held *files.Lock
+	held files.Lock
 )
 
 func findFile() (string, error) {
@@ -143,7 +144,7 @@ func hold(folder, version string) error {
 
 	path := filepath.Join(folder, InUse)
 
-	lock, err := files.TryLock(path, files.Shared)
+	lock, err := host.New().TryLock(path, files.Shared)
 	if errors.Is(err, os.ErrNotExist) {
 		return checkDamage(folder)
 	}
@@ -157,7 +158,7 @@ func hold(folder, version string) error {
 
 // keep holds lock until the program ends if path still leads to its file. If not,
 // afaktup has moved the version away, and the lock protects nothing.
-func keep(lock *files.Lock, path string) error {
+func keep(lock files.Lock, path string) error {
 	err := checkSame(lock, path)
 	if err != nil {
 		return errors.Join(err, lock.Unlock())
@@ -212,8 +213,8 @@ func checkSame(open interface{ Stat() (os.FileInfo, error) }, path string) error
 func refuse(cause error) error { return fmt.Errorf("%w (%w)", errChanging, cause) }
 
 // Try runs the program at path for at most one minute, and returns its standard
-// output. The program gets only the variables in env, and one that keeps it from
-// trying another program in turn.
+// output, also when the program fails. The program gets only the variables in env,
+// and one that keeps it from trying another program in turn.
 func Try(ctx context.Context, env []string, path string, args ...string) (string, error) {
 	_, nested := os.LookupEnv(onTrial)
 	if nested {
@@ -246,5 +247,5 @@ func Try(ctx context.Context, env []string, path string, args ...string) (string
 		err = fmt.Errorf("%w: %s", err, reason)
 	}
 
-	return "", fmt.Errorf("try %s: %w", path, err)
+	return stdout.String(), fmt.Errorf("try %s: %w", path, err)
 }

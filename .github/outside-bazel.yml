@@ -32,6 +32,7 @@ ci.yml:
   Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
   Choose the file checks: Chooses what the next steps check.
+  Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check the pull request's size: "part 2 of #894"
   Check vendored Go sources and BUILD files: "part 2 of #894"
   Check Go BUILD files: "part 2 of #894"
@@ -50,6 +51,8 @@ docs-latest.yml:
   Build the docs: Deploying; copies the site out of Bazel.
   Install Wrangler: Deploying.
   Deploy and check the address: Deploying.
+fuzz.yml:
+  Fuzz each target for a minute: Looks for new inputs, which no cached result can do; rules_go can't build for it.
 mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
@@ -95,6 +98,7 @@ release.yml:
 renovate-approval.yml:
   Evaluate eligible PRs: Reads and writes GitHub with the App's token.
 renovate.yml:
+  Select the newest verified VM images: Chooses what Renovate may propose, from the registry's newest builds.
   Prepare cache directory: Prepares the machine.
   Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.
   Remove Renovate log: Cleans up the machine.
