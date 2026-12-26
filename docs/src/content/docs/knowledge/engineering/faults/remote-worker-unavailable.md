@@ -60,7 +60,7 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 ## Detection
 
-Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
+Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies. The server's is 61 minutes, so it cuts neither limit. A 202 response means Temporal accepted the launch. The worker may still be away.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
@@ -78,4 +78,4 @@ Check that the worker is polling the expected queue in the server's current Temp
 
 ### Not built yet
 
-The server doesn't yet expose HTTP routes to submit launches or read results. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.
+A result route would let callers check the launch through afakt. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.

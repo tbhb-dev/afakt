@@ -123,6 +123,9 @@ var secretProblems = []struct {
 		"provider takes another type of secret"},
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
+	{errProfileNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
+	{errTemporalUnavailable, unavailable, "temporal-unavailable", "Temporal did not acknowledge " +
+		"the launch. The workflow may have started. Check Temporal for the ID in Location before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
