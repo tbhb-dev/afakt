@@ -20,7 +20,7 @@ x-afakt-verification:
   profile:
     method: test
     level: part
-    shows: A person creates a second profile with the same provider and name. The command fails, and the first profile is the same as before.
+    shows: A person sends the server's API a request for a second profile with the same provider and name. The request fails, and the first profile is the same as before.
   other-provider:
     method: test
     level: part

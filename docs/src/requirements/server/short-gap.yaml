@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01marbnpdtfe499p017kc6ssbh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator or a program replaces the server with another version
+  system: server
+  shall: answer model requests again within 15 seconds after the old server has stopped answering them
+x-afakt-reason: Agents send their next request at any moment. In one trial, a harness gave up after 31 seconds of errors, and somebody has to start such an agent again.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  each-harness:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+    shows: In one try each, Claude Code, Codex, and Antigravity run a command between two model requests. Meanwhile, an update replaces the server. Each agent finishes its turn, and nobody starts it again.
+  length-of-the-gap:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: A client sends a model request every second while an update replaces the server. The time between the last answer of the old server and the first one of the new server is 15 seconds or less.
