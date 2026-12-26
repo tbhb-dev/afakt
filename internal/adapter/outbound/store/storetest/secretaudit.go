@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 type auditLog interface {
@@ -28,25 +29,25 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 
 	var created secret.AuditEntry
 
-	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now())
+	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
 	created.Version, created.Actor = 1, "first"
 
 	granted := created
 	granted.Event, granted.Actor = secret.Granted, ""
-	granted.GrantID = secret.NewGrantID(time.Now())
+	granted.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	granted.Part, granted.Purpose = secret.LLMGateway, secret.ModelRequests
-	granted.LaunchID = typeid.New("agent_launch", time.Now())
+	granted.LaunchID = typeid.New("agent_launch", time.Now(), idbytes.New())
 
 	loaded := granted // A load for an LLM profile, which has no launch.
-	loaded.GrantID = secret.NewGrantID(time.Now())
+	loaded.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	loaded.Purpose, loaded.LaunchID = secret.ProfileLoad, ""
 
 	pulled := loaded // A pull of the private image, which has no launch either.
-	pulled.GrantID = secret.NewGrantID(time.Now())
+	pulled.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	pulled.Part, pulled.Purpose = secret.ImageRegistry, secret.ImagePull
 
 	other := created
-	other.SecretID, other.Actor = secret.NewID(time.Now()), "second"
+	other.SecretID, other.Actor = secret.NewID(time.Now(), idbytes.New()), "second"
 
 	var everything secret.AuditQuery
 
@@ -62,7 +63,7 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 
 	checkCreation(t, log, created.SecretID, true)
 	// The entries of other secrets don't explain this one.
-	checkCreation(t, log, secret.NewID(time.Now()), false)
+	checkCreation(t, log, secret.NewID(time.Now(), idbytes.New()), false)
 
 	// An entry with the same time as the first one, written last.
 	execute(t, database, `INSERT INTO secret_audit_events

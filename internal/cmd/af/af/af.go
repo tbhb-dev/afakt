@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -33,6 +34,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		Stderr:  stderr,
 		Getenv:  os.Getenv,
 		Version: version,
+		IDBytes: idbytes.New,
 	})
 	cmd.SetArgs(args)
 

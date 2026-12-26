@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -128,7 +129,7 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch,
 	}
 
 	launch := workload.AgentLaunch{
-		LaunchID: typeid.New("agent_launch", time.Now()), Worker: asked.Worker,
+		LaunchID: typeid.New("agent_launch", time.Now(), idbytes.New()), Worker: asked.Worker,
 		Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
 	}

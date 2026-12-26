@@ -21,10 +21,10 @@ const (
 	ErrNotStarted Error = "the main process didn't start"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
 	ErrLaunchPending Error = "the launch is still running"
-	// ErrLaunchNotFound means that Temporal knows no such launch.
+	// ErrLaunchNotFound means that nothing knows such a launch.
 	ErrLaunchNotFound Error = "no such agent launch"
-	// ErrLaunchUnavailable means that Temporal didn't answer a read.
-	ErrLaunchUnavailable Error = "Temporal didn't answer"
+	// ErrLaunchUnavailable means that a read of a launch got no answer.
+	ErrLaunchUnavailable Error = "the agent launch can't be read now"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.

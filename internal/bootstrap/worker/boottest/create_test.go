@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -44,7 +45,7 @@ func resource() workload.Resource {
 	return workload.Resource{
 		ProjectID: "project_01kc000000e008000000000001", // The default project.
 		Type:      "empty",
-		Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 0),
+		Workload:  workload.NewWorkload(workload.NewID(time.Now(), idbytes.New()), "", spec, 0),
 		Revision:  0,
 	}
 }

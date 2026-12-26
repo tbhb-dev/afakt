@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const routeValue = "made-up-value-5e02"
@@ -141,7 +142,9 @@ func TestSecretRoutes(t *testing.T) {
 	expect(unix, "/"+ids["first"], http.StatusOK,
 		`"name":"first"`, `"state":"unchecked"`, `"revision":1`)
 	expect(unix, "/nonsense", http.StatusNotFound, "secret-not-found")
-	expect(unix, "/"+secret.NewID(time.Now()), http.StatusNotFound, "secret-not-found")
+
+	unknown := secret.NewID(time.Now(), idbytes.New())
+	expect(unix, "/"+unknown, http.StatusNotFound, "secret-not-found")
 	expect(unix, "/"+ids["gone"], http.StatusNotFound, "secret-not-found")
 
 	requireOK(t, store.Close())

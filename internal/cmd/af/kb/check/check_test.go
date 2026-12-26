@@ -158,7 +158,13 @@ func (r runner) execute(
 
 		return kblint.Report{Pages: 396, Findings: findings}, now, nil
 	}
-	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: noEnv, Version: "test"}
+	deps := factory.Factory{
+		Stdout:  &out,
+		Stderr:  &stderr,
+		Getenv:  noEnv,
+		Version: "test",
+		IDBytes: nil,
+	}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)
 	args := []string{"--staged", oldPage}

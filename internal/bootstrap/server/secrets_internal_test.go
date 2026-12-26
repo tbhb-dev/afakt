@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // nothingListens is the address of a database that refuses every connection.
@@ -271,7 +272,7 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(logs, nil))
 
 	// Simulate a crash after audit + Put, before InsertSecret.
-	orphan := secret.NewID(time.Now())
+	orphan := secret.NewID(time.Now(), idbytes.New())
 
 	var entry secret.AuditEntry
 
@@ -433,7 +434,7 @@ func TestNoDeploymentID(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
-	_, err = service.GrantForProfile(t.Context(), secret.NewID(time.Now()))
+	_, err = service.GrantForProfile(t.Context(), secret.NewID(time.Now(), idbytes.New()))
 	if !errors.Is(err, port.ErrSecretStoreUnavailable) ||
 		!strings.Contains(logs.String(), "read deployment ID") {
 		t.Errorf("without an ID: %v, log %s", err, &logs)

@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // OutboxStore is the contract for transactional event delivery.
@@ -180,12 +181,12 @@ func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
 		var spec workload.WorkloadSpec
 
 		resource := workload.Resource{
-			Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 1),
+			Workload:  workload.NewWorkload(workload.NewID(time.Now(), idbytes.New()), "", spec, 1),
 			ProjectID: defaultProject,
 			Type:      "empty", Revision: 1,
 		}
 		message := port.OutboxMessage{
-			ID:            typeid.New("outbox_message", time.Unix(int64(index), 0)),
+			ID:            typeid.New("outbox_message", time.Unix(int64(index), 0), idbytes.New()),
 			Subject:       "afakt.events." + resource.ProjectID + ".workload." + resource.Workload.ID,
 			EventDocument: `{"revision": 1}`,
 		}

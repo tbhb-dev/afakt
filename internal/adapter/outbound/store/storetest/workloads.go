@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // WorkloadStore is the contract for the independent workload resource.
@@ -45,7 +46,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 
 	now := time.Now()
 	project := defaultProject
-	workspace := workload.NewWorkspaceID(now)
+	workspace := workload.NewWorkspaceID(now, idbytes.New())
 	projectKey, workspaceKey := project, workspace
 
 	if postgres {
@@ -73,7 +74,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 	spec.Labels = map[string]string{"purpose": "test"}
 
 	resource := workload.Resource{
-		Workload:  workload.NewWorkload(workload.NewID(now), workspace, spec, 1),
+		Workload:  workload.NewWorkload(workload.NewID(now, idbytes.New()), workspace, spec, 1),
 		ProjectID: project,
 		Type:      "agent",
 		Revision:  1,
@@ -87,7 +88,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 	checkResource(t, store, resource)
 
 	replacement := resource
-	replacement.Workload.ID = workload.NewID(now)
+	replacement.Workload.ID = workload.NewID(now, idbytes.New())
 
 	err = store.InsertWorkload(t.Context(), replacement)
 	if err == nil {

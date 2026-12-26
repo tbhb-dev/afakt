@@ -26,6 +26,7 @@ go_library(
         "//api/guest/v1",
         "//internal/domain/typeid",
         "//internal/support/guestconn",
+        "//internal/support/idbytes",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
     ],

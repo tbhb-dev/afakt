@@ -47,6 +47,7 @@ linked_test(
         "go.yaml.in/yaml/v3",
         "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",
+        "go.tbhb.dev/afakt/internal/support/idbytes",
     ] + select({
         "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
         "//conditions:default": [],

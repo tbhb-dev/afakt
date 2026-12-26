@@ -10,7 +10,7 @@ import (
 )
 
 // NewGrantID creates the TypeID of one grant of a secret.
-func NewGrantID(now time.Time) string { return typeid.New("grant", now) }
+func NewGrantID(now time.Time, random [10]byte) string { return typeid.New("grant", now, random) }
 
 // Event is what an audit entry records.
 type Event string

@@ -43,7 +43,13 @@ func TestLimits(t *testing.T) {
 			}
 
 			cmd := size.NewCmdSize(
-				factory.Factory{Stdout: &out, Stderr: &out, Getenv: os.Getenv, Version: "test"},
+				factory.Factory{
+					Stdout:  &out,
+					Stderr:  &out,
+					Getenv:  os.Getenv,
+					Version: "test",
+					IDBytes: nil,
+				},
 				mode,
 				measure,
 			)

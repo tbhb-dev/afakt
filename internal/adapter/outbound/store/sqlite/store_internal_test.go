@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // SQLite's defaults can lose the last commit in a power failure.
@@ -111,10 +112,10 @@ func TestAuditMigration(t *testing.T) {
 
 	var created, granted secret.AuditEntry
 
-	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now())
+	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
 	created.Version, created.Actor = 1, "user"
 	granted.Event, granted.SecretID, granted.Version = secret.Granted, created.SecretID, 1
-	granted.GrantID = secret.NewGrantID(time.Now())
+	granted.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	granted.Part, granted.Purpose = secret.LLMGateway, secret.ProfileLoad
 
 	store, _ := migrateFrom(t, 16, fmt.Sprintf(`
