@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -63,7 +64,7 @@ func TestLaunchResult(t *testing.T) {
 
 	var lost workload.AgentResult // Nobody knows its exit status.
 
-	launchID := typeid.New("agent_launch", time.Now())
+	launchID := typeid.New("agent_launch", time.Now(), idbytes.New())
 	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
 	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
 	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
@@ -102,6 +103,50 @@ func TestLaunchResult(t *testing.T) {
 			strings.Contains(body, errStorage.Error()) {
 			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
 		}
+	}
+}
+
+// The caller learns that Temporal didn't answer. Only the log has the cause.
+func TestLaunchFailureText(t *testing.T) {
+	t.Parallel()
+
+	failed := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
+	reader := launchReader(func() (workload.AgentResult, error) {
+		return workload.AgentResult{}, failed
+	})
+	srv := serve(
+		t,
+		unixNetwork,
+		func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
+			return httpapi.RegisterAgentLaunches(
+				mux,
+				log,
+				"project_1",
+				fakeProfiles(nil),
+				reader,
+				os.Geteuid(),
+			)
+		},
+	)
+	path := "/api/v1/agent-launches/" + typeid.New(
+		"agent_launch",
+		time.Now(),
+		idbytes.New(),
+	) + "/result"
+	status, _, body := send(srv.dial(t), "GET "+path, 0, "")
+	requireOK(t, srv.stop())
+
+	if status != http.StatusServiceUnavailable ||
+		!strings.Contains(body, `"detail":"Temporal didn't answer"`) ||
+		strings.Contains(body, workload.ErrLaunchUnavailable.Error()) {
+		t.Errorf("got %d %s", status, body)
+	}
+
+	if !strings.Contains(
+		srv.logs.String(),
+		fmt.Sprintf("msg=\"request failed\" error=%q", failed.Error()),
+	) {
+		t.Errorf("the log has no cause: %s", srv.logs.String())
 	}
 }
 

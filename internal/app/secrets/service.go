@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // Refusals of the service. Its other errors come from the ports.
@@ -121,7 +122,7 @@ func (s *Service) Create(
 		return secret.Secret{}, port.ErrSecretTooLarge
 	}
 
-	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
+	record.ID, record.Version, record.Revision = secret.NewID(time.Now(), idbytes.New()), 1, 1
 	if record.State != secret.Ready {
 		record.State = secret.Unchecked
 	}
@@ -290,7 +291,7 @@ func (s *Service) grantHeld(
 	var entry secret.AuditEntry
 
 	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
-	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
+	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now(), idbytes.New()), launchID
 	entry.Part, entry.Purpose = part, purpose
 
 	err := s.record(ctx, entry)

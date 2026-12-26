@@ -17,7 +17,6 @@ path = [
   "internal/bootstrap/server/testdata/*.http",
   "internal/cmd/af/kb/check/testdata/fuzz/**",
   "internal/cmd/vulnscan/vulnscan/testdata/fuzz/**",
-  "internal/domain/agentrun/testdata/fuzz/**",
   "internal/domain/llmprofile/testdata/fuzz/**",
   "internal/domain/secret/testdata/fuzz/**",
   "internal/driver/macos/service/testdata/fuzz/**",

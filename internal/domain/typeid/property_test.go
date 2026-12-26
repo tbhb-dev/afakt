@@ -52,9 +52,8 @@ func TestNewReadsBack(t *testing.T) {
 		// A UUIDv7 has 48 bits for the time, from 1970 on.
 		milliseconds := rapid.Int64Range(0, 1<<48-1).Draw(run, "milliseconds")
 
-		// rapid shrinks only a failure that repeats word for word, so the random
-		// digits go into the log and not into the message.
-		written := typeid.New(prefix, time.UnixMilli(milliseconds))
+		random := [10]byte(rapid.SliceOfN(rapid.Byte(), 10, 10).Draw(run, "random"))
+		written := typeid.New(prefix, time.UnixMilli(milliseconds), random)
 
 		for _, value := range []string{written, strings.TrimPrefix(written, prefix+"_")} {
 			read, err := typeid.Parse(prefix, value)

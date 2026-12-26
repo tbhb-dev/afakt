@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -254,7 +255,7 @@ func TestLLMProfileTags(t *testing.T) {
 		runs++ // Each run has its own names, because they share the server.
 		names := []string{fmt.Sprintf("a%d", runs), fmt.Sprintf("b%d", runs)}
 		model := profileModel{routes, names, map[string]heldProfile{}, []string{
-			`"` + llmprofile.NewID(time.Now()) + `:1"`,
+			`"` + llmprofile.NewID(time.Now(), idbytes.New()) + `:1"`,
 		}}
 
 		for range rapid.IntRange(1, 12).Draw(run, "steps") {
