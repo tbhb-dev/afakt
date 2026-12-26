@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Toolbar } from './Toolbar'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -21,6 +22,9 @@ const Example = (props: Partial<React.ComponentProps<typeof Toolbar>>) => (
   <Toolbar label={issues[0].id} {...props} />
 )
 export const Default = () => <Example />
+Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  expect(within(canvasElement).getByRole('toolbar', { name: issues[0].id })).toBeInTheDocument()
+}
 export const Pressed = () => <Example pressed />
 export const Disabled = () => <Example disabled />
 export const Vertical = () => <Example orientation="vertical" />
