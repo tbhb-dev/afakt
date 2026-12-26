@@ -266,7 +266,9 @@ jobs:
       # A person can edit the pins too, so every change to them is verified.
       - name: Check the pinned VM images
         if: steps.choose.outputs.vm_pins == 'true'
-        run: .github/release/vm-images.sh check
+        run: |
+          .github/release/vm-images.sh check
+          .github/release/vm-images.sh check-hyperv
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |

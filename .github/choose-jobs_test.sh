@@ -32,7 +32,7 @@ case "$*" in
 *hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
 *boottest_test*) printf '%s\n' //internal/adapter/outbound/vmsandbox:launcher.go \
   //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-  //internal/adapter/outbound/vmimage:images.txt ;;
+  //internal/adapter/outbound/vmimage:{,hyperv/}images.txt ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -90,6 +90,7 @@ change images/vm-base/containerd_osv_test.go gazelle
 change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change internal/adapter/outbound/vmimage/images.txt boot vm_pins
+change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
 change .github/release/vm-images.sh binary vm_pins
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
