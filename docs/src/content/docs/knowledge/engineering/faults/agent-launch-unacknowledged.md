@@ -19,13 +19,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/httpapi/agent_test.go#TestLaunchResponse"
     shows: stand-in
+  - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentResultWait"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/agent.go
     names: [RegisterAgentLaunches]
   - file: internal/adapter/outbound/temporalserver/agent.go
-    names: [Start]
+    names: [Start, Result]
 ---
 
 # Temporal doesn't acknowledge an agent launch
@@ -38,11 +40,11 @@ Temporal may start the workflow even if the server doesn't receive a reply.
 
 ## Effect
 
-The caller has to check Temporal before submitting again. A second submission can run the prompt twice. Severity is 2 because the caller has to confirm whether the first launch ran.
+The caller has to read the launch's result before submitting again. A second submission can run the prompt twice. Severity is 2 because the caller has to confirm whether the first launch ran.
 
 ## Cause
 
-The connection can fail before the start arrives or before the server receives the answer. The tests simulate a lost reply and a failed dial after the profile check. Probability is 2, a guess.
+The connection can fail before the start arrives or before the server receives the answer. A later read of the result can fail in the same way. It answers 503 with `temporal-unavailable` and `Temporal didn't answer`, and another read starts nothing. The tests simulate a lost reply and a failed dial after the profile check. Probability is 2, a guess.
 
 ## Prevention
 
@@ -64,8 +66,8 @@ The server allows up to five seconds for the start after the profile check. If i
 
 ### What to do
 
-Keep the launch ID, and read the cause in that log entry. Look up `agent-launch/<id>` in the server's Temporal namespace before sending another request.
+Keep the launch ID, and read the cause in that log entry. Before sending another request, read `/api/v1/agent-launches/<id>/result` on the server's socket, which the `Location` header names. A 202 or a 200 means that the launch exists. A 404 means that Temporal has no record of it.
 
 ### Not built yet
 
-A result route would let callers check the launch through afakt.
+A way to send a request again without starting a second launch. The plan is the work key.

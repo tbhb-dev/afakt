@@ -67,7 +67,7 @@ If the exit status arrives and either output exceeds its limit, the result keeps
 
 ### What afakt does
 
-afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md).
+afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `timed-out` or `lost` run without a confirmed removal gets `-workload-may-still-run` at the end of its reason. Callers read the result from the server's result route.
 
 ### What to do
 
