@@ -41,6 +41,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/bootstrap/server",
         "go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor",
         "go.tbhb.dev/afakt/internal/driver/macos/vz",
+        "go.tbhb.dev/afakt/internal/driver/windows/hcs",
         "go.temporal.io/",
         "modernc.org/",
     ],
