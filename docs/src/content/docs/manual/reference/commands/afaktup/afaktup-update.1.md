@@ -35,12 +35,12 @@ On success, `update` prints the version of `afakt` on standard output, including
 
 ## Retries
 
-After a release fails, the next attempt for that release waits 10 minutes. Later waits are 20, 40, and then 60 minutes. On the second attempt, `update` downloads the release again to restore any damaged files. A newer release can start at once. Run `afaktup install` to skip the wait.
+After a release fails, the next attempt for that release waits 10 minutes. Later waits are 20, 40, and then 60 minutes. The second attempt downloads the release again to restore damaged files, but only if `afakt` or `afaktup` still has to move to it. A newer release can start at once. Run `afaktup install` to skip the wait.
 
 ## Exit status
 
 `0`
-: Both commands are up to date.
+: Each command is on the newest release, or on a version that's newer than the list.
 
 `1`
 : The update failed, its deadline passed, or the release is waiting for another attempt.

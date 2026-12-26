@@ -38,7 +38,7 @@ The update stops. Severity is 1 because the user can install the release and try
 
 ## Cause
 
-The command ran before the first install, or the link to the current version is missing. The command test uses an empty home folder. The estimate of 2 has no usage data behind it.
+The command ran before the first install, or the link to the current version is missing. After a move of the home folder, the links still lead to the old one. `afaktup` then treats the installation as missing. The command test uses an empty home folder. The estimate of 2 has no usage data behind it.
 
 ## Prevention
 
@@ -57,6 +57,14 @@ The command exits with status 1 before reading the release list.
 ### What to do
 
 Run `afaktup install` as the account that runs the update.
+
+After a move of the home folder, `install` stops first at the old links in `~/.local/bin`, and names them:
+
+```text
+error: failure: files in the way: move them, then run "afaktup install" again: PATHS
+```
+
+Delete those links, and run the same `afaktup` with `install` again.
 
 ### Not built yet
 
