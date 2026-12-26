@@ -286,6 +286,10 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	got, err := harness.RunHarness(ctx, request)
 	check(t, err)
 
+	if probe && presence != 0 {
+		want.Reason += "-workload-may-still-run"
+	}
+
 	started := probe || mode == bootFailure
 	if got.Worker != agentAlpha || got.LaunchID != request.LaunchID ||
 		got.Outcome != want.Outcome ||
@@ -320,7 +324,6 @@ func TestAgentTimeouts(t *testing.T) {
 
 	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = time.Second
-
 	short := func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
 		return workflow.RunAgent(ctx, launch, limits)
 	}
@@ -345,13 +348,14 @@ func TestAgentTimeouts(t *testing.T) {
 		var harness activities.AgentHarness
 
 		release := make(chan struct{})
-
 		harness.Worker, harness.Beat, harness.View = scenario.name, scenario.beat, absentWorkload
 		harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult {
 			calls.Add(1)
 			<-release
 
-			return workload.AgentResult{} //nolint:exhaustruct_v5 // The attempt has already expired.
+			var late workload.AgentResult // The attempt has already expired.
+
+			return late
 		}
 
 		pollAgent(t, conn, short, &harness, nil, t.Fail, noSlotWait)
@@ -364,6 +368,53 @@ func TestAgentTimeouts(t *testing.T) {
 		if !ok || timeout.TimeoutType() != scenario.want || calls.Load() != 1 {
 			t.Fatalf("want %v, got %v with %d attempts", scenario.want, err, calls.Load())
 		}
+
+		expectEndings(ctx, t, conn, short, scenario.name, scenario.want, run, missing)
+	}
+}
+
+// expectEndings reads the attempt that timed out, launches that the worker's one slot
+// then keeps from starting, and one that no worker polled for.
+func expectEndings(
+	ctx context.Context, t *testing.T, conn client.Client, short any, name string,
+	by enums.TimeoutType, first, missing client.WorkflowRun,
+) {
+	t.Helper()
+
+	want, reason := agentrun.TimedOut, "execution-timeout-workload-may-still-run"
+	if by == enums.TIMEOUT_TYPE_HEARTBEAT {
+		want, reason = agentrun.Lost, "heartbeat-timeout-workload-may-still-run"
+	}
+
+	expectResult(ctx, t, conn, first, want, reason)
+	expectResult(ctx, t, conn, missing, agentrun.TimedOut, "activity-not-started")
+
+	cut := runAgent(ctx, conn, launchFor(name), short, time.Second)
+	expectResult(ctx, t, conn, cut, agentrun.TimedOut,
+		"execution-timeout-workload-may-still-run")
+
+	queued := runAgent(ctx, conn, launchFor(name), short, 10*time.Second)
+	expectResult(ctx, t, conn, queued, agentrun.TimedOut, "activity-not-started")
+
+	stopped := runAgent(ctx, conn, launchFor(name), short, 10*time.Second)
+	check(t, conn.TerminateWorkflow(ctx, stopped.GetID(), "", "test"))
+	expectResult(ctx, t, conn, stopped, agentrun.Lost, "execution-failed-workload-may-still-run")
+}
+
+// expectResult reads a workflow that ended without a result.
+func expectResult(
+	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
+	outcome agentrun.Outcome, reason string,
+) {
+	t.Helper()
+
+	_ = run.Get(ctx, nil) // It failed. Only the read matters.
+
+	results := temporalserver.AgentStarter{Client: conn}
+
+	got, err := results.Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
+	if err != nil || got.Outcome != outcome || got.Reason != reason || got.ExitCode != nil {
+		t.Fatalf("want %s %s, got %+v, %v", outcome, reason, got, err)
 	}
 }
 

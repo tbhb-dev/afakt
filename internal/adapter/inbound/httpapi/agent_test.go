@@ -5,6 +5,7 @@ package httpapi_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -20,7 +21,9 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -37,6 +40,69 @@ type launchStarter func(context.Context, workload.AgentLaunch) error
 
 func (start launchStarter) Start(ctx context.Context, launch workload.AgentLaunch) error {
 	return start(ctx, launch)
+}
+
+func (launchStarter) Result(context.Context, string) (workload.AgentResult, error) {
+	return workload.AgentResult{}, workload.ErrLaunchNotFound
+}
+
+// launchReader answers every read with what it returns.
+type launchReader func() (workload.AgentResult, error)
+
+func (launchReader) Start(context.Context, workload.AgentLaunch) error { return nil }
+
+func (read launchReader) Result(context.Context, string) (workload.AgentResult, error) {
+	return read()
+}
+
+func TestLaunchResult(t *testing.T) {
+	t.Parallel()
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	var lost workload.AgentResult // Nobody knows its exit status.
+
+	launchID := typeid.New("agent_launch", time.Now())
+	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
+	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
+	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
+
+	for _, test := range []struct {
+		uid    int
+		id     string
+		err    error
+		status int
+		holds  string
+	}{
+		{os.Geteuid(), launchID, nil, 200, `"exit_code":null`},
+		{os.Geteuid(), launchID, workload.ErrLaunchPending, 202, `"outcome":"running"`},
+		{os.Geteuid(), launchID, workload.ErrLaunchNotFound, 404, "launch-not-found"},
+		{os.Geteuid(), launchID, unavailable, 503, "temporal-unavailable"},
+		{os.Geteuid(), launchID, left, 503, "cancelled"},
+		{os.Geteuid(), strings.ToUpper(launchID), nil, 404, "launch-not-found"},
+		{os.Geteuid() + 1, launchID, nil, 403, "not-allowed"},
+	} {
+		reader := launchReader(func() (workload.AgentResult, error) { return lost, test.err })
+		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
+			return httpapi.RegisterAgentLaunches(mux, log, "project_1", fakeProfiles(nil),
+				reader, test.uid)
+		}
+		srv := serve(t, unixNetwork, register)
+		status, _, body := send(srv.dial(t), "GET /api/v1/agent-launches/"+test.id+"/result", 0, "")
+		requireOK(t, srv.stop())
+
+		answers := map[int]string{200: "AgentLaunchResult", 202: "AgentLaunchPending"}
+		if definition := answers[status]; definition != "" {
+			body = strings.TrimSuffix(body, "<nil>")
+			_, err = wirecheck.Decode[any](checker, definition, []byte(body))
+		}
+
+		if status != test.status || err != nil || !strings.Contains(body, test.holds) ||
+			strings.Contains(body, errStorage.Error()) {
+			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
+		}
+	}
 }
 
 func startLaunches(
