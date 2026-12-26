@@ -16,4 +16,4 @@ x-afakt-verification:
   no-server:
     method: test
     level: part
-    shows: Without a server and with a broken settings file, `afakt version` and `afakt --version` each print one line with the version and end with status 0. Standard error is empty.
+    shows: Without a server and with a broken settings file, `version` and `--version` of both `afakt` and `afaktup` print one line with the version and end with status 0. Standard error is empty.
