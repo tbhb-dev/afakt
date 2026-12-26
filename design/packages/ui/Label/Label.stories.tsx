@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Label } from './Label'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -33,13 +34,19 @@ const Example = ({ disabled = false }) => {
     </div>
   )
 }
-export const Default = () => <Example />
+export const Default = {
+  render: () => <Example />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByLabelText('Assignee for ' + issues[0].id)).toBe(canvas.getByRole('textbox'))
+  },
+}
 export const Disabled = () => <Example disabled />
 export const Hover = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('input', 'hover'),
 }
 export const Focus = {
-  render: () => <Default />,
+  render: Default.render,
   play: interaction('input', 'focus'),
 }

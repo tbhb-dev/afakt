@@ -212,11 +212,20 @@ outside_parity_test(
     tags = PROOF_TAGS,
 )
 
+# The first of four parts holds package a, the first by name, and its finding.
+fixture_lint_test(
+    name = "proof_part",
+    srcs = FIXTURE_TARGETS,
+    report_parts = 4,
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
     "proof_broken_config": "golangci-lint did not complete: exit status [0-9]+",
     "proof_library_alone": "func testOnly is unused \\(unused\\)",
     "proof_outside_go_mod": "^tests/golangci/outside/outside.go:[0-9]+:[0-9]+: for loop can be changed to use an integer range",
     "proof_outside_parity": "^--- oracle findings \\(0\\) ---$",
+    "proof_part": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_parity_divergence": "differ from the oracle's",
     "proof_planted_findings": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_unreached": "^not linted: tests/golangci/fixture/a/a.go$",

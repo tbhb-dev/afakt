@@ -32,10 +32,7 @@ design_project(
 design_project(
     name = "Popover_tests",
     testonly = True,
-    srcs = [
-        "Popover.stories.tsx",
-        "Popover.test.tsx",
-    ],
+    srcs = ["Popover.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -44,9 +41,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":Popover",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
     ],
