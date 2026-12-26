@@ -126,7 +126,9 @@ depcruise_rules_test(
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/deep-import": "package-name-alone",
         "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/fixtures-import": "no-test-import",
         "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/test-import": "no-test-import",
         "testdata/boundaries/tokens-imports-ui": "no-cycle",
     },
 )

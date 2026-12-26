@@ -23,6 +23,12 @@ module.exports = {
       from: { path: '^packages/.+\\.tsx?$' },
       to: { couldNotResolve: true, path: '^@afakt/' },
     },
+    {
+      name: 'no-test-import',
+      severity: 'error',
+      from: { pathNot: '(\\.test\\.(mjs|tsx?)|\\.stories\\.tsx)$|^packages/fixtures/' },
+      to: { path: '(\\.test\\.(mjs|tsx?)|\\.stories\\.tsx)$|^packages/fixtures/' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
