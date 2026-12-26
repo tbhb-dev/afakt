@@ -231,8 +231,8 @@ func (i installed) UseUpdater(ctx context.Context, version string) error {
 	return errors.Join(err)
 }
 
-func (i installed) LinkCommands() error {
-	err := i.Installation.LinkCommands()
+func (i installed) LinkCurrent() error {
+	err := i.Installation.LinkCurrent()
 
 	hidden := i.Hidden(os.Getenv("PATH"))
 	if err == nil && hidden != "" {
@@ -242,21 +242,14 @@ func (i installed) LinkCommands() error {
 	return errors.Join(err)
 }
 
-func (i installed) Current() (string, error) { return i.linked(installation.Current) }
+func (i installed) Current() (string, error) {
+	version, err := i.LinkedHere(installation.Current)
 
-func (i installed) Updater() (string, error) { return i.linked(installation.Updater) }
+	return version, errors.Join(err)
+}
 
-// linked returns nothing if link doesn't lead to its version in this installation, as
-// after a move of the home folder. The next install then repairs the link.
-func (i installed) linked(link string) (string, error) {
-	version, err := i.Linked(link)
-	// Without one of the two folders, they aren't the same.
-	target, _ := os.Stat(filepath.Join(i.Root, link))
-	folder, _ := os.Stat(i.Folder(version))
+func (i installed) Updater() (string, error) {
+	version, err := i.LinkedHere(installation.Updater)
 
-	if err != nil || !os.SameFile(target, folder) {
-		return "", errors.Join(err)
-	}
-
-	return version, nil
+	return version, errors.Join(err)
 }
