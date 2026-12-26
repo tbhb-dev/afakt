@@ -43,7 +43,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	spec, err := plan.machine()
+	spec, err := plan.machine(t.Context())
 	if err != nil {
 		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
 	}
@@ -62,7 +62,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	docker := plan
 	docker.Spec.Resources.Docker = true
-	_, err = docker.machine()
+	_, err = docker.machine(t.Context())
 
 	if !errors.Is(err, workload.ErrUnsupported) {
 		t.Fatalf("Docker: %v", err)
@@ -71,7 +71,7 @@ func TestMachineChecksScratch(t *testing.T) {
 	writeLate(t, filepath.Join(plan.Templates, scratchDisk))
 	t.Chdir(t.TempDir())
 
-	spec, err = plan.machine()
+	spec, err = plan.machine(t.Context())
 	if !errors.Is(err, errScratch) || spec.Disks != nil {
 		t.Fatalf("a scratch disk with data: %+v, %v", spec, err)
 	}
@@ -372,7 +372,7 @@ func TestStorageSizes(t *testing.T) {
 
 		t.Chdir(t.TempDir())
 
-		_, args, err := plan.storage(wantScratch, wantWork)
+		_, args, err := plan.storage(t.Context(), wantScratch, wantWork)
 		if err != nil {
 			draw.Fatal(err)
 		}
@@ -481,7 +481,7 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		disk, err := plan.clone(dest)
+		disk, err := plan.clone(t.Context(), dest)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -491,7 +491,7 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, replaced := plan.clone(dest)
+		_, replaced := plan.clone(t.Context(), dest)
 		blank, blankErr := blankDisk(source)
 		data, readErr := os.ReadFile(filepath.Clean(disk))
 
@@ -517,7 +517,7 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	_, _, err = plan.storage(scratchSize, workspaceSize)
+	_, _, err = plan.storage(t.Context(), scratchSize, workspaceSize)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +540,7 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 		}
 	}
 
-	_, _, err = plan.storage(scratchSize*2, workspaceSize*2)
+	_, _, err = plan.storage(t.Context(), scratchSize*2, workspaceSize*2)
 	if !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second storage: got %v, want %v", err, os.ErrExist)
 	}

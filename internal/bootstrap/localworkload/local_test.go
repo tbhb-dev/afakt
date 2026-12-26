@@ -82,7 +82,7 @@ func TestMissingSupervisorOfInstalledVersion(t *testing.T) {
 	// Another child can inherit the writer and make exec fail on Linux.
 	syscall.ForkLock.RLock()
 
-	//nolint:gosec // The test copy must be executable.
+	//nolint:gosec // A program has to be executable.
 	err = errors.Join(err, os.WriteFile(filepath.Join(version, "afakt"), program, 0o700))
 
 	syscall.ForkLock.RUnlock()

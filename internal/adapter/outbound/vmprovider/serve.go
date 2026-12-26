@@ -59,14 +59,14 @@ type session interface {
 }
 
 // machine clones the workload's disks and describes the VM to boot.
-func (plan boot) machine() (workload.Machine, error) {
+func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 	var none workload.Machine
 
 	if plan.Spec.Egress == workload.EgressPolicy || plan.Spec.Resources.Docker {
 		return none, workload.ErrUnsupported
 	}
 
-	disks, diskArgs, err := plan.storage(scratchSize, workspaceSize)
+	disks, diskArgs, err := plan.storage(ctx, scratchSize, workspaceSize)
 	if err != nil {
 		return none, err
 	}
@@ -287,8 +287,7 @@ func (plan boot) run(
 		return err
 	}
 
-	//nolint:contextcheck // Preparing disks precedes the cancellable guest boot.
-	spec, err := plan.machine()
+	spec, err := plan.machine(context.WithoutCancel(ctx))
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -578,13 +577,15 @@ func awaitEnd(
 	return none, false
 }
 
-func (plan boot) storage(scratchBytes, workBytes int64) ([]workload.Disk, string, error) {
+func (plan boot) storage(
+	ctx context.Context, scratchBytes, workBytes int64,
+) ([]workload.Disk, string, error) {
 	var disks []workload.Disk
 
 	var diskArgs strings.Builder
 
 	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
-		path, err := plan.clone(serial)
+		path, err := plan.clone(ctx, serial)
 		if err != nil {
 			return nil, "", err
 		}
@@ -702,7 +703,7 @@ func hungUp(raw syscall.RawConn) bool {
 	var closed bool
 
 	err := raw.Control(func(fd uintptr) {
-		//nolint:gosec // File descriptors are signed 32-bit integers.
+		//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
 		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT, Revents: 0}}
 		ready, pollErr := unix.Poll(fds, 0)
 		closed = pollErr == nil && ready > 0 &&
@@ -712,7 +713,7 @@ func hungUp(raw syscall.RawConn) bool {
 	return err != nil || closed
 }
 
-func (plan boot) clone(serial string) (string, error) {
+func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	if serial == baseDisk {
 		return filepath.Join(plan.Assets, serial), nil
 	}
@@ -728,7 +729,7 @@ func (plan boot) clone(serial string) (string, error) {
 		}
 	}
 
-	err := cow.Clone(context.Background(), filepath.Join(plan.Templates, name), serial)
+	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
 	if err != nil {
 		return "", fmt.Errorf("clone %s: %w", serial, err)
 	}

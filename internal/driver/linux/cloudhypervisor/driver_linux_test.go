@@ -217,8 +217,9 @@ func checkRemoved(t *testing.T, dir string) {
 	}
 }
 
-//nolint:paralleltest // This test captures the process-wide log handler.
 func TestEndOfVM(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Keep the guest socket path short.
+
 	var logs bytes.Buffer
 
 	previous := slog.Default()
@@ -230,10 +231,16 @@ func TestEndOfVM(t *testing.T) {
 		"0": {Status: 0, Reason: workload.VMStopped},
 		"9": {Status: 9, Reason: workload.VMFailed},
 	} {
-		dir := testDir(t)
+		dir := t.TempDir()
+
+		err := os.WriteFile(filepath.Join(dir, "boot.img"), nil, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		running, conn, _ := start(t, dir, "wait")
 
-		_, err := io.WriteString(conn, send+"\n")
+		_, err = io.WriteString(conn, send+"\n")
 		if err != nil {
 			t.Fatal(err)
 		}
