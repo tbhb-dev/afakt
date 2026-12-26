@@ -138,6 +138,7 @@ func (plan boot) firstBoot(args, disk string) (string, error) {
 // statMark looks for the mark beside the disk.
 func statMark(path string) error {
 	_, err := os.Stat(path + newMark)
+
 	return errors.Join(err)
 }
 
