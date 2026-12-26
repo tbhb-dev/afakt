@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package supervisor
 
 import (
 	"bytes"
@@ -13,14 +13,12 @@ import (
 	"unicode"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 )
 
 // hidden says whether a terminal doesn't show char as it is, such as a line break.
 func hidden(char rune) bool { return !unicode.IsPrint(char) }
 
-// Whatever names a guest dials, the log stays within its limit. Each dial has one line
+// Whatever names the log gets, it stays within its limit. Each one has one line
 // that a terminal can show, until a last line says that the log is full.
 func TestModelLogLines(t *testing.T) {
 	t.Parallel()
@@ -29,12 +27,12 @@ func TestModelLogLines(t *testing.T) {
 		var out bytes.Buffer
 
 		limit := rapid.IntRange(len(lastLine), 4000).Draw(run, "limit")
-		dialer := newModelDialer(limitedLogger(&out, limit), new(llmproxy.Proxy))
-		drawn, full := rapid.OneOf(names(), rapid.String()), false
+		log, full := limitedLogger(&out, limit), false
 
-		for _, name := range rapid.SliceOfN(drawn, 0, 40).Draw(run, "names") {
+		for _, name := range rapid.SliceOfN(rapid.String(), 0, 40).Draw(run, "names") {
 			before := out.Len()
-			_, _ = dialer.Dial(t.Context(), name, 1)
+
+			log.WarnContext(t.Context(), "refused", "name", name)
 
 			line, ended := strings.CutSuffix(out.String()[before:], "\n")
 			if ended == full || strings.ContainsFunc(line, hidden) || out.Len() > limit {
@@ -52,7 +50,7 @@ func TestModelLogFile(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "ID.model.log")
 
-	log, file, err := newModelLog(path)
+	log, file, err := NewModelLog(path)
 	if err != nil {
 		t.Errorf("make the log: %v", err)
 
@@ -68,9 +66,12 @@ func TestModelLogFile(t *testing.T) {
 		t.Errorf("got %v, %v", info, err)
 	}
 
-	requireOK(t, file.Close())
+	err = file.Close()
+	if err != nil {
+		t.Error(err)
+	}
 
-	_, _, err = newModelLog(path)
+	_, _, err = NewModelLog(path)
 	if !errors.Is(err, os.ErrExist) {
 		t.Errorf("a second log at the same place: %v", err)
 	}

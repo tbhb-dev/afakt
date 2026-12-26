@@ -400,7 +400,9 @@ deps:
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
-  supervisor: {mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api_guest]}
+  supervisor:
+    mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api_guest]
+    canUse: [rapid]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]

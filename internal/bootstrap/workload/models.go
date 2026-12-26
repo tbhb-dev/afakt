@@ -54,9 +54,9 @@ func ConnectModel(
 		return nil, fmt.Errorf("parse model profile: %w", err)
 	}
 
-	log, file, err := newModelLog(model.Log)
+	log, file, err := supervisor.NewModelLog(model.Log)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err)
 	}
 
 	var localTokenHosts []string
