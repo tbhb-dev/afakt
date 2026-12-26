@@ -28,4 +28,7 @@ x-afakt-verification:
   kill:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: With the database on a disk, something kills the server right after it has confirmed a new record, of a kind that it can create on that system. After the restart, the record is there.

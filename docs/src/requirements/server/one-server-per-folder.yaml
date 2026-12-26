@@ -25,7 +25,7 @@ x-afakt-verification:
   another-folder:
     method: test
     level: part
-    shows: With a folder and a port of its own, the second server starts.
+    shows: With its own folder, port, and socket, the second server starts.
   after-a-kill:
     method: test
     level: part
