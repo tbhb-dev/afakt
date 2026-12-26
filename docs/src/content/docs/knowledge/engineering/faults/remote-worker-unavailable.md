@@ -66,6 +66,8 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies. The server's is 61 minutes, so it cuts neither limit. A 202 response means Temporal accepted the launch. The worker may still be away.
 
+A read of the launch's result answers 202 while its workflow is open. Then it has the outcome `timed-out` or `lost`, with a reason such as `activity-not-started` or `heartbeat-timeout-workload-may-still-run`.
+
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
 On restart and after each launch ends, the worker logs `worker slot check` with its ID. After two minutes with a busy slot, the worker stops polling, fails, and names the workload. Queued launches stay in the queue.
@@ -74,12 +76,12 @@ On restart and after each launch ends, the worker logs `worker slot check` with 
 
 ### What afakt does
 
-When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. The worker logs a warning if the workload remains or if the check can't confirm its removal. If Temporal loses the activity before it can return, there may be no workload ID in the result.
+When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. If the workload remains, or if the check can't confirm its removal, the worker logs a warning and ends the reason with `-workload-may-still-run`. If Temporal loses the activity before it can return, there may be no workload ID in the result.
 
 ### What to do
 
-Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a startup error or cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
+Read the launch's result. Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a startup error or cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
 
 ### Not built yet
 
-A result route would let callers check the launch through afakt. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.
+Nobody has decided about more. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.

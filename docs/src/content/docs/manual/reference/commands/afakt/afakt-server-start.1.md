@@ -64,7 +64,7 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secret_id","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `state_reason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
 
-`POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker.
+`POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker, and `GET /api/v1/agent-launches/{id}/result` [reads its result](#read-the-result-of-a-launch).
 
 On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
@@ -111,9 +111,65 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain.
 
-When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`. No route answers there yet, so the server doesn't return the run's result. No `afakt` command starts a launch yet either.
+When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
-A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and check the workflow `agent-launch/LAUNCH_ID` in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
+A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and read the result at `Location` before you submit again. A 404 there means that Temporal has no record of the launch. Temporal retains the prompt and results, so keep credentials out of the prompt.
+
+### Read the result of a launch
+
+`GET /api/v1/agent-launches/LAUNCH_ID/result` answers only on the server's Unix socket, to its own user, and waits up to two seconds for the launch to end. A read doesn't change the launch. Repeat it as often as you like, or interrupt it, and the launch goes on. A script can ask in a loop until it has the answer, as [this example](#run-an-agent-on-a-worker-and-wait-for-it) does.
+
+While the launch waits or runs, the response has status 202, the `launch_id`, and the `outcome` `running`. Once it has ended, the response has status 200 and these fields:
+
+`launch_id`
+: The launch that you asked for.
+
+`worker`, `workload_id`
+: The worker that ran it, and its workload. Either is empty if nobody knows it.
+
+`outcome`
+: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its output fit the limits, and the worker removed its workload.
+
+`exit_code`
+: The agent's exit status, or `null` if nobody knows it.
+
+`stdout`, `stderr`
+: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Each is empty if nobody knows it.
+
+`reason`
+: Why the launch didn't succeed. It's empty after `succeeded`.
+
+The worker gives these reasons:
+
+`harness-failed`
+: The agent ended with another exit status than 0.
+
+`output-too-large`
+: The agent wrote more than the limit, and the rest is gone.
+
+`workload-not-started`, `invalid-launch`, `wrong-worker`
+: The agent didn't run. The worker's log says why a workload didn't start.
+
+`workload-not-removed`
+: The agent ended, but the worker couldn't confirm that its workload is gone.
+
+`time-limit`, `exit-unknown`
+: The run took too long, or its end got lost.
+
+If the workflow ended without a result from a worker, the server gives one of these:
+
+`activity-not-started`
+: The time ran out before a worker got the launch, so the agent didn't run.
+
+`execution-timeout-workload-may-still-run`, `heartbeat-timeout-workload-may-still-run`
+: The time ran out after the launch got to the worker's queue, or the worker stopped reporting.
+
+`execution-failed-workload-may-still-run`, `result-invalid-workload-may-still-run`
+: The workflow failed, somebody ended it in Temporal, or its result doesn't belong to this launch.
+
+After `timed-out` and `lost`, look at how the reason ends. With `workload-may-still-run`, nobody has confirmed the removal, so check the worker and follow [a workload left running](../../../../knowledge/engineering/faults/workload-left-running.md). Any other reason means that the workload has ended or never started.
+
+The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of the server with its built-in Temporal](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
 
 ## Options
 
@@ -189,6 +245,36 @@ pbpaste | tr -d '[:space:]' |
   curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
     --json @- http://localhost/api/v1/secrets
 ```
+
+### Run an agent on a worker and wait for it
+
+You need a Mac with a ready profile `claude-code:primary`, and [a worker](afakt-worker-start.1.md#connecting-a-remote-mac-worker) `alpha` that polls. Set `image` to the image's digest. Then start a launch, which shows the server's answer and keeps the place of the result in `location`:
+
+```sh
+socket="$HOME/Library/Application Support/dev.afakt/run/server.sock"
+location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
+    llm_profile: "claude-code:primary", image_digest: $image,
+    prompt: "Reply with exactly READY-A"}' |
+  curl --silent --show-error --max-time 60 --unix-socket "$socket" --json @- \
+    --output /dev/stderr --write-out '%header{location}' \
+    http://localhost/api/v1/agent-launch-requests)
+```
+
+Read until the launch ends. The loop also stops at an error, and it gives up after 1300 reads, which take longer than the 61 minutes that a launch can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
+
+```sh
+if [ -n "$location" ]; then
+  for read in $(seq 1300); do
+    result=$(curl --silent --show-error --fail-with-body --max-time 10 \
+      --unix-socket "$socket" "http://localhost$location") || break
+    printf '%s\n' "$result" | jq -e '.outcome != "running"' >/dev/null && break
+    sleep 1
+  done
+  printf '%s\n' "$result" | jq --ascii-output .
+fi
+```
+
+To read a result again later, keep the value of `location`. Don't send the launch request again for that, because it starts a second run.
 
 ### Try another version
 

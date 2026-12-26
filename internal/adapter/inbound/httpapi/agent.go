@@ -25,12 +25,15 @@ var (
 	errTemporalUnavailable = errors.New("launch start was not acknowledged")
 )
 
-// AgentStarter submits a launch and waits for its acknowledgement.
+// AgentStarter is the handlers' way to Temporal, for starts and for reads.
 type AgentStarter interface {
 	Start(ctx context.Context, launch workload.AgentLaunch) error
+	// Result waits a short time for one launch to end, and changes nothing.
+	Result(ctx context.Context, launchID string) (workload.AgentResult, error)
 }
 
-// RegisterAgentLaunches accepts launches from the server's own user on its Unix socket.
+// RegisterAgentLaunches accepts launches, and reads of their results, from the server's
+// own user on its Unix socket.
 func RegisterAgentLaunches(
 	mux *http.ServeMux, log *slog.Logger, projectID string,
 	profiles LLMProfileService, starter AgentStarter, uid int,
@@ -40,7 +43,9 @@ func RegisterAgentLaunches(
 		return fmt.Errorf("register agent launches: %w", err)
 	}
 
-	secretRoutes(mux, log, uid)("POST /api/v1/agent-launch-requests", func(
+	handle := secretRoutes(mux, log, uid)
+	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(starter))
+	handle("POST /api/v1/agent-launch-requests", func(
 		writer http.ResponseWriter, request *http.Request,
 	) (int, any, error) {
 		raw, err := readBody(writer, request, "")
@@ -92,6 +97,27 @@ func RegisterAgentLaunches(
 	})
 
 	return nil
+}
+
+// readLaunch answers with the result of one launch, or says that it still runs.
+func readLaunch(starter AgentStarter) secretHandler {
+	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
+		launchID := request.PathValue("id")
+
+		parsed, err := typeid.Parse("agent_launch", launchID)
+		if err != nil || parsed != launchID {
+			return 0, nil, workload.ErrLaunchNotFound
+		}
+
+		result, err := starter.Result(request.Context(), launchID)
+		if errors.Is(err, workload.ErrLaunchPending) {
+			return http.StatusAccepted, serverv1.AgentLaunchPending{
+				LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
+			}, nil
+		}
+
+		return http.StatusOK, result, errors.Join(err)
+	}
 }
 
 // decodeLaunch returns only an error safe to share with the caller.
