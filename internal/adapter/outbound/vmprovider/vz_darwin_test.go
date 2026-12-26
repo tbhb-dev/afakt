@@ -300,7 +300,8 @@ func checkGuestFinish(t *testing.T, bootErr error) {
 	var plan boot
 
 	room, stopping := newReception(), newHalt()
-	stopping.request(true, nil)
+	stopping.force()
+	stopping.stop()
 
 	machine := new(endingVM)
 	machine.exited = make(chan workload.VMExit, 1)
