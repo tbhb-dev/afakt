@@ -117,6 +117,7 @@ depcruise_rules_test(
         "testdata/boundaries/fixtures-import": "no-test-imports",
         "testdata/boundaries/relative-import": "no-path-into-another-package",
         "testdata/boundaries/story-import": "no-test-imports",
+        "testdata/boundaries/storybook-test-import": "no-test-imports",
         "testdata/boundaries/test-import": "no-test-imports",
         "testdata/boundaries/testing-library-import": "no-test-imports",
         "testdata/boundaries/tokens-imports-ui": "no-cycle",

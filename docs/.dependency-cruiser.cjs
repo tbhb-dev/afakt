@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
 // dependency-cruiser 18.9.1 does not read .astro files, so this checks .ts
 // and .mjs files in docs/ and docs/src/.
 

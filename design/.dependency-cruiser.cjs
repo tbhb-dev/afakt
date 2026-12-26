@@ -29,7 +29,7 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '(\\.(stories|test)\\.[cm]?[jt]sx?$|^packages/fixtures/)' },
       to: {
-        path: '(\\.(stories|test|spec)\\.[cm]?[jt]sx?$|^packages/fixtures(/|$)|^@afakt/fixtures(/|$)|(^|/)@testing-library(/|$))',
+        path: '(\\.(stories|test|spec)\\.[cm]?[jt]sx?$|^packages/fixtures(/|$)|^@afakt/fixtures(/|$)|(^|/)@testing-library(/|$)|(^|/)storybook(/dist|/src)?/test(/|$))',
       },
     },
   ],

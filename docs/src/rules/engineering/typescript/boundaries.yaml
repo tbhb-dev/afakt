@@ -20,7 +20,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //design:boundaries_test
-        shows: The files under `design/docs`, `design/packages`, and `design/storybook` have no circular imports.
+        shows: The `.ts`, `.tsx`, `.mjs`, and `.d.mts` files under `design/packages` and `design/storybook` have no circular imports (`.mdx` files in `design/docs` and `.astro` files in `design/packages` aren't read by `dependency-cruiser`).
       - method: test
         program: //docs:boundaries_test
         shows: The `.ts` and `.mjs` files of `docs/` and `docs/src/` have no circular imports (`.astro` files aren't read by `dependency-cruiser`).
@@ -33,7 +33,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //design:boundaries_test
-        shows: Outside `*.stories.*`, `*.test.*`, and `packages/fixtures/`, no file under `design/docs`, `design/packages`, or `design/storybook` imports a story, a test file, `@afakt/fixtures`, or `@testing-library`.
+        shows: Outside `*.stories.*`, `*.test.*`, and `packages/fixtures/`, no `.ts`, `.tsx`, `.mjs`, or `.d.mts` file under `design/packages` or `design/storybook` imports a story, a test file, `@afakt/fixtures`, `@testing-library`, or `storybook/test` (`.mdx` files in `design/docs` and `.astro` files in `design/packages` aren't read by `dependency-cruiser`).
       - method: test
         program: //docs:boundaries_test
         shows: Outside `*.test.mjs`, `*.test.ts`, and `terms.mjs`, no `.ts` or `.mjs` file in `docs/` or `docs/src/` imports a test file or `terms.mjs` (`.astro` files aren't read by `dependency-cruiser`).

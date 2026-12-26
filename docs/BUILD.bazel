@@ -671,6 +671,7 @@ depcruise_rules_test(
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/test-helper-import": "no-test-imports",
         "testdata/boundaries/test-import": "no-test-imports",
+        "testdata/boundaries/test-mjs-import": "no-test-imports",
     },
     node_modules = [":node_modules"],
 )
