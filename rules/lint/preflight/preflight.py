@@ -41,7 +41,7 @@ AGENT_STAGE_SECONDS = {
 GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),
-    "actionlint": (*BAZEL_TEST, "//:actionlint_test"),
+    "actionlint": (*BAZEL_TEST, "//ci/workflows:actionlint_test"),
     "metrics-vulnerabilities": (
         *BAZEL_TEST,
         "//factory/metrics:govulncheck_test",

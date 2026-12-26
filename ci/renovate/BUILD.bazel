@@ -12,9 +12,9 @@ pytest_test(
     srcs = [
         "renovate_validator_test.sh",
         "test_renovate.py",
-        "//:.github/workflows/ci.yml",
-        "//:.github/workflows/renovate.yml",
         "//:MODULE.bazel",
+        "//.github:workflows/ci.yml",
+        "//.github:workflows/renovate.yml",
         "//:mise.lock",
         "//:mise.toml",
         "//:renovate.json5",

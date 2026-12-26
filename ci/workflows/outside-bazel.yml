@@ -4,7 +4,7 @@
 ---
 # Every `run:` step of a workflow that isn't one `bazel test`, `build` or
 # `fetch` command: the workflow, the step's name and the reason. CI checks
-# things through `bazel test` (bazel-010), and //:outside_bazel_test fails on a
+# things through `bazel test` (bazel-010), and //ci/workflows:outside_bazel_test fails on a
 # step that's missing here and on an entry without a step, so that this list
 # can only shrink.
 base-images.yml:
