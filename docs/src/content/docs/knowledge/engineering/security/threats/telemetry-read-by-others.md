@@ -6,7 +6,7 @@ sidebar:
 description: "Somebody else gets the records that afakt sends to a collector, or the token for it."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01map30ha1fvdszb5e6p9kbstr
 x-afakt-label: R13
 x-afakt-threat-severity: low
@@ -16,18 +16,18 @@ x-afakt-layers: [L5]
 x-afakt-asi: [T9]
 x-afakt-relations:
   carried-out-by:
-    - ../actors/another-mac-account.md
+    - ../actors/another-account.md
 ---
 
 # Telemetry read by others (R13)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
-| Low | `Unlikely` | Low | L5 | T9 | [TA4](../actors/another-mac-account.md) |
+| Low | `Unlikely` | Low | L5 | T9 | [TA4](../actors/another-account.md) |
 
 ## Attack
 
-This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://`. If the collector runs on the same Mac, another account can listen on its port while it's down. It then gets the records and the token for the collector. On the way to another computer, anyone on the network can read them too.
+This needs an address in `OTEL_EXPORTER_OTLP_ENDPOINT` that starts with `http://`. If the collector runs on the same computer, another account can listen on its port while it's down. It then gets the records and the token for the collector. On the way to another computer, anyone on the network can read them too.
 
 ## Controls
 

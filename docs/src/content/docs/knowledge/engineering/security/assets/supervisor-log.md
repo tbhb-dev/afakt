@@ -6,7 +6,7 @@ sidebar:
 description: "What a supervisor writes about its workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
@@ -30,7 +30,7 @@ x-afakt-relations:
 
 # Supervisor log (AF6)
 
-Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the Mac. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses this text and the names below, so treat them as untrusted. The control key and the output of commands never go into the log.
+Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the computer. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses this text and the names below, so treat them as untrusted. On Linux, the log also quotes the end of the guest's console if the hypervisor fails. The control key and the output of commands never go into the log.
 
 The log also shows connections of the guest that failed:
 
@@ -45,7 +45,7 @@ The log doesn't show requests that the supervisor refuses before it looks at the
 
 ## Location
 
-`~/Library/Logs/dev.afakt/` by default, or the workload's folder when you set a custom data directory.
+`~/Library/Logs/dev.afakt/` on a Mac and `~/.local/state/afakt/` on Linux by default, or the workload's folder when you set a custom data directory.
 
 ## When it's destroyed
 

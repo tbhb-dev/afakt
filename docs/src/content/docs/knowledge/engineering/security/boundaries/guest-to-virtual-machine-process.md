@@ -1,12 +1,12 @@
 ---
 type: Trust Boundary
-title: "Guest to Apple's virtual machine process (TB1)"
+title: "Guest to the virtual machine process (TB1)"
 sidebar:
   order: 1
-description: "Requests to the disks and the socket device, and to a source of random numbers."
+description: "Requests to the disks and the socket device, and to a source of random numbers. On Linux, also what the guest writes to its serial port."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsqe3crj6v1bceecnwd
 x-afakt-label: TB1
 x-afakt-relations:
@@ -19,13 +19,13 @@ x-afakt-relations:
     - ../controls/short-device-list.md
 ---
 
-# Guest to Apple's virtual machine process (TB1)
+# Guest to the virtual machine process (TB1)
 
 From [Z1](../zones/guest.md) to [Z2](../zones/virtual-machine-process.md).
 
 ## What crosses
 
-Requests to the disks and the socket device, and to a source of random numbers.
+Requests to the disks and the socket device, and to a source of random numbers. On Linux, also what the guest writes to its serial port.
 
 ## What protects it
 

@@ -6,7 +6,7 @@ sidebar:
 description: "Someone who can put files or settings into a repository that the user gives to afakt."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mapsahjde5z91pvh8t1c21v5
 x-afakt-label: TA5
 x-afakt-threat-actor-priority: medium
@@ -26,8 +26,8 @@ A commit that the user has checked out. With a folder from somebody else, such a
 
 ## Wants
 
-To run code on the Mac, or in the workload. An author whose code runs in the workload becomes [TA1](hostile-guest-code.md).
+To run code on the computer, or in the workload. An author whose code runs in the workload becomes [TA1](hostile-guest-code.md).
 
 ## Threats
 
-- Code from a repository run on the Mac ([R12](../threats/repository-code-on-the-mac.md))
+- Code from a repository run on the computer ([R12](../threats/repository-code-on-the-host.md))

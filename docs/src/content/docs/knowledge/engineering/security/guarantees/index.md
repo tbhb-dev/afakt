@@ -7,12 +7,12 @@ sidebar:
 description: "What the host promises about a local workload, whatever its guest does."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 # Host guarantees
 
-These are true whatever the guest does, unless it takes over a process on the Mac.
+These are true whatever the guest does, unless it takes over a process on the computer.
 
 | ID | Guarantee | Upheld by |
 | --- | --- | --- |

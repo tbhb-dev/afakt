@@ -6,13 +6,13 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
-    - ../threats/mac-exhaustion.md
+    - ../threats/host-exhaustion.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
@@ -46,7 +46,7 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R6](../threats/mac-exhaustion.md) | In part |
+| None | [R6](../threats/host-exhaustion.md) | In part |
 
 ## How it works
 
@@ -62,6 +62,7 @@ The guest can write to its scratch disk and its workspace disk.
 ## Limits
 
 - afakt doesn't limit the number of workloads or how long they run.
+- On Linux, nothing limits the memory of the hypervisor's own process. A guest that took it over can use more than its size.
 
 ## Source files
 

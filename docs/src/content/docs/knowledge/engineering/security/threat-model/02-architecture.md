@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -26,7 +26,8 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it. Accepts requests to start agents on named workers |
 | Temporal | The server's account when built in | Holds prompts, profile names, and results in workflow history and delivers tasks to named workers |
 | `afakt-worker` | The user's account, without a sandbox | With a name, gets requests for agent runs from Temporal and starts a workload for each |
-| Apple's virtual machine process | The user's account, in a macOS sandbox | Runs the guest and emulates its devices |
+| Virtual machine process on a Mac | The user's account, in a macOS sandbox | Apple's program. Runs the guest and emulates its devices |
+| Virtual machine process on Linux | The user's account, in a sandbox that afakt sets up | Cloud Hypervisor. Runs the guest and emulates its devices |
 | Guest | Its own Linux kernel | Runs containerd and one Alpine container. The user's commands run in that container |
 | State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
@@ -45,7 +46,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L1 Foundation models | The model provider, with an LLM profile |
 | L2 Data operations | The workspace disk and the scratch disk |
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
-| L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, Apple's virtual machine process, the guest, and the images |
+| L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, the virtual machine process, the guest, and the images |
 | L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones. `afakt` can also send records of its calls to the registry to a collector |
 | L6 Security and compliance | The control key, the key of each boot, the image digests, the signature on the private image, and the model credential and the packages token in the user's keychain |
 | L7 Agent ecosystem | The user |
@@ -54,13 +55,13 @@ The virtual machine has four disks, a socket device, and a source of random numb
 
 | Link | Protocol and authentication |
 | --- | --- |
-| `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory. The key stays with the boot record. Each connection starts with the workload's key |
+| `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory on a Mac, and under the user's runtime directory on Linux. Without a runtime directory, Linux uses afakt's state folder. The key stays with the boot record. Each connection starts with the workload's key |
 | Guest to the supervisor | One virtual socket connection for each boot, with Transport Layer Security (TLS) 1.3 and HTTP/2. The guest dials it. Each side accepts only the other one's certificate for this boot. The supervisor then closes the port. For an `agy` profile, the supervisor also ends HTTPS to `oauth2.googleapis.com:443` within that connection and answers `POST /token` with the placeholder |
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
 | Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
-| `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same Mac or an SSH forward, but `afakt-worker` accepts any other address too |
+| `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
 | `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses and to private ones that the user allowed. The programs in the guest choose the protocol and check the other side |
 | `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
@@ -77,7 +78,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 4. **Model requests.** With an LLM profile: guest → supervisor → `afakt-server`, which adds the credential → model provider. Answers come back along the same path.
 5. **Private image.** Registry → `afakt-server`, which checks the signature → the image cache.
 6. **Repository.** With `--repo`: the user's Git → `afakt` → supervisor → guest. A script in the guest unpacks the files.
-7. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
+7. **Stop.** `afakt` → supervisor → the virtual machine process.
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
 
 ---
