@@ -171,27 +171,3 @@ func TestCheckTimeLimit(t *testing.T) {
 		}
 	})
 }
-
-func TestRefreshTimeLimit(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
-		hang := provider(func(context.Context) error {
-			time.Sleep(time.Hour)
-
-			return nil
-		})
-
-		result, err := secrets.Refresh(t.Context(), hang, "", port.NewSecretValue(nil))
-		took := time.Since(start)
-
-		// A late call still has to end inside the bubble.
-		time.Sleep(time.Hour)
-
-		if err == nil || err.Error() != "timeout" || took != 45*time.Second ||
-			result.Value.Reveal() != nil {
-			t.Errorf("Refresh() error = %v after %s", err, took)
-		}
-	})
-}

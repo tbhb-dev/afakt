@@ -201,7 +201,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
 | 403 `secret-not-found` | Somebody deleted the secret |
-| 403 `sign-in-expired` | The access token of an `agy` sign-in has expired, and afakt can't renew it yet |
+| 403 `sign-in-not-renewed` | afakt couldn't get a usable access token when it tried to renew an `agy` sign-in |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
 | 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
