@@ -34,8 +34,8 @@ type Runner func(
 	context.Context, factory.LocalWorkloads, workload.LocalRun, io.Reader, io.Writer, io.Writer,
 ) error
 
-// NewCmdRun constructs the run command.
-func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
+// commandWithHelp returns a command that has the usage and help text of run.
+func commandWithHelp() *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "run [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... " +
 		"[--rm] [-i [-t]] [-- COMMAND [ARG...]]"
@@ -48,6 +48,13 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 		"  afakt workload run --local --rm --image hello-world\n" +
 		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
 		"  afakt workload run --local -it --rm -- sh"
+
+	return cmd
+}
+
+// NewCmdRun constructs the run command.
+func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
+	cmd := commandWithHelp()
 	factory.RequireLocal(cmd)
 	profile := factory.AddLLMProfile(cmd)
 

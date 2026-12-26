@@ -496,11 +496,11 @@ func TestAllowPrivateCommand(t *testing.T) {
 		{"workload run --local " + allow + first + " " + allow + second + " -- id", both, 0},
 		{"workload run --local " + allow + "10.0.0.5:0 -- id", nil, 125},
 	} {
-		var (
-			local          localWorkloads
-			stdout, stderr strings.Builder
-			deps           factory.Factory
-		)
+		var local localWorkloads
+
+		var stdout, stderr strings.Builder
+
+		var deps factory.Factory
 
 		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(test.args))
