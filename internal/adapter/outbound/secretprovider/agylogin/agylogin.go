@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package agylogin saves agy's sign-in, which is its file antigravity-oauth-token, and has
-// agy renew it.
+// Package agylogin saves agy's sign-in, which is its file antigravity-oauth-token-unified,
+// and has agy renew it.
 package agylogin
 
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -57,10 +56,10 @@ var (
 // New returns a provider for agy-login secrets.
 func New(agy vendortool.Vendor) *Provider { return &Provider{agy: agy} }
 
-// Refresh has agy replace a sign-in that's about to end. It runs `agy models`, which renews
-// and saves without a model request. Never use `agy login --status` for this: it renews
-// without saving, and Google may accept a refresh token only once. Only the file says what
-// happened, so a new sign-in isn't lost if agy then fails or hangs.
+// Refresh has agy replace a sign-in that's about to end. It runs `agy usage --json`, which
+// renews and saves without a model request. Never use `agy login --status` for this: it
+// renews without saving, and Google may accept a refresh token only once. Only the file says
+// what happened, so a new sign-in isn't lost if agy then fails or hangs.
 func (p *Provider) Refresh(
 	ctx context.Context, home string, value port.SecretValue,
 ) (port.SecretResult, error) {
@@ -104,12 +103,10 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	// The second variable keeps the run from replacing the person's program, and the third
-	// asks agy for the older sign-in that works in a workload.
+	// The second variable keeps the run from replacing the person's program.
 	_, _, _ = tool.Output(run, home, []string{ //nolint:dogsled // Only the file says what happened.
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
-		"AGY_UNIFIED_LOGIN=0",
-	}, "models")
+	}, "usage", "--json")
 
 	return renewed(old, unifiedPath, oldPath)
 }
@@ -206,8 +203,7 @@ func (*Provider) Create(
 	var result port.SecretResult
 
 	typed, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of agy's file antigravity-oauth-token, " +
-			"from a sign-in with AGY_UNIFIED_LOGIN=0.",
+		Prompt: "Supply the contents of agy's file antigravity-oauth-token-unified.",
 		Hidden: true, File: true, Choices: nil,
 	})
 	if err != nil {
@@ -222,20 +218,7 @@ func (*Provider) Create(
 	_, err = secret.ParseAgySignIn(value)
 	if err != nil {
 		return result, failure(port.SecretValueInvalid, "this isn't a whole agy sign-in: "+
-			"sign in with AGY_UNIFIED_LOGIN=0, and give all of the file "+
-			"antigravity-oauth-token, unchanged")
-	}
-
-	// With the newer kind, agy fetches another token from Google before each answer, and a
-	// workload only has a placeholder for that.
-	var kind struct {
-		Unified bool `json:"unified"`
-	}
-
-	if json.Unmarshal(value, &kind) == nil && kind.Unified {
-		return result, failure(port.SecretValueInvalid, "this newer kind of agy sign-in "+
-			"doesn't work in a workload: sign in again with AGY_UNIFIED_LOGIN=0, and give the "+
-			"file antigravity-oauth-token")
+			"sign in again, and give all of the file antigravity-oauth-token-unified, unchanged")
 	}
 
 	result.Value = port.NewSecretValue(value)

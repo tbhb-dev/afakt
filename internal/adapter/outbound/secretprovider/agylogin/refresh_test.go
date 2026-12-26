@@ -105,7 +105,7 @@ func TestRefresh(t *testing.T) {
 		noLeak(test, logs, err, result)
 
 		if read(home, "seen") != old || read(home, "seen-unified") != old ||
-			read(home, "args") != "models\n" {
+			read(home, "args") != "usage\n--json\n" {
 			test.Fatalf("agy got %q, %q, and %q", read(home, "seen"), read(home, "seen-unified"),
 				read(home, "args"))
 		}
@@ -184,10 +184,9 @@ func TestRefreshRun(t *testing.T) {
 
 	if !slices.Equal(names, []string{
 		"AGY_CLI_DISABLE_AUTO_UPDATE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
-		"AGY_UNIFIED_LOGIN", "HOME", "LANG", "PATH", "TMPDIR",
+		"HOME", "LANG", "PATH", "TMPDIR",
 	}) || !strings.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true\n") ||
 		!strings.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n") ||
-		!strings.Contains(env, "AGY_UNIFIED_LOGIN=0\n") ||
 		!strings.Contains(env, "HOME="+home+"\n") {
 		t.Fatalf("environment: %q", env)
 	}

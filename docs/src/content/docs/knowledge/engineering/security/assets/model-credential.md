@@ -20,7 +20,7 @@ x-afakt-relations:
 
 # Model credential (AF8)
 
-The user's credential for a model provider, which an LLM profile names. For Claude Code, it's a token. For Codex, it's the whole file `auth.json` of a ChatGPT sign-in. For `agy`, it's the file `antigravity-oauth-token` of a Google sign-in. Both files also have a refresh token.
+The user's credential for a model provider, which an LLM profile names. For Claude Code, it's a token. For Codex, it's the whole file `auth.json` of a ChatGPT sign-in. For `agy`, it's the file `antigravity-oauth-token-unified` of a Google sign-in. Both files also have a refresh token.
 
 | Class | Crosses |
 | --- | --- |

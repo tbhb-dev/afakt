@@ -28,7 +28,7 @@ func (s AgySignIn) Due(now time.Time) bool { return s.Expiry.Sub(now) < 4*time.M
 // can quote the value.
 var ErrInvalidSignIn = errors.New("invalid sign-in")
 
-// ParseAgySignIn reads agy's file antigravity-oauth-token. Both tokens have only visible
+// ParseAgySignIn reads agy's file antigravity-oauth-token-unified. Both tokens have only visible
 // ASCII, so neither can split the line of a header.
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
 	var file struct {
