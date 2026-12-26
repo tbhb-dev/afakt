@@ -125,7 +125,7 @@ A worker crash ends its run. The launch's workflow then ends in a failure or a t
 
 Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40.
 
-The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling. If startup fails and names a workload, run `afakt workload delete --local ID` with that ID, then start the worker again.
+The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling, and waits up to two minutes again after each launch ends before polling for the next one. If the wait fails and names a workload, run `afakt workload delete --local ID` with that ID, then start the worker again. Queued launches remain in the queue for the restarted worker.
 
 ### Security notes
 

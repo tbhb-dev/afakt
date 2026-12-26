@@ -34,6 +34,8 @@ go_test(
         "//internal/domain/port",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/support/faults",
         "//internal/workflow",
         "//internal/workflow/activities",
