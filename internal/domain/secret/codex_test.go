@@ -15,15 +15,13 @@ import (
 )
 
 const (
-	accountMarker = "synthetic-account-marker"
-	otherMarker   = "synthetic-unused-token-marker"
-	codexExpiry   = 1893456000
-	modeField     = "auth_mode"
-	tokensField   = "tokens"
-	accessField   = "tokens.access_token"
-	refreshField  = "tokens.refresh_token"
-	accountField  = "tokens.account_id"
-	expiryField   = "tokens.access_token.exp"
+	accountMarker, otherMarker   = "synthetic-account-marker", "synthetic-unused-token-marker"
+	codexExpiry                  = 1893456000
+	modeField, tokensField       = "auth_mode", "tokens"
+	accessField, refreshField    = "tokens.access_token", "tokens.refresh_token"
+	idField, accountField        = "tokens.id_token", "tokens.account_id"
+	expiryField, provenanceField = "tokens.access_token.exp", "tokens.oauth_provenance"
+	openaiIssuer, openaiClientID = "https://auth.openai.com", "app_EMoamEEZ73f0CkXaXp7hrann"
 )
 
 func jwt(claims string) string {
@@ -32,21 +30,32 @@ func jwt(claims string) string {
 
 func codexFile(token string) string {
 	return fmt.Sprintf(
-		`{"auth_mode":"chatgpt","tokens":{"access_token":%q,"account_id":%q,"refresh_token":%q}}`,
-		token, accountMarker, otherMarker,
+		`{"auth_mode":"chatgpt","tokens":{"access_token":%q,`+
+			`"account_id":%q,"refresh_token":%q,"id_token":%q}}`,
+		token, accountMarker, otherMarker, otherMarker,
 	)
+}
+
+func withProv(raw, val string) string {
+	return strings.Replace(raw, `"tokens":{`, `"tokens":{"oauth_provenance":`+val+`,`, 1)
 }
 
 func TestParseCodexLogin(t *testing.T) {
 	t.Parallel()
 
 	validJWT := jwt(fmt.Sprintf(`{"exp":%d}`, codexExpiry))
+	valid, wantExpiry := codexFile(validJWT), time.Unix(codexExpiry, 0).UTC()
 
-	access, account, expiry, err := secret.ParseCodexLogin([]byte(codexFile(validJWT)))
-	wantExpiry := time.Unix(codexExpiry, 0).UTC()
-
-	if err != nil || access != validJWT || account != accountMarker || expiry != wantExpiry {
-		t.Fatal("valid sign-in did not return the expected credentials and UTC expiry")
+	for _, raw := range []string{
+		valid, withProv(valid, `null`), withProv(valid, `{}`),
+		withProv(valid, `{"issuer":"","client_id":""}`),
+		withProv(valid, fmt.Sprintf(`{"issuer":%q,"client_id":%q}`, openaiIssuer, openaiClientID)),
+		withProv(valid, fmt.Sprintf(`{"issuer":%q,"extra":true}`, openaiIssuer+"/")),
+	} {
+		access, account, expiry, err := secret.ParseCodexLogin([]byte(raw))
+		if err != nil || access != validJWT || account != accountMarker || expiry != wantExpiry {
+			t.Fatalf("%s: unexpected result: %v", raw, err)
+		}
 	}
 }
 
@@ -71,8 +80,11 @@ func TestRejectCodexLogin(t *testing.T) {
 		{"bad encoding", codexFile("e30.a.dGVzdA"), accessField},
 		{"bad claims", codexFile(jwt(otherMarker)), accessField},
 		{"null claims", codexFile(jwt("null")), accessField},
-		{"missing refresh", strings.Replace(valid, `,"refresh_token":"`+otherMarker+`"`, "", 1), refreshField},
-		{"refresh type", strings.Replace(valid, `"`+otherMarker+`"`, `false`, 1), refreshField},
+		{"missing refresh", strings.Replace(valid, `"refresh_token":"`+otherMarker+`",`, "", 1), refreshField},
+		{"refresh type", strings.Replace(valid, `"`+otherMarker+`","id_token"`, `false,"id_token"`, 1), refreshField},
+		{"missing id", strings.Replace(valid, `,"id_token":"`+otherMarker+`"`, "", 1), idField},
+		{"blank id", strings.Replace(valid, `"id_token":"`+otherMarker+`"`, `"id_token":" "`, 1), idField},
+		{"id type", strings.Replace(valid, `"id_token":"`+otherMarker+`"`, `"id_token":false`, 1), idField},
 		{"missing account", strings.Replace(valid, `"account_id":"`+accountMarker+`",`, "", 1), accountField},
 		{"account type", strings.Replace(valid, `"`+accountMarker+`"`, `["`+accountMarker+`"]`, 1), accountField},
 		{"blank account", strings.Replace(valid, accountMarker, " ", 1), accountField},
@@ -81,6 +93,14 @@ func TestRejectCodexLogin(t *testing.T) {
 		{"exp type", codexFile(jwt(`{"exp":"` + otherMarker + `"}`)), expiryField},
 		{"null exp", codexFile(jwt(`{"exp":null}`)), expiryField},
 		{"huge exp", codexFile(jwt(`{"exp":253402300800}`)), expiryField},
+		{"prov string", withProv(valid, `"`+otherMarker+`"`), provenanceField},
+		{"prov array", withProv(valid, `[]`), provenanceField},
+		{"issuer null", withProv(valid, `{"issuer":null}`), provenanceField},
+		{"issuer host", withProv(valid, `{"issuer":"https://evil.invalid"}`), provenanceField},
+		{"issuer path", withProv(valid, `{"issuer":"`+openaiIssuer+`/x"}`), provenanceField},
+		{"issuer type", withProv(valid, `{"issuer":1}`), provenanceField},
+		{"client null", withProv(valid, `{"client_id":null}`), provenanceField},
+		{"client wrong", withProv(valid, `{"client_id":"`+otherMarker+`"}`), provenanceField},
 	} {
 		access, account, expiry, err := secret.ParseCodexLogin([]byte(test.raw))
 		if access != "" || account != "" || !expiry.IsZero() || err == nil {
@@ -107,8 +127,10 @@ func FuzzParseCodexLogin(f *testing.F) {
 			case "auth.json must be a JSON object", "auth_mode must be chatgpt",
 				"tokens must be an object", "tokens.access_token must be a JWT",
 				refreshField + " must be a nonempty string",
+				idField + " must be a nonempty string",
 				"tokens.account_id must be a nonempty string without controls",
-				"tokens.access_token.exp must be a Unix timestamp in seconds":
+				"tokens.access_token.exp must be a Unix timestamp in seconds",
+				provenanceField + " must be absent, null, or an object with the OpenAI issuer and client ID":
 			default:
 				t.Fatal("parser error was outside the fixed set")
 			}

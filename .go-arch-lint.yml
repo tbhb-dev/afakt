@@ -378,7 +378,9 @@ deps:
   out_secretprovider_agylogin:
     mayDependOn: [domain, out_vendortool, out_secretprovider_agylogin]
     canUse: [rapid]  # Only a test can use it.
-  out_secretprovider_codexlogin: {mayDependOn: [domain]}
+  out_secretprovider_codexlogin:
+    mayDependOn: [domain, out_vendortool, out_secretprovider_codexlogin]
+    canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages:
     mayDependOn: [domain, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:

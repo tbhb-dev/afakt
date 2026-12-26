@@ -171,7 +171,7 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 	return map[secret.Type]port.SecretProvider{
 		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
-		secret.CodexLogin:           codexlogin.Provider{},
+		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 	}
 }
