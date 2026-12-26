@@ -5,7 +5,7 @@
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load(":go_unit.bzl", "SIBLINGS_ATTR", "module_rel", "sibling_dirs")
+load(":go_unit.bzl", "SIBLINGS_ATTR", "module_rel", "scratch_tree", "sibling_dirs")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -26,11 +26,7 @@ def _go_mod_scan_test_impl(ctx):
     roots = [f for f in ctx.files.proxy if f.basename == "go_mod_proxy.root"]
     if len(roots) != 1:
         fail("proxy must be a go_mod_proxy repository's :proxy target")
-    manifest = ctx.actions.declare_file(ctx.label.name + ".files")
-    ctx.actions.write(manifest, "".join([
-        "{}\t{}\n".format(f.short_path, rels[f])
-        for f in files
-    ]))
+    tree = scratch_tree(ctx, rels.items())
 
     sdk = ctx.toolchains[_GO_TOOLCHAIN].sdk
     gomodscan = ctx.executable._gomodscan
@@ -41,15 +37,15 @@ def _go_mod_scan_test_impl(ctx):
         substitutions = {
             "@@GO@@": sdk.go.short_path,
             "@@GOMODSCAN@@": shell.quote(gomodscan.short_path),
-            "@@MANIFEST@@": manifest.short_path,
             "@@PROXY@@": shell.quote(roots[0].short_path.rpartition("/")[0]),
+            "@@SOURCES@@": shell.quote(tree.path),
         },
         is_executable = True,
     )
     runfiles = ctx.runfiles(
-        files = [manifest, sdk.go, sdk.root_file, gomodscan] + files + ctx.files.proxy,
+        files = [sdk.go, sdk.root_file, gomodscan] + ctx.files.proxy,
         transitive_files = depset(transitive = [sdk.srcs, sdk.headers, sdk.tools, sdk.libs]),
-    ).merge(ctx.attr._gomodscan[DefaultInfo].default_runfiles)
+    ).merge_all([tree.runfiles, ctx.attr._gomodscan[DefaultInfo].default_runfiles])
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
