@@ -51,6 +51,6 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 
 One workload can fill 96 GiB of the Mac (64 GiB for scratch and 32 GiB for workspace). afakt checks the free space only at the start, and a full disk also hits the Mac's other programs.
 
-afakt doesn't limit the number of workloads, how long they run, or how much they transfer. When the main process ends, the supervisor stops the virtual machine after sending any attached output and exit status or when `run` ends. A workload created without a command can keep running until the user deletes it or the Mac shuts down. `run --rm` deletes its workload when the supervisor shuts it down. `list` shows each workload and its state.
+afakt doesn't limit the number of workloads, how long they run, or how much they transfer. Without a command, a workload can keep running until the user deletes it or the Mac shuts down. The main process's exit triggers shutdown. For `run`, shutdown waits until the supervisor sends the remaining output and exit status or `run` ends. `run --rm` also deletes the workload. Use `list` to see each workload's state.
 
-The image cache can stay over 50 GB because afakt protects a local workload's cached images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those images if no other workload uses them. afakt also skips the cleanup while another `create` or `run` downloads.
+The image cache can stay over 50 GB because afakt protects a local workload's cached images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those images if no other workload uses them. A download from another `create` or `run` also blocks cleanup.
