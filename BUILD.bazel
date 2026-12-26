@@ -438,6 +438,7 @@ pytest_test(
         ".github/release/prune_bases.py",
         ".github/release/test_prune_bases.py",
         "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
+        "//internal/adapter/outbound/vmimage:hyperv/images.txt",
         "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = [".github/release/test_prune_bases.py"],

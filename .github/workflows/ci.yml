@@ -274,7 +274,9 @@ jobs:
       # A person can edit the pins too, so every change to them is verified.
       - name: Check the pinned VM images
         if: steps.choose.outputs.vm_pins == 'true'
-        run: .github/release/vm-images.sh check
+        run: |
+          .github/release/vm-images.sh check
+          .github/release/vm-images.sh check-hyperv
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |
@@ -654,9 +656,9 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-26.04
-            test: //images/workload-alpine:version_amd64_test
+            test: //images/workload-agents:version_amd64_test
           - runner: ubuntu-26.04-arm
-            test: //images/workload-alpine:version_arm64_v8_test
+            test: //images/workload-agents:version_arm64_v8_test
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:

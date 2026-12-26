@@ -56,7 +56,7 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 		return none, fmt.Errorf("load repository: %w", rootErr)
 	}
 
-	loaded, err := loadViews(ctx, root, tree, "", false)
+	loaded, err := loadView(ctx, root, tree, false)
 	if err != nil {
 		return none, err
 	}
