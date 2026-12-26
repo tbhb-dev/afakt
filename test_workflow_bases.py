@@ -194,6 +194,15 @@ def test_four_jobs_share_the_lint() -> None:
     assert jobs["checks"]["outputs"] == {"delegated": delegated}
 
 
+def test_mac_lint_requires_the_binary_job() -> None:
+    assert "needs.choose.outputs.macos_lint != ''" in ci()["jobs"]["binary"]["if"]
+    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
+    assert (
+        "needs.choose.outputs.binary == 'false' && "
+        "needs.choose.outputs.macos_lint == '' && 'binary' || ''"
+    ) in skippable
+
+
 def needs(split: str = "true") -> dict[str, Any]:
     """Shape `toJSON(needs)` for a run whose four parts passed."""
     passed = {"result": "success", "outputs": {"ran": "success"}}

@@ -781,7 +781,7 @@ jobs:
           # a push only the Arm image's and the lint parts.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4} {5}', github.event_name != 'push' && 'vet' || '',
-            needs.choose.outputs.binary == 'false' && 'binary' || '',
+            needs.choose.outputs.binary == 'false' && needs.choose.outputs.macos_lint == '' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.arm_image == 'false' && 'arm-image' || '',
             needs.choose.outputs.agents == 'false' && 'agent-image' || '',
