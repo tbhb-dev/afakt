@@ -5,7 +5,6 @@
 package kb
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -25,51 +24,46 @@ import (
 
 var (
 	errEmptyTree         = errors.New("no knowledge base pages or records in root")
-	errMissingPage       = errors.New("no knowledge base page in either view")
+	errMissingPage       = errors.New("no knowledge base page")
 	errOutsideRepository = errors.New("path outside the repository")
 )
 
-// Load checks the current repository view against the merge base, if supplied.
+// Load checks the current repository view.
 // Selected paths may be absolute or relative to dir. With changed, the report covers
 // all pages, but only the changed ones are checked against the schemas.
 func Load(
-	ctx context.Context, dir, tree, base string, staged bool, pages []string,
+	ctx context.Context, dir, tree string, staged bool, pages []string,
 	changed func(page string) bool,
-) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
+) (kblint.Report, *kb.Corpus, error) {
 	root, err := sourceRoot(ctx, dir, tree)
 	if err != nil {
-		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
+		return kblint.Report{}, nil, fmt.Errorf("load repository: %w", err)
 	}
 
 	pages, err = relativePages(root, dir, pages)
 	if err != nil {
-		return kblint.Report{}, nil, nil, err
+		return kblint.Report{}, nil, err
 	}
 
-	loaded, err := loadViews(ctx, root, tree, base, staged)
+	loaded, err := loadView(ctx, root, tree, staged)
 	if err != nil {
-		return kblint.Report{}, nil, nil, err
+		return kblint.Report{}, nil, err
 	}
 
-	now, before := loaded.now, loaded.before
+	now := loaded.now
 
-	err = validateSelection(now, before, pages)
+	err = validateSelection(ctx, root, tree, now, pages)
 	if err != nil {
-		return kblint.Report{}, nil, nil, err
+		return kblint.Report{}, nil, err
 	}
 
 	report, err := kbcheck.Run(loaded.schemas.set, kbcheck.Input{
-		Now: now, Base: before, Pages: pages, Changed: changed,
-		Files: files(func(name string) bool {
-			ok, _ := loaded.snapshot.Has(ctx, name)
-
-			return ok
-		}),
+		Now: now, Pages: pages, Changed: changed,
 		Schema: func() (kbcheck.Schema, error) { return loaded.schemas.next() },
 	})
 
 	// Evaluating the rules takes no context, so report a cancellation during it here.
-	return report, now, before, errors.Join(err, ctx.Err())
+	return report, now, errors.Join(err, ctx.Err())
 }
 
 func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
@@ -105,40 +99,19 @@ type rawCorpus struct {
 	err        error
 }
 
-// views has the current view, and the base view if there is one.
-type views struct {
-	snapshot    *gitsnapshot.Snapshot // The current view's files.
-	now, before *kb.Corpus
-	schemas     *schemas // The current view's schemas.
+type view struct {
+	snapshot *gitsnapshot.Snapshot
+	now      *kb.Corpus
+	schemas  *schemas
 }
 
-func loadViews(ctx context.Context, root, tree, base string, staged bool) (*views, error) {
-	var baseRaw *rawCorpus
-
-	baseCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-
-	if tree == "" && base != "" {
-		go func() {
-			defer close(done)
-
-			baseRaw = loadBaseRaw(baseCtx, root, base)
-		}()
-	} else {
-		close(done)
-	}
-
-	defer func() {
-		cancel()
-		<-done
-	}()
-
+func loadView(ctx context.Context, root, tree string, staged bool) (*view, error) {
 	nowRaw := loadCurrentRaw(ctx, root, tree, staged)
 	if nowRaw.err != nil {
 		return nil, nowRaw.err
 	}
 
-	now, err := buildCorpus(ctx, nowRaw, nil)
+	now, err := buildCorpus(ctx, nowRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -152,38 +125,7 @@ func loadViews(ctx context.Context, root, tree, base string, staged bool) (*view
 		return nil, err
 	}
 
-	<-done
-
-	var before *kb.Corpus
-	if baseRaw != nil {
-		before, err = finishBase(ctx, baseRaw, now)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return &views{snapshot: nowRaw.snapshot, now: now, before: before, schemas: compiled}, nil
-}
-
-func finishBase(ctx context.Context, baseRaw *rawCorpus, now *kb.Corpus) (*kb.Corpus, error) {
-	if baseRaw.err != nil {
-		return nil, baseRaw.err
-	}
-
-	reuse := make(map[string]*kb.Page, len(now.Pages))
-	for _, page := range now.Pages {
-		reuse[page.Path] = page
-	}
-
-	before, err := buildCorpus(ctx, baseRaw, reuse)
-	if err != nil {
-		return nil, err
-	}
-
-	// Nobody can repair a commit, so its pages have no kind if its schemas are unusable.
-	_, _ = loadSchemas(ctx, baseRaw.snapshot, before)
-
-	return before, errors.Join(ctx.Err())
+	return &view{snapshot: nowRaw.snapshot, now: now, schemas: compiled}, nil
 }
 
 func failedRaw(err error) *rawCorpus {
@@ -205,20 +147,6 @@ func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCor
 	snapshot, err := open(ctx, root)
 	if err != nil {
 		return failedRaw(fmt.Errorf("open current view: %w", err))
-	}
-
-	return readCorpus(ctx, snapshot)
-}
-
-func loadBaseRaw(ctx context.Context, root, base string) *rawCorpus {
-	merge, err := gitsnapshot.MergeBase(ctx, root, base)
-	if err != nil {
-		return failedRaw(fmt.Errorf("resolve base: %w", err))
-	}
-
-	snapshot, err := gitsnapshot.OpenCommit(ctx, root, merge)
-	if err != nil {
-		return failedRaw(fmt.Errorf("open base: %w", err))
 	}
 
 	return readCorpus(ctx, snapshot)
@@ -254,7 +182,7 @@ func relativePages(root, dir string, pages []string) ([]string, error) {
 	return names, nil
 }
 
-// Resolve existing ancestors even when a page was deleted since the base.
+// Resolve existing ancestors even when the named page was deleted.
 func resolvePage(name string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(name)
 	if !errors.Is(err, os.ErrNotExist) || filepath.Dir(name) == name {
@@ -269,9 +197,37 @@ func resolvePage(name string) (string, error) {
 	return filepath.Join(parent, filepath.Base(name)), nil
 }
 
-func validateSelection(now, before *kb.Corpus, names []string) error {
+func validateSelection(
+	ctx context.Context, root, tree string, now *kb.Corpus, names []string,
+) error {
+	var ancestor *gitsnapshot.Snapshot
+
 	for _, name := range names {
-		if now.At(name) == nil && (before == nil || before.At(name) == nil) {
+		if now.At(name) != nil {
+			continue
+		}
+
+		if tree != "" || !candidate(name) {
+			return fmt.Errorf("%w: %q", errMissingPage, name)
+		}
+
+		// A deleted page can still be the target of findings from surviving pages.
+		// Git only needs to tell us whether that path existed.
+		if ancestor == nil {
+			var err error
+
+			ancestor, err = openAncestor(ctx, root)
+			if err != nil {
+				return fmt.Errorf("look up %q in ancestor: %w", name, err)
+			}
+		}
+
+		exists, err := ancestor.Has(ctx, name)
+		if err != nil {
+			return fmt.Errorf("look up %q: %w", name, err)
+		}
+
+		if !exists {
 			return fmt.Errorf("%w: %q", errMissingPage, name)
 		}
 	}
@@ -279,9 +235,16 @@ func validateSelection(now, before *kb.Corpus, names []string) error {
 	return nil
 }
 
-type files func(string) bool
+func openAncestor(ctx context.Context, root string) (*gitsnapshot.Snapshot, error) {
+	merge, err := gitsnapshot.MergeBase(ctx, root, "origin/main")
+	if err != nil {
+		return nil, fmt.Errorf("resolve ancestor: %w", err)
+	}
 
-func (f files) Has(name string) bool { return f(name) }
+	ancestor, err := gitsnapshot.OpenCommit(ctx, root, merge)
+
+	return ancestor, errors.Join(err)
+}
 
 func candidate(name string) bool {
 	if kb.IsRecord(name) {
@@ -327,7 +290,6 @@ func readCorpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) *rawCorpus 
 func buildCorpus(
 	ctx context.Context,
 	raw *rawCorpus,
-	reuse map[string]*kb.Page,
 ) (*kb.Corpus, error) {
 	pages := make([]*kb.Page, len(raw.candidates))
 
@@ -341,10 +303,10 @@ func buildCorpus(
 
 			// Retry individual pages so an unreadable file cannot hide its peers.
 			item, err := raw.snapshot.ReadAll(ctx, []string{name})
-			pages[index] = readPage(parser, name, item[name], err, reuse[name])
+			pages[index] = readPage(parser, name, item[name], err)
 		}
 	} else {
-		parseParallel(ctx, raw.candidates, raw.data, pages, reuse)
+		parseParallel(ctx, raw.candidates, raw.data, pages)
 	}
 
 	result := new(kb.Corpus)
@@ -364,7 +326,6 @@ func parseParallel(
 	candidates []string,
 	data map[string][]byte,
 	pages []*kb.Page,
-	reuse map[string]*kb.Page,
 ) {
 	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(candidates))
 	if workers == 0 {
@@ -382,7 +343,7 @@ func parseParallel(
 				}
 
 				name := candidates[index]
-				pages[index] = readPage(parser, name, data[name], nil, reuse[name])
+				pages[index] = readPage(parser, name, data[name], nil)
 			}
 		})
 	}
@@ -395,14 +356,8 @@ func readPage(
 	name string,
 	data []byte,
 	err error,
-	prev *kb.Page,
 ) *kb.Page {
 	switch {
-	case err == nil && prev != nil && prev.Source != nil && bytes.Equal(data, prev.Source):
-		page := *prev
-		page.Kind = kb.Kind{StatusKey: ""} // Each view has its own schemas.
-
-		return &page
 	case err != nil:
 		return unreadablePage(name, err.Error())
 	case data == nil:

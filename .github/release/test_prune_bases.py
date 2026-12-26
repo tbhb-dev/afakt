@@ -431,7 +431,7 @@ def test_a_shallow_clone_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("folder", "count"), [("vmimage", 2), ("cloudhypervisor/boottest", 1)]
+    ("folder", "count"), [("vmimage", 3), ("cloudhypervisor/boottest", 1)]
 )
 def test_each_pin_file_counts(
     main: Path, monkeypatch: pytest.MonkeyPatch, folder: str, count: int
