@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -566,3 +567,42 @@ def test_a_build_added_to_a_signing_job_is_caught(job: dict[str, Any]) -> None:
         assert can_sign({}, {**job, "permissions": permissions})
         assert can_sign({"permissions": permissions}, job)
     assert builds(job)
+
+
+LINT_CHECK = "Check switched-off linters and lone settings"
+
+
+@pytest.mark.parametrize(("first", "judge"), [("base", "base"), (None, "head")])
+def test_the_merge_base_judges_the_lint(
+    tmp_path: Path, first: str | None, judge: str
+) -> None:
+    env = {"GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ["PATH"]}
+    who = ["-c", "user.name=CI", "-c", "user.email=ci"]
+    git = ["git", "-C", str(tmp_path), *who]
+    subprocess.run([*git, "init", "-q"], check=True, env=env)
+    shas = []
+    for verdict in (first, "head"):
+        if verdict:
+            (tmp_path / "rules/lint").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "rules/lint/check_lint_baselines.py").write_text(
+                f"def main():\n    raise SystemExit('{verdict} judged')\n"
+            )
+            (tmp_path / "rules/check_lint_baselines.py").write_text(
+                "from lint.check_lint_baselines import main\n\nmain()\n"
+            )
+        subprocess.run([*git, "add", "-A"], check=True, env=env)
+        commit = [*git, "commit", "-qm", "x", "--allow-empty", "--no-gpg-sign"]
+        subprocess.run(commit, check=True, env=env)
+        head = subprocess.check_output([*git, "rev-parse", "HEAD"], env=env)
+        shas.append(head.decode().strip())
+    # Stands in for `bazel run TARGET -- ARGS`, which runs the hermetic Python.
+    skip = 'while [ "$1" != -- ]; do shift; done\nshift\n'
+    (tmp_path / "bazel").write_text(f'#!/bin/sh\n{skip}exec {sys.executable} "$@"\n')
+    (tmp_path / "bazel").chmod(0o755)
+    env["PATH"] = f"{tmp_path}{os.pathsep}{env['PATH']}"
+    env |= {"BASE_SHA": shas[0], "GO_ACTION_ENV": "-x", "TMPDIR": str(tmp_path)}
+    check = step("files", LINT_CHECK)
+    status, errors = bash(check["run"], env, tmp_path)
+    assert (status, errors.strip()) == (1, f"{judge} judged")
+    assert check["if"] == "github.event_name != 'push'"
+    assert "files" in ci()["jobs"]["conclusion"]["needs"]

@@ -78,6 +78,8 @@ bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGE
 
 Fix the code before you switch off a check. Because the repository total can't rise, a new exception replaces an old one and includes the rule identifier alongside a unique 5-to-12-word reason on the same line, while any rule that doesn't fit this repository belongs in a separate pull request that updates its setting.
 
+CI runs the check on each pull request and in the merge queue, with the copy from the merge base. It refuses a pull request that loosens a linter setting and touches other files too. The summary of the `Check files` job lists each settings change that needs a reviewer's judgment.
+
 ## Findings in a dependency
 
 The [known vulnerabilities standard](../../../../../rules/engineering/vulnerabilities.yaml) says how fast to fix what a vulnerability scan finds.

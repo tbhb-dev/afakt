@@ -376,3 +376,60 @@ def test_draft_and_instruction_budget_kept(
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
     monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
     assert main() == 1
+
+
+LINTERS = "linters:\n  disable:\n    - wsl\n  deny:\n    - pkg: io\n"
+LOOSE = LINTERS.replace("wsl", "wsl\n    - mnd")
+ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [a]}\n"
+GROWN = ARCH.replace("deps:", "  b: {in: b}\ndeps:").replace("[a]", "[a, b]")
+OLD = GROWN.replace("[a, b]", "[a]")
+RUFF = '[tool.ruff.lint]\nignore = [\n  "E501",\n]\n'
+MORE = RUFF.replace('"E501",', '"E501",\n  "S101",')
+SETTING_CASES = [
+    (".golangci.yml", LINTERS, LOOSE, "no"),
+    (".golangci.yml", LINTERS, LINTERS.replace("    - pkg: io\n", ""), "no"),
+    (".golangci.yml", LINTERS, LINTERS.replace("    - wsl\n", ""), "listed"),
+    (".golangci.yml", LINTERS, LINTERS + "    - pkg: os\n", "listed"),
+    (".golangci.yml", "a:\n  max: 15\n", "a:\n  max: 30\n", "listed"),
+    (".golangci.yml", LINTERS, "# why\n" + LINTERS, ""),
+    (".go-arch-lint.yml", ARCH, GROWN, ""),
+    (".go-arch-lint.yml", OLD, GROWN, "wider"),
+    (".go-arch-lint.yml", ARCH, "commonComponents:\n  - a\n" + ARCH, "no"),
+    (".go-arch-lint.yml", ARCH, ARCH.replace("[a]", "[a], anyVendorDeps: true"), "no"),
+    ("nogo_config.json", "{\n}", '{\n  "exclude_files": {"b": "c"}\n}', "no"),
+    (".vale.ini", "a.B = error\n", "a.B = NO\n", "no"),
+    (".vale/alerts.txt", "3 docs/a.md\n", "4 docs/a.md\n", "no"),
+    (".rumdl.toml", "[global]\n", '[global]\ndisable = ["MD013"]\n', "no"),
+    ("pyproject.toml", RUFF, MORE, "no"),
+    ("pyproject.toml", RUFF, RUFF + '[project]\nversion = "2"\n', ""),
+    ("rules/lint/check_new.py", "x = 1\n", "x = 2\n", "listed"),
+    (".cspell-words.txt", "afakt\n", "afakt\nnewword\n", ""),
+]
+
+
+@pytest.mark.parametrize("case", SETTING_CASES)
+def test_settings_beside_code(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, str]
+) -> None:
+    path, before, after, outcome = case
+    summary = repo / ".git" / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    write(repo, path, before)
+    base = commit(repo)
+    write(repo, path, after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    listed = summary.read_text(encoding="utf-8") if summary.exists() else ""
+    assert (f"a looser setting goes alone: {path}" in errors) == (outcome == "no")
+    assert len(errors) <= MAX_LINES
+    assert (path in listed) == (outcome in {"listed", "wider"})
+    assert ("wider dependencies of a" in listed) == (outcome == "wider")
+
+
+@pytest.mark.parametrize("beside", [".cspell-words.txt", "rules/go/.golangci-root.yml"])
+def test_loosened_setting_alone(repo: Path, beside: str) -> None:
+    write(repo, ".golangci.yml", LINTERS)
+    base = commit(repo)
+    write(repo, ".golangci.yml", LOOSE)
+    write(repo, beside, "newword\n")
+    assert check(repo, base, commit(repo)) == []

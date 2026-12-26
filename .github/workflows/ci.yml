@@ -252,6 +252,17 @@ jobs:
       - name: Choose the file checks
         id: choose
         run: bash .github/choose-jobs.sh vendor gazelle gazelle_js vm_pins
+      # The merge base's check runs, so a pull request can't change its judge.
+      - name: Check switched-off linters and lone settings
+        if: github.event_name != 'push'
+        run: |
+          base=$(git merge-base "$BASE_SHA" HEAD)
+          from=$base
+          git cat-file -e "$base:rules/lint/check_lint_baselines.py" 2>/dev/null || from=HEAD
+          dir=$(mktemp -d)
+          git archive "$from" rules/lint rules/check_lint_baselines.py | tar -x -C "$dir"
+          bazel run --config=ci "$GO_ACTION_ENV" @afakt_rules//lint:lint_baselines_python -- \
+            "$dir/rules/check_lint_baselines.py" "$base" HEAD
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-

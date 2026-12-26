@@ -157,6 +157,13 @@ python_tool(
     visibility = ["//visibility:public"],
 )
 
+# CI runs the merge base's copy of the check above with this interpreter.
+python_tool(
+    name = "lint_baselines_python",
+    python_env = "@afakt_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "cspell_advisory.py",
     "preflight/preflight.py",
