@@ -291,8 +291,8 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 [!windows] stderr '\Aerror: usage: give a command after --, or name an image with --image to run its own command\n\z'
 
 # Without a command, the image alone gets past the flags.
-[windows] ! afakt workload run --local --image hello-world
-[windows] ! stdout .
+[windows] exec cmd.exe /d /c run-local.cmd
+[windows] stdout '\A125\r?\n\z'
 [windows] stderr 'local workloads require macOS or Linux'
 
 [linux] exec sh -c '"$PROGRAM" workload run --local --image hello-world; echo $?'
@@ -320,3 +320,7 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 {"Spec":{"ImageRef":"alpine","Command":["sh","-c","hunter2"],"Labels":{"afakt.workload":"second"}},"model":{"Profile":"claude-code:primary","Socket":"model-socket-sentinel","Log":"model-log-sentinel"},"Key":"AQID"}
 -- unprofiled --
 {"Spec":{"ImageRef":"alpine","Labels":{"afakt.workload":"second"}}}
+-- run-local.cmd --
+@echo off
+"%PROGRAM%" workload run --local --image hello-world
+echo %errorlevel%
