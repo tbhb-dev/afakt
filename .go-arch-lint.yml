@@ -434,7 +434,7 @@ deps:
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, out_cow, drv_files, out_registryhttp, s_faults]
+    mayDependOn: [out_vmimage, out_vmimagetest, out_cow, drv_files, drv_files_host, out_registryhttp, s_faults]
     canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:

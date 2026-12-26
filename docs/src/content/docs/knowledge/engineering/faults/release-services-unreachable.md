@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/trust_test.go#TestTrustedRoot"
     shows: stand-in
+  - test: "test/e2e/afaktup/install_test.go#TestInstallAfterADrop"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -45,6 +47,8 @@ An update reads the signed list from a web server and the files from a container
 ## Effect
 
 New versions don't arrive until the service answers again. The installed version keeps working. Severity is 1.
+
+On a first install, a connection drop during the `afaktup` trial leaves `afakt` available if its trial passed.
 
 ## Cause
 
@@ -70,7 +74,7 @@ A registry that sends a byte now and then reaches only the limit of six hours. T
 
 `afaktup` deletes the part that it downloaded, and leaves the installed version alone. It doesn't try again by itself. The next run starts the download from the beginning.
 
-`afaktup update` makes one attempt, and `afaktup service enable updater` runs it every five minutes where the system has a driver (today on a Mac). A list that an update can't read doesn't start a wait. A download that fails does, as any failed release does.
+`afaktup update` makes one attempt, and `afaktup service enable updater` runs it every five minutes where the system has a driver (today on a Mac). A list that `afaktup update` can't read doesn't start a wait. A download that fails starts a wait for that release.
 
 ### What to do
 
