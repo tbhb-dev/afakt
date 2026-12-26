@@ -56,8 +56,13 @@ func TestBulkReadOneBadPage(t *testing.T) {
 	const folder = "docs/src/content/docs/"
 
 	view := memoryView{locked: folder + "b.md", files: map[string][]byte{
-		folder + "a.md": []byte("a"), folder + "b.md": nil, folder + "c.md": []byte("c"), folder + "empty.md": {},
-		"docs/src/pages/x/[id].astro": nil, "README.md": nil,
+		folder + "a.md":     []byte("a"),
+		folder + "b.md":     nil,
+		folder + "c.md":     []byte("c"),
+		folder + "empty.md": {},
+
+		"docs/src/pages/x/[id].astro": nil,
+		"README.md":                   nil,
 	}}
 
 	raw := readCorpus(t.Context(), view)
