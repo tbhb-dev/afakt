@@ -378,7 +378,7 @@ func TestStorageCopies(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	for template, copy := range map[string]string{scratchDisk: scratchDisk, workspaceDisk: workDisk} {
+	for template, dest := range map[string]string{scratchDisk: scratchDisk, workspaceDisk: workDisk} {
 		source := filepath.Join(plan.Assets, template)
 
 		err := writeSparse(source, size, true)
@@ -386,7 +386,7 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		disk, err := plan.clone(copy)
+		disk, err := plan.clone(dest)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +396,7 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, replaced := plan.clone(copy)
+		_, replaced := plan.clone(dest)
 		blank, blankErr := blankDisk(source)
 		data, readErr := os.ReadFile(filepath.Clean(disk))
 
