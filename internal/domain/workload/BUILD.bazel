@@ -13,6 +13,7 @@ go_library(
         "id.go",
         "local.go",
         "machine.go",
+        "outbox.go",
         "privateimage.go",
         "state.go",
         "workload.go",
