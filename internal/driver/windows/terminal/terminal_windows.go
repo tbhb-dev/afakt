@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
-	"unsafe" //nolint:depguard // Calls Windows ReadConsoleInputW with struct pointers.
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )

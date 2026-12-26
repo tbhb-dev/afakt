@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
-	"unsafe" //nolint:depguard // Calls Windows WriteConsoleInputW with struct pointers.
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"pgregory.net/rapid"
