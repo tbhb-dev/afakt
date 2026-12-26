@@ -326,9 +326,6 @@ func TestStopWaitsForSave(t *testing.T) {
 		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
 
-	// Only now, so that this time passes while the tests run that can't be parallel.
-	t.Parallel()
-
 	err = slow.endSave(t, enough, stopped)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("stop: %v, want the end of the time for requests", err)
