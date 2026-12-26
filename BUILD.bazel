@@ -881,8 +881,8 @@ vale_test(
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
-    # Vale reads up to four files at a time.
-    tags = ["cpu:4"],
+    # Match the processor limit in the Vale runner.
+    tags = ["cpu:2"],
 )
 
 vale_sync(
