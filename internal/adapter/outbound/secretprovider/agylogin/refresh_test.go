@@ -25,7 +25,8 @@ import (
 )
 
 const (
-	signInFile = ".gemini/antigravity-cli/antigravity-oauth-token"
+	signInFile        = ".gemini/antigravity-cli/antigravity-oauth-token"
+	unifiedSignInFile = signInFile + "-unified"
 	// Each token has the marker, so a search for it finds any part that names a token.
 	marker              = "made-up-7f3a"
 	oldToken, newToken  = marker + "-old", marker + "-new"
@@ -41,7 +42,9 @@ func oldExpiry() time.Time { return time.Date(2026, 12, 25, 16, 34, 31, 990e6, t
 func signIn(access string, expiry time.Time, size int) string {
 	file := func(pad string) string {
 		return fmt.Sprintf(`{"token":{"access_token":%q,"refresh_token":%q,"expiry":%q},`+
-			`"pad":%q}`, access, marker+"-refresh", expiry.Format(time.RFC3339Nano), pad)
+			`"auth_method":"oauth","unified":true,"id_token_email":"agent@example.com",`+
+			`"tier_display_name":"Pro","pad":%q}`,
+			access, marker+"-refresh", expiry.Format(time.RFC3339Nano), pad)
 	}
 
 	return file(strings.Repeat("x", max(0, size-len(file("")))))
@@ -51,6 +54,7 @@ func signIn(access string, expiry time.Time, size int) string {
 type after struct {
 	kind, content string
 	status        int
+	writeOld      bool
 	// renewed is the end of the new sign-in, or zero if the file holds none.
 	renewed time.Time
 }
@@ -66,9 +70,10 @@ func draw(gen *rapid.T) after {
 		kind: rapid.SampledFrom([]string{
 			kindNew, kindKeep, kindRemove, kindCut, kindBytes,
 		}).Draw(gen, "kind"),
-		content: signIn(access, expiry, size),
-		status:  rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "status"),
-		renewed: time.Time{},
+		content:  signIn(access, expiry, size),
+		status:   rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "status"),
+		writeOld: rapid.Bool().Draw(gen, "writeOld"),
+		renewed:  time.Time{},
 	}
 
 	switch out.kind {
@@ -99,14 +104,16 @@ func TestRefresh(t *testing.T) {
 		verify(test, left, result, err)
 		noLeak(test, logs, err, result)
 
-		if read(home, "seen") != old || read(home, "args") != "models\n" {
-			test.Fatalf("agy got %q and %q", read(home, "seen"), read(home, "args"))
+		if read(home, "seen") != old || read(home, "seen-unified") != old ||
+			read(home, "args") != "models\n" {
+			test.Fatalf("agy got %q, %q, and %q", read(home, "seen"), read(home, "seen-unified"),
+				read(home, "args"))
 		}
 	})
 
-	// The fixed case: a new sign-in counts if agy then fails.
+	// The fixed case: a new sign-in in the unified file counts if agy then fails.
 	home, end := t.TempDir(), oldExpiry().Add(time.Hour)
-	left := after{kindNew, signIn(newToken, end, limit), 1, end}
+	left := after{kindNew, signIn(newToken, end, limit), 1, false, end}
 	leave(t, home, left)
 	result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
 	verify(t, left, result, err)
@@ -122,6 +129,10 @@ type fataler interface {
 func leave(test fataler, home string, left after) {
 	test.Helper()
 	write(test, home, "status", strconv.Itoa(left.status))
+
+	if left.writeOld {
+		write(test, home, "write-old", "1")
+	}
 
 	switch left.kind {
 	case kindKeep:
@@ -173,14 +184,15 @@ func TestRefreshRun(t *testing.T) {
 
 	if !slices.Equal(names, []string{
 		"AGY_CLI_DISABLE_AUTO_UPDATE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
-		"HOME", "LANG", "PATH", "TMPDIR",
+		"AGY_UNIFIED_LOGIN", "HOME", "LANG", "PATH", "TMPDIR",
 	}) || !strings.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true\n") ||
 		!strings.Contains(env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true\n") ||
+		!strings.Contains(env, "AGY_UNIFIED_LOGIN=0\n") ||
 		!strings.Contains(env, "HOME="+home+"\n") {
 		t.Fatalf("environment: %q", env)
 	}
 
-	modes := regexp.MustCompile(`^(drwx------.*\n){2}-rw-------.*\n$`)
+	modes := regexp.MustCompile(`^(drwx------.*\n){2}(-rw-------.*\n){2}$`)
 	if !modes.MatchString(read(home, "modes")) {
 		t.Fatalf("modes: %q", read(home, "modes"))
 	}
@@ -197,6 +209,7 @@ func TestRefreshRefuses(t *testing.T) {
 	}{
 		{"unused", "", "{" + marker, port.SecretValueInvalid},
 		{signInFile, "keep", old, port.SecretToolFailed},
+		{unifiedSignInFile, "keep", old, port.SecretToolFailed},
 		{".gemini", "a file", old, port.SecretToolFailed},
 		{"version", "1.6.3", old, port.SecretToolUntested},
 		{"version", "2.0.0", old, port.SecretToolUntested},
@@ -208,8 +221,9 @@ func TestRefreshRefuses(t *testing.T) {
 		requireCode(t, err, tc.code)
 		noLeak(t, logs, err, result)
 
-		if read(home, "args") != "" || read(home, tc.file) != tc.content {
-			t.Fatalf("%s: agy ran, or the file changed", tc.content)
+		if read(home, "args") != "" || read(home, tc.file) != tc.content ||
+			(tc.file == unifiedSignInFile && read(home, signInFile) != "") {
+			t.Fatalf("%s: agy ran, or a file changed or remained", tc.content)
 		}
 	}
 }
@@ -222,8 +236,8 @@ func TestRefreshEnds(t *testing.T) {
 	fresh := oldExpiry().Add(time.Hour)
 
 	for _, left := range []after{
-		{kindKeep, "", 0, time.Time{}},
-		{kindNew, signIn(newToken, fresh, 0), 0, fresh},
+		{kindKeep, "", 0, false, time.Time{}},
+		{kindNew, signIn(newToken, fresh, 0), 0, false, fresh},
 	} {
 		home := t.TempDir()
 		write(t, home, "sleep", "1")
@@ -239,6 +253,41 @@ func TestRefreshEnds(t *testing.T) {
 		}
 
 		verify(t, left, result, err)
+	}
+}
+
+// When both files hold a renewed sign-in, Refresh takes the one with the later expiry
+// and prefers the unified file on a tie.
+func TestRefreshPicksNewer(t *testing.T) {
+	t.Parallel()
+
+	provider, old := fakeProvider(t), signIn(oldToken, oldExpiry(), 0)
+	earlier, later := oldExpiry().Add(time.Minute), oldExpiry().Add(time.Hour)
+
+	for _, pair := range []struct {
+		name, unified, legacy string
+		want                  string
+		wantExpiry            time.Time
+	}{
+		{
+			"old newer", signIn(newToken+"-u", earlier, 0), signIn(newToken+"-o", later, 0),
+			signIn(newToken+"-o", later, 0), later,
+		},
+		{
+			"unified newer", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", earlier, 0),
+			signIn(newToken+"-u", later, 0), later,
+		},
+		{
+			"tie prefers unified", signIn(newToken+"-u", later, 0), signIn(newToken+"-o", later, 0),
+			signIn(newToken+"-u", later, 0), later,
+		},
+	} {
+		home := t.TempDir()
+		write(t, home, "after", pair.unified)
+		write(t, home, "after-old", pair.legacy)
+
+		result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
+		verify(t, after{kindNew, pair.want, 0, false, pair.wantExpiry}, result, err)
 	}
 }
 

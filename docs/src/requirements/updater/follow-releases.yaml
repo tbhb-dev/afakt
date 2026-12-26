@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvtj8edd858yzrtphft9d
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person has turned on automatic updates
+  when: a new release appears
+  system: updater
+  shall: run it on this computer within 10 minutes
+x-afakt-reason: A fix helps only once it runs, and nobody wants to visit each computer for that.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  three-in-a-row:
+    method: test
+    level: whole
+    shows: A computer without anybody at it follows three releases in a row. Each one runs within 10 minutes after it appears.
+  not-turned-on:
+    method: test
+    level: part
+    shows: Nobody has turned on automatic updates. A new release appears, and the installed version stays.

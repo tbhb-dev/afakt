@@ -78,4 +78,4 @@ If `afaktup install` itself says that a program is missing, the release is incom
 
 ### Not built yet
 
-Nobody has decided whether `afaktup` should also refuse a release without `afakt-server`.
+`afaktup` should also refuse a release without `afakt-server` (proposed). It doesn't look for that program yet.
