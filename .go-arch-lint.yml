@@ -424,8 +424,7 @@ deps:
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
-    mayDependOn: [in_guestconn, domain_typeid, domain_workload, s_guestconn, s_idbytes, s_wirecheck, s_guestrules,
-                  api_guest]
+    mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
 
   out_agentstore: {mayDependOn: [domain_agentrun, drv_files, drv_files_host, out_agentstore], canUse: [rapid]}
