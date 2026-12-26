@@ -10,7 +10,7 @@ import os
 import re
 import sys
 import tokenize
-from collections import Counter, defaultdict
+from collections import Counter
 from io import BytesIO
 from pathlib import Path
 from typing import NamedTuple, cast
@@ -724,34 +724,25 @@ def _switches(path: str, entries: list[tuple[tuple[str, ...], str]]) -> list[int
     return [off, on]
 
 
-def _widened(
-    base: list[tuple[tuple[str, ...], str]], head: list[tuple[tuple[str, ...], str]]
-) -> list[str]:
-    """Name the old architecture components that may now depend on more."""
-    old, new = defaultdict[str, set[str]](set), defaultdict[str, set[str]](set)
-    for deps, entries in ((old, base), (new, head)):
-        for keys, body in entries:
-            if keys[1:2] in {("deps",), ("components",)} and keys[2:]:
-                words = re.findall(r"[\w-]+", body.split("#")[0])
-                deps[keys[2]].update(words if keys[1] == "deps" else ())
-    # Depending on a component that the change adds comes with a new package.
-    ignored = (new.keys() - old.keys()) | {"mayDependOn", "canUse"}
-    return sorted(c for c in old.keys() & new.keys() if new[c] - old[c] - ignored)
+def _judge(path: str, before: bytes | None, after: bytes) -> tuple[bool, str] | None:
+    """Say whether a settings file got looser, and what a reviewer has to check.
 
-
-def _judge(path: str, before: bytes | None, after: bytes) -> tuple[bool, str]:
-    """Say whether a settings file got looser, and what a reviewer has to check."""
+    None stands for an ordinary change to a pyproject.toml, outside its settings.
+    """
     old, new = _entries(path, before or b""), _entries(path, after)
     if Counter(old) == Counter(new):
-        return False, ""
+        return None if path.endswith("pyproject.toml") else (False, "")
     (off, on), (now_off, now_on) = _switches(path, old), _switches(path, new)
     # A new rule with its exceptions can't be told apart this way.
     looser = now_on < on or (now_off > off and now_on <= on)
     if before is not None and looser and path.endswith(CONFIG_EXT):
         return True, ""
     if before is not None and path.endswith(".go-arch-lint.yml"):
-        wider = ", ".join(_widened(old, new))
-        return False, f"{path}: wider dependencies of {wider}" if wider else ""
+        # A new component is free. Name an old one whose dependencies changed.
+        had = {name for keys, _ in old if keys[1:2] == ("deps",) for name in keys[2:3]}
+        added = {name for keys, _ in Counter(new) - Counter(old) for name in keys[2:3]}
+        names = ", ".join(sorted(had & added))
+        return False, f"{path}: dependencies of {names}" if names else ""
     return False, path
 
 
@@ -767,16 +758,13 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
         and not (is_excluded(path) or re.search(r"(?:^|/)(?:tests|e2e)/", path))
     ]
     before, after = _batch_read(root, base, settings), _batch_read(root, head, settings)
-    # A pyproject.toml whose tool tables stay the same is an ordinary change.
-    settings = [
-        path
+    judged = {
+        path: verdict
         for path in settings
-        if not path.endswith("pyproject.toml")
-        or _entries(path, before.get(path, b"")) != _entries(path, after.get(path, b""))
-    ]
-    if len(settings) == len(paths):
+        if (verdict := _judge(path, before.get(path), after.get(path, b"")))
+    }
+    if len(judged) == len(paths):
         return []
-    judged = {p: _judge(p, before.get(p), after.get(p, b"")) for p in settings}
     if unclear := "".join(f"- {note}\n" for _, note in judged.values() if note):
         text = f"Settings changed beside other files. Is a rule looser?\n{unclear}"
         with Path(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull)).open("a") as out:

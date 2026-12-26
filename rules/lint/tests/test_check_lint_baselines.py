@@ -381,8 +381,7 @@ def test_draft_and_instruction_budget_kept(
 LINTERS = "linters:\n  disable:\n    - wsl\n  deny:\n    - pkg: io\n"
 LOOSE = LINTERS.replace("wsl", "wsl\n    - mnd")
 ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [a]}\n"
-GROWN = ARCH.replace("deps:", "  b: {in: b}\ndeps:").replace("[a]", "[a, b]")
-OLD = GROWN.replace("[a, b]", "[a]")
+NEW = ARCH.replace("deps:", "  b: {in: b}\ndeps:") + "  b: {mayDependOn: [a]}\n"
 RUFF = '[tool.ruff.lint]\nignore = [\n  "E501",\n]\n'
 MORE = RUFF.replace('"E501",', '"E501",\n  "S101",')
 SETTING_CASES = [
@@ -392,8 +391,8 @@ SETTING_CASES = [
     (".golangci.yml", LINTERS, LINTERS + "    - pkg: os\n", "listed"),
     (".golangci.yml", "a:\n  max: 15\n", "a:\n  max: 30\n", "listed"),
     (".golangci.yml", LINTERS, "# why\n" + LINTERS, ""),
-    (".go-arch-lint.yml", ARCH, GROWN, ""),
-    (".go-arch-lint.yml", OLD, GROWN, "wider"),
+    (".go-arch-lint.yml", ARCH, NEW, ""),
+    (".go-arch-lint.yml", NEW, NEW.replace("[a]", "[a, b]", 1), "wider"),
     (".go-arch-lint.yml", ARCH, "commonComponents:\n  - a\n" + ARCH, "no"),
     (".go-arch-lint.yml", ARCH, ARCH.replace("[a]", "[a], anyVendorDeps: true"), "no"),
     ("nogo_config.json", "{\n}", '{\n  "exclude_files": {"b": "c"}\n}', "no"),
@@ -423,7 +422,7 @@ def test_settings_beside_code(
     assert (f"a looser setting goes alone: {path}" in errors) == (outcome == "no")
     assert len(errors) <= MAX_LINES
     assert (path in listed) == (outcome in {"listed", "wider"})
-    assert ("wider dependencies of a" in listed) == (outcome == "wider")
+    assert ("dependencies of a" in listed) == (outcome == "wider")
 
 
 @pytest.mark.parametrize("beside", [".cspell-words.txt", "rules/go/.golangci-root.yml"])
