@@ -34,7 +34,6 @@ type agentWorker interface {
 }
 
 type workerDeps struct {
-	supported func() error
 	dial      func(context.Context, client.Options) (client.Client, error)
 	newWorker func(client.Client, string, worker.Options) agentWorker
 	checksum  func(string)
@@ -47,9 +46,15 @@ type workerDeps struct {
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	var local localworkload.Workloads
 
+	if cfg.WorkerName != "" {
+		err := localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
+		if err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+	}
+
 	return run(ctx, log, cfg, workerDeps{
-		supported: localworkload.CheckSupported,
-		dial:      client.DialContext,
+		dial: client.DialContext,
 		newWorker: func(conn client.Client, queue string, opts worker.Options) agentWorker {
 			return worker.New(conn, queue, opts)
 		},
@@ -78,11 +83,6 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, deps workerDe
 func runNamed(
 	ctx context.Context, log *slog.Logger, cfg config.Config, deps workerDeps,
 ) error {
-	err := deps.supported()
-	if err != nil {
-		return fmt.Errorf("worker: %w", err)
-	}
-
 	deps.checksum(cmp.Or(cfg.Version, "dev"))
 
 	var dialOpts client.Options
@@ -100,9 +100,10 @@ func runNamed(
 
 	fatal := make(chan error, 1)
 
-	opts := agentWorkerOptions(fatal, cancelServe)
+	opts := AgentWorkerOptions(fatal, cancelServe)
 	queue := workflow.WorkerQueue(cfg.WorkerName)
-	poller := startAgentPoller(conn, queue, opts, log, cfg.WorkerName, deps)
+	poller := deps.newWorker(conn, queue, opts)
+	registerAgent(poller, log, cfg.WorkerName, deps)
 
 	err = poller.Start()
 	if err != nil {
@@ -129,9 +130,13 @@ func runNamed(
 	return nil
 }
 
-func agentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Options {
+// AgentWorkerOptions returns the options of a named worker, which runs one
+// launch at a time. A fatal error goes to fatal and calls cancel.
+func AgentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Options {
 	var opts worker.Options
 
+	// A Mac has the memory for one virtual machine. Other launches stay queued.
+	opts.MaxConcurrentActivityExecutionSize = 1
 	opts.MaxHeartbeatThrottleInterval = agentHeartbeatThrottle
 	opts.OnFatalError = func(err error) {
 		select {
@@ -145,19 +150,11 @@ func agentWorkerOptions(fatal chan<- error, cancel context.CancelFunc) worker.Op
 	return opts
 }
 
-//nolint:ireturn // Matches worker.New.
-func startAgentPoller(
-	conn client.Client, queue string, opts worker.Options,
-	log *slog.Logger, name string, deps workerDeps,
-) agentWorker {
+func registerAgent(poller agentWorker, log *slog.Logger, name string, deps workerDeps) {
 	agent := app.Agent{Run: deps.runner, Log: log}
-	harness := &activities.AgentHarness{
-		Worker: name, Run: agent.Launch, View: deps.view, Log: log, Beat: 0,
-	}
 
-	poller := deps.newWorker(conn, queue, opts)
 	poller.RegisterWorkflow(workflow.AgentLauncher)
-	poller.RegisterActivity(harness)
-
-	return poller
+	poller.RegisterActivity(&activities.AgentHarness{
+		Worker: name, Run: agent.Launch, View: deps.view, Log: log, Beat: 0,
+	})
 }

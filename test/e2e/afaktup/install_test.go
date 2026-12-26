@@ -6,12 +6,16 @@ package afaktup_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestStandInFailsUnlessATestStartsIt(t *testing.T) {
@@ -86,8 +90,7 @@ func TestInstall(t *testing.T) {
 
 // The registry goes away at its first request, then at its second, and so on,
 // until an install needs no more. The next install always finishes what the failed
-// one left. A drop during the trial of the new afaktup leaves current moved, no
-// updater, and no command.
+// one left. A drop during the trial of the new afaktup leaves afakt runnable.
 func TestInstallAfterADrop(t *testing.T) {
 	t.Parallel()
 
@@ -115,28 +118,112 @@ func TestInstallAfterADrop(t *testing.T) {
 		left.Store(answered)
 
 		failed := here.first()
-		if failed.Run() == nil {
+
+		out, runErr := failed.CombinedOutput()
+		if runErr == nil {
 			break
 		}
 
 		left.Store(math.MaxInt64)
 
-		commands := here.names(filepath.Join(here.home, ".local", "bin"))
-		halfway = halfway || here.linked("current") == one && here.linked("updater") == "" &&
-			len(commands) == 0
+		bin := filepath.Join(here.home, ".local", "bin")
+		if here.linked("current") == one && here.linked("updater") == "" {
+			halfway = true
+
+			here.expectAfaktOnly(bin, one, string(out))
+		}
 
 		if code := failed.ProcessState.ExitCode(); code != 1 {
-			t.Errorf("after %d requests: exit status %d", answered, code)
+			t.Errorf("after %d requests: exit status %d, %s", answered, code, out)
 		}
 
 		here.run(here.first(), 0, one)
 		here.expect(one, one, one)
-		here.run(here.program(filepath.Join(here.home, ".local", "bin", "afakt")), 0, one)
+		here.run(here.program(filepath.Join(bin, "afakt")), 0, one)
 		here.clear()
 	}
 
 	if !halfway {
 		t.Error("no drop left an install halfway, so none came during the trial")
+	}
+}
+
+func (w *world) expectAfaktOnly(bin, version, stderr string) {
+	w.Helper()
+
+	commands := w.names(bin)
+	if !slices.Equal(commands, []string{"afakt"}) ||
+		!strings.Contains(stderr, "try afaktup check of") {
+		w.Fatalf("commands %v, stderr %s", commands, stderr)
+	}
+
+	w.run(w.program(filepath.Join(bin, "afakt")), 0, version)
+}
+
+func TestUpdateReportsRetryWait(t *testing.T) {
+	t.Parallel()
+
+	here := newWorld(t)
+	one := here.publish()
+	here.run(here.first(), 0, one)
+
+	next := here.publish()
+	retry := time.Now().UTC().Add(5 * time.Minute)
+	record := fmt.Sprintf(`{"error":"broken update","release":%q,"retry_at":%q}`,
+		next, retry.Format(time.RFC3339))
+
+	err := os.WriteFile(filepath.Join(here.root, "state", "last-run.json"), []byte(record), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	command := here.program(filepath.Join(here.home, ".local", "bin", "afaktup"), "update")
+	command.Env = append(command.Env, "TZ=UTC")
+	here.run(command, 1, "tries again in 5 minutes, at "+retry.Format("15:04 UTC"))
+}
+
+// An update runs with nobody there. It moves both versions, and leaves the commands
+// in ~/.local/bin as a person left them.
+func TestUpdateLeavesCommands(t *testing.T) {
+	t.Parallel()
+
+	for name, theirs := range map[string]string{"removed": "", "a file of their own": "x"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			here := newWorld(t)
+			one := here.publish()
+			here.run(here.first(), 0, one)
+
+			bin := filepath.Join(here.home, ".local", "bin")
+			afakt := filepath.Join(bin, "afakt")
+
+			err := os.Remove(afakt)
+			if theirs != "" {
+				err = errors.Join(err, os.WriteFile(afakt, []byte(theirs), 0o600))
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			next := here.publish()
+			update := here.program(filepath.Join(bin, "afaktup"), "update")
+
+			// The folder isn't on the test's PATH, and only an install says so.
+			out, err := update.CombinedOutput()
+			if err != nil || !strings.Contains(string(out), next) ||
+				strings.Contains(string(out), "PATH") {
+				t.Fatalf("update: %v, %s", err, out)
+			}
+
+			here.expect(next, next, one, next)
+
+			content, err := fs.ReadFile(os.DirFS(bin), "afakt")
+			if string(content) != theirs || errors.Is(err, os.ErrNotExist) != (theirs == "") {
+				t.Errorf("afakt now has %q: %v", content, err)
+			}
+		})
 	}
 }
 

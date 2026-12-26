@@ -7,7 +7,7 @@ sidebar:
 description: Move an afakt installation to the newest release.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -29,7 +29,9 @@ afaktup update
 
 Updates `afakt` and `afaktup` for the current user. Run [`afaktup install`](afaktup-install.1.md) first. The command needs a network connection and has a ten-minute deadline.
 
-Each command moves to a newer release only after its own trial succeeds. If one trial fails, the other command can still move. Running programs keep using the version they started with.
+Each of the two moves to a newer release only after its own trial succeeds. If one trial fails, the other can still move. Running programs keep using the version they started with.
+
+`update` doesn't change the commands `afakt` and `afaktup` in `~/.local/bin`. Only [`afaktup install`](afaktup-install.1.md) adds them. If you removed a command, `update` doesn't add it again, and it doesn't replace a file of your own. If a first install stopped halfway, run `afaktup install`.
 
 On success, `update` prints the version of `afakt` on standard output, including when the installation is already up to date. Progress and errors go to standard error.
 
@@ -37,10 +39,12 @@ On success, `update` prints the version of `afakt` on standard output, including
 
 After a release fails, the next attempt for that release waits 10 minutes. Later waits are 20, 40, and then 60 minutes. The second attempt downloads the release again to restore damaged files, but only if `afakt` or `afaktup` still has to move to it. A newer release can start at once. Run `afaktup install` to skip the wait.
 
+During the wait, `update` reports the minutes left, rounded up, and the local retry time with its time zone.
+
 ## Exit status
 
 `0`
-: Each command is on the newest release, or on a version that's newer than the list.
+: The installed `afakt` and `afaktup` are each on the newest release, or on a version that's newer than the list.
 
 `1`
 : The update failed, its deadline passed, or the release is waiting for another attempt.

@@ -26,14 +26,14 @@ import (
 )
 
 const (
-	testWorker, caseUnnamed, caseUnusable = "alpha", "unnamed", "unsupported"
-	caseDialFail, fullSeq                 = "dial-fail", "checksum dial wf act start serve stop close"
+	testWorker, caseUnnamed = "alpha", "unnamed"
+	caseDialFail, fullSeq   = "dial-fail", "checksum dial wf act start serve stop close"
 )
 
 var (
-	errFakeUnsupported, errFakeDial = errors.New(caseUnusable), errors.New("dial failed")
-	errFakeStart, errFakeFatal      = errors.New("start failed"), errors.New("fatal temporal error")
-	errFakeServe                    = errors.New("serve failed")
+	errFakeDial                = errors.New("dial failed")
+	errFakeStart, errFakeFatal = errors.New("start failed"), errors.New("fatal temporal error")
+	errFakeServe               = errors.New("serve failed")
 )
 
 type fakePoller struct {
@@ -54,19 +54,21 @@ func (w *fakePoller) Start() error {
 	return w.startErr
 }
 
-//nolint:gochecknoglobals // Shared rapid case table.
-var stopCases = []struct {
+type stopCase struct {
 	name, events string
 	err          error
-}{
-	{caseUnnamed, "serve", nil},
-	{caseUnusable, "", errFakeUnsupported},
-	{caseDialFail, "checksum dial", errFakeDial},
-	{"start-fail", "checksum dial wf act start close", errFakeStart},
-	{"idle-cancel", fullSeq, nil},
-	{"active-cancel", fullSeq, nil},
-	{"fatal-sdk", fullSeq, errFakeFatal},
-	{"serve-fail", fullSeq, errFakeServe},
+}
+
+func stopCases() []stopCase {
+	return []stopCase{
+		{caseUnnamed, "serve", nil},
+		{caseDialFail, "checksum dial", errFakeDial},
+		{"start-fail", "checksum dial wf act start close", errFakeStart},
+		{"idle-cancel", fullSeq, nil},
+		{"active-cancel", fullSeq, nil},
+		{"fatal-sdk", fullSeq, errFakeFatal},
+		{"serve-fail", fullSeq, errFakeServe},
+	}
 }
 
 type stopProbe struct {
@@ -79,13 +81,6 @@ type stopProbe struct {
 
 func (p *stopProbe) deps(ctx context.Context, name string, cancel context.CancelFunc) workerDeps {
 	return workerDeps{
-		supported: func() error {
-			if name == caseUnusable {
-				return errFakeUnsupported
-			}
-
-			return nil
-		},
 		checksum: func(sum string) { p.sum = sum; p.events <- "checksum" },
 		dial: func(_ context.Context, opts client.Options) (client.Client, error) {
 			p.dial = opts
@@ -118,9 +113,7 @@ func (p *stopProbe) deps(ctx context.Context, name string, cancel context.Cancel
 
 			return "", -1, rc.Err()
 		},
-		view: func(context.Context, string) (workload.LocalView, error) {
-			return workload.LocalView{}, nil //nolint:exhaustruct_v5 // Unused in unit test.
-		},
+		view: nil, // The runner returns no workload ID to look up.
 	}
 }
 
@@ -135,7 +128,6 @@ func (p *stopProbe) serve(
 	case "fatal-sdk":
 		p.gotOpts.OnFatalError(errFakeFatal)
 	case "active-cancel":
-		done := make(chan struct{})
 		harness, _ := p.poller.act.(*activities.AgentHarness)
 		launch := workload.AgentLaunch{
 			LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: testWorker,
@@ -143,10 +135,9 @@ func (p *stopProbe) serve(
 			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
 		}
 
-		go func() { defer close(done); _, _ = harness.RunHarness(ctx, launch) }()
+		go cancel()
 
-		cancel()
-		<-done
+		_, _ = harness.RunHarness(ctx, launch) // It returns only once canceled.
 	default:
 		cancel()
 	}
@@ -162,12 +153,14 @@ func TestWorkerStop(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		scenario := rapid.SampledFrom(stopCases).Draw(trial, "case")
+		scenario := rapid.SampledFrom(stopCases()).Draw(trial, "case")
 		ver := rapid.SampledFrom([]string{"", "v1.2.3"}).Draw(trial, "version")
 
 		var cfg config.Config
 
-		probe := stopProbe{events: make(chan string, 16)} //nolint:exhaustruct_v5 // Test.
+		var probe stopProbe
+
+		probe.events = make(chan string, 16)
 		cfg.Version, cfg.TemporalAddress, cfg.TemporalNamespace = ver, "127.0.0.1:7233", "ns"
 
 		if scenario.name != caseUnnamed {
@@ -206,7 +199,7 @@ func TestWorkerStop(t *testing.T) {
 }
 
 func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
-	if name == caseUnnamed || name == caseUnusable {
+	if name == caseUnnamed {
 		return
 	}
 

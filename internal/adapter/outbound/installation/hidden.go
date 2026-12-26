@@ -10,7 +10,7 @@ import (
 )
 
 // Hidden says why typing afakt doesn't start the installed one, or returns nothing
-// if it does. Path is the value of PATH. Call it after [Installation.LinkCommands],
+// if it does. Path is the value of PATH. Call it after [Installation.LinkCurrent],
 // which makes the folder that it looks for.
 func (i Installation) Hidden(path string) string {
 	const afakt = "afakt"

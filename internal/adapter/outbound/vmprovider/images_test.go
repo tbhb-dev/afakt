@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -73,8 +74,15 @@ func TestBootConnect(t *testing.T) {
 			}
 		}
 
+		plan.Spec.AllowPrivate = []netip.AddrPort{netip.MustParseAddrPort("10.0.0.5:5432")}
+
+		var gotAllowed []netip.AddrPort
+
 		end, err := plan.connect(Connect{
-			Local: func(*supervisor.Config) { calls += "local " },
+			Local: func(_ *supervisor.Config, allowed ...netip.AddrPort) {
+				calls += "local "
+				gotAllowed = allowed
+			},
 			Model: func(string, Model, *supervisor.Config) (func(), error) {
 				calls += "model "
 
@@ -85,8 +93,10 @@ func TestBootConnect(t *testing.T) {
 			end()
 		}
 
-		if calls != want || !errors.Is(err, modelErr) {
-			run.Fatalf("callbacks %q, want %q, error %v", calls, want, err)
+		if calls != want || !errors.Is(err, modelErr) ||
+			(strings.Contains(want, "local") && !slices.Equal(gotAllowed, plan.Spec.AllowPrivate)) {
+			run.Fatalf("callbacks %q, want %q, allowed %v, error %v",
+				calls, want, gotAllowed, err)
 		}
 	})
 }
@@ -673,26 +683,23 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	reg.Tag("custom/debian", "stable", newer)
 	reg.Tag("custom/debian", "latest", newer)
 
-	for _, test := range []struct {
-		ref, want string
-	}{
-		{tagRef, newer.Digest.String()},
-		{digestRef, manifest.Digest.String()},
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
 	} {
 		plan := reg.plan()
-		plan.Managed, plan.Spec.ImageRef = false, test.ref
+		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
 
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
 		if plan.offline() || err != nil {
-			t.Fatalf("%s: offline=%t, %v", test.ref, plan.offline(), err)
+			t.Fatalf("%s: offline=%t, %v", ref, plan.offline(), err)
 		}
 
 		ready, err := plan.finished(dir)
 
-		want := strings.Split(test.ref, "@")[0] + "@" + test.want
+		want := strings.Split(ref, "@")[0] + "@" + digest
 		if err != nil || ready.Spec.ImageRef != want {
-			t.Fatalf("%s: got %q, %v (want %q)", test.ref, ready.Spec.ImageRef, err, want)
+			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
 		}
 	}
 

@@ -296,7 +296,7 @@ func TestTunnelsRefused(t *testing.T) {
 	for name, dial := range map[string]guestconn.Dial{
 		"no Dial": nil,
 		"denied": func(context.Context, string, uint16) (guestconn.Conn, error) {
-			return nil, new(egress.Policy).Check(netip.MustParseAddr("10.0.0.1"))
+			return nil, new(egress.Policy).Check(netip.MustParseAddrPort("10.0.0.1:443"))
 		},
 	} {
 		synctest.Test(t, func(t *testing.T) {

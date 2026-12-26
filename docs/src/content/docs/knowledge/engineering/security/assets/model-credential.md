@@ -30,9 +30,13 @@ The user's credential for a model provider, which an LLM profile names. For Clau
 
 The user's keychain, and the server's memory from the first use on. How a credential gets into the keychain isn't part of this model yet.
 
+During renewal, the server gives `agy` a copy of its sign-in in a private temporary home. `agy` uses the refresh token to contact Google.
+
 ## When it's destroyed
 
 The copy in memory goes away when the server stops. afakt has no command that deletes the one in the keychain. An `agy` access token has an end date, and the server refuses to use it after that. Only the provider can [make a credential worthless](../../../../manual/guides/workloads/stop-model-use.md#2-make-the-token-worthless).
+
+After the server makes the replacement current, it deletes the old keychain item. It removes the temporary home when the renewal ends.
 
 ## Controls
 

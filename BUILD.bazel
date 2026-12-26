@@ -76,6 +76,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":all_files"],
     top_level_dirs = [
+        ".afakt",
         ".agents",
         ".claude",
         ".codex",
@@ -265,11 +266,20 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
+        ".bazelrc",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],
     args = ["test_watchdog.py"],
     coverage = ["test_watchdog"],
+)
+
+sh_test(
+    name = "hang_watchdog_test",
+    size = "medium",
+    srcs = [".github/hang-watchdog_test.sh"],
+    data = [".github/hang-watchdog.ps1"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 pytest_test(
@@ -961,12 +971,40 @@ sh_test(
 )
 
 sh_test(
+    name = "workload_setup_test",
+    size = "small",
+    srcs = [".afakt/setup_test.sh"],
+    args = [
+        "$(rootpath .afakt/setup.sh)",
+        "$(rootpath .pre-commit-config.yaml)",
+    ],
+    data = [
+        ".afakt/setup.sh",
+        ".pre-commit-config.yaml",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
     name = "fuzz_script_test",
     size = "small",
     srcs = [".github/fuzz_test.sh"],
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "fetch_retry_test",
+    size = "small",
+    srcs = [".github/fetch-retry_test.sh"],
+    data = [
+        ".github/fetch-retry.ps1",
+        ".github/fetch-retry.sh",
+    ],
 )
 
 sh_test(

@@ -347,7 +347,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
 		start.GetWorkflowType().GetName() != "AgentLauncher" ||
-		executionLimit != 8*time.Minute || start.GetRetryPolicy() != nil {
+		executionLimit != time.Hour+time.Minute || start.GetRetryPolicy() != nil {
 		t.Fatal("Temporal recorded different start options")
 	}
 
@@ -413,7 +413,7 @@ func serveModels(
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
-	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots, nil)
 	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
 		newOwnFiles(log), httpapi.Checks{}))
 
@@ -624,7 +624,7 @@ func TestFailureDuringSave(t *testing.T) {
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, refusal := signInHomes(ctx, log, cfg)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
-	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil, nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
@@ -761,7 +761,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway, checks := newGateway(log, nil, dialPublic, nil), httpapi.Checks{}
+		gateway, checks := newGateway(log, nil, dialPublic, nil, nil), httpapi.Checks{}
 		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
 			newOwnFiles(log), checks)
 

@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -214,6 +215,42 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 	if !errors.Is(err, workload.ErrStopped) ||
 		!strings.Contains(err.Error(), "'afakt workload delete --local "+workloadID+"'") {
 		t.Fatalf("create: %v", err)
+	}
+}
+
+func TestStartCopiesAllowPrivate(t *testing.T) {
+	t.Parallel()
+
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+
+	var local vmprovider.Provider
+
+	local.Assets = t.TempDir()
+
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var (
+			opts workload.LocalOptions
+			got  workload.WorkloadSpec
+		)
+
+		opts.AllowPrivate = allowed
+		_, err := start(
+			local,
+			opts,
+			nil,
+			func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+				got = spec
+
+				return nil
+			},
+		)
+		data, marshalErr := json.Marshal(got)
+
+		if err != nil || marshalErr != nil || !slices.Equal(got.AllowPrivate, allowed) ||
+			strings.Contains(string(data), `"allow_private"`) != (len(allowed) > 0) {
+			t.Fatalf("allowed=%v: spec=%v json=%s err=%v %v",
+				allowed, got.AllowPrivate, data, err, marshalErr)
+		}
 	}
 }
 
@@ -424,24 +461,6 @@ func TestLocalControlKey(t *testing.T) {
 	}
 
 	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
-}
-
-func TestStartImageDigest(t *testing.T) {
-	t.Parallel()
-
-	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
-	opts := workload.LocalOptions{Image: ref}
-	prov := vmprovider.Provider{Assets: t.TempDir()} //nolint:exhaustruct_v5 // Test.
-	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-		got = spec.ImageRef
-
-		return nil
-	}
-	_, err := start(prov, opts, []string{"claude", "-p", "--", "- item"}, capture)
-
-	if err != nil || got != ref {
-		t.Fatalf("started %q (err %v), want %q", got, err, ref)
-	}
 }
 
 // A command that can't be launched never started, and nobody knows a status.

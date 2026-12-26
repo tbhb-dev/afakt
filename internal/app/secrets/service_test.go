@@ -36,6 +36,8 @@ type database struct {
 	entries           []secret.AuditEntry
 	insertErr, logErr error
 	readErr, listErr  error
+	moveErr           error
+	afterMove         error
 	writes            bool // The insert happens even though it fails.
 	working           int  // How many more calls work before the errors count.
 }
@@ -48,6 +50,14 @@ func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
 	}
 
 	return err
+}
+
+func (d *database) MoveSecretVersion(_ context.Context, id string, _ uint64, v secret.Value) error {
+	record := d.records[id]
+	record.Version = v.Version
+	d.records[id], d.readErr = record, d.afterMove
+
+	return d.moveErr
 }
 
 func (d *database) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
@@ -692,4 +702,87 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 	}
 
 	fix.check(t, 1, err)
+}
+
+const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r","expiry":"2000-01-01T00:00:00Z"}}`
+
+type renewalCase struct {
+	state                      secret.State
+	before, after, lockAt      int
+	atStop, version            uint64
+	move, read, refresh, again error
+}
+
+func TestRenewalRecovery(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range map[string]renewalCase{
+		"lost reply":    {secret.Ready, 1, 1, 0, 2, 2, errDown, nil, nil, nil},
+		"unreadable":    {secret.Ready, 1, 1, 0, 2, 2, errDown, errDown, errDown, nil},
+		"already saved": {secret.Ready, 2, 1, 0, 2, 2, nil, nil, nil, nil},
+		"tombstone":     {secret.Deleted, 2, 2, 0, 1, 1, nil, nil, secret.ErrNotFound, secret.ErrNotFound},
+		"lost lock":     {secret.Ready, 1, 1, 4, 1, 2, nil, nil, port.ErrServerLockLost, nil},
+	} {
+		synctest.Test(t, test.check)
+	}
+}
+
+func (test renewalCase) check(t *testing.T) {
+	t.Helper()
+
+	ctx, fix, homes := t.Context(), newFixture(), new(fakeHomes)
+	fix.database.moveErr, fix.database.afterMove, fix.lock.after = test.move, test.read, test.lockAt
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, test.state, 1
+	fix.database.records[record.ID] = record
+
+	for i, value := range []string{oldSignIn, madeUp}[:test.before] {
+		_ = fix.values.Put(ctx, port.SecretKey("d1", record.ID, uint64(i+1)), []byte(value))
+	}
+
+	var calls int
+
+	vendor := provider(func(context.Context) error {
+		calls++
+
+		// The replacement arrives after the provider's 45 seconds.
+		time.Sleep(time.Minute)
+
+		return nil
+	})
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+	creator := secrets.NewCreator(fix.service, providers, homes, nil)
+
+	leaving, cancel := context.WithTimeout(ctx, time.Nanosecond)
+	defer cancel()
+
+	_ = creator.Refresh(leaving, record.ID, 1)
+
+	err := creator.Refresh(ctx, record.ID, 1)
+	if !errors.Is(err, test.refresh) || (homes.active.Load() != 0) != (test.read != nil) {
+		t.Fatalf("renewal error=%v, homes=%d", err, homes.active.Load())
+	}
+
+	stopping, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+
+	stopErr := creator.Shutdown(stopping)
+	if stopErr != nil || fix.database.records[record.ID].Version != test.atStop {
+		t.Fatalf("shutdown=%v, version=%d", stopErr, fix.database.records[record.ID].Version)
+	}
+
+	fix.database.readErr, fix.lock.after = nil, 0
+	err = secrets.NewCreator(fix.service, providers, homes, nil).Refresh(ctx, record.ID, 1)
+	record.Version = test.version
+
+	if got := fix.database.records[record.ID]; got != record ||
+		!errors.Is(err, test.again) || calls != 2-test.before || homes.active.Load() != 0 {
+		t.Fatalf("version=%d, state=%s, renewals=%d, homes=%d, error=%v",
+			got.Version, got.State, calls, homes.active.Load(), err)
+	}
+
+	fix.check(t, test.after)
 }

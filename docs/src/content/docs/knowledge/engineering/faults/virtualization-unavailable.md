@@ -16,12 +16,12 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
+  - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/cloudhypervisor/host_linux.go
+  - file: internal/driver/linux/cloudhypervisor/host_linux.go
     names: [check]
   - file: internal/adapter/outbound/hcs/computecore.go
     names: [checkHost, failure]

@@ -19,7 +19,8 @@ type AgentStarter struct{ Client client.Client }
 
 // Start waits for acknowledgement of one workflow ID, even if the SDK retries the RPC.
 func (s AgentStarter) Start(ctx context.Context, launch workload.AgentLaunch) error {
-	const launchExecutionLimit = 8 * time.Minute
+	// A minute over the hour that AgentLauncher gives a launch to wait and run.
+	const launchExecutionLimit = time.Hour + time.Minute
 
 	var opts client.StartWorkflowOptions
 

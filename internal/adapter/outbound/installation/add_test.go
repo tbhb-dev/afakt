@@ -150,7 +150,7 @@ func TestRefusedArchives(t *testing.T) {
 			write(t, filepath.Join(staging, "download"), "kept")
 
 			err := inst.Add("v1", bytes.NewReader(test.archive))
-			if err == nil || !strings.Contains(err.Error(), test.reason) || inst.Has("v1") {
+			if err == nil || !strings.Contains(err.Error(), test.reason) || has(t, inst, "v1") {
 				t.Errorf("added it, or failed for another reason: %v", err)
 			}
 
