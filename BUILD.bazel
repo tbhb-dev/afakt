@@ -848,6 +848,8 @@ golangci_lint_test(
     srcs = ["//{}:go_targets".format(package) for package in MACOS_LINT_PACKAGES],
     packages = MACOS_LINT_PACKAGES,
     platform = "@rules_go//go/toolchain:darwin_arm64",
+    report_part = int(LINT_PART or "0"),
+    report_parts = 4 if LINT_PART else 1,
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],

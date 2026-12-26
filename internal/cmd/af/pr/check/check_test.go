@@ -34,7 +34,7 @@ const lintTests = "--keep_going --skip_incompatible_explicit_targets " +
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
 // What the lint check adds outside the hook.
-const slowTests = "--repo_env=AFAKT_LINT_PACKAGES=only:p --skip_incompatible_explicit_targets " +
+const slowTests = "--repo_env=AFAKT_LINT_PACKAGES=only:p " +
 	"//:golangci_lint_test //:go_fix_test //:golangci_lint_macos_test //test/systems:systems_test\n"
 
 type scenario struct {

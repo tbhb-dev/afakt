@@ -91,12 +91,15 @@ jobs:
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
           lint=$(bash .github/lint-packages.sh "$BASE_SHA")
-          # The macOS job checks the packages named in the suffix.
-          lint=${lint%%;macos:*}
-          # The four lint jobs take the lint test when its shared inputs change.
-          if [[ $lint == all ]]; then
-            split=$(bash .github/choose-jobs.sh split_lint)
-            [[ $split != split_lint=true ]] || echo -//:golangci_lint_test >>"$TARGETS"
+          # The four lint jobs take both lint tests when their shared inputs change.
+          split=false
+          if [[ $lint == all || $lint == all\;macos:* ]]; then
+            [[ $(bash .github/choose-jobs.sh split_lint) != split_lint=true ]] || split=true
+          fi
+          if [[ $split == true ]]; then
+            printf '%s\n' -//:golangci_lint_test -//:golangci_lint_macos_test >>"$TARGETS"
+          elif [[ $lint == *';macos:'* ]]; then
+            echo //:golangci_lint_macos_test >>"$TARGETS"
           fi
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
@@ -356,11 +359,13 @@ jobs:
       # The same settings as Build and test, so that both share the cache.
       - name: Lint a quarter of the packages
         id: lint
-        run: >-
-          timeout -k 30s 20m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
-          --flaky_test_attempts=1 --test_output=all
-          --repo_env=AFAKT_LINT_PACKAGES=all
-          --repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}" //:golangci_lint_test
+        run: |
+          lint=$(bash .github/lint-packages.sh '')
+          timeout -k 30s 20m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32 \
+            --flaky_test_attempts=1 --test_output=all \
+            --repo_env=AFAKT_LINT_PACKAGES="$lint" \
+            --repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}" \
+            //:golangci_lint_test //:golangci_lint_macos_test
   lint-1: *lint
   lint-2: *lint
   lint-3: *lint
@@ -380,7 +385,6 @@ jobs:
       agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
       mac: ${{ steps.choose.outputs.mac }}
-      macos_lint: ${{ steps.choose.outputs.macos_lint }}
       kernel: ${{ steps.choose.outputs.kernel }}
       amd64_image: ${{ steps.choose.outputs.amd64_image }}
       arm_image: ${{ steps.choose.outputs.arm_image }}
@@ -403,12 +407,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: |
-          bash .github/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
-          if [[ $GITHUB_EVENT_NAME != push ]]; then
-            lint=$(bash .github/lint-packages.sh "$BASE_SHA")
-            [[ $lint != *';macos:'* ]] || echo "macos_lint=$lint" >>"$GITHUB_OUTPUT"
-          fi
+        run: bash .github/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -423,7 +422,7 @@ jobs:
     # choice builds them all.
     if: >-
       ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.binary != 'false' || needs.choose.outputs.macos_lint != '') }}
+      needs.choose.outputs.binary != 'false') }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
@@ -434,9 +433,7 @@ jobs:
         # behave differently there. A push to main runs macOS unless the merge
         # group's macOS job completed successfully on that commit.
         os: >-
-          ${{ fromJSON(needs.choose.outputs.macos_lint != '' && needs.choose.outputs.binary == 'false' &&
-          '["macos-latest"]' ||
-          needs.choose.outputs.macos_lint == '' && needs.choose.outputs.mac == 'false' &&
+          ${{ fromJSON(needs.choose.outputs.mac == 'false' &&
           '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
     # macos-latest has no Xcode 27. The job keeps that name, which merge-queue.sh
@@ -476,13 +473,6 @@ jobs:
       - name: Record the memory for a crash report
         if: runner.os == 'macOS'
         run: .github/keep-crash.sh watch >/dev/null 2>&1 &
-      - name: Lint the Go packages with macOS-only files
-        if: runner.os == 'macOS' && needs.choose.outputs.macos_lint != ''
-        env:
-          AFAKT_LINT_PACKAGES: ${{ needs.choose.outputs.macos_lint }}
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --repo_env=AFAKT_LINT_PACKAGES
-          //:golangci_lint_macos_test
       - name: Build the workload supervisor
         if: runner.os == 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload:signed
@@ -783,7 +773,7 @@ jobs:
           # a push only the Arm image's and the lint parts.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4} {5}', github.event_name != 'push' && 'vet' || '',
-            needs.choose.outputs.binary == 'false' && needs.choose.outputs.macos_lint == '' && 'binary' || '',
+            needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.arm_image == 'false' && 'arm-image' || '',
             needs.choose.outputs.agents == 'false' && 'agent-image' || '',

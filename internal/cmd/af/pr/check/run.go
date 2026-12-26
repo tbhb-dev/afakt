@@ -240,7 +240,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 		}
 
 		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+packages,
-			"--skip_incompatible_explicit_targets", "//:golangci_lint_test", "//:go_fix_test",
+			"//:golangci_lint_test", "//:go_fix_test",
 			"//:golangci_lint_macos_test", "//test/systems:systems_test")
 	}
 

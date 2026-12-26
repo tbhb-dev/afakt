@@ -63,7 +63,7 @@ On a pull request or in the merge queue, CI shares the whole lint among four job
 - The lint rule in `rules/go/private`: `golangci_lint.bzl`, `golangci_lint.sh`, `driver/main.go`, or `report/main.go`
 - The pin of golangci-lint for Linux x86-64 in `rules/go/private/tools.bzl`
 
-Each job lints a quarter of the packages, and `conclusion` needs all four. `Build and test` then leaves out `//:golangci_lint_test` and still runs `//:go_fix_test`. After any other change that checks every package, such as a new Go version, `Build and test` runs both. The command on your machine stays the same.
+Each job lints a quarter of the packages for both `//:golangci_lint_test` and `//:golangci_lint_macos_test`, and `conclusion` needs all four. `Build and test` then leaves out both tests and still runs `//:go_fix_test`. After any other change that checks every package, such as a new Go version, `Build and test` runs all three. The command on your machine stays the same.
 
 To check only your changed packages, run this command:
 
@@ -79,7 +79,7 @@ bazelisk test --skip_incompatible_explicit_targets //:golangci_lint_test //:go_f
 - `//:golangci_lint_macos_test` runs every linter, as macOS builds the code without cgo. It can't check a file that needs cgo.
 - `//test/systems:systems_test` finds each line with more than 120 characters, also in files that need cgo.
 
-On pull requests and in the merge queue, the macOS job lints the changed packages that hold such a file. If a change calls for linting every package, it lints all packages with such a file. `.github/lint-packages.sh` supplies that list. Bazel skips `//:golangci_lint_macos_test` when the list is empty. On a push to main, `Build and test` checks every package on the list.
+On pull requests, merge groups, and pushes to main, Linux runs `//:golangci_lint_macos_test` through a platform transition. On pull requests and merge groups, it checks the changed packages that hold such a file, or shares all packages with such a file across `lint-0` to `lint-3` when a shared lint input changes. `.github/lint-packages.sh` supplies that list. Bazel skips `//:golangci_lint_macos_test` when the list is empty. On a push to main, `Build and test` checks every package on the list.
 
 If that test stops with `pure explicitly set to off, but no C++ toolchain could be found`, a target in the package has `pure = "off"` on macOS. Add a `config_setting` with both `@platforms//os:macos` and `@rules_go//go/toolchain:cgo_off` as its `constraint_values`. In the target's `select` for `pure`, give that setting the value `"on"`.
 

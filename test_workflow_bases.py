@@ -183,8 +183,10 @@ def test_four_jobs_share_the_lint() -> None:
     assert job["outputs"] == {"ran": "${{ steps.lint.outcome }}"}
     lint = job["steps"][-1]
     assert lint["id"] == "lint"
+    assert "lint=$(bash .github/lint-packages.sh '')" in lint["run"]
+    assert '--repo_env=AFAKT_LINT_PACKAGES="$lint"' in lint["run"]
     assert '--repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}"' in lint["run"]
-    assert lint["run"].endswith(" //:golangci_lint_test")
+    assert "//:golangci_lint_test //:golangci_lint_macos_test" in lint["run"]
     assert "continue-on-error" not in lint
     assert set(LINT_JOBS) <= set(jobs["conclusion"]["needs"])
     assert {"choose", "checks"} <= set(jobs["conclusion"]["needs"])
@@ -194,13 +196,23 @@ def test_four_jobs_share_the_lint() -> None:
     assert jobs["checks"]["outputs"] == {"delegated": delegated}
 
 
-def test_mac_lint_requires_the_binary_job() -> None:
-    assert "needs.choose.outputs.macos_lint != ''" in ci()["jobs"]["binary"]["if"]
-    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
-    assert (
-        "needs.choose.outputs.binary == 'false' && "
-        "needs.choose.outputs.macos_lint == '' && 'binary' || ''"
-    ) in skippable
+def test_mac_lint_runs_on_linux_in_ci() -> None:
+    workflow = Path(".github/workflows/ci.yml").read_text()
+    assert "macos_lint" not in workflow
+    jobs = ci()["jobs"]
+    assert jobs["checks"]["runs-on"].startswith("ubuntu-")
+    assert jobs["lint-0"]["runs-on"].startswith("ubuntu-")
+    assert all(
+        "golangci_lint_macos_test" not in s.get("run", "")
+        for s in jobs["binary"]["steps"]
+    )
+    affected = step("checks", "Build and test affected targets")["run"]
+    assert '--repo_env=AFAKT_LINT_PACKAGES="$lint"' in affected
+    assert "%%;macos:" not in affected
+    assert "echo //:golangci_lint_macos_test" in affected
+    push_all = step("checks", "Run all tests")["run"]
+    assert "lint=$(bash .github/lint-packages.sh '')" in push_all
+    assert '--repo_env=AFAKT_LINT_PACKAGES="$lint" //...' in push_all
 
 
 def needs(split: str = "true") -> dict[str, Any]:
@@ -267,23 +279,31 @@ def test_only_an_explicit_choice_skips_the_parts() -> None:
 
 def build_and_test(
     tmp_path: Path, selection: list[str], lint: str, changed: str, status: int = 0
-) -> tuple[int, list[str], str]:
+) -> tuple[int, list[str], str, str]:
     """Run the step that tests the affected targets, with a stand-in for Bazel.
 
-    Return its status, the patterns that Bazel got and the step's outputs.
+    Return its status, the patterns and AFAKT_LINT_PACKAGES Bazel got, and outputs.
     """
     (tmp_path / ".github").mkdir()
     shutil.copy(".github/choose-jobs.sh", tmp_path / ".github")
     (tmp_path / ".github/lint-packages.sh").write_text(f"echo {shlex.quote(lint)}\n")
     (tmp_path / "bazel").write_text(
-        "#!/usr/bin/env bash\nfor arg; do [[ $arg != --target_pattern_file=* ]] || "
-        f'cp "${{arg#*=}}" got; done\nexit {status}\n'
+        "#!/usr/bin/env bash\n"
+        "for arg; do\n"
+        "  case $arg in\n"
+        '  --target_pattern_file=*) cp "${arg#*=}" got ;;\n'
+        "  --repo_env=AFAKT_LINT_PACKAGES=*)\n"
+        '    printf "%s" "${arg#--repo_env=AFAKT_LINT_PACKAGES=}" >got_lint ;;\n'
+        "  esac\n"
+        "done\n"
+        f"exit {status}\n"
     )
     (tmp_path / "bazel").chmod(0o755)
     (tmp_path / "targets").write_text("".join(f"{label}\n" for label in selection))
     git = "git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false"
     setup = (
         f"git init -q && {git} commit -q --allow-empty -m base && "
+        f'mkdir -p "$(dirname {changed})" && '
         f"echo >{changed} && git add {changed} && {git} commit -qm change"
     )
     assert bash(setup, {}, tmp_path)[0] == 0
@@ -300,7 +320,8 @@ def build_and_test(
     code = bash(run, env, tmp_path)[0]
     output = tmp_path / "output"
     said = output.read_text() if output.exists() else ""
-    return code, (tmp_path / "got").read_text().splitlines(), said
+    got_lint = (tmp_path / "got_lint").read_text()
+    return code, (tmp_path / "got").read_text().splitlines(), got_lint, said
 
 
 @pytest.mark.parametrize(
@@ -308,21 +329,32 @@ def build_and_test(
     [["//:golangci_lint_test", "//a:a_test"], ["//:golangci_lint_test"], [], ["//..."]],
 )
 def test_the_lint_jobs_take_the_lint_test(tmp_path: Path, selection: list[str]) -> None:
-    got = build_and_test(tmp_path, selection, "all;macos:internal/mac", ".golangci.yml")
-    left = [*selection, "-//:golangci_lint_test"]
-    assert got == (0, left, "split_lint=true\n")
+    lint = "all;macos:internal/mac"
+    got = build_and_test(tmp_path, selection, lint, ".golangci.yml")
+    left = [*selection, "-//:golangci_lint_test", "-//:golangci_lint_macos_test"]
+    assert got == (0, left, lint, "split_lint=true\n")
 
 
 @pytest.mark.parametrize(
-    ("lint", "changed", "output"),
-    [("only:a", ".golangci.yml", ""), ("all", "go.mod", "split_lint=false\n")],
+    ("lint", "changed", "extra", "output"),
+    [
+        ("only:a", ".golangci.yml", [], ""),
+        ("only:mac;macos:mac", "mac/a.go", ["//:golangci_lint_macos_test"], ""),
+        ("all", "go.mod", [], "split_lint=false\n"),
+        (
+            "all;macos:internal/mac",
+            "go.mod",
+            ["//:golangci_lint_macos_test"],
+            "split_lint=false\n",
+        ),
+    ],
 )
 def test_other_changes_keep_the_lint_test(
-    tmp_path: Path, lint: str, changed: str, output: str
+    tmp_path: Path, lint: str, changed: str, extra: list[str], output: str
 ) -> None:
     selection = ["//:golangci_lint_test", "//a:a_test"]
     got = build_and_test(tmp_path, selection, lint, changed)
-    assert got == (0, selection, output)
+    assert got == (0, [*selection, *extra], lint, output)
 
 
 @pytest.mark.parametrize(("status", "code"), [(4, 0), (3, 3)])
