@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package workload
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 
 	_ "embed"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -24,6 +23,8 @@ const (
 	repositoryTailBytes = 2 << 10
 	repositoryErrorSize = 256
 	commandNotFound     = 127
+
+	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
 )
 
 //go:embed repository.sh
@@ -31,22 +32,27 @@ var repositoryScript string
 
 var errRepositoryCopy = errors.New("copy repository into workload")
 
+// Repository reads the repositories on this computer.
+type Repository interface {
+	// Bundle makes a bundle with the files of the commit that's checked out in
+	// folder. The caller closes it.
+	Bundle(ctx context.Context, folder string) (workload.BundleInfo, io.ReadCloser, error)
+}
+
+// RepositoryTarget is the new workload that a repository is copied into.
+type RepositoryTarget interface {
+	// Launch prepares the workload, calls before, and boots the workload if before
+	// returns no error. It returns the workload's ID and its guest.
+	Launch(ctx context.Context, before func() error) (string, port.Guest, error)
+}
+
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
 // the workload and its cleanup.
 func sendRepository(
 	ctx context.Context,
 	guest port.Guest,
-	folder string,
-	bundle *gitbundle.Bundle,
-) error {
-	return sendRepositoryInput(ctx, guest, folder, bundle.Format, bundle.Commit, bundle.File)
-}
-
-func sendRepositoryInput(
-	ctx context.Context,
-	guest port.Guest,
-	folder, format, commit string,
-	src io.Reader,
+	info workload.BundleInfo,
+	bundle io.Reader,
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, repositoryLimit)
 	defer cancel()
@@ -54,7 +60,15 @@ func sendRepositoryInput(
 	stderr := new(repositoryTail)
 
 	proc, err := guest.Start(ctx, workload.Command{
-		Args: []string{"/bin/sh", "-c", repositoryScript, "sh", folder, format, commit},
+		Args: []string{
+			"/bin/sh",
+			"-c",
+			repositoryScript,
+			"sh",
+			workspaceDir,
+			info.Format,
+			info.Commit,
+		},
 		Dir:  "/",
 		TTY:  false,
 		Size: nil,
@@ -64,11 +78,11 @@ func sendRepositoryInput(
 		return repositoryFailure(ctx, "start", err)
 	}
 
-	input := passInput(src, proc.Stdin())
+	ended := passBundle(bundle, proc.Stdin())
 	done := async(proc.Wait)
 
 	select {
-	case err := <-input.ended:
+	case err := <-ended:
 		if err != nil {
 			killErr := stopRepositoryCopy(ctx, proc)
 
@@ -78,12 +92,60 @@ func sendRepositoryInput(
 			return errors.Join(fmt.Errorf("%w: read bundle: %w", errRepositoryCopy, err), killErr)
 		}
 
-		input.end()
+		// Close can wait for a shell that reads slowly, and must not hold up its end.
+		go func() { _ = proc.Stdin().Close() }()
 	case result := <-done:
 		return repositoryResult(ctx, result, stderr)
 	}
 
 	return repositoryResult(ctx, <-done, stderr)
+}
+
+// shellInput notes a failed write, which isn't a failure to read the bundle.
+type shellInput struct {
+	dest   io.Writer
+	failed bool
+}
+
+func (w *shellInput) Write(data []byte) (int, error) {
+	count, err := w.dest.Write(data)
+	w.failed = err != nil
+
+	return count, errors.Join(err)
+}
+
+// passBundle starts to copy bundle to dest. The channel gets the end of the bundle
+// as nil, or a failure to read it. It gets nothing after a failed write, because the
+// exit status then says how the copy went.
+func passBundle(bundle io.Reader, dest io.Writer) <-chan error {
+	ended, input := make(chan error, 1), &shellInput{dest: dest, failed: false}
+
+	go func() {
+		_, err := io.Copy(input, bundle)
+		if !input.failed {
+			ended <- err
+		}
+	}()
+
+	return ended
+}
+
+// result is what a call has returned.
+type result[T any] struct {
+	value T
+	err   error
+}
+
+// async runs call beside the caller, which doesn't have to wait for the result.
+func async[T any](call func() (T, error)) <-chan result[T] {
+	results := make(chan result[T], 1)
+
+	go func() {
+		value, err := call()
+		results <- result[T]{value: value, err: err}
+	}()
+
+	return results
 }
 
 func stopRepositoryCopy(ctx context.Context, proc port.Process) error {
@@ -141,9 +203,9 @@ func repositoryResult(
 	}
 }
 
-// deletion adds to the error of a deletion that left files how to finish it. A
-// `run --rm` hasn't shown the ID before.
-func deletion(workloadID string, err error) error {
+// DeletionAdvice adds to the error of a deletion that left files how to finish it.
+// A `run --rm` hasn't shown the ID before.
+func DeletionAdvice(workloadID string, err error) error {
 	if errors.Is(err, workload.ErrFilesLeft) {
 		return fmt.Errorf("delete workload %q: %w: fix that, and run "+
 			"'afakt workload delete --local %s'", workloadID, err, workloadID)
@@ -152,25 +214,19 @@ func deletion(workloadID string, err error) error {
 	return errors.Join(err)
 }
 
-type repositoryCreate struct {
-	makeBundle func(ctx context.Context, path string) (*gitbundle.Bundle, error)
-	create     func(ctx context.Context, launch func() error) (string, error)
-	launch     func(ctx context.Context) (port.Guest, error)
-	send       func(ctx context.Context, guest port.Guest, folder string, bundle *gitbundle.Bundle) error
-}
-
-// createRepository bundles path, reports what will be copied, launches the
+// CreateWithRepository bundles path, reports what will be copied, launches the
 // workload, and unpacks the bundle in /workspace. On any failed or canceled
 // copy it kills the workload with an uncanceled context.
-func createRepository(
+func CreateWithRepository(
 	ctx context.Context,
 	path string,
 	stderr io.Writer,
-	steps repositoryCreate,
+	repository Repository,
+	target RepositoryTarget,
 ) (string, error) {
 	var (
-		bundle *gitbundle.Bundle
-		guest  port.Guest
+		info   workload.BundleInfo
+		bundle io.ReadCloser
 	)
 
 	defer func() {
@@ -179,37 +235,25 @@ func createRepository(
 		}
 	}()
 
-	workloadID, err := steps.create(ctx, func() error {
-		made, bundleErr := steps.makeBundle(ctx, path)
+	workloadID, guest, err := target.Launch(ctx, func() error {
+		made, file, bundleErr := repository.Bundle(ctx, path)
 		if bundleErr != nil {
-			return bundleErr
+			return errors.Join(bundleErr)
 		}
 
-		bundle = made
+		info, bundle = made, file
 
-		msgErr := writeRepositoryMessage(stderr, bundle)
-		if msgErr != nil {
-			return msgErr
-		}
-
-		launched, launchErr := steps.launch(ctx)
-		if launchErr != nil {
-			return launchErr
-		}
-
-		guest = launched
-
-		return nil
+		return writeRepositoryMessage(stderr, info)
 	})
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	if guest == nil {
 		return "", fmt.Errorf("%w: workload %q did not launch", errRepositoryCopy, workloadID)
 	}
 
-	err = steps.send(ctx, guest, workspaceDir, bundle)
+	err = sendRepository(ctx, guest, info, bundle)
 	if err != nil {
 		killErr := killFailedCopy(ctx, guest, workloadID)
 		if killErr != nil {
@@ -229,14 +273,14 @@ func killFailedCopy(ctx context.Context, guest port.Guest, workloadID string) er
 	}
 
 	if errors.Is(err, workload.ErrFilesLeft) {
-		return deletion(workloadID, err)
+		return DeletionAdvice(workloadID, err)
 	}
 
 	return fmt.Errorf("delete workload %q: %w: run 'afakt workload delete --local %s'",
 		workloadID, err, workloadID)
 }
 
-func writeRepositoryMessage(out io.Writer, bundle *gitbundle.Bundle) error {
+func writeRepositoryMessage(out io.Writer, bundle workload.BundleInfo) error {
 	_, err := fmt.Fprintf(out, "Copying commit %s (%s), without its history.\n"+
 		"Only what's committed goes along. Everything else in the repository stays on this computer.\n",
 		bundle.Source, bundleSize(bundle.Size))

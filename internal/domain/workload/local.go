@@ -38,6 +38,15 @@ type LocalOptions struct {
 	Worker string // The worker requesting an agent workload.
 }
 
+// BundleInfo describes a bundle with the files of one commit of a repository.
+type BundleInfo struct {
+	Size       int64
+	Source     string   // The commit in the person's repository.
+	Commit     string   // The commit in the bundle, which has no parent.
+	Format     string   // sha1 or sha256
+	Submodules []string // Their paths. The bundle doesn't have their files.
+}
+
 // LocalRun describes a workload launched for a foreground run.
 type LocalRun struct {
 	Options LocalOptions

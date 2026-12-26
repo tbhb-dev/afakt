@@ -15,9 +15,9 @@ x-afakt-relations:
     - ../threats/data-sent-out-by-a-guest.md
 x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/bundle.go
-    names: [New, bundle]
-  - file: internal/bootstrap/localworkload/repository.go
-    names: [createRepository, writeRepositoryMessage]
+    names: [makeBundle, bundle]
+  - file: internal/app/workload/repository.go
+    names: [CreateWithRepository, writeRepositoryMessage]
 x-afakt-requirements:
   - id: nothing-else
     text: The copy leaves out files that aren't in the commit, older commits, other branches, stashes, and settings.
@@ -34,12 +34,12 @@ x-afakt-requirements:
   - id: message-first
     text: The user sees what goes along before the workload starts.
     evidence:
-      - test: internal/bootstrap/localworkload/repository_test.go#TestCreateRepository
+      - test: internal/app/workload/repository_internal_test.go#TestCreateRepository
         shows: stand-in
   - id: failed-copy
     text: A failed or canceled copy deletes the workload.
     evidence:
-      - test: internal/bootstrap/localworkload/repository_test.go#TestCreateRepository
+      - test: internal/app/workload/repository_internal_test.go#TestCreateRepository
         shows: stand-in
   - id: in-the-guest
     text: A running guest gets this copy and nothing else from the repository.
@@ -77,4 +77,4 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 
 ## Source files
 
-`New` and `bundle` in [`bundle.go`](../../../../../../../../internal/adapter/outbound/gitbundle/bundle.go) make the copy. `createRepository` and `writeRepositoryMessage` in [`repository.go`](../../../../../../../../internal/bootstrap/localworkload/repository.go) print the message, start the workload, and delete it after a failure.
+`makeBundle` and `bundle` in [`bundle.go`](../../../../../../../../internal/adapter/outbound/gitbundle/bundle.go) make the copy. `CreateWithRepository` and `writeRepositoryMessage` in [`repository.go`](../../../../../../../../internal/app/workload/repository.go) print the message, start the workload, and delete it after a failure.
