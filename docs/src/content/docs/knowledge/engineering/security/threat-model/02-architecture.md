@@ -36,7 +36,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | Servers on the internet | Anyone | Answer the programs in the guest |
 | Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
 
-The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display. Its connections to the internet start in the supervisor.
+The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, or display. The macOS guest has no console. The Linux guest has an output-only serial console. Guest connections to the internet start in the supervisor.
 
 ## Layer mapping
 

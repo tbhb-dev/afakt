@@ -238,7 +238,7 @@ func killFailedCopy(ctx context.Context, guest port.Guest, workloadID string) er
 
 func writeRepositoryMessage(out io.Writer, bundle *gitbundle.Bundle) error {
 	_, err := fmt.Fprintf(out, "Copying commit %s (%s), without its history.\n"+
-		"Only what's committed goes along. Everything else in the repository stays on this Mac.\n",
+		"Only what's committed goes along. Everything else in the repository stays on this computer.\n",
 		bundle.Source, bundleSize(bundle.Size))
 	if err != nil {
 		return errors.Join(err)

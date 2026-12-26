@@ -323,9 +323,9 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 ## Local workloads
 
-With `--local`, `afakt` starts the same supervisor directly. Commands don't need a server, a worker, or a database.
+On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Commands don't need a server, a worker, or a database.
 
-**An agent in a local workload needs the server, but no worker.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
+**A local workload with a model profile on macOS needs the server.** Its model requests go through the large language model (LLM) gateway in `afakt server`. A person creates a secret for a provider there once, with `afakt secret create`. That's enough for all workloads. [Network credentials](network-credentials.md) describes the secrets. The supervisor connects to a server on the same computer through a Unix socket (proposed).
 
 | Subject | With a server | With `--local` |
 | --- | --- | --- |
@@ -343,7 +343,7 @@ The folder is in the user's own data:
 | System | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/dev.afakt/`, with a folder for each workload in `state/` |
-| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disks, and `$XDG_STATE_HOME/afakt/` for logs |
+| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disk templates, `$XDG_DATA_HOME/afakt/local/` for workload state, and `$XDG_STATE_HOME/afakt/` for logs |
 | Windows | `afakt` in the user's folder for [local app data](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid) |
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
@@ -364,7 +364,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 ## In the first iteration
 
-The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
+The first iteration is `--local` on macOS and Linux. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them. `attach` accepts an optional `tty_size` for a main process with a terminal that starts with that call, and refuses it with `invalid_params` if the container has no terminal. If the caller disconnects, a main process with a terminal receives `HUP` instead of `TERM`, followed by `KILL` after 10 seconds.
@@ -375,7 +375,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **The output of a command only goes to its client.** Without a client, the guest discards it.
 - **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
-- **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
+- **Linux, macOS, and Windows each have a driver.** The Linux and macOS drivers run local workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.
 
 ## Open questions

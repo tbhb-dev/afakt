@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package localworkload //nolint:testpackage // Exercise the terminal lifecycle with a fake guest.
 
 import (

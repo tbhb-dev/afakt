@@ -982,7 +982,7 @@ func TestPrivateImageRefused(t *testing.T) {
 
 	err = launchPrivate(t.Context(), t, reg, ref, nil, &Client{Remove: true, Worker: "alpha"})
 	if !errors.Is(err, vmimage.ErrNotCached) ||
-		!strings.HasPrefix(err.Error(), ref+": the image isn't in this Mac's cache") {
+		!strings.HasPrefix(err.Error(), ref+": the image isn't in this computer's cache") {
 		t.Errorf("worker missing part: %v", err)
 	}
 

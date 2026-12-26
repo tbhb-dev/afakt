@@ -23,8 +23,8 @@ x-afakt-values:
     file: internal/adapter/outbound/imagecache/cache.go
     code: "Limit = 50_000_000_000"
   - text: 96 GiB
-    file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    code: "plan.storage(scratchSize, workspaceSize)"
+    file: internal/adapter/outbound/vmprovider/serve.go
+    code: "plan.storage(ctx, scratchSize, workspaceSize)"
   - text: 64 GiB
     file: internal/adapter/outbound/vmprovider/disks.go
     code: "scratchSize = 64 << 30"

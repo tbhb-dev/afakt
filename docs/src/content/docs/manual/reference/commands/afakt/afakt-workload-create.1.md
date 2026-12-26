@@ -64,7 +64,7 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 afakt workload create --local --image ghcr.io/tbhb-dev/afakt-workload-agents
 ```
 
-Before the first use, [store a token in the server](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). The server has to run for each start, also by digest and also when the whole image is in the cache, because the server checks the signature of afakt's publishing workflow each time. It downloads only the parts that the cache doesn't have yet. `create` then takes the image with the digest in the server's answer, and no other, from its own cache, so run both with the same `HOME`. Starting this image without the server, or offline, doesn't work yet.
+Before the first use, [store a token in the server](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). The server has to run for each start, also by digest and also when the whole image is in the cache, because the server checks the signature of afakt's publishing workflow each time. It downloads only the parts that the cache doesn't have yet. `create` then takes the image with the digest in the server's answer, and no other, from its own cache, so run both with the same `HOME`. Starting this image without the server, or offline, doesn't work yet. On Linux, it doesn't start at all yet, because the server can't store the token there.
 
 When standard error is a terminal, a line there says `The afakt server is downloading the image.`, also when the cache has the whole image. The server's download doesn't show progress.
 

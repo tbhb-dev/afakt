@@ -40,7 +40,7 @@ afakt workload delete --local ID
 
 A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, or [afakt's private image](afakt-workload-create.1.md#afakts-private-image). In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, a workload from `create` keeps running until you delete it, while `run --image` runs the image's own command. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
-Workloads run on macOS only, and every command requires `--local`. No worker takes part. A workload with an LLM profile needs the [afakt server](afakt-server-start.1.md) for its model requests. A start from afakt's private image needs it too, to download the image and to check who signed it. Other workloads don't use the server.
+Workloads run on macOS and on Linux amd64. Every command requires `--local`, and `--llm-profile` is available on macOS with the [afakt server](afakt-server-start.1.md). No worker takes part. A start from afakt's private image needs the server too, to download the image and to check who signed it. Other workloads don't use the server.
 
 Inside the container:
 
@@ -57,7 +57,7 @@ Files
 : `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. Without `--repo`, a new workload has an empty `/workspace`. Deleting the workload deletes its files.
 
 Network
-: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your Mac and to private networks fail, and no other computer can connect to the command. Pass `--allow-private ADDRESS:PORT` to [`create`](afakt-workload-create.1.md#options) or [`run`](afakt-workload-run.1.md#options) to let one workload connect to a specific private IPv4 address and port (RFC 1918), except the Mac's own addresses. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your Mac. It takes your Mac's routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
+: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your computer and to private networks fail. No other computer can connect to the command. Pass `--allow-private ADDRESS:PORT` to [`create`](afakt-workload-create.1.md#options) or [`run`](afakt-workload-run.1.md#options) to let one workload connect to a specific private IPv4 address and port (RFC 1918), except your computer's own addresses. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your computer and uses its routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
 
   Programs in a workload can send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) there to any public server, such as your files in `/workspace` and what you type. afakt doesn't check what they send.
 
@@ -76,7 +76,7 @@ Model
 
   With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
 
-When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
+The workload enters the `exited` state when the main process ends. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. After a restart, the workload keeps its `exited` state and exit status.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
@@ -97,7 +97,7 @@ The program that runs a workload's virtual machine is its supervisor. It stops t
 : Open an interactive shell in a workload.
 
 [`afakt workload list`](afakt-workload-list.1.md)
-: List the workloads on this Mac.
+: List the workloads on this computer.
 
 [`afakt workload view`](afakt-workload-view.1.md)
 : Show one workload in detail.
@@ -158,6 +158,10 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
+
+On Linux, the templates are in `$XDG_DATA_HOME/afakt/workloads/`, and workload state is in `$XDG_DATA_HOME/afakt/local/`. Logs go to `$XDG_STATE_HOME/afakt/`, and downloads go to `$XDG_CACHE_HOME/afakt/`. The socket is under `$XDG_RUNTIME_DIR/afakt/`, or `$XDG_STATE_HOME/afakt/run/` if there is no runtime directory. Your own assets folder keeps the workload state and logs in its `local/` subfolder.
+
+Linux needs the pinned static `cloud-hypervisor` beside `afakt-workload`, access to `/dev/kvm`, Bubblewrap with user namespaces, and Landlock ABI 8. The cache and workload data must share a file system.
 
 ## Before you upgrade on macOS
 

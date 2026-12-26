@@ -15,9 +15,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageUnsigned"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageUnsigned"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/releasebundle_test.go#TestImageSignature"
     shows: stand-in
@@ -30,7 +30,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchPrivate, naming]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [PullImage, pullFailure]
   - file: internal/adapter/outbound/vmimage/image.go
     names: [checkSigner, ErrSignatureGone, ErrTooManySignatures]

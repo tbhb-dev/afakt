@@ -338,7 +338,7 @@ func (from source) fetchPrivate(
 	ctx context.Context, layout, image, reference string,
 ) (string, error) {
 	if from.pull == nil {
-		return "", fmt.Errorf("%s: only a command on a Mac can start this image: %w",
+		return "", fmt.Errorf("%s: only afakt workload create and run can start this image: %w",
 			image, workload.ErrUnsupported)
 	}
 
@@ -379,7 +379,7 @@ func (from source) fetchCached(ctx context.Context, layout, image, _ string) (st
 
 	digest, err := fetcher.Image(ctx, image, runtime.GOARCH, layout)
 	if errors.Is(err, vmimage.ErrNotCached) {
-		return "", fmt.Errorf("%s: the image isn't in this Mac's cache, %s: %w",
+		return "", fmt.Errorf("%s: the image isn't in this computer's cache, %s: %w",
 			image, fetcher.Cache, err)
 	}
 

@@ -20,7 +20,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/attend_test.go#TestAttachedCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestRunMain"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestRunMain"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
@@ -29,7 +29,7 @@ x-afakt-code:
     names: [Launch, conclude]
   - file: internal/bootstrap/localworkload/attend.go
     names: [attendHeadless]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [RunMain]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
