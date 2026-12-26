@@ -300,7 +300,7 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
 | The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` (proposed) |
-| The user has no systemd manager | With `--local`, the workload runs, and `afakt` prints `no memory or task limit` at each start. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
+| The user has no systemd manager | With `--local`, the workload runs. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
 
 ## What it doesn't stop
 
@@ -343,7 +343,7 @@ The driver links to the initrd that has the guest's key. When the guest has sign
 
 - **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. The supervisor starts it for each local workload.
 - **`afakt-workload check` doesn't exist yet.**
-- **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
+- **There's no systemd unit and no cgroup.** The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.
 - **The driver has no use for the API socket yet,** because all disks are there at boot.
 - **There's no proxy.** The supervisor reads the guest's messages itself.
