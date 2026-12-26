@@ -5,6 +5,7 @@ package update
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -22,31 +23,25 @@ type Schedule interface {
 const Interval = 5 * time.Minute
 
 // EnableUpdater lets the system run afaktup update from now on. It returns what a
-// person has to know or do, if anything.
+// person has to know or do, if anything. It refuses without both afakt and
+// afaktup, because each run would fail with nobody there to see it.
 func (u Updater) EnableUpdater(ctx context.Context) (string, error) {
-	updater, err := u.Programs.Updater()
-	if err == nil && updater == "" {
+	current, updater, err := u.linked()
+	if err == nil && (current == "" || updater == "") {
 		err = ErrNotInstalled
-	}
-
-	var note string
-	if err == nil {
-		note, err = u.Schedule.Enable(ctx)
 	}
 
 	if err != nil {
 		return "", fmt.Errorf("enable the updater: %w", err)
 	}
 
-	return note, nil
+	// The schedule's error already says what failed.
+	note, err := u.Schedule.Enable(ctx)
+
+	return note, errors.Join(err)
 }
 
 // DisableUpdater ends that. It never has a note.
 func (u Updater) DisableUpdater(ctx context.Context) (string, error) {
-	err := u.Schedule.Disable(ctx)
-	if err != nil {
-		return "", fmt.Errorf("disable the updater: %w", err)
-	}
-
-	return "", nil
+	return "", errors.Join(u.Schedule.Disable(ctx))
 }

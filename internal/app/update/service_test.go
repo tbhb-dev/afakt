@@ -19,19 +19,31 @@ func TestEnableUpdater(t *testing.T) {
 		t.Errorf("enable: %q, %v", note, err)
 	}
 
-	host := newHost("", "")
-
-	_, err = on(host).EnableUpdater(t.Context())
-	if !errors.Is(err, update.ErrNotInstalled) || slices.Contains(host.calls, "enable") {
-		t.Errorf("before the install: %v, %v", host.calls, err)
+	// Without either program, every run would fail.
+	for _, host := range []*host{newHost("", ""), newHost("", "v1"), newHost("v1", "")} {
+		_, err = on(host).EnableUpdater(t.Context())
+		if !errors.Is(err, update.ErrNotInstalled) || slices.Contains(host.calls, "enable") {
+			t.Errorf("half installed: %v, %v", host.calls, err)
+		}
 	}
 
-	host = newHost("v1", "v1")
-	host.failAt = updater
+	for _, link := range []string{current, updater} {
+		host := newHost("v1", "v1")
+		host.failAt = link
 
+		_, err = on(host).EnableUpdater(t.Context())
+		if !errors.Is(err, errFake) || slices.Contains(host.calls, "enable") {
+			t.Errorf("unreadable %s: %v, %v", link, host.calls, err)
+		}
+	}
+
+	host := newHost("v1", "v1")
+	host.failAt = "enable"
+
+	// The schedule names the operation, so nothing goes before its error.
 	_, err = on(host).EnableUpdater(t.Context())
-	if !errors.Is(err, errFake) || slices.Contains(host.calls, "enable") {
-		t.Errorf("unreadable updater: %v, %v", host.calls, err)
+	if err == nil || err.Error() != errFake.Error() {
+		t.Errorf("refused: %v", err)
 	}
 }
 
@@ -42,7 +54,7 @@ func TestDisableUpdater(t *testing.T) {
 	host.failAt = "disable"
 
 	note, err := on(host).DisableUpdater(t.Context())
-	if !errors.Is(err, errFake) || note != "" {
+	if err == nil || err.Error() != errFake.Error() || note != "" {
 		t.Errorf("disable: %q, %v", note, err)
 	}
 
