@@ -68,7 +68,7 @@ The error names `afakt-server` or `afakt-workload`, then says `is missing from` 
 
 It starts nothing. It doesn't look for the program elsewhere, because that one could be from another version.
 
-The rules for unattended updates are in place, but no command starts them yet. They try a release that failed again after 10, 20, 40, and then every 60 minutes, without downloading a version that's already there. A newer release doesn't wait.
+`afaktup update` makes one attempt, and `afaktup service enable updater` runs it every five minutes where the system has a driver (today on a Mac). Updates try a release that failed again after 10, 20, 40, and then every 60 minutes, without downloading a version that's already there. A newer release doesn't wait.
 
 ### What to do
 

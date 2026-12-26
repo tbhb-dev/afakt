@@ -81,12 +81,29 @@ func (i Installation) command(name, link string) command {
 	return command{filepath.Join(i.Commands, file), filepath.Join(i.Root, link, file)}
 }
 
+func (i Installation) commands() []command {
+	return []command{i.command("afakt", Current), i.command("afaktup", Updater)}
+}
+
+// Command returns the path in the version that name's link follows. It stays the
+// same through updates.
+func (i Installation) Command(name string) string {
+	file := i.driver.Executable(name)
+	for _, command := range i.commands() {
+		if filepath.Base(command.link) == file {
+			return command.target
+		}
+	}
+
+	return ""
+}
+
 // Foreign returns the paths of the commands where something else is in the way: a
 // file, a folder, or a link that leads elsewhere.
 func (i Installation) Foreign() []string {
 	var found []string
 
-	for _, command := range []command{i.command("afakt", Current), i.command("afaktup", Updater)} {
+	for _, command := range i.commands() {
 		target, err := os.Readlink(command.link)
 		if target != command.target && !errors.Is(err, os.ErrNotExist) {
 			found = append(found, command.link)

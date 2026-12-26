@@ -56,33 +56,17 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	}
 
 	notice := func(text string) { _, _ = fmt.Fprintln(stderr, text) }
+	// Only a command that needs the environment reads it.
+	connect := func() (update.Updater, error) {
+		return afaktup.New(options.Source, os.LookupEnv, notice)
+	}
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
-		Check: func(ctx context.Context) (update.Status, error) {
-			// Only a command that needs the environment reads it.
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
-			if err != nil {
-				return update.Status{}, errors.Join(err)
-			}
-
-			return updater.Check(ctx)
-		},
-		Install: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
-			if err != nil {
-				return "", errors.Join(err)
-			}
-
-			return updater.Install(ctx)
-		},
-		Update: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
-			if err != nil {
-				return "", errors.Join(err)
-			}
-
-			return updater.Update(ctx)
-		},
+		Check:          with(connect, update.Updater.Check),
+		Install:        with(connect, update.Updater.Install),
+		Update:         with(connect, update.Updater.Update),
+		EnableUpdater:  with(connect, update.Updater.EnableUpdater),
+		DisableUpdater: with(connect, update.Updater.DisableUpdater),
 	})
 	cmd.SetArgs(append([]string{}, args...))
 
@@ -93,4 +77,19 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	}
 
 	return cmdutil.Exit(err, stderr, mode)
+}
+
+func with[T any](
+	connect func() (update.Updater, error), call func(update.Updater, context.Context) (T, error),
+) func(context.Context) (T, error) {
+	return func(ctx context.Context) (T, error) {
+		updater, err := connect()
+		if err != nil {
+			var zero T
+
+			return zero, errors.Join(err)
+		}
+
+		return call(updater, ctx)
+	}
 }

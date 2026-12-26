@@ -11,3 +11,18 @@
   rule: ../WordList.yml
   input: Place the alarm badge above the plot.
   want: ''
+
+- name: flags disable in a sentence
+  rule: ../WordList.yml
+  input: This will disable the job.
+  contains: project.WordList
+
+- name: flags disable after another service
+  rule: ../WordList.yml
+  input: Ask the service to disable it.
+  contains: project.WordList
+
+- name: passes the name of a command
+  rule: ../WordList.yml
+  input: The page is about afaktup-service-disable(1).
+  want: ''

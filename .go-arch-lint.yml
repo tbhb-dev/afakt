@@ -76,6 +76,9 @@ components:
   afaktup_factory: {in: internal/cmd/afaktup/factory}
   afaktup_check: {in: internal/cmd/afaktup/check}
   afaktup_install: {in: internal/cmd/afaktup/install}
+  afaktup_service: {in: internal/cmd/afaktup/service}
+  afaktup_service_disable: {in: internal/cmd/afaktup/service/disable}
+  afaktup_service_enable: {in: internal/cmd/afaktup/service/enable}
   afaktup_update: {in: internal/cmd/afaktup/update}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
@@ -547,12 +550,17 @@ deps:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, app, boot_afaktup, cmdutil, out_releasetest,
                   s_program]
   afaktup_root:
-    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_update, afaktup_version,
-                  cmdutil, cmdutiltest]
+    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_service,
+                  afaktup_update, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
   afaktup_factory: {mayDependOn: [afaktup_factory, app]}
   afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app, cmdutil], canUse: [cobra]}
   afaktup_install: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service:
+    mayDependOn: [afaktup_factory, afaktup_service_disable, afaktup_service_enable, cmdutil]
+    canUse: [cobra]
+  afaktup_service_disable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service_enable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_update: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e: {mayDependOn: [driver_programs_host, out_releasetest, s_testkit], canUse: [testscript]}
@@ -571,8 +579,9 @@ deps:
                   out_storetest]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
-    mayDependOn: [app, driver_programs, driver_programs_host, drv_files, drv_files_host, out_bundlefetch,
-                  out_installation, out_releasebundle, out_releasefeed, out_releaselist]
+    mayDependOn: [app, driver_programs, driver_programs_host, driver_service, driver_service_host, drv_files,
+                  drv_files_host, out_bundlefetch, out_installation, out_releasebundle, out_releasefeed,
+                  out_releaselist]
     canUse: [semver]
   boot_workload:
     mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, drv_hypervisor,
