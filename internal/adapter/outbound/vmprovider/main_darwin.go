@@ -15,11 +15,14 @@ import (
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
-	followDelay = time.Second // Between two tries of a signal or of a record.
+	clientLifeFD = 4           // The first file after the owner lock.
+	followDelay  = time.Second // Between two tries of a signal or of a record.
 	// disconnectGrace is what a main process has to end after TERM once the
 	// command that waits for it is gone.
 	disconnectGrace = 10 * time.Second
@@ -72,6 +75,20 @@ func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *a
 			stopping.request(true, nil)
 		}
 	}, stopping.stop), discard
+}
+
+// discardLocal runs after the socket is closed.
+//
+//coverage:ignore Only a supervisor process cleans up an abandoned run.
+func discardLocal(discard *atomic.Bool, dir, log, socket string) {
+	if !discard.Load() {
+		return
+	}
+
+	err := removeLocal(dir, log, socket)
+	if err != nil {
+		slog.Error("workload files not deleted", "folder", dir, "reason", err)
+	}
 }
 
 // start reports whether the main process may start. It says so once.
@@ -140,6 +157,40 @@ func sender(guest session) sendFunc {
 	}
 }
 
+// finishGuest runs the signed-in guest under its own lifetime. bootErr still
+// reports whether the boot was canceled before the room opened.
+type finishGuest func(machine port.VM, guest session, exit mainExit, bootErr func() error) error
+
+func (plan boot) finish(room *reception, attached attachment, stopping *halt) finishGuest {
+	hasClient := plan.Client != nil
+
+	first := workload.Terminate
+	if plan.Spec.Streams.Terminal != "" {
+		first = workload.Hangup
+	}
+
+	return func(machine port.VM, guest session, exit mainExit, bootErr func() error) error {
+		if hasClient {
+			go attached.abandon(first, sender(guest), exit.ended)
+		}
+
+		router, err := control.NewRouter(guest, slog.Default())
+		room.router = router
+
+		if err == nil {
+			err = bootErr()
+		}
+
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		close(room.ready)
+
+		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
+	}
+}
+
 // mainExit passes on how the main process ended.
 type mainExit struct {
 	ended chan struct{} // Closes when it has.
@@ -153,6 +204,7 @@ func newMainExit() mainExit {
 // report takes the exit code, once, and never waits.
 func (m mainExit) report(code int) {
 	m.code <- code
+
 	close(m.ended)
 }
 
