@@ -24,7 +24,6 @@ go_library(
         "serverstatus.go",
         "vmdriver.go",
         "vmprovider.go",
-        "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
