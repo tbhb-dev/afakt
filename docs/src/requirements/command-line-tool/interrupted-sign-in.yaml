@@ -24,4 +24,4 @@ x-afakt-verification:
   server-ends:
     method: test
     level: part
-    shows: While it saves the token, the server ends. This message has the same words.
+    shows: While it saves the token, the server ends. A message says that the server may have the token, and has a command that uses it.

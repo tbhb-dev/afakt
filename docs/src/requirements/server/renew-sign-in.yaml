@@ -23,10 +23,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: While the sign-in ends, two workloads send requests at the same moment. The provider gets one request to renew it.
-  crash-after-saving:
+  crash-with-new-sign-in:
     method: test
     level: part
-    shows: The server saves the new sign-in and ends at once. After the restart, a model request works with it.
+    shows: Something kills the server at each step after the provider's tool or the server has written the new sign-in to a disk. After each restart, a model request works.
   crash-before-saving:
     method: test
     level: part

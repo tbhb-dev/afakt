@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maqwwttee8yrvqwzms7jza9m
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a model provider refuses a new sign-in
+  if: a model provider refuses a new sign-in, or doesn't answer while the server checks it
   system: server
-  shall: save nothing, and say that the provider refused it
+  shall: save nothing, and say which of the two happened
 x-afakt-reason: A bad token would otherwise show up only when an agent fails with it.
 x-afakt-relations:
   derived-from:
@@ -22,7 +22,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: During the check, the provider doesn't answer. The server saves nothing, and the error says that the check failed.
-  unchecked:
-    method: test
-    level: part
-    shows: A provider has no way to check a sign-in. The command says that the server has saved this one as unchecked.
