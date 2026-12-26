@@ -104,7 +104,7 @@ x-afakt-rules:
     reason: A narrow interface keeps the fake focused on the consumer's needs.
     verification:
       - method: inspection
-        shows: For each interface that a test fakes, its declaration is in the consuming package or, for a port, in `internal/domain/port`. Each method has a caller in a consuming package.
+        shows: The consuming package or, for a port, `internal/domain/port` declares each interface that a test fakes, and each method has a caller in a consuming package.
   go-testing-015:
     level: must
     rule: Keep a hand-written fake in the consumer's `_test.go` until another consumer needs it.
@@ -208,7 +208,7 @@ x-afakt-rules:
     reason: A split can hide that the consumer does all its work with the same dependency.
     verification:
       - method: inspection
-        shows: For each pair of interfaces that a consumer receives together, production wiring or test setup shows a case where it receives different values. The pull request gives a reason beyond lowering the method count for each new split.
+        shows: Each pair of separate interfaces that a consumer receives together gets different values in at least one case in production wiring or test setup, and the pull request gives a reason beyond lowering the method count for each new split.
 x-afakt-retired-rules:
   - go-testing-016
 x-afakt-exceptions:
