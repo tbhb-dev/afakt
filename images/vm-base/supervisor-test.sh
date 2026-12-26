@@ -13,6 +13,7 @@ cli=${5:?afakt command-line tool}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
+dir=$(cd "$dir" && pwd -P)
 volume=$dir/volume
 
 # Print the PIDs of the processes that run one executable of this directory.
@@ -80,11 +81,11 @@ trap 'exit 143' TERM
 # Fill a folder with all that a workload boots from, and with the VM image in a
 # file of the inputs. People boot the pinned one too.
 prepare() {
-  local digest
+  local oci=${3:-oci} digest
   tar -C "$1" -xf "$inputs/$2"
   (cd "$1" && shasum -a 256 -c SHA256SUMS)
   cp "$inputs/workspace.ext4" "$1/workspace.ext4"
-  cp -R "$inputs/oci" "$1/oci"
+  cp -R "$inputs/$oci" "$1/oci"
   mkfile -n 2g "$1/scratch"
   # crane writes the selected platform manifest into the OCI layout index.
   digest=$(jq -er '.manifests | select(length == 1) | .[0].digest' "$1/oci/index.json")
@@ -127,14 +128,14 @@ workload() {
 # --rm deletes the workload and ends its supervisor, which can take a moment.
 # A workload that didn't start leaves its log behind, which is meant to stay.
 cleaned() {
-  local folder=${1:-$assets} attempt left
+  local folder=${1:-$assets/local} attempt left
   for ((attempt = 0; attempt < 50; attempt++)); do
-    left=$(find "$folder/local" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
+    left=$(find "$folder" -mindepth 1 -maxdepth 1 \! -name '*.failed.log' || true)
     left+=$(running afakt-workload)
     [[ -n $left ]] || return 0
     sleep 0.1
   done
-  echo "afakt left $left in $folder/local" >&2
+  echo "afakt left $left in $folder" >&2
   status=1
 }
 # afakt refuses to start a workload below 10 GiB, so show what this Mac has.
@@ -193,6 +194,83 @@ starts_in_workspace() {
 starts_in_workspace
 cleaned
 
+# Print each file of a folder, with its mode, time, link target and content.
+snapshot() (
+  cd "$1"
+  find . -print0 | sort -z | xargs -0 /usr/bin/stat -f '%N %Sp %m %Y'
+  find . -type f -print0 | sort -z | xargs -0 shasum -a 256
+)
+
+# create --repo copies the checked-out commit into a real workload. Boot both
+# cases from prepared assets, with an empty HOME and config file to keep this
+# Mac's settings out: oci-git is the default image, and oci (golang on Alpine)
+# has sh and no Git.
+copies_repository() {
+  local -x HOME=$dir/home XDG_CONFIG_HOME='' AFAKT_STORAGE_ASSETS=$dir/with-git AFAKT_CONFIG=$dir/config.toml
+  local repo=$dir/home/repo state=$dir/with-git/local
+  local id got=0 before after out want changed
+  mkdir -p "$repo/nested/deeper" "$AFAKT_STORAGE_ASSETS"
+  prepare "$AFAKT_STORAGE_ASSETS" pinned.tar oci-git
+  : >"$AFAKT_CONFIG"
+  echo committed >"$repo/nested/deeper/file"
+  printf '#!/bin/sh\necho ran\n' >"$repo/program"
+  chmod +x "$repo/program"
+  ln -s nested/deeper/file "$repo/link"
+  git init -q "$repo"
+  git -C "$repo" add .
+  git -C "$repo" -c user.name=test -c user.email=test@afakt.internal commit -qm files
+  echo secret >"$repo/nested/uncommitted"
+  before=$(snapshot "$repo")
+
+  if ! id=$(cd "$repo/nested" && "$dir/afakt" workload create --local --repo . \
+    </dev/null 2>"$dir/err"); then
+    echo "afakt workload create --repo: $(<"$dir/err")" >&2
+    status=1
+    return
+  fi
+  want=$'/workspace\n./link\n./nested/deeper/file\n./program\ncommitted\nran'
+  out=$("$dir/afakt" workload exec --local "$id" -- sh -c \
+    'pwd && find . -path ./.git -prune -o ! -type d -print | sort && cat link && ./program' \
+    </dev/null 2>"$dir/err") || got=$?
+  if [[ $got != 0 || $out != "$want" ]]; then
+    printf 'in the copy: status %s, output "%s", errors "%s"\n' "$got" "$out" "$(<"$dir/err")" >&2
+    status=1
+  fi
+  "$dir/afakt" workload exec --local "$id" -- sh -c \
+    'echo changed >nested/deeper/file && rm program' </dev/null || status=1
+  changed=$("$dir/afakt" workload exec --local "$id" -- sh -c 'cat link && ls' </dev/null) || status=1
+  if [[ $changed != $'changed\nlink\nnested' ]]; then
+    echo "after a change in the copy: \"$changed\"" >&2
+    status=1
+  fi
+  after=$(snapshot "$repo")
+  if ! diff <(echo "$before") <(echo "$after") >&2; then
+    echo 'create --repo changed the repository' >&2
+    status=1
+  fi
+  "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  [[ -d $state ]] || status=1
+  cleaned "$state"
+  echo 'afakt workload create --repo: copied'
+
+  got=0
+  (cd "$repo" && exec env AFAKT_STORAGE_ASSETS="$assets" \
+    "$dir/afakt" workload create --local --repo .) \
+    </dev/null >"$dir/out" 2>"$dir/err" || got=$?
+  out=$(<"$dir/out")
+  if [[ $got != 1 || -n $out || $(<"$dir/err") != *'--repo needs an image with sh and git'* ]]; then
+    printf 'afakt workload create --repo without git: status %s, output "%s", errors "%s"\n' \
+      "$got" "$out" "$(<"$dir/err")" >&2
+    status=1
+    # A workload that was made after all mustn't keep running.
+    [[ -z $out ]] || env AFAKT_STORAGE_ASSETS="$assets" \
+      "$dir/afakt" workload delete --local "$out" </dev/null || true
+  fi
+  cleaned "$assets/local"
+  echo "afakt workload create --repo without git: status $got"
+}
+copies_repository
+
 # Put one more step in front of the init's last one, as boot.sh does.
 change_init() (
   cd "$1"
@@ -243,7 +321,7 @@ panicked() {
   if [[ $got != 125 || $out != "$output" || ! $err =~ $pattern ]]; then
     status=1
   fi
-  cleaned "$folder"
+  cleaned "$folder/local"
 }
 
 # The end of process 1 panics the guest's kernel. Early, it ends before the guest
