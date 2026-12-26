@@ -1063,6 +1063,160 @@ func TestSilentWorkload(t *testing.T) {
 	}
 }
 
+// Once the command has ended, exec and shell say so from the record, and dial
+// nothing. A command that ends while they wait for an answer is named too.
+func TestExecAfterExit(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+
+	dir, listener, _ := heldSocket(t)
+	record := filepath.Join(dir, "exited")
+	silent := Workloads{answerWait: 100 * time.Millisecond}
+	refused := func(command string, err error) {
+		t.Helper()
+
+		if !errors.Is(err, workload.ErrStopped) ||
+			!strings.Contains(err.Error(), "has ended with status 3") {
+			t.Fatalf("%s: %v", command, err)
+		}
+	}
+
+	err := os.WriteFile(record, []byte("3"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, execErr := silent.Exec(t.Context(), "held", []string{"ls"}, nil, io.Discard, io.Discard)
+	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
+
+	refused("exec", execErr)
+	refused("shell", shellErr)
+
+	unix, ok := listener.(*net.UnixListener)
+	if !ok || unix.SetDeadline(time.Now().Add(100*time.Millisecond)) != nil ||
+		os.Remove(record) != nil {
+		t.Fatal("can't look for a connection")
+	}
+
+	conn, err := listener.Accept()
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("a connection after the exit:", conn, err)
+	}
+
+	err = unix.SetDeadline(time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			t.Cleanup(func() { _ = conn.Close() })
+
+			_ = os.WriteFile(record, []byte("3"), 0o600)
+		}
+	}()
+
+	_, execErr = silent.Exec(t.Context(), "held", []string{"ls"}, nil, io.Discard, io.Discard)
+	refused("exec during the exit", execErr)
+}
+
+// TestExitStopsVM runs commands in real guests without --rm. Each VM ends with its
+// command, with a terminal or without, and the files stay.
+func TestExitStopsVM(t *testing.T) {
+	assets := os.Getenv("AFAKT_VZ_TEST")
+	if assets == "" {
+		t.Skip("requires prepared VM assets")
+	}
+
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+	installSupervisor(t, assets)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+
+	var workloads Workloads
+
+	for _, terminal := range []string{"", "xterm", "create"} {
+		var (
+			run            workload.LocalRun
+			stdout, stderr bytes.Buffer
+		)
+
+		run.Command = []string{"sh", "-c", "echo out; echo kept >/workspace/kept; exit 3"}
+
+		var (
+			workloadID string
+			code       = 3
+			err        error
+		)
+
+		if terminal == "create" {
+			workloadID, err = workloads.Create(ctx, run.Options, run.Command, io.Discard)
+		} else {
+			run.Streams = workload.Streams{Terminal: terminal, Input: terminal != ""}
+			code, err = workloads.Run(ctx, run, strings.NewReader(""), &stdout, &stderr)
+			workloadID, _, _ = strings.Cut(stderr.String(), "\n")
+
+			if !strings.HasPrefix(stdout.String(), "out") {
+				t.Fatalf("output: %q", stdout.String())
+			}
+		}
+
+		if err != nil || code != 3 {
+			t.Fatalf("%q: %d, %v, %q", terminal, code, err, stderr.String())
+		}
+
+		stopped(t, workloadID)
+
+		_, execErr := workloads.Exec(ctx, workloadID, []string{"ls"}, nil, io.Discard, io.Discard)
+		view, err := workloads.View(ctx, workloadID)
+
+		if err != nil || view.State != workload.LocalExited || view.ExitCode == nil ||
+			*view.ExitCode != 3 || len(view.Disks) == 0 || !errors.Is(execErr, workload.ErrStopped) {
+			t.Fatalf("%q: %+v, %v, exec: %v", terminal, view, err, execErr)
+		}
+
+		err = workloads.Delete(ctx, workloadID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// stopped waits for the supervisor of the workload to end, and with it its VM,
+// and expects a shutdown that saved.
+func stopped(t *testing.T, workloadID string) {
+	t.Helper()
+
+	local, err := provider(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for began := time.Now(); ; time.Sleep(recordPoll) {
+		lost, err := local.Lost(workloadID)
+		if err != nil || time.Since(began) > time.Minute {
+			t.Fatalf("the supervisor of %s goes on: %v", workloadID, err)
+		}
+
+		if lost {
+			break
+		}
+	}
+
+	view, err := local.View(workloadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log, err := os.ReadFile(view.Log)
+	if err != nil || strings.Contains(string(log), "save:") {
+		t.Fatalf("no confirmed save: %v\n%s", err, log)
+	}
+
+	t.Log("stopped", workloadID)
+}
+
 // A locked disk fails the deletion of a running workload. The error names the
 // command that deletes the rest, and that command then works.
 func TestDeleteLockedDisk(t *testing.T) {

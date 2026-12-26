@@ -121,7 +121,7 @@ func TestSuperviseEnds(t *testing.T) {
 
 			got := ""
 
-			err := supervise(vm, guest, stopping, pingEvery, &log)
+			err := supervise(vm, guest, stopping, nil, pingEvery, &log)
 			if err != nil {
 				got = err.Error()
 			}
@@ -145,7 +145,7 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 		close(guest.ended)
 		vm.exited <- workload.VMExit{Status: -1, Reason: workload.VMFailed}
 
-		err := supervise(vm, guest, newHalt(), pingEvery, io.Discard)
+		err := supervise(vm, guest, newHalt(), nil, pingEvery, io.Discard)
 		if !errors.Is(err, errEnded) || !errors.Is(err, errVMFailed) {
 			t.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func TestStopDuringBoot(t *testing.T) {
 
 						close(room.ready)
 
-						return supervise(vm, guestThat(test.save), stopping, pingEvery, io.Discard)
+						return supervise(vm, guestThat(test.save), stopping, nil, pingEvery, io.Discard)
 					})
 				}()
 

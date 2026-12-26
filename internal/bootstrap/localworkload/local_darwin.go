@@ -453,36 +453,46 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// enter finds a live workload whose main process hasn't ended. It gives a silent
-// one until limit to answer, or until answerWait without a limit. The guest starts
-// commands in the workspace.
+// enter finds a live workload whose main process hasn't ended: after that end, the
+// exit record says enough, and nothing asks a guest. It gives a silent one until
+// limit to answer, or until answerWait without a limit. The guest starts commands
+// in the workspace.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
-	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
-	if err != nil {
-		return nil, err
-	}
-
 	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	status, ended, err := local.Exited(workloadID)
+	err = hasEnded(local, workloadID)
 	if err != nil {
-		return nil, errors.Join(err)
+		return nil, err
 	}
 
-	if ended {
-		return nil, hasEnded(workloadID, status)
+	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
+
+	// The command can end while live waits for the guest.
+	ended := hasEnded(local, workloadID)
+	if ended != nil {
+		return nil, ended
+	}
+
+	if err != nil {
+		return nil, err
 	}
 
 	// Await in live needs the provider's own type, so this comes last.
 	return workspaceGuest{Guest: guest}, nil
 }
 
-func hasEnded(workloadID string, status int) error {
+// hasEnded refuses a workload whose exit record says that its command has ended.
+func hasEnded(local vmprovider.Provider, workloadID string) error {
+	status, ended, err := local.Exited(workloadID)
+	if err != nil || !ended {
+		return errors.Join(err)
+	}
+
 	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
 		workloadID, status, workload.ErrStopped)
 }
@@ -495,11 +505,6 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if lost {
-		status, ended, _ := local.Exited(workloadID)
-		if ended {
-			return nil, hasEnded(workloadID, status)
-		}
-
 		cause := "its supervisor is gone"
 
 		reason := local.EndReason(workloadID)

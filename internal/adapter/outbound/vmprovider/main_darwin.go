@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -156,9 +157,9 @@ func (m mainExit) report(code int) {
 	close(m.ended)
 }
 
-// keep records the exit code in dir. over closes when no report can come anymore,
-// and one that has come by then still counts.
-func (m mainExit) keep(over <-chan struct{}, dir string) {
+// keep records the exit code in dir, and then calls recorded. over closes when no
+// report can come anymore, and one that has come by then still counts.
+func (m mainExit) keep(over <-chan struct{}, dir string, recorded func()) {
 	select {
 	case <-m.ended:
 	case <-over:
@@ -166,19 +167,22 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 
 	select {
 	case code := <-m.code:
-		keepExit(over, dir, code)
+		if keepExit(over, dir, code) {
+			recorded()
+		}
 	default:
 	}
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
 // full disk, it tries again until it works, and a last time once over has closed.
-func keepExit(over <-chan struct{}, dir string, status int) {
+// It reports whether the status is there.
+func keepExit(over <-chan struct{}, dir string, status int) bool {
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
 		if err == nil || last {
-			return
+			return err == nil
 		}
 
 		if !logged { // The log is on the same disk.
@@ -190,6 +194,32 @@ func keepExit(over <-chan struct{}, dir string, status int) {
 			last = true
 		case <-time.After(followDelay):
 		}
+	}
+}
+
+// ending says when the main process's end stops the VM: its status is recorded,
+// and no command has a connection open, so each one's output has left the guest.
+type ending struct {
+	mu       sync.Mutex
+	open     int // Connections of commands.
+	recorded bool
+	over     bool
+	due      chan struct{} // Closes once the VM can stop, and stays closed.
+}
+
+func newEnding() *ending { return &ending{due: make(chan struct{})} }
+
+// note adds to the open connections, and hears that the status is recorded.
+func (e *ending) note(opened int, recorded bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	e.open += opened
+	e.recorded = e.recorded || recorded
+
+	if e.recorded && e.open == 0 && !e.over {
+		e.over = true
+		close(e.due)
 	}
 }
 

@@ -196,11 +196,12 @@ type reception struct {
 	ready    chan struct{} // Closes once router is there.
 	router   *control.Router
 	signedIn atomic.Bool // From here on, user code may run.
+	ending   *ending
 }
 
 func newReception() *reception {
 	room := new(reception)
-	room.ready = make(chan struct{})
+	room.ready, room.ending = make(chan struct{}), newEnding()
 
 	return room
 }
@@ -212,6 +213,9 @@ func (r *reception) serve(stopped context.Context, conn net.Conn) {
 	defer cancel()
 
 	go watchHangup(ctx, conn, cancel)
+
+	r.ending.note(1, false)
+	defer r.ending.note(-1, false)
 
 	select {
 	case <-r.ready:
@@ -307,7 +311,10 @@ func (plan *boot) run(
 
 	exit, over, kept := newMainExit(), make(chan struct{}), make(chan struct{})
 
-	go func() { defer close(kept); exit.keep(over, ".") }()
+	go func() {
+		defer close(kept)
+		exit.keep(over, ".", func() { room.ending.note(0, true) })
+	}()
 	defer func() { close(over); <-kept }() // After the guest's last report.
 
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -363,7 +370,7 @@ func (plan *boot) run(
 
 	close(room.ready)
 
-	return supervise(vm, guest, stopping, pingEvery, os.Stderr)
+	return supervise(vm, guest, stopping, room.ending.due, pingEvery, os.Stderr)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and
@@ -478,11 +485,12 @@ func (h *halt) settle(saved bool) {
 	h.replies.Wait()
 }
 
-// supervise ends the VM when someone asks, when the VM has ended by itself, or
-// when the guest closes its end. A silent guest only gets a line in the log. An
-// end that nobody asked for returns [errEnded] with the reason.
+// supervise ends the VM when someone asks, when the workload's command has ended
+// and done closes, when the VM has ended by itself, or when the guest closes its
+// end. A silent guest only gets a line in the log. An end that nobody asked for
+// returns [errEnded] with the reason.
 func supervise(
-	vm port.VM, guest session, stopping *halt,
+	vm port.VM, guest session, stopping *halt, done <-chan struct{},
 	every time.Duration, log io.Writer,
 ) error {
 	watching, unwatch := context.WithCancel(context.Background())
@@ -490,7 +498,7 @@ func supervise(
 
 	go guest.Watch(watching, every, log)
 
-	why, exit, ended := awaitReason(vm.Exited(), guest, stopping)
+	why, exit, ended := awaitReason(vm.Exited(), guest, stopping, done)
 	if why != nil {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
 		stopping.force()
@@ -541,12 +549,14 @@ func supervise(
 	return errors.Join(err)
 }
 
-// awaitReason waits for a reason to end the VM. It returns nil for a request,
-// and keeps the VM's exit value if the VM ended by itself.
+// awaitReason waits for a reason to end the VM. It returns nil for a request and
+// for the end of the command, and keeps the VM's exit value if it ended by itself.
 func awaitReason(
-	exited <-chan workload.VMExit, guest session, stopping *halt,
+	exited <-chan workload.VMExit, guest session, stopping *halt, done <-chan struct{},
 ) (error, workload.VMExit, bool) {
 	select {
+	case <-done:
+		return nil, workload.VMExit{}, false
 	case <-stopping.stopped.Done():
 		return nil, workload.VMExit{}, false
 	case <-guest.Ended():

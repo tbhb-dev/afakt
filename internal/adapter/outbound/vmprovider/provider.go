@@ -98,6 +98,7 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
 	left      error       // Why files stayed. Set before done closes.
+	detached  bool        // Of create: no command waits for the main process.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -123,7 +124,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle := new(guest)
 	handle.dir = dir
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
-	handle.owner = spec.Owner
+	handle.owner, handle.detached = spec.Owner, p.client == nil
 	handle.done = make(chan struct{})
 
 	err = os.Mkdir(dir, privateDir)
@@ -304,6 +305,10 @@ func (handle *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-handle.done:
+			if handle.ran() {
+				return nil // The command ended before the first answer.
+			}
+
 			return handle.failed(workload.ErrStopped)
 		case <-ctx.Done():
 			_ = handle.Kill(context.WithoutCancel(ctx))
@@ -564,13 +569,24 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
+// exitRecorded reports whether the command of the workload in dir has ended.
+func exitRecorded(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, exitedRecord))
+
+	return err == nil
+}
+
+// ran reports whether the command of a workload from create has ended. Its
+// supervisor then ends too, and the files stay.
+func (handle *guest) ran() bool { return handle.detached && exitRecorded(handle.dir) }
+
 // removeFiles removes the boot assets, which a killed supervisor leaves. Without a
-// manager, it removes the whole directory, unless that's to be kept and no kill
-// asked for it.
+// manager, it removes the whole directory, unless a kill didn't ask for it and the
+// folder is to be kept or [guest.ran].
 func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation != 0 {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
-	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
+	} else if !handle.keep.Load() && !handle.ran() || handle.kills.Load() > 0 {
 		handle.left = removeLocal(dir, handle.logPath, handle.socket)
 
 		return
@@ -665,6 +681,10 @@ func (handle *guest) explain(ctx context.Context, err error) error {
 
 		if errors.Is(err, control.ErrLost) {
 			return errors.Join(err)
+		}
+
+		if exitRecorded(handle.dir) {
+			return fmt.Errorf("the workload's command has ended: %w", workload.ErrStopped)
 		}
 
 		return fmt.Errorf("%w, and its log doesn't say why: %w", errEnded, workload.ErrStopped)

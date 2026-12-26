@@ -10,13 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -225,7 +231,7 @@ func TestMainExit(t *testing.T) {
 		exit, over := newMainExit(), make(chan struct{})
 		exit.report(code)
 		close(over)
-		exit.keep(over, provider.Folder("one"))
+		exit.keep(over, provider.Folder("one"), func() {})
 
 		got, ended, err := provider.Exited("one")
 		if got != code || !ended || err != nil {
@@ -235,7 +241,7 @@ func TestMainExit(t *testing.T) {
 
 	over := make(chan struct{})
 	close(over)
-	newMainExit().keep(over, "/nowhere") // It returns without a code.
+	newMainExit().keep(over, "/nowhere", func() { t.Error("recorded") })
 }
 
 // A status that can't be written is written once there's space again. If the
@@ -295,6 +301,179 @@ func TestKeepExit(t *testing.T) {
 
 				checkView(t, provider, want)
 			})
+		})
+	}
+}
+
+// The VM of a retained workload stops once its command's status is recorded and no
+// command has a connection open, never before, and the folder stays. The client of
+// a run, with a terminal or without, goes after that and changes nothing.
+func TestCommandExitStopsTheVM(t *testing.T) {
+	t.Parallel()
+
+	for name, first := range map[string]workload.Signal{
+		"without a terminal": workload.Terminate, "with a terminal": workload.Hangup,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { exitStopsTheVM(t, first) })
+		})
+	}
+}
+
+func exitStopsTheVM(t *testing.T, first workload.Signal) {
+	t.Helper()
+
+	provider, _ := localFolder(t)
+	dir := provider.Folder("one")
+	room, stopping, exit := newReception(), newHalt(), newMainExit()
+	vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+	over, ended := make(chan struct{}), make(chan error, 1)
+	life, lifeEnd := io.Pipe()
+	attached, discard := attachClient(life, Client{Remove: false}, stopping)
+
+	router, err := control.NewRouter(guestThat(saves), slog.New(slog.DiscardHandler))
+	if err != nil || !attached.start() || os.Chmod(dir, 0o500) != nil { // No record yet.
+		t.Fatal(err)
+	}
+
+	room.router = router
+	close(room.ready)
+
+	local, remote := net.Pipe() // A command whose output isn't out yet.
+	go room.serve(t.Context(), remote)
+	go exit.keep(over, dir, func() { room.ending.note(0, true) })
+	go func() {
+		ended <- supervise(vm, guestThat(saves), stopping, room.ending.due, pingEvery, io.Discard)
+	}()
+
+	running := func(when string) {
+		t.Helper()
+		synctest.Wait()
+
+		if vm.destroyed.Load() {
+			t.Fatal("the VM stopped", when)
+		}
+	}
+
+	synctest.Wait() // The command's connection is open.
+	exit.report(3)
+	_ = local.Close()
+	running("before the status was recorded")
+
+	local, remote = net.Pipe()
+	go room.serve(t.Context(), remote)
+
+	synctest.Wait()
+
+	err = os.Chmod(dir, privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	time.Sleep(2 * followDelay)
+	running("with a command's connection open")
+
+	_ = local.Close()
+
+	err = <-ended
+	close(over)
+
+	_ = lifeEnd.Close()
+
+	attached.abandon(first, func(workload.Signal, time.Time) bool { return true }, exit.ended)
+
+	status, recorded, readErr := provider.Exited("one")
+	if err != nil || !vm.destroyed.Load() || !stopping.saved || status != 3 || !recorded ||
+		readErr != nil || discard.Load() || stopping.forced.Err() != nil {
+		t.Fatalf("supervise: %v, saved %v, status %d %v %v",
+			err, stopping.saved, status, recorded, readErr)
+	}
+}
+
+// Whatever the order, the VM may stop from the first moment at which the status is
+// recorded and no connection is open, and from then on. It never stops before.
+func TestEndingDue(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		end := newEnding()
+		open, recorded, want := 0, false, false
+
+		for range rapid.IntRange(1, 30).Draw(run, "steps") {
+			opened, records := 0, false
+
+			switch rapid.SampledFrom([]string{"open", "close", "record"}).Draw(run, "step") {
+			case "open":
+				opened = 1
+			case "close":
+				opened = -min(open, 1)
+			default:
+				records = true
+			}
+
+			end.note(opened, records)
+			open, recorded = open+opened, recorded || records
+			want = want || recorded && open == 0
+
+			select {
+			case <-end.due:
+				if !want {
+					run.Fatalf("due with %d open, recorded %v", open, recorded)
+				}
+			default:
+				if want {
+					run.Fatalf("not due with %d open, recorded %v", open, recorded)
+				}
+			}
+		}
+	})
+}
+
+// A workload from create may end before create has its first answer. Its folder
+// then stays, and create succeeds. A kill and a failed start still remove it.
+func TestEndedCommandKeepsItsFolder(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		detached, record, killed, stays bool
+	}{
+		"its command ended":   {detached: true, record: true, stays: true},
+		"the start failed":    {detached: true},
+		"a kill":              {detached: true, record: true, killed: true},
+		"a run that keeps no": {record: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle := new(guest)
+			handle.dir, handle.detached = t.TempDir(), test.detached
+			handle.logPath, handle.done = filepath.Join(handle.dir, "log"), make(chan struct{})
+			close(handle.done)
+
+			if test.record {
+				err := recordExit(handle.dir, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			started := handle.ready(t.Context(), time.Minute)
+			if test.killed {
+				handle.kills.Add(1)
+			}
+
+			handle.removeFiles(handle.dir)
+
+			_, err := os.Stat(handle.dir)
+			if (started == nil) != (test.detached && test.record) || (err == nil) != test.stays {
+				t.Fatalf("start: %v, folder: %v", started, err)
+			}
+
+			lost := handle.explain(t.Context(), errGone)
+			if strings.Contains(lost.Error(), "command has ended") != test.stays {
+				t.Fatal(lost)
+			}
 		})
 	}
 }
