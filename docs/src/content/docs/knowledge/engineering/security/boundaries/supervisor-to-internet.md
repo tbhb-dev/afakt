@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "Supervisor to the internet (TB8)"
 sidebar:
   order: 8
-description: "The connections of programs in a workload to public addresses."
+description: "The connections of programs in a workload to public addresses, and to private ones that the user allowed."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"

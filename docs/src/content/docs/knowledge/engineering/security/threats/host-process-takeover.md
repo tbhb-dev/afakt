@@ -35,7 +35,7 @@ The supervisor reads these:
 - the sign-in, with Transport Layer Security (TLS) and HTTP/2
 - the answers to its own calls, and the message that the container has ended
 - the requests for a connection, each with a name that macOS then looks up
-- the bytes of each connection to a public address, which it copies unread
+- the bytes of each connection that a guest opened to another computer, which it copies unread
 - with an LLM profile, the model requests, which use TLS and HTTP
 - the output and exit status of each command, which it checks and passes on
 

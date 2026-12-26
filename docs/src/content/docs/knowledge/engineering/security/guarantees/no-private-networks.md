@@ -3,7 +3,7 @@ type: Host Guarantee
 title: "No private networks (G1)"
 sidebar:
   order: 1
-description: "The host opens connections for a guest only to public addresses, and no other computer can connect to the guest."
+description: "The host opens connections for a guest only to public addresses and to private ones that the user allowed, and no other computer can connect to the guest."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"

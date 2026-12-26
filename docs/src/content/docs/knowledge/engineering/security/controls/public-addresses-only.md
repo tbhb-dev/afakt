@@ -3,7 +3,7 @@ type: Security Control
 title: "Public addresses only (C14)"
 sidebar:
   order: 14
-description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks."
+description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks, except for a private address that the user allowed."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
@@ -99,9 +99,9 @@ When a guest requests a connection, the supervisor looks up the name itself. It 
 - the ranges that the Internet Assigned Numbers Authority (IANA) keeps for special purposes
 - each network that the Mac has an interface in, even with public addresses
 
-One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses. No setting turns any of this off.
+One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses.
 
-There's one exception. With `--allow-private ADDRESS:PORT`, the user opens one private IPv4 address and port to a workload when it starts. That doesn't work for the Mac's own addresses, and a guest can't add an exception.
+The user can make one kind of exception. With `--allow-private ADDRESS:PORT`, a new workload can also connect to that private IPv4 address and port. That doesn't work for the Mac's own addresses. No setting turns off anything else, and a guest can't add an exception.
 
 These checks also apply to a guest that somebody took over, because the supervisor doesn't rely on the resolver inside the guest.
 
