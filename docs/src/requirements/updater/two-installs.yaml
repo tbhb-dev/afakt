@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthxfrat6crex1b25mjk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: two installations for the same account start at once
+  system: updater
+  shall: let one wait for the other
+x-afakt-reason: An automatic update can start while somebody types the command, and both change the same files.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  both-end-well:
+    method: test
+    level: part
+    shows: While something holds the first `afaktup install` halfway, a second one starts and waits. It changes files only after the first has ended, and both end well.

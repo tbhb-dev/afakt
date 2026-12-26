@@ -19,7 +19,7 @@ const callsEnv = "FAKE_CALLS"
 // there is no file to write. A runner starts one command at a time.
 func recordCall(args []string) {
 	name := os.Getenv(callsEnv)
-	calls, _ := os.ReadFile(name)
+	calls, _ := os.ReadFile(name) //nolint:gosec // The test names the file.
 	//nolint:gosec // The test names the file.
 	_ = os.WriteFile(name, append(calls, strings.Join(args, " ")+"\n"...), 0o600)
 }
@@ -76,7 +76,8 @@ func temporary(t *testing.T) func() {
 	return func() {
 		t.Helper()
 
-		if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		left, err := os.ReadDir(dir)
+		if err != nil || len(left) != 0 {
 			t.Errorf("the scratch directory is left: %v, %v", left, err)
 		}
 	}
@@ -118,7 +119,7 @@ func requireStopped(ctx context.Context, t *testing.T, changes string, calls int
 		}
 	}
 
-	data, err := os.ReadFile(record)
+	data, err := os.ReadFile(record) //nolint:gosec // The test made the file.
 	if err != nil || strings.Count(string(data), "\n") != calls {
 		t.Errorf("commands run: %q, %v; want %d", data, err, calls)
 	}
