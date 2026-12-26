@@ -79,13 +79,16 @@ func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, e
 		return nil, err
 	}
 
-	return d.boot(ctx, machine)
+	made, err := d.boot(ctx, machine)
+	if err != nil {
+		return nil, err // Not made, which would be a port.VM that isn't nil.
+	}
+
+	return made, nil
 }
 
 // boot is Start on a host that passed its check.
-//
-//nolint:ireturn // The VMDriver port returns the VM port.
-func (d Driver) boot(ctx context.Context, machine workload.Machine) (port.VM, error) {
+func (d Driver) boot(ctx context.Context, machine workload.Machine) (*machineVM, error) {
 	made := new(machineVM)
 	made.name = "afakt-" + rand.Text()
 	made.done, made.exited = make(chan struct{}), make(chan workload.VMExit, 1)
