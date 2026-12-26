@@ -33,7 +33,10 @@ go_test(
     srcs = ["state_internal_test.go"],
     embed = [":afaktup"],
     deps = [
+        "//internal/adapter/outbound/installation",
         "//internal/app/update",
         "//internal/driver/files/host",
+        "//internal/driver/programs",
+        "//internal/driver/programs/host",
     ],
 )

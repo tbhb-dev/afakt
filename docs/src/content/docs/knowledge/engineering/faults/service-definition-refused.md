@@ -48,7 +48,7 @@ Unattended updates aren't enabled, or `afaktup service disable updater` stops wi
 - On a Mac, the command path contains a control character, which `launchd` would cut off.
 - On a Mac, `launchctl bootstrap` or `launchctl print` exits with a status other than 113 (unknown job) or 125 (not signed in at the screen).
 
-The probability is a guess, read from the code. On Linux and Windows, both commands fail because those service drivers aren't connected yet.
+The probability is a guess, read from the code. On Linux and Windows, `disable` fails because those service drivers aren't connected yet, and `enable` fails for the same reason after an installation. Before an installation, `enable` says that `afakt` isn't installed.
 
 ## Prevention
 

@@ -29,7 +29,7 @@ afaktup service enable updater
 
 Registers a per-user scheduled job named `updater` that runs [`afaktup update`](afaktup-update.1.md) at once and every five minutes afterwards. Run [`afaktup install`](afaktup-install.1.md) first.
 
-It refuses if `afakt` or `afaktup` is missing.
+It refuses if `afakt` isn't installed. It checks only that both links lead to a version's folder, not the programs inside. [`afaktup install`](afaktup-install.1.md) repairs damaged files.
 
 Don't turn automatic updates on yet, because the job can't replace a new `afaktup` that passes its check and then fails at each `update`.
 

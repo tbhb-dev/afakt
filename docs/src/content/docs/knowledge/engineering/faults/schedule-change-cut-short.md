@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-If the program takes too long, the command ends with status 1, and standard error has `its last run hasn't ended after 10s: try again later`. On a full disk, `enable` reports the system's own error. After an interruption or a crash, nothing reports later that the job is off. The job's state is visible only in the code, because no command shows it yet.
+If the program takes too long, the command ends with status 1, and standard error has `its last run hasn't ended after 10s: try again later`. On a full disk, `enable` reports the system's own error. After an interruption or a crash, nothing reports later that the job is off. No `afaktup` command shows the job's state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to inspect it.
 
 ## Handling
 
@@ -62,7 +62,7 @@ It reports the error. The old definition stays until the new one replaces it in 
 
 ### What to do
 
-Run the same command again: `afaktup service enable updater` or `afaktup service disable updater`. That's also right after an interruption, and it works from any of these states.
+Run the same command again: `afaktup service enable updater` or `afaktup service disable updater`. That's also right after an interruption, and it works from any of these states. It fails again if its cause is still there, such as a full disk.
 
 ### Not built yet
 
