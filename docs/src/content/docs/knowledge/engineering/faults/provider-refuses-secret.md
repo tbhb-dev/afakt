@@ -70,6 +70,10 @@ When a saved Codex access token expires, the profile shows `needs-rotation` with
 
 An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
 
+The server rejects an upload without `tokens.id_token` with HTTP 422 and `value-invalid`, saying `tokens.id_token must be a nonempty string`.
+
+The server rejects an upload with a disallowed `tokens.oauth_provenance` with HTTP 422 and `value-invalid`, saying `tokens.oauth_provenance must be absent, null, or an object with the OpenAI issuer and client ID`.
+
 ## Handling
 
 ### What afakt does

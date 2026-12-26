@@ -143,7 +143,7 @@ For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool
 | Type | Check | Cost |
 | --- | --- | --- |
 | `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | A little of the plan |
-| `codex-login` | Reads the file locally and records the access token's expiry | None |
+| `codex-login` | Reads the file locally and records the access token's expiry. It requires `tokens.id_token` and rejects `tokens.oauth_provenance` unless it's absent, `null`, or uses OpenAI's issuer and client ID | None |
 | `agy-login` | None yet. The server reads the tokens and their end time from the file, which has to say `"unified": true`, and saves it only with `skip_check`. | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |

@@ -24,7 +24,7 @@ const (
 	account  = "acct-made-up-for-this-test"
 	access   = "e30.eyJleHAiOjI1MzQwMjMwMDc5OX0.made-up"
 	authFile = `{"auth_mode":"chatgpt","tokens":{"access_token":"` + access +
-		`","account_id":"` + account + `","refresh_token":"made-up-refresh"}}`
+		`","account_id":"` + account + `","refresh_token":"made-up-refresh","id_token":"made-up-id"}}`
 )
 
 // Whatever account lines a guest sends, none goes on beside the token. A request without

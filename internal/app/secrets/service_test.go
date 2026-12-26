@@ -6,6 +6,7 @@ package secrets_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -786,4 +787,30 @@ func (test renewalCase) check(t *testing.T) {
 	}
 
 	fix.check(t, test.after)
+}
+
+func TestCodexRenewalInactive(t *testing.T) {
+	t.Parallel()
+
+	ctx, fix, homes := t.Context(), newFixture(), new(fakeHomes)
+
+	var rec secret.Secret
+
+	rec.ID, rec.Type, rec.State, rec.Version = "codex", secret.CodexLogin, secret.Ready, 1
+	fix.database.records[rec.ID] = rec
+	exp := base64.RawURLEncoding.EncodeToString(
+		fmt.Appendf(nil, `{"exp":%d}`, time.Now().Add(time.Minute).Unix()),
+	)
+	auth := `{"auth_mode":"chatgpt","tokens":{"access_token":"e30.` + exp +
+		`.s","account_id":"a","refresh_token":"r","id_token":"i"}}`
+	err := fix.values.Put(ctx, port.SecretKey("d1", rec.ID, 1), []byte(auth))
+	vendor := provider(func(context.Context) error { return context.Canceled })
+	providers := make(map[secret.Type]port.SecretProvider)
+	providers[secret.CodexLogin] = vendor
+	creator := secrets.NewCreator(fix.service, providers, homes, nil)
+	err = errors.Join(err, creator.Refresh(ctx, rec.ID, 1))
+
+	if err != nil || homes.active.Load() != 0 {
+		t.Fatalf("err=%v homes=%d", err, homes.active.Load())
+	}
 }

@@ -44,7 +44,7 @@ The stored file may contain damaged data. Probability is 1, a guess. A test with
 
 ## Prevention
 
-The server checks the format and the access token's expiry before saving a Codex sign-in.
+The server checks the format and the access token's expiry before saving a Codex sign-in. It also requires a nonempty `tokens.id_token`, and it accepts `tokens.oauth_provenance` only when absent, `null`, or an object whose `issuer` is absent, empty, `https://auth.openai.com`, or `https://auth.openai.com/`, and whose `client_id` is absent, empty, or `app_EMoamEEZ73f0CkXaXp7hrann`.
 
 ## Detection
 
