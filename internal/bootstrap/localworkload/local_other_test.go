@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build !darwin
+//go:build !darwin && !linux
 
 package localworkload_test
 
@@ -34,7 +34,7 @@ func TestUnsupported(t *testing.T) {
 	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 
 	if localworkload.ServerPuller() != nil {
-		t.Error("ServerPuller() should be nil outside macOS")
+		t.Error("ServerPuller() should be nil outside macOS and Linux")
 	}
 
 	if !errors.Is(pullErr, port.ErrImagePull) {
@@ -42,7 +42,7 @@ func TestUnsupported(t *testing.T) {
 	}
 
 	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr, pullErr} {
-		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
+		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS or Linux") {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}

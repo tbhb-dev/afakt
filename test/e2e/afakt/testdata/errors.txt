@@ -59,9 +59,9 @@ stderr '^error: usage: --local is required; server workloads are not available y
 ! stdout .
 stderr '^error: usage:'
 
-[!darwin] ! afakt workload create --local
-[!darwin] ! stdout .
-[!darwin] stderr 'local workloads require macOS'
+[windows] ! afakt workload create --local
+[windows] ! stdout .
+[windows] stderr 'local workloads require macOS or Linux'
 
 ! afakt workload create --local --llm-profile claude-code:primary
 ! stdout .
@@ -84,76 +84,76 @@ stderr '^error: usage: --repo can''t be used with a command after --; leave out 
 ! stdout .
 stderr '^error: server-unreachable: No afakt server answers on this computer'
 
-[!darwin] ! afakt workload exec --local ID -- uname -a
-[!darwin] ! stdout .
-[!darwin] stderr 'local workloads require macOS'
+[windows] ! afakt workload exec --local ID -- uname -a
+[windows] ! stdout .
+[windows] stderr 'local workloads require macOS or Linux'
 
-[!darwin] ! afakt workload delete --local ID
-[!darwin] ! stdout .
-[!darwin] stderr 'local workloads require macOS'
+[windows] ! afakt workload delete --local ID
+[windows] ! stdout .
+[windows] stderr 'local workloads require macOS or Linux'
 
 # No supervisor or signed helper is needed to report an unknown ID.
-[darwin] env AFAKT_STORAGE_ASSETS=$WORK/assets
+[!windows] env AFAKT_STORAGE_ASSETS=$WORK/assets
 
-[darwin] ! afakt workload create --local -- -x
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: afakt-workload is missing from .+: install the release again'
+[!windows] ! afakt workload create --local -- -x
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: afakt-workload is missing from .+: install the release again'
 
-[darwin] ! afakt workload exec --local 'a@b' -- true
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "a@b"'
+[!windows] ! afakt workload exec --local 'a@b' -- true
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "a@b"'
 
-[darwin] ! afakt workload exec --local 'a?b' -- true
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "a\?b"'
+[!windows] ! afakt workload exec --local 'a?b' -- true
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "a\?b"'
 
-[darwin] ! afakt workload exec --local 'a#b' -- true
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "a#b"'
+[!windows] ! afakt workload exec --local 'a#b' -- true
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "a#b"'
 
-[darwin] ! afakt workload exec --local missing -- uname -a
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "missing"'
+[!windows] ! afakt workload exec --local missing -- uname -a
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "missing"'
 
-[darwin] ! afakt workload delete --local missing
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "missing"'
+[!windows] ! afakt workload delete --local missing
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "missing"'
 
 ! afakt workload list
 ! stdout .
 stderr '^error: usage: --local is required'
 
-[!darwin] ! afakt workload list --local
-[!darwin] ! stdout .
-[!darwin] stderr 'local workloads require macOS'
+[windows] ! afakt workload list --local
+[windows] ! stdout .
+[windows] stderr 'local workloads require macOS or Linux'
 
-[darwin] afakt workload list --local
-[darwin] ! stdout .
-[darwin] stderr '^No local workloads.$'
+[!windows] afakt workload list --local
+[!windows] ! stdout .
+[!windows] stderr '^No local workloads.$'
 
-[darwin] afakt workload list --local -q
-[darwin] ! stdout .
-[darwin] ! stderr .
+[!windows] afakt workload list --local -q
+[!windows] ! stdout .
+[!windows] ! stderr .
 
-[darwin] afakt workload list --local --json
-[darwin] stdout '^{"schema_version":"v1","workloads":\[\]}$'
-[darwin] ! stderr .
+[!windows] afakt workload list --local --json
+[!windows] stdout '^{"schema_version":"v1","workloads":\[\]}$'
+[!windows] ! stderr .
 
 # A lost workload with a newline in its ID, and an escape, a bidirectional
 # override and a C1 control in its image.
-[darwin] mkdir $WORK/assets/local/d9aa292fb86b1b3fbd3650b0
-[darwin] cp hostile $WORK/assets/local/d9aa292fb86b1b3fbd3650b0/spec
+[!windows] mkdir $WORK/assets/local/d9aa292fb86b1b3fbd3650b0
+[!windows] cp hostile $WORK/assets/local/d9aa292fb86b1b3fbd3650b0/spec
 
-[darwin] afakt workload list --local
-[darwin] stdout '^ID +STATE +EXIT +IMAGE +LLM PROFILE +AGE$'
-[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
-[darwin] ! stderr .
+[!windows] afakt workload list --local
+[!windows] stdout '^ID +STATE +EXIT +IMAGE +LLM PROFILE +AGE$'
+[!windows] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
+[!windows] ! stderr .
 
-[darwin] afakt workload list --local -q
-[darwin] stdout '^id\\nnext$'
+[!windows] afakt workload list --local -q
+[!windows] stdout '^id\\nnext$'
 
-[darwin] afakt workload list --local --json
-[darwin] stdout '"id":"id\\nnext","state":"lost","image":"a\\u001b]0;x\\u202e\\u009bb","created_at":"'
+[!windows] afakt workload list --local --json
+[!windows] stdout '"id":"id\\nnext","state":"lost","image":"a\\u001b]0;x\\u202e\\u009bb","created_at":"'
 
 ! afakt workload list --local -q --json
 ! stdout .
@@ -163,26 +163,26 @@ stderr '^error: usage: --quiet prints only IDs'
 ! stdout .
 stderr '^error: usage: --limit must be at least 1'
 
-[darwin] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
-[darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[!windows] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
+[!windows] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
 # Its command ended before its supervisor did, so it stays exited.
-[darwin] exec printf 3
-[darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
+[!windows] exec printf 3
+[!windows] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
 
-[darwin] afakt workload list --local
-[darwin] stdout '^second +exited +3 +alpine +claude-code:primary +\d+s$'
-[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
-[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
+[!windows] afakt workload list --local
+[!windows] stdout '^second +exited +3 +alpine +claude-code:primary +\d+s$'
+[!windows] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
+[!windows] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
-[darwin] afakt workload list --local --json
-[darwin] stdout '^{"schema_version":"v1","workloads":\['
-[darwin] stdout '"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"[^"]+","llm_profile":"claude-code:primary"'
-[darwin] stdout '"id":"id\\nnext","state":"lost","image":'
-[darwin] ! stdout '"id":"id\\nnext"[^}]*"llm_profile"'
-[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
+[!windows] afakt workload list --local --json
+[!windows] stdout '^{"schema_version":"v1","workloads":\['
+[!windows] stdout '"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"[^"]+","llm_profile":"claude-code:primary"'
+[!windows] stdout '"id":"id\\nnext","state":"lost","image":'
+[!windows] ! stdout '"id":"id\\nnext"[^}]*"llm_profile"'
+[!windows] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
-[darwin] afakt workload list --local -q --limit 1
-[darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
+[!windows] afakt workload list --local -q --limit 1
+[!windows] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
 
 ! afakt workload view --local
 stderr '^error: usage: accepts 1 arg'
@@ -190,80 +190,80 @@ stderr '^error: usage: accepts 1 arg'
 ! afakt workload view second
 stderr '^error: usage: --local is required'
 
-[darwin] ! afakt workload view --local missing
-[darwin] ! stdout .
-[darwin] stderr '^error: failure: no such local workload "missing"'
+[!windows] ! afakt workload view --local missing
+[!windows] ! stdout .
+[!windows] stderr '^error: failure: no such local workload "missing"'
 
 # "second" is the exited workload above.
-[darwin] afakt workload view --local second
-[darwin] stdout '^State: +exited$'
-[darwin] stdout '^Exit status: +3$'
-[darwin] stdout '^LLM profile: +claude-code:primary$'
-[darwin] stdout '^Command: +hidden: add --show-command'
-[darwin] stdout '^Folder: +.*/assets/local/16367aacb67a4a017c8da8ab$'
-[darwin] stdout '^Log: +.*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log$'
-[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
+[!windows] afakt workload view --local second
+[!windows] stdout '^State: +exited$'
+[!windows] stdout '^Exit status: +3$'
+[!windows] stdout '^LLM profile: +claude-code:primary$'
+[!windows] stdout '^Command: +hidden: add --show-command'
+[!windows] stdout '^Folder: +.*/assets/local/16367aacb67a4a017c8da8ab$'
+[!windows] stdout '^Log: +.*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log$'
+[!windows] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
-[darwin] afakt workload view --local --show-command second
-[darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
+[!windows] afakt workload view --local --show-command second
+[!windows] stdout '^Command: +"sh" "-c" "hunter2"$'
 
-[darwin] afakt workload view --local --json second
-[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
-[darwin] stdout '"llm_profile":"claude-code:primary"'
-[darwin] stdout '"has_command":true,"disks":\[\]'
-[darwin] stdout '"log":"[^"]*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log"'
-[darwin] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
+[!windows] afakt workload view --local --json second
+[!windows] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"exited","exit_code":3,"image":"alpine","created_at":"'
+[!windows] stdout '"llm_profile":"claude-code:primary"'
+[!windows] stdout '"has_command":true,"disks":\[\]'
+[!windows] stdout '"log":"[^"]*/assets/local/16367aacb67a4a017c8da8ab/supervisor\.log"'
+[!windows] ! stdout 'model-socket-sentinel|model-log-sentinel|AQID|hunter2'
 
-[darwin] afakt workload view --local --json --show-command second
-[darwin] stdout '"command":\["sh","-c","hunter2"\]'
+[!windows] afakt workload view --local --json --show-command second
+[!windows] stdout '"command":\["sh","-c","hunter2"\]'
 
 # Nobody saved the status, so it's unknown.
-[darwin] rm $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
-[darwin] afakt workload view --local second
-[darwin] stdout '^State: +lost$'
-[darwin] stdout '^Why: +its supervisor is gone, so its main process has ended'
-[darwin] stdout 'only delete works: afakt workload delete --local second$'
-[darwin] stdout '^Exit status: +unknown$'
-[darwin] stdout '^LLM profile: +claude-code:primary$'
+[!windows] rm $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
+[!windows] afakt workload view --local second
+[!windows] stdout '^State: +lost$'
+[!windows] stdout '^Why: +its supervisor is gone, so its main process has ended'
+[!windows] stdout 'only delete works: afakt workload delete --local second$'
+[!windows] stdout '^Exit status: +unknown$'
+[!windows] stdout '^LLM profile: +claude-code:primary$'
 
 # Replace the fixture with a readable record that has no profile.
-[darwin] cp unprofiled $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
-[darwin] afakt workload view --local second
-[darwin] stdout '^LLM profile: +none$'
-[darwin] afakt workload view --local --json second
-[darwin] stdout '"id":"second","state":"lost"'
-[darwin] ! stdout '"llm_profile"'
+[!windows] cp unprofiled $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[!windows] afakt workload view --local second
+[!windows] stdout '^LLM profile: +none$'
+[!windows] afakt workload view --local --json second
+[!windows] stdout '"id":"second","state":"lost"'
+[!windows] ! stdout '"llm_profile"'
 
 # A damaged boot record is named, and the disk is still shown.
-[darwin] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
-[darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/work
-[darwin] afakt workload view --local second
-[darwin] stdout '^State: +lost$'
-[darwin] stdout '^LLM profile: +unknown$'
-[darwin] stdout '^Command: +unknown$'
-[darwin] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
-[darwin] stdout '^Damaged: +spec: boot record: '
-[darwin] afakt workload view --local --json second
-[darwin] stdout '"damaged":\[{"record":"spec","reason":"boot record: '
-[darwin] ! stdout '"llm_profile"'
+[!windows] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[!windows] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/work
+[!windows] afakt workload view --local second
+[!windows] stdout '^State: +lost$'
+[!windows] stdout '^LLM profile: +unknown$'
+[!windows] stdout '^Command: +unknown$'
+[!windows] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
+[!windows] stdout '^Damaged: +spec: boot record: '
+[!windows] afakt workload view --local --json second
+[!windows] stdout '"damaged":\[{"record":"spec","reason":"boot record: '
+[!windows] ! stdout '"llm_profile"'
 
-[darwin] afakt workload list --local
-[darwin] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
-[darwin] ! stdout '^second '
-[darwin] stderr 'local workload folder not listed'
+[!windows] afakt workload list --local
+[!windows] stdout '^id\\nnext +lost +unknown +a\\x1b\]0;x\\u202e\\u009bb +- +\d+s$'
+[!windows] ! stdout '^second '
+[!windows] stderr 'local workload folder not listed'
 
 # The image's own command is unknown until the image's settings are there.
-[darwin] mkdir $WORK/assets/local/b1e99324505bd32da0e1f85d
-[darwin] cp imagecommand $WORK/assets/local/b1e99324505bd32da0e1f85d/spec
-[darwin] afakt workload view --local third
-[darwin] stdout '^Command: +unknown$'
-[darwin] ! stdout '^Damaged:'
-[darwin] cp imagesettings $WORK/assets/local/b1e99324505bd32da0e1f85d/image.json
-[darwin] afakt workload view --local third
-[darwin] stdout '^Command: +hidden: add --show-command'
-[darwin] ! stdout 'hunter2'
-[darwin] afakt workload view --local --show-command third
-[darwin] stdout '^Command: +"/entry.sh" "hunter2"$'
+[!windows] mkdir $WORK/assets/local/b1e99324505bd32da0e1f85d
+[!windows] cp imagecommand $WORK/assets/local/b1e99324505bd32da0e1f85d/spec
+[!windows] afakt workload view --local third
+[!windows] stdout '^Command: +unknown$'
+[!windows] ! stdout '^Damaged:'
+[!windows] cp imagesettings $WORK/assets/local/b1e99324505bd32da0e1f85d/image.json
+[!windows] afakt workload view --local third
+[!windows] stdout '^Command: +hidden: add --show-command'
+[!windows] ! stdout 'hunter2'
+[!windows] afakt workload view --local --show-command third
+[!windows] stdout '^Command: +"/entry.sh" "hunter2"$'
 
 ! afakt workload shell ID
 ! stdout .
@@ -282,10 +282,14 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 [!windows] stdout '\A125\n\z'
 [!windows] stderr '\Aerror: usage: give a command after --, or name an image with --image to run its own command\n\z'
 
-# Without a command, the image alone gets past the flags. Windows has no sh.
-[!darwin] [!windows] exec sh -c '"$PROGRAM" workload run --local --image hello-world; echo $?'
-[!darwin] [!windows] stdout '\A125\n\z'
-[!darwin] [!windows] stderr 'local workloads require macOS'
+# Without a command, the image alone gets past the flags.
+[windows] ! afakt workload run --local --image hello-world
+[windows] ! stdout .
+[windows] stderr 'local workloads require macOS or Linux'
+
+[linux] exec sh -c '"$PROGRAM" workload run --local --image hello-world; echo $?'
+[linux] stdout '\A125\n\z'
+[linux] stderr '^error: failure: afakt-workload is missing from .+: install the release again'
 
 # run -t refuses to start without -i, or without a terminal on standard input.
 [!windows] exec sh -c '"$PROGRAM" workload run --local -t -- id </dev/null; echo $?'

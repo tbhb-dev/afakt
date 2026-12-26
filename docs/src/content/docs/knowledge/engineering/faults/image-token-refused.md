@@ -16,14 +16,14 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSignIn"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [PullImage, pullFailure]
   - file: internal/adapter/outbound/registryhttp/registry.go
     names: [statusError, ErrRefused]

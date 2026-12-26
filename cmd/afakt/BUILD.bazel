@@ -25,6 +25,7 @@ go_binary(
         "//:__pkg__",
         "//test/e2e/afakt:__pkg__",
         "//test/e2e/bundle:__pkg__",
+        "//test/e2e/workload:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
@@ -35,9 +36,12 @@ linked_test(
     # Each command would initialize what only afakt-server needs. gRPC isn't here,
     # because afakt sends its telemetry with it.
     forbidden_prefixes = [
+        "github.com/Code-Hex/vz/",
         "github.com/jackc/pgx",
         "github.com/nats-io/",
         "go.tbhb.dev/afakt/internal/bootstrap/server",
+        "go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor",
+        "go.tbhb.dev/afakt/internal/driver/macos/vz",
         "go.temporal.io/",
         "modernc.org/",
     ],

@@ -16,9 +16,9 @@ x-afakt-relations:
   mitigates:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve, run]
-  - file: internal/adapter/outbound/vz/driver.go
+  - file: internal/driver/macos/vz/driver.go
     names: [Start]
 x-afakt-requirements:
   - id: own-machine
@@ -53,4 +53,4 @@ Each workload has its own supervisor, and each supervisor creates one virtual ma
 
 ## Source files
 
-`Serve` and `run` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `Start` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go). No test checks this control.
+`Serve` and `run` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `Start` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go). No test checks this control.

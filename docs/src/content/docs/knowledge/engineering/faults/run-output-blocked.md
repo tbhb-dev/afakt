@@ -22,7 +22,7 @@ x-afakt-code:
     names: [Copy]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [wait]
   - file: internal/bootstrap/localworkload/exec.go
     names: [execute, interrupt]

@@ -17,14 +17,14 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/killed_test.go#TestWhyKilled"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/killed.go
     names: [whyKilled]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [enter, hasEnded]
   - file: internal/guest/runtime/workload_linux.go
     names: [follow, report]

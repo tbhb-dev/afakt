@@ -170,7 +170,7 @@ needs() {
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/adapter/outbound/vz:vz_test +
+        //internal/driver/macos/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
@@ -182,14 +182,17 @@ needs() {
   kernel)
     global || touches .github/release/with-btf-tools.sh ||
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
-        //images/vm-base:hyperv-amd64 + //internal/adapter/outbound/cloudhypervisor:all'
+        //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
     ;;
   # What goes into one guest image.
   amd64_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
   arm_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
-  hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
-  # The Linux driver's boot test: the driver, the launcher and the pinned guest.
-  boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
+  hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
+  # The Linux guest boot and local workload tests.
+  boot)
+    global || feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
+      //test/e2e/workload:workload_test'
+    ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.
