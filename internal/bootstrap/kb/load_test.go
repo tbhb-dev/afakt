@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -355,8 +354,7 @@ func symlink(t *testing.T, target, link string) {
 	const privilegeNotHeld = syscall.Errno(1314) // Windows ERROR_PRIVILEGE_NOT_HELD.
 
 	err := os.Symlink(target, link)
-	if runtime.GOOS == "windows" && (errors.Is(err, os.ErrPermission) ||
-		errors.Is(err, privilegeNotHeld)) {
+	if errors.Is(err, os.ErrPermission) || errors.Is(err, privilegeNotHeld) {
 		t.Skipf("symlink: %v", err)
 	}
 
