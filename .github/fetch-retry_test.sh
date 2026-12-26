@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Runs fetch-retry.sh with stand-ins for bazel and sleep.
+# Tests the warm-up helpers with stand-ins for Bazel and sleep.
 set -euo pipefail
 
 script=$PWD/.github/fetch-retry.sh
@@ -42,13 +42,13 @@ fail() {
 }
 
 run_case() {
-  local name=$1 want_status=$2 fail_count=$3 fail_exit=${4:-1}
-  shift 4 || true
+  local name=$1 want_status=$2 fail_count=$3
+  shift 3
   : >"$log"
   rm -f "$count"
   local status=0 out
-  out=$(CALL_LOG=$log COUNT_FILE=$count FAIL_COUNT=$fail_count FAIL_EXIT=$fail_exit \
-    "$script" --config=ci '//a:target' 'arg with spaces' 2>&1) || status=$?
+  out=$(CALL_LOG=$log COUNT_FILE=$count FAIL_COUNT=$fail_count FAIL_EXIT=42 \
+    "$@" 2>&1) || status=$?
   [[ $status -eq $want_status ]] || fail "$name: expected exit $want_status, got $status"
 
   local want_calls=$((fail_count + 1))
@@ -59,7 +59,11 @@ run_case() {
   got_sleep=$(grep -c '^sleep <30>$' "$log" || true)
   [[ $got_bazel -eq $want_calls ]] || fail "$name: expected $want_calls bazel calls, got $got_bazel"
   [[ $got_sleep -eq $want_sleeps ]] || fail "$name: expected $want_sleeps sleep 30 calls, got $got_sleep"
-  grep -Fxq 'bazel <build> <--nobuild> <--config=ci> <//a:target> <arg with spaces>' "$log" || {
+  local want_call='bazel <build> <--nobuild> <--config=ci> <--test_timeout=60,180,300,900>'
+  want_call+=' <--@rules_go//go/config:pure> <//a:target> <arg with spaces>'
+  local matching_calls
+  matching_calls=$(grep -Fxc "$want_call" "$log" || true)
+  [[ $matching_calls -eq $want_calls ]] || {
     local calls
     calls=$(<"$log")
     fail "$name: unexpected bazel arguments: $calls"
@@ -69,10 +73,29 @@ run_case() {
   fi
 }
 
-run_case "succeeds immediately" 0 0
-run_case "fails once" 0 1
-run_case "fails twice" 0 2
-run_case "fails every time" 42 5 42
+check_retries() {
+  run_case "succeeds immediately" 0 0 "$@"
+  run_case "fails once" 0 1 "$@"
+  run_case "fails twice" 0 2 "$@"
+  run_case "fails every time" 42 5 "$@"
+}
+
+check_retries "$script" --config=ci --test_timeout=60,180,300,900 \
+  --@rules_go//go/config:pure //a:target 'arg with spaces'
+
+if command -v pwsh >/dev/null; then
+  powershell_command=$(cat <<'POWERSHELL'
+$ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $true
+function Start-Sleep($Seconds) { & sleep $Seconds }
+.github/fetch-retry.ps1 --config=ci "--test_timeout=60,180,300,900" "--@rules_go//go/config:pure" //a:target "arg with spaces"
+exit $LASTEXITCODE
+POWERSHELL
+  )
+  check_retries pwsh -NoProfile -Command "$powershell_command"
+else
+  echo "skipped PowerShell cases: no pwsh"
+fi
 
 # A startup option goes before the command.
 : >"$log"

@@ -48,7 +48,8 @@ ci.yml:
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Require all Go lint parts: Checks the results of the workflow's own jobs.
-  Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
+  Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.
+  Build the workload supervisor with a second Bazel server: Passes a startup option to use a separate output base.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
   Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.

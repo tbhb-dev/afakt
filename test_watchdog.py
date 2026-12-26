@@ -71,35 +71,56 @@ def words(step: dict[str, str], system: str) -> str:
     return BY_SYSTEM.sub(lambda m: m[2] if m[1] == system else m[3], run)
 
 
-def runs_on(step: dict[str, str], system: str) -> bool:
-    terms = step.get("if", "").split("||")
+def shell(step: dict[str, str], system: str) -> str:
+    return step.get("shell", "pwsh" if system == "Windows" else "bash")
+
+
+def runs_on(step: dict[str, str], system: str, event: str) -> bool:
+    condition = step.get("if", "")
+    if event == "pull_request" and "github.event_name != 'pull_request'" in condition:
+        return False
+    terms = condition.split("||")
     found = [re.match(r"\s*runner\.os (==|!=) '(\w+)'", term) for term in terms]
     return any(not m or (m[2] == system) == (m[1] == "==") for m in found)
 
 
-@pytest.mark.parametrize(("system", "commands"), [("macOS", 4), ("Windows", 3)])
-def test_each_command_has_its_own_warm_up(system: str, commands: int) -> None:
-    """The step before a build or test loads what it does, within a time limit."""
+@pytest.mark.parametrize(
+    ("system", "event", "commands"),
+    [
+        ("macOS", "pull_request", 3),
+        ("macOS", "merge_group", 4),
+        ("Windows", "pull_request", 3),
+    ],
+)
+def test_each_command_has_its_own_warm_up(
+    system: str, event: str, commands: int
+) -> None:
+    """Each build or test follows a bounded warm-up in the same shell."""
     job = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]["binary"]
     # .bazelrc gives these to `test` alone, and `build` needs them spelled out.
     lines = re.findall(r"(?m)^test(|:macos) (--\S+)", Path(".bazelrc").read_text())
-    test_only = [
-        option
-        for config, option in lines
-        if (not config or system == "macOS") and not option.startswith("--test_output=")
-    ]
-    steps = [step for step in job["steps"] if runs_on(step, system)]
+    test_only = [option for config, option in lines if not config or system == "macOS"]
+    steps = [step for step in job["steps"] if runs_on(step, system, event)]
     checked = 0
     for before, step in pairwise(steps):
-        if not (command := COMMAND.search(words(step, system))):
+        run = words(step, system)
+        if "bazel aquery " in run:
+            assert "--nofetch" in shlex.split(run.splitlines()[0])
+        if not (command := COMMAND.search(run)):
             continue
         startup, verb, args = command.groups()
-        want = (startup or "").split() + args.split()
-        want += test_only if verb == "test" else []
-        warm_up, *got = words(before, system).split()
-        assert warm_up == ".github/fetch-retry.sh", step["name"]
-        assert sorted(got) == sorted(want), step["name"]
+        want = shlex.split(startup or "") + shlex.split(args)
+        warm_up, *got = shlex.split(words(before, system))
+        suffix = "ps1" if shell(step, system) == "pwsh" else "sh"
+        assert warm_up == f".github/fetch-retry.{suffix}", step["name"]
+        assert shell(before, system) == shell(step, system), step["name"]
+        if verb == "test":
+            for option in test_only:
+                assert option in got, step["name"]
+                got.remove(option)
+        assert got == want, step["name"]
         assert before["continue-on-error"] is True
+        assert not step.get("continue-on-error")
         assert before["timeout-minutes"] < job["timeout-minutes"]
         checked += 1
     assert checked == commands

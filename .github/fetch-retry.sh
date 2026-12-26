@@ -6,8 +6,8 @@
 # proxy outage gets another try before the real build or test runs
 # (tbhb-dev/afakt#1415). Real build and test steps never retry a failure.
 #
-# Give the options and targets of the command that runs next, so that it finds
-# its analysis done.
+# Pass the next command's options and targets to reuse its analysis.
+# PowerShell steps use fetch-retry.ps1.
 #
 #   fetch-retry.sh [--output_base=DIR] --config=ci //pkg:target...
 set -euo pipefail

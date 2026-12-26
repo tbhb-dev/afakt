@@ -1001,7 +1001,10 @@ sh_test(
     name = "fetch_retry_test",
     size = "small",
     srcs = [".github/fetch-retry_test.sh"],
-    data = [".github/fetch-retry.sh"],
+    data = [
+        ".github/fetch-retry.ps1",
+        ".github/fetch-retry.sh",
+    ],
 )
 
 sh_test(
