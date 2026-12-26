@@ -8,14 +8,21 @@ repo_files()
 
 go_library(
     name = "lintpackages",
-    srcs = ["lintpackages.go"],
+    srcs = [
+        "lintpackages.go",
+        "modules.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/lintpackages",
     visibility = ["//:__subpackages__"],
+    deps = ["//vendor/golang.org/x/mod/modfile"],
 )
 
 go_test(
     name = "lintpackages_test",
-    srcs = ["lintpackages_test.go"],
+    srcs = [
+        "lintpackages_test.go",
+        "modules_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [":lintpackages"],
 )

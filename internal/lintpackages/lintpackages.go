@@ -27,16 +27,15 @@ var (
 )
 
 // linterFiles match the linters' configuration, versions and rules, and this package.
-// go.mod and MODULE.bazel have the versions of the imports and of the linters.
 var linterFiles = regexp.MustCompile(
-	`^(go\.mod|MODULE\.bazel|\.bazelrc|\.bazelversion|rules/preset\.bazelrc|\.golangci\.yml|` +
+	`^(\.bazelrc|\.bazelversion|rules/preset\.bazelrc|\.golangci\.yml|` +
 		`lint\.bzl|files\.bzl|(rules/go|internal/lintpackages|(internal/)?cmd/lint-packages)/.*)$`,
 )
 
 // Select returns the value of AFAKT_LINT_PACKAGES for the change from ref to the
 // working tree of the Git repository at dir: "only:" and the packages that have a
-// changed file. It returns "all" when every package depends on a changed file, or
-// when it can't read the change, and writes the reason to log.
+// changed file or import a changed module. It returns "all" when every package depends
+// on a changed file, or when it can't read the change, and writes the reason to log.
 func Select(ctx context.Context, dir, ref string, log io.Writer) string {
 	found, err := packages(ctx, dir, ref)
 	if err != nil {
@@ -57,14 +56,24 @@ func packages(ctx context.Context, dir, ref string) ([]string, error) {
 		return nil, err
 	}
 
-	files, err := changes(ctx, top, ref)
+	base, err := git(ctx, top, "merge-base", ref, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+
+	files, err := changes(ctx, top, base)
+	if err != nil {
+		return nil, err
+	}
+
+	more, err := dependents(ctx, top, base, files)
 	if err != nil {
 		return nil, err
 	}
 
 	var found []string
 
-	for _, file := range files {
+	for _, file := range append(files, more...) {
 		switch {
 		case strings.HasPrefix(file, "vendor/"):
 		case linterFiles.MatchString(file):
@@ -80,13 +89,8 @@ func packages(ctx context.Context, dir, ref string) ([]string, error) {
 	return found, nil
 }
 
-// changes lists the files at top that differ from where the branch left ref.
-func changes(ctx context.Context, top, ref string) ([]string, error) {
-	base, err := git(ctx, top, "merge-base", ref, "HEAD")
-	if err != nil {
-		return nil, err
-	}
-
+// changes lists the files at top that differ from the commit base.
+func changes(ctx context.Context, top, base string) ([]string, error) {
 	changed, err := git(ctx, top, "diff", "--name-only", "--no-renames", "-z", base)
 	if err != nil {
 		return nil, err
@@ -97,7 +101,7 @@ func changes(ctx context.Context, top, ref string) ([]string, error) {
 		return nil, err
 	}
 
-	files := strings.FieldsFunc(changed+added, func(char rune) bool { return char == 0 })
+	files := split(changed + added)
 	if len(files) == 0 {
 		return nil, fmt.Errorf("%w from %s", errNoChange, base)
 	}
@@ -131,4 +135,8 @@ func git(ctx context.Context, dir, verb string, args ...string) (string, error) 
 	}
 
 	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+func split(out string) []string {
+	return strings.FieldsFunc(out, func(char rune) bool { return char == 0 })
 }
