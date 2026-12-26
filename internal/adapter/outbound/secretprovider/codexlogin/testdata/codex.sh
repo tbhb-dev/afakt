@@ -14,5 +14,6 @@ cat "$d/auth.json" && cat "$d/auth.json" >&2
 [ -f "$HOME/link" ] && rm -f "$d/auth.json" && ln -s "$HOME/target" "$d/auth.json"
 [ -f "$HOME/temp-link" ] && ln -s "$HOME/target" "$d/.auth-link"
 [ -f "$HOME/remove" ] && rm -f "$d/auth.json"
+[ -f "$HOME/pipe" ] && mkfifo "$d/.auth-pipe"
 [ -f "$HOME/sleep" ] && exec sleep 30
 exit "$(cat "$HOME/status" 2>/dev/null || echo 0)"

@@ -26,11 +26,7 @@ const (
 	configDir, errNotRenew = ".codex", "Codex didn't renew the sign-in"
 	requirement            = `anchor apple generic and certificate ` +
 		`leaf[subject.OU] = "2DC432GLL2" and identifier "codex"`
-	codexConfig = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n" +
-		"chatgpt_base_url = \"https://chatgpt.invalid/backend-api\"\n" +
-		"openai_base_url = \"https://chatgpt.invalid/v1\"\n\n[analytics]\nenabled = false\n\n" +
-		"[features]\napps = false\nplugins = false\nhooks = false\n" +
-		"daemon_updates = false\nstatsig_gates = false\n"
+	codexConfig = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
 )
 
 var versionRe = regexp.MustCompile(`^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)$`)
@@ -47,8 +43,8 @@ func Codex(personHome string) vendortool.Vendor {
 type Provider struct{ codex vendortool.Vendor }
 
 type signIn struct {
-	access, account string
-	expiry          time.Time
+	account string
+	expiry  time.Time
 }
 
 // New returns a provider for codex-login secrets.
@@ -63,7 +59,7 @@ func (p *Provider) Refresh(
 	raw := value.Reveal()
 	defer clear(raw)
 
-	access, account, expiry, err := secret.ParseCodexLogin(raw)
+	_, account, expiry, err := secret.ParseCodexLogin(raw)
 	if err != nil {
 		return port.SecretResult{}, fail(port.SecretValueInvalid, "saved Codex sign-in unreadable")
 	}
@@ -91,7 +87,7 @@ func (p *Provider) Refresh(
 
 	_ = runErr
 
-	return renewed(home, signIn{access, account, expiry})
+	return renewed(home, signIn{account, expiry})
 }
 
 func writePrivate(dir, name string, value []byte) bool {
@@ -188,8 +184,8 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
 	if err == nil && len(data) <= signInLimit {
-		access, acct, exp, parseErr := secret.ParseCodexLogin(data)
-		if parseErr == nil && access != old.access && acct == old.account && exp.After(old.expiry) {
+		_, acct, exp, parseErr := secret.ParseCodexLogin(data)
+		if parseErr == nil && acct == old.account && exp.After(old.expiry) {
 			return data, exp
 		}
 	}

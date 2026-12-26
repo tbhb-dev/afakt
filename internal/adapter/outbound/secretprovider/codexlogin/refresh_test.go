@@ -25,11 +25,7 @@ const (
 	marker, oldAcct = "made-up-7f3a", marker + "-acct"
 	newVal, tempVal = "new", "temp"
 	limit, oldUnix  = 32 << 10, int64(1893456000)
-	wantCfg         = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n" +
-		"chatgpt_base_url = \"https://chatgpt.invalid/backend-api\"\n" +
-		"openai_base_url = \"https://chatgpt.invalid/v1\"\n\n[analytics]\nenabled = false\n\n" +
-		"[features]\napps = false\nplugins = false\nhooks = false\n" +
-		"daemon_updates = false\nstatsig_gates = false\n"
+	wantCfg         = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
 )
 
 func authJSON(tag, acct string, exp int64, size int) string {
@@ -45,7 +41,7 @@ func TestRefresh(t *testing.T) {
 	t.Parallel()
 
 	prov, root, old, runs := fakeProvider(t), t.TempDir(), authJSON("old", oldAcct, oldUnix, 0), 0
-	kinds := strings.Fields("new keep remove cut bytes temp both link temp-link")
+	kinds := strings.Fields("new keep remove cut bytes temp both link temp-link pipe")
 	accts, deltas := []string{oldAcct, marker + "-o"}, []int64{-3600, 0, 3600}
 	sizes := []int{0, limit, limit + 1}
 
@@ -94,8 +90,8 @@ func stage(gen *rapid.T, home, kind, acct string, delta int64, size int) (string
 	case "link", "temp-link":
 		mustWrite(gen, home, "target", authJSON(newVal, oldAcct, oldUnix+3600, 0))
 		mustWrite(gen, home, kind, "1")
-	case "remove":
-		mustWrite(gen, home, "remove", "1")
+	case "remove", "pipe":
+		mustWrite(gen, home, kind, "1")
 	}
 
 	return "", time.Time{}
