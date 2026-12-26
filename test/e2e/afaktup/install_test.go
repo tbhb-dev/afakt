@@ -6,6 +6,7 @@ package afaktup_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/http"
 	"os"
@@ -218,7 +219,7 @@ func TestUpdateLeavesCommands(t *testing.T) {
 
 			here.expect(next, next, one, next)
 
-			content, err := os.ReadFile(afakt) //nolint:gosec // The test's own file.
+			content, err := fs.ReadFile(os.DirFS(bin), "afakt")
 			if string(content) != theirs || errors.Is(err, os.ErrNotExist) != (theirs == "") {
 				t.Errorf("afakt now has %q: %v", content, err)
 			}
