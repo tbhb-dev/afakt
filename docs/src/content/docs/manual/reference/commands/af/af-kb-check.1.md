@@ -110,7 +110,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `rule.invalid-citation`
 : A citation refers to a retired rule or an ID that no readable Rules record declares. Cite a current rule or remove the reference. A retirement finding also gives the location in the retirement list.
 
-  The check reads rule IDs in inline code and in fragments of local links to Rules YAML files or rule topic pages, including their Markdown copies. In Rules text it also reads links to rule IDs in the same topic. It checks Markdown and `.mdx` bodies, titles and descriptions, and prose in Rules records. It skips ordinary text, path names in inline code, code blocks, raw HTML, hidden markup, declarations, retirement lists, and source comments.
+  The check reads rule IDs in inline code and in fragments of local links to Rules YAML files or rule topic pages, including their Markdown copies. In Rules text it also reads links to rule IDs in the same topic. It checks Markdown and `.mdx` bodies, titles and descriptions, and prose in Rules records. It doesn't check requirements, needs, constraints, or systems for citations. For inline code, if no rule file has the topic of an ID, it counts the ID as a citation only when its number starts with `0`. It skips ordinary text, path names in inline code, code blocks, raw HTML, hidden markup, declarations, retirement lists, and source comments. A syntax error in a rule file makes link citations of its rules fail, and inline code citations whose number starts with `0` or whose topic another readable rule file defines. Correct the rule file first.
 
 `page.unreadable`
 : `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB, or a record isn't a YAML mapping. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
@@ -250,7 +250,7 @@ Answer the hook of an edit that broke a link.
 ```console
 $ echo '{"hook_event_name":"PostToolUse","tool_input":{"file_path":"docs/src/content/docs/a.md"}}' |
     af kb check --format hook
-{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\nOn pages that didn't change, this covers links, relations, and IDs, but not fields and sections.\n","hookEventName":"PostToolUse"}}
+{"hookSpecificOutput":{"additionalContext":"af kb check: 1 error and 0 advice on 1 page. Checked 847 pages.\ndocs/src/content/docs/a.md\n  5:3 error link.broken: Missing document docs/src/content/docs/nope.md. Point the link to an existing page.\nOn pages that didn't change, this covers links, relations, IDs, and rule citations, but not fields and sections.\n","hookEventName":"PostToolUse"}}
 ```
 
 Answer Antigravity after a command that removed a page. The command's own output, `removed`, stays in front.
@@ -258,7 +258,7 @@ Answer Antigravity after a command that removed a page. The command's own output
 ```console
 $ echo '{"hookEventName":"PostToolUse","cwd":".","toolCall":{"name":"run_command"},"result":"removed"}' |
     af kb check --format hook
-{"overwriteResult":"removed\n\naf kb check: no mistakes. Checked the links, relations, and IDs of 846 pages, and the fields and sections of the changed ones.\n"}
+{"overwriteResult":"removed\n\naf kb check: no mistakes. Checked the links, relations, IDs, and rule citations of 846 pages, and the fields and sections of the changed ones.\n"}
 ```
 
 The same broken-link finding in the `findings` array of a JSON report looks like this.

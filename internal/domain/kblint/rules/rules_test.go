@@ -20,9 +20,9 @@ func citationFixture(ids []string) ([]*kb.Page, []*kb.Page, map[string]kblint.Re
 	topic := func(name, status string, active, history any) *kb.Page {
 		return &kb.Page{
 			Path: "docs/src/rules/" + name + ".yaml",
-			Kind: kb.Kind{StatusKey: "x-afakt-rules-status"},
+			Kind: kb.Kind{StatusKey: rulesStatusKey},
 			Data: map[string]any{
-				"type": "Rules", "x-afakt-rules-status": status,
+				typeKey: rulesType, rulesStatusKey: status,
 				"x-afakt-rules": active, "x-afakt-retired-rules": history,
 			},
 			Fields: map[string]kb.Span{"x-afakt-retired-rules[1]": {Start: 20, End: 28}},
@@ -64,7 +64,7 @@ func TestCitationRegistry(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		ids := rapid.SliceOfNDistinct(
-			rapid.StringMatching(`[a-z]{1,6}-[0-9]{3}`),
+			rapid.StringMatching(`[a-z]{1,6}-0[0-9]{2}`),
 			6, 12, func(ruleID string) string { return ruleID },
 		).Draw(run, "IDs")
 		current := ids[:2]
@@ -106,10 +106,76 @@ func TestCitationRegistry(t *testing.T) {
 	})
 }
 
+//nolint:exhaustruct_v5 // The fixtures supply only citation and registry evidence.
+func TestCitationNames(t *testing.T) {
+	t.Parallel()
+
+	active := &kb.Page{
+		Path: "docs/src/rules/go.yaml",
+		Kind: kb.Kind{StatusKey: rulesStatusKey},
+		Data: map[string]any{
+			typeKey: rulesType, rulesStatusKey: "approved",
+			"x-afakt-rules": map[string]any{
+				"go-001": map[string]any{}, "invalid": map[string]any{},
+			},
+		},
+	}
+	retired := &kb.Page{
+		Path: "docs/src/rules/old.yaml",
+		Kind: kb.Kind{StatusKey: rulesStatusKey},
+		Data: map[string]any{
+			typeKey: rulesType, rulesStatusKey: "retired",
+			"x-afakt-retired-rules": []any{"old-001"},
+		},
+	}
+	ids := []string{
+		sha256Name, "aes-256", "xterm-256", "go-tesing-003",
+		"go-109", "old-109", "sha-056", "nohyphen",
+	}
+	guide := &kb.Page{Path: "docs/src/content/docs/guide.md"}
+
+	for index, ruleID := range ids {
+		guide.Citations = append(guide.Citations, kb.Citation{
+			ID: ruleID, At: kb.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: true,
+		})
+	}
+
+	links := []string{"go-tesing-103", sha256Name}
+	for offset, ruleID := range links {
+		index := len(ids) + offset
+		guide.Citations = append(guide.Citations, kb.Citation{
+			ID: ruleID, At: kb.Span{Start: 20 * index, End: 20*index + len(ruleID)}, InCode: false,
+		})
+	}
+
+	got := problems(t, "rule.invalid-citation", guide, active, retired)
+	wantIDs := []string{
+		"go-tesing-003", "go-109", "old-109", "sha-056", "go-tesing-103", sha256Name,
+	}
+
+	gotIDs := make([]string, 0, len(got))
+
+	for _, problem := range got {
+		if problem.Message != "No readable rule file defines "+problem.Got+"." {
+			t.Errorf("unexpected message: %+v", problem)
+		}
+
+		gotIDs = append(gotIDs, problem.Got)
+	}
+
+	if !reflect.DeepEqual(gotIDs, wantIDs) {
+		t.Fatalf("got %+v, want IDs %v", got, wantIDs)
+	}
+}
+
 const (
 	root            = "docs/src/content/docs/"
 	permanentID     = "one"
 	idKey           = "x-afakt-id"
+	typeKey         = "type"
+	rulesStatusKey  = "x-afakt-rules-status"
+	rulesType       = "Rules"
+	sha256Name      = "sha-256"
 	missingMarkdown = "missing.md"
 	missingMDX      = "missing.mdx"
 )

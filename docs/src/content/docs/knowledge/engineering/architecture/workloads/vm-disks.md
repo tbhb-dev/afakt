@@ -137,7 +137,7 @@ Scratch needs the same measurement, because it also holds the changes to writabl
 
 ### Space on the host
 
-A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 66 GiB of disks takes almost no space. That has two consequences:
+A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 114 GiB of disks takes almost no space. That has two consequences:
 
 - **The limits can add up to more than the host has.** `create` refuses when the host has less than 10 GiB free, and a worker takes no new workloads below that. Both look at the real free space.
 - **Deleting a file in the guest doesn't always free space on the host.** The guest has to tell the disk which blocks are unused, with a [discard](https://man7.org/linux/man-pages/man8/fstrim.8.html). The hypervisor then has to pass that on:

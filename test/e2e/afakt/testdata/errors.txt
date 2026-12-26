@@ -252,6 +252,19 @@ stderr '^error: usage: --local is required'
 [darwin] ! stdout '^second '
 [darwin] stderr 'local workload folder not listed'
 
+# The image's own command is unknown until the image's settings are there.
+[darwin] mkdir $WORK/assets/local/b1e99324505bd32da0e1f85d
+[darwin] cp imagecommand $WORK/assets/local/b1e99324505bd32da0e1f85d/spec
+[darwin] afakt workload view --local third
+[darwin] stdout '^Command: +unknown$'
+[darwin] ! stdout '^Damaged:'
+[darwin] cp imagesettings $WORK/assets/local/b1e99324505bd32da0e1f85d/image.json
+[darwin] afakt workload view --local third
+[darwin] stdout '^Command: +hidden: add --show-command'
+[darwin] ! stdout 'hunter2'
+[darwin] afakt workload view --local --show-command third
+[darwin] stdout '^Command: +"/entry.sh" "hunter2"$'
+
 ! afakt workload shell ID
 ! stdout .
 stderr '^error: usage: --local is required; server workloads are not available yet'
@@ -259,6 +272,20 @@ stderr '^error: usage: --local is required; server workloads are not available y
 ! afakt workload shell --local ID
 ! stdout .
 stderr 'shell requires a terminal on stdin; use workload exec'
+
+# run needs a command, unless an image brings its own.
+[!windows] exec sh -c '"$PROGRAM" workload run --local; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: give a command after --, or name an image with --image to run its own command\n\z'
+
+[!windows] exec sh -c '"$PROGRAM" workload run --local --image hello-world extra; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: give a command after --, or name an image with --image to run its own command\n\z'
+
+# Without a command, the image alone gets past the flags. Windows has no sh.
+[!darwin] [!windows] exec sh -c '"$PROGRAM" workload run --local --image hello-world; echo $?'
+[!darwin] [!windows] stdout '\A125\n\z'
+[!darwin] [!windows] stderr 'local workloads require macOS'
 
 # run -t refuses to start without -i, or without a terminal on standard input.
 [!windows] exec sh -c '"$PROGRAM" workload run --local -t -- id </dev/null; echo $?'
@@ -271,6 +298,10 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 
 -- hostile --
 {"Spec":{"ImageRef":"a\u001b]0;x\u202e\u009bb","Labels":{"afakt.workload":"id\nnext"}}}
+-- imagecommand --
+{"Spec":{"ImageRef":"alpine","image_command":true,"Labels":{"afakt.workload":"third"}}}
+-- imagesettings --
+{"entrypoint":["/entry.sh"],"cmd":["hunter2"]}
 -- damaged --
 {
 -- second --

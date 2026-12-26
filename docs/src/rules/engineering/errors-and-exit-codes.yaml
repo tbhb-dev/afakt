@@ -20,9 +20,6 @@ x-afakt-rules:
       - method: test
         program: //internal/cmd/afakt/workload/run:run_test
         shows: "`afakt workload run` returns `125` for a wrong command line and for a failure of its own, such as an image that it can't find, and passes on the status of a command that ran."
-      - method: test
-        program: //internal/adapter/outbound/vmprovider:vmprovider_test
-        shows: "`TestGate` runs the start command of `afakt workload run` in the shell of the Mac instead of the one in the guest, and that shell ends with `126` for a program that can't run, and `127` for a missing one."
       - method: inspection
         shows: Each failure in a changed command returns the error whose class says what happened, and a program that doesn't end through `cmdutil.Exit` exits with the number that this list has for the case.
       - method: inspection

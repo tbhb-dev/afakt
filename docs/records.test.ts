@@ -281,6 +281,7 @@ for (const [source, from, to, want] of [
   [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: []\n", /x-afakt-retired-rules/],
   [rules, "approved", "retired\nx-afakt-retired-rules: [example-002]", /a retired file has no rules in force/],
   [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-rules: {}\nx-afakt-retired-rules: [example-001]\n", /a retired file has no rules in force/],
+  [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: retired\nx-afakt-scope: Former scope.\nx-afakt-retired-rules: [example-001]\nx-afakt-exceptions: [A former exception.]\n", /a retired file has no exceptions/],
   [rules, /x-afakt-rules-status: approved[\s\S]*/, "x-afakt-rules-status: draft\nx-afakt-scope: This covers changes.\n", /x-afakt-rules/],
   [rules, /x-afakt-rules:[\s\S]*/, "x-afakt-rules: {}\n", /struct\.MinFields\(1\)/],
   [rules, "x-afakt-scope: This covers changes.", "x-afakt-scope: This covers changes.\nx-afakt-retired-rules: [example-002]", undefined],
