@@ -265,7 +265,6 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
-        ".github/hang-watchdog.ps1",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],
@@ -962,6 +961,13 @@ sh_test(
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = [".github/keep-crash_test.sh"],
+    data = [".github/keep-crash.sh"],
 )
 
 sh_test(

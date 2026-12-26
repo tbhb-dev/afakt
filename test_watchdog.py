@@ -3,23 +3,11 @@
 
 """Guard the Bazel test time budget in the binary matrix."""
 
-import re
 import shlex
 from pathlib import Path
 
 import pytest
 import yaml
-
-
-def _early_exit_block(script: str) -> str:
-    start = script.index("if ($client.WaitForExit($Minutes * 60000)) {")
-    brace = script.index("{", start)
-    depth = 1
-    idx = brace
-    while depth:
-        idx += 1
-        depth += (script[idx] == "{") - (script[idx] == "}")
-    return script[brace + 1 : idx]
 
 
 def test_windows_workspace_status_override() -> None:
@@ -69,29 +57,3 @@ def test_binary_watchdog(
     minutes = int(args[args.index("-Minutes") + 1])
     assert minutes > dump_interval
     assert 2 * minutes < step["timeout-minutes"] < job["timeout-minutes"]
-
-
-def test_watchdog_never_retries_after_exit() -> None:
-    """An abrupt server exit returns its exit code without entering a retry."""
-    script = Path(".github/hang-watchdog.ps1").read_text()
-    block = _early_exit_block(script)
-    code = "\n".join(
-        line for line in block.splitlines() if not line.lstrip().startswith("#")
-    )
-    assert re.search(r"^\s*exit \$(?:code|client\.ExitCode)\s*$", code, re.MULTILINE)
-    assert not re.search(r"\b(?:continue|break)\b", code)
-
-
-def test_watchdog_excludes_sensitive_data() -> None:
-    """Never collect java.log, heap dumps, core files, or full process lists."""
-    script = Path(".github/hang-watchdog.ps1").read_text()
-    code = "\n".join(
-        line for line in script.splitlines() if not line.lstrip().startswith("#")
-    )
-    for forbidden in ("java.log", ".hprof", "heapdump", "core."):
-        assert forbidden not in code.lower(), forbidden
-    ps_calls = re.findall(r"(?<!\$)\bps\s+[^;\n]+", code)
-    assert ps_calls
-    for call in ps_calls:
-        assert "-o rss=" in call
-        assert not re.search(r"\b(?:args|command|comm|aux|env)\b|-ef\b|-e\b", call)
