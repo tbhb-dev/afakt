@@ -27,7 +27,7 @@ GO_TOKEN = re.compile(
     r"""//[^\n]*|/\*[\s\S]*?\*/|`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
 TOKEN = re.compile(
-    r"""//([^\n]*)|/\*([\s\S]*?)\*/|<!--([\s\S]*?)-->|`(?:\\.|[^`\\])*`"""
+    r"""//+([^\n]*)|/\*([\s\S]*?)\*/|<!--([\s\S]*?)-->|`(?:\\.|[^`\\])*`"""
     r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
 EXCLUDED_PATH = re.compile(
@@ -80,9 +80,14 @@ WORD_IDS = r"[\s,]+"
 ALL_RULES = r"\b(?P<rules>)"
 CSPELL = r"(?:cspell|spell-?checker):\s*"
 SECURITY_ID = r"(?:[bg]\d{3}|[a-z]\w*_\w+|exec|trojansource)"
-COMMENT_START = r"(?:^[ \t]*\*?[ \t]*#?[ \t]*|(?:#|//)[ \t]*)"
+COMMENT_START = r"(?:^[ \t]*\*?[ \t]*#?[ \t]*|(?:#|//+)[ \t]*)"
+# Add a new spelling as one Directive(...) line in DIRECTIVES below.
 DIRECTIVES = (
     Directive("nolint", "nolint", AFTER_COLON),
+    Directive("exhaustive:ignore", r"exhaustive:\s*ignore"),
+    Directive("revive:disable", r"revive:\s*disable(?:-next-line|-line)?", AFTER_COLON),
+    Directive("lint:ignore", r"lint:\s*ignore", AFTER_SPACE),
+    Directive("coverage:ignore", r"coverage:\s*ignore"),
     Directive("ast-grep-ignore", "ast-grep-ignore", AFTER_COLON),
     Directive(
         "noqa",
@@ -260,7 +265,9 @@ def classify_go_source(text: str) -> tuple[str, list[Comment]] | None:
                 and not any(part.strip() for part in code)
             ):
                 return None
-            comments.append(Comment(line, value[2:], _own_line(text, start, end)))
+            comments.append(
+                Comment(line, value.lstrip("/"), _own_line(text, start, end))
+            )
         elif value.startswith("/*"):
             code.append("\n" * value.count("\n"))
             comments.append(Comment(line, value[2:-2], _own_line(text, start, end)))
