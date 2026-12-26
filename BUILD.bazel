@@ -491,6 +491,29 @@ python_tool(
     visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
+genrule(
+    name = "release_cloud_hypervisor",
+    srcs = [
+        "@cloud_hypervisor//file",
+        "@cloud_hypervisor_arm64//file",
+        "@cloud_hypervisor_licenses//:Apache-2.0.txt",
+        "@cloud_hypervisor_licenses//:BSD-3-Clause.txt",
+    ],
+    outs = [
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0",
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause",
+        "cloud-hypervisor/cloud-hypervisor-linux_amd64",
+        "cloud-hypervisor/cloud-hypervisor-linux_arm64",
+    ],
+    cmd = """
+        cp $(location @cloud_hypervisor_licenses//:Apache-2.0.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0)
+        cp $(location @cloud_hypervisor_licenses//:BSD-3-Clause.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause)
+        cp $(location @cloud_hypervisor//file) $(location cloud-hypervisor/cloud-hypervisor-linux_amd64)
+        cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
+    """,
+    tags = ["manual"],
+)
+
 actionlint_test(
     name = "actionlint_test",
     srcs = glob(

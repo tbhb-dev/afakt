@@ -298,13 +298,29 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
 
-# The static Cloud Hypervisor that the Linux driver's boot test runs.
+# Static Cloud Hypervisor for the Linux releases and the amd64 boot test.
 http_file(
     name = "cloud_hypervisor",
     downloaded_file_path = "cloud-hypervisor",
     executable = True,
     sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
+
+http_file(
+    name = "cloud_hypervisor_arm64",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "446de7552dacc83bc86d1137e7ffa7c2d204cdda4850eac4f2d2666d63c0f697",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static-aarch64",
+)
+
+http_archive(
+    name = "cloud_hypervisor_licenses",
+    build_file_content = 'exports_files(["Apache-2.0.txt", "BSD-3-Clause.txt"])',
+    sha256 = "20cdf2d0cc5ff73d35ee978dab352563ccac78f83d14c686e204c07497771208",
+    strip_prefix = "cloud-hypervisor-v55.0/LICENSES",
+    urls = ["https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-v55.0.tar.xz"],
 )
 
 # Match mise.lock for the hook checks.

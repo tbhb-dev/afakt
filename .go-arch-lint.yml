@@ -353,7 +353,9 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
 
   out_agentstore: {mayDependOn: [domain, drv_files, drv_files_host, out_agentstore], canUse: [rapid]}
-  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
+  out_temporalserver:
+    mayDependOn: [s_errs, domain, out_temporalserver]
+    canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
   out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, api, drv_files, drv_files_host, s_guestrules, s_wirecheck]

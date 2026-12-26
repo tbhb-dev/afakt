@@ -240,6 +240,13 @@
       rebaseWhen: "conflicted",
     },
     {
+      description: "Cloud Hypervisor binaries and licenses move together",
+      matchManagers: ["bazel"],
+      matchDepNames: ["cloud_hypervisor*"],
+      groupName: "Cloud Hypervisor",
+      rebaseWhen: "conflicted",
+    },
+    {
       description: "git (dugite-native), every platform in one PR",
       matchDatasources: ["custom.dugite"],
       groupName: "git (dugite-native)",
