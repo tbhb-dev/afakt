@@ -2,12 +2,13 @@
 // Copyright Tony Burns
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
-const pages = '../docs/src/content/docs/knowledge/design'
+const design = process.env.AFAKT_DESIGN_DIR || 'design'
+const pages = process.env.AFAKT_DESIGN_PAGES || 'docs/src/content/docs/knowledge/design'
 const site = `${pages}/components`
 
 // Follow local barrels. UI uses PascalCase for components and lower case for helpers.
@@ -15,7 +16,7 @@ function* components(file) {
   const source = read(file)
   for (const [, path] of source.matchAll(/^export \* from ['"](.+?)['"]/gm)) {
     const base = resolve(dirname(file), path)
-    const child = [base + '.tsx', base + '.ts', base + '/index.ts'].find(existsSync)
+    const child = [`${base}.tsx`, `${base}.ts`, `${base}/index.ts`].find(existsSync)
     assert.ok(child, `Cannot resolve ${path} in ${file}`)
     yield* components(child)
   }
@@ -35,7 +36,7 @@ test('each UI component has a props table', () => {
     if (!file.endsWith('.mdx')) continue
     for (const [, name] of read(`${site}/${file}`).matchAll(/^<PropsTable source=\{\w+\} of="(\w+)" \/>/gm)) documented.add(name)
   }
-  const exported = new Set(components('packages/ui/index.ts'))
+  const exported = new Set(components(`${design}/packages/ui/index.ts`))
   assert.ok(exported.size)
   assert.deepEqual(documented, exported)
 })
@@ -46,14 +47,14 @@ const metaTags = source => (source.match(/^(?:export default|const meta\b[^=]*=)
   .split(',').map(tag => tag.trim().replace(/^'|'$/g, '')).filter(Boolean)
 
 test('each story file has one status, and only preview and stable join the manifest', () => {
-  const files = readdirSync('.', { recursive: true }).filter(file => /^(packages|docs)\/.*\.stories\.tsx$/.test(file))
+  const files = readdirSync(design, { recursive: true }).filter(file => /^(packages|docs)\/.*\.stories\.tsx$/.test(file))
   assert.ok(files.length)
   for (const file of files) {
-    const tags = metaTags(read(file))
+    const tags = metaTags(read(`${design}/${file}`))
     const status = tags.filter(tag => statuses.includes(tag))
     assert.equal(status.length, 1, `${file} needs one status tag of ${statuses.join(', ')}`)
     assert.equal(tags.includes('manifest'), listed.includes(status[0]), `${file}: manifest goes with ${listed.join(' and ')}`)
-    const components = readdirSync(dirname(file)).filter(name => /(?<!\.stories|\.example|\.test)\.tsx$/.test(name))
+    const components = readdirSync(dirname(`${design}/${file}`)).filter(name => /(?<!\.stories|\.example|\.test)\.tsx$/.test(name))
     if (!components.length) assert.equal(status[0], 'draft', `${file} has no component of its own, so it stays draft`)
   }
 })
@@ -65,7 +66,7 @@ test('a docs-site component page has its component status', () => {
     const components = new Set(readdirSync(folder).filter(page => page.endsWith('.mdx'))
       .flatMap(page => [...read(`${folder}/${page}`).matchAll(/"@afakt\/ui\/([\w-]+)\//g)].map(match => match[1])))
     assert.ok(components.size, `${folder} imports no component`)
-    for (const name of components) assert.deepEqual([status], metaTags(read(`packages/ui/${name}/${name}.stories.tsx`)).filter(tag => statuses.includes(tag)), `${folder} status matches ${name}`)
+    for (const name of components) assert.deepEqual([status], metaTags(read(`${design}/packages/ui/${name}/${name}.stories.tsx`)).filter(tag => statuses.includes(tag)), `${folder} status matches ${name}`)
   }
 })
 
@@ -137,7 +138,7 @@ test('alarms have levels, not priorities', () => {
   for (const ordinary of ['low alarm rate', 'High alarm volume', 'alarm-low-water', 'alarm-high-water']) {
     assert.deepEqual(oldAlarmLines('page.mdx', ordinary), [])
   }
-  const found = ['packages', 'docs', 'storybook', pages].flatMap(folder => {
+  const found = [`${design}/packages`, `${design}/docs`, `${design}/storybook`, pages].flatMap(folder => {
     const files = readdirSync(folder, { recursive: true }).filter(file => /\.(tsx?|css|json|mjs|mdx)$/.test(file) && !file.includes('node_modules'))
     assert.ok(files.length, folder)
     return files.flatMap(file => oldAlarmLines(`${folder}/${file}`, read(`${folder}/${file}`)))
@@ -151,15 +152,15 @@ test('standard components have source, stories and a docs-site page', () => {
     'Code and logs': ['CodeBlock', 'InlineCode', 'Kbd'],
     'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'DateAndTimeRange'],
   }
-  const exported = new Set(components('packages/ui/index.ts'))
+  const exported = new Set(components(`${design}/packages/ui/index.ts`))
   for (const [section, names] of Object.entries(sections)) {
     for (const name of names) {
       const title = name[0] + name.slice(1).replace(/[A-Z]/g, ' $&').toLowerCase()
       const slug = title.toLowerCase().replaceAll(' ', '-')
-      const base = `packages/ui/${name}/${name}`
+      const base = `${design}/packages/ui/${name}/${name}`
       assert.ok(exported.has(name), name)
-      assert.ok(read(base + '.tsx').includes(`export function ${name}(`), name)
-      const stories = read(base + '.stories.tsx')
+      assert.ok(read(`${base}.tsx`).includes(`export function ${name}(`), name)
+      const stories = read(`${base}.stories.tsx`)
       assert.ok(stories.includes(`title: 'Components/${title}'`), name)
       assert.ok(stories.includes(`component: ${name}`), name)
       const folder = readdirSync(site, { recursive: true }).find(file => file.endsWith(`/${slug}/code.mdx`))

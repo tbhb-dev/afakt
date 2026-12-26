@@ -3,7 +3,39 @@
 
 """Public API of afakt_rules_design."""
 
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+
+def design_docs_test(
+        name,
+        srcs,
+        design = "design",
+        pages = "docs/src/content/docs/knowledge/design",
+        **kwargs):
+    """Checks the design system's component and pattern documentation pages.
+
+    This rule knows the page layout of this design system and has one caller.
+    It runs docs.test.mjs with Node's test runner over a copy of srcs.
+
+    Args:
+        name: Target name.
+        srcs: Files to check, including both design and pages.
+        design: Repository-relative path to the design directory.
+        pages: Repository-relative path to the design documentation pages.
+        **kwargs: Passed to tree_check_test.
+    """
+    env = dict(kwargs.pop("env", {}))
+    env.setdefault("BAZEL_BINDIR", ".")
+    env["AFAKT_DESIGN_DIR"] = design
+    env["AFAKT_DESIGN_PAGES"] = pages
+    tree_check_test(
+        name = name,
+        srcs = srcs,
+        env = env,
+        output_guard = "^# pass [1-9][0-9]*$",
+        tool = Label("//:docs_test_tool"),
+        **kwargs
+    )
 
 def elk_layout(name, graph, out, options, **kwargs):
     """Computes stop coordinates and connector paths for each route with ELK.

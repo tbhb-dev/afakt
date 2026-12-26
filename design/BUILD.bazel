@@ -13,6 +13,7 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_design//:defs.bzl", "design_docs_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
@@ -54,14 +55,12 @@ storybook_dev(
     node_modules = ":node_modules",
 )
 
-js_test(
+design_docs_test(
     name = "docs_test",
-    chdir = "design",
-    data = [
-        ":site_files",
+    srcs = [
+        ":repo_files",
         "//docs/src/content/docs/knowledge/design:pages",
     ],
-    entry_point = "docs.test.mjs",
 )
 
 tsc_test(
