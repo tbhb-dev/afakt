@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Guard the base for each CI event, the scan of new commits, and the signed image."""
+"""Guard CI's bases, the scan of new commits, the signed image and the split lint."""
 
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -136,6 +140,187 @@ AGENT_JOB: dict[str, Any] = {
 }
 # These two build in too many lines to list, so only known build tools are named.
 BUILD_TOOLS_ONLY = {"ci.yml:binary", "release.yml:publish"}
+
+
+LINT_JOBS = [f"lint-{part}" for part in range(4)]
+
+
+def ci() -> dict[str, Any]:
+    return yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+
+
+def step(job: str, name: str) -> dict[str, Any]:
+    return next(s for s in ci()["jobs"][job]["steps"] if s.get("name") == name)
+
+
+def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int, str]:
+    """Run a step's script as a runner does, and return its status and errors."""
+    done = subprocess.run(
+        ["bash", "-e", "-c", script],
+        env={"PATH": os.environ["PATH"]} | env,
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return done.returncode, done.stderr
+
+
+def test_four_jobs_share_the_lint() -> None:
+    jobs = ci()["jobs"]
+    assert [name for name in jobs if name.startswith("lint")] == LINT_JOBS
+    job = jobs["lint-0"]
+    assert all(jobs[name] == job for name in LINT_JOBS)
+    assert "name" not in job  # Each check then has its job's ID.
+    assert job["needs"] == "choose"
+    assert job["if"] == "needs.choose.outputs.split_lint == 'true'"
+    assert job["permissions"] == {"contents": "read"}
+    assert job["environment"] == (
+        "${{ github.event_name == 'merge_group' && 'cache' || '' }}"
+    )
+    assert job["outputs"] == {"ran": "${{ steps.lint.outcome }}"}
+    lint = job["steps"][-1]
+    assert lint["id"] == "lint"
+    assert '--repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}"' in lint["run"]
+    assert lint["run"].endswith(" //:golangci_lint_test")
+    assert "continue-on-error" not in lint
+    assert set(LINT_JOBS) <= set(jobs["conclusion"]["needs"])
+    assert {"choose", "checks"} <= set(jobs["conclusion"]["needs"])
+    split = "${{ steps.choose.outputs.split_lint }}"
+    assert jobs["choose"]["outputs"]["split_lint"] == split
+    delegated = "${{ steps.test.outputs.split_lint }}"
+    assert jobs["checks"]["outputs"] == {"delegated": delegated}
+
+
+def needs(split: str = "true") -> dict[str, Any]:
+    """Shape `toJSON(needs)` for a run whose four parts passed."""
+    passed = {"result": "success", "outputs": {"ran": "success"}}
+    choose = {"result": "success", "outputs": {"split_lint": split}}
+    return {"choose": choose} | dict.fromkeys(LINT_JOBS, passed)
+
+
+def gate(results: dict[str, Any]) -> tuple[int, str]:
+    run = step("conclusion", "Require all Go lint parts")["run"]
+    return bash(run, {"NEEDS": json.dumps(results)})
+
+
+def test_four_passed_parts_pass_the_gate() -> None:
+    assert gate(needs()) == (0, "")
+
+
+@pytest.mark.parametrize("name", LINT_JOBS)
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"result": "failure", "outputs": {"ran": "failure"}},
+        {"result": "cancelled", "outputs": {}},
+        {"result": "skipped", "outputs": {}},
+        {"result": "abandoned", "outputs": {"ran": "success"}},
+        {"result": "success", "outputs": {}},
+        None,
+    ],
+)
+def test_an_incomplete_part_fails_the_gate(
+    name: str, result: dict[str, Any] | None
+) -> None:
+    results = needs() | {name: result}
+    if result is None:
+        del results[name]
+    status, errors = gate(results)
+    assert status == 1
+    assert re.findall(r"^lint-\d", errors, re.MULTILINE) == [name]
+
+
+@pytest.mark.parametrize("split", ["false", ""])
+def test_delegation_without_the_choice_fails_the_gate(split: str) -> None:
+    status, errors = gate(needs(split))
+    assert status == 1
+    assert "The choice to split the lint is" in errors
+
+
+def test_only_an_explicit_choice_skips_the_parts() -> None:
+    assert step("conclusion", "Require all Go lint parts")["if"] == (
+        "needs.choose.outputs.split_lint != 'false' || "
+        "needs.checks.outputs.delegated == 'true'"
+    )
+    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
+    names = " ".join(LINT_JOBS)
+    assert f"needs.choose.outputs.split_lint == 'false' && '{names}' || ''" in skippable
+    path = Path(".github/actions/ci-conclusion/action.yml")
+    run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
+    results = needs("false") | {name: {"result": "skipped"} for name in LINT_JOBS}
+    env = {"NEEDS": json.dumps(results)}
+    assert bash(run, env | {"SKIPPABLE": names})[0] == 0
+    assert bash(run, env | {"SKIPPABLE": ""})[0] == 1
+
+
+def build_and_test(
+    tmp_path: Path, selection: list[str], lint: str, changed: str, status: int = 0
+) -> tuple[int, list[str], str]:
+    """Run the step that tests the affected targets, with a stand-in for Bazel.
+
+    Return its status, the patterns that Bazel got and the step's outputs.
+    """
+    (tmp_path / ".github").mkdir()
+    shutil.copy(".github/choose-jobs.sh", tmp_path / ".github")
+    (tmp_path / ".github/lint-packages.sh").write_text(f"echo {lint}\n")
+    (tmp_path / "bazel").write_text(
+        "#!/usr/bin/env bash\nfor arg; do [[ $arg != --target_pattern_file=* ]] || "
+        f'cp "${{arg#*=}}" got; done\nexit {status}\n'
+    )
+    (tmp_path / "bazel").chmod(0o755)
+    (tmp_path / "targets").write_text("".join(f"{label}\n" for label in selection))
+    git = "git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false"
+    setup = (
+        f"git init -q && {git} commit -q --allow-empty -m base && "
+        f"echo >{changed} && git add {changed} && {git} commit -qm change"
+    )
+    assert bash(setup, {}, tmp_path)[0] == 0
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "BASE_SHA": "HEAD^",
+        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "GO_ACTION_ENV": "--action_env=GOPROXY=off",
+        "RUNNER_TEMP": str(tmp_path),
+        "TARGETS": str(tmp_path / "targets"),
+    }
+    run = step("checks", "Build and test affected targets")["run"]
+    code = bash(run, env, tmp_path)[0]
+    output = tmp_path / "output"
+    said = output.read_text() if output.exists() else ""
+    return code, (tmp_path / "got").read_text().splitlines(), said
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [["//:golangci_lint_test", "//a:a_test"], ["//:golangci_lint_test"], [], ["//..."]],
+)
+def test_the_lint_jobs_take_the_lint_test(tmp_path: Path, selection: list[str]) -> None:
+    got = build_and_test(tmp_path, selection, "all", ".golangci.yml")
+    left = [*selection, "-//:golangci_lint_test"]
+    assert got == (0, left, "split_lint=true\n")
+
+
+@pytest.mark.parametrize(
+    ("lint", "changed", "output"),
+    [("only:a", ".golangci.yml", ""), ("all", "go.mod", "split_lint=false\n")],
+)
+def test_other_changes_keep_the_lint_test(
+    tmp_path: Path, lint: str, changed: str, output: str
+) -> None:
+    selection = ["//:golangci_lint_test", "//a:a_test"]
+    got = build_and_test(tmp_path, selection, lint, changed)
+    assert got == (0, selection, output)
+
+
+@pytest.mark.parametrize(("status", "code"), [(4, 0), (3, 3)])
+def test_only_a_selection_without_tests_passes(
+    tmp_path: Path, status: int, code: int
+) -> None:
+    got = build_and_test(tmp_path, [], "all", ".golangci.yml", status)
+    assert got[0] == code
 
 
 def can_sign(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
