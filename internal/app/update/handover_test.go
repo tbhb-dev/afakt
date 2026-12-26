@@ -63,24 +63,37 @@ func TestHandOver(t *testing.T) {
 				want = "v1"
 			}
 
-			if err != nil || version != here.listed || here.current != here.listed ||
-				here.updater != here.listed || here.scheduled != want || len(here.wrong) > 0 {
-				t.Errorf("%q, %v, %+v", version, err, here)
-			}
-
-			said := strings.Join(here.said, "\n")
-			if len(here.said) > 1 || (test.said == "") != (said == "") ||
-				!strings.Contains(said, test.said) {
-				t.Errorf("said %q, want %q", said, test.said)
-			}
-
-			calls := slices.DeleteFunc(here.calls, func(call string) bool {
-				return !strings.HasPrefix(call, "hand over")
-			})
-			if len(calls) != 1 {
-				t.Errorf("hand-overs: %q", calls)
-			}
+			arrived(t, here, version, want, err)
+			saidOnce(t, here.said, test.said)
 		})
+	}
+}
+
+// arrived checks that the run brought in the listed release after one hand-over,
+// and left the schedule at want.
+func arrived(t *testing.T, here *host, version, want string, err error) {
+	t.Helper()
+
+	if err != nil || version != here.listed || here.current != here.listed ||
+		here.updater != here.listed || here.scheduled != want || len(here.wrong) > 0 {
+		t.Errorf("%q, %v, %+v", version, err, here)
+	}
+
+	calls := slices.DeleteFunc(here.calls, func(call string) bool {
+		return !strings.HasPrefix(call, "hand over")
+	})
+	if len(calls) != 1 {
+		t.Errorf("hand-overs: %q", calls)
+	}
+}
+
+// saidOnce checks for one line with part, or for none without a part.
+func saidOnce(t *testing.T, said []string, part string) {
+	t.Helper()
+
+	text := strings.Join(said, "\n")
+	if len(said) > 1 || (part == "") != (text == "") || !strings.Contains(text, part) {
+		t.Errorf("said %q, want %q", text, part)
 	}
 }
 

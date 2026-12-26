@@ -37,7 +37,10 @@ import (
 )
 
 // maxStarts is far more than one test needs.
-const maxStarts = 600
+const (
+	maxStarts = 600
+	ownOnly   = 0o600
+)
 
 var (
 	errAlone = errors.New("only afaktup's end-to-end test starts this program")
@@ -60,7 +63,7 @@ func main() {
 
 	version, fault, _ := strings.Cut(version, " ")
 
-	trace(folder, "ppid=%d v=%s fault=%s args=%s",
+	tracef(folder, "ppid=%d v=%s fault=%s args=%s",
 		os.Getppid(), version, cmp.Or(fault, "-"), strings.Join(os.Args[1:], ","))
 	// A copy on trial may end only the copy that tries it, so each says who it is.
 	// An orphan gets another parent, which has to stay alive.
@@ -86,40 +89,57 @@ func main() {
 		os.Exit(1)
 	}
 
-	if len(os.Args) > 1 && os.Args[1] == "update" {
-		switch fault {
-		case "update-fails":
-			os.Exit(1)
-		case "update-hangs":
-			time.Sleep(time.Hour)
-			os.Exit(1)
-		case "update-idle": // As "idle".
-			os.Exit(0)
-		case "update-deaf": // As "update-hangs", and it ignores the request to end.
-			signal.Ignore(syscall.SIGTERM)
-			time.Sleep(time.Hour)
-			os.Exit(1)
-		}
-	}
+	badUpdate(fault)
 
 	code := play(folder, list, version)
 
-	// The whole update is done. The run that handed over ends before it looks.
-	if fault == "update-kills-parent" && len(os.Args) > 1 && os.Args[1] == "update" {
-		if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
-			trace(folder, "kills=%d", ppid)
-			kill(ppid)
-		}
-	}
+	endParent(folder, fault, parent)
 
-	trace(folder, "exit=%d", code)
+	tracef(folder, "exit=%d", code)
 	os.Exit(code)
 }
 
-// trace records what this copy does, for the trial.
-func trace(folder, format string, values ...any) {
+// badUpdate ends the program if it runs update and fault is one that only that
+// command has.
+func badUpdate(fault string) {
+	if !updating() {
+		return
+	}
+
+	switch fault {
+	case "update-fails":
+		os.Exit(1)
+	case "update-hangs":
+		time.Sleep(time.Hour)
+		os.Exit(1)
+	case "update-idle": // As "idle".
+		os.Exit(0)
+	case "update-deaf": // As "update-hangs", and it ignores the request to end.
+		signal.Ignore(syscall.SIGTERM)
+		time.Sleep(time.Hour)
+		os.Exit(1)
+	}
+}
+
+func updating() bool { return len(os.Args) > 1 && os.Args[1] == "update" }
+
+// endParent ends the afaktup that handed over, after the whole update and before it
+// looks at the result.
+func endParent(folder, fault, parent string) {
+	if fault != "update-kills-parent" || !updating() {
+		return
+	}
+
+	if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
+		tracef(folder, "kills=%d", ppid)
+		kill(ppid)
+	}
+}
+
+// tracef records what this copy does, for the trial.
+func tracef(folder, format string, values ...any) {
 	file, err := os.OpenFile(filepath.Join(folder, "trace"), //nolint:gosec // The test's own.
-		os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		os.O_APPEND|os.O_CREATE|os.O_WRONLY, ownOnly)
 	if err != nil {
 		return
 	}

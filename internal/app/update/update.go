@@ -61,14 +61,7 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 	// The hand-over lets go of the lock for a while.
 	defer func() { unlock() }()
 
-	current, updater, err := u.linked()
-	if err == nil && current == "" {
-		err = ErrNotInstalled
-	}
-
-	scheduled, scheduledErr := u.Programs.Scheduled()
-	err = errors.Join(err, scheduledErr)
-
+	current, updater, scheduled, err := u.installed()
 	if err != nil {
 		return "", fmt.Errorf("update: %w", err)
 	}
@@ -96,22 +89,45 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 
 	unlock()
 
-	unlock = func() {}
-	handed := u.Programs.HandOver(ctx, updater)
+	again, handed, err := u.handOver(ctx, updater)
+	unlock = again
 
-	// A person or the system stopped this run, and the other one with it.
-	if errors.Is(ctx.Err(), context.Canceled) {
-		return "", fmt.Errorf("update: %w", ctx.Err())
-	}
-
-	again, err := u.Folders.Lock(ctx)
 	if err != nil {
 		return "", fmt.Errorf("update: %w", err)
 	}
 
-	unlock = again
-
 	return u.takeBack(ctx, release, updater, before, handed)
+}
+
+// installed reads the three links, and fails without an installation.
+func (u Updater) installed() (string, string, string, error) {
+	current, updater, err := u.linked()
+	if err == nil && current == "" {
+		err = ErrNotInstalled
+	}
+
+	scheduled, scheduledErr := u.Programs.Scheduled()
+
+	return current, updater, scheduled, errors.Join(err, scheduledErr)
+}
+
+// handOver lets candidate do the update while nobody here holds the lock, and takes
+// the lock again. It returns what ends that lock, which is never nil, how the
+// candidate ended, and why this run can't go on.
+func (u Updater) handOver(ctx context.Context, candidate string) (func(), error, error) {
+	handed := errors.Join(u.Programs.HandOver(ctx, candidate))
+
+	// A person or the system stopped this run, and the other one with it.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return func() {}, handed, errors.Join(ctx.Err())
+	}
+
+	unlock, err := u.Folders.Lock(ctx)
+	if err != nil {
+		return func() {}, handed, errors.Join(err)
+	}
+
+	return unlock, handed, nil
 }
 
 // handsOver reports whether the running afaktup is the one that the schedule
@@ -150,17 +166,8 @@ func (u Updater) takeBack(
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	}
 
-	reason := "a newer release arrived meanwhile"
-
-	switch {
-	case handed != nil:
-		reason = handed.Error()
-	case !arrived:
-		reason = "it reported success without installing " + release.Version()
-	}
-
 	u.Notice(fmt.Sprintf("afaktup %s updates by itself after afaktup %s: %s",
-		u.Own, candidate, reason))
+		u.Own, candidate, whyAlone(release, arrived, handed)))
 
 	wait := retryWait(before, u.Now())
 	if before.Release == newest.Version() && wait > 0 {
@@ -168,6 +175,18 @@ func (u Updater) takeBack(
 	}
 
 	return u.try(ctx, newest, before)
+}
+
+// whyAlone says why a link is still behind the list after a hand-over.
+func whyAlone(release Release, arrived bool, handed error) string {
+	switch {
+	case handed != nil:
+		return handed.Error()
+	case !arrived:
+		return "it reported success without installing " + release.Version()
+	default:
+		return "a newer release arrived meanwhile"
+	}
 }
 
 // schedule makes the schedule start version from now on. A cleanup by somebody
