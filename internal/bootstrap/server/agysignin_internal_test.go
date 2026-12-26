@@ -53,6 +53,8 @@ func TestAgySignInThroughAPI(t *testing.T) {
 	expect(createRoute, upload(file, ""), http.StatusBadGateway, "can't check an agy sign-in yet")
 	expect(createRoute, upload(file[:len(file)-30], skip), http.StatusUnprocessableEntity,
 		"isn't a whole agy sign-in")
+	newer := `{"unified":true,` + file[1:] // What agy saves without AGY_UNIFIED_LOGIN=0.
+	expect(createRoute, upload(newer, skip), http.StatusUnprocessableEntity, "sign in again")
 	checkKept(t, state, values, 0)
 
 	var record struct {

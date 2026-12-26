@@ -12,9 +12,8 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
-load("@afakt_rules_typescript//:defs.bzl", "biome_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
@@ -32,25 +31,11 @@ js_library(
 
 js_library(
     name = "test_support",
-    srcs = [
-        "accessibility.mjs",
-        "package.json",
-        "stories.test.mjs",
-    ],
-    types = ["accessibility.mjs"],
+    srcs = ["package.json"],
     visibility = [":__subpackages__"],
 )
 
 npm_link_all_packages(name = "node_modules")
-
-SOURCES = [
-    "//design/packages/tokens:editor_extension",
-    ":site_files",
-    "//design/packages/tokens:tokens.css",
-    "//design/packages/tokens:values.mjs",
-    "//design/packages/ui/line-overview:layout.json",
-    ":node_modules",
-]
 
 GENERATED = [
     "//design/packages/tokens:generate",
@@ -65,6 +50,10 @@ storybook_build(
     config_dir = "storybook",
     framework = "react",
     node_modules = ":node_modules",
+    visibility = [
+        "//design/packages/ui/AlarmList:__pkg__",
+        "//design/packages/ui/DataTable:__pkg__",
+    ],
 )
 
 storybook_dev(
@@ -85,11 +74,11 @@ js_test(
     entry_point = "docs.test.mjs",
 )
 
-js_test(
-    name = "typecheck",
-    chdir = "design",
-    data = SOURCES,
-    entry_point = "typecheck.mjs",
+tsc_test(
+    name = "tsc_test",
+    srcs = [":repo_files"] + GENERATED,
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
 )
 
 biome_test(
@@ -115,14 +104,16 @@ ts_config(
     deps = [":node_modules/vite"],
 )
 
-js_test(
+depcruise_test(
     name = "boundaries_test",
-    chdir = "design",
-    data = [
-        "forbidden.ts.fixture",
-        ":site_files",
+    srcs = [":repo_files"] + GENERATED,
+    dirs = [
+        "docs",
+        "packages",
+        "storybook",
     ],
-    entry_point = "boundaries.mjs",
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
 )
 
 js_test(
@@ -149,15 +140,4 @@ js_library(
     name = "raw_values_fixtures",
     srcs = ["raw-values.fixtures.mjs"],
     visibility = ["//design/agent-use:__pkg__"],
-)
-
-playwright_js_test(
-    name = "browser_test",
-    data = [
-        ":node_modules/playwright",
-        ":node_modules/vite",
-        ":storybook_dist",
-    ],
-    entry_point = "browser.test.mjs",
-    shard_count = 4,
 )

@@ -9,6 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -209,10 +212,10 @@ func TestSlowView(t *testing.T) {
 type person struct {
 	fake
 
-	paste, listed string //exhaustruct:optional // listed has the server's secrets.
-	typed         []byte // The memory of the hidden prompt.
-	sent          string // The new secret.
-	skips         string //exhaustruct:optional // Whether each request skips the check.
+	paste, listed, question string //exhaustruct:optional // listed has the server's secrets.
+	typed                   []byte // The memory of the hidden prompt.
+	sent                    string // The new secret.
+	skips                   string //exhaustruct:optional // Whether each request skips the check.
 }
 
 func (p *person) Secrets(context.Context) ([]factory.Secret, error) {
@@ -234,7 +237,8 @@ func (p *person) CreateSecret(
 	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
 }
 
-func (p *person) Secret(context.Context, string) ([]byte, error) {
+func (p *person) Secret(_ context.Context, question string) ([]byte, error) {
+	p.question = question
 	p.typed = []byte(cmp.Or(p.paste, pasted))
 	_, err := answer[string](&p.fake, "ask", `""`)
 
@@ -352,6 +356,36 @@ func TestAgySignIn(t *testing.T) {
 			run.Errorf("got %q, want %q, after %v and %q", got, want, failure, output)
 		}
 	})
+}
+
+// The line that the person gets signs in with agy, and prints the older kind of sign-in.
+func TestAgyCommand(t *testing.T) {
+	t.Parallel()
+
+	person := &person{
+		view: ready, profiles: `{"provider":"agy","name":"primary"}`, typed: nil, sent: "",
+	}
+	failure := create.Run(t.Context(), person, create.Options{
+		Ref:    llmprofile.Ref{Provider: llmprofile.Agy, Name: "second"},
+		Secret: "", Out: io.Discard, ErrOut: io.Discard, Prompter: person,
+	})
+	bin, err := filepath.Abs("testdata") // It has a made-up agy.
+	_, line, found := strings.Cut(person.question, "\nsh -c ")
+	line, _, _ = strings.Cut(line, "\n")
+
+	err = errors.Join(failure, err)
+	if err != nil || !found {
+		t.Fatalf("no command in %q: %v", person.question, err)
+	}
+
+	shell := exec.CommandContext(t.Context(), "sh")
+	shell.Stdin = strings.NewReader("sh -c " + line)
+	shell.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "TMPDIR=" + t.TempDir()}
+	out, err := shell.Output()
+
+	if err != nil || string(out) != `{"token":"old"}`+"\n" {
+		t.Errorf("the command printed %q: %v", out, err)
+	}
 }
 
 func TestAgyRefusals(t *testing.T) {

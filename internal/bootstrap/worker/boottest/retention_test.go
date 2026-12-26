@@ -15,39 +15,80 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
+	"go.temporal.io/api/enums/v1"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// retained provides a real guest handle, whose stand-in guest is healthy.
-type retained struct{ port.Guest }
+// Safety: a boot's attempt has more time than one download, so Temporal never ends
+// a download that has time left. The limit that all attempts share isn't shorter
+// than one attempt's. It's in this file, because Windows doesn't build vmprovider.
+func TestBootOutlastsDownload(t *testing.T) {
+	t.Parallel()
 
-func (retained) Health(context.Context) error { return nil }
+	ctx := t.Context()
 
-//nolint:ireturn // VMProvider contract.
-func (r retained) Launch(context.Context, workload.WorkloadSpec) (port.Guest, error) {
-	return r, nil
+	store, err := sqlite.Open(ctx, ":memory:")
+	check(t, err)
+
+	defer func() { _ = store.Close() }()
+
+	srv := temporalserver.Start("test")
+	defer srv.Stop()
+
+	conn := srv.GetDefaultClient()
+	provider := &injector{VMProvider: vmprovidertest.NewFake(0)}
+
+	defer register(t, conn, store, provider)()
+
+	request := resource()
+	workflowID := "workload/" + request.Workload.ID
+	check(t, start(ctx, conn, request))
+	check(t, conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil))
+
+	var shared, attempt time.Duration
+
+	history := conn.GetWorkflowHistory(
+		ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+	)
+	for history.HasNext() {
+		event, err := history.Next()
+		check(t, err)
+
+		scheduled := event.GetActivityTaskScheduledEventAttributes()
+		if scheduled.GetActivityType().GetName() == "CreateWorkload" {
+			shared = scheduled.GetScheduleToCloseTimeout().AsDuration()
+			attempt = scheduled.GetStartToCloseTimeout().AsDuration()
+		}
+	}
+
+	if attempt <= vmprovider.DownloadLimit || shared < attempt {
+		t.Fatalf("all attempts have %s, one has %s, and one download has %s",
+			shared, attempt, vmprovider.DownloadLimit)
+	}
 }
 
-func (retained) Discard(context.Context, workload.WorkloadSpec) error { return nil }
-
-// The end of a lease deletes the work only when it's revoked. The disk of a
-// guest that nobody manages stays too, also after a save that nobody confirmed.
+// Shutdown keeps the disk of a guest that nobody manages, also after a save
+// that nobody confirmed. Kill deletes it.
 func TestTerminateKeepsWork(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
 		result byte
-		end    func(*app.Session, context.Context) error
+		end    func(port.Guest, context.Context) error
 		want   error
 		kept   bool
 	}{
-		"saved":       {'s', (*app.Session).Terminate, nil, true},
-		"unconfirmed": {'u', (*app.Session).Terminate, workload.ErrUnsaved, true},
-		"revoked":     {'s', (*app.Session).Revoke, nil, false},
+		"saved":       {'s', port.Guest.Shutdown, nil, true},
+		"unconfirmed": {'u', port.Guest.Shutdown, workload.ErrUnsaved, true},
+		"revoked":     {'s', port.Guest.Kill, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -57,22 +98,7 @@ func TestTerminateKeepsWork(t *testing.T) {
 			guest, disk := adopted(t, test.result)
 			check(t, os.WriteFile(disk, []byte(work), 0o600))
 
-			var (
-				store  fixture
-				spec   workload.WorkloadSpec
-				limits app.Limits
-			)
-
-			fake := retained{guest}
-
-			session, err := app.Create(t.Context(), fake, &store, "lease", 1, spec, limits)
-			if err != nil || session == nil {
-				t.Fatal(err)
-
-				return
-			}
-
-			err = test.end(session, t.Context())
+			err := test.end(guest, t.Context())
 			data, _ := os.ReadFile(disk) //nolint:gosec // The test's own directory.
 
 			if !errors.Is(err, test.want) || (string(data) == work) != test.kept {

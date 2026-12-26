@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthpf2b9kc79rbk6fkpq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: something else already has the name of one of afakt's commands
+  system: updater
+  shall: leave that file alone, show its path in an error, and end before the download
+x-afakt-reason: The file may be a program that somebody needs, and only they know whether it can go.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  other-file:
+    method: test
+    level: part
+    shows: The folder for commands has a file `afakt` from somewhere else. `afaktup install` fails and prints its path. The file is unchanged.
+  out-of-the-way:
+    method: test
+    level: part
+    shows: After a person moves the file away, `afaktup install` ends well.

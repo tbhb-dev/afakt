@@ -14,7 +14,7 @@ load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -276,6 +276,8 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/actions/ci-conclusion/action.yml",
+        ".github/choose-jobs.sh",
         ".github/release/bundle.py",
         ".github/release/latest-build.sh",
         ".github/release/push-built.sh",
@@ -747,11 +749,11 @@ sh_test(
 )
 
 # After a change to .golangci.yml, run
-# `cp .golangci.yml rules/go/.golangci-root.yml`.
+# `cp .golangci.yml rules/go/.golangci.yml`.
 diff_test(
     name = "rules_go_golangci_config_test",
     file1 = ".golangci.yml",
-    file2 = "@afakt_rules_go//:.golangci-root.yml",
+    file2 = "@afakt_rules_go//:.golangci.yml",
 )
 
 # Runs the linter with .golangci.yml on examples that it has to refuse or accept.
@@ -831,6 +833,8 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
+    report_part = int(LINT_PART or "0"),
+    report_parts = 4 if LINT_PART else 1,
 )
 
 # Refuses Go code that goes around internal/support/faults. It reads the files of
@@ -961,6 +965,13 @@ sh_test(
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = [".github/keep-crash_test.sh"],
+    data = [".github/keep-crash.sh"],
 )
 
 sh_test(

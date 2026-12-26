@@ -8,6 +8,7 @@ package agylogin
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -21,8 +22,11 @@ import (
 )
 
 const (
-	// signInFile is where agy keeps its sign-in below HOME, if it's told to use files.
-	signInFile            = ".gemini/antigravity-cli/antigravity-oauth-token"
+	// signInDir is where agy keeps its sign-in files below HOME, if it's told to use files.
+	// On Linux, agy 1.6.4 reads signInFile and writes a renewed sign-in to unifiedSignInFile.
+	signInDir             = ".gemini/antigravity-cli"
+	signInFile            = signInDir + "/antigravity-oauth-token"
+	unifiedSignInFile     = signInDir + "/antigravity-oauth-token-unified"
 	signInLimit           = 32 << 10
 	folderPerm, tokenPerm = 0o700, 0o600
 	// readTime is what's left of the call's time when agy has to end. A new sign-in that agy
@@ -76,10 +80,18 @@ func (p *Provider) Refresh(
 		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
 	}
 
-	path := filepath.Join(home, signInFile)
+	oldPath := filepath.Join(home, signInFile)
+	unifiedPath := filepath.Join(home, unifiedSignInFile)
 
-	err = writeSignIn(path, raw)
+	err = writeSignIn(oldPath, raw)
 	if err != nil {
+		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+	}
+
+	err = writeSignIn(unifiedPath, raw)
+	if err != nil {
+		_ = os.Remove(oldPath)
+
 		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
 	}
 
@@ -92,12 +104,14 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	// The second variable keeps the run from replacing the person's program.
+	// The second variable keeps the run from replacing the person's program, and the third
+	// asks agy for the older sign-in that works in a workload.
 	_, _, _ = tool.Output(run, home, []string{ //nolint:dogsled // Only the file says what happened.
 		"AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+		"AGY_UNIFIED_LOGIN=0",
 	}, "models")
 
-	return renewed(path, old)
+	return renewed(old, unifiedPath, oldPath)
 }
 
 // writeSignIn refuses a file that already exists.
@@ -118,36 +132,67 @@ func writeSignIn(path string, value []byte) error {
 	return errors.Join(err, file.Close())
 }
 
-// renewed returns the file if it has a sign-in that replaces old.
-func renewed(path string, old secret.AgySignIn) (port.SecretResult, error) {
-	var result port.SecretResult
+// renewed returns the newer file whose sign-in replaces old, preferring the first path on a tie.
+func renewed(old secret.AgySignIn, paths ...string) (port.SecretResult, error) {
+	var best []byte
 
-	notRenewed := failure(port.SecretToolFailed, "agy didn't renew the sign-in")
+	var expiry time.Time
 
+	defer func() { clear(best) }()
+
+	for _, path := range paths {
+		data, next, ok := readRenewed(path, old)
+		if !ok {
+			continue
+		}
+
+		if expiry.IsZero() || next.After(expiry) {
+			clear(best)
+			best, expiry = data, next
+
+			continue
+		}
+
+		clear(data)
+	}
+
+	if expiry.IsZero() {
+		return port.SecretResult{}, failure(port.SecretToolFailed, "agy didn't renew the sign-in")
+	}
+
+	return port.SecretResult{
+		Value:         port.NewSecretValue(best),
+		Account:       port.SecretAccount{Name: "", Expires: time.Time{}},
+		Expires:       time.Time{},
+		AccessExpires: expiry,
+	}, nil
+}
+
+// readRenewed returns path's bytes and expiry if it holds a sign-in that replaces old.
+func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 	//nolint:gosec // The path is inside the private folder of this call.
 	file, err := os.Open(path)
 	if err != nil {
-		return result, notRenewed
+		return nil, time.Time{}, false
 	}
 
 	defer func() { _ = file.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
-	defer clear(data)
-
 	if err != nil || len(data) > signInLimit {
-		return result, notRenewed
+		clear(data)
+
+		return nil, time.Time{}, false
 	}
 
 	next, err := secret.ParseAgySignIn(data)
 	if err != nil || next.AccessToken == old.AccessToken || !next.Expiry.After(old.Expiry) {
-		return result, notRenewed
+		clear(data)
+
+		return nil, time.Time{}, false
 	}
 
-	result.Value = port.NewSecretValue(data)
-	result.AccessExpires = next.Expiry
-
-	return result, nil
+	return data, next.Expiry, true
 }
 
 func failure(code port.SecretCode, detail string) error {
@@ -161,7 +206,8 @@ func (*Provider) Create(
 	var result port.SecretResult
 
 	typed, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of agy's file antigravity-oauth-token.",
+		Prompt: "Supply the contents of agy's file antigravity-oauth-token, " +
+			"from a sign-in with AGY_UNIFIED_LOGIN=0.",
 		Hidden: true, File: true, Choices: nil,
 	})
 	if err != nil {
@@ -175,11 +221,21 @@ func (*Provider) Create(
 
 	_, err = secret.ParseAgySignIn(value)
 	if err != nil {
-		return result, &port.SecretError{
-			Code: port.SecretValueInvalid, Granted: false,
-			Detail: "this isn't a whole agy sign-in: give all of the file " +
-				"antigravity-oauth-token, unchanged",
-		}
+		return result, failure(port.SecretValueInvalid, "this isn't a whole agy sign-in: "+
+			"sign in with AGY_UNIFIED_LOGIN=0, and give all of the file "+
+			"antigravity-oauth-token, unchanged")
+	}
+
+	// With the newer kind, agy fetches another token from Google before each answer, and a
+	// workload only has a placeholder for that.
+	var kind struct {
+		Unified bool `json:"unified"`
+	}
+
+	if json.Unmarshal(value, &kind) == nil && kind.Unified {
+		return result, failure(port.SecretValueInvalid, "this newer kind of agy sign-in "+
+			"doesn't work in a workload: sign in again with AGY_UNIFIED_LOGIN=0, and give the "+
+			"file antigravity-oauth-token")
 	}
 
 	result.Value = port.NewSecretValue(value)

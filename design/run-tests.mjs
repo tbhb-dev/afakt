@@ -1,12 +1,10 @@
 import { startVitest } from 'vitest/node'
 import { resolve } from 'node:path'
-const [kind, ...files] = process.argv.slice(2)
-const stories = kind === 'stories'
-process.env.STORIES = JSON.stringify(files)
+const files = process.argv.slice(2)
 const session = await startVitest('test', [], {
   watch: false,
   environment: 'jsdom',
-  include: stories ? ['stories.test.mjs'] : files,
+  include: files,
   cache: false,
   testTimeout: 0, // Bazel ends a test that hangs.
 }, {

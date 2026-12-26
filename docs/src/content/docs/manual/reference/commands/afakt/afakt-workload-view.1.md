@@ -58,7 +58,11 @@ It shows these fields:
 : The image of the virtual machine, with its digest. It's `unknown` while the download isn't complete, and for a workload whose images you prepared yourself.
 
 `Command`
-: `none` when you gave `create` no command. Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
+: Your words from `create` or `run`, without the image's `ENTRYPOINT`. It's `none` after a `create` without a command.
+
+  A `run` without a command shows the image's own: its `ENTRYPOINT`, then its `CMD`. The field is `unknown` while the image downloads, and if `view` can't read the image's record.
+
+  Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
 : The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
@@ -89,7 +93,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
 : View a workload on this Mac, without a server. Required.
 
 `--show-command`
-: Show the command that you created the workload with, each argument in quotes.
+: Show the command of the main process, as `Command` describes, each argument in quotes.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -111,7 +115,7 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 : The image of the virtual machine, with its digest.
 
 `has_command`
-: Whether you gave `create` a command.
+: Whether the main process has a command: one that you gave, or the image's own for a `run` without one. It's left out while that one is unknown.
 
 `command`
 : The command, as a list of arguments. It's there only with `--show-command`.
