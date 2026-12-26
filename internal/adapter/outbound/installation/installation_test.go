@@ -23,6 +23,7 @@ import (
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -61,7 +62,7 @@ func install(t *testing.T, versions ...string) installation.Installation {
 	for _, version := range versions {
 		folder := inst.Folder(version)
 		write(t, filepath.Join(folder, "afakt"), version)
-		check(t, files.Create(filepath.Join(folder, program.InUse)))
+		check(t, atomicfile.Create(filepath.Join(folder, program.InUse)))
 	}
 
 	return inst

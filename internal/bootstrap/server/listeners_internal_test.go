@@ -74,13 +74,11 @@ func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
 }
 
 func listenerConfig(host, socket string) config.Config {
-	var addresses config.Addresses
-
-	var folders config.Folders
+	var unset config.Config
 
 	return config.Config{
-		Addresses:            addresses,
-		Folders:              folders,
+		Addresses:            unset.Addresses,
+		Folders:              unset.Folders,
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 		Version: "test",
 

@@ -159,7 +159,8 @@ needs() {
         ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
-        'internal/driver/programs/*' 'internal/driver/service/*' ||
+        'internal/driver/programs/*' 'internal/driver/service/*' \
+        'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/bootstrap/watchdog/*' 'internal/domain/network/*' ||

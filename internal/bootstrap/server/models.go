@@ -108,7 +108,7 @@ func startModels(
 	}
 
 	// Default false until listening and identity capture succeed.
-	// present returns true for a check with no file.
+	// Present returns true for a check with no file.
 	checks[serverfiles.ModelSocket] = func(context.Context) bool { return false }
 
 	listener, err := listenModels(ctx, cfg)

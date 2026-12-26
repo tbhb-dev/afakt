@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 var errEmpty = errors.New("it has no state")
@@ -40,7 +41,7 @@ func New(folder string) *File { return &File{folder, nil} }
 func (f *File) Lock(context.Context) error {
 	lock := path(f.folder) + ".lock"
 
-	err := files.Create(lock)
+	err := atomicfile.Create(lock)
 	if err != nil {
 		return err //nolint:wrapcheck // Has the path.
 	}
@@ -107,7 +108,7 @@ func (f *File) Load(context.Context) (watchdog.Record, error) {
 func (f *File) Save(_ context.Context, record watchdog.Record) error {
 	data, _ := json.Marshal(record) //nolint:errchkjson // Only strings, numbers and times.
 
-	err := files.Replace(path(f.folder), data)
+	err := atomicfile.Replace(path(f.folder), data)
 	if err == nil {
 		return nil
 	}

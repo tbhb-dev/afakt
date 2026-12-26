@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -69,6 +70,16 @@ type Client struct {
 
 // AgentClient removes the workload when the worker stops waiting for its main process.
 func AgentClient(name string) Client { return Client{Remove: true, Worker: name} }
+
+func writeBoot(dir string, plan boot) error {
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(atomicfile.Replace(filepath.Join(dir, "spec"), data))
+}
 
 // connect sets up the workload's network routes before the guest starts.
 func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {

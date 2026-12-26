@@ -18,8 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -80,7 +80,7 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 	}
 
 	if err == nil {
-		err = files.Replace(path, []byte(d.render(job)))
+		err = atomicfile.Replace(path, []byte(d.render(job)))
 	}
 
 	if err == nil {

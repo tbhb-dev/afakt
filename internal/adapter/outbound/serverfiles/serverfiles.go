@@ -21,8 +21,14 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-// The names of the checks in /readyz.
-const Database, Socket, ModelSocket = "database", "socket", "model_socket"
+// Database is the name of the check in /readyz that watches the database and the lock on it.
+const Database = "database"
+
+// Socket is the one that watches the API's socket.
+const Socket = "socket"
+
+// ModelSocket is the one that watches the socket for model requests.
+const ModelSocket = "model_socket"
 
 // Tells the errortype analyzer that this error is a pointer.
 var _ error = (*fs.PathError)(nil)
@@ -130,6 +136,18 @@ func (o *Files) Present(service context.Context, checks ...string) bool {
 	return all
 }
 
+// Watch looks at every file each interval until service ends.
+func (o *Files) Watch(service context.Context, interval time.Duration) {
+	for tick := time.Tick(interval); ; {
+		select {
+		case <-service.Done():
+			return
+		case <-tick:
+			o.Present(service)
+		}
+	}
+}
+
 // note logs what a look found if the last look found something else.
 func (o *Files) note(ctx context.Context, file *file, err error) {
 	trouble := ""
@@ -167,16 +185,4 @@ func (o *Files) note(ctx context.Context, file *file, err error) {
 		Fault: fault, Subject: name, State: state,
 		Since: file.since, Tries: 0, LastError: trouble, Source: file.check,
 	})
-}
-
-// Watch looks at every file each interval until service ends.
-func (o *Files) Watch(service context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-service.Done():
-			return
-		case <-tick:
-			o.Present(service)
-		}
-	}
 }

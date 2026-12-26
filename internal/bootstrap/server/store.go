@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -67,7 +68,7 @@ func databaseFiles(
 		err = files.Add(serverfiles.Database, held.Path())
 	}
 
-	return files, err
+	return files, errors.Join(err)
 }
 
 func openStore(ctx context.Context, state string) (sqlite.Store, error) {

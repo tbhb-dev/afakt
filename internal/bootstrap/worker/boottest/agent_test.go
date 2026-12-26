@@ -38,6 +38,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
@@ -434,7 +435,7 @@ const slotTestLimit = 2 * time.Minute
 func lockSlotFile(t *testing.T, path string) func() error {
 	t.Helper()
 
-	check(t, files.Create(path))
+	check(t, atomicfile.Create(path))
 
 	lock, err := host.New().TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {

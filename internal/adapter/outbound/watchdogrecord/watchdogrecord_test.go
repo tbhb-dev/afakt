@@ -18,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // The time of the check is up. The record has to work all the same.
@@ -131,9 +132,9 @@ func TestExactlyOneHourLeftover(t *testing.T) {
 		hour := time.Now().Add(-time.Hour)
 		before := hour.Add(-time.Second)
 
-		err := errors.Join(files.Create(old), files.Create(young),
+		err := errors.Join(atomicfile.Create(old), atomicfile.Create(young),
 			os.Chtimes(old, before, before), os.Chtimes(young, hour, hour),
-			files.Create(filepath.Join(folder, "watchdog.json.lock")))
+			atomicfile.Create(filepath.Join(folder, "watchdog.json.lock")))
 		if err != nil {
 			t.Fatal(err)
 		}

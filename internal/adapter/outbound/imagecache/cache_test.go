@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const size = 10
@@ -91,7 +92,10 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 	for _, name := range []string{"running", "stopped", "lost", "deleted"} {
 		folder := filepath.Join(state, name)
 
-		err := errors.Join(os.Mkdir(folder, 0o700), files.Create(filepath.Join(folder, "owner")))
+		err := errors.Join(
+			os.Mkdir(folder, 0o700),
+			atomicfile.Create(filepath.Join(folder, "owner")),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +153,7 @@ func TestUseHoldsOff(t *testing.T) {
 	write(t, filepath.Join(dir, "images/disk"), 1)
 	write(t, filepath.Join(dir, "partial/broken"), 1)
 
-	err := files.Create(filepath.Join(dir, "partial/broken.lock"))
+	err := atomicfile.Create(filepath.Join(dir, "partial/broken.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
