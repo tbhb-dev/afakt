@@ -207,7 +207,7 @@ That check protects against mistakes, such as a disk that another workload has a
 A **workspace image** has a ready-to-use clone of the repository along with the files from its setup script, such as installed packages. Each workload can skip cloning and running the script again.
 
 1. Somebody pushes to the forge, and the server queues a build for that commit.
-2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the setup script, if there is one.
+2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the repository's setup script, `.afakt/setup.sh`, if there is one.
 3. It makes an ext4 file system from the result and compresses it. The worker publishes that as an OCI artifact with one file, `workspace.ext4.zst`.
 4. A workload for this repository gets the newest image. If there's none, the worker runs the same build first.
 5. The supervisor attaches the image to the virtual machine. Then the guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
