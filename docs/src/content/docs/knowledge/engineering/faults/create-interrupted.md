@@ -62,7 +62,7 @@ None.
 
 afakt can't clean up before a supervisor starts. The next `run` removes the folder that a `run --rm` left, if that run had already written the workload's record. The folder of a `create`, or of a `run` without `--rm`, stays.
 
-If the command ends during an image disk build, it can leave a `.partial` folder beside the finished disks. The next command that opens the disk cache while no build holds its lock removes the folder. A test leaves a folder behind while a build holds the lock, then checks that a later open removes it.
+A crash can leave a `.partial` folder. A test leaves one beside the image disks and checks that the cache keeps it while a build holds the lock and clears it on the next open after the build ends.
 
 ### What to do
 
