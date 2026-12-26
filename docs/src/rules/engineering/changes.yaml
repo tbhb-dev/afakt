@@ -6,13 +6,17 @@ x-afakt-id: 01mark7anef14bwj2r1b3xj3er
 x-afakt-rules-status: draft
 x-afakt-scope: Every change in this repository, without fallbacks for old data, version checks, aliases, transition flags, or migrations of old files. An old way that's already there goes too. A person with an old workload or an old database deletes it and starts again.
 x-afakt-paths:
+  - .github/
+  - api/
   - cmd/
+  - deploy/
   - design/
   - docs/
   - images/
   - internal/
   - rules/
   - test/
+  - third_party/
 x-afakt-rules:
   changes-001:
     level: must
