@@ -111,7 +111,9 @@ func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, e
 	guest := &Guest{ //nolint:exhaustruct_v5 // the rest starts at zero
 		config: config, settled: make(chan struct{}), ended: make(chan struct{}),
 		places: make(chan struct{}, maxCommands),
-		main:   mainProcess{settled: make(chan struct{})}, //nolint:exhaustruct_v5 // unclaimed
+		main: mainProcess{ //nolint:exhaustruct_v5 // unclaimed
+			settled: make(chan struct{}), outputDone: make(chan struct{}),
+		},
 	}
 	guest.last.Store(&errNoAttempt)
 	guest.port = newPort(listener, func() { guest.settle(nil, errVMEnded) })

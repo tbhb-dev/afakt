@@ -24,11 +24,34 @@ const (
 	answerLimit = time.Second            // A supervisor accepts a stop within this.
 	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.
 	// An accepted shutdown has this long to report: the save, then power-off.
-	resultLimit   = supervisor.SaveLimit + stopLimit
-	processRecord = "process" // The supervisor's ID and start time.
-	fenceRecord   = "fence"   // The managed guest's current owner.
-	savedResult   = 's'
+	resultLimit = supervisor.SaveLimit + stopLimit
+	// mainOutputLimit bounds the wait for a run to receive its last output and status.
+	mainOutputLimit = 10 * time.Second
+	processRecord   = "process" // The supervisor's ID and start time.
+	fenceRecord     = "fence"   // The managed guest's current owner.
+	savedResult     = 's'
 )
+
+// stopAfterExit requests shutdown after a record attempt and after the
+// attached output has finished. over also ends the wait on a failed session.
+func stopAfterExit(tried, over, output <-chan struct{}, stop func()) {
+	select {
+	case <-tried:
+	case <-over:
+		return
+	}
+
+	if output != nil {
+		select {
+		case <-output:
+		case <-time.After(mainOutputLimit):
+		case <-over:
+			return
+		}
+	}
+
+	stop()
+}
 
 var (
 	errRefused = errors.New("supervisor refused the request")

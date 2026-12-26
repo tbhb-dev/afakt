@@ -76,11 +76,11 @@ Model
 
   With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
 
-When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
+When the main process ends, the supervisor records its exit status. It then asks the guest to save its disks before stopping the virtual machine. The files and status stay until you delete the workload, unless you ran it with `--rm`. Even after a restart of the Mac, `list` and `view` show a retained workload as `exited`. If you try `exec` or `shell`, afakt reports that the main process has ended. Copy out any files you need while the command is still running.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
-The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, when the guest closes its connection, or when a command [still runs after its `run` has ended](afakt-workload-run.1.md#interrupts-and-disconnects). A guest that doesn't answer keeps running.
+The supervisor also stops when someone asks or when the virtual machine ends on its own. If the guest closes its connection, the supervisor stops the virtual machine. A silent guest can keep running. If a command [still runs after `run` ends](afakt-workload-run.1.md#interrupts-and-disconnects), the supervisor first tries to end the command with a signal.
 
 ## Commands
 

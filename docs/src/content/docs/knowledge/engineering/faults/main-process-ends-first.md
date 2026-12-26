@@ -19,13 +19,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
+  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPinnedImage"
+    shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/killed.go
     names: [whyKilled]
   - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [enter, hasEnded]
+    names: [enter, checkExit]
   - file: internal/guest/runtime/workload_linux.go
     names: [follow, report]
   - file: internal/guest/runtime/process_linux.go
@@ -36,7 +38,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
 The command that someone gives `create` or `run` is the main process of the workload. When it ends, for whatever reason, the container ends with it.
 
@@ -72,7 +74,7 @@ The next `exec` says `its main process has ended with status` and the number, an
 
 After status 137, afakt checks for the main process's exit record for up to one second. Tests exercise late, missing, and unreadable records. On macOS, the supervisor test checks the message and status with a real guest.
 
-Any new command fails. Until someone runs `delete`, the virtual machine stays on and keeps its disks and memory. afakt can't start the main process again.
+The supervisor records the exit status, then asks the guest to save its disks and stops the virtual machine. New commands fail as soon as they read the exit record. The disks and record stay until someone runs `delete`. afakt can't start the main process again.
 
 ### What to do
 

@@ -363,6 +363,8 @@ func (plan *boot) run(
 
 	close(room.ready)
 
+	go stopAfterExit(exit.tried, over, guest.MainOutputDone(), stopping.stop)
+
 	return supervise(vm, guest, stopping, pingEvery, os.Stderr)
 }
 

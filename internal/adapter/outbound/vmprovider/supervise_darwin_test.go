@@ -134,6 +134,77 @@ func TestSuperviseEnds(t *testing.T) {
 	}
 }
 
+func TestMainExitStopsVM(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		attached, stalled, unwritable bool
+		wait                          time.Duration
+	}{
+		"unattached":  {},
+		"drained":     {attached: true, wait: time.Second},
+		"stalled":     {attached: true, stalled: true, wait: mainOutputLimit},
+		"write fails": {unwritable: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				if test.unwritable {
+					if err := os.Mkdir(dir+"/"+exitedRecord+".new", privateDir); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				var output chan struct{}
+				if test.attached {
+					output = make(chan struct{})
+				}
+
+				main, over, stopping := newMainExit(), make(chan struct{}), newHalt()
+				defer close(over)
+				defer stopping.stop()
+				vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+				began := time.Now()
+				guest := guestThat(func(context.Context) error {
+					code, ended, err := readExit(dir)
+					if vm.destroyed.Load() || ended == test.unwritable ||
+						(ended && code != 7) || err != nil || time.Since(began) != test.wait {
+						t.Errorf("save after %v: exit %d, %v, %v, VM destroyed %v",
+							time.Since(began), code, ended, err, vm.destroyed.Load())
+					}
+					vm.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
+
+					return nil
+				})
+				done := make(chan error, 1)
+				go main.keep(over, dir)
+				go stopAfterExit(main.tried, over, output, stopping.stop)
+				go func() { done <- supervise(vm, guest, stopping, pingEvery, io.Discard) }()
+				synctest.Wait()
+				if stopping.stopped.Err() != nil {
+					t.Fatal("stopped without an exit report")
+				}
+
+				main.report(7)
+				if test.attached && !test.stalled {
+					time.Sleep(test.wait)
+					close(output)
+				}
+
+				select {
+				case err := <-done:
+					if err != nil || !vm.destroyed.Load() || !stopping.saved {
+						t.Fatalf("shutdown: %v, destroyed %v, saved %v", err, vm.destroyed.Load(), stopping.saved)
+					}
+				case <-time.After(test.wait + powerLimit):
+					t.Fatal("the VM stayed up after the main process exited")
+				}
+			})
+		})
+	}
+}
+
 // A VM that fails takes its guest along. Whichever shows first, the VM is the reason.
 func TestSuperviseNamesTheVM(t *testing.T) {
 	t.Parallel()

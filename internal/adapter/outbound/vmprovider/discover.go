@@ -43,7 +43,11 @@ func (p Provider) Folder(workloadID string) string {
 // Exited reports whether the main process of a workload has ended, and if so
 // its exit status.
 func (p Provider) Exited(workloadID string) (int, bool, error) {
-	data, err := os.ReadFile(filepath.Join(p.Folder(workloadID), exitedRecord))
+	return readExit(p.Folder(workloadID))
+}
+
+func readExit(dir string) (int, bool, error) {
+	data, err := os.ReadFile(filepath.Join(dir, exitedRecord))
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}

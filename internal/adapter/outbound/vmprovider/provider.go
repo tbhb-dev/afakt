@@ -97,6 +97,7 @@ type guest struct {
 	failedLog string
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
+	remove    bool        // An attached run asked to delete the folder on exit.
 	left      error       // Why files stayed. Set before done closes.
 }
 
@@ -125,6 +126,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
+	handle.remove = p.client != nil && p.client.Remove
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
@@ -138,7 +140,11 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	err = handle.ready(ctx, cmp.Or(p.launch, launchLimit))
 	if err != nil {
-		return nil, err
+		// The command of an unattached workload can exit before the first health reply.
+		_, exited, _ := p.Exited(workloadID)
+		if p.client != nil || handle.owner.Generation != 0 || !exited || ctx.Err() != nil {
+			return nil, err
+		}
 	}
 
 	if handle.owner.Generation != 0 {
@@ -146,6 +152,8 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		if err != nil {
 			return nil, err
 		}
+	} else {
+		handle.keep.Store(!handle.remove)
 	}
 
 	return handle, nil
@@ -570,13 +578,26 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation != 0 {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
-	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
+	} else if !handle.keepsFiles() {
 		handle.left = removeLocal(dir, handle.logPath, handle.socket)
 
 		return
 	}
 
 	removeBoot(dir)
+}
+
+func (handle *guest) keepsFiles() bool {
+	if handle.kills.Load() > 0 || handle.remove {
+		return false
+	}
+	if handle.keep.Load() {
+		return true
+	}
+
+	_, exited, _ := readExit(handle.dir)
+
+	return exited
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.

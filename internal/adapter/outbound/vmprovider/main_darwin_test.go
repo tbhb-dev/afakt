@@ -53,9 +53,8 @@ func TestDisconnect(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				sent := make(chan string, 64)
 				life, lifeEnd := io.Pipe()
-				removed, ended := false, make(chan struct{})
-				attached := attach(life, func() { t.Error("discarded") },
-					func() { removed = true }, func() { sent <- "off" })
+				ended := make(chan struct{})
+				attached := attach(life, func() { t.Error("discarded") }, func() { sent <- "off" })
 				attached.start()
 
 				_ = lifeEnd.Close()
@@ -91,8 +90,8 @@ func TestDisconnect(t *testing.T) {
 					got = append(got, signal)
 				}
 
-				if strings.Join(got, " ") != test.want || took != test.after || !removed {
-					t.Fatalf("%v after %v, removed: %v", got, took, removed)
+				if strings.Join(got, " ") != test.want || took != test.after {
+					t.Fatalf("%v after %v", got, took)
 				}
 			})
 		})
@@ -101,7 +100,7 @@ func TestDisconnect(t *testing.T) {
 
 // takesTerm sends to a guest that takes a signal once its main process has started,
 // which ends the process.
-func takesTerm(t *testing.T, starts <-chan time.Time, ended chan struct{}) sendFunc {
+func takesTerm(t *testing.T, starts <-chan time.Time, report func(int)) sendFunc {
 	t.Helper()
 
 	return func(signal workload.Signal, deadline time.Time) bool {
@@ -111,7 +110,7 @@ func takesTerm(t *testing.T, starts <-chan time.Time, ended chan struct{}) sendF
 				t.Errorf("signal %s", signal)
 			}
 
-			close(ended)
+			report(0)
 
 			return true
 		case <-time.After(time.Until(deadline)):
@@ -131,11 +130,11 @@ func TestAbandonedRun(t *testing.T) {
 	for name, test := range map[string]struct {
 		starts  time.Duration // Zero is before the command goes.
 		early   bool          // The command goes before it could start anything.
-		stopped time.Duration // When the machine ends without --rm.
+		stopped time.Duration // When the machine ends.
 	}{
 		"before the start":     {early: true, stopped: 0},
-		"during a slow start":  {starts: disconnectGrace / 2, stopped: never},
-		"after the start":      {starts: 0, stopped: never},
+		"during a slow start":  {starts: disconnectGrace / 2, stopped: disconnectGrace / 2},
+		"after the start":      {starts: 0, stopped: 0},
 		"during a stuck start": {starts: never, stopped: disconnectGrace + killLimit},
 	} {
 		for _, remove := range []bool{true, false} {
@@ -143,19 +142,19 @@ func TestAbandonedRun(t *testing.T) {
 				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {
 					life, lifeEnd := io.Pipe()
-					stopping, ended := newHalt(), make(chan struct{})
+					stopping, exit, over := newHalt(), newMainExit(), make(chan struct{})
 					attached, discard := attachClient(life, Client{Remove: remove}, stopping)
 					started := !test.early && attached.start()
-					want, began := test.stopped, time.Now()
+					began := time.Now()
+					dir := t.TempDir()
 
-					if remove && test.stopped == never {
-						want = test.starts
-					}
+					go exit.keep(over, dir)
+					go stopAfterExit(exit.tried, over, attached.gone, stopping.stop)
 
 					go attached.abandon(
 						workload.Terminate,
-						takesTerm(t, time.After(test.starts), ended),
-						ended,
+						takesTerm(t, time.After(test.starts), exit.report),
+						exit.ended,
 					)
 
 					_ = lifeEnd.Close()
@@ -166,14 +165,15 @@ func TestAbandonedRun(t *testing.T) {
 					}
 
 					took := time.Since(began)
+					close(over)
 
 					synctest.Wait()
 
-					if took != want || started == test.early || attached.start() ||
+					if took != test.stopped || started == test.early || attached.start() ||
 						discard.Load() != (remove || test.early) ||
-						(stopping.forced.Err() != nil) != (remove || test.early) {
+						(stopping.forced.Err() != nil) != test.early {
 						t.Fatalf("stopped after %v, want %v, started %v, delete %v, forced %v",
-							took, want, started, discard.Load(), stopping.forced.Err())
+							took, test.stopped, started, discard.Load(), stopping.forced.Err())
 					}
 
 					time.Sleep(never) // Whatever still waits has given up by then.
@@ -221,7 +221,7 @@ func TestMainExit(t *testing.T) {
 
 	provider, _ := localFolder(t)
 
-	for code := range 100 {
+	for code := range 256 {
 		exit, over := newMainExit(), make(chan struct{})
 		exit.report(code)
 		close(over)
@@ -252,7 +252,7 @@ func TestKeepExit(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				provider, end := localFolder(t)
 				dir := provider.Folder("one")
-				kept, ended := make(chan struct{}), make(chan struct{})
+				kept, ended, tried := make(chan struct{}), make(chan struct{}), make(chan struct{})
 
 				allow := func(mode os.FileMode) {
 					err := os.Chmod(dir, mode)
@@ -263,7 +263,8 @@ func TestKeepExit(t *testing.T) {
 
 				allow(0o500) // Stands for a Mac without space on its disk.
 
-				go func() { defer close(kept); keepExit(ended, dir, 3) }()
+				go func() { defer close(kept); keepExit(ended, dir, 3, tried) }()
+				<-tried
 
 				time.Sleep(time.Minute)
 

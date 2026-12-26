@@ -105,7 +105,7 @@ func discardBoot(dir string) error {
 // The folder stays if the supervisor ends without a kill from this handle.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (p Provider) Adopt(workloadID string) (port.Guest, error) {
+func (p Provider) Adopt(ctx context.Context, workloadID string) (port.Guest, error) {
 	dir := p.Folder(workloadID)
 
 	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
@@ -135,7 +135,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	// The open file outlasts a supervisor that deletes its own log. Without a log,
 	// nobody learns why the workload ended.
 	log, _ := os.Open(handle.logPath)
-	go handle.watch(dir, log)
+	go handle.watch(context.WithoutCancel(ctx), dir, log)
 
 	return handle, nil
 }
@@ -169,9 +169,8 @@ func (p Provider) Booting(workloadID string) bool {
 
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
-func (handle *guest) watch(dir string, log *os.File) {
-	lock, err := host.New().
-		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+func (handle *guest) watch(ctx context.Context, dir string, log *os.File) {
+	lock, err := host.New().WaitLock(ctx, filepath.Join(dir, ownerLock), files.Exclusive)
 
 	handle.failure = endReason(log)
 	_ = log.Close()

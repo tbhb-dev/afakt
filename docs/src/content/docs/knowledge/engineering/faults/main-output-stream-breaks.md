@@ -50,7 +50,7 @@ The rest of the output is gone, and `run` returns 125 without the exit code. The
 - **The guest pauses for more than a minute** right after it has started the process, and before it has opened the stream.
 - **The workload ends.** That's [a fault of its own](workload-ends-during-command.md).
 
-A stream has no time limit, and a slow reader doesn't break it. Probability is 2, a guess. Stand-in tests end a stream without an exit code.
+A slow reader can hold the stream open while the main process runs. Once the supervisor hears that the process ended, it gives the reader up to 10 seconds to receive the remaining output and status before it starts shutting down the virtual machine. Probability is 2, a guess. Stand-in tests end a stream without an exit code.
 
 ## Prevention
 

@@ -30,8 +30,7 @@ const (
 
 // attachment is the supervisor's end of the command that started it.
 type attachment struct {
-	gone   <-chan struct{} // Closes when that command is gone, however it went.
-	remove func()          // Deletes the workload, if the command asked for that.
+	gone <-chan struct{} // Closes when that command is gone, however it went.
 	// turnOff ends the machine, after a save if the guest still takes one.
 	turnOff func()
 	// claimed goes to what happens first: the main process starts, or the
@@ -41,7 +40,7 @@ type attachment struct {
 
 // attach watches life, a pipe that ends when the command does. discard runs if
 // that happens before the main process has started.
-func attach(life io.Reader, discard, remove, turnOff func()) attachment {
+func attach(life io.Reader, discard, turnOff func()) attachment {
 	gone, claimed := make(chan struct{}), new(atomic.Bool)
 
 	go func() {
@@ -54,7 +53,7 @@ func attach(life io.Reader, discard, remove, turnOff func()) attachment {
 		close(gone)
 	}()
 
-	return attachment{gone: gone, remove: remove, turnOff: turnOff, claimed: claimed}
+	return attachment{gone: gone, turnOff: turnOff, claimed: claimed}
 }
 
 // attachClient watches life for the command that waits for the main process. The
@@ -67,10 +66,6 @@ func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *a
 	return attach(life, func() {
 		discard.Store(true)
 		stopping.request(true, nil)
-	}, func() {
-		if client.Remove {
-			stopping.request(true, nil)
-		}
 	}, stopping.stop), discard
 }
 
@@ -84,7 +79,11 @@ func (a attachment) start() bool { return a.claimed.CompareAndSwap(false, true) 
 func (a attachment) abandon(first workload.Signal, send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
-	defer a.remove()
+	select {
+	case <-ended:
+		return
+	default:
+	}
 
 	if insist(send, ended, first, disconnectGrace) ||
 		insist(send, ended, workload.Kill, killLimit) {
@@ -144,10 +143,11 @@ func sender(guest session) sendFunc {
 type mainExit struct {
 	ended chan struct{} // Closes when it has.
 	code  chan int
+	tried chan struct{} // Closes after the first attempt to record the exit.
 }
 
 func newMainExit() mainExit {
-	return mainExit{ended: make(chan struct{}), code: make(chan int, 1)}
+	return mainExit{ended: make(chan struct{}), code: make(chan int, 1), tried: make(chan struct{})}
 }
 
 // report takes the exit code, once, and never waits.
@@ -166,17 +166,21 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 
 	select {
 	case code := <-m.code:
-		keepExit(over, dir, code)
+		keepExit(over, dir, code, m.tried)
 	default:
 	}
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
-// full disk, it tries again until it works, and a last time once over has closed.
-func keepExit(over <-chan struct{}, dir string, status int) {
+// full disk, it retries through shutdown, with one last try once over closes.
+func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{}) {
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
+		if !logged {
+			close(tried)
+		}
+
 		if err == nil || last {
 			return
 		}

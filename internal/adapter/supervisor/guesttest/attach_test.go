@@ -175,7 +175,7 @@ func TestFailedStart(t *testing.T) {
 // The end of the main process has two signals: the exit code in its stream, and
 // container.exited. They come in any order, also before the answer to the start,
 // and the client can leave between them. The client gets the code from the stream,
-// without a wait for that answer, and Exited the other one. The guest goes on.
+// without a wait for that answer, and Exited the other one.
 func TestMainExit(t *testing.T) {
 	t.Parallel()
 
@@ -201,7 +201,7 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 
 	between := func(codes string) {
 		synctest.Wait()
-		b.expect(fmt.Sprint(b.codes, isOver(b.guest)), codes+" false")
+		b.expect(fmt.Sprint(b.codes), codes)
 
 		if leaves {
 			cancel()
@@ -231,10 +231,14 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 		b.t.Errorf("late %v, report first %t, leaves %t: %s", late, reportFirst, leaves, result)
 	}
 
-	time.Sleep(time.Hour)
-
-	b.expect(b.cat("cat"), catted)
+	time.Sleep(late) // Let the stand-in finish answering container.start.
 	between("[7]")
+
+	select {
+	case <-b.guest.MainOutputDone():
+	default:
+		b.t.Error("finishing attach left the main output open")
+	}
 }
 
 // Input written after attach returns while the guest hasn't opened its input

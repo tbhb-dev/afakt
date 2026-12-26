@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
@@ -25,6 +26,25 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
+
+func TestExitShutdownWait(t *testing.T) {
+	t.Parallel()
+
+	for _, drain := range []time.Duration{time.Second, 2 * mainOutputLimit} {
+		synctest.Test(t, func(t *testing.T) {
+			tried, output := make(chan struct{}), make(chan struct{})
+			close(tried)
+			timer := time.AfterFunc(drain, func() { close(output) })
+			defer timer.Stop()
+
+			began, stopped := time.Now(), false
+			stopAfterExit(tried, nil, output, func() { stopped = true })
+			if got, want := time.Since(began), min(drain, mainOutputLimit); !stopped || got != want {
+				t.Fatalf("stop called %t after %v, want %v", stopped, got, want)
+			}
+		})
+	}
+}
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
 func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {

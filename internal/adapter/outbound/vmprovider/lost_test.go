@@ -340,7 +340,7 @@ func TestAdopt(t *testing.T) {
 			}
 
 			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
-			_, again := provider.Adopt("one")
+			_, again := provider.Adopt(t.Context(), "one")
 
 			checkBoot(t, provider, false)
 
@@ -369,7 +369,7 @@ func adoptedGuest(t *testing.T) (
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	adopted, err := provider.Adopt("one")
+	adopted, err := provider.Adopt(t.Context(), "one")
 	handle, ok := adopted.(*guest)
 
 	if err != nil || !ok {
