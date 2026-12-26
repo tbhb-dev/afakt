@@ -226,7 +226,7 @@ needs() {
   esac
 }
 
-! touches .github/workflows/ci.yml .github/choose-jobs.sh || all=true
+! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
 for check; do
   value=false
   if [[ $check == split_lint ]]; then

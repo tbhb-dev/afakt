@@ -206,7 +206,7 @@ packages=()
 while IFS= read -r path; do
   case $path in
   # The linters' configuration, versions and rules, and this script.
-  .bazelrc | .bazelversion | rules/preset.bazelrc | .golangci.yml | lint.bzl | files.bzl | rules/go/* | .github/lint-packages.sh)
+  .bazelrc | .bazelversion | rules/preset.bazelrc | .golangci.yml | lint.bzl | files.bzl | rules/go/* | ci/select/lint-packages.sh)
     everything "$path changed"
     ;;
   vendor/*) continue ;;

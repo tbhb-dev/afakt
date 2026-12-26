@@ -262,9 +262,9 @@ def build_and_test(
 
     Return its status, the patterns that Bazel got and the step's outputs.
     """
-    (tmp_path / ".github").mkdir()
-    shutil.copy(".github/choose-jobs.sh", tmp_path / ".github")
-    (tmp_path / ".github/lint-packages.sh").write_text(f"echo {lint}\n")
+    (tmp_path / "ci/select").mkdir(parents=True)
+    shutil.copy("ci/select/choose-jobs.sh", tmp_path / "ci/select")
+    (tmp_path / "ci/select/lint-packages.sh").write_text(f"echo {lint}\n")
     (tmp_path / "bazel").write_text(
         "#!/usr/bin/env bash\nfor arg; do [[ $arg != --target_pattern_file=* ]] || "
         f'cp "${{arg#*=}}" got; done\nexit {status}\n'

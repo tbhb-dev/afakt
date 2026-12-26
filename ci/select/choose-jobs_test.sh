@@ -4,7 +4,7 @@
 
 # Checks which jobs choose-jobs.sh picks for a diff of each kind.
 set -euo pipefail
-script=$PWD/.github/choose-jobs.sh
+script=$PWD/ci/select/choose-jobs.sh
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/choose.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output GITHUB_EVENT_NAME=pull_request
@@ -210,7 +210,7 @@ done
 for path in rules/go/.golangci-root.yml rules/go/tests/golangci/fixture/.golangci.yml \
   rules/go/private/driver/main_test.go rules/go/defs.bzl internal/app/app.go \
   internal/app/app_test.go internal/app/testdata/input.txt .github/workflows/ci.yml \
-  .github/choose-jobs.sh .github/lint-packages.sh files.bzl; do
+  ci/select/choose-jobs.sh ci/select/lint-packages.sh files.bzl; do
   change "$path"
 done
 # pin NAME VERSION: a tool's archive in tools.bzl, a blank line after it.

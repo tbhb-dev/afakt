@@ -233,7 +233,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 	}
 
 	if !c.hook {
-		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)
+		packages, err := c.read(ctx, "bash", "ci/select/lint-packages.sh", base)
 		if err != nil {
 			return err
 		}

@@ -132,7 +132,7 @@ filegroup(
 )
 
 # Both tests check every package. CI passes pull requests' changed packages in
-# AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
+# AFAKT_LINT_PACKAGES; see ci/select/lint-packages.sh.
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
@@ -227,7 +227,6 @@ pytest_test(
     srcs = [
         ".github/actions/affected-targets/action.yml",
         ".github/actions/ci-conclusion/action.yml",
-        ".github/choose-jobs.sh",
         "test_workflow_bases.py",
         "//ci/release:bundle.py",
         "//ci/release:latest-build.sh",
@@ -235,6 +234,7 @@ pytest_test(
         "//ci/release:push-tag.sh",
         "//ci/release:sign-image.sh",
         "//ci/release:version.sh",
+        "//ci/select:choose-jobs.sh",
     ] + glob(
         [
             ".github/workflows/*.yml",
@@ -260,14 +260,6 @@ pytest_test(
     ),
     args = ["test_outside_bazel.py"],
     coverage = ["test_outside_bazel"],
-)
-
-sh_test(
-    name = "choose_jobs_test",
-    size = "small",
-    srcs = [".github/choose-jobs_test.sh"],
-    data = [".github/choose-jobs.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(
@@ -636,18 +628,6 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
-)
-
-sh_test(
-    name = "lint_packages_test",
-    size = "small",
-    srcs = [".github/lint-packages_test.sh"],
-    args = ["$(rootpath .github/lint-packages.sh)"],
-    data = [".github/lint-packages.sh"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
 )
 
 sh_test(
