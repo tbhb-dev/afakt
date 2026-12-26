@@ -18,6 +18,14 @@ stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 5 pages\.\\ndocs/s
 ! stderr .
 cp stdout answer.json
 
+# An edit through a linked folder gives the same answer.
+[symlink] symlink linked -> docs/src/content/docs
+[symlink] cp broken.txt linked/first.md
+[symlink] stdin linked.json
+[symlink] af kb check --format hook
+[symlink] cmp stdout answer.json
+[symlink] ! stderr .
+
 # An edit of the other page still counts that error.
 stdin second.json
 af kb check --format hook
@@ -258,6 +266,8 @@ type: Guide
 [broken](missing.md)
 -- first.json --
 {"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/first.md"}}
+-- linked.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"linked/first.md"}}
 -- second.json --
 {"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/second.md"}}
 -- outside.json --

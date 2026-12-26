@@ -47,8 +47,11 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 		panic(err) // The built-in rule descriptors must be valid.
 	}
 
-	cmd.AddCommand(kb.NewCmdKB(deps, mode, bootkb.Load, bootkb.Changed, set, bootkb.Query),
-		pr.NewCmdPR(deps, mode), version.NewCmdVersion(deps, mode, version.Run))
+	cmd.AddCommand(
+		kb.NewCmdKB(deps, mode, bootkb.Load, bootkb.Changed, set, bootkb.Query, bootkb.Assemble),
+		pr.NewCmdPR(deps, mode),
+		version.NewCmdVersion(deps, mode, version.Run),
+	)
 
 	return cmd, mode
 }

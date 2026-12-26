@@ -1,0 +1,205 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0; Copyright Tony Burns",
+  "starts": [
+    "",
+    "bad.md",
+    "seed.md",
+    "guide-id",
+    "code/seed.go",
+    "code/new/new.go",
+    "none"
+  ],
+  "files": [
+    "other.md"
+  ],
+  "pages": {
+    "bad.md": {
+      "unreadable": "Invalid YAML."
+    },
+    "deprecated.md": {
+      "type": "Security Control",
+      "status": "deprecated"
+    },
+    "fault.md": {
+      "type": "Fault",
+      "x-afakt-relations": {
+        "see-also": [
+          "seed.md"
+        ]
+      }
+    },
+    "hidden.md": {
+      "type": "Fault",
+      "x-afakt-relations": {
+        "handled-by": [
+          "system.yaml"
+        ]
+      }
+    },
+    "new.yaml": {
+      "type": "Constraint",
+      "x-afakt-reason": "Constraint reason."
+    },
+    "old.yaml": {
+      "type": "Requirement",
+      "status": "retired",
+      "x-afakt-relations": {
+        "superseded-by": [
+          "new.yaml"
+        ]
+      }
+    },
+    "seed.md": {
+      "type": "Guide",
+      "x-afakt-id": "guide-id",
+      "x-afakt-paths": [
+        "code/seed.go"
+      ],
+      "x-afakt-reason": "Guide reason.",
+      "x-afakt-relations": {
+        "describes": [
+          "old.yaml",
+          "system.yaml",
+          "deprecated.md"
+        ],
+        "see-also": [
+          "system.yaml",
+          "missing.md",
+          "bad.md",
+          "other.md",
+          "https://example.invalid/soil"
+        ]
+      }
+    },
+    "system.yaml": {
+      "type": "System"
+    },
+    "topics.yaml": {
+      "type": "Rules",
+      "x-afakt-paths": [
+        "code/"
+      ],
+      "x-afakt-reason": "Rules reason."
+    }
+  },
+  "want": {
+    "commit": "",
+    "binding": [
+      {
+        "id": "",
+        "path": "topics.yaml",
+        "type": "Rules",
+        "status": "",
+        "title": "topics.yaml",
+        "description": "",
+        "lines": [
+          {
+            "key": "reason",
+            "text": "Rules reason."
+          }
+        ],
+        "number": "K1",
+        "step": {
+          "from": "code/new/new.go",
+          "by": "x-afakt-paths",
+          "back": false
+        }
+      },
+      {
+        "id": "",
+        "path": "new.yaml",
+        "type": "Constraint",
+        "status": "",
+        "title": "new.yaml",
+        "description": "",
+        "lines": [
+          {
+            "key": "reason",
+            "text": "Constraint reason."
+          }
+        ],
+        "number": "K2",
+        "step": {
+          "from": "old.yaml",
+          "by": "superseded-by",
+          "back": false
+        }
+      }
+    ],
+    "index": [
+      {
+        "id": "guide-id",
+        "path": "seed.md",
+        "type": "Guide",
+        "status": "",
+        "title": "seed.md",
+        "description": "",
+        "step": {
+          "from": "code/seed.go",
+          "by": "x-afakt-paths",
+          "back": false
+        }
+      },
+      {
+        "id": "",
+        "path": "old.yaml",
+        "type": "Requirement",
+        "status": "retired",
+        "title": "old.yaml",
+        "description": "",
+        "step": {
+          "from": "seed.md",
+          "by": "describes",
+          "back": false
+        }
+      },
+      {
+        "id": "",
+        "path": "system.yaml",
+        "type": "System",
+        "status": "",
+        "title": "system.yaml",
+        "description": "",
+        "step": {
+          "from": "seed.md",
+          "by": "describes",
+          "back": false
+        }
+      },
+      {
+        "id": "",
+        "path": "deprecated.md",
+        "type": "Security Control",
+        "status": "deprecated",
+        "title": "deprecated.md",
+        "description": "",
+        "step": {
+          "from": "seed.md",
+          "by": "describes",
+          "back": false
+        }
+      },
+      {
+        "id": "",
+        "path": "fault.md",
+        "type": "Fault",
+        "status": "",
+        "title": "fault.md",
+        "description": "",
+        "step": {
+          "from": "seed.md",
+          "by": "see-also",
+          "back": true
+        }
+      }
+    ],
+    "gaps": [
+      "bad.md could not be read.",
+      "missing.md is missing.",
+      "other.md has no knowledge base page.",
+      "bad.md has no matching page or record.",
+      "code/new/new.go is covered only by rules.",
+      "none has no matching page or record."
+    ]
+  }
+}
