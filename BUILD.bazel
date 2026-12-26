@@ -747,11 +747,11 @@ sh_test(
 )
 
 # After a change to .golangci.yml, run
-# `cp .golangci.yml rules/go/.golangci-root.yml`.
+# `cp .golangci.yml rules/go/.golangci.yml`.
 diff_test(
     name = "rules_go_golangci_config_test",
     file1 = ".golangci.yml",
-    file2 = "@afakt_rules_go//:.golangci-root.yml",
+    file2 = "@afakt_rules_go//:.golangci.yml",
 )
 
 # Runs the linter with .golangci.yml on examples that it has to refuse or accept.
@@ -961,6 +961,13 @@ sh_test(
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = [".github/keep-crash_test.sh"],
+    data = [".github/keep-crash.sh"],
 )
 
 sh_test(

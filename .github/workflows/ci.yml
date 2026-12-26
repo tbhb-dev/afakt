@@ -412,6 +412,10 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # The runner ends this with the job.
+      - name: Record the memory for a crash report
+        if: runner.os == 'macOS'
+        run: .github/keep-crash.sh watch >/dev/null 2>&1 &
       - name: Build the workload supervisor
         if: runner.os == 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload:signed
@@ -490,7 +494,12 @@ jobs:
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
-      - name: Upload Bazel hang diagnostics
+      - name: Keep what a crashed Bazel server leaves
+        if: ${{ failure() && runner.os == 'macOS' }}
+        timeout-minutes: 3
+        continue-on-error: true
+        run: .github/keep-crash.sh save
+      - name: Upload Bazel diagnostics
         if: ${{ always() && (runner.os == 'macOS' || runner.os == 'Windows') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

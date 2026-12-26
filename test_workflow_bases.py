@@ -70,6 +70,7 @@ KNOWN_BUILDERS = {
         "bazel",
         "bazel-contrib/setup-bazel",
         "hang-watchdog.ps1",
+        "keep-crash.sh",  # Builds nothing. It only saves logs of the runner.
     },
     "release.yml:publish": {"go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
