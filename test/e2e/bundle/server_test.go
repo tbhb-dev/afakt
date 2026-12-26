@@ -24,19 +24,8 @@ func TestServicesOfArchive(t *testing.T) {
 		t.Skip("The release's server can open the person's keychain.")
 	}
 
-	source, folder := t.TempDir(), t.TempDir()
-	license := filepath.Join(source, "LICENSE")
-	write(t, license, "license")
-
-	for _, platform := range platforms() {
-		stage(t, source, platform)
-	}
-
-	for _, name := range programs() {
-		run(t, "cp", built(name), filepath.Join(source, name, name+"-"+host))
-	}
-
-	archive := filepath.Join(pack(t, source, license), "afakt-"+host+".tar.gz")
+	folder := t.TempDir()
+	archive := packHost(t, t.TempDir())
 	run(t, "tar", "-xzf", archive, "-C", folder)
 
 	checkService(t, filepath.Join(folder, "afakt-server"))
