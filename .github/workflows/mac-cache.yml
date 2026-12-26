@@ -38,12 +38,12 @@ jobs:
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/merge-queue.sh due
+        run: bash ci/run/merge-queue.sh due
       - name: Wait for the merge queue's macOS jobs
         if: steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/merge-queue.sh wait
+        run: bash ci/run/merge-queue.sh wait
 
   build:
     name: Build for Macs

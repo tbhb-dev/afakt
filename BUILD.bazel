@@ -3,11 +3,11 @@
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
-load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
+load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
@@ -193,136 +193,6 @@ go_fix_test(
     packages = LINT_PACKAGES,
 )
 
-pytest_test(
-    name = "cancel_dropped_test",
-    srcs = [
-        ".github/workflows/ci.yml",
-        "test_cancel_dropped.py",
-    ],
-    args = ["test_cancel_dropped.py"],
-    coverage = ["test_cancel_dropped"],
-)
-
-pytest_test(
-    name = "watchdog_test",
-    srcs = [
-        ".bazelrc",
-        ".github/workflows/ci.yml",
-        "test_watchdog.py",
-    ],
-    args = ["test_watchdog.py"],
-    coverage = ["test_watchdog"],
-)
-
-sh_test(
-    name = "hang_watchdog_test",
-    size = "medium",
-    srcs = [".github/hang-watchdog_test.sh"],
-    data = [".github/hang-watchdog.ps1"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "workflow_bases_test",
-    srcs = [
-        ".github/actions/affected-targets/action.yml",
-        ".github/actions/ci-conclusion/action.yml",
-        "test_workflow_bases.py",
-        "//ci/release:bundle.py",
-        "//ci/release:latest-build.sh",
-        "//ci/release:push-built.sh",
-        "//ci/release:push-tag.sh",
-        "//ci/release:sign-image.sh",
-        "//ci/release:version.sh",
-        "//ci/select:choose-jobs.sh",
-    ] + glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    args = ["test_workflow_bases.py"],
-    coverage = ["test_workflow_bases"],
-)
-
-pytest_test(
-    name = "outside_bazel_test",
-    srcs = [
-        ".github/outside-bazel.yml",
-        "test_outside_bazel.py",
-    ] + glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    args = ["test_outside_bazel.py"],
-    coverage = ["test_outside_bazel"],
-)
-
-sh_test(
-    name = "merge_queue_test",
-    size = "small",
-    srcs = [".github/merge-queue_test.sh"],
-    data = [".github/merge-queue.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "affected_targets_test",
-    size = "small",
-    srcs = [".github/actions/affected-targets/select_test.sh"],
-    data = [".github/actions/affected-targets/select.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "previews_test",
-    srcs = [
-        ".github/previews/comment.py",
-        ".github/previews/docs/wrangler.latest.json",
-        ".github/previews/resolve.py",
-        ".github/previews/storybook/wrangler.latest.json",
-        ".github/previews/test_previews.py",
-        ".github/workflows/docs-latest.yml",
-        ".github/workflows/storybook-latest.yml",
-    ] + glob([
-        ".github/previews/*/wrangler.json",
-        ".github/workflows/previews-*.yml",
-    ]),
-    args = [".github/previews/test_previews.py"],
-    # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
-    coverage = None,
-)
-
-actionlint_test(
-    name = "actionlint_test",
-    srcs = glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    config = ".github/actionlint.yaml",
-)
-
-zizmor_test(
-    name = "zizmor_test",
-    srcs = glob(
-        [
-            ".github/actions/*/action.yml",
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    config = ".github/zizmor.yml",
-    persona = "regular",
-)
-
 editorconfig_checker_test(
     name = "editorconfig_checker_test",
     srcs = [":all_files"],
@@ -426,55 +296,31 @@ format_test(
     ]],
 )
 
+# For the tests in ci, .afakt, .vale and test, which read these.
+exports_files(
+    [
+        ".go-arch-lint.yml",
+        ".golangci.yml",
+        ".vale.ini",
+        "LICENSE",
+        "go.sum",
+        "mise.lock",
+        "mise.toml",
+        "renovate.json5",
+    ],
+    visibility = [
+        "//.vale:__pkg__",
+        "//ci:__subpackages__",
+        "//test:__subpackages__",
+    ],
+)
+
 exports_files([
     ".bazelrc",
     ".gitignore",
     ".pre-commit-config.yaml",
     "third_party/zig-downloader.cfg",
 ])
-
-# For the tests in ci, which read these.
-exports_files(
-    [
-        ".github/workflows/ci.yml",
-        ".github/workflows/prune.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/renovate.yml",
-        "mise.lock",
-        "mise.toml",
-        "renovate.json5",
-    ],
-    visibility = ["//ci:__subpackages__"],
-)
-
-# For the tests in .vale and test, which read these.
-exports_files(
-    [
-        ".go-arch-lint.yml",
-        ".golangci.yml",
-        ".vale.ini",
-    ],
-    visibility = [
-        "//.vale:__pkg__",
-        "//test:__subpackages__",
-    ],
-)
-
-exports_files([".github/actions/ci-conclusion/action.yml"])
-
-exports_files(
-    ["LICENSE"],
-    visibility = [
-        "//ci/release:__pkg__",
-        "//test/e2e/bundle:__pkg__",
-    ],
-)
-
-# The security pages name the tests that it runs with a real guest.
-exports_files(
-    [".github/workflows/vz.yml"],
-    visibility = ["//docs:__pkg__"],
-)
 
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
@@ -499,6 +345,7 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
         "//test/lint:__pkg__",
@@ -634,85 +481,5 @@ gazelle(
     extra_args = [
         "-external=vendored",
         "-exclude=vendor",
-    ],
-)
-
-sh_test(
-    name = "fuzz_script_test",
-    size = "small",
-    srcs = [".github/fuzz_test.sh"],
-    args = ["$(rootpath .github/fuzz.sh)"],
-    data = [".github/fuzz.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "fetch_retry_test",
-    size = "small",
-    srcs = [".github/fetch-retry_test.sh"],
-    data = [
-        ".github/fetch-retry.ps1",
-        ".github/fetch-retry.sh",
-    ],
-)
-
-sh_test(
-    name = "keep_crash_test",
-    size = "small",
-    srcs = [".github/keep-crash_test.sh"],
-    data = [".github/keep-crash.sh"],
-)
-
-sh_test(
-    name = "go_fetch_test",
-    size = "small",
-    srcs = [".github/go_fetch_test.sh"],
-    args = ["$(rootpath @rules_go//go)"],
-    data = [
-        ".github/workflows/ci.yml",
-        "go.mod",
-        "go.sum",
-        # The go command reads each go.mod that go_deps reads.
-        "//third_party/oapi-codegen:go.mod",
-        "//third_party/oapi-codegen:go.sum",
-        "@rules_go//go",
-    ],
-    tags = ["requires-network"],
-)
-
-HOOK_TOOLS = select({
-    "@platforms//os:macos": [
-        "@prek_mac//:prek",
-        "@ruff_mac//:ruff",
-    ],
-    "//conditions:default": [
-        "@prek_linux//:prek",
-        "@ruff_linux//:ruff",
-    ],
-})
-
-sh_test(
-    name = "hooks_test",
-    srcs = [".github/hooks.sh"],
-    args = [
-        "$(rootpath @afakt_rules_cog//:cog)",
-        "$(rootpath @afakt_rules//lint/private:gitleaks)",
-    ] + select({
-        "@platforms//os:macos": [
-            "$(rootpath @prek_mac//:prek)",
-            "$(rootpath @ruff_mac//:ruff)",
-        ],
-        "//conditions:default": [
-            "$(rootpath @prek_linux//:prek)",
-            "$(rootpath @ruff_linux//:ruff)",
-        ],
-    }),
-    data = [
-        "@afakt_rules//lint/private:gitleaks",
-        "@afakt_rules_cog//:cog",
-    ] + HOOK_TOOLS,
-    tags = [
-        "manual",
-        "no-sandbox",
     ],
 )

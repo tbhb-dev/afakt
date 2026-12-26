@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+
+repo_files()
+
+pytest_test(
+    name = "previews_test",
+    srcs = [
+        "comment.py",
+        "docs/wrangler.latest.json",
+        "resolve.py",
+        "storybook/wrangler.latest.json",
+        "test_previews.py",
+        "//.github:previews_workflows",
+        "//.github:workflows/docs-latest.yml",
+        "//.github:workflows/storybook-latest.yml",
+    ] + glob(["*/wrangler.json"]),
+    args = ["ci/previews/test_previews.py"],
+    # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
+    coverage = None,
+)

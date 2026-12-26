@@ -56,7 +56,7 @@ def test_binary_watchdog(
     step = steps[guarded]
     assert step["shell"] == "pwsh"
     args = shlex.split(step["run"])
-    assert args[0] == ".github/hang-watchdog.ps1"
+    assert args[0] == "ci/run/hang-watchdog.ps1"
     assert "-noretry" not in step["run"].lower()
     assert "--experimental_enable_thread_dump" in args
     assert f"--experimental_thread_dump_interval={dump_interval}m" in args
@@ -114,7 +114,7 @@ def test_each_command_has_its_own_warm_up(
         want = shlex.split(startup or "") + shlex.split(args)
         warm_up, *got = shlex.split(words(before, system))
         suffix = "ps1" if shell(step, system) == "pwsh" else "sh"
-        assert warm_up == f".github/fetch-retry.{suffix}", step["name"]
+        assert warm_up == f"ci/run/fetch-retry.{suffix}", step["name"]
         assert shell(before, system) == shell(step, system), step["name"]
         if verb == "test":
             assert "--flaky_test_attempts=1" in want, step["name"]

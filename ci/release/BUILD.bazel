@@ -16,7 +16,7 @@ exports_files(
         "sign-image.sh",
         "version.sh",
     ],
-    visibility = ["//:__pkg__"],
+    visibility = ["//ci/workflows:__pkg__"],
 )
 
 genrule(
@@ -50,9 +50,9 @@ pytest_test(
         "bundle.py",
         "macos-sign.sh",
         "test_release_bundles.py",
-        "//:.github/workflows/prune.yml",
-        "//:.github/workflows/release.yml",
         "//:LICENSE",
+        "//.github:workflows/prune.yml",
+        "//.github:workflows/release.yml",
         "//cmd/afakt-workload:sign.sh",
     ],
     args = ["ci/release/test_release_bundles.py"],

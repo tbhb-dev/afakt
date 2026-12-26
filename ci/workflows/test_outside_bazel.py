@@ -4,7 +4,7 @@
 """Hold CI's checks to `bazel test`, the rule bazel-010.
 
 Each `run:` step of each workflow is one `bazel test`, `build` or `fetch`
-command, or is in .github/outside-bazel.yml with its reason. `bazel run` isn't
+command, or is in ci/workflows/outside-bazel.yml with its reason. `bazel run` isn't
 one of them: it runs a check outside `bazel test`.
 """
 
@@ -16,12 +16,12 @@ from typing import Any
 import pytest
 import yaml
 
-LIST = ".github/outside-bazel.yml"
+LIST = "ci/workflows/outside-bazel.yml"
 # One command alone, maybe under `timeout` or the hang watchdog, which starts
 # Bazel itself.
 COMMAND = re.compile(
     r"(?:(?:timeout (?:-k \S+ )?\S+ )?bazel "
-    r"|\.github/hang-watchdog\.ps1 -Minutes \d+ -OutDir \S+ -- )"
+    r"|ci/run/hang-watchdog\.ps1 -Minutes \d+ -OutDir \S+ -- )"
     r"(?:test|build|fetch) [^;&|<>`]*"
 )
 
@@ -87,7 +87,7 @@ def test_only_listed_steps_run_outside_bazel_test() -> None:
         "bazel test --config=ci //...",
         'timeout -k 30s 80m bazel test "$GO_ACTION_ENV" //...',
         "# Why.\nbazel build \\\n  //cmd/afakt-workload\n",
-        ".github/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //ci/release:sign_test",
+        "ci/run/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //ci/release:sign_test",
         "bazel test //a ${{ runner.os == 'Windows' && '//b' || '' }}",
     ],
 )
@@ -98,7 +98,7 @@ def test_a_bazel_command_passes(script: str) -> None:
 @pytest.mark.parametrize(
     "script",
     [
-        "bash .github/check.sh",
+        "bash ci/check.sh",
         "bazel run //:gazelle_go -- -mode=diff",
         "bazel test //a && ./check.sh",
         "bazel test //a\n./check.sh",
