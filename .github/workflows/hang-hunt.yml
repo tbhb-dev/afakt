@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-# A trial that nobody merges: run the macOS tests until Bazel hangs once.
+# A trial that nobody merges: repeat the macOS job on fresh machines until Bazel hangs once.
 name: Hang hunt
 on:
   pull_request:
@@ -31,55 +31,63 @@ jobs:
         run: bash .github/merge-queue.sh wait
 
   hunt:
-    name: Run the tests until Bazel hangs
+    name: Attempt ${{ matrix.attempt }} on a fresh Mac
     needs: queue
+    # A hang fails its job, and that skips the attempts after it.
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        attempt: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+      # The same settings as the macOS job in ci.yml.
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          bazelrc: |
+            build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+            build:macos --jobs=32
       - uses: ./.github/actions/remote-cache
         with:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Run the tests up to six times
+      - name: Record the memory for a crash report
+        run: .github/keep-crash.sh watch >/dev/null 2>&1 &
+      - name: Build the workload supervisor
+        run: bazel build --config=ci //cmd/afakt-workload:signed
+      - name: Test afakt
+        timeout-minutes: 22
         shell: pwsh
-        run: |
-          foreach ($round in 1..6) {
-            Write-Output "round $round $(Get-Date -Format o)"
-            bazel build --config=ci //cmd/afakt-workload:signed
-            .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/round$round" -- `
-              test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m `
-              //internal/cmdutil/... `
-              //test/e2e/af:af_test `
-              //test/e2e/afakt:afakt_test `
-              //internal/adapter/control:control_test `
-              //internal/config:config_test `
-              //internal/adapter/outbound/cow:cow_test `
-              //internal/driver/files:files_test `
-              //internal/support/cliprompt:cliprompt_test `
-              //internal/support/process:process_test `
-              //internal/support/program:program_test `
-              //internal/adapter/outbound/agentstore:agentstore_test `
-              //internal/adapter/outbound/gitbundle:gitbundle_test `
-              //internal/adapter/outbound/installation:installation_test `
-              //internal/adapter/outbound/secretstore:secretstore_test `
-              //internal/adapter/outbound/vmprovider:vmprovider_test `
-              //internal/adapter/outbound/vz:vz_test `
-              //internal/bootstrap/localworkload:localworkload_test `
-              //internal/driver/macos/programs:programs_test `
-              //internal/driver/macos/service:service_test `
-              //test/e2e/bundle:bundle_test `
-              //internal/driver/macos/... `
-              //:macos_sign_test
-            Write-Output "round $round ended with status $LASTEXITCODE $(Get-Date -Format o)"
-            if (Test-Path "$env:RUNNER_TEMP/bazel-hang/round$round") { exit 0 }
-            bazel clean --expunge
-          }
+        run: >-
+          .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
+          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
+          //internal/cmdutil/...
+          //test/e2e/af:af_test
+          //test/e2e/afakt:afakt_test
+          //internal/adapter/control:control_test
+          //internal/config:config_test
+          //internal/adapter/outbound/cow:cow_test
+          //internal/driver/files:files_test
+          //internal/support/cliprompt:cliprompt_test
+          //internal/support/process:process_test
+          //internal/support/program:program_test
+          //internal/adapter/outbound/agentstore:agentstore_test
+          //internal/adapter/outbound/gitbundle:gitbundle_test
+          //internal/adapter/outbound/installation:installation_test
+          //internal/adapter/outbound/secretstore:secretstore_test
+          //internal/adapter/outbound/vmprovider:vmprovider_test
+          //internal/driver/macos/vz:vz_test
+          //internal/bootstrap/localworkload:localworkload_test
+          //internal/driver/macos/programs:programs_test
+          //internal/driver/macos/service:service_test
+          //test/e2e/bundle:bundle_test
+          //internal/driver/macos/...
+          //:macos_sign_test
       - name: Upload what the hang left
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -87,3 +95,6 @@ jobs:
           name: bazel-hang-macos-latest
           path: ${{ runner.temp }}/bazel-hang
           if-no-files-found: ignore
+      - name: Stop the hunt after a hang
+        if: always()
+        run: test ! -e "$RUNNER_TEMP/bazel-hang"
