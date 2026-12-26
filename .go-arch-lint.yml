@@ -167,7 +167,6 @@ components:
   drv_folders_host: {in: internal/driver/folders/host}
   drv_linux_files: {in: internal/driver/linux/files}
   drv_linux_folders: {in: internal/driver/linux/folders}
-  drv_macos: {in: internal/driver/macos}
   drv_macos_files: {in: internal/driver/macos/files}
   drv_macos_folders: {in: internal/driver/macos/folders}
   drv_windows_files: {in: internal/driver/windows/files}
@@ -177,6 +176,11 @@ components:
   driver_programstest: {in: internal/driver/programs/programstest}
   driver_service: {in: internal/driver/service}
   driver_service_host: {in: internal/driver/service/host}
+  driver_process: {in: internal/driver/process}
+  driver_process_host: {in: internal/driver/process/host}
+  driver_linux_process: {in: internal/driver/linux/process}
+  driver_macos_process: {in: internal/driver/macos/process}
+  driver_windows_process: {in: internal/driver/windows/process}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_diskspace_host: {in: internal/driver/diskspace/host}
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
@@ -456,15 +460,16 @@ deps:
     mayDependOn: [out_serverapi, api_server, domain_port, drv_files, drv_files_host, s_errs, s_process]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool: {mayDependOn: [out_terminaltool, s_process, driver_terminal_host], canUse: [term, pty, rapid]}
-  out_vendortool: {mayDependOn: [domain_port, out_vendortool, driver_secret, drv_files, s_process], canUse: [semver]}
-  driver_secret: {mayDependOn: [drv_macos, driver_secret]}
+  out_vendortool:
+    mayDependOn: [domain_port, out_vendortool, driver_process_host, drv_files, s_process]
+    canUse: [semver]
+  driver_secret: {mayDependOn: [driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use the host and rapid.
   drv_files_host: {mayDependOn: [drv_files, drv_linux_files, drv_macos_files, drv_windows_files]}
   drv_folders: {mayDependOn: [drv_folders]}
   drv_folders_host: {mayDependOn: [drv_folders, drv_linux_folders, drv_macos_folders, drv_windows_folders]}
   drv_linux_files: {mayDependOn: [drv_files, drv_linux_files], canUse: [xsys]}
   drv_linux_folders: {mayDependOn: [drv_folders], canUse: [rapid]}  # Only a test can use rapid.
-  drv_macos: {mayDependOn: [drv_macos]}
   drv_macos_files: {mayDependOn: [drv_files, drv_macos_files], canUse: [xsys]}
   drv_macos_folders: {mayDependOn: [drv_folders]}
   drv_windows_files: {mayDependOn: [drv_files, drv_windows_files], canUse: [xsys]}
@@ -474,6 +479,11 @@ deps:
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
   driver_service_host: {mayDependOn: [driver_service, driver_linux_service, driver_macos_service]}
+  driver_process_host:
+    mayDependOn: [driver_process, driver_linux_process, driver_macos_process, driver_windows_process]
+  driver_linux_process: {mayDependOn: [driver_linux_process]}
+  driver_macos_process: {mayDependOn: [driver_macos_process]}
+  driver_windows_process: {mayDependOn: [driver_windows_process]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
