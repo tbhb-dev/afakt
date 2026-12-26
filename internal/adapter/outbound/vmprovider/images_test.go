@@ -683,26 +683,23 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	reg.Tag("custom/debian", "stable", newer)
 	reg.Tag("custom/debian", "latest", newer)
 
-	for _, test := range []struct {
-		ref, want string
-	}{
-		{tagRef, newer.Digest.String()},
-		{digestRef, manifest.Digest.String()},
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
 	} {
 		plan := reg.plan()
-		plan.Managed, plan.Spec.ImageRef = false, test.ref
+		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
 
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
 		if plan.offline() || err != nil {
-			t.Fatalf("%s: offline=%t, %v", test.ref, plan.offline(), err)
+			t.Fatalf("%s: offline=%t, %v", ref, plan.offline(), err)
 		}
 
 		ready, err := plan.finished(dir)
 
-		want := strings.Split(test.ref, "@")[0] + "@" + test.want
+		want := strings.Split(ref, "@")[0] + "@" + digest
 		if err != nil || ready.Spec.ImageRef != want {
-			t.Fatalf("%s: got %q, %v (want %q)", test.ref, ready.Spec.ImageRef, err, want)
+			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
 		}
 	}
 

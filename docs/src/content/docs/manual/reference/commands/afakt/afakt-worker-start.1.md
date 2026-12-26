@@ -39,6 +39,8 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
 
+A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. The limit is for each worker process, so two workers with the same name run one launch each. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
+
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
 Each log entry is a JSON object on standard error.
@@ -106,11 +108,23 @@ afakt worker start --name alpha --temporal-address 127.0.0.1:17233 --temporal-na
 ```sh
 temporal workflow execute --address ADDRESS --namespace NAMESPACE \
   --task-queue agents/alpha --type AgentLauncher \
-  --workflow-id agent-launch/LAUNCH_ID --execution-timeout 8m \
+  --workflow-id agent-launch/LAUNCH_ID --execution-timeout 14m \
   --input JSON
 ```
 
-The launcher workflow doesn't set an execution timeout of its own, so pass `--execution-timeout 8m` or a launch to an absent worker waits forever.
+The launcher workflow doesn't set an execution timeout of its own, so pass one, or a launch to an absent worker waits forever.
+
+### How long a launch can wait
+
+The execution timeout also counts the time that a launch spends waiting for the worker. One run can occupy it for 6 minutes. Start from `8m`, and add `6m` for each launch that's ahead of yours, whether it's running or still in the queue. The `14m` above leaves room for one. What happens with only `8m`? If you start two runs together and they need more than 8 minutes in all, the second one fails.
+
+A launch whose timeout passes while it waits never starts. A longer timeout doesn't lift the other limit: a launch that hasn't ended an hour after it entered the queue fails.
+
+### Crashes and restarts during a run
+
+A crash or a restart of the worker ends its run. afakt doesn't try that launch again, and whoever started it gets a failure or a timeout.
+
+Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40. The restarted worker takes its next launch without waiting for any of this, which can leave two machines running beside each other for that short time.
 
 ### Security notes
 

@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentWorker"
+    shows: stand-in
   - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentTimeouts"
     shows: stand-in
   - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSingleAttempt"
@@ -23,7 +25,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/bootstrap/worker/run.go
-    names: [Run, runNamed]
+    names: [Run, runNamed, AgentWorkerOptions]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go
@@ -45,6 +47,7 @@ The launch stays on the selected queue. If an attempt starts and then stops resp
 ## Cause
 
 - No worker polls the selected queue. A stopped worker or a mismatched queue name or namespace can leave a launch waiting.
+- The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if its timeout passes first.
 - The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
 
 The embedded Temporal test reproduces empty queues, a stalled runner and a missed heartbeat with short timeouts. Probability is 2, a guess.
@@ -55,7 +58,7 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 ## Detection
 
-Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
+Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
