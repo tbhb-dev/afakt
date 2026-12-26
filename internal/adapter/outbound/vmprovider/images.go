@@ -308,7 +308,12 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 		target = plan.Spec.ImageRef
 
 		if reference, private := workload.PrivateReference(target); private {
-			digest, err := from.fetchPrivate(ctx, layout, target, reference)
+			fetch := from.fetchPrivate
+			if plan.Client != nil && plan.Client.Worker != "" {
+				fetch = from.fetchCached
+			}
+
+			digest, err := fetch(ctx, layout, target, reference)
 			if err != nil {
 				return "", err
 			}
@@ -364,6 +369,21 @@ func naming(image string, err error) error {
 	}
 
 	return &errs.CodeError{Code: coded.Code, Message: image + ": " + coded.Message}
+}
+
+// fetchCached puts the layout of afakt's private image into layout from the cache
+// alone, without a request to the server or the registry. Only a named worker uses it.
+func (from source) fetchCached(ctx context.Context, layout, image, _ string) (string, error) {
+	fetcher := from.fetcher
+	fetcher.CacheOnly = true
+
+	digest, err := fetcher.Image(ctx, image, runtime.GOARCH, layout)
+	if errors.Is(err, vmimage.ErrNotCached) {
+		return "", fmt.Errorf("%s: the image isn't in this Mac's cache, %s: %w",
+			image, fetcher.Cache, err)
+	}
+
+	return digest, errors.Join(err)
 }
 
 // fetchVM puts the files of the VM image into dir, with the records of what it

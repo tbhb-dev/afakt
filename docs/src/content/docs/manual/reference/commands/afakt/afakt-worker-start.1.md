@@ -91,19 +91,13 @@ ssh -N -o ExitOnForwardFailure=yes \
   "$WORKER"
 ```
 
-4. Run an `afakt server` on the worker's Mac, as the worker's user and with the worker's `HOME`, and [store a GitHub packages token in it](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). For each launch, the server on the worker's Mac downloads the [agents image](afakt-workload-create.1.md#afakts-private-image) and checks who signed it, also when the cache has the whole image. Without that server or its token, the launch fails, and the worker's log has the reason after the image's name. A server on another Mac can't do this, because it downloads into its own cache.
-
-   On the server's own Mac, that server is the one that's already there. On another Mac, give it a folder of its own, so that its `link.sock` doesn't take the place of the forwarded one:
-
-   ```sh
-   AFAKT_STORAGE_ASSETS="$HOME/afakt-images" afakt server start
-   ```
-
-   Don't set `AFAKT_STORAGE_ASSETS` for the worker, which uses the forwarded socket. Then download the agents image and the VM image ahead of the run time limit:
+4. Put the [agents image](afakt-workload-create.1.md#afakts-private-image) in the worker's cache. On the server's Mac, run it once, which checks the publishing workflow's signature and downloads the image:
 
    ```sh
    afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@DIGEST -- claude --version
    ```
+
+   For a worker on another Mac, copy that Mac's `blobs` folder (`~/Library/Caches/dev.afakt/blobs`) to the same path on the worker's Mac, since the worker doesn't need an `afakt server` or a GitHub token of its own. It reads only its Mac's cache, and doesn't check the signature. If a part is missing, the launch fails, and the worker's log says that the image isn't in this Mac's cache.
 
 5. Start the worker with its unique name:
 
@@ -138,7 +132,7 @@ The supervisor keeps the slot locked until it exits. On restart, use the same wo
 ### Security notes
 
 - The worker's connection to Temporal isn't encrypted. Use an address on the same computer, or the SSH forward shown earlier.
-- The GitHub packages token is in the keychain of each Mac that runs a worker, because each one needs a server with it.
+- A named worker doesn't check the signature of the image in its cache. Only the server's Mac checks it, when you download the image there before copying `blobs`.
 - The prompt and the answer stay in the workflow history of Temporal in readable form. With the built-in Temporal server, history stays in memory for 24 hours or until the server restarts, whichever comes first. With an external Temporal server, it follows that namespace's retention period. Never put a secret into a prompt.
 - Whoever can write to a worker's queue (`agents/NAME`) starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address. Temporal doesn't check the caller today, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
 

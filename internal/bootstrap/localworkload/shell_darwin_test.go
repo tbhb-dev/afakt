@@ -962,13 +962,17 @@ func TestServerPull(t *testing.T) {
 
 	defer server.Close()
 
+	if withServerPull(local, "alpha").PullImage != nil {
+		t.Fatal("a named worker got a server pull")
+	}
+
 	var progress strings.Builder
 
-	got, err := local.PullImage(t.Context(), latest)
-	said, saidErr := serverPull(&progress)(t.Context(), latest)
+	local.Progress = &progress
+	got, err := withServerPull(local, "").PullImage(t.Context(), latest)
 
-	if errors.Join(err, saidErr) != nil || got != signed || said != signed ||
+	if err != nil || got != signed ||
 		progress.String() != "The afakt server is downloading the image.\n" {
-		t.Errorf("got %q and %q, %v, %v, %q", got, said, err, saidErr, progress.String())
+		t.Errorf("got %q, %v, %q", got, err, progress.String())
 	}
 }

@@ -586,15 +586,15 @@ func TestImageCacheOnly(t *testing.T) {
 		// Root can read a file of any mode.
 		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() == 0]
 		harms := map[string]struct {
-			do   func(part string) error
+			do   func(string) error
 			want error
 		}{
 			"none": {func(string) error { return nil }, nil},
 			"gone": {os.Remove, vmimage.ErrNotCached},
-			"emptied": {func(part string) error {
-				return errors.Join(os.Chmod(part, 0o600), os.WriteFile(part, nil, 0o600))
+			"emptied": {func(p string) error {
+				return errors.Join(os.Chmod(p, 0o600), os.WriteFile(p, nil, 0o600))
 			}, vmimage.ErrNotCached},
-			"unreadable": {func(part string) error { return os.Chmod(part, 0) }, denied},
+			"unreadable": {func(p string) error { return os.Chmod(p, 0) }, denied},
 			"verified": {func(string) error {
 				fix.checked(nil)
 

@@ -12,7 +12,7 @@ updated: "2026-12-25"
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac. [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md) apply to afakt's private image: `create` and `run` ask the server to check and download it each time, and a named worker doesn't. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).

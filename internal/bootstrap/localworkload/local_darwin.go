@@ -112,7 +112,7 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 		local.Progress = os.Stderr
 	}
 
-	return withServerPull(local), nil
+	return local, nil
 }
 
 // checkLink refuses a link.sock that no server can have, before anything boots. The
@@ -377,7 +377,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 		return "", err
 	}
 
-	return start(local, opts, command, launch)
+	return start(withServerPull(local, opts.Worker), opts, command, launch)
 }
 
 // start gives the new workload an ID and launches it.

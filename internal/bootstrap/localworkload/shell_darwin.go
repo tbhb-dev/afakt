@@ -35,18 +35,16 @@ func WaitWorker(ctx context.Context, log func(string, ...any), name string) erro
 	return errors.Join(local.WaitWorker(ctx, log, name))
 }
 
-// withServerPull lets local start afakt's private image.
-func withServerPull(local vmprovider.Provider) vmprovider.Provider {
-	local.PullImage = serverPull(local.Progress)
+// withServerPull lets local start afakt's private image through the server.
+// A named worker reads only its Mac's cache, so it gets no server pull. It reads the
+// server's socket from the configuration only when called, so no other image needs it.
+func withServerPull(local vmprovider.Provider, worker string) vmprovider.Provider {
+	if worker != "" {
+		return local
+	}
 
-	return local
-}
-
-// serverPull has the afakt server download the private image. It first says so on
-// progress, if there is one. It reads the server's socket from the configuration only
-// when it's called, so that no other image needs it.
-func serverPull(progress io.Writer) func(context.Context, string) (string, error) {
-	return func(ctx context.Context, reference string) (string, error) {
+	progress := local.Progress
+	local.PullImage = func(ctx context.Context, reference string) (string, error) {
 		if progress != nil {
 			// A line that didn't arrive is no reason to stop.
 			_, _ = fmt.Fprintln(progress, "The afakt server is downloading the image.")
@@ -62,6 +60,8 @@ func serverPull(progress io.Writer) func(context.Context, string) (string, error
 
 		return client.PullImage(ctx, reference)
 	}
+
+	return local
 }
 
 // Shell opens a terminal in a live local workload.
