@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
@@ -36,15 +36,14 @@ func TestOwnerProtocol(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 
 	fence := new(authority)
-	fence.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
+	fence.owner = workload.Owner{WorkloadID: testWorkloadID, Generation: 1}
+
 	var stops int
 
 	stop := func(bool, net.Conn) { stops++ }
 
 	handle := new(guest)
-	handle.dir = dir
-	handle.done = make(chan struct{})
-	handle.key = make([]byte, control.KeySize)
+	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
 
 	_, err = rand.Read(handle.key)
 	if err != nil {
@@ -58,7 +57,7 @@ func TestOwnerProtocol(t *testing.T) {
 	}{
 		{workload.Owner{WorkloadID: "other", Generation: 2}, 'B', workload.ErrStopped},
 		{workload.Owner{WorkloadID: "other", Generation: 1}, 'K', workload.ErrStopped},
-		{workload.Owner{WorkloadID: "workload", Generation: 2}, 'B', nil},
+		{workload.Owner{WorkloadID: testWorkloadID, Generation: 2}, 'B', nil},
 	} {
 		handle.owner = test.owner
 		_ = listener.SetDeadline(time.Now().Add(stopLimit))
@@ -73,9 +72,7 @@ func TestOwnerProtocol(t *testing.T) {
 			return
 		}
 
-		control.Authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
-			handleRequest(conn, opcode, stop, fence)
-		})
+		authOwnerRequest(conn, handle.key, stop, fence)
 
 		err = <-result
 		if !errors.Is(err, test.want) {
@@ -83,7 +80,19 @@ func TestOwnerProtocol(t *testing.T) {
 		}
 	}
 
-	if fence.owner != handle.owner || fence.stopping || stops != 0 {
+	checkOwnerProtocolState(t, fence, handle.owner, stops)
+}
+
+func authOwnerRequest(conn net.Conn, key []byte, stop stopFunc, fence *authority) {
+	control.Authenticate(conn, key, func(conn net.Conn, opcode byte) {
+		handleRequest(conn, opcode, stop, fence)
+	})
+}
+
+func checkOwnerProtocolState(t *testing.T, fence *authority, owner workload.Owner, stops int) {
+	t.Helper()
+
+	if fence.owner != owner || fence.stopping || stops != 0 {
 		t.Fatal("wrong workload changed supervisor authority")
 	}
 }
@@ -109,6 +118,7 @@ func discardConn() (net.Conn, func()) {
 	return local, func() {
 		_ = local.Close()
 		_ = remote.Close()
+
 		<-done
 	}
 }
@@ -128,9 +138,9 @@ func adoptAuthority(before authorityState, candidate workload.Owner) authoritySt
 }
 
 func expectedAuthority(
-	before authorityState, op byte, candidate workload.Owner,
+	before authorityState, opcode byte, candidate workload.Owner,
 ) (authorityState, bool) {
-	if before.stopping && op != 'K' {
+	if before.stopping && opcode != 'K' {
 		return before, false
 	}
 
@@ -138,7 +148,7 @@ func expectedAuthority(
 		return before, false
 	}
 
-	switch op {
+	switch opcode {
 	case 'B':
 		return adoptAuthority(before, candidate), false
 	case 'S', 'K':
@@ -155,16 +165,16 @@ func expectedAuthority(
 }
 
 func checkAuthorityStep(
-	draw *rapid.T, fence *authority, conn net.Conn, op byte, candidate workload.Owner,
+	draw *rapid.T, fence *authority, conn net.Conn, opcode byte, candidate workload.Owner,
 ) {
 	before := authorityState{
 		owner:    fence.owner,
 		adopted:  fence.adopted,
 		stopping: fence.stopping,
 	}
-	want, wantStop := expectedAuthority(before, op, candidate)
+	want, wantStop := expectedAuthority(before, opcode, candidate)
 
-	gotStop := fence.apply(conn, [1]byte{op}, candidate)
+	gotStop := fence.apply(conn, [1]byte{opcode}, candidate)
 	after := authorityState{
 		owner:    fence.owner,
 		adopted:  fence.adopted,
@@ -176,7 +186,7 @@ func checkAuthorityStep(
 		err != nil || recorded != after.owner {
 		draw.Fatalf(
 			"%c %+v after %+v: got %+v stop=%v fence=%+v (%v), want %+v stop=%v",
-			op, candidate, before, after, gotStop, recorded, err, want, wantStop,
+			opcode, candidate, before, after, gotStop, recorded, err, want, wantStop,
 		)
 	}
 }
@@ -190,33 +200,35 @@ func TestOnlyNewestOwner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), fenceRecord)
 
 	rapid.Check(t, func(draw *rapid.T) {
-		start := workload.Owner{WorkloadID: "workload", Generation: 2}
+		start := workload.Owner{WorkloadID: testWorkloadID, Generation: 2}
 
 		err := writeFence(path, start)
 		if err != nil {
 			draw.Fatal(err)
 		}
 
-		fence := &authority{owner: start, record: path}
+		fence := new(authority)
+		fence.owner, fence.record = start, path
+
 		conn, closeConn := discardConn()
 
 		defer closeConn()
 
 		for range rapid.IntRange(1, 12).Draw(draw, "commands") {
-			op := rapid.SampledFrom([]byte{'B', 'S', 'K'}).Draw(draw, "op")
+			opcode := rapid.SampledFrom([]byte{'B', 'S', 'K'}).Draw(draw, "op")
 			gen := rapid.Uint64Range(1, 5).Draw(draw, "generation")
 
-			id := start.WorkloadID
+			workloadID := start.WorkloadID
 			if rapid.IntRange(1, 5).Draw(draw, "other") == 1 {
-				id = "other-workload"
+				workloadID = "other-workload"
 			}
 
 			checkAuthorityStep(
 				draw,
 				fence,
 				conn,
-				op,
-				workload.Owner{WorkloadID: id, Generation: gen},
+				opcode,
+				workload.Owner{WorkloadID: workloadID, Generation: gen},
 			)
 		}
 

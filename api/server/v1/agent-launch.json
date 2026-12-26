@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/agent-launch.json",
+  "title": "Agent launches",
+  "$defs": {
+    "AgentLaunchRequest": {
+      "description": "A request to run an agent on one named worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worker", "harness", "llm_profile", "image_digest", "prompt"],
+      "properties": {
+        "worker": {"description": "The name of the worker that should run the agent.", "type": "string", "maxLength": 63},
+        "harness": {"description": "The harness to run, Claude Code.", "type": "string", "maxLength": 6},
+        "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
+        "prompt": {"description": "The prompt for the harness.", "type": "string", "maxLength": 4096}
+      }
+    },
+    "AgentLaunchAccepted": {
+      "description": "The launch that Temporal acknowledged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id"],
+      "properties": {
+        "launch_id": {"description": "The ID of the acknowledged launch.", "type": "string", "maxLength": 39}
+      }
+    },
+    "AgentLaunchPending": {
+      "description": "A launch that hasn't ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id", "outcome"],
+      "properties": {
+        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "outcome": {"description": "That the launch is still running.", "type": "string", "enum": ["running"]}
+      }
+    },
+    "AgentLaunchResult": {
+      "description": "How a launch ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id", "worker", "workload_id", "outcome", "exit_code", "stdout", "stderr", "reason"],
+      "properties": {
+        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "worker": {"description": "The name of the worker that ran it, empty if unknown.", "type": "string", "maxLength": 63},
+        "workload_id": {"description": "The ID of the workload, empty if unknown.", "type": "string", "maxLength": 35},
+        "outcome": {"description": "How the launch ended.", "type": "string", "enum": ["succeeded", "failed", "timed-out", "lost"]},
+        "exit_code": {"description": "The agent's exit status. It's null if nobody knows it.", "type": ["integer", "null"], "minimum": 0, "maximum": 255},
+        "stdout": {"description": "The captured standard output.", "type": "string", "maxLength": 262144},
+        "stderr": {"description": "The captured standard error.", "type": "string", "maxLength": 16384},
+        "reason": {"description": "A code in kebab case, empty after success.", "type": "string", "maxLength": 63}
+      }
+    }
+  }
+}

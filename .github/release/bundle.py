@@ -21,6 +21,15 @@ def pack(binaries: Path, license_file: Path, destination: Path) -> None:
         for name in PROGRAMS:
             source = binaries / name / f"{name}-{platform}{suffix}"
             members[name + suffix] = (source, 0o755)
+        if platform.startswith("linux_"):
+            hypervisor = binaries / "cloud-hypervisor"
+            members["cloud-hypervisor"] = (
+                hypervisor / f"cloud-hypervisor-{platform}",
+                0o755,
+            )
+            for license_name in ("Apache-2.0", "BSD-3-Clause"):
+                name = f"LICENSE-cloud-hypervisor-{license_name}"
+                members[name] = (hypervisor / name, 0o644)
         target = destination / f"afakt-{platform}.tar.gz"
         # No file name or time in the gzip header. TarInfo defaults the time
         # and owners to zero and the owner names to nothing.

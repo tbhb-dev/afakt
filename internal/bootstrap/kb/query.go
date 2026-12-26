@@ -30,7 +30,7 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 			return argument, nil // The root is what's wrong, and not the argument.
 		}
 
-		names, err := relativePages(root, dir, []string{argument})
+		names, err := relativePages(root, dir, []string{argument}, true)
 		if err != nil {
 			return "", err
 		}
@@ -56,17 +56,12 @@ func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Ans
 		return none, fmt.Errorf("load repository: %w", rootErr)
 	}
 
-	loaded, err := loadView(ctx, root, tree, false)
+	loaded, err := loadView(ctx, loadCurrentRaw(ctx, root, tree, false), true)
 	if err != nil {
 		return none, err
 	}
 
-	texts, err := readTexts(ctx, loaded.snapshot)
-	if err != nil {
-		return none, err
-	}
-
-	input.Corpus, input.Relations, input.Texts = loaded.now, loaded.schemas.relations, texts
+	input.Corpus, input.Relations, input.Texts = loaded.now, loaded.schemas.relations, loaded.texts
 	answer, err := kbquery.Run(input)
 
 	return answer, errors.Join(err)

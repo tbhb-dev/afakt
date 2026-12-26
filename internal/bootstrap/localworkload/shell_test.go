@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package localworkload //nolint:testpackage // Exercise the terminal lifecycle with a fake guest.
 
 import (
@@ -26,6 +28,7 @@ import (
 	"golang.org/x/term"
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -908,5 +911,25 @@ func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 	output, err := command.Output()
 	if err != nil || !strings.HasSuffix(string(output), want) {
 		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
+	}
+}
+
+func TestStartImageDigest(t *testing.T) {
+	t.Parallel()
+
+	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
+
+	var prov vmprovider.Provider
+
+	prov.Assets = t.TempDir()
+	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+		got = spec.ImageRef
+
+		return nil
+	}
+	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{trueCommand}, capture)
+
+	if err != nil || got != ref {
+		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }

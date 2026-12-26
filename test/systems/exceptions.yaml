@@ -20,18 +20,6 @@ internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, 
 internal/adapter/outbound/secretstore/keychain_other_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/terminaltool/run_test.go: signals a process group
 internal/adapter/outbound/vendortool/tool_test.go: asks if the host has process groups and signatures
-internal/adapter/outbound/vmimage/archive.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/archive_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/cache.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/cache_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/failure_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/fetch.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/fetch_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/image.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/image_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/pinned.go: part of vmimage, which builds for Unix hosts alone
-internal/adapter/outbound/vmimage/pinned_test.go: part of vmimage, which builds for Unix hosts alone
-internal/adapter/outbound/vmimage/progress.go: locks and opens files with Unix calls
 internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/discover.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks.go: needs vmimage, or the hypervisor for macOS
@@ -45,33 +33,33 @@ internal/adapter/outbound/vmprovider/list.go: needs vmimage, or the hypervisor f
 internal/adapter/outbound/vmprovider/list_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/lost.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/lost_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/main_darwin.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/main_darwin_test.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/main.go: shares the local supervisor on macOS and Linux
+internal/adapter/outbound/vmprovider/main_test.go: shares the local supervisor on macOS and Linux
+internal/adapter/outbound/vmprovider/owner_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/provider.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/provider_darwin_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_local_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/references.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/refusal_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/run.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/serve.go: shares the local supervisor on macOS and Linux
+internal/adapter/outbound/vmprovider/serve_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/socket.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/stage_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/stop.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/stop_test.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/supervise_darwin_test.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/view.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/vz_darwin.go: needs vmimage, or the hypervisor for macOS
-internal/adapter/outbound/vmprovider/vz_darwin_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
 internal/bootstrap/kb/load_test.go: asks if the host lets a user make links
-internal/bootstrap/localworkload/local_darwin.go: local workloads run on macOS hosts alone
-internal/bootstrap/localworkload/local_darwin_test.go: local workloads run on macOS hosts alone
-internal/bootstrap/localworkload/local_other.go: local workloads run on macOS hosts alone
-internal/bootstrap/localworkload/local_other_test.go: local workloads run on macOS hosts alone
-internal/bootstrap/localworkload/shell_darwin.go: local workloads run on macOS hosts alone
-internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on macOS hosts alone
+internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linux
+internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
+internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
+internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
+internal/bootstrap/localworkload/shell.go: local workloads run on macOS and Linux
+internal/bootstrap/localworkload/shell_test.go: local workloads run on macOS and Linux
 internal/bootstrap/server/socket_unix.go: opens the server's private socket
 internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
 internal/bootstrap/server/socket_windows.go: opens the server's private socket

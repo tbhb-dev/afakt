@@ -37,7 +37,7 @@ func TestWrongDigestStopsLaunch(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "touch '"+started+"'")
@@ -173,7 +173,7 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "test -f boot/image && touch '"+started+"'")
@@ -196,7 +196,7 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 		}
 	}
 
-	reg.Intercept = nil
+	reg.SetIntercept(nil)
 
 	// The stand-in exits at once, so the launch stops after it starts.
 	_, err = provider.Launch(t.Context(), spec)
@@ -296,7 +296,8 @@ func newLateStart(t *testing.T) lateStart {
 // open file, as a fork does, and closes the copy later, as a late exec does.
 func (late lateStart) fail(draw *rapid.T, closes int) {
 	copied := make(chan int, 1)
-	late.reg.Intercept = func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
+
+	intercept := func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
 		var want unix.Stat_t
 
 		_ = unix.Stat(filepath.Join(late.provider.Folder("late"), ownerLock), &want)
@@ -310,9 +311,10 @@ func (late lateStart) fail(draw *rapid.T, closes int) {
 
 		return wrongContent(writer, request, content)
 	}
+	late.reg.SetIntercept(intercept)
 
 	_, err := late.provider.Launch(draw.Context(), late.spec)
-	late.reg.Intercept = nil
+	late.reg.SetIntercept(nil)
 
 	if err == nil || errors.Is(err, workload.ErrStopped) || len(copied) == 0 {
 		draw.Fatalf("a launch from wrong content: %v, copies: %d", err, len(copied))
@@ -410,14 +412,14 @@ func TestLaunchLog(t *testing.T) {
 		var spec workload.WorkloadSpec
 
 		reg := newFixtureRegistry(t)
-		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+		reg.SetIntercept(func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
 			fails := asked.Add(1) <= failures
 			if fails {
 				writer.WriteHeader(http.StatusServiceUnavailable)
 			}
 
 			return fails
-		}
+		})
 
 		provider := standInProvider(t, reg, "echo supervisor")
 		provider.Logs, spec.ImageRef = t.TempDir(), fixtureImage

@@ -1,11 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Like agy 1.6.4 at a sign-in: only with AGY_UNIFIED_LOGIN=0 does it save the older kind,
-# which works in a workload.
+# Like agy 1.6.4 at a sign-in: it saves its sign-in in antigravity-oauth-token-unified.
 d="$HOME/.gemini/antigravity-cli" && mkdir -p "$d" || exit
-if [ "${AGY_UNIFIED_LOGIN:-}" = 0 ]; then
-	echo '{"token":"old"}' >"$d/antigravity-oauth-token"
-else
-	echo '{"token":"new","unified":true}' >"$d/antigravity-oauth-token-unified"
-fi
+echo '{"token":"new","unified":true}' >"$d/antigravity-oauth-token-unified"

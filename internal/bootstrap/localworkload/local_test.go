@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
@@ -16,6 +18,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,12 +74,19 @@ func TestMissingSupervisorOfInstalledVersion(t *testing.T) {
 	self, selfErr := os.Executable()
 	program, readErr := os.ReadFile(filepath.Clean(self))
 
-	//nolint:gosec // A program has to be executable.
 	err := errors.Join(rootErr, selfErr, readErr,
 		os.MkdirAll(version, 0o700), os.Mkdir(filepath.Dir(command), 0o700),
-		os.WriteFile(filepath.Join(version, "afakt"), program, 0o700),
 		os.Symlink(version, filepath.Join(root, "current")),
 		os.Symlink(filepath.Join(root, "current", "afakt"), command))
+
+	// Another child can inherit the writer and make exec fail on Linux.
+	syscall.ForkLock.RLock()
+
+	//nolint:gosec // A program has to be executable.
+	err = errors.Join(err, os.WriteFile(filepath.Join(version, "afakt"), program, 0o700))
+
+	syscall.ForkLock.RUnlock()
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,21 +105,19 @@ func TestMissingSupervisorOfInstalledVersion(t *testing.T) {
 
 func TestFolders(t *testing.T) {
 	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
-	t.Setenv("XDG_STATE_HOME", "/ignored")
+	t.Setenv("XDG_RUNTIME_DIR", "/tmp")
 	t.Setenv("AFAKT_STORAGE_ASSETS", "")
 	file := filepath.Join(t.TempDir(), "config.toml")
 	t.Setenv("AFAKT_CONFIG", file)
 
 	err := os.WriteFile(file, nil, 0o600)
-	mac, load := provider(t.Context())
-	lib := os.Getenv("HOME") + "/Library/"
-	data := lib + "Application Support/dev.afakt"
+	local, load := provider(t.Context())
+	paths := []string{local.Assets, local.State, local.Logs, local.Cache, local.Sockets}
 
-	got := [...]string{mac.Assets, mac.State, mac.Logs, mac.Cache}
-	want := [...]string{data, data + "/state", lib + "Logs/dev.afakt", lib + "Caches/dev.afakt"}
-
-	if errors.Join(err, load, mac.CheckControlPath()) != nil || mac.Sockets == "" || got != want {
-		t.Fatal(mac, err, load)
+	if errors.Join(err, load, local.CheckControlPath()) != nil ||
+		slices.ContainsFunc(paths, func(path string) bool { return !filepath.IsAbs(path) }) ||
+		local.State == local.Logs {
+		t.Fatal(local, err, load)
 	}
 
 	t.Setenv("TMPDIR", "/ignored")
@@ -117,8 +125,8 @@ func TestFolders(t *testing.T) {
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
 	alt, load := provider(t.Context())
 
-	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != mac.Sockets ||
-		alt.Cache != mac.Cache {
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets ||
+		alt.Cache != local.Cache {
 		t.Fatal(alt, err, load)
 	}
 }
@@ -162,6 +170,7 @@ func checkOwnAssets(t *testing.T) {
 // prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", "/tmp")
 	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 	checkOwnAssets(t)
 
@@ -204,7 +213,7 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 
 	local.Assets = t.TempDir()
 
-	// create would first ask for the free space of this Mac.
+	// create would first ask for the free disk space on this computer.
 	_, err := start(local, opts, nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
@@ -214,6 +223,40 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 	if !errors.Is(err, workload.ErrStopped) ||
 		!strings.Contains(err.Error(), "'afakt workload delete --local "+workloadID+"'") {
 		t.Fatalf("create: %v", err)
+	}
+}
+
+func TestStartCopiesAllowPrivate(t *testing.T) {
+	t.Parallel()
+
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+
+	var local vmprovider.Provider
+
+	local.Assets = t.TempDir()
+
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var (
+			opts workload.LocalOptions
+			got  workload.WorkloadSpec
+		)
+
+		opts.AllowPrivate = allowed
+
+		_, err := start(
+			local,
+			opts,
+			nil,
+			func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+				got = spec
+
+				return nil
+			},
+		)
+
+		if err != nil || !slices.Equal(got.AllowPrivate, allowed) {
+			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.AllowPrivate, err)
+		}
 	}
 }
 
@@ -238,7 +281,7 @@ func TestCreateRefusesLink(t *testing.T) {
 
 	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
 
-	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 90)} {
+	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 100)} {
 		t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
 		_, err := (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
@@ -316,12 +359,16 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 	}
 
 	if !strings.HasPrefix(assets, "/") {
+		if !strings.Contains(err.Error(), "an LLM profile needs an absolute AFAKT_STORAGE_ASSETS") {
+			t.Errorf("%s: unexpected error %q", assets, err)
+		}
+
 		return
 	}
 
 	path := filepath.Join(assets, "run", "link.sock")
 	for _, want := range []string{
-		path, "105 bytes", "103-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
+		path, "bytes", "limit", "AFAKT_STORAGE_ASSETS", "HOME",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %q missing %q", assets, err, want)
@@ -670,7 +717,9 @@ func TestLostWorkload(t *testing.T) {
 		"has ended with status 5",
 		"is lost: its supervisor is gone: the workload ended: the VM failed: run '",
 	} {
-		_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
+		command := []string{trueCommand}
+		_, err = workloads.Exec(t.Context(), "gone", command, nil, io.Discard, io.Discard)
+
 		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("exec without %q: %v", want, err)
 		}
@@ -1032,21 +1081,35 @@ func TestDeleteLockedDisk(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
 
 	dir, listener, end := heldSocket(t)
-	disk := filepath.Join(dir, "work")
+	locked := filepath.Join(dir, "locked")
+	disk := filepath.Join(locked, "work")
 
-	err := errors.Join(os.WriteFile(disk, nil, 0o600), unix.Chflags(disk, unix.UF_IMMUTABLE))
+	err := errors.Join(os.Mkdir(locked, 0o700), os.WriteFile(disk, nil, 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = unix.Chflags(disk, 0) })
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		_ = root.Chmod("locked", 0o700)
+		_ = root.Close()
+	})
+
+	err = root.Chmod("locked", 0o500)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	go acceptKill(listener, end)
 
 	var workloads Workloads
 
 	err = workloads.Delete(t.Context(), "held")
-	want := dir + " is still there: unlinkat " + disk + ": operation not permitted: " +
+	want := dir + " is still there: unlinkat " + disk + ": permission denied: " +
 		"fix that, and run 'afakt workload delete --local held'"
 
 	if err == nil || !strings.Contains(err.Error(), want) {
@@ -1054,7 +1117,7 @@ func TestDeleteLockedDisk(t *testing.T) {
 	}
 
 	old := time.Now().Add(-time.Minute) // As if someone had taken a moment.
-	err = errors.Join(unix.Chflags(disk, 0), os.Chtimes(dir, old, old),
+	err = errors.Join(root.Chmod("locked", 0o700), os.Chtimes(dir, old, old),
 		workloads.Delete(t.Context(), "held"))
 	_, statErr := os.Stat(dir)
 

@@ -8,12 +8,11 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor launc
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +34,7 @@ import (
 )
 
 const (
-	fixtureImage = "fixture"
+	fixtureImage = "alpine"
 	ubuntuImage  = "ubuntu"
 	vmRepository = "test/vm"
 )
@@ -73,8 +72,15 @@ func TestBootConnect(t *testing.T) {
 			}
 		}
 
+		plan.Spec.AllowPrivate = []netip.AddrPort{netip.MustParseAddrPort("10.0.0.5:5432")}
+
+		var gotAllowed []netip.AddrPort
+
 		end, err := plan.connect(Connect{
-			Local: func(*supervisor.Config) { calls += "local " },
+			Local: func(_ *supervisor.Config, allowed ...netip.AddrPort) {
+				calls += "local "
+				gotAllowed = allowed
+			},
 			Model: func(string, Model, *supervisor.Config) (func(), error) {
 				calls += "model "
 
@@ -85,8 +91,10 @@ func TestBootConnect(t *testing.T) {
 			end()
 		}
 
-		if calls != want || !errors.Is(err, modelErr) {
-			run.Fatalf("callbacks %q, want %q, error %v", calls, want, err)
+		if calls != want || !errors.Is(err, modelErr) ||
+			(strings.Contains(want, "local") && !slices.Equal(gotAllowed, plan.Spec.AllowPrivate)) {
+			run.Fatalf("callbacks %q, want %q, allowed %v, error %v",
+				calls, want, gotAllowed, err)
 		}
 	})
 }
@@ -128,11 +136,9 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	reg.from.fetcher.Transport = reg.Transport()
 	reg.cache = filepath.Join(t.TempDir(), "cache")
 
-	for _, path := range []string{"workspaces", "oci/blobs"} {
-		err := os.MkdirAll(filepath.Join(reg.assets, path), privateDir)
-		if err != nil {
-			t.Fatal(err)
-		}
+	err := os.MkdirAll(filepath.Join(reg.assets, "workspaces"), privateDir)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	for _, name := range []string{scratchDisk, "workspace.ext4"} {
@@ -143,44 +149,13 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	}
 
 	reg.publish(t, runtime.GOARCH)
-	writeImageLayout(t, filepath.Join(reg.assets, "oci"))
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, layer.Digest))
+	reg.Tag("test/afakt-base-alpine", "latest", reg.Manifest(t, config, layer))
 
 	return &reg
-}
-
-// writeImageLayout fills dir with the smallest image that becomes a disk: one
-// layer, a tar archive without entries.
-func writeImageLayout(t *testing.T, dir string) {
-	t.Helper()
-
-	put := func(name string, data []byte) string {
-		sum := sha256.Sum256(data)
-		if name == "" {
-			name = filepath.Join("blobs", "sha256", hex.EncodeToString(sum[:]))
-		}
-
-		err := os.WriteFile(filepath.Join(dir, name), data, privateFile)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return fmt.Sprintf(`"digest":"sha256:%x","size":%d`, sum, len(data))
-	}
-
-	err := os.MkdirAll(filepath.Join(dir, "blobs", "sha256"), privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	layer := make([]byte, 1024)
-	blob := put("", layer)
-	config := put("", fmt.Appendf(nil,
-		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
-		runtime.GOARCH, sha256.Sum256(layer)))
-	manifest := put("", fmt.Appendf(nil, `{"config":{%s},"layers":[{`+
-		`"mediaType":"application/vnd.oci.image.layer.v1.tar",%s}]}`, config, blob))
-	put("index.json", fmt.Appendf(nil, `{"manifests":[{`+
-		`"mediaType":"application/vnd.oci.image.manifest.v1+json",%s}]}`, manifest))
 }
 
 // publish pins a VM archive that claims to be built for arch.
@@ -298,15 +273,15 @@ func TestPinnedImageGone(t *testing.T) {
 	}
 
 	var (
-		reg  emptyRegistry
-		from source
+		reg     emptyRegistry
+		fetcher vmimage.Fetcher
 	)
 
-	from.fetcher.Transport = &reg
+	fetcher.Cache, fetcher.Transport = t.TempDir(), &reg
 
 	const missing = "the registry no longer has the VM image that this afakt boots, "
 
-	err = prepareAssets(t.Context(), t.TempDir(), newFixtureRegistry(t).plan(), from)
+	err = fetchVM(t.Context(), t.TempDir(), "", fetcher)
 	if err == nil || !errors.Is(err, errdef.ErrNotFound) ||
 		!strings.HasPrefix(err.Error(), missing+pin+": install a newer afakt: ") {
 		t.Fatal(err)
@@ -333,6 +308,27 @@ func TestContainerImageGone(t *testing.T) {
 		strings.Contains(err.Error(), "newer afakt") {
 		t.Fatal(err)
 	}
+}
+
+func TestInvalidImageDoesNotUseLocalLayout(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	plan.Spec.ImageRef = "fixture"
+	dir := t.TempDir()
+
+	err := os.Mkdir(filepath.Join(reg.assets, "oci"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = prepareAssets(t.Context(), dir, plan, reg.from)
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("invalid image accepted: %v", err)
+	}
+
+	checkNoFolder(t, dir)
 }
 
 func TestHalfWrittenFolder(t *testing.T) {
@@ -396,14 +392,14 @@ func TestFetchTogether(t *testing.T) {
 
 	asked.Add(2)
 
-	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if req.Method == http.MethodHead {
 			asked.Done()
 			asked.Wait()
 		}
 
 		return false
-	}
+	})
 
 	plan := reg.plan()
 	plan.Spec.ImageRef = ubuntuImage
@@ -437,7 +433,8 @@ func TestFetchFailsTogether(t *testing.T) {
 		reg.Image(t, "test/"+base, runtime.GOARCH)
 
 		started := make(chan struct{})
-		reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+
+		reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 			if strings.Contains(req.URL.Path, waiting) {
 				close(started)
 				<-req.Context().Done()
@@ -449,7 +446,7 @@ func TestFetchFailsTogether(t *testing.T) {
 			http.NotFound(writer, req)
 
 			return true
-		}
+		})
 
 		plan := reg.plan()
 		plan.Spec.ImageRef = ubuntuImage
@@ -554,8 +551,22 @@ func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
 func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	t.Helper()
 
-	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, "workspace.ext4"} {
-		path := filepath.Join(workload, bootDir, name)
+	assets := filepath.Join(workload, bootDir)
+	for _, name := range []string{scratchDisk, workspaceDisk, "workspaces"} {
+		_, err := os.Lstat(filepath.Join(assets, name))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("boot folder contains %s: %v", name, err)
+		}
+	}
+
+	for _, file := range []struct{ folder, name string }{
+		{assets, "kernel"},
+		{assets, "initrd"},
+		{assets, baseDisk},
+		{plan.Assets, scratchDisk},
+		{plan.Assets, workspaceDisk},
+	} {
+		path := filepath.Join(file.folder, file.name)
 
 		err := os.Rename(path, path+".gone")
 		if err != nil {
@@ -563,8 +574,8 @@ func checkMissingFiles(t *testing.T, plan boot, workload string) {
 		}
 
 		_, err = plan.finished(workload)
-		if err == nil || !strings.Contains(err.Error(), "is missing "+name) {
-			t.Fatalf("folder without %s: %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), "is missing "+file.name) {
+			t.Fatalf("folder without %s: %v", file.name, err)
 		}
 
 		err = os.Rename(path+".gone", path)
@@ -588,11 +599,11 @@ func TestFetchDeadline(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
 		<-r.Context().Done()
 
 		return true
-	}
+	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
@@ -667,11 +678,15 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 	reg := newFixtureRegistry(t)
 	manifest, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	newer, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
 	tagRef := reg.Host() + "/custom/debian:stable"
 	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
-	reg.Tag("custom/debian", "stable", manifest)
+	reg.Tag("custom/debian", "stable", newer)
+	reg.Tag("custom/debian", "latest", newer)
 
-	for _, ref := range []string{tagRef, digestRef} {
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
+	} {
 		plan := reg.plan()
 		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
@@ -683,7 +698,7 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 		ready, err := plan.finished(dir)
 
-		want := strings.Split(ref, "@")[0] + "@" + manifest.Digest.String()
+		want := strings.Split(ref, "@")[0] + "@" + digest
 		if err != nil || ready.Spec.ImageRef != want {
 			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
 		}

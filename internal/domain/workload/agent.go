@@ -19,6 +19,12 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
+	ErrLaunchPending Error = "the launch is still running"
+	// ErrLaunchNotFound means that Temporal knows no such launch.
+	ErrLaunchNotFound Error = "no such agent launch"
+	// ErrLaunchUnavailable means that Temporal didn't answer a read.
+	ErrLaunchUnavailable Error = "Temporal didn't answer"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.
@@ -72,11 +78,10 @@ func (l AgentLaunch) Validate() error {
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
-		// A leading hyphen would make the harness read the prompt as an option.
+		// claude -p -- ends option parsing, so prompts may start with a hyphen.
 		{
 			len(l.Prompt) <= maxAgentPrompt && utf8.ValidString(l.Prompt) &&
-				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0) &&
-				!strings.HasPrefix(l.Prompt, "-"),
+				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
 	} {

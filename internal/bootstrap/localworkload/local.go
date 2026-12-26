@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package localworkload
 
 import (
@@ -264,7 +266,7 @@ func (w Workloads) RunMain(
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
 			workloadID = spec.Labels[workloadLabel]
 			local.Telemetry = w.Telemetry
-			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: true})
+			launched, err := local.Run(ctx, spec, vmprovider.AgentClient(opts.Worker))
 			attached = launched
 
 			return errors.Join(err)
@@ -396,6 +398,7 @@ func start(local vmprovider.Provider, opts workload.LocalOptions, command []stri
 	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = ref
 	spec.Command = command
+	spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
 
 	err = deletion(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {

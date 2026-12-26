@@ -85,13 +85,20 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	var plan boot
 
-	plan.Socket, plan.Key = t.TempDir()+"/afakt/id/control", make([]byte, control.KeySize)
+	plan.Socket = t.TempDir() + "/.state/afakt/run/id/control"
+	plan.Key = make([]byte, control.KeySize)
 
 	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer stop()
+
+	info, err := os.Stat(filepath.Join(filepath.Dir(plan.Socket), "..", ".."))
+	if err != nil || info.Mode().Perm() != privateDir {
+		t.Fatalf("fresh state parent: %v, %v", info, err)
+	}
 
 	err = os.RemoveAll(filepath.Dir(plan.Socket))
 	if err != nil {

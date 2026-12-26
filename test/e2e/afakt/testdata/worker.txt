@@ -8,7 +8,7 @@ cmp stdout label
 
 afakt-worker --help
 stdout '^  afakt-worker \[flags\]$'
-stdout '^ +--name string +Worker name \(workers do not run agents yet\)$'
+stdout '^ +--name string +Worker name \(requires --temporal-address and --temporal-namespace\)$'
 ! stderr .
 
 ! afakt-worker --unknown
@@ -30,19 +30,27 @@ stderr '^error: failure: afakt-worker is missing from .+: install the release ag
 env AFAKT_CONFIG=
 env AFAKT_TEMPORAL_ADDRESS=
 env AFAKT_TEMPORAL_NAMESPACE=
-! afakt-worker --no-user-config --name=alpha
-! stdout .
-stderr '^error: usage: --name requires --temporal-address and --temporal-namespace$'
+[linux] ! installed worker start --name alpha
+[linux] ! stdout .
+[linux] stderr '^error: failure: named workers need macOS for now$'
 
-! afakt-worker --no-user-config --name=alpha --temporal-namespace=ns
-! stdout .
-stderr '^error: usage: --name requires --temporal-address$'
-! stderr 'temporal-namespace'
+[linux] ! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233 --temporal-namespace=ns
+[linux] ! stdout .
+[linux] stderr '^error: failure: named workers need macOS for now$'
 
-! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233
-! stdout .
-stderr '^error: usage: --name requires --temporal-namespace$'
-! stderr 'temporal-address'
+[!linux] ! afakt-worker --no-user-config --name=alpha
+[!linux] ! stdout .
+[!linux] stderr '^error: usage: --name requires --temporal-address and --temporal-namespace$'
+
+[!linux] ! afakt-worker --no-user-config --name=alpha --temporal-namespace=ns
+[!linux] ! stdout .
+[!linux] stderr '^error: usage: --name requires --temporal-address$'
+[!linux] ! stderr 'temporal-namespace'
+
+[!linux] ! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233
+[!linux] ! stdout .
+[!linux] stderr '^error: usage: --name requires --temporal-namespace$'
+[!linux] ! stderr 'temporal-address'
 
 ! afakt-worker --port=65536
 ! stdout .

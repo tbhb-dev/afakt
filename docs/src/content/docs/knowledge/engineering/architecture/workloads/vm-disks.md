@@ -15,6 +15,17 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
+x-afakt-paths:
+  - internal/adapter/outbound/cow/
+  - internal/driver/linux/files/
+  - internal/driver/windows/files/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -234,7 +245,7 @@ When a program calls `fsync`, the guest tells the disk to flush. The hypervisor 
 | Hypervisor | Setting |
 | --- | --- |
 | Cloud Hypervisor | Passes flushes on by default. 100 calls of `fsync` in a guest led to 200 on the host |
-| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full` (proposed). The mode `fsync` is faster, but leaves data in the cache of the drive |
+| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full`. The mode `fsync` is faster, but leaves data in the cache of the drive |
 | Hyper-V | Not checked |
 
 **For a clean save, each writer has to end.** Also, the guest has to unmount the file systems. The answer to a `shutdown` means that both happened. [VM init](vm-init.md) has the order.

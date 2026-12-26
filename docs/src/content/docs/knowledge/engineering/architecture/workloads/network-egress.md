@@ -15,6 +15,21 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
+x-afakt-paths:
+  - internal/adapter/outbound/egress/
+  - internal/bootstrap/workload/dial.go
+  - internal/guest/capture/
+  - internal/guest/dns/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/supervisor/allowed-destination.yaml
+    - ../../../../../../requirements/supervisor/refused-connection.yaml
+    - ../../../../../../requirements/workload/refused-destination.yaml
+    - ../../../../../../constraints/docker-local-dns.yaml
+    - ../../../../../../constraints/linux-redirect-incoming-only.yaml
+    - ../../security/controls/public-addresses-only.md
+    - ../../security/threats/data-sent-out-by-a-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -197,7 +212,7 @@ The supervisor does this for each connection:
 
 ### Built-in deny list
 
-The built-in deny list has the addresses that afakt refuses to every workload. Because it's part of the supervisor's code, rules and settings can't change it.
+The built-in deny list has the addresses that afakt refuses to every workload by default. Rules in a network policy can't change it. For a local workload, a person can pass `--allow-private ADDRESS:PORT` at launch to allow one private IPv4 address (RFC 1918) and nonzero port, except the host's own addresses.
 
 | Refused | IPv4 | IPv6 |
 | --- | --- | --- |
@@ -218,7 +233,7 @@ Some IPv6 addresses contain an IPv4 address:
 | [NAT64](https://www.rfc-editor.org/rfc/rfc6052), `64:ff9b::/96` | Allowed if, and only if, the IPv4 address is. Networks with only IPv6 use these addresses for public sites that only have IPv4 |
 | Local NAT64 `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, and IPv4-translated `::ffff:0:0:0/96` | Refused, whatever the IPv4 address is |
 
-The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses.
+The addresses of the host belong on the list, public ones included, because a service on the host may listen on them. Even with `--allow-private`, afakt refuses an address that equals one of the host's own, with `the host's own address`. Each network that one of the host's interfaces is in belongs there too, because devices at home often have public IPv6 addresses. An allowed private IPv4 target passes the host's network check for neighbors on that network.
 
 A workload uses the afakt server only through internal names, so the server's addresses are there too. For each check, afakt reads the addresses of the host, its networks, and the server again. If it can't list them, it refuses the connection.
 
@@ -338,7 +353,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-**A local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and with `--local` that stays so. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
+**A local workload has public TCP access,** with or without an LLM profile, and its supervisor is the only process on the host that takes part. There's no proxy yet, and no server that sends rules. The built-in deny list is the only rule, and with `--local` that stays so, apart from the `--allow-private ADDRESS:PORT` exceptions that a person sets at launch. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 **The guest has its part:**
 
@@ -367,7 +382,7 @@ A program in the container sees this:
 
 **The host connects each tunnel:**
 
-- **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
+- **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
 - **`modelDialer` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **An idle connection has no time limit.** A write that can't go on resets the connection after 2 minutes, or 5 for the model.

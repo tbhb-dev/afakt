@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise the private main process protocol.
 
@@ -20,6 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+const machineEnds = "machine ends"
+
 // The end of the command that waits gets the main process TERM, then KILL. The
 // guest gets each one every second until it takes it. A process that outlives
 // both ends with its machine.
@@ -34,19 +36,19 @@ func TestDisconnect(t *testing.T) {
 		want        string
 		after       time.Duration
 	}{
-		"ends by TERM":          {ends: 0, want: "TERM", after: 0},
-		"ends by HUP":           {ends: 0, want: "HUP", after: 0},
-		"ends by KILL":          {ends: disconnectGrace, want: "TERM KILL", after: disconnectGrace},
-		"terminal ends by KILL": {ends: disconnectGrace, want: "HUP KILL", after: disconnectGrace},
-		"outlives KILL":         {ends: never, want: "TERM KILL off", after: disconnectGrace + killLimit},
+		"ends by TERM":          {0, 0, false, "TERM", 0},
+		"ends by HUP":           {0, 0, false, "HUP", 0},
+		"ends by KILL":          {0, disconnectGrace, false, "TERM KILL", disconnectGrace},
+		"terminal ends by KILL": {0, disconnectGrace, false, "HUP KILL", disconnectGrace},
+		"outlives KILL":         {0, never, false, "TERM KILL off", disconnectGrace + killLimit},
 		"refused at first": {
-			takes: 2 * time.Second, want: "TERM TERM TERM", after: 2 * time.Second,
+			2 * time.Second, 0, false, strings.Repeat("TERM ", 2) + "TERM", 2 * time.Second,
 		},
 		"always refused": {
-			takes: never, after: disconnectGrace + killLimit,
-			want: strings.Repeat("TERM ", 10) + strings.Repeat("KILL ", 30) + "off",
+			never, 0, false, strings.Repeat("TERM ", 10) + strings.Repeat("KILL ", 30) + "off",
+			disconnectGrace + killLimit,
 		},
-		"no answer": {silent: true, want: "TERM KILL off", after: disconnectGrace + killLimit},
+		"no answer": {0, 0, true, "TERM KILL off", disconnectGrace + killLimit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -62,23 +64,11 @@ func TestDisconnect(t *testing.T) {
 				start := time.Now()
 				first := workload.Signal(strings.Fields(test.want)[0])
 
-				attached.abandon(first, func(signal workload.Signal, deadline time.Time) bool {
-					sent <- string(signal)
-
-					if test.silent {
-						time.Sleep(time.Until(deadline))
-					}
-
-					if test.silent || time.Since(start) < test.takes {
-						return false
-					}
-
-					if time.Since(start) >= test.ends {
-						close(ended)
-					}
-
-					return true
-				}, ended)
+				attached.abandon(
+					first,
+					disconnectSender(sent, ended, start, test.takes, test.ends, test.silent),
+					ended,
+				)
 
 				took := time.Since(start)
 
@@ -96,6 +86,32 @@ func TestDisconnect(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func disconnectSender(
+	sent chan<- string,
+	ended chan<- struct{},
+	start time.Time,
+	takes, ends time.Duration,
+	silent bool,
+) sendFunc {
+	return func(signal workload.Signal, deadline time.Time) bool {
+		sent <- string(signal)
+
+		if silent {
+			time.Sleep(time.Until(deadline))
+		}
+
+		if silent || time.Since(start) < takes {
+			return false
+		}
+
+		if time.Since(start) >= ends {
+			close(ended)
+		}
+
+		return true
 	}
 }
 
@@ -133,10 +149,10 @@ func TestAbandonedRun(t *testing.T) {
 		early   bool          // The command goes before it could start anything.
 		stopped time.Duration // When the machine ends without --rm.
 	}{
-		"before the start":     {early: true, stopped: 0},
-		"during a slow start":  {starts: disconnectGrace / 2, stopped: never},
-		"after the start":      {starts: 0, stopped: never},
-		"during a stuck start": {starts: never, stopped: disconnectGrace + killLimit},
+		"before the start":     {starts: 0, early: true, stopped: 0},
+		"during a slow start":  {starts: disconnectGrace / 2, early: false, stopped: never},
+		"after the start":      {starts: 0, early: false, stopped: never},
+		"during a stuck start": {starts: never, early: false, stopped: disconnectGrace + killLimit},
 	} {
 		for _, remove := range []bool{true, false} {
 			t.Run(fmt.Sprint(name, ", --rm ", remove), func(t *testing.T) {
@@ -146,11 +162,8 @@ func TestAbandonedRun(t *testing.T) {
 					stopping, ended := newHalt(), make(chan struct{})
 					attached, discard := attachClient(life, Client{Remove: remove}, stopping)
 					started := !test.early && attached.start()
-					want, began := test.stopped, time.Now()
-
-					if remove && test.stopped == never {
-						want = test.starts
-					}
+					want := abandonedStopTime(remove, test.stopped, test.starts, never)
+					began := time.Now()
 
 					go attached.abandon(
 						workload.Terminate,
@@ -160,18 +173,11 @@ func TestAbandonedRun(t *testing.T) {
 
 					_ = lifeEnd.Close()
 
-					select {
-					case <-stopping.stopped.Done():
-					case <-time.After(never):
-					}
-
-					took := time.Since(began)
-
-					synctest.Wait()
+					took := awaitTestStop(stopping.stopped, began, never)
+					wantCleanup := remove || test.early
 
 					if took != want || started == test.early || attached.start() ||
-						discard.Load() != (remove || test.early) ||
-						(stopping.forced.Err() != nil) != (remove || test.early) {
+						discard.Load() != wantCleanup || (stopping.forced.Err() != nil) != wantCleanup {
 						t.Fatalf("stopped after %v, want %v, started %v, delete %v, forced %v",
 							took, want, started, discard.Load(), stopping.forced.Err())
 					}
@@ -181,6 +187,27 @@ func TestAbandonedRun(t *testing.T) {
 			})
 		}
 	}
+}
+
+func abandonedStopTime(remove bool, stopped, starts, never time.Duration) time.Duration {
+	if remove && stopped == never {
+		return starts
+	}
+
+	return stopped
+}
+
+func awaitTestStop(ctx context.Context, began time.Time, limit time.Duration) time.Duration {
+	select {
+	case <-ctx.Done():
+	case <-time.After(limit):
+	}
+
+	took := time.Since(began)
+
+	synctest.Wait()
+
+	return took
 }
 
 // silentGuest notes a signal, and never answers.
@@ -194,6 +221,7 @@ func (g silentGuest) Signal(
 	ctx context.Context, params guestv1.SignalParams,
 ) (guestv1.SignalResult, error) {
 	g.sent <- params
+
 	<-ctx.Done()
 
 	return guestv1.SignalResult{}, errors.Join(ctx.Err())
@@ -208,8 +236,7 @@ func TestSender(t *testing.T) {
 		taken := sender(guest)(workload.Kill, began.Add(killLimit))
 		params := <-guest.sent
 
-		if taken || time.Since(began) != killLimit || params.Signal != "KILL" ||
-			params.Container == nil || *params.Container != mainName {
+		if taken || time.Since(began) != killLimit || !isMainKill(params) {
 			t.Fatalf("taken %v after %v: %+v", taken, time.Since(began), params)
 		}
 	})
@@ -244,7 +271,7 @@ func TestKeepExit(t *testing.T) {
 	t.Parallel()
 
 	for name, want := range map[string]string{
-		"space again": "one exited 3 ;", "machine ends": "one lost - ;",
+		"space again": "one exited 3 ;", machineEnds: "one lost - ;",
 		"space at the end": "one exited 3 ;",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -265,26 +292,12 @@ func TestKeepExit(t *testing.T) {
 
 				go func() { defer close(kept); keepExit(ended, dir, 3) }()
 
-				time.Sleep(time.Minute)
-
-				select {
-				case <-kept:
-					t.Error("gave up")
-				default:
-				}
-
-				if name != "machine ends" {
-					allow(privateDir)
-				}
-
-				if name != "space again" {
-					close(ended)
-				}
+				finishExitRetry(t, name, kept, ended, allow)
 
 				<-kept
 				allow(privateDir) // For the cleanup too.
 
-				if name == "machine ends" {
+				if name == machineEnds {
 					end()
 				}
 
@@ -296,5 +309,26 @@ func TestKeepExit(t *testing.T) {
 				checkView(t, provider, want)
 			})
 		})
+	}
+}
+
+func finishExitRetry(
+	t *testing.T, name string, kept <-chan struct{}, ended chan<- struct{}, allow func(os.FileMode),
+) {
+	t.Helper()
+	time.Sleep(time.Minute)
+
+	select {
+	case <-kept:
+		t.Error("gave up")
+	default:
+	}
+
+	if name != machineEnds {
+		allow(privateDir)
+	}
+
+	if name != "space again" {
+		close(ended)
 	}
 }

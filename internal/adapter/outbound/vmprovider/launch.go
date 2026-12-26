@@ -250,9 +250,9 @@ func keepRefs(dir string) error {
 	return nil
 }
 
-// supervisorEnv is the whole environment of a supervisor. It fetches nothing and
-// runs no program, so the caller's other variables, such as a registry token,
-// stay with the caller. The list is never nil: a nil one would inherit them all.
+// supervisorEnv is the whole environment of a supervisor. The caller keeps
+// variables such as registry tokens. On Linux the supervisor starts the
+// launcher with an empty environment. A nil list would inherit all variables.
 func supervisorEnv() []string {
 	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 }

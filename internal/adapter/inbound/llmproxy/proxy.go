@@ -8,7 +8,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
+	"slices"
 	"strings"
 	"sync"
 
@@ -16,57 +16,91 @@ import (
 )
 
 const (
-	// maxConnections is the most connections of one workload at a time. Each has
-	// one request at a time, so it's also the most requests.
+	// maxConnections limits each host in one workload. Each connection serves
+	// one request at a time.
 	maxConnections = 16
 	httpsPort      = 443
 )
 
 // The reasons why [Proxy.Connect] refuses a tunnel.
 var (
-	ErrTarget = errors.New("the model proxy answers for " + Name + ":443 only")
+	ErrTarget = errors.New("the model proxy answers for configured names on port 443 only")
 	ErrBusy   = errors.New("the workload has too many connections to the model proxy")
 	ErrEnded  = errors.New("the model proxy has ended")
 )
 
-var errServerName = errors.New("the handshake doesn't ask for " + Name)
+var (
+	errServerName = errors.New("the handshake doesn't ask for the tunnel's name")
+	errModelName  = errors.New("the model host cannot serve local token requests")
+)
+
+type proxyHost struct {
+	name  string
+	tls   *tls.Config
+	slots chan struct{}
+}
+
+type accepted struct {
+	conn *Tunnel
+	host proxyHost
+}
 
 // Proxy is the model proxy of one workload.
 type Proxy struct {
-	link port.ModelLink
-	tls  *tls.Config
-	// A connection takes a slot while it's served.
-	slots    chan struct{}
-	accepted chan *Tunnel
+	link     port.ModelLink
+	hosts    map[string]proxyHost
+	accepted chan accepted
 	ended    chan struct{}
 }
 
-// New returns a proxy that answers with a certificate from ca and sends each
-// request over link. It takes connections while [Proxy.Run] runs.
-func New(ca *CA, link port.ModelLink) (*Proxy, error) {
-	certificate, err := ca.ServerCertificate()
-	if err != nil {
-		return nil, fmt.Errorf("make the model proxy's certificate: %w", err)
+// New returns a proxy that sends requests for [Name] over link and answers
+// requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
+func New(authority *CA, link port.ModelLink, localTokenHosts ...string) (*Proxy, error) {
+	if slices.Contains(localTokenHosts, Name) {
+		return nil, errModelName
 	}
 
-	config := &tls.Config{ //nolint:exhaustruct_v5 // Go's defaults for the rest
+	hosts := make(map[string]proxyHost, 1+len(localTokenHosts))
+
+	for _, name := range append([]string{Name}, localTokenHosts...) {
+		if _, configured := hosts[name]; configured {
+			continue
+		}
+
+		certificate, err := authority.ServerCertificateFor(name)
+		if err != nil {
+			return nil, fmt.Errorf("make the proxy certificate for %s: %w", name, err)
+		}
+
+		hosts[name] = proxyHost{
+			name:  name,
+			tls:   serverTLS(name, certificate),
+			slots: make(chan struct{}, maxConnections),
+		}
+	}
+
+	return &Proxy{
+		link:     link,
+		hosts:    hosts,
+		accepted: make(chan accepted),
+		ended:    make(chan struct{}),
+	}, nil
+}
+
+func serverTLS(name string, certificate tls.Certificate) *tls.Config {
+	return &tls.Config{ //nolint:exhaustruct_v5 // Go's defaults for the rest
 		MinVersion: tls.VersionTLS13,
 		NextProtos: []string{"http/1.1"},
 		// A ticket is written before the client reads, and a tunnel holds nothing.
 		SessionTicketsDisabled: true,
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-			if !strings.EqualFold(hello.ServerName, Name) {
+			if !strings.EqualFold(hello.ServerName, name) {
 				return nil, errServerName
 			}
 
 			return &certificate, nil
 		},
 	}
-
-	return &Proxy{
-		link: link, tls: config, slots: make(chan struct{}, maxConnections),
-		accepted: make(chan *Tunnel), ended: make(chan struct{}),
-	}, nil
 }
 
 // Run serves the connections of the workload until ctx ends. It then ends every
@@ -79,11 +113,11 @@ func (p *Proxy) Run(ctx context.Context) {
 
 	for {
 		select {
-		case conn := <-p.accepted:
+		case item := <-p.accepted:
 			connections.Go(func() {
-				defer func() { <-p.slots }()
+				defer func() { <-item.host.slots }()
 
-				p.serve(ctx, conn)
+				p.serve(ctx, item)
 			})
 		case <-ctx.Done():
 			return
@@ -92,15 +126,15 @@ func (p *Proxy) Run(ctx context.Context) {
 }
 
 // Connect opens a connection to the proxy and returns the guest's end, for a
-// tunnel to name and number, which have to be [Name] and 443. It waits for Run,
-// or until ctx, the tunnel's, ends.
+// tunnel to a configured name on port 443. It waits for Run or until ctx ends.
 func (p *Proxy) Connect(ctx context.Context, name string, number uint16) (*Tunnel, error) {
-	if name != Name || number != httpsPort {
+	host, ok := p.hosts[name]
+	if !ok || number != httpsPort {
 		return nil, ErrTarget
 	}
 
 	select {
-	case p.slots <- struct{}{}:
+	case host.slots <- struct{}{}:
 	default:
 		return nil, ErrBusy
 	}
@@ -110,7 +144,7 @@ func (p *Proxy) Connect(ctx context.Context, name string, number uint16) (*Tunne
 	var err error
 
 	select {
-	case p.accepted <- own:
+	case p.accepted <- accepted{conn: own, host: host}:
 		return guest, nil
 	case <-p.ended:
 		err = ErrEnded
@@ -118,23 +152,33 @@ func (p *Proxy) Connect(ctx context.Context, name string, number uint16) (*Tunne
 		err = fmt.Errorf("connect to the model proxy: %w", ctx.Err())
 	}
 
-	<-p.slots
+	<-host.slots
 
 	return nil, err
 }
 
 // serve ends the TLS of one connection and answers its requests.
-func (p *Proxy) serve(ctx context.Context, conn net.Conn) {
+func (p *Proxy) serve(ctx context.Context, item accepted) {
+	conn := item.conn
+
 	defer func() { _ = conn.Close() }()
 	// Closing under TLS never waits for a harness that stopped reading.
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
-	secured := tls.Server(conn, p.tls)
+	secured := tls.Server(conn, item.host.tls)
 
 	handshake, cancel := context.WithTimeout(ctx, headTimeout)
 	defer cancel()
 
-	if secured.HandshakeContext(handshake) == nil {
-		Serve(ctx, secured, p.link)
+	if secured.HandshakeContext(handshake) != nil {
+		return
 	}
+
+	if item.host.name == Name {
+		Serve(ctx, secured, p.link)
+
+		return
+	}
+
+	ServeToken(ctx, secured, item.host.name)
 }

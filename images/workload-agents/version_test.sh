@@ -5,9 +5,9 @@
 # them start, the C library, the certificates, the home folder, the
 # settings for each agent's first start, that Codex's background server starts
 # and doesn't update itself, and that the image names no source repository:
-# version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST.
+# version_test.sh JQ IMAGE ARCH CODEX_AUTH_TEST AGY_TOKEN_TEST.
 set -euo pipefail
-jq=$1 image=$2 arch=${3%_v8} codex_auth_test=$4
+jq=$1 image=$2 arch=${3%_v8} codex_auth_test=$4 agy_token_test=$5
 
 blobs=$image/blobs/sha256
 digest=$("$jq" -er '.manifests[0].digest' "$image/index.json")
@@ -20,6 +20,23 @@ tag=version-test:$BASHPID
   def blob: "blobs/sha256/" + (.digest | split(":")[1]);
   [{Config: (.config | blob), RepoTags: [$tag], Layers: [.layers[] | blob]}]
 ' "$blobs/${digest#sha256:}" >"$TEST_TMPDIR/manifest.json"
+
+# Some unpackers give implicit parent directories default ownership and mode.
+layers=$("$jq" -er '.[0].Layers[]' "$TEST_TMPDIR/manifest.json")
+for layer in $layers; do
+  tar -tf "$image/$layer" | awk -v layer="$layer" '
+    { sub(/^(\.\/)+/, ""); sub(/\/$/, "") }
+    $0 == "home/ubuntu" { home = 1 }
+    /^home\/ubuntu\// { child = 1 }
+    END {
+      if (child && !home) {
+        print layer ": missing home/ubuntu directory entry" > "/dev/stderr"
+        exit 1
+      }
+    }
+  '
+done
+
 tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.json
 docker load -i "$TEST_TMPDIR/image.tar"
 trap 'docker image rm "$tag" >/dev/null' EXIT
@@ -33,9 +50,7 @@ grep -A1 -Fx '[projects."/workspace"]' "$TEST_TMPDIR/codex.toml" | grep -Fx 'tru
 run cat /home/ubuntu/.codex/auth.json >"$TEST_TMPDIR/codex-auth.json"
 bash "$codex_auth_test" "$jq" "$TEST_TMPDIR/codex-auth.json"
 run cat /home/ubuntu/.gemini/antigravity-cli/antigravity-oauth-token >"$TEST_TMPDIR/agy-token"
-diff - "$TEST_TMPDIR/agy-token" <<'EOF'
-{"token":{"access_token":"placeholder","token_type":"Bearer","refresh_token":"placeholder","expiry":"2099-01-01T00:00:00Z"},"auth_method":"consumer"}
-EOF
+bash "$agy_token_test" "$jq" "$TEST_TMPDIR/agy-token"
 run bash -c '
   set -e
   pwd

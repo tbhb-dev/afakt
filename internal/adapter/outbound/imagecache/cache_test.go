@@ -90,10 +90,15 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 
 	for _, name := range []string{"running", "stopped", "lost", "deleted"} {
 		folder := filepath.Join(state, name)
-		write(t, filepath.Join(folder, "owner"), 0)
+
+		err := errors.Join(os.Mkdir(folder, 0o700), files.Create(filepath.Join(folder, "owner")))
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		write(t, filepath.Join(dir, "images", name), 1)
 
-		err := imagecache.Record(dir, folder, []string{"images/" + name})
+		err = imagecache.Record(dir, folder, []string{"images/" + name})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,40 +121,49 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 	clean(t, dir, 0)
 	check(t, dir, true, "images/running", "images/stopped")
 	check(t, dir, false, "images/lost", "images/deleted")
+	checkFolderRecords(t, filepath.Join(dir, "workload-folders"), state)
+}
 
-	links, err := os.ReadDir(filepath.Join(dir, "workloads"))
-	if err != nil || len(links) != 3 {
-		t.Fatalf("links: %v, %v", links, err)
+func checkFolderRecords(t *testing.T, dir, state string) {
+	t.Helper()
+
+	records, err := os.ReadDir(dir)
+	if err != nil || len(records) != 3 {
+		t.Fatalf("workload folder records: %v, %v", records, err)
+	}
+
+	for _, record := range records {
+		data, err := os.ReadFile(filepath.Clean(filepath.Join(dir, record.Name())))
+		if err != nil || !record.Type().IsRegular() || filepath.Dir(string(data)) != state {
+			t.Fatalf("record %s: %q, %v", record.Name(), data, err)
+		}
 	}
 }
 
-func TestUseAndWritersHoldOff(t *testing.T) {
+func TestUseHoldsOff(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	held := use(t, dir)
 
 	write(t, filepath.Join(dir, "images/disk"), 1)
-	write(t, filepath.Join(dir, "partial/written"), 1)
 	write(t, filepath.Join(dir, "partial/broken"), 1)
 
+	err := files.Create(filepath.Join(dir, "partial/broken.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	clean(t, dir, 0)
-	check(t, dir, true, "images/disk", "partial/broken")
+	check(t, dir, true, "images/disk", "partial/broken", "partial/broken.lock")
 
-	err := held.Unlock()
+	err = held.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	writer, err := host.New().TryLock(filepath.Join(dir, "partial/written"), files.Exclusive)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = writer.Unlock() }()
-
-	// A partial file goes even under the limit.
+	// Partial files and their locks go even under the limit.
 	clean(t, dir, imagecache.Limit)
-	check(t, dir, false, "partial/broken")
-	check(t, dir, true, "partial/written", "images/disk")
+	check(t, dir, false, "partial/broken", "partial/broken.lock")
+	check(t, dir, true, "images/disk")
 }

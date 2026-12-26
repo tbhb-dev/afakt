@@ -26,12 +26,12 @@ func TestQuery(t *testing.T) {
 	write(t, root, bad, "invalid")
 
 	dir := filepath.Join(root, "docs")
-
 	got, err := kb.Query(t.Context(), dir, "..", []string{"type:Fruit", "tag:green"})
 	want := kbquery.Answer{
-		Results: []kbquery.Result{
-			{ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: ""},
-		},
+		Results: []kbquery.Result{{
+			ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear",
+			Description: "", Lines: nil,
+		}},
 		Read: 2, Unreadable: []string{bad}, Unmatched: nil,
 	}
 

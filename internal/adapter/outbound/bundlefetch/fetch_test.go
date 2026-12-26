@@ -78,7 +78,7 @@ func run(t *testing.T, mode, want string) {
 
 	defer cancel()
 
-	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if want == "" || !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			return false
 		}
@@ -90,7 +90,7 @@ func run(t *testing.T, mode, want string) {
 		}
 
 		return true
-	}
+	})
 
 	dir := t.TempDir()
 	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
@@ -180,7 +180,7 @@ func TestArchiveDiffersFromList(t *testing.T) {
 
 			reg, release, _ := publish(t, signatureBody)
 			listed := release.Platforms[platform]
-			refuse(t, reg, listed.Digest)
+			reg.SetIntercept(refuse(t, listed.Digest))
 			test.change(&listed)
 			release.Platforms[platform] = listed
 
@@ -194,10 +194,10 @@ func TestArchiveDiffersFromList(t *testing.T) {
 }
 
 // refuse fails the test when anything asks for the blob with digest.
-func refuse(t *testing.T, reg *vmimagetest.Registry, digest string) {
+func refuse(t *testing.T, digest string) func(http.ResponseWriter, *http.Request, []byte) bool {
 	t.Helper()
 
-	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	return func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			t.Errorf("%s %s asks for the archive", req.Method, req.URL.Path)
 		}
@@ -233,11 +233,13 @@ func runSignature(t *testing.T, test signatureCase) {
 	t.Helper()
 
 	reg, release, sigDigest := publish(t, test.published)
-	refuse(t, reg, release.Platforms[platform].Digest)
+	intercept := refuse(t, release.Platforms[platform].Digest)
 
 	if test.sent != "" {
-		replace(reg, sigDigest, test.sent)
+		intercept = replace(intercept, sigDigest, test.sent)
 	}
+
+	reg.SetIntercept(intercept)
 
 	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
 		t.Context(), release, platform,
@@ -260,7 +262,7 @@ func TestSignatureNamesArchive(t *testing.T) {
 
 	// The same content gives both files the same digest.
 	reg, release, digest := publish(t, archiveBody)
-	refuse(t, reg, digest)
+	reg.SetIntercept(refuse(t, digest))
 
 	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
 		t.Context(), release, platform,
@@ -276,9 +278,11 @@ func TestSignatureNamesArchive(t *testing.T) {
 }
 
 // replace sends body for the blob with digest, and leaves the rest as it was.
-func replace(reg *vmimagetest.Registry, digest, body string) {
-	next := reg.Intercept
-	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
+func replace(
+	next func(http.ResponseWriter, *http.Request, []byte) bool,
+	digest, body string,
+) func(http.ResponseWriter, *http.Request, []byte) bool {
+	return func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
 		if !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			return next(writer, req, content)
 		}

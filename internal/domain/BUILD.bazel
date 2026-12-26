@@ -27,7 +27,7 @@ LOGIC_PACKAGES = [
     gobco_test(
         name = package.replace("/", "_") + "_gobco_test",
         # Go reads vendored packages only beside this list.
-        data = ["//vendor:modules.txt"],
+        data = ["//vendor:modules.txt"] + (["//internal/domain/kbquery:testdata/context.json"] if package == "kbquery" else []),
         go_mod = "//:go.mod",
         tests = ["//internal/domain/{}:{}_test".format(
             package,

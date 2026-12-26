@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,12 +20,52 @@ import (
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
+
+const (
+	killSignal     = "KILL"
+	testWorkloadID = "workload"
+)
+
+func isMainKill(params guestv1.SignalParams) bool {
+	return params.Signal == killSignal && params.Container != nil && *params.Container == mainName
+}
+
+func TestBootRecordAllowPrivate(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = root.Close() })
+
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var plan boot
+
+		plan.Spec.AllowPrivate = allowed
+
+		err := writeBoot(dir, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := root.ReadFile("spec")
+		if err != nil || bytes.Contains(data, []byte(`"allow_private"`)) != (len(allowed) > 0) {
+			t.Fatalf("allowed=%v: boot record=%s err=%v", allowed, data, err)
+		}
+	}
+}
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
 func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
@@ -42,7 +83,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 
 	handle := new(guest)
 	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
-	handle.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
+	handle.owner = workload.Owner{WorkloadID: testWorkloadID, Generation: 1}
 
 	// The test's context ends before cleanup, which kills the process.
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "trap '' TERM; echo; exec sleep 60")
@@ -355,24 +396,30 @@ func TestManagedDisksStay(t *testing.T) {
 			owner := workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
 			action(t, provider, dir, owner)
 
+			const workspaceData = "data"
+
 			//nolint:gosec // The test's own folder.
 			data, err := os.ReadFile(filepath.Join(dir, workDisk))
-			if err != nil || string(data) != "data" {
+			if err != nil || string(data) != workspaceData {
 				t.Fatalf("work disk: %q, %v", data, err)
 			}
 		})
 	}
 }
 
-// startLockHolder runs a shell that waits for stdin while holding lock via inherit.
+// startLockHolder starts a stand-in worker, whose supervisor kills it and holds
+// the locks until stdin closes.
 func startLockHolder(
-	ctx context.Context, lock files.Lock,
+	ctx context.Context, provider Provider, lock files.Lock,
 ) (io.WriteCloser, func() error, error) {
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo; read line || true")
-	new(Provider).inherit(cmd, lock)
+	const script = `exec 9<&0; sh -c 'kill -KILL "$1" && echo && read line' sh "$$" <&9 & wait`
+
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script)
 
 	stdin, err := cmd.StdinPipe()
-	if err != nil {
+
+	err = errors.Join(err, files.Create(provider.workerLock("alpha")))
+	if err != nil || stdin == nil {
 		return nil, nil, errors.Join(err, lock.Unlock())
 	}
 
@@ -381,7 +428,7 @@ func startLockHolder(
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
 
-	err = cmd.Start()
+	err = provider.startSupervisor(cmd, lock, "first")
 	if err != nil {
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
@@ -437,12 +484,16 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), ownerLock)
 
+	var provider Provider
+
+	provider.State, provider.client = filepath.Dir(path), new(AgentClient("alpha"))
+
 	lock := createExclusiveLock(t, path)
 	if lock == nil {
 		return // Unreachable after createExclusiveLock.
 	}
 
-	stdin, wait, err := startLockHolder(ctx, lock)
+	stdin, wait, err := startLockHolder(ctx, provider, lock)
 	if err != nil || stdin == nil || wait == nil {
 		t.Fatal(err)
 
@@ -458,17 +509,9 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, path)
 
-	err = errors.Join(stdin.Close(), wait())
-	if err != nil {
-		t.Fatal(err)
-	}
+	assertLockHeld(t, provider.workerLock("alpha"))
 
-	free := createExclusiveLock(t, path)
-	if free == nil {
-		return // Unreachable after createExclusiveLock.
-	}
-
-	err = free.Unlock()
+	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, func(string, ...any) {}, "alpha"))
 	if err != nil {
 		t.Fatal(err)
 	}

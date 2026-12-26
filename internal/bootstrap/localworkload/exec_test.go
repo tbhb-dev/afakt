@@ -26,6 +26,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+const trueCommand = "true"
+
 // recordingGuest runs host processes and records the signals sent to them.
 type recordingGuest struct {
 	port.Guest
@@ -268,7 +270,7 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 		return nil, os.ErrNotExist
 	}
 
-	_, err := execute(ctx, connect, []string{"true"}, nil, io.Discard, io.Discard, nil)
+	_, err := execute(ctx, connect, []string{trueCommand}, nil, io.Discard, io.Discard, nil)
 	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
 		t.Fatalf("error %v", err)
 	}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build darwin || linux
+
 package localworkload
 
 import (
@@ -21,6 +23,16 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+// WaitWorker waits for the last supervisor of this named worker.
+func WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
+	local, err := provider(ctx)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(local.WaitWorker(ctx, log, name))
+}
 
 // Shell opens a terminal in a live local workload.
 func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,

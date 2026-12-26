@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // The services, and the ports that they use by default.
@@ -66,7 +67,9 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	}
 
 	if name == Worker {
-		flags.String(nameOption, "", "Worker name (workers do not run agents yet)")
+		flags.String(
+			nameOption, "", "Worker name (requires --temporal-address and --temporal-namespace)",
+		)
 	}
 
 	for _, option := range names {
@@ -89,6 +92,11 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 			if flags.Changed(option) {
 				options[option] = flags.Lookup(option).Value.String()
 			}
+		}
+
+		refusal := host.NamedWorkerRefusal()
+		if refusal != nil && options[nameOption] != "" {
+			return errors.Join(refusal)
 		}
 
 		return handle(cmd, options)

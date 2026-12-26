@@ -111,7 +111,7 @@ func (plan boot) formatsWork(disk string) (bool, error) {
 		return false, nil
 	}
 
-	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
+	err := statMark(filepath.Join(plan.Templates, workspaceDisk))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -135,12 +135,9 @@ func (plan boot) firstBoot(args, disk string) (string, error) {
 	return args + supervisor.FirstBoot, nil
 }
 
-// statMark looks for the mark beside a linked disk's real place.
+// statMark looks for the mark beside the disk.
 func statMark(path string) error {
-	target, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		_, err = os.Stat(target + newMark)
-	}
+	_, err := os.Stat(path + newMark)
 
 	return errors.Join(err)
 }

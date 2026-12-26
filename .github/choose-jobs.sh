@@ -155,7 +155,8 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        '.github/release/macos-sign*' .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
+        '.github/release/macos-sign*' .github/fetch-retry.{ps1,sh} \
+        .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
@@ -194,8 +195,11 @@ needs() {
   amd64_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
   arm_image) global || touches .github/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
   hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
-  # The Linux driver's boot test: the driver, the launcher and the pinned guest.
-  boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
+  # The Linux guest boot and local workload tests.
+  boot)
+    global || feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
+      //test/e2e/workload:workload_test'
+    ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.

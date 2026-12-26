@@ -20,7 +20,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/attend_test.go#TestAttachedCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestRunMain"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestRunMain"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
@@ -29,7 +29,7 @@ x-afakt-code:
     names: [Launch, conclude]
   - file: internal/bootstrap/localworkload/attend.go
     names: [attendHeadless]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [RunMain]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
@@ -67,7 +67,7 @@ If the exit status arrives and either output exceeds its limit, the result keeps
 
 ### What afakt does
 
-afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md).
+afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `timed-out` or `lost` run without a confirmed removal gets `-workload-may-still-run` at the end of its reason. Callers read the result from the server's result route.
 
 ### What to do
 

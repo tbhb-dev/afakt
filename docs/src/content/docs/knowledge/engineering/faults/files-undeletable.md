@@ -15,7 +15,7 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestDeleteLockedDisk"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestDeleteLockedDisk"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestDeleteReportsFilesLeft"
     shows: stand-in

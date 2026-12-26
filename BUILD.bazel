@@ -70,6 +70,7 @@ filegroup(
         ":repo_files",
         ":rule_files",
     ],
+    visibility = ["//docs:__pkg__"],
 )
 
 repo_layout_test(
@@ -266,6 +267,7 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
+        ".bazelrc",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],
@@ -487,6 +489,29 @@ python_tool(
     name = "bundle",
     main = ".github/release/bundle.py",
     visibility = ["//test/e2e/bundle:__pkg__"],
+)
+
+genrule(
+    name = "release_cloud_hypervisor",
+    srcs = [
+        "@cloud_hypervisor//file",
+        "@cloud_hypervisor_arm64//file",
+        "@cloud_hypervisor_licenses//:Apache-2.0.txt",
+        "@cloud_hypervisor_licenses//:BSD-3-Clause.txt",
+    ],
+    outs = [
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0",
+        "cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause",
+        "cloud-hypervisor/cloud-hypervisor-linux_amd64",
+        "cloud-hypervisor/cloud-hypervisor-linux_arm64",
+    ],
+    cmd = """
+        cp $(location @cloud_hypervisor_licenses//:Apache-2.0.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-Apache-2.0)
+        cp $(location @cloud_hypervisor_licenses//:BSD-3-Clause.txt) $(location cloud-hypervisor/LICENSE-cloud-hypervisor-BSD-3-Clause)
+        cp $(location @cloud_hypervisor//file) $(location cloud-hypervisor/cloud-hypervisor-linux_amd64)
+        cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
+    """,
+    tags = ["manual"],
 )
 
 actionlint_test(
@@ -994,6 +1019,16 @@ sh_test(
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "fetch_retry_test",
+    size = "small",
+    srcs = [".github/fetch-retry_test.sh"],
+    data = [
+        ".github/fetch-retry.ps1",
+        ".github/fetch-retry.sh",
+    ],
 )
 
 sh_test(
