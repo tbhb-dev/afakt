@@ -10,6 +10,7 @@ go_library(
     name = "workload",
     srcs = [
         "agent.go",
+        "disks.go",
         "id.go",
         "lease.go",
         "local.go",
@@ -35,6 +36,7 @@ go_test(
     name = "workload_test",
     srcs = [
         "agent_test.go",
+        "disks_test.go",
         "id_test.go",
         "lease_test.go",
         "privateimage_test.go",
@@ -42,9 +44,11 @@ go_test(
         "state_internal_test.go",
         "violations_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":workload"],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
     ],
+    deps = ["//vendor/pgregory.net/rapid"],
 )

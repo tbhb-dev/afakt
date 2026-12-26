@@ -26,7 +26,7 @@ x-afakt-code:
     names: [record, ReadFrom]
   - file: internal/guest/tasklog/log.go
     names: [Create, Fail]
-  - file: internal/adapter/outbound/vmprovider/disks.go
+  - file: internal/domain/workload/disks.go
     names: [scratchSize]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [mayHaveRun, open]
@@ -50,7 +50,7 @@ The command that fills the disk can lose its output. `exec` then fails, also if 
 
 ## Cause
 
-The system disk holds 64 GiB, and it fills up from:
+The scratch disk holds 64 GiB by default. You can set its size at launch with `--disk scratch=SIZE`. It fills up from:
 
 - **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22.
 - **Codex's background server:** the first interactive `codex` puts a 500 MiB copy of the Codex package into the home folder. Only a trial outside a workload has shown this.

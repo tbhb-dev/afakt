@@ -19,7 +19,7 @@ A workload has its own disks. They start empty, and deleting the workload delete
 
 ## Where commands can write
 
-| Folder | Room | Use it for |
+| Folder | Default room | Use it for |
 | --- | --- | --- |
 | `/workspace` | 32 GiB of its own | Your work |
 | `/home/agent`, `/tmp` and `/var/tmp` | 64 GiB, shared with the guest's own system and all command output | Small files |
@@ -38,21 +38,21 @@ Package managers keep their caches in the home folder, so move large ones to `/w
 | Base | The guest's own Linux system | Read-only |
 | Image | The files of the container image | Read-only |
 | Scratch | Changes to that system and to the image, the home folder, `/tmp`, `/var/tmp`, and command output | Read and write |
-| Work | `/workspace` | Read and write |
+| Workspace | `/workspace` | Read and write |
 
 **A full `/workspace` is easy to fix.** The command that filled it gets an error, and the next one can delete files to make room.
 
 **A full `/tmp` or home folder breaks the workload.** The guest and containerd need room on the same disk to run any command. Without it, `exec` hangs or fails, even for the command that would delete the files. A shell that's already open can still delete them. An `exec` that fails may have deleted them too, so try another command. Otherwise, delete the workload. Put large files in `/workspace` instead.
 
-**Command output fills the same disk.** The guest keeps everything that commands and shells print until you delete the workload. After about 64 GiB in total, commands hang or fail, and you have to delete the workload. Write large output to a file in `/workspace` instead. A `| head` behind `afakt workload exec` doesn't help, because the command in the workload still runs and prints.
+**Command output fills the same disk.** The guest keeps everything that commands and shells print until you delete the workload. If the output fills the scratch disk, commands hang or fail, and you have to delete the workload. Write large output to a file in `/workspace` instead. A `| head` behind `afakt workload exec` doesn't help, because the command in the workload still runs and prints.
 
 When a workload starts, `afakt` checks that the scratch disk is empty before it copies it, and refuses to start if there's any data. It then checks the copy too.
 
 ## Disk space
 
-The scratch disk can hold 64 GiB and the work disk 32 GiB, but your Mac stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
+By default, the workspace disk has 32 GiB and the scratch disk has 64 GiB. Use [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) with `--disk workspace=64GiB` or `--disk scratch=32GiB` to set a size at launch. Sizes round up to a power of two, from 2 GiB to 1 TiB per disk. [`view`](../../reference/commands/afakt/afakt-workload-view.1.md) shows the sizes. Your Mac stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
 
-Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
+Scratch and workspace begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
 
 ## After you delete a workload
 

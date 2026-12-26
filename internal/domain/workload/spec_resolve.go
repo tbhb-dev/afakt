@@ -65,10 +65,7 @@ const (
 	maxSpecPort     = 65535
 )
 
-var (
-	dnsLabel   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	memorySize = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(B|KiB|MiB|GiB|TiB)$`)
-)
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // check reports the semantic problems in a specification with its defaults.
 func (s SpecDocument) check() error {
@@ -123,15 +120,13 @@ func (p *specProblems) limits(limits ContainerLimits, field string) {
 }
 
 func validMemory(value string) bool {
-	parts := memorySize.FindStringSubmatch(value)
+	parts := binarySize.FindStringSubmatch(value)
 	if parts == nil {
 		return false
 	}
 
 	amount, err := strconv.ParseFloat(parts[1], 64)
-	// Each successive binary unit is 2^10 times the previous one.
-	unit := strings.IndexByte("BKMGT", parts[2][0])
-	size := math.Ldexp(amount, unit*10) //nolint:mnd // Binary unit exponent.
+	size := math.Ldexp(amount, binaryUnitExponent(parts[2]))
 
 	return err == nil && size >= 1 && size <= maxSpecMemory
 }

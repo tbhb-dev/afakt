@@ -27,7 +27,7 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
+afakt workload create --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -62,6 +62,9 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
+
+`--disk NAME=SIZE`
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
 
 `--image REF`
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.

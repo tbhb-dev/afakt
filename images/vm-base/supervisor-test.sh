@@ -172,25 +172,36 @@ main_ends_first() (
 main_ends_first || status=1
 cleaned
 
-# exec names its folder itself, because a workload without a main process has none.
-starts_in_workspace() {
+# exec starts in /workspace. The guest and view each report the custom disk sizes.
+starts_in_workspace() (
+  export AFAKT_STORAGE_ASSETS=$assets
   local id folder=
-  if ! id=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload create --local \
+  if ! id=$("$dir/afakt" workload create --local --disk workspace=64GiB --disk scratch=32GiB \
     </dev/null 2>"$dir/err"); then
     echo "afakt workload create: $(<"$dir/err")" >&2
-    status=1
-    return
+    return 1
   fi
-  folder=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload exec --local "$id" -- pwd \
+  folder=$("$dir/afakt" workload exec --local "$id" -- pwd \
     </dev/null 2>"$dir/err") || status=1
   if [[ $folder != /workspace ]]; then
     echo "afakt workload exec started in \"$folder\", errors \"$(<"$dir/err")\"" >&2
     status=1
   fi
-  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload delete --local "$id" </dev/null || status=1
-  echo "afakt workload exec pwd: $folder"
-}
-starts_in_workspace
+  "$dir/afakt" workload exec --local "$id" -- df -k /workspace /tmp </dev/null |
+    tee "$dir/df" | awk 'NR == 2 { work = $2 } NR == 3 { scratch = $2 }
+      END { exit !(work > 60*1024*1024 && work <= 64*1024*1024 &&
+        scratch > 30*1024*1024 && scratch <= 32*1024*1024) }' || status=1
+  "$dir/afakt" workload view --local --json "$id" </dev/null |
+    tee "$dir/view" | jq -e '
+      (.workload.disks | map(.name) | sort) == ["base", "scratch", "workspace"] and
+      any(.workload.disks[]; .name == "scratch" and .size_bytes == 34359738368) and
+      any(.workload.disks[]; .name == "workspace" and .size_bytes == 68719476736)
+    ' >/dev/null || status=1
+  "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  printf 'afakt workload exec pwd: %s\n%s\n%s\n' "$folder" "$(<"$dir/df")" "$(<"$dir/view")"
+  return "$status"
+)
+starts_in_workspace || status=1
 cleaned
 
 # Put one more step in front of the init's last one, as boot.sh does.

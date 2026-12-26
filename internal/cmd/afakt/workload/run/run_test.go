@@ -70,6 +70,10 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		set        string   //exhaustruct:optional // The caller's TERM.
 	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
+		{
+			args: []string{local, "--disk", "scratch=0B", "--", pwd}, code: 125,
+			diagnostic: "error: usage: --disk scratch needs a size of at most 1TiB, such as 64GiB\n",
+		},
 		{args: []string{local, terminalInput, "--", pwd}, command: []string{pwd}, input: true, terminal: "dumb"},
 		{
 			args: []string{local, "-i", "--tty", "--", pwd}, command: []string{pwd}, input: true,
@@ -153,11 +157,11 @@ func openTerminal(t *testing.T) *os.File {
 	return terminal
 }
 
-func TestImageFlag(t *testing.T) {
+func TestImageAndDiskFlags(t *testing.T) {
 	t.Parallel()
 
 	var (
-		got  string
+		got  workload.LocalOptions
 		errs strings.Builder
 		deps factory.Factory
 		mode cmdutil.OutputMode
@@ -167,16 +171,18 @@ func TestImageFlag(t *testing.T) {
 		_ context.Context, _ factory.LocalWorkloads,
 		opts workload.LocalRun, _ io.Reader, _, _ io.Writer,
 	) error {
-		got = opts.Options.Image
+		got = opts.Options
 
 		return nil
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetArgs([]string{local, "--image", "debian:stable", "--", "apt", "--version"})
+	cmd.SetArgs([]string{local, "--image", "debian:stable", "--disk", "scratch=3GiB"})
+
+	want := workload.DiskSizes{Workspace: 32 << 30, Scratch: 4 << 30}
 
 	code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
-	if code != 0 || got != "debian:stable" {
-		t.Fatalf("status %d, image %q, stderr %q", code, got, errs.String())
+	if code != 0 || got.Image != "debian:stable" || got.Disks != want {
+		t.Fatalf("status %d, options %+v, stderr %q", code, got, errs.String())
 	}
 
 	cmd.SetArgs([]string{local, "--image", "", "--", pwd})

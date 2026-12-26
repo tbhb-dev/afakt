@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]
+afakt workload run --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -95,6 +95,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 
 `-t`, `--tty`
 : Give the command a terminal. It needs `-i` and a terminal on standard input. See [With a terminal](#with-a-terminal).
+
+`--disk NAME=SIZE`
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).

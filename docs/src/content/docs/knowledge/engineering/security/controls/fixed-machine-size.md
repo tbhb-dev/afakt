@@ -15,9 +15,9 @@ x-afakt-relations:
     - ../threats/mac-exhaustion.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [machine, defaultMemory]
-  - file: internal/adapter/outbound/vmprovider/disks.go
-    names: [scratchSize, workspaceSize]
+    names: [machine, defaultMemory, growDisk]
+  - file: internal/domain/workload/disks.go
+    names: [scratchSize, workspaceSize, MaxDiskSize]
 x-afakt-values:
   - text: 4 processors
     file: internal/adapter/outbound/vmprovider/vz_darwin.go
@@ -26,17 +26,20 @@ x-afakt-values:
     file: internal/adapter/outbound/vmprovider/vz_darwin.go
     code: "defaultMemory = 6 << 30"
   - text: 32 GiB
-    file: internal/adapter/outbound/vmprovider/disks.go
+    file: internal/domain/workload/disks.go
     code: "workspaceSize = 32 << 30"
   - text: 64 GiB
-    file: internal/adapter/outbound/vmprovider/disks.go
+    file: internal/domain/workload/disks.go
     code: "scratchSize = 64 << 30"
+  - text: 1 TiB
+    file: internal/domain/workload/disks.go
+    code: "MaxDiskSize = 1 << 40"
 x-afakt-requirements:
   - id: processors-and-memory
     text: Each virtual machine gets 4 processors and 6 GiB of memory.
     evidence: []
   - id: disk-size
-    text: The workspace disk has 32 GiB, and the scratch disk has 64 GiB.
+    text: The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB.
     evidence:
       - test: internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestStorageSizes
         shows: stand-in
@@ -57,7 +60,7 @@ The guest can write to its scratch disk and its workspace disk.
 | What must be true | Tests |
 | --- | --- |
 | Each virtual machine gets 4 processors and 6 GiB of memory. | None |
-| The workspace disk has 32 GiB, and the scratch disk has 64 GiB. | `TestStorageSizes` |
+| The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB. | `TestStorageSizes` |
 
 ## Limits
 
@@ -65,4 +68,4 @@ The guest can write to its scratch disk and its workspace disk.
 
 ## Source files
 
-`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks.go). `TestStorageSizes` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin_test.go) checks the copies that each workload gets.
+`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/domain/workload/disks.go). `TestStorageSizes` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin_test.go) checks the copies that each workload gets.
