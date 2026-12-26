@@ -37,6 +37,8 @@ On success, `update` prints the version of `afakt` on standard output, including
 
 After a release fails, the next attempt for that release waits 10 minutes. Later waits are 20, 40, and then 60 minutes. The second attempt downloads the release again to restore damaged files, but only if `afakt` or `afaktup` still has to move to it. A newer release can start at once. Run `afaktup install` to skip the wait.
 
+During the wait, `update` reports the minutes left, rounded up, and the local retry time with its time zone.
+
 ## Exit status
 
 `0`
