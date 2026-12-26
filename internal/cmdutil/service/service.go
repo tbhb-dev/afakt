@@ -66,7 +66,9 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	}
 
 	if name == Worker {
-		flags.String(nameOption, "", "Worker name (workers do not run agents yet)")
+		flags.String(
+			nameOption, "", "Worker name (requires --temporal-address and --temporal-namespace)",
+		)
 	}
 
 	for _, option := range names {

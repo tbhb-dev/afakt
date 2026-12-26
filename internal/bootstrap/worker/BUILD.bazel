@@ -16,7 +16,14 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/app/workload",
+        "//internal/bootstrap/localworkload",
         "//internal/config",
+        "//internal/domain/workload",
+        "//internal/workflow",
+        "//internal/workflow/activities",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
     ],
 )
 
@@ -24,5 +31,13 @@ go_test(
     name = "worker_test",
     srcs = ["run_test.go"],
     embed = [":worker"],
-    deps = ["//internal/config"],
+    deps = [
+        "//internal/config",
+        "//internal/domain/workload",
+        "//internal/workflow",
+        "//internal/workflow/activities",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/pgregory.net/rapid",
+    ],
 )
