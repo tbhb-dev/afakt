@@ -16,6 +16,9 @@ import (
 	afaktwatchdog "go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/afakt-watchdog"
 )
 
+// Options that a check accepts.
+const service, address, here = "--service=afakt", "--address=127.0.0.1:1", "--folder=here"
+
 func TestMain(t *testing.T) {
 	t.Parallel()
 
@@ -27,7 +30,20 @@ func TestMain(t *testing.T) {
 		stdout, stderr string
 	}{
 		{[]string{"--version"}, 0, "v1.2.3\n", ""},
-		{[]string{"--service=afakt"}, 1, "", usage},
+		{[]string{service, address}, 1, "", usage},
+		{[]string{address, here}, 1, "", usage},
+		{[]string{service, here}, 1, "", usage},
+		{[]string{service, address, here, "more"}, 1, "", usage},
+		{
+			[]string{"--unknown"},
+			1, "",
+			"error: read the options: flag provided but not defined: -unknown\n",
+		},
+		{
+			[]string{"--address=localhost"},
+			1, "",
+			"error: read the options: invalid value \"localhost\" for flag -address: not an ip:port\n",
+		},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -71,7 +87,7 @@ func (s stuck) Write([]byte) (int, error) {
 
 // The log and the error each wait a second for a reader. The record is damaged, so the
 // check has something to log. A signal ended it, so it asks no server.
-func TestNobodyReadsTheLog(t *testing.T) {
+func TestLogAndErrorWithoutReader(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
@@ -88,7 +104,7 @@ func TestNobodyReadsTheLog(t *testing.T) {
 		start, stderr := time.Now(), make(stuck)
 
 		status := afaktwatchdog.Main(ctx, "dev", []string{
-			"--service=afakt", "--address=127.0.0.1:1", "--folder=" + folder,
+			service, address, "--folder=" + folder,
 		}, io.Discard, stderr)
 		if took := time.Since(start); status != 1 || took != 2*time.Second {
 			t.Errorf("status %d after %v", status, took)

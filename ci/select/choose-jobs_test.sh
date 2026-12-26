@@ -164,6 +164,9 @@ chosen mac gazelle
 change internal/driver/macos/files/files_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
 change internal/driver/service/service.go mac gazelle
+change internal/adapter/outbound/serverprocess/serverprocess.go mac gazelle
+change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac gazelle
+change internal/bootstrap/watchdog/watchdog.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac

@@ -7,11 +7,14 @@ package afaktwatchdog
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/driver/service"
 	"go.tbhb.dev/afakt/internal/driver/service/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -20,7 +23,14 @@ import (
 // takes far less.
 const limit = time.Minute
 
-var errLimit = errors.New("the check didn't end within " + limit.String())
+// A check logs far fewer lines than this. Once it's done, a slow reader has this long to
+// take them, and then as long again to take the error.
+const mostLines, lastLines = 16, time.Second
+
+var (
+	errLimit = errors.New("the check didn't end within " + limit.String())
+	errUsage = errors.New("it needs --service, --address and --folder, and nothing else")
+)
 
 // Main does one check and returns the process status. It returns after a minute, or a
 // second later, even if the check hangs, because launchd starts no second one while the
@@ -41,18 +51,10 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 	}
 
 	if err != nil {
-		told := make(chan struct{})
+		out, end := newWriter(stderr, 1, lastLines)
+		_, _ = fmt.Fprintln(out, "error:", err)
 
-		go func() {
-			defer close(told)
-
-			_, _ = fmt.Fprintln(stderr, "error:", err)
-		}()
-
-		select {
-		case <-told:
-		case <-time.After(time.Second): // Nobody reads a pipe that's full.
-		}
+		end()
 
 		return 1
 	}
@@ -73,5 +75,46 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return err //nolint:wrapcheck // Nothing to add.
 	}
 
-	return watchdog.Run(ctx, args, stderr, host.New()) //nolint:wrapcheck // It says what failed.
+	options, err := parse(args)
+	if err != nil {
+		return err
+	}
+
+	return check(ctx, options, stderr, host.New())
+}
+
+// check runs one check. Its log goes to stderr, and nothing waits for somebody to read it,
+// because the restart mustn't either.
+func check(
+	ctx context.Context, options watchdog.Options, stderr io.Writer, services service.Driver,
+) error {
+	entries, end := newWriter(stderr, mostLines, lastLines)
+	defer end()
+
+	log := slog.New(slog.NewJSONHandler(entries, nil)).With("service", "watchdog")
+
+	return watchdog.Run(ctx, options, log, services) //nolint:wrapcheck // It says what failed.
+}
+
+func parse(args []string) (watchdog.Options, error) {
+	var options watchdog.Options
+
+	flags := flag.NewFlagSet("afakt-watchdog", flag.ContinueOnError)
+	flags.SetOutput(io.Discard) // The caller reports the error.
+
+	flags.StringVar(&options.Service, "service", "", "the server's name in the service manager")
+	flags.StringVar(&options.Folder, "folder", "", "the folder of the record")
+	flags.TextVar(&options.Server, "address", options.Server, "the server's IP address and port")
+
+	err := flags.Parse(args)
+	if err != nil {
+		return options, fmt.Errorf("read the options: %w", err)
+	}
+
+	if options.Service == "" || options.Folder == "" || !options.Server.IsValid() ||
+		flags.NArg() > 0 {
+		return options, errUsage
+	}
+
+	return options, nil
 }

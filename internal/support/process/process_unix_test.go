@@ -36,6 +36,27 @@ func TestDetach(t *testing.T) {
 	}
 }
 
+func TestPaused(t *testing.T) {
+	t.Parallel()
+
+	child := command(t, sleeper)
+	check(t, child.Start())
+
+	if process.Paused(t.Context(), child.Process.Pid) {
+		t.Error("a process that runs counts as paused")
+	}
+
+	check(t, child.Process.Signal(syscall.SIGSTOP))
+
+	for range 100 { // The system may stop it a moment after the signal.
+		if process.Paused(t.Context(), child.Process.Pid) {
+			return
+		}
+	}
+
+	t.Error("a process that a signal stopped doesn't count as paused")
+}
+
 func TestGroup(t *testing.T) {
 	t.Parallel()
 

@@ -115,6 +115,7 @@ components:
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_secrets: {in: internal/app/secrets}
   app_update: {in: internal/app/update}
+  app_watchdog: {in: internal/app/watchdog}
   app_workload: {in: internal/app/workload}
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
@@ -199,7 +200,9 @@ components:
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
+  out_serverprocess: {in: internal/adapter/outbound/serverprocess}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
+  out_watchdogrecord: {in: internal/adapter/outbound/watchdogrecord}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
@@ -392,6 +395,7 @@ deps:
     canUse: [rapid]
   app_secrets: {mayDependOn: [domain_port, domain_secret, app_secrets, s_safego, out_secretstoretest], canUse: [rapid]}
   app_update: {mayDependOn: [app_update], canUse: [rapid]}
+  app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
   app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities:
@@ -509,7 +513,9 @@ deps:
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
   out_llmlink: {mayDependOn: [out_llmlink, domain_port], canUse: [rapid]}  # Only tests can use rapid.
+  out_serverprocess: {mayDependOn: [out_serverprocess, s_process]}
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
+  out_watchdogrecord: {mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
     mayDependOn: [out_vmimage, out_vmimagetest, out_cow, drv_files, drv_files_host, out_registryhttp, s_faults]
@@ -584,7 +590,7 @@ deps:
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
-  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service_host, s_program, watchdog_entry]}
+  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service, driver_service_host, s_program, watchdog_entry]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
@@ -685,7 +691,8 @@ deps:
                   supervisor, s_faults,
                   s_guestconn, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
-  boot_watchdog: {mayDependOn: [boot_watchdog, domain_watchdog, drv_files, drv_files_host, out_stackdump, s_process]}
+  boot_watchdog:
+    mayDependOn: [app_watchdog, boot_watchdog, driver_service, out_serverprocess, out_stackdump, out_watchdogrecord]
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, config, driver_diskspace, drv_files_host, out_imagecache,
                   out_registryhttp, out_gitbundle, out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider,
