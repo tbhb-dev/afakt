@@ -273,7 +273,7 @@ func TestDialLoopback(t *testing.T) {
 		t.Fatalf("Dial = %v, connect = %v, want ErrDenied", first, second)
 	}
 
-	dialer.check = func(netip.Addr) error { return nil }
+	dialer.check = func(netip.AddrPort) error { return nil }
 
 	conn, err := dialer.Dial(t.Context(), "127.0.0.1", addr.Port())
 	if err != nil {
@@ -338,5 +338,49 @@ func TestControl(t *testing.T) {
 		if !errors.Is(err, ErrDenied) {
 			t.Errorf("control(%s, %s) = %v, want ErrDenied", network, address, err)
 		}
+	}
+}
+
+func TestDialAllowed(t *testing.T) {
+	t.Parallel()
+
+	const allowedIP = "10.0.0.5"
+
+	target := netip.MustParseAddrPort(allowedIP + ":5432")
+	for _, test := range []struct {
+		name, dial, resolve string
+		port                uint16
+		want                []netip.AddrPort
+		err                 error
+	}{
+		{"literal", allowedIP, "", 5432, []netip.AddrPort{target}, nil},
+		{"name", "db.example", allowedIP, 5432, []netip.AddrPort{target}, nil},
+		{"public", remoteV4, "", 443, []netip.AddrPort{netip.MustParseAddrPort(remoteV4 + ":443")}, nil},
+		{"other port", allowedIP, "", 5433, nil, ErrDenied},
+		{"other addr", "10.0.0.6", "", 5432, nil, ErrDenied},
+		{"mixed", "db.example", allowedIP + " 10.0.0.6", 5432, nil, ErrDenied},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				dialer := New(Config{NewPolicy(noNetworks, target), nil, answer(test.resolve), 0})
+
+				var got []netip.AddrPort
+
+				dialer.connect = func(_ context.Context, addr netip.AddrPort) (Conn, error) {
+					got = append(got, addr)
+
+					return &net.TCPConn{}, nil
+				}
+				start := time.Now()
+				_, err := dialer.Dial(t.Context(), test.dial, test.port)
+
+				if !errors.Is(err, test.err) || !slices.Equal(got, test.want) ||
+					time.Since(start) != 0 {
+					t.Errorf("Dial(%s:%d) = %v, attempts=%v, elapsed=%v",
+						test.dial, test.port, err, got, time.Since(start))
+				}
+			})
+		})
 	}
 }

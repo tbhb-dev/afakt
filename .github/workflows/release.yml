@@ -76,8 +76,11 @@ jobs:
       - uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+      # macOS takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
+      # Linux takes about 11, and builds the image too.
       - id: build
         name: Build release binaries
+        timeout-minutes: ${{ runner.os == 'macOS' && 15 || 30 }}
         run: |
           trap 'echo "$RUNNER_OS build time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
           .github/release/build.sh "$VERSION"

@@ -19,7 +19,7 @@ func TestNilOwnListsInterfaces(t *testing.T) {
 	loopback := netip.MustParseAddr("127.0.0.1")
 
 	for name, policy := range map[string]*Policy{"zero value": new(Policy), "NewPolicy(nil)": NewPolicy(nil)} {
-		err := policy.checkOwn(loopback, loopback)
+		err := policy.checkOwn(loopback, loopback, false)
 		if !errors.Is(err, ErrDenied) {
 			t.Errorf("%s: checkOwn = %v, want ErrDenied", name, err)
 		}

@@ -130,6 +130,8 @@ With `agy`, the gateway compares the raw request path before the first `?` and l
 
 **For `agy`, the gateway picks between two fixed hosts by path** (proposed). Requests to `/oauth2/v2/userinfo` go to `www.googleapis.com`, and every other path goes to `daily-cloudcode-pa.googleapis.com`. Both hosts get the real token in place of the placeholder, kept connections aren't shared between them, and Google's answer comes back unchanged.
 
+**The supervisor handles token requests for `agy` profiles.** It answers `POST /token` on `oauth2.googleapis.com:443` with the placeholder and a 3600-second expiry. It discards the form body without logging its fields. The connection ends in the supervisor.
+
 **The gateway isn't the only connection to a provider.** With open rules, a harness can also connect to the provider's hosts directly. In a test, Codex did so in 2 of 25 launches. It has only a placeholder there, and that doesn't open anything. A [rule](network-policies.md) can forbid such hosts.
 
 ### Every request passes
@@ -203,8 +205,9 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-not-found` | Somebody deleted the secret |
 | 403 `sign-in-not-renewed` | afakt couldn't get a usable access token when it tried to renew an `agy` sign-in |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
+| 404 `route-not-allowed` | The local token endpoint received a method or path other than `POST /token` |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
-| 408 `request-timeout` | The gateway timed out reading the request or ran out of time before it could contact the provider |
+| 408 `request-timeout` | The local token endpoint timed out reading the body, or the gateway ran out of time reading the request or preparing to contact the provider |
 | 413 `request-too-large`, 431 `head-too-large` | Too large |
 | 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
 | 502 `upstream-unreachable` | No connection to the provider, or an answer that the gateway can't read. afakt also refuses some addresses and certificates |
@@ -278,6 +281,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 
 - **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
 - **The supervisor has the same list,** and doesn't sign anything else.
+- **The model proxy's authority covers `llm.afakt.internal`.** For an `agy` profile it also covers `oauth2.googleapis.com`. Each name has its own server certificate.
 - **The signatures are classical for now** (proposed). A later quantum computer could forge them.
 - **For all other sites,** afakt doesn't decrypt anything. See [Network egress](network-egress.md).
 
@@ -330,7 +334,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **afakt doesn't put a secret into a workload.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid. A workload connects to public addresses, and afakt doesn't add a credential to those connections. Only a model request gets one, on the server.
-- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`: `newModelProxy` is the proxy, `newModelDialer` sends the model's connections to it and all others to the public dialer, and `allowModel` adds the name, the certificate, and the settings to a new container. The proxy starts before the guest signs in, and ends after its session.
+- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`. `newModelProxy` makes the proxy, `newModelDialer` routes connections, and `allowModel` gives the container its certificate and settings. For `agy` profiles, the dialer directs `oauth2.googleapis.com:443` to the proxy and refuses that name on other ports or with different capitalization or a final dot. Each proxy name has room for 16 connections. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 An agent in a workload uses these parts:
