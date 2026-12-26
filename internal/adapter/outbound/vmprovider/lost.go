@@ -231,6 +231,7 @@ func (handle *guest) keepsFiles() bool {
 	if handle.kills.Load() > 0 || handle.remove {
 		return false
 	}
+
 	if handle.keep.Load() {
 		return true
 	}

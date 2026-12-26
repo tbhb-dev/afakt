@@ -47,7 +47,7 @@ func (p Provider) Exited(workloadID string) (int, bool, error) {
 }
 
 func readExit(dir string) (int, bool, error) {
-	data, err := os.ReadFile(filepath.Join(dir, exitedRecord))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(dir, exitedRecord)))
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
