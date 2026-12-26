@@ -13,6 +13,8 @@ import (
 
 	"pgregory.net/rapid"
 
+	_ "time/tzdata" // Windows has no zone data of its own.
+
 	"go.tbhb.dev/afakt/internal/app/update"
 )
 
@@ -23,9 +25,9 @@ func succeeded(now time.Time) update.Record {
 
 // Whatever releases come, however runs fail, get interrupted or killed, and however
 // the clock jumps: a release that failed isn't tried again before its time, no other
-// one waits, no wait is longer than an hour, and no link moves back. An update
-// downloads a version that's there only at its second try. With a run every 5
-// minutes that nothing stops, the work is done within an hour.
+// one waits, no wait is longer than an hour, no link moves back, and no command is
+// added. An update downloads a version that's there only at its second try. With a
+// run every 5 minutes that nothing stops, the work is done within an hour.
 func TestUpdateRuns(t *testing.T) {
 	t.Parallel()
 
@@ -95,6 +97,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
+		host.added() ||
 		len(host.wrong) > 0 || worked && wrongDownload(host, &before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
@@ -280,7 +283,8 @@ func TestUpdateAfterAStop(t *testing.T) {
 }
 
 // Each link moves only forwards. Afterwards there's nothing left to update. Before
-// the first install, an update moves none.
+// the first install, an update moves none. It adds no command, whether a person
+// removed it or has a file of their own in its place.
 func TestUpdateMovesEachLink(t *testing.T) {
 	t.Parallel()
 
@@ -292,13 +296,19 @@ func TestUpdateMovesEachLink(t *testing.T) {
 	for _, test := range [][4]string{
 		{"v3", "v3", "v3", "v3"}, {"v1", "v3", newest, "v3"}, {"v3", "v1", "v3", newest},
 	} {
-		host := newHost(test[0], test[1])
-		version, err := on(host).Update(t.Context())
+		for _, foreign := range [][]string{nil, {"/bin/afakt"}} {
+			host := newHost(test[0], test[1]) // Without either command.
+			host.foreign = foreign
+			version, err := on(host).Update(t.Context())
 
-		status, checkErr := on(host).Check(t.Context())
-		if err != nil || version != test[2] || host.current != test[2] ||
-			host.updater != test[3] || checkErr != nil || status.Update {
-			t.Errorf("%q: %q, %v, then %+v, %v", test, version, err, status, checkErr)
+			status, checkErr := on(host).Check(t.Context())
+
+			links := [2]string{host.current, host.updater}
+			if err != nil || version != test[2] || links != [2]string{test[2], test[3]} ||
+				checkErr != nil || status.Update || host.added() {
+				t.Errorf("%q, %q: %q, %v, then %+v, %v, %q",
+					test, foreign, version, err, status, checkErr, host.calls)
+			}
 		}
 	}
 }
@@ -342,20 +352,28 @@ func TestUpdateStopsWhenVersionCannotBeRead(t *testing.T) {
 	}
 }
 
+// New York's clocks go back on this day, so 01:05 comes twice, an hour apart.
 func TestUpdateShowsRetryWaitAndZone(t *testing.T) {
 	t.Parallel()
 
-	zone := time.FixedZone("EST", -5*60*60)
-	retry := time.Date(2026, time.November, 1, 1, 5, 0, 0, zone).UTC()
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := time.Date(2026, time.November, 1, 5, 5, 0, 0, time.UTC)
+	second := first.Add(time.Hour)
 
 	for _, test := range []struct {
-		wait time.Duration
-		want string
+		retry time.Time
+		wait  time.Duration
+		want  string
 	}{
-		{4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EST"},
-		{time.Second, "tries again in 1 minute, at 01:05 EST"},
+		{first, 4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EDT"},
+		{second, 4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EST"},
+		{second, time.Second, "tries again in 1 minute, at 01:05 EST"},
 	} {
-		host := newHost("v1", "v1")
+		host, retry := newHost("v1", "v1"), test.retry
 		host.now = retry.Add(-test.wait).In(zone)
 		host.saved = update.Record{
 			LastRun: retry.Add(-10 * time.Minute), Error: broken, Release: newest,

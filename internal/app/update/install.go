@@ -33,7 +33,7 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("install: %w", err)
 	}
 
-	current, err := u.apply(ctx, newest, true)
+	current, err := u.apply(ctx, newest, true, u.Programs.LinkCurrent, u.Programs.LinkUpdater)
 
 	// The next update then tries at once. This claims none: only one that ran says so.
 	if err == nil && u.State.Load().Error != "" {
@@ -52,10 +52,12 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 // afterwards, which can be newer than the list. The caller holds the lock.
 //
 // With repair, it downloads a version that's there anew. Without, it downloads only
-// one that isn't.
+// one that isn't. linkCurrent and linkUpdater run after the trial of their program.
 //
 //nolint:wrapcheck // The caller names the release.
-func (u Updater) apply(ctx context.Context, release Release, repair bool) (string, error) {
+func (u Updater) apply(
+	ctx context.Context, release Release, repair bool, linkCurrent, linkUpdater func() error,
+) (string, error) {
 	current, updater, err := u.linked()
 	if err != nil {
 		return "", err
@@ -79,11 +81,9 @@ func (u Updater) apply(ctx context.Context, release Release, repair bool) (strin
 		return "", err
 	}
 
-	// Each command becomes available after its own trial.
-	version, currentErr := move(
-		ctx, release, current, u.Programs.UseCurrent, u.Programs.LinkCurrent,
-	)
-	_, updaterErr := move(ctx, release, updater, u.Programs.UseUpdater, u.Programs.LinkUpdater)
+	// Each program moves, and gets its command, after its own trial.
+	version, currentErr := move(ctx, release, current, u.Programs.UseCurrent, linkCurrent)
+	_, updaterErr := move(ctx, release, updater, u.Programs.UseUpdater, linkUpdater)
 
 	return version, errors.Join(currentErr, updaterErr)
 }
@@ -100,7 +100,7 @@ func (u Updater) wanted(release Release, current, updater string, repair bool) (
 	return current == release.Version() || moves(release, current, updater), nil
 }
 
-// move brings a program up to date and links its command.
+// move brings a program up to date, and then runs link.
 func move(
 	ctx context.Context, release Release, version string,
 	use func(context.Context, string) error, link func() error,

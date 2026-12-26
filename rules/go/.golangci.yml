@@ -246,3 +246,7 @@ linters:
       - path: '(^|/)internal/driver/windows/files/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows ReadConsoleInputW, which x/sys lacks
+      - path: '(^|/)internal/driver/windows/terminal/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

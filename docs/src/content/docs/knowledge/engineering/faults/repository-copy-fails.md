@@ -46,7 +46,7 @@ x-afakt-code:
     names: [New, Close, bundle, pack]
   - file: internal/bootstrap/localworkload/repository.go
     names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [Create, createWithRepository]
 ---
 

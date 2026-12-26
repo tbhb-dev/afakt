@@ -70,6 +70,8 @@ afakt compares each saved part with its digest before each use. The workload's l
 
 After verification, afakt closes the file. It removes the damaged entry before moving the new part into place. If either operation fails, the verified part keeps its partial name, so the next fetch can use it once the path is clear.
 
+A test damages a read-only partial download. The next fetch removes the part after verification fails. It downloads the part again from the start.
+
 ### What to do
 
 You don't have to do anything.

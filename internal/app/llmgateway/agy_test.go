@@ -33,8 +33,8 @@ const (
 )
 
 func agyJSON(access, refresh string, expiry time.Time) string {
-	return fmt.Sprintf(`{"token":{"access_token":%q,"refresh_token":%q,"expiry":%q}}`,
-		access, refresh, expiry.UTC().Format(time.RFC3339Nano))
+	return fmt.Sprintf(`{"token":{"access_token":%q,"refresh_token":%q,"expiry":%q},`+
+		`"unified":true}`, access, refresh, expiry.UTC().Format(time.RFC3339Nano))
 }
 
 func agyBack(t *testing.T, value string) *backing {
@@ -120,8 +120,11 @@ func TestGatewayAgyRefusals(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []string{
-		"canary", `{"token":{"access_token":"canary","refresh_token":"r"}}`,
-		`{"token":{"access_token":"a b","refresh_token":"canary","expiry":"2099-01-01T00:00:00Z"}}`,
+		"canary", `{"token":{"access_token":"canary","refresh_token":"r"},"unified":true}`,
+		`{"token":{"access_token":"a b","refresh_token":"canary","expiry":"2099-01-01T00:00:00Z"},` +
+			`"unified":true}`,
+		// A whole sign-in without the mark: its token is never sent.
+		`{"token":{"access_token":"canary","refresh_token":"r","expiry":"2099-01-01T00:00:00Z"}}`,
 	} {
 		_, body, line := agyBack(t, raw).ask(t, nil, agyName, post(credential, ""), rotate)
 		if strings.Contains(body+line, "canary") {

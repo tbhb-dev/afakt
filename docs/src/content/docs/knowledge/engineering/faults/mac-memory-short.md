@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [guest-stops-answering.md, guest-boot-fails.md, supervisor-crash.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
 ---
 

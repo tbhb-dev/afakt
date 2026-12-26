@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -302,6 +303,10 @@ func (v *vm) finish() {
 	// A launcher that exited with 0 stopped by itself, even if Destroy came next.
 	if v.status == 0 {
 		reason = workload.VMStopped
+	}
+
+	if reason == workload.VMFailed {
+		slog.Error("the hypervisor failed", "status", v.status, "console", string(v.tail()))
 	}
 
 	err := v.listener.Close()

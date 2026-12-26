@@ -118,12 +118,50 @@ func TestLocal(t *testing.T) {
 		absolute := !slices.ContainsFunc([]string{got.Assets, got.State, got.Cache, got.Runtime},
 			func(path string) bool { return !filepath.IsAbs(path) })
 		if err != nil || !absolute {
-			trial.Errorf("%v, file %q: got %+v, %v, want absolute folders", env, file, got, err)
+			trial.Fatalf("%v, file %q: got %+v, %v, want absolute folders", env, file, got, err)
 		}
+
+		checkLocalState(trial, got, own)
+
+		server, _ := Resolver{}.Resolve(environment(env), file, false)
+		checkLocalLink(trial, got.Link, server, override)
 
 		placed := []string{got.Assets, got.State, got.Logs}
 		if own != "" && !slices.Equal(placed, []string{own, own + "/local", ""}) {
 			trial.Errorf("%v, file %q: got %+v, want the state in %q", env, file, got, own)
 		}
 	})
+}
+
+func checkLocalState(trial *rapid.T, got folders.Folders, own string) {
+	if own == "" && got.State != filepath.Join(filepath.Dir(got.Assets), "local") {
+		trial.Errorf("state %q is not beside assets %q", got.State, got.Assets)
+	}
+
+	for _, other := range []string{got.Runtime, got.Logs, got.Cache, got.Link} {
+		rel, err := filepath.Rel(got.State, other)
+		if err == nil && filepath.IsLocal(rel) {
+			trial.Errorf("state %q contains %q", got.State, other)
+		}
+	}
+}
+
+func checkLocalLink(trial *rapid.T, link string, server folders.Folders, override string) {
+	var wantLink string
+
+	switch {
+	case filepath.IsAbs(override):
+		wantLink = filepath.Join(override, "run", "link.sock")
+	case override == "" && filepath.IsAbs(server.State):
+		wantLink = filepath.Join(server.State, "link.sock")
+	}
+
+	if link != wantLink || server.Link != "" {
+		trial.Errorf(
+			"local link %q, server link %q, want local link %q",
+			link,
+			server.Link,
+			wantLink,
+		)
+	}
 }

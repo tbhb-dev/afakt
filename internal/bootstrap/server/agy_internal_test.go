@@ -4,20 +4,29 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -29,7 +38,7 @@ const (
 	agyInfoHost = "www.googleapis.com"
 	agyRefresh  = "made-up-refresh-token"
 	agySignIn   = `{"token":{"access_token":"` + routeValue +
-		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"}}`
+		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"},"unified":true}`
 	agyHead = " HTTP/1.1\r\nHost: " + llmproxy.Name + "\r\nAuthorization: Bearer placeholder\r\n"
 )
 
@@ -133,5 +142,302 @@ func TestAgyStream(t *testing.T) {
 
 	if string(rest) != "data: two\n\n" {
 		t.Errorf("rest %q", rest)
+	}
+}
+
+type fakeAgyRefresher struct {
+	next    string
+	calls   atomic.Int64
+	started chan struct{}
+	once    sync.Once
+	release chan struct{}
+}
+
+func (*fakeAgyRefresher) Create(
+	context.Context, string, port.SecretPerson, port.SecretOptions,
+) (port.SecretResult, error) {
+	return port.SecretResult{}, port.ErrSecretStoreUnavailable
+}
+
+func (*fakeAgyRefresher) Check(
+	context.Context, string, port.SecretValue,
+) (port.SecretAccount, error) {
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
+}
+
+func (f *fakeAgyRefresher) Refresh(
+	ctx context.Context, _ string, _ port.SecretValue,
+) (port.SecretResult, error) {
+	f.calls.Add(1)
+	f.once.Do(func() { close(f.started) })
+
+	select {
+	case <-f.release:
+	case <-ctx.Done():
+		return port.SecretResult{}, fmt.Errorf("wait for renewal release: %w", ctx.Err())
+	}
+
+	var result port.SecretResult
+
+	result.Value = port.NewSecretValue([]byte(f.next))
+
+	return result, nil
+}
+
+func unifiedAgyJSON(access, refresh string, expiry time.Time) string {
+	return fmt.Sprintf(
+		`{"token":{"access_token":%q,"token_type":"Bearer","refresh_token":%q,"expiry":%q},`+
+			`"auth_method":"consumer","unified":true}`,
+		access, refresh, expiry.UTC().Format(time.RFC3339),
+	)
+}
+
+func createUnifiedAgy(
+	t *testing.T, state string, values port.SecretValueStore, value string,
+) (string, string) {
+	t.Helper()
+
+	store, err := openStore(t.Context(), state)
+	requireOK(t, err)
+
+	deployment := deploymentOf(t, store)
+	svc := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
+
+	var rec secret.Secret
+
+	rec.ProjectID, rec.Type = defaultProject, secret.AgyLogin
+	rec.Name, rec.Expiry = "agy", secret.ExpiryUnknown
+	created, err := svc.Create(t.Context(), "tester", rec, []byte(value))
+	requireOK(t, err)
+
+	_, err = llmprofiles.New(store, store, svc).Create(
+		t.Context(), defaultProject, "agy", "try", created.ID,
+	)
+	requireOK(t, errors.Join(err, store.Close()))
+
+	return deployment, created.ID
+}
+
+func startAgyServer(
+	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
+	agy port.SecretProvider, dial llmupstream.Dial, roots *x509.CertPool,
+) (func(target, body string) (int, string), func() error) {
+	t.Helper()
+
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+
+	addresses, done := make(chan string, 2), make(chan error, 1)
+	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
+	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
+	providers := secretProviders()
+	providers[secret.AgyLogin] = agy
+
+	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
+
+	for range 2 {
+		select {
+		case <-addresses:
+		case err := <-done:
+			t.Fatal(err)
+		}
+	}
+
+	return caller(t, unixNetwork, cfg.Server.Socket), func() error {
+		cancel()
+
+		return <-done
+	}
+}
+
+type agyReply struct {
+	status     int
+	full, body string
+}
+
+func agyProxy(t *testing.T, socket string) func(host, message string) agyReply {
+	t.Helper()
+
+	authority, err := llmproxy.NewCA(llmproxy.AgyTokenHost)
+	if authority == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
+	}, "workload", "agy:try", func(context.Context) {}), llmproxy.AgyTokenHost)
+	requireOK(t, err)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		proxy.Run(t.Context())
+	}()
+
+	t.Cleanup(func() { <-done })
+
+	roots := x509.NewCertPool()
+	roots.AppendCertsFromPEM(authority.CertificatePEM())
+
+	return func(host, message string) agyReply {
+		t.Helper()
+
+		var cfg tls.Config
+
+		cfg.ServerName, cfg.RootCAs = host, roots
+
+		tunnel, err := proxy.Connect(t.Context(), host, 443)
+		requireOK(t, err)
+
+		conn := tls.Client(tunnel, &cfg)
+		_, err = io.WriteString(conn, message)
+		requireOK(t, err)
+
+		ans := readAnswer(t, conn, message)
+		body, readErr := io.ReadAll(ans.Body)
+		closeErr := ans.Body.Close()
+
+		var whole strings.Builder
+
+		ans.Body = io.NopCloser(bytes.NewReader(body))
+		writeErr := ans.Write(&whole)
+		requireOK(t, errors.Join(readErr, closeErr, writeErr))
+
+		return agyReply{status: ans.StatusCode, full: whole.String(), body: string(body)}
+	}
+}
+
+// TestAgyUnifiedMarkedTokenAndRenewal proves that POST /token returns only the
+// placeholder, two concurrent model requests trigger one renewal that saves the
+// new version, and neither marker leaves the server in replies or logs.
+func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
+	t.Parallel()
+
+	const (
+		oldAccess  = "marker-agy-access-v1"
+		oldRefresh = "marker-agy-refresh-v1"
+		newAccess  = "marker-agy-access-v2"
+		newRefresh = "marker-agy-refresh-v2"
+		wantToken  = `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`
+		tokenReq   = "POST /token HTTP/1.1\r\nHost: " + llmproxy.AgyTokenHost + "\r\n" +
+			"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 43\r\n\r\n" +
+			"grant_type=refresh_token&refresh_token=fake"
+		modelReq = "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
+			"Content-Length: 2\r\n\r\n{}"
+	)
+
+	var (
+		logs          bytes.Buffer
+		upstreamCalls atomic.Int64
+	)
+
+	oldFile := unifiedAgyJSON(oldAccess, oldRefresh, time.Now().Add(2*time.Minute))
+	newFile := unifiedAgyJSON(newAccess, newRefresh, time.Now().Add(time.Hour))
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	deployment, secretID := createUnifiedAgy(t, state, values, oldFile)
+	refresher := &fakeAgyRefresher{
+		next: newFile, calls: atomic.Int64{}, started: make(chan struct{}),
+		once: sync.Once{}, release: make(chan struct{}),
+	}
+	dial, roots := serveTLS(t, agyAPIHost, func(writer http.ResponseWriter, req *http.Request) {
+		upstreamCalls.Add(1)
+
+		if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
+			t.Errorf("upstream Authorization = %q, want renewed token", got)
+		}
+
+		_, _ = io.WriteString(writer, "ok")
+	})
+
+	send, stop := startAgyServer(t, &logs, state, values, refresher, dial, roots)
+	ask := agyProxy(t, filepath.Join(state, "link.sock"))
+
+	tok := ask(llmproxy.AgyTokenHost, tokenReq)
+	if tok.status != http.StatusOK || tok.body != wantToken || upstreamCalls.Load() != 0 {
+		t.Fatalf("token: %d %q upstream=%d", tok.status, tok.body, upstreamCalls.Load())
+	}
+
+	answers := sendTwoModelRequests(ask, modelReq, send, refresher)
+
+	requireOK(t, stop())
+
+	checkAgyRenewalState(t, state, values, deployment, secretID, newFile, refresher.calls.Load(),
+		upstreamCalls.Load())
+	checkAgyReplies(t, tok, answers, logs.String(),
+		oldAccess, oldRefresh, newAccess, newRefresh)
+}
+
+func sendTwoModelRequests(
+	ask func(host, message string) agyReply, modelReq string,
+	send func(target, body string) (int, string), refresher *fakeAgyRefresher,
+) [2]agyReply {
+	var (
+		answers [2]agyReply
+		wait    sync.WaitGroup
+	)
+
+	for i := range answers {
+		wait.Go(func() { answers[i] = ask(llmproxy.Name, modelReq) })
+	}
+
+	<-refresher.started
+
+	for status := ""; !strings.Contains(status, `"requests":2,`); {
+		_, status = send("GET /api/v1/server", "")
+	}
+
+	<-time.After(50 * time.Millisecond)
+	close(refresher.release)
+	wait.Wait()
+
+	return answers
+}
+
+func checkAgyReplies(
+	t *testing.T, tok agyReply, answers [2]agyReply, logged string, markers ...string,
+) {
+	t.Helper()
+
+	combined := tok.full + answers[0].full + answers[1].full + logged
+	for i, ans := range answers {
+		if ans.status != http.StatusOK || ans.body != "ok" {
+			t.Errorf("answer %d = %d %q", i, ans.status, ans.body)
+		}
+	}
+
+	for _, marker := range markers {
+		if strings.Contains(combined, marker) {
+			t.Errorf("marker %q appeared in guest reply or log", marker)
+		}
+	}
+}
+
+func checkAgyRenewalState(
+	t *testing.T, state string, values port.SecretValueStore,
+	deployment, secretID, wantFile string, refreshes, upstream int64,
+) {
+	t.Helper()
+
+	if refreshes != 1 || upstream != 2 {
+		t.Errorf("refreshes=%d upstream=%d, want 1 and 2", refreshes, upstream)
+	}
+
+	saved, err := values.Get(t.Context(), port.SecretKey(deployment, secretID, 2))
+	if err != nil || string(saved) != wantFile {
+		t.Errorf("saved version 2 = %q, %v", saved, err)
+	}
+
+	store, err := openStore(t.Context(), state)
+	requireOK(t, err)
+
+	rec, readErr := store.ReadSecret(t.Context(), secretID)
+	requireOK(t, errors.Join(readErr, store.Close()))
+
+	if rec.Version != 2 {
+		t.Errorf("secret version = %d, want 2", rec.Version)
 	}
 }

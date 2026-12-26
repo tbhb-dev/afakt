@@ -119,33 +119,61 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
-func TestReadOnlyEntry(t *testing.T) {
+func TestDamagedReadOnlyPartial(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
 
 	cache := vmimage.Cache{Dir: t.TempDir()}
+	partial := write(t, cache, "partial", strings.ToUpper(content))
+
+	err := os.Chmod(partial, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(t.Context(), t, cache, serve(content, &calls))
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+func TestReplaceEntryWithOpenReader(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	const damaged = "damaged"
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	entry := write(t, cache, "blobs", damaged)
+
+	err := os.Chmod(entry, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := os.Open(filepath.Clean(entry))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	source := serve(content, &calls)
-	entry := filepath.Join(cache.Dir, "blobs", strings.TrimPrefix(blob().Digest, "sha256:"))
+	first := place(t.Context(), t, cache, source)
 
-	err := place(t.Context(), t, cache, source)
-	if err != nil {
-		t.Fatal(err)
+	data, err := io.ReadAll(reader)
+	err = errors.Join(err, reader.Close())
+
+	if err != nil || string(data) != damaged {
+		t.Fatalf("reader holds %q: %v", data, err)
 	}
 
-	err = os.Chmod(entry, 0o600)
-	if err != nil {
-		t.Fatal(err)
+	if first != nil {
+		t.Logf("replacement waited for the reader to close: %v", first)
 	}
 
-	write(t, cache, "blobs", "damaged")
-
-	err = os.Chmod(entry, 0o400)
-	if err == nil {
-		err = place(t.Context(), t, cache, source)
-	}
-
-	if err != nil || calls.Load() != 2 {
+	err = place(t.Context(), t, cache, source)
+	if err != nil || calls.Load() != 1 {
 		t.Fatalf("%d fetches: %v", calls.Load(), err)
 	}
 

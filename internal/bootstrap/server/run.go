@@ -27,6 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -233,7 +234,10 @@ func runServer(
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
-	err = serve(ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull)
+	starter := temporalserver.AgentStarter{Client: srv.conn}
+	err = serve(
+		ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull, starter,
+	)
 
 	// First, because ctx goes on when serve fails by itself, and a save can take long.
 	stopModels()
@@ -253,9 +257,10 @@ func runServer(
 // serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
 // After SIGHUP, it ends at the first moment without a request.
 func serve(
-	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks, secret []byte,
-	service *secrets.Service, creator *secrets.Creator, profiles *llmprofiles.Service,
-	requests *httpapi.Requests, files *ownFiles, pull port.ImagePuller,
+	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks,
+	secret []byte, service *secrets.Service, creator *secrets.Creator,
+	profiles *llmprofiles.Service, requests *httpapi.Requests, files *ownFiles,
+	pull port.ImagePuller, starter httpapi.AgentStarter,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -285,11 +290,9 @@ func serve(
 		return err //nolint:wrapcheck // Has what failed.
 	}
 
-	if profiles != nil {
-		err = httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid())
-		if err != nil {
-			return err //nolint:wrapcheck // As above.
-		}
+	err = registerLaunchRoutes(ctx, mux, log, profiles, starter)
+	if err != nil {
+		return fmt.Errorf("serve: %w", err)
 	}
 
 	if pull != nil && cfg.Folders.Cache != "" {
@@ -320,6 +323,20 @@ func serve(
 	}
 
 	return serveAll(ctx, log, endpoints, checks, files)
+}
+
+func registerLaunchRoutes(
+	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
+	profiles *llmprofiles.Service, starter httpapi.AgentStarter,
+) error {
+	if profiles == nil {
+		return nil
+	}
+
+	return errors.Join(
+		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
+		httpapi.RegisterAgentLaunches(mux, log, defaultProject, profiles, starter, os.Geteuid()),
+	)
 }
 
 func imagePullWithGrant(

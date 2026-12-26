@@ -35,7 +35,7 @@ const (
 
 var (
 	errVersion = errors.New(
-		"afakt needs Git 2.45.0 or newer: update Apple's Command Line Tools, or install a newer Git",
+		"afakt needs Git 2.45.0 or newer: install a newer Git and make it available on PATH",
 	)
 	errAnswer = errors.New("can't use this answer from Git")
 )

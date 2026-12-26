@@ -46,11 +46,15 @@ x-afakt-requirements:
       - test: internal/adapter/inbound/guestconn/connect_test.go#TestTunnelTargetsAndLimit
         shows: stand-in
   - id: only-the-model
-    text: Only a connection to `llm.afakt.internal` on port 443 reaches the model proxy.
+    text: The model proxy accepts only `llm.afakt.internal` on port 443 and, for `agy` profiles, `oauth2.googleapis.com` on port 443. It accepts at most 16 at a time for each host.
     evidence:
       - test: internal/bootstrap/workload/dial_internal_test.go#TestDialTargets
         shows: stand-in
       - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+        shows: stand-in
+      - test: internal/adapter/inbound/llmproxy/token_test.go#TestTokenPlaces
+        shows: stand-in
+      - test: internal/bootstrap/workload/models_internal_test.go#TestAgyTokenProxy
         shows: stand-in
   - id: fixed-profile
     text: The guest can't choose the workload or the LLM profile of its requests.
@@ -87,7 +91,7 @@ One workload can have at most 64 connections at a time. Where a connection goes 
 
 **A public address or name.** The supervisor connects to it, after [a check of each address](public-addresses-only.md), and copies the bytes in both directions without reading them.
 
-**The model.** With an LLM profile, `llm.afakt.internal` on port 443 leads to the model proxy. That connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. Of these connections, the supervisor accepts at most 64 new connections for each second, and 16 at a time.
+**The model.** With an LLM profile, `llm.afakt.internal` on port 443 leads to the model proxy. That connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. For an `agy` profile, `oauth2.googleapis.com` on port 443 also leads to the proxy. The token request ends in the supervisor, which sends the placeholder directly to the guest. The supervisor refuses other ports or spellings of the token host. Across these hosts it accepts at most 64 new connections each second, with at most 16 open at a time for each host.
 
 After a refusal, the guest gets only a status and never a reason. That status tells it whether the target had a wrong form, afakt refused it, or no place was free.
 
@@ -97,7 +101,7 @@ After a refusal, the guest gets only a status and never a reason. That status te
 | --- | --- |
 | After a refusal, the guest gets a status without the reason. | `TestTunnelsRefused`, `TestModelOnly` |
 | The guest can't have more than 64 connections open. | `TestTunnelTargetsAndLimit` |
-| Only a connection to `llm.afakt.internal` on port 443 reaches the model proxy. | `TestDialTargets`, `TestModelOnly` |
+| The model proxy accepts only `llm.afakt.internal` on port 443 and, for `agy` profiles, `oauth2.googleapis.com` on port 443. It accepts at most 16 at a time for each host. | `TestDialTargets`, `TestModelOnly`, `TestTokenPlaces`, `TestAgyTokenProxy` |
 | The guest can't choose the workload or the LLM profile of its requests. | `TestModelOnly` |
 | The guest can't go over the limits on connections to the model. | `TestDialLimits`, `TestDialPlaces` |
 | Any other request ends the session. | `TestBadMessages`, `TestStreamsThatEndASession` |

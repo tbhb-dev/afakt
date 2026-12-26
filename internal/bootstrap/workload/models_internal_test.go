@@ -21,11 +21,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -485,4 +487,139 @@ func TestConnectModelInvalidProfile(t *testing.T) {
 	if !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("log file exists or unexpected error: %v", statErr)
 	}
+}
+
+func TestAgyTokenProxy(t *testing.T) {
+	t.Parallel()
+
+	listener, path := listen(t)
+
+	var serverCalls, outsideCalls atomic.Int32
+
+	go func() {
+		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
+			serverCalls.Add(1)
+
+			_ = conn.Close()
+		}
+	}()
+
+	configure := func(profile string) *supervisor.Config {
+		var cfg supervisor.Config
+
+		cfg.Dial = func(context.Context, string, uint16) (guestconn.Conn, error) {
+			outsideCalls.Add(1)
+
+			return nil, net.ErrClosed
+		}
+
+		model := vmprovider.Model{
+			Profile: profile,
+			Socket:  path,
+			Log:     filepath.Join(t.TempDir(), "model.log"),
+		}
+		stop, err := ConnectModel(profile, model, &cfg)
+		requireOK(t, err)
+		t.Cleanup(stop)
+
+		return &cfg
+	}
+
+	agy := configure("agy:try")
+	checkAgyRequests(t, agy)
+
+	if serverCalls.Load() != 0 || outsideCalls.Load() != 0 {
+		t.Fatalf("agy token host dialed the public network (%d) or model socket (%d)",
+			outsideCalls.Load(), serverCalls.Load())
+	}
+
+	claude := configure("claude-code:try")
+
+	_, err := claude.Dial(t.Context(), llmproxy.AgyTokenHost, 443)
+	if !errors.Is(err, errRefused) || outsideCalls.Load() != 1 || serverCalls.Load() != 0 {
+		t.Fatalf(
+			"Claude token host dial: %v, public=%d, socket=%d",
+			err,
+			outsideCalls.Load(),
+			serverCalls.Load(),
+		)
+	}
+}
+
+func checkAgyRequests(t *testing.T, cfg *supervisor.Config) {
+	t.Helper()
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(*cfg.Create.CaCertificate)) {
+		t.Fatal("invalid workload CA")
+	}
+
+	var config tls.Config
+
+	config.RootCAs, config.MinVersion = roots, tls.VersionTLS13
+
+	var transport http.Transport
+
+	transport.TLSClientConfig = &config
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return cfg.Dial(ctx, llmproxy.AgyTokenHost, 443)
+	}
+
+	t.Cleanup(transport.CloseIdleConnections)
+
+	for _, test := range []struct {
+		method, path, host, code, body string
+		status                         int
+	}{
+		{http.MethodPost, "/token", "", "", `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`, 200},
+		{http.MethodGet, "/tokeninfo", "", "route-not-allowed", "", 404},
+		{http.MethodPost, "/token", llmproxy.Name, "ambiguous-authority", "", 400},
+	} {
+		req, err := http.NewRequestWithContext(
+			t.Context(),
+			test.method,
+			"https://"+llmproxy.AgyTokenHost+test.path,
+			strings.NewReader("grant_type=refresh_token"),
+		)
+		if err != nil || req == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		if test.host != "" {
+			req.Host = test.host
+		}
+
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		status, code, body := readTokenReply(t, &transport, req)
+		if status != test.status || code != test.code || (test.body != "" && body != test.body) {
+			t.Fatalf("%s %s: %d %s %q", test.method, test.path, status, code, body)
+		}
+
+		t.Logf("%s %s: %d %s %s", test.method, test.path, status, code, body)
+	}
+}
+
+func readTokenReply(
+	t *testing.T,
+	transport *http.Transport,
+	req *http.Request,
+) (int, string, string) {
+	t.Helper()
+
+	resp, err := transport.RoundTrip(req)
+	if err != nil || resp == nil || resp.Body == nil {
+		t.Fatal(err)
+
+		return 0, "", ""
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	requireOK(t, err)
+
+	return resp.StatusCode, resp.Header.Get("Afakt-Llm-Gateway-Error"), string(body)
 }

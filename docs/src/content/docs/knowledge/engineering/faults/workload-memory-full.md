@@ -25,7 +25,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/killed.go
     names: [whyKilled, errMemory]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]

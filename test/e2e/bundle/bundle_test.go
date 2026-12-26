@@ -93,6 +93,17 @@ func stage(t *testing.T, source, platform string) map[string]string {
 
 	members := map[string]string{"LICENSE": "644 license"}
 
+	if strings.HasPrefix(platform, "linux_") {
+		hypervisor := filepath.Join(source, "cloud-hypervisor")
+		write(t, filepath.Join(hypervisor, "cloud-hypervisor-"+platform), platform)
+		members["cloud-hypervisor"] = "755 " + platform
+
+		for _, name := range []string{"LICENSE-cloud-hypervisor-Apache-2.0", "LICENSE-cloud-hypervisor-BSD-3-Clause"} {
+			write(t, filepath.Join(hypervisor, name), name)
+			members[name] = "644 " + name
+		}
+	}
+
 	for _, program := range programs() {
 		file := filepath.Join(source, program, program+"-"+platform+suffix)
 
@@ -140,14 +151,38 @@ func pack(t *testing.T, source, license string) string {
 	return out
 }
 
+// packHost uses built inputs for the host archive and stages the other
+// platforms so the release packer can produce its full set of archives.
+func packHost(t *testing.T, source string) string {
+	t.Helper()
+
+	for _, platform := range platforms() {
+		stage(t, source, platform)
+	}
+
+	for _, name := range programs() {
+		run(t, "cp", built(name), filepath.Join(source, name, name+"-"+host))
+	}
+
+	for input := range strings.FieldsSeq(os.Getenv("RELEASE_CLOUD_HYPERVISOR")) {
+		run(t, "cp", input, filepath.Join(source, "cloud-hypervisor", filepath.Base(input)))
+	}
+
+	return filepath.Join(pack(t, source, os.Getenv("BUNDLE_LICENSE")), "afakt-"+host+".tar.gz")
+}
+
 // unpack reads an archive with the standard library and requires fixed headers.
 func unpack(t *testing.T, archive []byte) map[string]string {
 	t.Helper()
 
 	zipped, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
+	if err != nil || zipped == nil {
 		t.Fatal(err)
+
+		return nil
 	}
+
+	checkGzipHeader(t, zipped.Header)
 
 	members := map[string]string{}
 
@@ -163,9 +198,7 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 			return members
 		}
 
-		if header.Uid != 0 || header.Gid != 0 || !header.ModTime.Equal(time.Unix(0, 0)) {
-			t.Errorf("header of %s is not fixed: %+v", header.Name, header)
-		}
+		checkTarHeader(t, header)
 
 		content, err := io.ReadAll(reader)
 		if err != nil {
@@ -173,6 +206,23 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 		}
 
 		members[header.Name] = fmt.Sprintf("%o %s", header.Mode, content)
+	}
+}
+
+func checkGzipHeader(t *testing.T, header gzip.Header) {
+	t.Helper()
+
+	if !header.ModTime.IsZero() || header.Name != "" {
+		t.Errorf("gzip header has a timestamp or a name: %+v", header)
+	}
+}
+
+func checkTarHeader(t *testing.T, header *tar.Header) {
+	t.Helper()
+
+	if header.Uid != 0 || header.Gid != 0 || header.Uname != "" || header.Gname != "" ||
+		!header.ModTime.Equal(time.Unix(0, 0)) {
+		t.Errorf("header of %s is not fixed: %+v", header.Name, header)
 	}
 }
 

@@ -17,9 +17,9 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepExit"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
@@ -31,13 +31,13 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/space.go
     names: [checkSpace]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [pullFailure]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, scratchSize, workspaceSize]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [clone]
-  - file: internal/adapter/outbound/vmprovider/main_darwin.go
+  - file: internal/adapter/outbound/vmprovider/main.go
     names: [keepExit, recordExit]
   - file: internal/bootstrap/watchdog/watchdog.go
     names: [check]

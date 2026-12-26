@@ -49,7 +49,8 @@ var (
 
 // Update moves an installation to the newest release, and returns the version
 // whose afakt runs afterwards. A release that failed gets another try after a
-// while, later each time. A newer one doesn't wait.
+// while, later each time. A newer one doesn't wait. It leaves the commands as they
+// are: only [Updater.Install] adds them.
 func (u Updater) Update(ctx context.Context) (string, error) {
 	unlock, err := u.Folders.Lock(ctx)
 	if err != nil {
@@ -154,7 +155,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 
 	err := u.save(failed, errUnfinished)
 	if err == nil {
-		current, err = u.apply(ctx, release, repair)
+		current, err = u.apply(ctx, release, repair, leave, leave)
 	}
 
 	switch {
@@ -170,6 +171,10 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 		return "", errors.Join(err, u.save(failed, err))
 	}
 }
+
+// leave stands in for a link during an update. Nobody watches one, and a person may
+// have removed a command, or put a file of their own in its place.
+func leave() error { return nil }
 
 // save remembers how a run ended.
 func (u Updater) save(record Record, failed error) error {

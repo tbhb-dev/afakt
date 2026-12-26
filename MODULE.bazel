@@ -123,7 +123,7 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
-# The oras that the publish jobs install, for //:push_built_test. Keep the
+# The oras that the publish jobs install, for //ci/release:push_built_test. Keep the
 # version equal to the one in .github/workflows/base-images.yml.
 [
     http_archive(
@@ -161,7 +161,7 @@ register_toolchains(
     "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
 )
 
-# Runs each rules e2e workspace as a Bazel test (//:rules_smoke_*).
+# Runs each rules e2e workspace as a Bazel test (//test/rules:rules_smoke_*).
 bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
 
 bazel_binaries = use_extension(
@@ -298,13 +298,29 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
 
-# The static Cloud Hypervisor that the Linux driver's boot test runs.
+# Static Cloud Hypervisor for the Linux releases and the amd64 boot test.
 http_file(
     name = "cloud_hypervisor",
     downloaded_file_path = "cloud-hypervisor",
     executable = True,
     sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
+
+http_file(
+    name = "cloud_hypervisor_arm64",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "446de7552dacc83bc86d1137e7ffa7c2d204cdda4850eac4f2d2666d63c0f697",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static-aarch64",
+)
+
+http_archive(
+    name = "cloud_hypervisor_licenses",
+    build_file_content = 'exports_files(["Apache-2.0.txt", "BSD-3-Clause.txt"])',
+    sha256 = "20cdf2d0cc5ff73d35ee978dab352563ccac78f83d14c686e204c07497771208",
+    strip_prefix = "cloud-hypervisor-v55.0/LICENSES",
+    urls = ["https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-v55.0.tar.xz"],
 )
 
 # Match mise.lock for the hook checks.

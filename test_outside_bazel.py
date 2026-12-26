@@ -87,7 +87,7 @@ def test_only_listed_steps_run_outside_bazel_test() -> None:
         "bazel test --config=ci //...",
         'timeout -k 30s 80m bazel test "$GO_ACTION_ENV" //...',
         "# Why.\nbazel build \\\n  //cmd/afakt-workload\n",
-        ".github/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //:signature_test",
+        ".github/hang-watchdog.ps1 -Minutes 4 -OutDir d -- test //ci/release:sign_test",
         "bazel test //a ${{ runner.os == 'Windows' && '//b' || '' }}",
     ],
 )

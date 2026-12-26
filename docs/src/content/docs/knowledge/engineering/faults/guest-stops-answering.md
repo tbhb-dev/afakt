@@ -19,9 +19,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
     shows: stand-in
   - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
@@ -39,15 +39,15 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [supervise]
   - file: internal/adapter/supervisor/save.go
     names: [Watch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Await]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [live, answerWait]
-  - file: internal/bootstrap/localworkload/shell_darwin.go
+  - file: internal/bootstrap/localworkload/shell.go
     names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]

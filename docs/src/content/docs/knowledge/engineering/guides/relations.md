@@ -33,7 +33,7 @@ On a trust boundary, `goes-from` names the side that opens the connection, and `
 
 If a requirement has parts, afakt meets it by meeting every part.
 
-Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, and ordinary Markdown links for references in prose.
+Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, `x-afakt-paths` for the files and folders that a page is about, and ordinary Markdown links for references in prose.
 
 ## Registry of relations
 
@@ -63,6 +63,7 @@ CUE validates the names and target formats. The following registry identifies th
 | `derived-from` | comes from | Led to | Guide | RFC, URL | No |
 | `superseded-by` | is replaced by | Replaces | Any | Same type | No |
 | `will-replace` | will replace | To be replaced by | Architecture | Architecture | Yes |
+| `describes` | describes | Described by | Architecture | System, Requirement, Constraint, Security Control, Threat | No |
 | `alias-of` | is another name for | Also called | Term Alias | Term | Yes |
 | `distinct-from` | isn't the same as | Isn't the same as | Term | Term | No |
 | `can-cause` | can cause | Can be caused by | Fault | Fault | No |

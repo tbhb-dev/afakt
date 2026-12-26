@@ -37,7 +37,7 @@ func serveImagePulls(
 
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, service,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), pull)
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), pull, nil)
 	}()
 
 	finish := sync.OnceFunc(func() { stop(); requireOK(t, <-done) })

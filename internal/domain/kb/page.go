@@ -100,6 +100,61 @@ const WIP = "wip"
 type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
+	Files     []string // Every file of the view, in order.
+}
+
+// HasFile reports whether the view has the file or, for a name that ends in a
+// slash, a file below that folder.
+func (c *Corpus) HasFile(name string) bool {
+	index, found := slices.BinarySearch(c.Files, name)
+	if !strings.HasSuffix(name, "/") {
+		return found
+	}
+
+	return index < len(c.Files) && strings.HasPrefix(c.Files[index], name)
+}
+
+// Paths returns the entries under x-afakt-paths. A folder ends in a slash.
+func (p *Page) Paths() []string {
+	values, _ := p.Data["x-afakt-paths"].([]any)
+
+	return stringsIn(values)
+}
+
+// CodeFiles returns the files under x-afakt-code.
+func (p *Page) CodeFiles() []string {
+	entries, _ := p.Data["x-afakt-code"].([]any)
+
+	files := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		files = append(files, fields["file"])
+	}
+
+	return stringsIn(files)
+}
+
+// CodeKey returns the key under which the page names the file or folder at name,
+// or an empty string. A folder under x-afakt-paths covers everything below it,
+// and a file also counts for the folder that it's directly in.
+func (p *Page) CodeKey(name string) string {
+	name = strings.TrimSuffix(name, "/")
+	isFile := func(file string) bool { return name == file || name == path.Dir(file) }
+
+	for _, entry := range p.Paths() {
+		folder, isFolder := strings.CutSuffix(entry, "/")
+
+		below := isFolder && (name == folder || strings.HasPrefix(name, entry))
+		if below || !isFolder && isFile(entry) {
+			return "x-afakt-paths"
+		}
+	}
+
+	if slices.ContainsFunc(p.CodeFiles(), isFile) {
+		return "x-afakt-code"
+	}
+
+	return ""
 }
 
 // ID reads the declared page identifier.

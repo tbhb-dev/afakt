@@ -15,9 +15,11 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestEndOfVM"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestUnasked"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestStopDuringBoot"
+  - test: "internal/adapter/outbound/vmprovider/supervise_test.go#TestStopDuringBoot"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchGivesReason"
     shows: stand-in
@@ -42,7 +44,9 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/supervisor/firstboot.go
     names: [FirstBoot]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    names: [finish, tail]
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve, see, sign]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, removeFiles, unasked, endReason]
@@ -102,7 +106,7 @@ The guest console reports a bad pack selection as `invalid module pack:` followe
 
 ### What afakt does
 
-It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. afakt doesn't record the guest's console output. If the guest hangs, the log may not say why. After a Ctrl-C, afakt deletes the log too.
+It stops the virtual machine and deletes its folder. The supervisor's log goes to `ID.failed.log` in the folder for logs, and afakt keeps the last 5 of these. If files of the folder stay, the error says which command deletes them. On Linux, a failed hypervisor writes `the hypervisor failed`, its status, and the last 2 KiB of the console as a quoted attribute before cleanup. A stand-in emits a console line and exits with a failure status to exercise this. If the guest hangs, the log may omit the cause. After a Ctrl-C, afakt deletes the log too.
 
 A worker tries up to three times. If the supervisor ends by itself during the first try, afakt refuses the other two, because the first one marked the folder as someone's work. A test with a stand-in reproduced that.
 
@@ -116,4 +120,4 @@ If the error has the guest's reason, fix that first, such as a program that the 
 
 ### Not built yet
 
-Nobody has decided how to record the guest's console, or how a worker's second try can work.
+Recording the guest console on macOS and retrying a worker launch are still open.

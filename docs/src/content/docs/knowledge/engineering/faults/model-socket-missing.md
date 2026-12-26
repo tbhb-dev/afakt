@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateRefusesLink"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
     shows: stand-in
@@ -34,7 +34,7 @@ x-afakt-code:
     names: [startModels, listenModels]
   - file: internal/bootstrap/server/ownfiles.go
     names: [note, present, watch]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [checkLink]
   - file: internal/bootstrap/workload/models.go
     names: [connect, ConnectModel]
@@ -61,6 +61,7 @@ New connections from agents fail as if [the server were away](server-away-during
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. `create --llm-profile` and `run --llm-profile` now catch a missing or unsafe local socket before booting, but they can't tell two different live sockets apart.
 - **The server has no lock on its database,** as with PgBouncer. It then takes no model requests. This comes from reading the code too.
+- **A remote worker runs without a forwarded `link.sock`.** On a worker without its own server, `$HOME/Library/Application Support/dev.afakt/run` doesn't exist until a person creates it with mode `0700`. OpenSSH also leaves `link.sock` behind after a disconnect and refuses the next reverse forward until a person removes the stale file.
 
 Nobody has seen any of these in use, so probability is a guess.
 

@@ -28,6 +28,9 @@ const (
 	private   = 0o700
 )
 
+// ErrNamedWorker explains why Linux won't start a named worker.
+var ErrNamedWorker = errors.New("named workers need macOS for now")
+
 var _ error = (*exec.ExitError)(nil)
 
 var (

@@ -20,9 +20,26 @@ func (r Resolver) Local(
 	_ context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
 	paths, err := folders.Local(r, lookup, assets)
+	if err != nil {
+		return paths, fmt.Errorf("resolve local folders: %w", err)
+	}
+
+	state, _ := r.Resolve(lookup, "", true)
+	override, _ := lookup(folders.AssetsEnv)
+
+	switch {
+	case filepath.IsAbs(override):
+		paths.Link = filepath.Join(override, "run", "link.sock")
+	case override == "" && filepath.IsAbs(state.State):
+		paths.Link = filepath.Join(state.State, "link.sock")
+	}
+
+	if override == "" && assets == "" && paths.Assets != "" {
+		paths.State = filepath.Join(filepath.Dir(paths.Assets), "local")
+	}
 
 	needed := []string{paths.Assets, paths.State, paths.Cache, paths.Runtime}
-	if err == nil && slices.Contains(needed, "") {
+	if slices.Contains(needed, "") {
 		err = fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 	}
 

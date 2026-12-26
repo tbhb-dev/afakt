@@ -21,7 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-// Name is the one host name that the model proxy answers for.
+// Name is the proxy's host for model requests.
 const Name = "llm.afakt.internal"
 
 const agyOAuthHost = "oauth2.googleapis.com"
@@ -45,7 +45,7 @@ const (
 )
 
 // CA is the certificate authority of one workload. Its key stays in memory, and
-// a name constraint stops clients from trusting it for any name outside Name.
+// a name constraint limits the names that clients trust it for.
 type CA struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
@@ -96,9 +96,6 @@ func NewCA(extraNames ...string) (*CA, error) {
 func (ca *CA) CertificatePEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: ca.cert.Raw})
 }
-
-// ServerCertificate makes a certificate and key with which to answer for Name.
-func (ca *CA) ServerCertificate() (tls.Certificate, error) { return ca.issue(Name) }
 
 // ServerCertificateFor makes a certificate and key for a permitted name.
 func (ca *CA) ServerCertificateFor(name string) (tls.Certificate, error) {

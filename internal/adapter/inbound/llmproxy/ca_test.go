@@ -129,7 +129,7 @@ func issue(t *testing.T, authority *llmproxy.CA, name string) tls.Certificate {
 
 	switch ip := net.ParseIP(name); {
 	case name == llmproxy.Name:
-		cert, err = authority.ServerCertificate()
+		cert, err = authority.ServerCertificateFor(name)
 	case ip != nil:
 		cert, err = authority.IssueIP(ip)
 	default:

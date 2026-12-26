@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
 )
 
@@ -62,8 +63,8 @@ func TestOutput(t *testing.T) {
 	}{
 		"results": {
 			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
-				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long},
-				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: ""},
+				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long, Lines: nil},
+				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: "", Lines: nil},
 			}},
 			"2 results. Read 3 files.\n" +
 				"Can't read 1 file. Run `af kb check` to see why.\n  bad\\x1b.md\n" +
@@ -93,6 +94,24 @@ func TestOutput(t *testing.T) {
 	}
 }
 
+func TestText(t *testing.T) {
+	t.Parallel()
+
+	answer := numbered(0, 1)
+	answer.Results[0].Lines = []kb.Line{{Key: "r\x1b", Text: "must: x\x1b"}}
+	text, _, _ := execute(t, cmdutil.ModePlain, finds(answer), "--text")
+	object, _, _ := execute(t, cmdutil.ModeJSON, finds(answer), "--text")
+	without, _, _ := execute(t, cmdutil.ModeJSON, finds(answer))
+
+	if !strings.Contains(text, "\n    r\\x1b: must: x\\x1b\n") ||
+		!strings.Contains(
+			object,
+			`"lines":[{"key":"r\u001b"`,
+		) || strings.Contains(without, "lines") {
+		t.Errorf("got %s, %s, and without --text %s", text, object, without)
+	}
+}
+
 // numbered counts down in paths and titles, so 0001 marks the last one of each.
 func numbered(unreadable, results int) kbquery.Answer {
 	answer := kbquery.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
@@ -108,6 +127,7 @@ func numbered(unreadable, results int) kbquery.Answer {
 			Status:      "",
 			Title:       fmt.Sprintf("title-%04d", results-index),
 			Description: strings.Repeat("x", 100),
+			Lines:       nil,
 		})
 	}
 

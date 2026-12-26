@@ -42,6 +42,7 @@ type Programs interface {
 	// state, and then makes it the updater.
 	UseUpdater(ctx context.Context, version string) error
 	// LinkCurrent and LinkUpdater add the commands that lead through those links.
+	// Only an install calls them.
 	LinkCurrent() error
 	LinkUpdater() error
 }

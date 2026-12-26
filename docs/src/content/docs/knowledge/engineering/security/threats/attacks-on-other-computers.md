@@ -38,7 +38,7 @@ The connections come from the Mac's own address. To the other side, the user did
 
 ## Controls
 
-The supervisor connects a guest only to public addresses ([C14](../controls/public-addresses-only.md)).
+The supervisor connects a guest only to public addresses, and to the private ones that the user allowed ([C14](../controls/public-addresses-only.md)).
 
 ## Residual
 

@@ -3,7 +3,7 @@ type: Host Guarantee
 title: "No private networks (G1)"
 sidebar:
   order: 1
-description: "The host opens connections for a guest only to public addresses, and no other computer can connect to the guest."
+description: "The host opens connections for a guest only to public addresses and to private ones that the user allowed, and no other computer can connect to the guest."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
@@ -13,7 +13,7 @@ x-afakt-label: G1
 
 # No private networks (G1)
 
-The host opens connections for a guest only to public addresses. It refuses private addresses, the Mac's own, and each network that the Mac has an interface in. With an LLM profile, there's one more target: `llm.afakt.internal`, where the supervisor itself answers and passes model requests on to the user's own server.
+The host opens connections for a guest only to public addresses. It refuses private addresses, the Mac's own, and each network that the Mac has an interface in. For one workload, the user can open the port of a private IPv4 address. That doesn't work for the Mac's own addresses. With an LLM profile, there's one more target: `llm.afakt.internal`, where the supervisor itself answers and passes model requests on to the user's own server.
 
 Other computers can't connect to the guest.
 

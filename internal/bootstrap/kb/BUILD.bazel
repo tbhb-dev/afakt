@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "kb",
     srcs = [
+        "assemble.go",
         "changed.go",
         "load.go",
         "query.go",

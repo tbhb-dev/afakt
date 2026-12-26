@@ -15,6 +15,21 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
+x-afakt-paths:
+  - internal/adapter/outbound/egress/
+  - internal/bootstrap/workload/dial.go
+  - internal/guest/capture/
+  - internal/guest/dns/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/supervisor/allowed-destination.yaml
+    - ../../../../../../requirements/supervisor/refused-connection.yaml
+    - ../../../../../../requirements/workload/refused-destination.yaml
+    - ../../../../../../constraints/docker-local-dns.yaml
+    - ../../../../../../constraints/linux-redirect-incoming-only.yaml
+    - ../../security/controls/public-addresses-only.md
+    - ../../security/threats/data-sent-out-by-a-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

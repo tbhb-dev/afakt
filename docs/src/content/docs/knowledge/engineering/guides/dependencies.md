@@ -49,7 +49,7 @@ afakt has no program that watches a project between two updates. For `dependenci
 
 These read afakt's own files:
 
-- `//:renovate_test` fails when a patch update no longer waits 5 days, and when a security update waits or gets another group. It also fails when the hold on `typescript` or `@storybook-astro/framework` disappears, which is a part of `dependencies-008`.
+- `//ci/renovate:renovate_test` fails when a patch update no longer waits 5 days, and when a security update waits or gets another group. It also fails when the hold on `typescript` or `@storybook-astro/framework` disappears, which is a part of `dependencies-008`.
 - `//:zizmor_test` fails on an action without a full commit hash.
 - `go_mod_tidy_test` and `go_mod_scan_test` read `rules/go` alone. The first fails when `go.mod` or `go.sum` is stale. The other fails on a retracted, deprecated, or malicious module, and doesn't look for known vulnerabilities.
 

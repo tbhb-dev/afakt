@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPinnedImageGone"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -42,7 +42,7 @@ x-afakt-code:
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchVM, fetchContainer]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [PullImage, pullFailure]
 ---
 

@@ -21,7 +21,7 @@ af-kb-query - find knowledge base pages and records by their fields
 ## Synopsis
 
 ```text
-af kb query [--root DIR] [--all]
+af kb query [--root DIR] [--all] [--text]
             [--json | --plain | --format FORMAT] [NAME:VALUE...]
 ```
 
@@ -50,6 +50,8 @@ The output lists unreadable files apart from the results, because filters skip t
 
 Output stops at 8,000 bytes, ends after a whole result, and gives the total number of results. Add a filter to narrow them, or use `--all` to see them all. Error diagnostics go to standard error.
 
+To collect the records and related pages for a plan at a fixed commit, use [`af kb assemble`](af-kb-assemble.1.md).
+
 ## Filters
 
 The first colon ends the name, so a value can contain colons. A value has to be the same as in the file, including uppercase and lowercase letters.
@@ -68,6 +70,9 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 
 `folder:PATH`
 : Files in this folder, at any depth. With more than one `folder` filter, a file has to be in each one. A folder that doesn't exist is an error.
+
+`code:PATH`
+: Pages and records that name this file or folder of code. An entry of `x-afakt-paths` is a file, or a folder with everything below it. An entry of `x-afakt-code` is a file. A named file also counts for the folder that it's directly in. The path needn't exist, so a file that you plan to add finds the pages of its folder. With more than one `code` filter, a file needs each one.
 
 `RELATION:TARGET`
 : Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that the schemas declare is a filter, even if no file uses it yet. Any other relation that a file uses is one too, unless it has the name of another filter here. With more than one, a file needs each one.
@@ -95,6 +100,9 @@ A type can keep its status in a field of its own, such as `x-afakt-procedure-sta
 
 `--all`
 : Show every result, without the output limit.
+
+`--text`
+: Show what each result says, as lines with a name and a sentence: the scope, reason, and consequence of a record, what each check of a requirement shows, each requirement of a control, each rule with its level, and each exception. A page without these fields has no lines. The output limit counts them too, so add `--all` to get every result.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -128,7 +136,7 @@ One object with these fields:
 : The number of unreadable files, and their paths. The limit can cut these paths too.
 
 `results`
-: The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`.
+: The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`. With `--text`, a result that has lines also has `lines`, each with a `key` and a `text`.
 
 ## Exit status
 
@@ -172,6 +180,12 @@ Find what belongs to the process for faults.
 
 ```sh
 af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
+```
+
+Before you change code, read what the pages and rules about it say.
+
+```sh
+af kb query --all --text code:internal/app/llmgateway/agy.go
 ```
 
 See which faults don't list a test.

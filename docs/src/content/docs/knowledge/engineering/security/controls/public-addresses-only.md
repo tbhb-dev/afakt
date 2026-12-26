@@ -3,7 +3,7 @@ type: Security Control
 title: "Public addresses only (C14)"
 sidebar:
   order: 14
-description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks."
+description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks, except for a private address that the user allowed."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
@@ -22,6 +22,8 @@ x-afakt-code:
     names: [Check, denied, interfaceNetworks]
   - file: internal/bootstrap/workload/dial.go
     names: [ConnectPublic]
+  - file: internal/domain/workload/local.go
+    names: [ParsePrivateTarget]
 x-afakt-requirements:
   - id: every-workload
     text: Each local workload gets these checks, also one that has an LLM profile.
@@ -52,6 +54,18 @@ x-afakt-requirements:
       - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksChange
         shows: stand-in
       - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksFail
+        shows: stand-in
+  - id: only-the-exception
+    text: An exception opens one private IPv4 address and port, and never an address of the Mac.
+    evidence:
+      - test: internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse
+        shows: stand-in
+      - test: internal/domain/workload/private_test.go#TestParsePrivateTarget
+        shows: stand-in
+  - id: one-workload
+    text: An exception for one workload doesn't open anything for another one.
+    evidence:
+      - test: internal/bootstrap/workload/refusals_internal_test.go#TestTwoWorkloadsAllowed
         shows: stand-in
   - id: whole-answer
     text: One refused address in the answer for a name refuses the name.
@@ -85,7 +99,9 @@ When a guest requests a connection, the supervisor looks up the name itself. It 
 - the ranges that the Internet Assigned Numbers Authority (IANA) keeps for special purposes
 - each network that the Mac has an interface in, even with public addresses
 
-One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses. No setting turns any of this off.
+One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses.
+
+The user can make one kind of exception. With `--allow-private ADDRESS:PORT`, a new workload can also connect to that private IPv4 address and port. That doesn't work for the Mac's own addresses. No setting turns off anything else, and a guest can't add an exception.
 
 These checks also apply to a guest that somebody took over, because the supervisor doesn't rely on the resolver inside the guest.
 
@@ -97,6 +113,8 @@ These checks also apply to a guest that somebody took over, because the supervis
 | The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses. | `TestRanges`, `TestDialRefused` |
 | An IPv4 address that's mapped into IPv6 or has the standard NAT64 prefix gets the same answer as on its own. | `TestInnerAddresses` |
 | The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address. | `TestOwnNetworks`, `TestNilOwnListsInterfaces`, `TestOwnNetworksChange`, `TestOwnNetworksFail` |
+| An exception opens one private IPv4 address and port, and never an address of the Mac. | `TestAllowedOpensNothingElse`, `TestParsePrivateTarget` |
+| An exception for one workload doesn't open anything for another one. | `TestTwoWorkloadsAllowed` |
 | One refused address in the answer for a name refuses the name. | `TestDialRefused` |
 | The check runs again on the address that the socket connects to. | `TestControl` |
 | The supervisor refuses each name of afakt itself but the model's. | `TestDialInternal` |
@@ -108,7 +126,8 @@ These checks also apply to a guest that somebody took over, because the supervis
 - NAT64 lets IPv6 networks connect to IPv4 addresses. If the user's network has a NAT64 prefix of its own, a guest can use it to name a private IPv4 address, and the supervisor doesn't recognize that.
 - A connection takes the Mac's routes. If the Mac uses a virtual private network, a guest can connect through it to servers that only accept that network's users.
 - Every port of a public address is open to the guest.
+- Behind an exception, every program in the workload can use that service. If the service passes connections on, such as a proxy, the guest gets to whatever it can connect to.
 
 ## Source files
 
-`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) gives each local workload this dialer.
+`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) gives each local workload this dialer. `ParsePrivateTarget` in [`local.go`](../../../../../../../../internal/domain/workload/local.go) reads an exception.

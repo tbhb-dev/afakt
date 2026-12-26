@@ -40,12 +40,12 @@ func Load(
 		return kblint.Report{}, nil, fmt.Errorf("load repository: %w", err)
 	}
 
-	pages, err = relativePages(root, dir, pages)
+	pages, err = relativePages(root, dir, pages, true)
 	if err != nil {
 		return kblint.Report{}, nil, err
 	}
 
-	loaded, err := loadView(ctx, root, tree, staged)
+	loaded, err := loadView(ctx, loadCurrentRaw(ctx, root, tree, staged), false)
 	if err != nil {
 		return kblint.Report{}, nil, err
 	}
@@ -93,6 +93,7 @@ func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
 type rawCorpus struct {
 	snapshot   *gitsnapshot.Snapshot
 	sitePages  []string
+	files      []string
 	candidates []string
 	data       map[string][]byte
 	readErr    error
@@ -100,13 +101,12 @@ type rawCorpus struct {
 }
 
 type view struct {
-	snapshot *gitsnapshot.Snapshot
-	now      *kb.Corpus
-	schemas  *schemas
+	now     *kb.Corpus
+	schemas *schemas
+	texts   map[string][]kb.Piece
 }
 
-func loadView(ctx context.Context, root, tree string, staged bool) (*view, error) {
-	nowRaw := loadCurrentRaw(ctx, root, tree, staged)
+func loadView(ctx context.Context, nowRaw *rawCorpus, withTexts bool) (*view, error) {
 	if nowRaw.err != nil {
 		return nil, nowRaw.err
 	}
@@ -116,16 +116,17 @@ func loadView(ctx context.Context, root, tree string, staged bool) (*view, error
 		return nil, err
 	}
 
-	if tree != "" && len(now.Pages) == 0 {
-		return nil, fmt.Errorf("%w: %q", errEmptyTree, root)
-	}
-
 	compiled, err := loadSchemas(ctx, nowRaw.snapshot, now)
 	if err != nil {
 		return nil, err
 	}
 
-	return &view{snapshot: nowRaw.snapshot, now: now, schemas: compiled}, nil
+	loaded := &view{now: now, schemas: compiled, texts: nil}
+	if withTexts {
+		loaded.texts, err = readTexts(ctx, nowRaw.snapshot)
+	}
+
+	return loaded, err
 }
 
 func failedRaw(err error) *rawCorpus {
@@ -149,10 +150,16 @@ func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCor
 		return failedRaw(fmt.Errorf("open current view: %w", err))
 	}
 
-	return readCorpus(ctx, snapshot)
+	raw := readCorpus(ctx, snapshot)
+	if tree != "" && raw.err == nil && len(raw.candidates) == 0 {
+		raw.err = fmt.Errorf("%w: %q", errEmptyTree, root)
+	}
+
+	return raw
 }
 
-func relativePages(root, dir string, pages []string) ([]string, error) {
+// Worktree paths resolve symlinks. Commit paths use only path spelling.
+func relativePages(root, dir string, pages []string, resolveLinks bool) ([]string, error) {
 	names := make([]string, 0, len(pages))
 	for _, name := range pages {
 		absolute := name
@@ -165,7 +172,10 @@ func relativePages(root, dir string, pages []string) ([]string, error) {
 			return nil, fmt.Errorf("resolve page %q: %w", name, err)
 		}
 
-		absolute, err = resolvePage(absolute)
+		if resolveLinks {
+			absolute, err = resolvePage(absolute)
+		}
+
 		if err != nil {
 			return nil, fmt.Errorf("resolve page %q: %w", name, err)
 		}
@@ -264,13 +274,13 @@ func candidate(name string) bool {
 }
 
 func readCorpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) *rawCorpus {
-	names, err := snapshot.List(ctx, "docs/src/")
+	names, err := snapshot.List(ctx, "")
 	if err != nil {
-		return failedRaw(fmt.Errorf("list knowledge base files: %w", err))
+		return failedRaw(fmt.Errorf("list the repository's files: %w", err))
 	}
 
 	raw := new(rawCorpus)
-	raw.snapshot = snapshot
+	raw.snapshot, raw.files = snapshot, names
 
 	for _, name := range names {
 		if strings.HasPrefix(name, "docs/src/pages/") && path.Ext(name) == ".astro" {
@@ -312,6 +322,7 @@ func buildCorpus(
 	result := new(kb.Corpus)
 	result.Pages = pages
 	result.SitePages = raw.sitePages
+	result.Files = raw.files
 
 	return result, errors.Join(ctx.Err())
 }

@@ -46,7 +46,7 @@ The boot record is missing, contains invalid JSON, or afakt can't open it. Proba
 
 ## Prevention
 
-afakt stores the boot record in the private workload folder. Leave the file in place while you keep the workload.
+afakt stores the boot record in the private workload folder. It writes and closes a temporary file before renaming it to `spec`. Leave the file in place while you keep the workload.
 
 ## Detection
 

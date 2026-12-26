@@ -11,6 +11,8 @@ x-afakt-relations:
   part-of: [index.md]
 sidebar:
   order: 3
+x-afakt-paths:
+  - internal/cmd/af/kb/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
