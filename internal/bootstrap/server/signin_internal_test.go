@@ -283,6 +283,8 @@ func TestDryRunStoresNothing(t *testing.T) {
 
 // A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
+	t.Parallel()
+
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
