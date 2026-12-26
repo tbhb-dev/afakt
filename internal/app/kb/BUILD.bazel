@@ -32,6 +32,7 @@ go_test(
     srcs = [
         "check_internal_test.go",
         "load_internal_test.go",
+        "query_internal_test.go",
         "schema_internal_test.go",
     ],
     embed = [":kb"],
@@ -39,6 +40,7 @@ go_test(
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//internal/domain/kblint/rules",
+        "//internal/domain/kbquery",
         "//vendor/pgregory.net/rapid",
     ],
 )

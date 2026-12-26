@@ -80,11 +80,6 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 	return page
 }
 
-// Parse reads a page and records byte positions relative to src.
-func Parse(name string, src []byte) *kb.Page {
-	return new(Parser).Parse(name, src)
-}
-
 func (p *Parser) frontmatter(page *kb.Page, src []byte, offset int) bool {
 	if bytes.ContainsAny(src, "\u0085\u2028\u2029") ||
 		bytes.Contains(bytes.ReplaceAll(src, []byte("\r\n"), nil), []byte("\r")) {
