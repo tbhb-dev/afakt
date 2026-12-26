@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Build rules for design assets."""
+
+module(
+    name = "afakt_rules_design",
+    version = "0.0.0",
+    bazel_compatibility = [">=9.0.0"],
+)
+
+bazel_dep(name = "afakt_rules")
+local_path_override(
+    module_name = "afakt_rules",
+    path = "..",
+)
+
+local_path_override(
+    module_name = "afakt_rules_python",
+    path = "../python",
+)
+
+bazel_dep(name = "afakt_rules_typescript")
+local_path_override(
+    module_name = "afakt_rules_typescript",
+    path = "../typescript",
+)
+
+bazel_dep(name = "aspect_rules_js", version = "3.5.2")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "afakt_rules_design_npm",
+    data = [
+        "//:package.json",
+        "//:pnpm-workspace.yaml",
+    ],
+    lifecycle_hooks = {"*": []},
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "afakt_rules_design_npm")
+
+# Regenerate the lock with bazel run -- @pnpm//:pnpm --dir "$PWD" install --lockfile-only.
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm", dev_dependency = True)
+pnpm.pnpm(
+    name = "pnpm",
+    pnpm_version = "12.16.1",
+    pnpm_version_integrity = "sha512-CR0d7nknV1Zhsl2rPCrjHK/BxU1rce1qZgDPDByxBDSkR+rhQBXxsj4ua+3u1535SpMuIWTSgyKA3OP7MvZW0Q==",
+)
+use_repo(pnpm, "pnpm")

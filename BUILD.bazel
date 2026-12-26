@@ -682,6 +682,7 @@ test_suite(
         "@afakt_rules_astro//tests:package_tests",
         "@afakt_rules_d2//:package_tests",
         "@afakt_rules_d2//tests:package_tests",
+        "@afakt_rules_design//:package_tests",
         "@afakt_rules_go//:package_tests",
         "@afakt_rules_go//private/driver:package_tests",
         "@afakt_rules_go//private/gobco:package_tests",
