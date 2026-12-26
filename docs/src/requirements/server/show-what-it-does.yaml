@@ -5,6 +5,7 @@ tags:
 x-afakt-id: 01maqzxvrqe1z9xhvksp1vsqds
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  where: the server runs on macOS or Linux and has a folder for its data
   when: the operator asks a server that doesn't answer what it's doing
   system: server
   shall: write one file that says what each of its parts is doing, and go on running
@@ -27,4 +28,4 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: A model request with a made-up token waits for its answer. The file from that moment doesn't contain the token.
+    shows: A model request with a made-up token waits for its answer. The file from that moment lists the function that waits, and doesn't contain the token.

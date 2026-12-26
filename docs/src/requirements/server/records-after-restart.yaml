@@ -24,8 +24,8 @@ x-afakt-verification:
     level: whole
     platforms:
       - macOS
-    shows: After an update to a newer release and a restart, the profile is still there.
+    shows: A person updates afakt and restarts the server. The server's status shows the newer version, and the profile is still there.
   kill:
     method: test
     level: part
-    shows: Something kills the server right after its answer to a request that creates a record. After the restart, the record is there.
+    shows: With the database on a disk, something kills the server right after its answer to a request that creates a record. After the restart, the record is there.

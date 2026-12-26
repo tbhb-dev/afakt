@@ -16,4 +16,4 @@ x-afakt-verification:
   other-computer:
     method: test
     level: whole
-    shows: The server runs with its defaults. A request from the same computer gets an answer, and another computer in the network can't connect to any port that the server has opened.
+    shows: The server runs with its defaults. A request from the same computer gets an answer, and another computer in the network can't connect to any port of the server or its built-in services. That computer can connect to a test program on the first one, so no firewall is in the way.
