@@ -26,11 +26,11 @@ import (
 const large = 1 << 20
 
 // onBundle calls answer when the registry is about to send a bundle. If answer
-// returns true, the registry sends nothing more. Call it before the first request.
+// returns true, the registry sends nothing more.
 func (w *world) onBundle(answer func(http.ResponseWriter, *http.Request, []byte) bool) {
-	w.site.Intercept = func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
+	w.site.SetIntercept(func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
 		return len(content) > large && answer(writer, req, content)
-	}
+	})
 }
 
 // The updater of each version installs the next one, in one run. A version that a
