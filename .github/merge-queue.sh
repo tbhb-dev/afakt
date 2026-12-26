@@ -9,8 +9,9 @@
 #          push leaves macOS out when the merge queue passed its job on this
 #          commit.
 #        merge-queue.sh wait
-#          Returns once every merge group's macOS job is over, or after half an
-#          hour. A failed read doesn't hold anyone up.
+#          Returns once every merge group's macOS job is over, or after
+#          WAIT_SECONDS, half an hour by default. A failed read doesn't hold
+#          anyone up.
 #        merge-queue.sh due
 #          Writes due=true or due=false to GITHUB_OUTPUT: whether the Mac cache
 #          may build, which it does at most once an hour. A failed read says no.
