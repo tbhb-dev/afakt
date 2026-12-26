@@ -184,6 +184,34 @@ change rules/go/BUILD.bazel binary mac agents gazelle gazelle_js
 change rules/go/defs.bzl binary mac agents gazelle gazelle_js
 change rules/go/go.mod binary mac agents vendor gazelle
 change rules/go/go.sum binary mac agents gazelle
+# Only a wholly design-system diff skips binary, mac and agents on a pull
+# request or merge group. Mixed diffs and branch pushes use the usual rules.
+change rules/design/defs.bzl gazelle gazelle_js
+GITHUB_EVENT_NAME=merge_group chosen gazelle gazelle_js
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen binary mac agents gazelle gazelle_js
+BASE_SHA=$(git rev-parse HEAD)
+mkdir -p design
+echo changed >>design/BUILD.bazel
+echo changed >>rules/README.md
+git add .
+git commit -qm design-and-rules-docs
+chosen gazelle gazelle_js
+GITHUB_EVENT_NAME=merge_group chosen gazelle gazelle_js
+for path in test/e2e/bundle/BUILD.bazel cmd/afakt-workload/sign.sh internal/driver/macos/files/files_darwin.go; do
+  BASE_SHA=$(git rev-parse HEAD)
+  mkdir -p "$(dirname "$path")"
+  echo changed >>rules/design/defs.bzl
+  echo changed >>"$path"
+  git add .
+  git commit -qm mixed-design
+  chosen binary mac agents gazelle gazelle_js
+  GITHUB_EVENT_NAME=merge_group chosen binary mac agents gazelle gazelle_js
+done
+BASE_SHA=$(git rev-parse HEAD)
+git rm -q rules/design/defs.bzl
+git commit -qm delete-design-rule
+chosen gazelle gazelle_js
+GITHUB_EVENT_NAME=merge_group chosen gazelle gazelle_js
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
