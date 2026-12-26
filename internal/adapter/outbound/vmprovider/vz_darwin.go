@@ -33,7 +33,6 @@ const (
 	controlPort   = 29173
 	defaultMemory = 6 << 30
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
-	clientLifeFD  = 4           // The first file after the owner lock.
 	// bootGrace is how long a stopped boot has to finish once user code may run,
 	// so that there's a guest to save. The save fits behind it in resultLimit.
 	bootGrace  = 2 * time.Second
@@ -187,20 +186,6 @@ func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDrive
 	})
 }
 
-// discardLocal runs after the socket is closed.
-//
-//coverage:ignore Only a supervisor process cleans up an abandoned run.
-func discardLocal(discard *atomic.Bool, dir, log, socket string) {
-	if !discard.Load() {
-		return
-	}
-
-	err := removeLocal(dir, log, socket)
-	if err != nil {
-		slog.Error("workload files not deleted", "folder", dir, "reason", err)
-	}
-}
-
 // reception is where a supervisor's clients get to the guest.
 type reception struct {
 	ready    chan struct{} // Closes once router is there.
@@ -287,20 +272,12 @@ func (h *halt) waitForGuest(room *reception, ended chan error) {
 	}
 }
 
-// finishGuest runs the signed-in guest under its own lifetime. bootErr still
-// reports whether the boot was canceled before the room opened.
-type finishGuest func(machine port.VM, guest session, exit mainExit, bootErr func() error) error
-
 // run boots the guest and keeps the VM until the guest's work ends.
 //
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan boot) run(
-	ctx context.Context,
-	room *reception,
-	attached attachment,
-	connect Connect,
-	driver func(dir string) port.VMDriver,
-	finish finishGuest,
+	ctx context.Context, room *reception, attached attachment, connect Connect,
+	driver func(dir string) port.VMDriver, finish finishGuest,
 ) error {
 	plan, err := plan.stageImages()
 	if err != nil {
@@ -328,7 +305,7 @@ func (plan boot) run(
 	return plan.runGuest(ctx, machine, host, room, attached, connect, finish)
 }
 
-//coverage:ignore Only a real hypervisor runs a VM.
+//coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
 	ctx context.Context, machine port.VM, host *guestconn.Host,
 	room *reception, attached attachment, connect Connect, finish finishGuest,
@@ -372,36 +349,6 @@ func (plan boot) runGuest(
 	defer guest.Close()
 
 	return finish(machine, guest, exit, ctx.Err)
-}
-
-func (plan boot) finish(room *reception, attached attachment, stopping *halt) finishGuest {
-	hasClient := plan.Client != nil
-
-	first := workload.Terminate
-	if plan.Spec.Streams.Terminal != "" {
-		first = workload.Hangup
-	}
-
-	return func(machine port.VM, guest session, exit mainExit, bootErr func() error) error {
-		if hasClient {
-			go attached.abandon(first, sender(guest), exit.ended)
-		}
-
-		router, err := control.NewRouter(guest, slog.Default())
-		room.router = router
-
-		if err == nil {
-			err = bootErr()
-		}
-
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		close(room.ready)
-
-		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
-	}
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and
