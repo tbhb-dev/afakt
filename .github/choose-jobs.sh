@@ -167,12 +167,12 @@ needs() {
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
   # The Linux driver's boot test: the driver, the launcher and the pinned guest.
   boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
-  # The tests of the image with the coding agents. The query names its base
+  # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.
   agents)
-    global || touches 'images/workload-alpine/*' 'images/base-alpine/*' || rules_build ||
-      feeds '//images/base-alpine:unlinked_amd64 + //images/base-alpine:unlinked_arm64_v8 +
+    global || touches 'images/workload-agents/*' 'images/base-alpine/*' || rules_build ||
+      feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
         //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
         //images/base-ubuntu:af_arm64_v8_test'
     ;;
