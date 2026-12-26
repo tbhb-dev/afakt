@@ -3,7 +3,7 @@ type: Security Control
 title: "Short device list (C2)"
 sidebar:
   order: 2
-description: "The virtual machine has four disks and two other devices for sockets and random numbers. Linux adds only a serial port."
+description: "The virtual machine has four disks and two other devices for sockets and random numbers. Linux adds a serial port for output only."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-25"
@@ -22,9 +22,15 @@ x-afakt-code:
     names: [storage]
   - file: internal/driver/linux/cloudhypervisor/folder_linux.go
     names: [hypervisorArgs]
+  - file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    names: [launch, consoleLimit]
+x-afakt-values:
+  - text: 1 MiB
+    file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    code: "consoleLimit = 1 << 20"
 x-afakt-requirements:
   - id: no-other-device
-    text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. Linux adds only a serial port.
+    text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. On Linux the only extra device is a serial port for output.
     evidence: []
 ---
 
@@ -36,7 +42,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The macOS guest has no console. Linux adds a serial port for the guest console. The driver quotes its output in the hypervisor failure log. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
+The macOS guest has no console. Linux adds a serial port for guest output only, since the launcher doesn't receive standard input. Guest text goes to a console file capped at 1 MiB. On failure, the driver quotes text from that file in the hypervisor log. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
 
 Guests have no shared folder or display. With no network interface on either system, it reaches other computers through [the supervisor](one-kind-of-guest-request.md).
 
@@ -46,7 +52,7 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 | What must be true | Tests |
 | --- | --- |
-| On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. Linux adds only a serial port. | None |
+| On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. On Linux the only extra device is a serial port for output. | None |
 
 ## Limits
 
@@ -54,4 +60,4 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 ## Source files
 
-`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go) describe the macOS devices. `storage` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go) lists the four disks. `hypervisorArgs` in [`folder_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux.go) sets the Linux devices.
+`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go) describe the macOS devices. `storage` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go) lists the four disks. `hypervisorArgs` in [`folder_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux.go) sets the Linux devices. `launch` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) leaves the launcher's standard input unset and limits its output file to `consoleLimit`.

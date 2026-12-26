@@ -20,6 +20,10 @@ x-afakt-code:
     names: [supervisorEnv]
   - file: internal/driver/linux/cloudhypervisor/driver_linux.go
     names: [launch]
+  - file: internal/driver/linux/cloudhypervisor/host_linux.go
+    names: [check]
+  - file: internal/driver/linux/vmsandbox/launcher.go
+    names: [CheckHost, checkUserNamespace]
 x-afakt-requirements:
   - id: no-token
     text: A registry token in the user's environment doesn't get to the supervisor.
@@ -30,7 +34,7 @@ x-afakt-requirements:
     text: The supervisor gets the home folder and the temporary folder, and no other variable.
     evidence: []
   - id: no-programs
-    text: On macOS the supervisor doesn't start other programs. On Linux it starts only the hypervisor launcher, with an empty environment.
+    text: On macOS the supervisor doesn't start other programs. On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment.
     evidence: []
 ---
 
@@ -44,7 +48,9 @@ x-afakt-requirements:
 
 `afakt` fetches the images before starting the supervisor, which gets only `HOME` and `TMPDIR` from the user's environment. A registry token in the user's shell stays out of the supervisor, which doesn't download files.
 
-On macOS the supervisor uses Apple's Virtualization framework and doesn't start other programs. On Linux the supervisor runs `afakt-workload launch-hypervisor` with an empty environment, and the launcher becomes `/usr/bin/bwrap` to run the confinement mode that starts Cloud Hypervisor.
+On macOS the supervisor uses Apple's Virtualization framework and doesn't start other programs.
+
+On Linux it starts two programs. Before each boot, `host.check` calls `vmsandbox.CheckHost`, which runs `bwrap … /bin/true` to check whether the host allows user namespaces. With `probe.Env` unset, the probe inherits `HOME` and `TMPDIR` from the supervisor. Then `launch` runs `afakt-workload launch-hypervisor` with an empty environment. The launcher becomes `/usr/bin/bwrap` to run the confinement mode that starts Cloud Hypervisor.
 
 ## Requirements
 
@@ -52,7 +58,7 @@ On macOS the supervisor uses Apple's Virtualization framework and doesn't start 
 | --- | --- |
 | A registry token in the user's environment doesn't get to the supervisor. | `TestSupervisorEnvironment` |
 | The supervisor gets the home folder and the temporary folder, and no other variable. | None |
-| On macOS the supervisor doesn't start other programs. On Linux it starts only the hypervisor launcher, with an empty environment. | None |
+| On macOS the supervisor doesn't start other programs. On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment. | None |
 
 ## Limits
 
@@ -61,4 +67,6 @@ On macOS the supervisor uses Apple's Virtualization framework and doesn't start 
 
 ## Source files
 
-`supervisorEnv` in [`launch.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch.go) sets the supervisor's environment. `TestSupervisorEnvironment` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) checks it. `launch` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) sets the launcher's empty environment.
+`supervisorEnv` in [`launch.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch.go) sets the supervisor's environment. `TestSupervisorEnvironment` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) checks it.
+
+`host.check` in [`host_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/host_linux.go) calls `CheckHost` in [`launcher.go`](../../../../../../../../internal/driver/linux/vmsandbox/launcher.go), where `checkUserNamespace` runs the probe. `launch` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) sets the launcher's empty environment.
