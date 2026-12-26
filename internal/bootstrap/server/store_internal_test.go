@@ -15,6 +15,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
 
+var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
+
 func TestStoreFolder(t *testing.T) {
 	t.Parallel()
 
