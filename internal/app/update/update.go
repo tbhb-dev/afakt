@@ -50,17 +50,24 @@ var (
 // Update moves an installation to the newest release, and returns the version
 // whose afakt runs afterwards. A release that failed gets another try after a
 // while, later each time. A newer one doesn't wait.
+//
+// The afaktup that the schedule starts first lets a newer, installed one do the
+// update, and does it itself only if that one doesn't.
 func (u Updater) Update(ctx context.Context) (string, error) {
 	unlock, err := u.Folders.Lock(ctx)
 	if err != nil {
 		return "", fmt.Errorf("update: %w", err)
 	}
-	defer unlock()
+	// The hand-over lets go of the lock for a while.
+	defer func() { unlock() }()
 
 	current, updater, err := u.linked()
 	if err == nil && current == "" {
 		err = ErrNotInstalled
 	}
+
+	scheduled, scheduledErr := u.Programs.Scheduled()
+	err = errors.Join(err, scheduledErr)
 
 	if err != nil {
 		return "", fmt.Errorf("update: %w", err)
@@ -83,9 +90,95 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && wait > 0:
 		return "", waitingError(before, wait, now.Location())
-	default:
+	case !u.handsOver(scheduled, current, updater):
 		return u.try(ctx, release, before)
 	}
+
+	unlock()
+
+	unlock = func() {}
+	handed := u.Programs.HandOver(ctx, updater)
+
+	// A person or the system stopped this run, and the other one with it.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return "", fmt.Errorf("update: %w", ctx.Err())
+	}
+
+	again, err := u.Folders.Lock(ctx)
+	if err != nil {
+		return "", fmt.Errorf("update: %w", err)
+	}
+
+	unlock = again
+
+	return u.takeBack(ctx, release, updater, before, handed)
+}
+
+// handsOver reports whether the running afaktup is the one that the schedule
+// starts, and both links lead to another version. That one then tries first. It
+// doesn't hand over in turn, because the schedule doesn't lead to it.
+func (u Updater) handsOver(scheduled, current, updater string) bool {
+	return scheduled != "" && scheduled == u.Own && current == updater && updater != u.Own
+}
+
+// takeBack looks at what the candidate did. The schedule moves to it if it brought
+// both links to release. If a link is behind the list, this afaktup does the
+// update, with the record from before the hand-over. So it doesn't wait for the
+// other one's mistake.
+func (u Updater) takeBack(
+	ctx context.Context, release Release, candidate string, before Record, handed error,
+) (string, error) {
+	current, updater, err := u.linked()
+	if err != nil {
+		return "", fmt.Errorf("update: %w", err)
+	}
+
+	arrived := !moves(release, current, updater)
+	if handed == nil && arrived {
+		err = u.schedule(candidate)
+		if err != nil {
+			return "", fmt.Errorf("update: %w", err)
+		}
+	}
+
+	newest, err := u.Releases.Newest(ctx)
+	if err != nil {
+		return "", errors.Join(fmt.Errorf("update: %w", err), u.unread(ctx, before, err))
+	}
+
+	if !moves(newest, current, updater) {
+		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
+	}
+
+	reason := "a newer release arrived meanwhile"
+
+	switch {
+	case handed != nil:
+		reason = handed.Error()
+	case !arrived:
+		reason = "it reported success without installing " + release.Version()
+	}
+
+	u.Notice(fmt.Sprintf("afaktup %s updates by itself after afaktup %s: %s",
+		u.Own, candidate, reason))
+
+	wait := retryWait(before, u.Now())
+	if before.Release == newest.Version() && wait > 0 {
+		return "", waitingError(before, wait, u.Now().Location())
+	}
+
+	return u.try(ctx, newest, before)
+}
+
+// schedule makes the schedule start version from now on. A cleanup by somebody
+// else may have removed it while the lock was free.
+func (u Updater) schedule(version string) error {
+	installed, err := u.Folders.Has(version)
+	if err == nil && installed {
+		err = u.Programs.UseScheduled(version)
+	}
+
+	return errors.Join(err)
 }
 
 func waitingError(before Record, wait time.Duration, zone *time.Location) error {

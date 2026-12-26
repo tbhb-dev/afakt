@@ -71,6 +71,7 @@ func New(
 	updater.State = stateFile{filepath.Join(inst.State(), "last-run.json")}
 	updater.Schedule = schedule{inst}
 	updater.Now = time.Now
+	updater.Notice = notice
 
 	return updater, nil
 }
@@ -257,6 +258,23 @@ func (i installed) Updater() (string, error) {
 	return version, errors.Join(err)
 }
 
+func (i installed) Scheduled() (string, error) {
+	version, err := i.LinkedHere(installation.Scheduled)
+
+	return version, errors.Join(err)
+}
+
+func (i installed) UseScheduled(version string) error {
+	return errors.Join(i.Use(installation.Scheduled, version))
+}
+
+// HandOver shows what the other afaktup says on standard error, so that standard
+// output still has one line with the version.
+func (i installed) HandOver(ctx context.Context, version string) error {
+	//nolint:wrapcheck // It names the version.
+	return i.Installation.HandOver(ctx, version, os.Stderr)
+}
+
 // name is what a person calls the job.
 const name = "updater"
 
@@ -264,7 +282,7 @@ type schedule struct{ installation.Installation }
 
 func (s schedule) Enable(ctx context.Context) (string, error) {
 	note, err := services.New().Enable(ctx, service.Job{
-		Name: name, Command: []string{s.Command("afaktup"), "update"}, Every: update.Interval,
+		Name: name, Command: []string{s.ScheduledCommand(), "update"}, Every: update.Interval,
 	})
 
 	return note, errors.Join(err)

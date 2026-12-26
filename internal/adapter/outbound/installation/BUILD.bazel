@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "add.go",
         "archive.go",
+        "handover.go",
         "hidden.go",
         "installation.go",
         "links.go",
@@ -22,6 +23,7 @@ go_library(
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/driver/programs",
+        "//internal/support/process",
         "//internal/support/program",
     ],
 )

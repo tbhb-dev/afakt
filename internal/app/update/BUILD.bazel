@@ -22,6 +22,7 @@ go_test(
     name = "update_test",
     srcs = [
         "check_test.go",
+        "handover_test.go",
         "install_test.go",
         "service_test.go",
         "update_test.go",

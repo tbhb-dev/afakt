@@ -48,18 +48,34 @@ type host struct {
 	busy, verified, installed, ready bool
 	updaterReady                     bool
 	wrong                            []string // What a caller must never do.
+
+	scheduled string
+	// handOver is what the other afaktup does, while nobody holds the lock.
+	handOver func() error
+	said     []string
 }
 
+// listedRelease keeps its version when the list moves on, as a real one does.
+type listedRelease struct {
+	*host
+
+	version string
+}
+
+func (r listedRelease) Version() string { return r.version }
+
+// Newer is false without a version, so only Check itself can find that one is missing.
+func (r listedRelease) Newer(version string) bool { return version != "" && r.version > version }
+
 //nolint:ireturn // As the port does.
-func (h *host) Newest(context.Context) (update.Release, error) { return h, h.call(list) }
-func (h *host) Version() string                                { return h.listed }
+func (h *host) Newest(context.Context) (update.Release, error) {
+	return listedRelease{h, h.listed}, h.call(list)
+}
+
 func (h *host) Foreign() []string                              { return h.foreign }
 func (h *host) Clean(string)                                   { _ = h.do(clean, true, func() {}) }
 func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
 func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
-
-// Newer is false without a version, so only Check itself can find that one is missing.
-func (h *host) Newer(version string) bool { return version != "" && h.listed > version }
 
 // Has knows the listed version's folder, and those that the links lead to.
 func (h *host) Has(version string) (bool, error) {
@@ -67,6 +83,25 @@ func (h *host) Has(version string) (bool, error) {
 }
 
 func (h *host) Load() update.Record { return h.saved }
+
+func (h *host) Scheduled() (string, error) { return h.scheduled, h.call("scheduled") }
+
+func (h *host) UseScheduled(version string) error {
+	return h.do("use scheduled", h.has(version), func() { h.scheduled = version })
+}
+
+func (h *host) HandOver(_ context.Context, version string) error {
+	err := h.call("hand over to " + version)
+	if h.busy {
+		h.wrong = append(h.wrong, "a hand-over with the lock")
+	}
+
+	if err == nil {
+		err = h.handOver()
+	}
+
+	return err
+}
 
 func (h *host) Enable(context.Context) (string, error) { return "a note", h.call("enable") }
 func (h *host) Disable(context.Context) error          { return h.call("disable") }
@@ -146,7 +181,9 @@ func newHost(current, updater string) *host {
 func on(host *host) update.Updater {
 	return update.Updater{
 		Releases: host, Programs: host, Folders: host, State: host, Schedule: host,
-		Now: func() time.Time { return host.now },
+		Now:    func() time.Time { return host.now },
+		Own:    "v0",
+		Notice: func(text string) { host.said = append(host.said, text) },
 	}
 }
 

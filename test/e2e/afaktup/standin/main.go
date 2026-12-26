@@ -9,8 +9,9 @@
 // started it, few of them ran before, and it knows its version. It also needs the
 // address of the test's list, so it never reads the published one.
 //
-// A word after the version makes it play a bad release. STANDIN_LIMIT ends its
-// commands earlier than afaktup's own limit.
+// A word after the version makes it play a bad release. The ones that start with
+// "update-" touch only that command. STANDIN_LIMIT ends its commands earlier than
+// afaktup's own limit.
 package main
 
 import (
@@ -78,6 +79,18 @@ func main() {
 		}
 
 		os.Exit(1)
+	}
+
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		switch fault {
+		case "update-fails":
+			os.Exit(1)
+		case "update-hangs":
+			time.Sleep(time.Hour)
+			os.Exit(1)
+		case "update-idle": // As "idle".
+			os.Exit(0)
+		}
 	}
 
 	os.Exit(play(folder, list, version))

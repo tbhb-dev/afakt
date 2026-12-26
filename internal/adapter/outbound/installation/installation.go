@@ -119,18 +119,19 @@ func (i Installation) Clean(next string) error {
 	// Keep the named versions even if moving the home folder broke the links.
 	current, currentErr := i.Linked(Current)
 	updater, updaterErr := i.Linked(Updater)
+	scheduled, scheduledErr := i.Linked(Scheduled)
 
 	entries, err := os.ReadDir(filepath.Join(i.Root, versions))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
 
-	err = errors.Join(currentErr, updaterErr, err)
+	err = errors.Join(currentErr, updaterErr, scheduledErr, err)
 	if err != nil {
 		return fmt.Errorf("find unused versions: %w", err)
 	}
 
-	used := []string{current, updater, next}
+	used := []string{current, updater, scheduled, next}
 
 	for _, entry := range entries {
 		if entry.IsDir() && !slices.Contains(used, entry.Name()) {

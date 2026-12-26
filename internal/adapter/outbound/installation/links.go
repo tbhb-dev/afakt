@@ -11,13 +11,16 @@ import (
 	"strings"
 )
 
-// The links in the root folder. Each leads to the folder of a version. They move
-// apart from each other, so that a new afaktup can repair a broken afakt.
+// The links in the root folder. Each leads to the folder of a version. Current and
+// updater move apart from each other, so that a new afaktup can repair a broken
+// afakt. Scheduled lags behind: it's the last one that an update proved.
 const (
 	// Current is the version whose afakt runs.
 	Current = "current"
 	// Updater is the version whose afaktup runs.
 	Updater = "updater"
+	// Scheduled is the version whose afaktup the schedule starts.
+	Scheduled = "scheduled"
 )
 
 // ErrForeign reports something in the place of a command that afaktup didn't put
@@ -96,6 +99,12 @@ func (i Installation) Command(name string) string {
 	}
 
 	return ""
+}
+
+// ScheduledCommand returns the afaktup that the schedule starts. No person types
+// it.
+func (i Installation) ScheduledCommand() string {
+	return filepath.Join(i.Root, Scheduled, i.driver.Executable("afaktup"))
 }
 
 // Foreign returns the paths of the commands where something else is in the way: a

@@ -58,7 +58,10 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	notice := func(text string) { _, _ = fmt.Fprintln(stderr, text) }
 	// Only a command that needs the environment reads it.
 	connect := func() (update.Updater, error) {
-		return afaktup.New(options.Source, os.LookupEnv, notice)
+		updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+		updater.Own = options.Version
+
+		return updater, errors.Join(err)
 	}
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,

@@ -29,7 +29,7 @@ type Releases interface {
 	Newest(ctx context.Context) (Release, error)
 }
 
-// Programs are the two links to the installed versions, and the commands that lead
+// Programs are the links to the installed versions, and the commands that lead
 // through them. The caller holds the lock for a change.
 type Programs interface {
 	// Current is the version whose afakt runs, or nothing before the first install.
@@ -44,6 +44,13 @@ type Programs interface {
 	// LinkCurrent and LinkUpdater add the commands that lead through those links.
 	LinkCurrent() error
 	LinkUpdater() error
+	// Scheduled is the version whose afaktup the schedule starts, or nothing.
+	Scheduled() (string, error)
+	// UseScheduled makes version the one that the schedule starts.
+	UseScheduled(version string) error
+	// HandOver lets version's afaktup do an update, and ends it at the limit. An
+	// error means that it didn't end with 0. The caller doesn't hold the lock.
+	HandOver(ctx context.Context, version string) error
 }
 
 // Folders are the places that an installation changes.
@@ -69,6 +76,10 @@ type Updater struct {
 	State    State
 	Schedule Schedule
 	Now      func() time.Time
+	// Own is the version of the running afaktup.
+	Own string
+	// Notice tells a person something while a command runs.
+	Notice func(string)
 }
 
 // Status is what a check finds.
