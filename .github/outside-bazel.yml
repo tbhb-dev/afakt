@@ -24,6 +24,12 @@ cancel-closed.yml:
 ci.yml:
   Turn on Go coverage: Prepares the machine.
   Record the memory for a crash report: Watches the runner and checks nothing.
+  Load and analyze the workload supervisor: Retries failed downloads with bazel build --nobuild.
+  Load and analyze the second supervisor build: Retries failed downloads with bazel build --nobuild.
+  Load and analyze the pure Go supervisor: Retries failed downloads with bazel build --nobuild.
+  Load and analyze the tests: Retries failed downloads with bazel build --nobuild.
+  Load and analyze the signature test on macOS: Retries failed downloads with bazel build --nobuild.
+  Load and analyze the signature test on Windows: Retries failed downloads with bazel build --nobuild.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
   Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
@@ -42,7 +48,8 @@ ci.yml:
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Require all Go lint parts: Checks the results of the workflow's own jobs.
-  Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
+  Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.
+  Build the workload supervisor with a second Bazel server: Passes a startup option to use a separate output base.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
   Boot the kernel: Runs bazel test through with-btf-tools.sh, which fetches the BTF tools.

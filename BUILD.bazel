@@ -266,6 +266,7 @@ pytest_test(
 pytest_test(
     name = "watchdog_test",
     srcs = [
+        ".bazelrc",
         ".github/workflows/ci.yml",
         "test_watchdog.py",
     ],
@@ -994,6 +995,16 @@ sh_test(
     args = ["$(rootpath .github/fuzz.sh)"],
     data = [".github/fuzz.sh"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "fetch_retry_test",
+    size = "small",
+    srcs = [".github/fetch-retry_test.sh"],
+    data = [
+        ".github/fetch-retry.ps1",
+        ".github/fetch-retry.sh",
+    ],
 )
 
 sh_test(

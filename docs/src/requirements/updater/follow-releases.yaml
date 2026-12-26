@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maqrvtj8edd858yzrtphft9d
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: a person has turned on automatic updates
+  where: a person has turned on automatic updates and hasn't locked a version
   when: a new release appears
   system: updater
   shall: run it on this computer within 10 minutes

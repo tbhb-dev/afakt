@@ -89,6 +89,7 @@ In place of `private address`, the first one can have:
 - `shared address`, in `100.64.0.0/10`, which some private networks use
 - `special-purpose address`, for the other reserved ranges
 - `invalid address`
+- `the host's own address`
 - `address in the host's own network`
 - `address that can't be compared with the host's networks`, if afakt can't list those
 
