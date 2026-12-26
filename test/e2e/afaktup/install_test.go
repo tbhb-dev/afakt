@@ -181,6 +181,51 @@ func TestUpdateReportsRetryWait(t *testing.T) {
 	here.run(command, 1, "tries again in 5 minutes, at "+retry.Format("15:04 UTC"))
 }
 
+// An update runs with nobody there. It moves both versions, and leaves the commands
+// in ~/.local/bin as a person left them.
+func TestUpdateLeavesCommands(t *testing.T) {
+	t.Parallel()
+
+	for name, theirs := range map[string]string{"removed": "", "a file of their own": "x"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			here := newWorld(t)
+			one := here.publish()
+			here.run(here.first(), 0, one)
+
+			bin := filepath.Join(here.home, ".local", "bin")
+			afakt := filepath.Join(bin, "afakt")
+
+			err := os.Remove(afakt)
+			if theirs != "" {
+				err = errors.Join(err, os.WriteFile(afakt, []byte(theirs), 0o600))
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			next := here.publish()
+			update := here.program(filepath.Join(bin, "afaktup"), "update")
+
+			// The folder isn't on the test's PATH, and only an install says so.
+			out, err := update.CombinedOutput()
+			if err != nil || !strings.Contains(string(out), next) ||
+				strings.Contains(string(out), "PATH") {
+				t.Fatalf("update: %v, %s", err, out)
+			}
+
+			here.expect(next, next, one, next)
+
+			content, err := os.ReadFile(afakt) //nolint:gosec // The test's own file.
+			if string(content) != theirs || errors.Is(err, os.ErrNotExist) != (theirs == "") {
+				t.Errorf("afakt now has %q: %v", content, err)
+			}
+		})
+	}
+}
+
 func TestForeignFile(t *testing.T) {
 	t.Parallel()
 
