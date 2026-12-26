@@ -39,7 +39,7 @@ func (v memoryView) Read(_ context.Context, names []string) (kb.Files, error) {
 
 type plainParsers struct{}
 
-//nolint:ireturn // Parsers returns this interface.
+//nolint:ireturn // The fake returns the interface that the reader asks for.
 func (plainParsers) NewParser() Parser { return plainParsers{} }
 
 func (plainParsers) Parse(name string, source []byte) *kb.Page {

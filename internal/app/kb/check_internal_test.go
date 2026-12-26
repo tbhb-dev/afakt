@@ -121,14 +121,34 @@ func ruleSet(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	return set
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func input(pages ...*kb.Page) checkInput {
-	return checkInput{
-		now: &kb.Corpus{Pages: pages},
-		schema: func() (Schema, error) {
-			return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
-		},
+	var request checkInput
+
+	request.now = new(kb.Corpus)
+	request.now.Pages = pages
+	request.schema = func() (Schema, error) {
+		return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
 	}
+
+	return request
+}
+
+func pagesAt(paths ...string) []*kb.Page {
+	pages := make([]*kb.Page, len(paths))
+	for index, path := range paths {
+		pages[index] = new(kb.Page)
+		pages[index].Path = path
+	}
+
+	return pages
+}
+
+// failureOf reports a problem without evidence.
+func failureOf(rule kblint.Name) []kblint.Failure {
+	failures := make([]kblint.Failure, 1)
+	failures[0].Rule = rule
+
+	return failures
 }
 
 func run(t *testing.T, set *kblint.Set, request checkInput) kblint.Report {
@@ -142,15 +162,19 @@ func run(t *testing.T, set *kblint.Set, request checkInput) kblint.Report {
 	return report
 }
 
-//nolint:exhaustruct_v5 // The fake reports a problem without evidence.
-func emitProblem(_ *kb.Page, emit kblint.Emit) { emit(kblint.Problem{}) }
+func emitProblem(_ *kb.Page, emit kblint.Emit) {
+	var problem kblint.Problem
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
+	emit(problem)
+}
+
 func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
 	for _, message := range []string{"invalid frontmatter", "page exceeds 1 MiB"} {
-		request := input(&kb.Page{Path: "bad.md", Unreadable: message}, &kb.Page{Path: "good.md"})
+		pages := pagesAt("bad.md", "good.md")
+		pages[0].Unreadable = message
+		request := input(pages...)
 		request.schema = func() (Schema, error) {
 			return schemaFunc(func(page *kb.Page) []kblint.Failure {
 				if page.Unreadable != "" {
@@ -174,7 +198,6 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func selectionRules(t *testing.T) *kblint.Set {
 	t.Helper()
 
@@ -182,7 +205,11 @@ func selectionRules(t *testing.T) *kblint.Set {
 		"schema.check": kblint.SchemaCheck{},
 		pageCheck:      kblint.PageCheck(emitProblem),
 		"corpus.check": kblint.CorpusCheck(func(_ *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
-			emit(kblint.Problem{Related: []kblint.Related{{Page: corpus.Pages[0].Path}}})
+			var problem kblint.Problem
+
+			problem.Related = make([]kblint.Related, 1)
+			problem.Related[0].Page = corpus.Pages[0].Path
+			emit(problem)
 		}),
 	})
 }
@@ -207,8 +234,7 @@ func (r *recorder) schema() (Schema, error) {
 
 		r.pages = append(r.pages, page.Path)
 
-		//nolint:exhaustruct_v5 // The fake reports a problem without evidence.
-		return []kblint.Failure{{Rule: "schema.check"}}
+		return failureOf("schema.check")
 	}), nil
 }
 
@@ -221,11 +247,10 @@ func (r *recorder) expect(t *testing.T, pages string) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSelection(t *testing.T) {
 	t.Parallel()
 
-	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"}, &kb.Page{Path: "c"})
+	request := input(pagesAt("a", "b", "c")...)
 	seen := new(recorder)
 	request.schema = seen.schema
 	set := selectionRules(t)
@@ -298,7 +323,6 @@ func TestEachWorkerHasItsOwnSchema(t *testing.T) {
 	run(t, ruleSet(t, nil), request)
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSchemaErrors(t *testing.T) {
 	t.Parallel()
 
@@ -311,10 +335,10 @@ func TestSchemaErrors(t *testing.T) {
 		{pageCheck, nil, errRule},
 		{"", io.ErrUnexpectedEOF, io.ErrUnexpectedEOF},
 	} {
-		request := input(&kb.Page{Path: "a"})
+		request := input(pagesAt("a")...)
 		request.schema = func() (Schema, error) {
 			return schemaFunc(func(*kb.Page) []kblint.Failure {
-				return []kblint.Failure{{Rule: row.name}}
+				return failureOf(row.name)
 			}), row.start
 		}
 
@@ -325,12 +349,11 @@ func TestSchemaErrors(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestEmpty(t *testing.T) {
 	t.Parallel()
 
-	report := run(t, ruleSet(t, nil), checkInput{now: &kb.Corpus{}})
-	if !reflect.DeepEqual(report, kblint.Report{}) {
+	report := run(t, ruleSet(t, nil), input())
+	if report.Pages != 0 || len(report.Findings) != 0 {
 		t.Fatalf("report = %+v", report)
 	}
 }

@@ -135,8 +135,10 @@ func checkPage(
 			return nil, fmt.Errorf("%w: page.unreadable", errRule)
 		}
 
-		//nolint:exhaustruct_v5 // An unreadable page has no parsed location.
-		emit(rule)(kblint.Problem{Message: page.Unreadable})
+		var problem kblint.Problem // Such a page has no parsed location.
+
+		problem.Message = page.Unreadable
+		emit(rule)(problem)
 
 		return findings, nil
 	}

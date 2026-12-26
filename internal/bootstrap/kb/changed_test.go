@@ -83,7 +83,7 @@ func TestChangedSince(t *testing.T) {
 
 // A file can go and come back while a check runs, so each question looks again.
 //
-//nolint:paralleltest // Git configuration is isolated through the environment.
+//nolint:paralleltest // The temporary repository needs its own Git environment variables.
 func TestDeleteAndRecreateDuringCheck(t *testing.T) {
 	const page = docs + "again/page.md"
 

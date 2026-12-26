@@ -20,7 +20,7 @@ type countedSchema struct {
 	_ byte // Gives each schema its own address.
 }
 
-//nolint:ireturn // Schemas returns this interface.
+//nolint:ireturn // A fake compiler returns what the interface Schemas promises.
 func (countingSchemas) Compile(kb.Files, *kblint.Set) (Schema, error) {
 	return new(countedSchema), nil
 }

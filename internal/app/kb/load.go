@@ -128,7 +128,7 @@ func (r *Reader) loadCurrentRaw(ctx context.Context, root, tree string) *rawCorp
 func (r *Reader) validateSelection(
 	ctx context.Context, root, tree string, now *kb.Corpus, names []string,
 ) error {
-	var ancestor View
+	past := ancestor{sources: r.sources, root: root, view: nil}
 
 	for _, name := range names {
 		if now.At(name) != nil {
@@ -141,18 +141,9 @@ func (r *Reader) validateSelection(
 
 		// A deleted page can still be the target of findings from surviving pages.
 		// Git only needs to tell us whether that path existed.
-		if ancestor == nil {
-			var err error
-
-			ancestor, err = r.openAncestor(ctx, root)
-			if err != nil {
-				return fmt.Errorf("look up %q in ancestor: %w", name, err)
-			}
-		}
-
-		exists, err := ancestor.Has(ctx, name)
+		exists, err := past.has(ctx, name)
 		if err != nil {
-			return fmt.Errorf("look up %q: %w", name, err)
+			return err
 		}
 
 		if !exists {
@@ -163,18 +154,41 @@ func (r *Reader) validateSelection(
 	return nil
 }
 
-//nolint:ireturn // Sources.Open returns the view.
-func (r *Reader) openAncestor(ctx context.Context, root string) (View, error) {
-	merge, err := r.sources.MergeBase(ctx, root, "origin/main")
-	if err != nil {
-		return nil, fmt.Errorf("resolve ancestor: %w", err)
+// ancestor is the commit where the branch split from origin/main. Its view opens
+// with the first question.
+type ancestor struct {
+	sources Sources
+	root    string
+	view    View
+}
+
+func (a *ancestor) has(ctx context.Context, name string) (bool, error) {
+	if a.view == nil {
+		err := a.open(ctx)
+		if err != nil {
+			return false, fmt.Errorf("look up %q in ancestor: %w", name, err)
+		}
 	}
 
-	ancestor, err := r.sources.Open(ctx, kb.ViewSpec{
-		Root: root, Commit: merge, Kind: kb.CommitView,
+	exists, err := a.view.Has(ctx, name)
+	if err != nil {
+		return false, fmt.Errorf("look up %q: %w", name, err)
+	}
+
+	return exists, nil
+}
+
+func (a *ancestor) open(ctx context.Context) error {
+	merge, err := a.sources.MergeBase(ctx, a.root, "origin/main")
+	if err != nil {
+		return fmt.Errorf("resolve ancestor: %w", err)
+	}
+
+	a.view, err = a.sources.Open(ctx, kb.ViewSpec{
+		Root: a.root, Commit: merge, Kind: kb.CommitView,
 	})
 
-	return ancestor, errors.Join(err)
+	return errors.Join(err)
 }
 
 func readCorpus(ctx context.Context, view View) *rawCorpus {

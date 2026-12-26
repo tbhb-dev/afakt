@@ -14,7 +14,7 @@ import (
 
 // The answer comes from the commit, whatever the index and the disk have now.
 //
-//nolint:paralleltest // Git configuration is isolated through the environment.
+//nolint:paralleltest // The commit comes from Git with settings in environment variables.
 func TestAssemblePinnedDespiteWorktree(t *testing.T) {
 	root := repository(t)
 	writeSchemas(t, root)
