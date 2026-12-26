@@ -74,6 +74,8 @@ Network
 Model
 : With `--llm-profile`, each command gets the variables for its provider. For Claude Code (`NAME`), `ANTHROPIC_BASE_URL` is `https://llm.afakt.internal`, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. For Codex (`codex:NAME`), `CODEX_CA_CERTIFICATE` names that certificate, and the agents' image supplies Codex's settings and inert sign-in file. For `agy` (`agy:NAME`), `CLOUD_CODE_URL` is `https://llm.afakt.internal`, `USER_INFO_OVERRIDE_URL` is that address with `/oauth2/v2/userinfo`, and `AGY_CA_CERT` names the same certificate. The agents' image supplies `agy`'s settings and placeholder sign-in. The credential stays on the Mac, and only model requests go through the server: connections to public addresses also work while it's stopped.
 
+  With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
+
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. It stays `exited`, with its exit status, after a restart of the Mac.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.

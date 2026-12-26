@@ -30,12 +30,12 @@ type workload struct {
 
 // start runs a proxy. It has to be called in a bubble, which then fails a test
 // that leaves a goroutine behind.
-func start(t *testing.T, server link) workload {
+func start(t *testing.T, server link, localTokenHosts ...string) workload {
 	t.Helper()
 
-	authority, roots := newCA(t)
+	authority, roots := newCA(t, localTokenHosts...)
 
-	proxy, err := llmproxy.New(authority, server)
+	proxy, err := llmproxy.New(authority, server, localTokenHosts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,13 @@ func start(t *testing.T, server link) workload {
 func (w workload) connect(t *testing.T) *llmproxy.Tunnel {
 	t.Helper()
 
-	conn, err := w.proxy.Connect(t.Context(), llmproxy.Name, 443)
+	return w.connectHost(t, llmproxy.Name)
+}
+
+func (w workload) connectHost(t *testing.T, name string) *llmproxy.Tunnel {
+	t.Helper()
+
+	conn, err := w.proxy.Connect(t.Context(), name, 443)
 	if err != nil {
 		t.Fatal(err)
 	}

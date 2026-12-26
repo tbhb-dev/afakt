@@ -52,6 +52,10 @@ func names() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.Just(llmproxy.Name),
 		rapid.SampledFrom([]string{
+			llmproxy.AgyTokenHost, "oauth2.googleapis.com.",
+			"OAUTH2.GOOGLEAPIS.COM", "OAUTH2.GOOGLEAPIS.COM.",
+		}),
+		rapid.SampledFrom([]string{
 			"", "llm.afakt.internal.", "LLM.AFAKT.INTERNAL", ".llm.afakt.internal",
 			"llm.afakt.internal:443", "llm.afakt.internal\x00", " llm.afakt.internal",
 			"llm.afakt.internal.evil.example", "afakt.internal", "api.afakt.internal",
@@ -74,43 +78,60 @@ func names() *rapid.Generator[string] {
 func TestDialTargets(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(run *rapid.T) {
-		name := names().Draw(run, "name")
-		port := rapid.OneOf(rapid.Just(uint16(443)), rapid.Uint16()).Draw(run, "port")
-		busy, reached := rapid.Bool().Draw(run, "busy"), false
-		model := name == "llm.afakt.internal" && port == 443
+	rapid.Check(t, checkDialTarget)
+}
 
-		var answer, reason error // the proxy's, and the one in the log
+func checkDialTarget(run *rapid.T) {
+	name := names().Draw(run, "name")
+	port := rapid.OneOf(rapid.Just(uint16(443)), rapid.Uint16()).Draw(run, "port")
+	agy, busy := rapid.Bool().Draw(run, "agy"), rapid.Bool().Draw(run, "busy")
+	model, outside, reason := wantDialTarget(name, port, agy, busy)
 
-		if busy {
-			answer, reason = llmproxy.ErrBusy, llmproxy.ErrBusy
-		}
+	reached, delegated := false, false
 
-		if !model {
-			reason = net.ErrClosed
-		}
+	dialer, logs := recorded(func(string, uint16) error {
+		reached = true
 
-		dialer, logs := recorded(func(string, uint16) error {
-			reached = true
-
-			return answer
-		})
-
-		dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
-			return nil, net.ErrClosed
-		}
-
-		conn, err := dialer.Dial(t.Context(), name, port)
-		if reached != model || (conn == nil) != (reason != nil) || (err == nil) != (reason == nil) {
-			run.Fatalf("got %v, %v, and reached the proxy: %t", conn, err, reached)
-		}
-
-		// The same text each time, so the caller learns nothing from it.
-		if reason != nil && (err.Error() != errRefused.Error() ||
-			!strings.Contains(logs.String(), reason.Error())) {
-			run.Fatalf("got %v and the log %s, want %v", err, logs, reason)
-		}
+		return reason
 	})
+
+	if agy {
+		dialer.localTokenHosts = []string{llmproxy.AgyTokenHost}
+	}
+
+	dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
+		delegated = true
+
+		return nil, net.ErrClosed
+	}
+
+	conn, err := dialer.Dial(run.Context(), name, port)
+	if reached != model || delegated != outside ||
+		(conn == nil) != (reason != nil) || (err == nil) != (reason == nil) {
+		run.Fatalf("got %v, %v, proxy=%t, outside=%t", conn, err, reached, delegated)
+	}
+
+	// The same text each time, so the caller learns nothing from it.
+	if reason != nil && (err.Error() != errRefused.Error() ||
+		!strings.Contains(logs.String(), reason.Error())) {
+		run.Fatalf("got %v and the log %s, want %v", err, logs, reason)
+	}
+}
+
+func wantDialTarget(name string, port uint16, agy, busy bool) (bool, bool, error) {
+	model := (name == llmproxy.Name || agy && name == llmproxy.AgyTokenHost) && port == 443
+	reserved := agy && strings.EqualFold(strings.TrimSuffix(name, "."), llmproxy.AgyTokenHost)
+
+	switch {
+	case model && busy:
+		return true, false, llmproxy.ErrBusy
+	case model:
+		return true, false, nil
+	case reserved:
+		return false, false, llmproxy.ErrTarget
+	default:
+		return false, true, net.ErrClosed
+	}
 }
 
 func TestLocalEgress(t *testing.T) {
