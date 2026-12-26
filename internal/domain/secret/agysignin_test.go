@@ -86,6 +86,12 @@ func TestParseAgySignIn(t *testing.T) {
 			run.Fatal("renewal must start below four minutes")
 		}
 	})
+
+	// The draws above can miss an empty token.
+	const empty = `{"token":{"refresh_token":"r","expiry":"2026-12-25T16:34:31Z"},"unified":true}`
+	if _, err := secret.ParseAgySignIn([]byte(empty)); !errors.Is(err, secret.ErrInvalidSignIn) {
+		t.Errorf("an empty token: %v", err)
+	}
 }
 
 func TestAgySignInStaysHidden(t *testing.T) {
