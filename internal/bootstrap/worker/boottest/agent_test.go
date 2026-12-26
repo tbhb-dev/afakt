@@ -135,7 +135,6 @@ func TestAgentWorker(t *testing.T) {
 				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
 			}
 			defer busy.Add(-1)
-
 			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
 
 			_, outErr := io.WriteString(out, name)
