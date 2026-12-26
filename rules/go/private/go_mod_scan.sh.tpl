@@ -11,18 +11,13 @@ set -euo pipefail
 root=$(pwd -P)
 go="$root/@@GO@@"
 gomodscan="$root/"@@GOMODSCAN@@
-manifest=@@MANIFEST@@
+sources="$root/"@@SOURCES@@
 proxy="$root/"@@PROXY@@
 
 work="$TEST_TMPDIR/work"
 mod="$work/mod"
 mkdir -p "$mod" "$work/home"
-# Real copies: the go command reads the module tree and Bazel's runfiles are
-# symlinks.
-while IFS=$'\t' read -r src dest; do
-  mkdir -p "$mod/$(dirname "$dest")"
-  cp "$src" "$mod/$dest"
-done <"$manifest"
+cp -RL "$sources/." "$work"
 
 goroot=$(dirname "$(dirname "$go")")
 export GOROOT=$goroot

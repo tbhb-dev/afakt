@@ -28,14 +28,14 @@ echo "$*" >>"$DIR/requests"
 cat "$DIR/registry/${BASH_REMATCH[1]}"
 ! grep -q '"status"' "$DIR/registry/${BASH_REMATCH[1]}"
 STUB
-# cosign verifies only what `signed` recorded, for the demanded signer.
+# cosign verifies only what `signed` recorded, by the signer in the request.
 cat >bin/cosign <<'STUB'
 #!/usr/bin/env bash
 set -eu
 [[ $1 == verify && $2 == --certificate-identity && $4 == --certificate-oidc-issuer ]]
 [[ $3 == https://github.com/tbhb-dev/afakt/.github/workflows/base-images.yml@refs/heads/main ]]
 [[ $5 == https://token.actions.githubusercontent.com && $6 == --certificate-github-workflow-sha ]]
-grep -qxF "$8 $7" "$DIR/signatures"
+grep -qxF "$8 $7 $3" "$DIR/signatures"
 STUB
 chmod +x bin/gh bin/cosign
 
@@ -55,13 +55,15 @@ v1=v0.1.0-dev.1_${c1:0:7} v2=v0.1.0-dev.2_${c2:0:7} v3=v0.1.0-dev.3_${c3:0:7}
 digest() {
   local arch=64
   [[ $1 == amd64 ]] || arch=a6
+  [[ $1 != hyperv-amd64 ]] || arch=b6
   printf 'sha256:%s%062d' "$arch" "$2"
 }
-# signed ARCH N COMMIT: base-images.yml signed that build at the commit.
+workflows=https://github.com/tbhb-dev/afakt/.github/workflows
+# signed ARCH N COMMIT [WORKFLOW]: the workflow signed that build at the commit.
 signed() {
   local ref
   ref=ghcr.io/tbhb-dev/afakt-vm-base-$1@$(digest "$1" "$2")
-  echo "$ref $3" >>"$dir/signatures"
+  echo "$ref $3 $workflows/${4:-base-images.yml}@refs/heads/main" >>"$dir/signatures"
 }
 # version ARCH N TAG...: an entry of the version list.
 version() {
@@ -167,11 +169,12 @@ pins "# A comment." "" "$header" "$amd64" "$arm64"
 "$script" check "$dir/images.txt"
 [[ ! -s $dir/requests ]]
 
+command=check
 # rejects NAME MESSAGE LINE...
 rejects() {
   case_name=$1
   pins "${@:3}"
-  refuses "$2" check "$dir/images.txt"
+  refuses "$2" "$command" "$dir/images.txt"
 }
 rejects "a mixed pair" "No valid signature for .*arm64" "$header" "$amd64" "${arm64%@*}@$(digest arm64 3)"
 rejects "another build's label" "No valid signature for .*amd64" "# version: $v3" "$amd64" "$arm64"
@@ -194,6 +197,21 @@ rejects "two amd64 pins" "isn't the one pin" "$header" "$amd64" "$amd64" "$arm64
 rejects "another repository" "isn't the one pin" "$header" "$amd64" "${arm64/tbhb-dev/other}"
 rejects "a short digest" "isn't the one pin" "$header" "$amd64" "${arm64%?}"
 rejects "a tag beside the digest" "isn't the one pin" "$header" "$amd64" "${arm64/@/:$v2@}"
+hyperv=ghcr.io/tbhb-dev/afakt-vm-base-hyperv-amd64@$(digest hyperv-amd64 2)
+rejects "a Hyper-V pin beside the pair" "isn't the one pin" "$header" "$amd64" "$arm64" "$hyperv"
 case_name="no pin file"
 refuses "No pin file" check "$dir/absent"
+
+command=check-hyperv
+signed hyperv-amd64 2 "$c2"
+case_name="a signed Hyper-V pin"
+pins "# A comment." "$header" "$hyperv"
+"$script" check-hyperv "$dir/images.txt"
+signed hyperv-amd64 3 "$c3" other.yml
+rejects "a wrong signer" "No valid signature for .*hyperv-amd64" \
+  "# version: $v3" "${hyperv%@*}@$(digest hyperv-amd64 3)"
+rejects "a second pin" "isn't the one pin" "$header" "$hyperv" "$hyperv"
+rejects "a pin of another image" "isn't the one pin" "$header" "$amd64"
+rejects "no version of the Hyper-V image" "needs a version line" "$hyperv"
+rejects "no Hyper-V pin" "needs a version line and a pin for hyperv-amd64" "$header"
 echo 'vm-images: every case matched'

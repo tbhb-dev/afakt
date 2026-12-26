@@ -8,6 +8,7 @@ package releasetest
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
@@ -38,6 +39,8 @@ type Site struct {
 	Authority []byte
 	// Age is how long ago Publish signs the list.
 	Age time.Duration
+	// Version overrides the generated release version when set.
+	Version string
 
 	folder string
 	key    ed25519.PrivateKey
@@ -70,7 +73,7 @@ func New(tb testing.TB) *Site {
 	return &Site{
 		Registry: vmimagetest.New(tb), List: server.URL, Root: root,
 		Authority: pem.EncodeToMemory(&certificate),
-		folder:    folder, key: key, last: 0, Age: 0,
+		folder:    folder, key: key, last: 0, Age: 0, Version: "",
 	}
 }
 
@@ -83,7 +86,9 @@ func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) rele
 	tb.Helper()
 
 	release := releaselist.Release{
-		Version: s.Next(), Sequence: s.last + 1, Commit: fmt.Sprintf("%040x", s.last+1),
+		Version:  cmp.Or(s.Version, s.Next()),
+		Sequence: s.last + 1,
+		Commit:   fmt.Sprintf("%040x", s.last+1),
 		Identity: "x", Platforms: map[string]releaselist.Platform{},
 	}
 	s.last++

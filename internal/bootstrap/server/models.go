@@ -56,11 +56,12 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 // roots, it trusts the system's.
 func newGateway(
 	log *slog.Logger, profiles *llmprofiles.Service, dial llmupstream.Dial, roots *x509.CertPool,
+	renewer llmgateway.Renewer,
 ) *llmgateway.Gateway {
 	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
 		providerTimeout(faults.LogReporter{Log: log}))
 
-	return llmgateway.NewGateway(profiles, forwarder, defaultProject)
+	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
 }
 
 func providerTimeout(reporter faults.Reporter) func(context.Context) {

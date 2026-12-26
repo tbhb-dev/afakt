@@ -14,7 +14,7 @@ load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -76,6 +76,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":all_files"],
     top_level_dirs = [
+        ".afakt",
         ".agents",
         ".claude",
         ".codex",
@@ -276,6 +277,8 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/actions/ci-conclusion/action.yml",
+        ".github/choose-jobs.sh",
         ".github/release/bundle.py",
         ".github/release/latest-build.sh",
         ".github/release/push-built.sh",
@@ -436,6 +439,7 @@ pytest_test(
         ".github/release/prune_bases.py",
         ".github/release/test_prune_bases.py",
         "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
+        "//internal/adapter/outbound/vmimage:hyperv/images.txt",
         "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = [".github/release/test_prune_bases.py"],
@@ -682,6 +686,7 @@ test_suite(
         "@afakt_rules_astro//tests:package_tests",
         "@afakt_rules_d2//:package_tests",
         "@afakt_rules_d2//tests:package_tests",
+        "@afakt_rules_design//:package_tests",
         "@afakt_rules_go//:package_tests",
         "@afakt_rules_go//private/driver:package_tests",
         "@afakt_rules_go//private/gobco:package_tests",
@@ -831,6 +836,8 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
+    report_part = int(LINT_PART or "0"),
+    report_parts = 4 if LINT_PART else 1,
 )
 
 # Refuses Go code that goes around internal/support/faults. It reads the files of
@@ -877,8 +884,8 @@ vale_test(
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
-    # Vale reads up to four files at a time.
-    tags = ["cpu:4"],
+    # Match the processor limit in the Vale runner.
+    tags = ["cpu:2"],
 )
 
 vale_sync(
@@ -948,6 +955,24 @@ sh_test(
     srcs = [".github/lint-packages_test.sh"],
     args = ["$(rootpath .github/lint-packages.sh)"],
     data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
+    name = "workload_setup_test",
+    size = "small",
+    srcs = [".afakt/setup_test.sh"],
+    args = [
+        "$(rootpath .afakt/setup.sh)",
+        "$(rootpath .pre-commit-config.yaml)",
+    ],
+    data = [
+        ".afakt/setup.sh",
+        ".pre-commit-config.yaml",
+    ],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],

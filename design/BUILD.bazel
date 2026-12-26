@@ -8,16 +8,18 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
 # gazelle:exclude agent-use
+# gazelle:exclude testdata
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
-load("@afakt_rules_typescript//:defs.bzl", "biome_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
-repo_files()
+# testdata holds imports that //design:boundaries_rules_test wants refused.
+repo_files(exclude = ["testdata/**"])
 
 exports_files(["package.json"])
 
@@ -36,15 +38,6 @@ js_library(
 )
 
 npm_link_all_packages(name = "node_modules")
-
-SOURCES = [
-    "//design/packages/tokens:editor_extension",
-    ":site_files",
-    "//design/packages/tokens:tokens.css",
-    "//design/packages/tokens:values.mjs",
-    "//design/packages/ui/line-overview:layout.json",
-    ":node_modules",
-]
 
 GENERATED = [
     "//design/packages/tokens:generate",
@@ -83,11 +76,11 @@ js_test(
     entry_point = "docs.test.mjs",
 )
 
-js_test(
-    name = "typecheck",
-    chdir = "design",
-    data = SOURCES,
-    entry_point = "typecheck.mjs",
+tsc_test(
+    name = "tsc_test",
+    srcs = [":repo_files"] + GENERATED,
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
 )
 
 biome_test(
@@ -113,14 +106,29 @@ ts_config(
     deps = [":node_modules/vite"],
 )
 
-js_test(
+depcruise_test(
     name = "boundaries_test",
-    chdir = "design",
-    data = [
-        "forbidden.ts.fixture",
-        ":site_files",
+    srcs = [":repo_files"] + GENERATED,
+    dirs = [
+        "docs",
+        "packages",
+        "storybook",
     ],
-    entry_point = "boundaries.mjs",
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
+)
+
+# Each rule of .dependency-cruiser.cjs still refuses its planted imports.
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    srcs = ["tsconfig.json"],
+    cases = {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/deep-import": "package-name-alone",
+        "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/tokens-imports-ui": "no-cycle",
+    },
 )
 
 js_test(

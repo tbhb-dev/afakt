@@ -32,6 +32,7 @@ go_test(
     deps = [
         ":afaktup",
         "//internal/adapter/outbound/releasetest",
+        "//internal/app/update",
         "//internal/bootstrap/afaktup",
     ],
 )

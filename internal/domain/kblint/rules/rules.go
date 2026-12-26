@@ -25,7 +25,7 @@ const (
 
 // All returns the built-in error rules.
 //
-//nolint:exhaustruct_v5 // These rules use the default applicability and guidance fields.
+//nolint:exhaustruct_v5 // Unset Missing keeps these findings at error level.
 func All() []kblint.Rule {
 	return append(schemaRules(), []kblint.Rule{
 		{

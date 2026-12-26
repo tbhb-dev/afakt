@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtv3fac9rmfehfa7vax2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives an LLM profile another secret
+  system: server
+  shall: use the new secret from the next model request on, also for running workloads
+x-afakt-reason: Agents can then go on after a sign-in has ended, without a new workload.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  running-workload:
+    method: test
+    level: whole
+    shows: The provider refuses the secret of a running workload. A person gives the profile another one, and the next model request from that workload works.
+  answer-in-progress:
+    method: test
+    level: part
+    shows: An answer that has already started goes on to its end.

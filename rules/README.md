@@ -19,13 +19,14 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
 | Astro | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
 | D2 | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
+| Design | `@afakt_rules_design//:defs.bzl` | Use `elk_layout` to generate routes with the Eclipse Layout Kernel. |
 | Structurizr | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
 | Go | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
 | Playwright | `@afakt_rules_playwright//:defs.bzl` | Test pages in the pinned Chromium with `playwright_js_test`. Rules can use `@afakt_rules_playwright//:chromium` directly. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
 | Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs and generate CSS, resolved values, and standalone resolvers. |
-| TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
+| TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. Check import boundaries with `depcruise_test`, and that their rules still match with `depcruise_rules_test`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 
@@ -124,7 +125,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when it has more alerts than its number. With fewer, the test passes and says which line can change. The list only has numbers. A new alert passes when the same change fixes an old one on that page.
 
-`vale_test` gives Vale a folder with the files that `include` matches, because Vale reads only the files of a folder in parallel. It reads up to four at a time, so give a `vale_test` for a large tree the tag `cpu:4`. Vale leaves out some folders, such as `node_modules`. The test fails when that hides a matched file.
+`vale_test` gives Vale a folder with the files that `include` matches, because Vale reads only the files of a folder in parallel. The runner limits Vale to two processors, so give a `vale_test` for a large tree the tag `cpu:2`. Vale leaves out some folders, such as `node_modules`. The test fails when that hides a matched file.
 
 Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
 

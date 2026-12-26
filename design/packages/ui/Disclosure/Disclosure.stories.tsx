@@ -3,6 +3,7 @@ import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsRelease as release } from '@afakt/fixtures'
 import { Example, activate } from '@afakt/fixtures'
 import React from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { Disclosure } from './Disclosure'
@@ -29,7 +30,14 @@ export const Closed = () => (
     </Disclosure>
   </Example>
 )
-export const Open = { render: () => <Closed />, play: activate('.designed summary') }
+export const Open = {
+  render: Closed,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const summary = within(canvasElement).getByText(/Registry response/)
+    await userEvent.click(summary)
+    await expect(summary.closest('details')?.open).toBe(true)
+  },
+}
 const NoAttempts = () => (
   <Example>
     <Disclosure reason="SG-184 is waiting for review." summary="SG-184 · Previous attempts">
