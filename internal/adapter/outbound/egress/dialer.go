@@ -22,24 +22,11 @@ import (
 var errNoAddress = errors.New("the name has no address")
 
 const (
-	// The names in internalZone belong to afakt, and are never resolved.
-	internalZone = "afakt.internal"
-	modelName    = "llm." + internalZone
-	modelPort    = 443
 	// defaultTimeout is for the resolution and all attempts together.
 	defaultTimeout = 10 * time.Second
 	// minAttempt is the shortest share of one attempt, while that much is left.
 	minAttempt = 2 * time.Second
 )
-
-// Conn is a connection for a tunnel. CloseWrite ends what it sends.
-type Conn interface {
-	net.Conn
-	CloseWrite() error
-}
-
-// ModelDial connects to the model proxy.
-type ModelDial func(ctx context.Context, name string, port uint16) (Conn, error)
 
 // Resolver looks up the addresses of a name, as a *net.Resolver does.
 type Resolver interface {
@@ -50,8 +37,6 @@ type Resolver interface {
 type Config struct {
 	// Policy checks each address. nil means NewPolicy(nil).
 	Policy *Policy
-	// Model connects llm.afakt.internal. Without it, that name is refused.
-	Model ModelDial
 	// Resolver resolves the names outside afakt.internal. nil means net.DefaultResolver.
 	Resolver Resolver
 	// Timeout is for the resolution and all attempts together. Zero means 10 seconds.
@@ -65,7 +50,7 @@ type Dialer struct {
 	// check and connect are fields, so that a test of this package can connect
 	// to loopback, or stop before a packet leaves the host.
 	check   func(netip.AddrPort) error
-	connect func(context.Context, netip.AddrPort) (Conn, error)
+	connect func(context.Context, netip.AddrPort) (*net.TCPConn, error)
 }
 
 // New returns a Dialer.
@@ -89,17 +74,19 @@ func New(config Config) *Dialer {
 // [network.ErrInvalidTarget], wrapped, for a target without a clear form, and
 // [network.ErrDenied] for one that a workload may not connect to. A name is
 // resolved once, and one refused address in the answer refuses the name. The
-// connection is a *net.TCPConn, except for the one that Config.Model returns.
-//
-//nolint:ireturn // Config.Model returns its own type.
-func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (Conn, error) {
+// connection is a *net.TCPConn.
+func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	host, ok := canonical(name)
 	if !ok || port == 0 {
 		return nil, fmt.Errorf("%w: %q port %d", network.ErrInvalidTarget, name, port)
 	}
 
-	if host == internalZone || strings.HasSuffix(host, "."+internalZone) {
-		return d.internal(ctx, host, port)
+	if host == network.Zone || strings.HasSuffix(host, "."+network.Zone) {
+		return nil, fmt.Errorf("%w: %s port %d is an internal name", network.ErrDenied, host, port)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, d.config.Timeout)
@@ -110,7 +97,12 @@ func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (Conn, erro
 		return nil, err
 	}
 
-	return d.connectAny(ctx, addrs, port)
+	conn, err := d.connectAny(ctx, addrs, port)
+	if err != nil {
+		return nil, err
+	}
+
+	return conn, nil
 }
 
 // canonical returns name in lower case without one final dot, and reports
@@ -120,15 +112,6 @@ func canonical(name string) (string, bool) {
 	bad := strings.ContainsFunc(name, func(r rune) bool { return r == '%' || unicode.IsSpace(r) })
 
 	return name, !bad && !slices.Contains(strings.Split(name, "."), "")
-}
-
-//nolint:ireturn // The result of Config.Model.
-func (d *Dialer) internal(ctx context.Context, host string, port uint16) (Conn, error) {
-	if host != modelName || port != modelPort || d.config.Model == nil {
-		return nil, fmt.Errorf("%w: %s port %d is an internal name", network.ErrDenied, host, port)
-	}
-
-	return d.config.Model(ctx, host, port)
 }
 
 // resolve returns the addresses of host, only if the policy allows every one.
@@ -156,9 +139,9 @@ func (d *Dialer) resolve(ctx context.Context, host string, port uint16) ([]netip
 // connectAny tries one address after the other. Each attempt has a share of the
 // time that's left, as in net.Dialer, so that an address that never answers
 // leaves time for the next one.
-//
-//nolint:ireturn // As Dial.
-func (d *Dialer) connectAny(ctx context.Context, addrs []netip.Addr, port uint16) (Conn, error) {
+func (d *Dialer) connectAny(
+	ctx context.Context, addrs []netip.Addr, port uint16,
+) (*net.TCPConn, error) {
 	deadline, _ := ctx.Deadline()
 
 	failure := errNoAddress // the result for an empty list
@@ -186,8 +169,7 @@ func (d *Dialer) connectAny(ctx context.Context, addrs []netip.Addr, port uint16
 	return nil, failure
 }
 
-//nolint:ireturn // The type of the connect field.
-func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (Conn, error) {
+func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (*net.TCPConn, error) {
 	//nolint:forbidigo // A workload's own traffic, which has no faults to report.
 	dialer := new(net.Dialer)
 	dialer.ControlContext = d.control

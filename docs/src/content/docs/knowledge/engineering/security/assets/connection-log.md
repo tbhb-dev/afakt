@@ -15,10 +15,10 @@ x-afakt-values:
     file: internal/adapter/supervisor/modellog.go
     code: "maxModelLog = 10 << 20"
   - text: 10 minutes
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "linePeriod = 10 * time.Minute"
   - text: 100 lines
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "maxLines   = 100"
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go

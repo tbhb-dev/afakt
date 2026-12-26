@@ -116,6 +116,7 @@ components:
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_secrets: {in: internal/app/secrets}
   app_update: {in: internal/app/update}
+  app_supervisor: {in: internal/app/supervisor}
   app_workload: {in: internal/app/workload}
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
@@ -398,6 +399,7 @@ deps:
     canUse: [rapid]
   app_secrets: {mayDependOn: [domain_port, domain_secret, app_secrets, s_safego, out_secretstoretest], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
+  app_supervisor: {mayDependOn: [app_supervisor, domain_network], canUse: [rapid]}
   app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
@@ -407,7 +409,8 @@ deps:
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor:
-    mayDependOn: [supervisor, control, in_guestconn, s_guestconn, s_wire, api_guest]
+    mayDependOn: [supervisor, control, in_guestconn, domain_llmprofile, domain_network, domain_port, s_guestconn,
+                  s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
@@ -417,8 +420,8 @@ deps:
     mayDependOn: [in_httpapi, s_process, s_wirecheck, domain_agentrun, domain_llmprofile, domain_port, domain_secret,
                   domain_typeid, domain_workload, app_secrets, api_server]
     canUse: [rapid]
-  in_llmproxy: {mayDependOn: [in_llmproxy, domain_port, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain_network, domain_port, s_httphead], canUse: [rapid]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, domain_workload, s_guestconn, s_wirecheck, s_guestrules, api_guest]
@@ -693,10 +696,9 @@ deps:
     mayDependOn: [app_update, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
-    mayDependOn: [api_guest, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
+    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
-                  supervisor, s_faults,
-                  s_guestconn, s_process, s_program]
+                  supervisor, s_faults, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain_watchdog, drv_files, drv_files_host, out_stackdump, s_process]}
   boot_localworkload:

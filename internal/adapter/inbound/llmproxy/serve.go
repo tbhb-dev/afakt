@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
@@ -52,7 +53,7 @@ type connection struct {
 // It limits the wait for a request, its head, and each write of an answer.
 // Limits on an upload and on the start of an answer are the server's job.
 func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
-	serveConn(ctx, conn, Name, link, false)
+	serveConn(ctx, conn, network.ModelName, link, false)
 }
 
 func serveConn(
@@ -155,7 +156,7 @@ func (c *connection) forward(ctx context.Context, head httphead.Head) bool {
 		_ = sink.CloseWithError(err)
 	})
 
-	response, err := c.link.Send(ctx, Name, message)
+	response, err := c.link.Send(ctx, network.ModelName, message)
 	if err != nil {
 		c.refuseSend(head.Method, err, bad.Load())
 
