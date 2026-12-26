@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -123,7 +124,13 @@ func (w *world) waits(current, updater string) {
 
 	downloads := len(w.site.Downloads())
 
-	w.update(1, "waiting after a failed update")
+	said := w.update(1, `("afaktup install" tries now): last update failed`)
+
+	ok, _ := regexp.MatchString(`tries again in [1-9]\d* minutes?, at \d\d:\d\d [A-Z0-9+-]+`, said)
+	if !ok {
+		w.Errorf("wait message %q", said)
+	}
+
 	w.started("afaktup-update")
 	w.links(current, updater)
 
@@ -166,13 +173,12 @@ func TestStoppedRuns(t *testing.T) {
 	const killed = -1 // The exit status after a signal.
 
 	for name, test := range map[string]struct {
-		fault string
-		stop  func(path string, updater <-chan *os.Process, req *http.Request) // In the download.
-		shell string
-		code  int
-		want  string
-		moved bool // The stopped run moved current.
-		left  bool // It left files in staging.
+		fault       string
+		stop        func(path string, updater <-chan *os.Process, req *http.Request) // In the download.
+		shell       string
+		code        int
+		want        string
+		moved, left bool // The stopped run moved current, or left files in staging.
 	}{
 		"killed_in_the_download":       {"", kill, "", killed, "", false, true},
 		"killed_before_the_first_link": {"afakt kill", nil, "", killed, "", false, false},
@@ -184,8 +190,7 @@ func TestStoppedRuns(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			started := make(chan *os.Process, 1)
-			here := newWorld(t)
+			here, started := newWorld(t), make(chan *os.Process, 1)
 			stopNext := here.stopOnce(func(req *http.Request) {
 				test.stop(filepath.Join(here.root, "staging", "bundle"), started, req)
 			})
@@ -301,8 +306,7 @@ func TestChangedArchive(t *testing.T) {
 
 	var change atomic.Bool
 
-	digests := make(chan string, 1) // What the error has to say.
-	here := newWorld(t)
+	here, digests := newWorld(t), make(chan string, 1) // What the error has to say.
 	here.onBundle(func(writer http.ResponseWriter, _ *http.Request, content []byte) bool {
 		if !change.CompareAndSwap(true, false) {
 			return false

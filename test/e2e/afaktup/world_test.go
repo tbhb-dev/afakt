@@ -241,9 +241,7 @@ func (w *world) waitingUpdate(version string) func() {
 func (w *world) endWait() {
 	w.Helper()
 
-	record := map[string]any{}
-
-	path := filepath.Join(w.root, "state", "last-run.json")
+	record, path := map[string]any{}, filepath.Join(w.root, "state", "last-run.json")
 
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err == nil {
