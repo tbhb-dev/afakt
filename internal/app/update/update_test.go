@@ -91,13 +91,10 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	hit := slices.Contains(host.calls, host.failAt)
 	worked := slices.Contains(host.calls, clean)
-	verified, downloaded := slices.Contains(host.calls, verify), slices.Contains(host.calls, download)
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
-		len(host.wrong) > 0 ||
-		worked && (verified != downloads(&before, want) ||
-			downloaded != (verified && host.failAt != verify)):
+		len(host.wrong) > 0 || worked && wrongDownload(host, &before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
@@ -128,6 +125,15 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 	}
 
 	return want
+}
+
+// wrongDownload reports whether a run that worked checked a release that it
+// didn't need, or left out one that it did, or didn't download what passed.
+func wrongDownload(after, before *host, record update.Record) bool {
+	verified := slices.Contains(after.calls, verify)
+
+	return verified != downloads(before, record) ||
+		slices.Contains(after.calls, download) != (verified && after.failAt != verify)
 }
 
 func downloads(before *host, record update.Record) bool {

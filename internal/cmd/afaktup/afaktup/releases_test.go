@@ -192,6 +192,7 @@ func commandEndsAtLimit(t *testing.T) {
 
 	code := afaktup.Main(t.Context(), options, []string{"check"}, io.Discard, &stderr)
 	said := stderr.String()
+
 	if elapsed := time.Since(start); elapsed != options.Limit || code != 1 ||
 		!strings.Contains(said, "afaktup stopped after ten minutes: ") ||
 		!strings.Contains(said, "context deadline exceeded") {
