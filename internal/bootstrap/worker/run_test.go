@@ -186,8 +186,7 @@ func TestWorkerStop(t *testing.T) {
 		}
 
 		want := strings.Fields(scenario.events)
-		if !errors.Is(err, scenario.err) || (scenario.err == nil && err != nil) ||
-			!slices.Equal(got, want) {
+		if !errors.Is(err, scenario.err) || !slices.Equal(got, want) {
 			trial.Fatalf("%s: err=%v (want %v), events=%v (want %v)",
 				scenario.name, err, scenario.err, got, want)
 		}
