@@ -190,7 +190,7 @@ jobs:
           test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
-            "${test[@]}" //internal/adapter/outbound/vmsandbox/hostile:hostile_test
+            "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
           fi
           # The test's own limits print the guest's console well before this one.
           if [[ $BOOT == true ]]; then
@@ -278,7 +278,9 @@ jobs:
       # A person can edit the pins too, so every change to them is verified.
       - name: Check the pinned VM images
         if: steps.choose.outputs.vm_pins == 'true'
-        run: .github/release/vm-images.sh check
+        run: |
+          .github/release/vm-images.sh check
+          .github/release/vm-images.sh check-hyperv
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |
@@ -324,7 +326,7 @@ jobs:
           # go vet reads the source tree, which lacks the generated files.
           bazel run --config=ci "$GO_ACTION_ENV" //api:generate
           bazel run --config=ci "$GO_ACTION_ENV" //internal/support/faults:generate
-          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+          vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
   # A change to what every lint report reads lints on four runners, each a
@@ -528,7 +530,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vz:vz_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/driver/macos/vz:vz_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
@@ -674,9 +676,9 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-26.04
-            test: //images/workload-alpine:version_amd64_test
+            test: //images/workload-agents:version_amd64_test
           - runner: ubuntu-26.04-arm
-            test: //images/workload-alpine:version_arm64_v8_test
+            test: //images/workload-agents:version_arm64_v8_test
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:

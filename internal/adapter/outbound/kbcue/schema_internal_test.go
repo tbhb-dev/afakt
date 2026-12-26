@@ -133,7 +133,7 @@ func TestCompileErrors(t *testing.T) {
 	}
 }
 
-func TestCompileAndRecordFolders(t *testing.T) {
+func TestCompileDispatch(t *testing.T) {
 	t.Parallel()
 
 	schema := compileRepo(t, exampleSource(t))
@@ -144,28 +144,6 @@ func TestCompileAndRecordFolders(t *testing.T) {
 
 	if len(schema.pages) < 18 || !schema.declared["How-to"] || schema.generic.Err() != nil {
 		t.Fatalf("incomplete dispatch tables: pages=%d", len(schema.pages))
-	}
-
-	folders := schema.RecordFolders()
-
-	if !slices.IsSorted(folders) {
-		t.Fatalf("RecordFolders = %v, want sorted names", folders)
-	}
-
-	// Only the test's own schema declares "example"; the repository schemas
-	// declare "requirements". Other folders may come and go in docs/cue.
-	for _, name := range []string{"example", "requirements"} {
-		if !slices.Contains(folders, name) {
-			t.Fatalf("RecordFolders = %v, want %q", folders, name)
-		}
-	}
-
-	before := slices.Clone(folders)
-
-	folders[0] = "mutated"
-
-	if !slices.Equal(schema.RecordFolders(), before) {
-		t.Fatal("RecordFolders exposed internal slice")
 	}
 }
 
@@ -212,7 +190,7 @@ func TestCompileOrderIndependent(t *testing.T) {
 	extra := exampleSource(t)
 	first := compileRepo(t, extra)
 	wantPages := slices.Sorted(maps.Keys(first.pages))
-	wantFolders := first.RecordFolders()
+	wantFolders := slices.Sorted(maps.Keys(first.records))
 
 	for attempt := range 32 {
 		next := compileRepo(t, extra)
@@ -222,9 +200,9 @@ func TestCompileOrderIndependent(t *testing.T) {
 			t.Fatalf("compile %d: pages differ: got %v, want %v", attempt+1, gotPages, wantPages)
 		}
 
-		if got := next.RecordFolders(); !slices.Equal(got, wantFolders) {
+		if got := slices.Sorted(maps.Keys(next.records)); !slices.Equal(got, wantFolders) {
 			t.Fatalf(
-				"compile %d: RecordFolders differ: got %v, want %v", attempt+1, got, wantFolders,
+				"compile %d: record folders differ: got %v, want %v", attempt+1, got, wantFolders,
 			)
 		}
 	}
@@ -254,11 +232,6 @@ func FuzzCompile(f *testing.F) {
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))
 	f.Fuzz(func(_ *testing.T, cueSrc, jsonSrc []byte) {
-		schema, err := Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
-		if err != nil {
-			return
-		}
-
-		_ = schema.RecordFolders()
+		_, _ = Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
 	})
 }

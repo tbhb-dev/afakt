@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwttaf0997mh3f0jremgn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server can't check or save a new sign-in
+  system: server
+  shall: say so and give the reason before the person signs in
+x-afakt-reason: The person would otherwise go through the sign-in for nothing, and have a token that nothing uses.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  no-store:
+    method: test
+    level: part
+    shows: On a server without a place for secrets, `afakt llm profile create` fails with the reason, and doesn't ask for a token.
+  locked-store:
+    method: test
+    level: part
+    shows: With a locked credential store, the command fails and says how to open it.

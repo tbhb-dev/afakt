@@ -21,8 +21,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: No function formats an error with `%v` or as text (`err113`, `errorlint`), makes a new one that isn't a package-level variable (`err113`), or returns another package's error as it came (`wrapcheck`).
-      - method: inspection
-        shows: Each changed function in `rules/go`, where none of these linters runs, wraps an error from another package with `%w`, and a new error is a package-level variable or a structured type.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either, apart from the exception.
       - method: inspection
         shows: Each new structured error type carries a code, message, fix hint, and exit class, and where a command returns one, the JSON error from `cmdutil.Exit` has a value for all four.
   go-003:
@@ -51,9 +52,10 @@ x-afakt-rules:
         shows: In the root module's Go files that macOS builds and Linux doesn't, each line has at most 120 characters, also a comment.
       - method: test
         program: "@afakt_rules_go//:format_test"
-        shows: "`gci` and `gofumpt`, the two formatters in the configuration of the rules module, have nothing to change in its Go files."
-      - method: inspection
-        shows: In `rules/go`, `goimports` has nothing to change, and a changed line has more than 100 columns only if `golines` can't split it, such as a comment.
+        shows: "`gci`, `gofumpt`, `goimports`, and `golines` have nothing to change in the Go files of the rules module, apart from the exception."
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, `lll` doesn't find a line over 120 columns, apart from the exception.
   go-005:
     level: must
     rule: Keep Bazel `BUILD.bazel` files synchronized with Go sources and module dependencies using Gazelle.
@@ -62,11 +64,14 @@ x-afakt-rules:
       - method: test
         program: //:gazelle_go
         shows: With `-mode=diff`, Gazelle proposes no change to a `BUILD.bazel` file of the root module.
+      - method: test
+        program: "@afakt_rules_go//:gazelle"
+        shows: With `-mode=diff`, as CI runs it, Gazelle proposes no change to a `BUILD.bazel` file of the rules module.
       - method: inspection
-        shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change, and in a `BUILD.bazel` that tells Gazelle to ignore it, each Go target lists the files and imports of its package.
+        shows: In a `BUILD.bazel` that tells Gazelle to ignore it, in either module, each Go target lists the files and imports of its package.
   go-006:
     level: must
-    rule: "Pass `golangci-lint` and `go_deadcode_test` on every Go module. In the root module, `golangci-lint` runs with `default: all`, and `nogo` with `vet = True` checks each build. In `rules/go`, `golangci-lint` runs with that module's own list of linters."
+    rule: "Pass `golangci-lint` with `default: all`, `nogo` with `vet = True`, and `go_deadcode_test` on every Go module. `rules/go` has a copy of the root's `.golangci.yml`, with a reason beside each linter that stays off there."
     reason: Static analysis and the removal of dead code catch defects before review.
     verification:
       - method: test
@@ -77,17 +82,21 @@ x-afakt-rules:
         shows: The same linters have no finding in the packages with a Go file that macOS builds without cgo and Linux doesn't build.
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
-        shows: The targets that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists have no finding under the rules module's own, shorter list of linters.
+        shows: Under the same configuration, each Go file in `rules/go` outside the fixtures is in a target that the linter reads, and has no finding apart from the exception.
+      - method: test
+        program: //:rules_go_golangci_config_test
+        shows: Both modules have the same `.golangci.yml`.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Linux, macOS, and Windows all build each Go file in `rules/go` outside the fixtures, with cgo and without it, because the linter skips any other file.
       - method: test
         program: bazel build
-        shows: The root module compiles, and `//:nogo`, which runs in the build of each of its Go targets outside `vendor/`, finds nothing.
+        shows: Both modules compile from the root workspace, and `//:nogo`, which runs in the build of their Go targets outside `vendor/` and the fixtures, finds nothing.
       - method: test
         program: "@afakt_rules_go//tests/self:deadcode_test"
-        shows: Each function in the targets that `GO_TARGETS` lists has a caller in a program or a test.
+        shows: Each function in the Go targets of the rules module has a caller in a program or a test.
       - method: inspection
-        shows: "Each Go module outside the fixtures has a lint test and a dead-code test whose `srcs` reach all its Go targets, and the `.golangci.yml` of the root module has `default: all`."
-      - method: inspection
-        shows: In the root module, `nogo` runs whenever Bazel builds a Go target outside `vendor/`, because `go_sdk.nogo` in `MODULE.bazel` includes that target, and the `nogo` target has `vet = True`.
+        shows: "In a new Go module, or after a change to the configuration of these checks, the `srcs` of the lint and dead-code tests have all the module's Go targets, its `.golangci.yml` keeps `default: all`, and `go_sdk.nogo` in `MODULE.bazel` includes the module's targets outside `vendor/` and the fixtures, with `vet = True` on the `nogo` target."
   go-007:
     level: must
     rule: Write type-aware custom lint rules as `golang.org/x/tools/go/analysis` analyzers registered in `//:nogo`, and syntactic lint rules as `ast-grep` rules under `rules/lint/ast_grep/rules/`.
@@ -125,8 +134,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gocognit`, `cyclop`, and `funlen` don't find a function or package over these limits."
-      - method: inspection
-        shows: Each changed function and package in `rules/go`, where none of the three runs, stays within these limits.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either, apart from the exception.
   go-012:
     level: must
     rule: Include the Apache-2.0 SPDX license header and copyright notice at the top of every Go file.
@@ -151,7 +161,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
-        shows: In the rules module, `go.mod` and `go.sum` have the pins that the files in `GO_SRCS` need, and no others.
+        shows: In the rules module, `go.mod` and `go.sum` have the pins that the module's Go files need, and no others.
       - method: inspection
         shows: The Go SDK in `MODULE.bazel` comes from `go.mod`, the Go version in `mise.toml` is the one on the `toolchain` line there, and a module that a change adds has its version in `go.mod` and its checksums in `go.sum`.
   go-015:
@@ -162,7 +172,7 @@ x-afakt-rules:
       - method: inspection
         shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
 x-afakt-exceptions:
-  - "`go-009`: `main.go` and `main_test.go` in `rules/go/private/gomutants` already exceeded the limits before tbhb-dev/afakt#1731, at 544 and 1,213 code lines. Splitting them would take about three pull requests."
+  - "`go-002`, `go-004`, `go-006`, `go-009`, `go-011`, and [`bazel-007`](bazel.yaml#bazel-007): eight older files in `rules/go` may keep their present form. They're `main.go` and `main_test.go` in `private/driver`, `private/gomutants`, and `tools`, and `checksums.go` and `checksums_test.go` in `tools/sdkchecksums`. In `.golangci.yml`, an entry for each pair lists the linters that skip it. The formatters leave out the pair in `private/gomutants`, which also stays over the limits of `go-009`, at about 544 and 1,213 code lines. Splitting the two takes about three pull requests, and tbhb-dev/afakt#1797 splits both files. A reviewer doesn't check what the linters skip. Whoever next changes how one of these files behaves deletes its entry or shortens it. A new file never gets an entry."
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/go.md

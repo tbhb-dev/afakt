@@ -29,6 +29,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/installation/try_test.go#TestTryCheck"
     shows: stand-in
+  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestCheck"
+    shows: stand-in
+  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestSaveRecordFailure"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -46,6 +50,10 @@ x-afakt-code:
     names: [Point]
   - file: internal/adapter/outbound/installation/try.go
     names: [TryCheck]
+  - file: internal/cmd/afaktup/afaktup/afaktup.go
+    names: [Main]
+  - file: internal/bootstrap/afaktup/afaktup.go
+    names: [Save]
 ---
 
 # Something interrupts an update by afaktup
@@ -54,15 +62,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 2 | 2 | Reproduced | Stand in |
 
-`afaktup install` first removes the versions that nothing uses. Then it unpacks a new one beside the old one, and moves the links `current` and `updater` to it. Ctrl-C or a crash can stop it at any point, and so can a power loss.
+`afaktup install` and `afaktup update` remove old versions that nothing uses before applying a release. They unpack a new version beside the old one and move the links `current` and `updater` after their trials pass. Ctrl-C, the limit of ten minutes for a command, a crash, or a power loss can stop this at any point. `afaktup update` also stops if it can't write the record of its last run.
 
 ## Effect
 
-Both commands still work. They run either the old version or the new one. After a crash, an unfinished version, or an old one that `afaktup` was removing, stays in the folder `staging`. After Ctrl-C, `afaktup` deletes the unfinished version itself. That's up to about 270 MB. Severity is 1.
+Both commands still work. They run either the old version or the new one. After a crash, an unfinished version, or an old one that `afaktup` was removing, stays in the folder `staging`. After Ctrl-C, `afaktup` deletes the unfinished version itself. That's up to about 270 MB. The limit has the same result. If `afaktup` can't write its record, the command fails, even if the versions already moved. Severity is 1.
 
 ## Cause
 
-Someone cancels the update, the computer restarts, or something ends the process. Reproduced at `00763aa28` with real bundles of the four programs, and a small program that takes the steps of an update. In 19 of 24 tries, `kill -9` came before the end. Both commands worked each time, and the next run finished the update and emptied `staging`. Nobody has tried a power loss. The built `afaktup install` also ended with Ctrl-C and with `kill -9` during a real download. The next run finished both times. Probability is 2, a guess.
+Someone cancels the update, the computer restarts, or something ends the process. A slow connection, or a wait for another `afaktup`, can take the command past its limit of ten minutes. A full disk, or something in the way of `state/last-run.json`, keeps `afaktup` from writing that file. At `e169871b8`, a wait for another `afaktup` reached the limit, and a folder in the place of the record stopped an update. Reproduced at `00763aa28` with real bundles of the four programs, and a small program that takes the steps of an update. In 19 of 24 tries, `kill -9` came before the end. Both commands worked each time, and the next run finished the update and emptied `staging`. Nobody has tried a power loss. The built `afaktup install` also ended with Ctrl-C and with `kill -9` during a real download. The next run finished both times. Probability is 2, a guess.
 
 ## Prevention
 
@@ -72,7 +80,9 @@ Someone cancels the update, the computer restarts, or something ends the process
 
 ## Detection
 
-None. If the stop came between the two links, a check says that there's an update.
+After the limit, standard error has `afaktup stopped after ten minutes`, followed by the cause. If `afaktup` can't write the record, standard error shows a path in the folder `state`, sometimes after `replace: rename`. The command then fails.
+
+A crash or a power loss doesn't print a message. If the stop came between the two links, a check says that there's an update.
 
 ## Handling
 
@@ -80,11 +90,11 @@ None. If the stop came between the two links, a check says that there's an updat
 
 The next run empties `staging` and starts again. If the new version was already in place, `afaktup install` repairs that and keeps the files that are fine.
 
-The rules for unattended updates are in place too, but no command starts them yet. Such an update saves itself as failed before its work. After a crash or a power loss, the next run waits 10 minutes before it tries the same release, and longer after each further try. After Ctrl-C, it puts back the record from before and doesn't wait.
+`afaktup update` records a failure before it starts applying a release. After a crash or power loss, a later run waits until the recorded retry time before it tries that release again. After Ctrl-C, it restores the previous record. The limit counts as a failure, like any other error. A later run waits before the next try. If `update` can't write the record before it starts, it doesn't apply the release.
 
 ### What to do
 
-Run `afaktup install` again.
+Run `afaktup install` again. After the limit, check the connection first. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
 
 ### Not built yet
 

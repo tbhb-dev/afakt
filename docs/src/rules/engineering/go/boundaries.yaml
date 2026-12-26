@@ -14,8 +14,9 @@ x-afakt-rules:
       - method: test
         program: //:go_arch_lint_test
         shows: Each Go package outside `images/` and `third_party/` belongs to a component of `.go-arch-lint.yml`, and an import from one component to another is on the first one's `mayDependOn` list.
-      - method: inspection
-        shows: In `rules/go`, which has no architecture check, the code that a change adds to a program is in the folder of its layer.
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_arch_lint_test"
+        shows: In `rules/go`, each package is in a component too, and imports only what the lists of that component allow.
   go-boundaries-002:
     level: must
     rule: Allow command leaves to import their own domain package, `internal/cmdutil`, and their binary's factory package (`internal/cmd/<binary>/factory`). Forbid leaf-to-leaf, leaf-to-adapter, domain-to-adapter, domain-to-cmd, and adapter-to-wiring imports.
@@ -47,8 +48,11 @@ x-afakt-rules:
       - method: test
         program: //:go_arch_lint_test
         shows: No shared package imports a command package that its `mayDependOn` list leaves out.
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_arch_lint_test"
+        shows: In `rules/go`, a library imports only what the `mayDependOn` list of its component allows.
       - method: inspection
-        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`, and no library in `rules/go` imports the package of a program.
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`.
   go-boundaries-006:
     level: must
     rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
@@ -57,10 +61,13 @@ x-afakt-rules:
       - method: test
         program: //:go_arch_lint_test
         shows: Apart from the code in `images/` and a package in `third_party/` that only keeps tools in `vendor/`, every Go file belongs to a component whose `mayDependOn` or `canUse` list has each import of the file.
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_arch_lint_test"
+        shows: In `rules/go`, each Go file belongs to a component too, and each import of the file is on a list of that component.
       - method: inspection
         shows: The code in `images/`, where the test doesn't look, only tests an image.
       - method: inspection
-        shows: Each component in a `.go-arch-lint.yml` has the path of one package or vendor root, and the file of `rules/go` has one for each package, vendor root, and test helper there, with both lists.
+        shows: Each component in a `.go-arch-lint.yml` has the path of one package or vendor root.
   go-boundaries-007:
     level: must
     rule: Forbid production code from importing test helpers.
@@ -95,6 +102,7 @@ x-afakt-retired-rules:
 x-afakt-exceptions:
   - "`go-boundaries-001`: `faultgen` and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
   - "`go-boundaries-001`: `internal/apigen` and `internal/prsize` are outside the layers. Each has the code of one repository tool, `apigen` or `af pr size`."
+  - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

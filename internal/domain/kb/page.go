@@ -74,7 +74,6 @@ type Page struct {
 	Source     []byte
 	Data       map[string]any
 	Fields     map[string]Span
-	Headings   []Heading
 	Outline    Outline
 	Links      []Link
 	Citations  []Citation
@@ -201,9 +200,4 @@ func (c *Corpus) WithID(id string) []*Page {
 	}
 
 	return pages
-}
-
-// Files answers existence queries against the same repository view as the corpus.
-type Files interface {
-	Has(path string) bool
 }
