@@ -1,28 +1,22 @@
 // Fail on a literal value where a token belongs. A declaration is exempt with a comment on its
 // line, or alone on the line above it, reading "token-check: allow <reason>".
-// Answers in agent-use cannot grant exemptions.
+// With --agent-answers, the files can't grant themselves exemptions.
 // Scanned: CSS files; TSX style props; style attributes and css fences in Markdown, MDX and HTML;
 // style blocks and style attributes in Astro components; and in .mjs modules, string values of
 // properties named for a CSS property (Expressive Code's styleOverrides, for one) and of
 // assignments to element.style. A number in an .mjs object is data, such as a measured layout,
 // so only strings count there, and template literals don't. HTML comments in Astro components are skipped.
-// The arguments name the folders to scan, relative to design/.
+// The command scans the whole tree that it runs in, which raw_values_test in defs.bzl stages.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseArgs } from 'node:util'
 import postcss from 'postcss'
-import { API } from 'typescript/unstable/sync'
 import { SyntaxKind } from 'typescript/unstable/ast'
 import { visitEachChild } from 'typescript/unstable/ast/visitor'
-import { cases } from './raw-values.fixtures.mjs'
+import { API } from 'typescript/unstable/sync'
 
-// Paths are relative to the repository root. Generated outputs are untracked and not listed.
-const allowedPaths = [
-  'design/packages/tokens/tokens.json', // base tokens
-  'design/packages/tokens/generate.mjs',
-  'rules/tokens/e2e/', // the token rule's test palettes
-]
 const allowedSuffixes = ['.svg'] // rendered D2 diagrams
 const mark = 'token-check: allow'
 
@@ -217,7 +211,10 @@ function styleProps(item, program) {
         for (const value of text(property.initializer)) check(kebab(property.name.text), value, property.name.end, property.end)
       }
     }
-    visitEachChild(node, (child) => (visit(child), child), undefined)
+    visitEachChild(node, (child) => {
+      visit(child)
+      return child
+    }, undefined)
   }
   visit(sourceFile)
 }
@@ -254,7 +251,10 @@ function markup(file, source, breakpoints, jsx) {
       return ''.padEnd(line.length)
     }
     let code = false
-    return [...line].map((c) => (c === '`' ? ((code = !code), ' ') : code ? ' ' : c)).join('')
+    return [...line].map((c) => {
+      if (c === '`') code = !code
+      return c === '`' || code ? ' ' : c
+    }).join('')
   }).join('\n')
   const lineAt = (offset) => plain.slice(0, offset).split('\n').length
   for (let at = plain.indexOf('style='); at >= 0; at = plain.indexOf('style=', at + 1)) {
@@ -282,7 +282,7 @@ function astro(file, source, breakpoints, jsx) {
   let rest = source.replace(/^---\n[\s\S]*?\n---(?=\n)/, blank)
   rest = rest.replace(/<!--[\s\S]*?-->/g, blank)
   rest = rest.replace(/<script\b[\s\S]*?<\/script>/g, blank)
-  rest = rest.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g, (all, open, body, close, at) => {
+  rest = rest.replace(/(<style\b[^>]*>)([\s\S]*?)<\/style>/g, (all, open, body, at) => {
     const firstLine = rest.slice(0, at + open.length).split('\n').length
     try {
       css(file, body, firstLine, breakpoints)
@@ -294,13 +294,13 @@ function astro(file, source, breakpoints, jsx) {
   markup(file, rest, breakpoints, jsx)
 }
 
-function scan(files, breakpoints) {
+export function scan(files, breakpoints, { allowedPaths = [], agentAnswers = false } = {}) {
   const results = new Map()
   const jsx = []
   for (const [path, source] of files) {
     const file = { path, lines: source.split('\n'), problems: [], exemptions: [] }
     results.set(path, file)
-    if (path.startsWith('design/agent-use/')) {
+    if (agentAnswers) {
       const line = file.lines.findIndex((line) => line.includes(mark))
       if (line !== -1) {
         file.problems.push(`${path}:${line + 1}: token-check exemptions are not allowed in agent answers`)
@@ -333,35 +333,35 @@ function scan(files, breakpoints) {
   return results
 }
 
-function walk(dir, files) {
-  for (const path of readdirSync(dir, { recursive: true })) {
-    if (/\.(css|tsx|mjs|astro|mdx?|html|svg)$/.test(path) && !path.includes('node_modules')) files.push(['design/' + dir + '/' + path, readFileSync(dir + '/' + path, 'utf8')])
-  }
+function walk() {
+  return readdirSync('.', { recursive: true })
+    .filter((path) => /\.(css|tsx|mjs|astro|mdx?|html|svg)$/.test(path) && !path.includes('node_modules'))
+    .map((path) => [path, readFileSync(path, 'utf8')])
 }
 
-// The generated tokens carry the breakpoints, since a media query cannot read a custom property.
-const { light } = JSON.parse(readFileSync('packages/tokens/values.json', 'utf8'))
-const breakpoints = Object.keys(light).filter((name) => name.startsWith('layout.breakpoint.')).map((name) => remValue(light[name]))
-assert(breakpoints.length > 0, 'packages/tokens/values.json has no layout.breakpoint.* tokens')
+function main() {
+  const { values: options } = parseArgs({
+    options: {
+      breakpoints: { type: 'string' },
+      'breakpoint-prefix': { type: 'string' },
+      'allowed-path': { type: 'string', multiple: true, default: [] },
+      'agent-answers': { type: 'boolean', default: false },
+    },
+  })
+  // The generated tokens carry the breakpoints, since a media query cannot read a custom property.
+  const { light } = JSON.parse(readFileSync(options.breakpoints, 'utf8'))
+  const prefix = options['breakpoint-prefix']
+  const breakpoints = Object.keys(light).filter((name) => name.startsWith(prefix)).map((name) => remValue(light[name]))
+  assert(breakpoints.length > 0, `${options.breakpoints} has no ${prefix}* tokens`)
 
-const files = []
-const dirs = process.argv.slice(2)
-for (const dir of dirs.length ? dirs : ['docs', 'packages', 'storybook']) walk(dir, files)
-assert(files.length > 0, 'no file was scanned')
-assert(dirs.length || files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
-const results = scan(files, breakpoints)
-const problems = [...results.values()].flatMap((file) => file.problems)
-const exemptions = [...results.values()].flatMap((file) => file.exemptions)
-for (const line of exemptions) console.log('exempt ' + line)
-console.log(files.length + ' files, ' + exemptions.length + ' exemptions')
-assert.deepEqual(problems, [], 'literal values need a token:\n' + problems.join('\n'))
-
-const fixtures = cases(breakpoints)
-const fixtureResults = scan(fixtures.map(({ path, source }) => [path, source]), breakpoints)
-for (const { path, fail, exemptions: count = 0 } of fixtures) {
-  const { problems, exemptions } = fixtureResults.get(path)
-  if (fail) assert(problems.some((problem) => problem.includes(fail)), path + ': expected a problem containing "' + fail + '", got ' + JSON.stringify(problems))
-  else assert.deepEqual(problems, [], path + ': expected a pass')
-  assert.equal(exemptions.length, count, path + ': exemptions')
+  const files = walk()
+  assert(files.length > 0, 'no file was scanned')
+  const results = scan(files, breakpoints, { allowedPaths: options['allowed-path'], agentAnswers: options['agent-answers'] })
+  const problems = [...results.values()].flatMap((file) => file.problems)
+  const exemptions = [...results.values()].flatMap((file) => file.exemptions)
+  for (const line of exemptions) console.log('exempt ' + line)
+  console.log(`raw values: ${files.length} files, ${exemptions.length} exemptions`)
+  assert.deepEqual(problems, [], 'literal values need a token:\n' + problems.join('\n'))
 }
-console.log(fixtures.length + ' fixtures')
+
+if (import.meta.main) main()

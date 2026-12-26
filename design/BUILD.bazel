@@ -12,6 +12,7 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_design//:defs.bzl", "raw_values_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
@@ -116,28 +117,13 @@ depcruise_test(
     strip_prefix = "design",
 )
 
-js_test(
+raw_values_test(
     name = "raw_values_test",
-    chdir = "design",
-    data = [
-        "raw-values.fixtures.mjs",
-        ":node_modules",
-        ":site_files",
-        "//design/packages/tokens:values.json",
+    srcs = [":repo_files"],
+    allowed_paths = [
+        "design/agent-use/proof/",  # wrong answers that must fail their own checks
+        "design/packages/tokens/generate.mjs",
+        "design/packages/tokens/tokens.json",  # base tokens
     ],
-    entry_point = "raw-values.mjs",
-)
-
-# The same check for //design/agent-use. rules_js refuses a plain file from
-# another package as an entry point.
-js_library(
-    name = "raw_values_check",
-    srcs = ["raw-values.mjs"],
-    visibility = ["//design/agent-use:__pkg__"],
-)
-
-js_library(
-    name = "raw_values_fixtures",
-    srcs = ["raw-values.fixtures.mjs"],
-    visibility = ["//design/agent-use:__pkg__"],
+    breakpoints = "//design/packages/tokens:values.json",
 )

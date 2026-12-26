@@ -1,4 +1,4 @@
-// Sources for raw-values.mjs to scan. `fail` is text the problem must contain; without it the
+// Sources for raw-values.test.mjs to scan with raw-values.mjs. `fail` is text the problem must contain; without it the
 // source must pass. `exemptions` is how many exemptions the source reports.
 const t = 'var(--afakt-space-8)'
 
@@ -62,6 +62,7 @@ export const cases = (breakpoints) => [
   { path: 'design/packages/starlight-site/Comment.astro', source: '<!-- an old <script> lived here -->\n<p>text</p>\n<style>\n  p { color: #123456; }\n</style>\n<script>\n  const n = 1\n</script>\n', fail: 'Comment.astro:4: color: #123456' },
   { path: 'design/packages/starlight-site/Broken.astro', source: '<style>\n  p { color: var(--afakt-text)\n</style>\n', fail: 'cannot parse style block' },
   { path: 'design/packages/starlight-site/global.astro', source: '<style is:global>\n  p { margin: 8px; }\n</style>\n', fail: 'margin: 8px' },
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the fixture is source that holds a template
   { path: 'design/packages/starlight-site/template.mjs', source: 'export const size = (el, w) => { el.style.width = `${w}px` }\n' },
   { path: 'design/packages/starlight-site/Code.astro', source: '---\nconst c = { color: "#fff" }\n---\n<p style={{ padding: "var(--afakt-space-8)" }}>text</p>\n<script>\n  document.body.style.color = "#fff"\n</script>\n<style>\n  p { color: var(--afakt-text); }\n</style>\n' },
   // Modules: string values of CSS-named properties and element.style assignments; numbers are data.
@@ -71,7 +72,7 @@ export const cases = (breakpoints) => [
   // Allowed paths.
   { path: 'design/packages/tokens/tokens.json', source: '{ "afakt": { "canvas": { "$value": { "hex": "#111113" } } } }' },
   { path: 'design/packages/tokens/generate.mjs', source: 'const x = 1\n' },
-  { path: 'rules/tokens/e2e/palette.css', source: '.a { color: #fff; padding: 8px }\n' },
+  { path: 'vendor/palette/palette.css', source: '.a { color: #fff; padding: 8px }\n' },
   { path: 'design/docs/architecture/diagram.svg', source: '<svg style="fill: #fff"></svg>\n' },
   // Exemptions.
   { path: 'design/packages/ui/Fixture/exempt-same-line.css', source: `.a {\n  color: #fff; ${exempt}\n}\n`, exemptions: 1 },

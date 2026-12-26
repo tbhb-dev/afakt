@@ -98,9 +98,6 @@ importers:
       playwright:
         specifier: 1.66.0
         version: 1.66.0
-      postcss:
-        specifier: 8.5.35
-        version: 8.5.35
       react-docgen:
         specifier: 8.0.5
         version: 8.0.5

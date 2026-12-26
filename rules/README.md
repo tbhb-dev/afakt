@@ -19,7 +19,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
 | Astro | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
 | D2 | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
-| Design | `@afakt_rules_design//:defs.bzl` | Use `elk_layout` to generate routes with the Eclipse Layout Kernel. |
+| Design | `@afakt_rules_design//:defs.bzl` | Use `elk_layout` to generate routes with the Eclipse Layout Kernel, and `raw_values_test` to refuse literal values where a design token belongs. |
 | Structurizr | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
 | Go | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
 | Playwright | `@afakt_rules_playwright//:defs.bzl` | Test pages in the pinned Chromium with `playwright_js_test`. Rules can use `@afakt_rules_playwright//:chromium` directly. |

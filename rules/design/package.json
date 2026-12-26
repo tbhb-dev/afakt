@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "elkjs": "0.12.2"
+    "elkjs": "0.12.2",
+    "postcss": "8.5.35",
+    "typescript": "7.0.2"
   }
 }

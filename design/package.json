@@ -31,7 +31,6 @@
     "@types/react-dom": "19.3.0",
     "colorjs.io": "0.7.1",
     "jsdom": "31.3.0",
-    "postcss": "8.5.35",
     "playwright": "1.66.0",
     "react-docgen": "8.0.5",
     "storybook": "11.0.5",

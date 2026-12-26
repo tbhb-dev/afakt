@@ -3,7 +3,7 @@
 
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
-load("@afakt_rules_design//:defs.bzl", "elk_layout")
+load("@afakt_rules_design//:defs.bzl", "elk_layout", "raw_values_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 
 OPTIONS = {
@@ -53,4 +53,43 @@ expect_failure_test(
     exit_status = 1,
     pattern = 'Route "review", edge 1 "Open" to "Approved": unknown stop "Approved"',
     test = ":unknown_stop",
+)
+
+raw_values_test(
+    name = "raw_values_test",
+    srcs = [
+        "styles/card.css",
+        "styles/tokens.css",
+    ],
+    allowed_paths = ["styles/tokens.css"],
+    breakpoints = "styles/breakpoints.json",
+)
+
+raw_values_test(
+    name = "raw_colour",
+    srcs = ["styles/raw.css"],
+    breakpoints = "styles/breakpoints.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "raw_colour_test",
+    exit_status = 1,
+    pattern = "styles/raw.css:1: color: #123456 has the literal #123456",
+    test = ":raw_colour",
+)
+
+raw_values_test(
+    name = "no_breakpoint",
+    srcs = ["styles/card.css"],
+    breakpoint_prefix = "screen.",
+    breakpoints = "styles/breakpoints.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "no_breakpoint_test",
+    exit_status = 1,
+    pattern = "styles/breakpoints.json has no screen.\\* tokens",
+    test = ":no_breakpoint",
 )

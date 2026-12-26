@@ -3,10 +3,10 @@
 
 """Component tasks and checks for saved agent answers."""
 
+load("@afakt_rules_design//:defs.bzl", "raw_values_test")
 load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
 load("@afakt_rules_typescript//:defs.bzl", "depcruise_test", "tsc_test")
-load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 
 def agent_use(name, page):
@@ -94,17 +94,11 @@ def answer_checks(name, component, answer, tags = []):
         node_modules = [":node_modules"],
         tags = tags,
     )
-    js_test(
+    raw_values_test(
         name = name + "_raw_values_test",
-        args = ["agent-use/" + folder],
-        chdir = "design",
-        data = [
-            answer_copy,
-            "//design:node_modules",
-            "//design:raw_values_fixtures",
-            "//design/packages/tokens:values.json",
-        ],
-        entry_point = "//design:raw_values_check",
+        srcs = [answer_copy],
+        agent_answers = True,
+        breakpoints = "//design/packages/tokens:values.json",
         tags = tags,
     )
     storybook_test(
