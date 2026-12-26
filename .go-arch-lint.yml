@@ -198,6 +198,7 @@ components:
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
+  out_serverfiles: {in: internal/adapter/outbound/serverfiles}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
@@ -507,6 +508,7 @@ deps:
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
   out_llmlink: {mayDependOn: [out_llmlink, domain_port], canUse: [rapid]}  # Only tests can use rapid.
+  out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
@@ -669,7 +671,8 @@ deps:
                   in_httpapi, in_webhook, out_temporalserver, out_sqlite, out_postgres, out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
-                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults]
+                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
+                  out_serverfiles]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
     mayDependOn: [app_update, driver_programs, driver_programs_host, drv_files, drv_files_host, out_bundlefetch,

@@ -21,6 +21,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -205,7 +206,7 @@ func serveSecrets(
 
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil), nil, nil)
+			new(secrets.Creator), profiles, new(httpapi.Requests), serverfiles.New(nil), nil, nil)
 	}()
 
 	t.Cleanup(func() {

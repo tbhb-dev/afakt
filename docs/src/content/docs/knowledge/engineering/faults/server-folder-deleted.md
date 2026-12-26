@@ -17,16 +17,16 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
     shows: real-service
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestOwnFilesFollowPath"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestOwnFilesFollowPath"
     shows: stand-in
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [secrets-database-mismatch.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/ownfiles.go
-    names: [look, present, watch]
+  - file: internal/adapter/outbound/serverfiles/serverfiles.go
+    names: [look, Present, Watch]
   - file: internal/bootstrap/server/store.go
     names: [databaseFiles]
   - file: internal/bootstrap/server/run.go

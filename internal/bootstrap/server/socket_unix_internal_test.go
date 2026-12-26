@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 )
 
@@ -71,7 +72,9 @@ func TestSocketInUse(t *testing.T) {
 		t.Fatalf("new socket: %v, %v", before, err)
 	}
 
-	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil, newOwnFiles(nil))
+	endpoints := []endpoint{{unixNetwork, path, nil}}
+
+	err = serveAll(t.Context(), nil, endpoints, nil, serverfiles.New(nil))
 	if !errors.Is(err, errSocketInUse) || !strings.Contains(err.Error(), path) {
 		t.Errorf("second server: %v", err)
 	}
@@ -143,7 +146,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil))
+			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), nil, nil))
 
 		return
 	}

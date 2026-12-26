@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -152,7 +153,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	done := make(chan error, 1)
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil)
+			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), nil, nil)
 	}()
 
 	defer func() {
