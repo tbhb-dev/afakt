@@ -145,6 +145,8 @@ components:
   # A driver interface, its picker for the host, and each system's drivers
   drv_files: {in: internal/driver/files}
   drv_files_host: {in: internal/driver/files/host}
+  drv_hypervisor: {in: internal/driver/hypervisor}
+  drv_hypervisor_host: {in: internal/driver/hypervisor/host}
   drv_folders: {in: internal/driver/folders}
   drv_folders_host: {in: internal/driver/folders/host}
   drv_linux: {in: internal/driver/linux/**}
@@ -168,16 +170,16 @@ components:
   driver_macos_programs: {in: internal/driver/macos/programs}
   driver_macos_service: {in: internal/driver/macos/service}
   driver_windows_programs: {in: internal/driver/windows/programs}
-  out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
+  driver_linux_vmsandbox: {in: internal/driver/linux/vmsandbox/**}
+  driver_linux_cloudhypervisor: {in: internal/driver/linux/cloudhypervisor}
+  driver_macos_vz: {in: internal/driver/macos/vz}
+  out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
-  out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
-  out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
-  out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_registryhttp: {in: internal/adapter/outbound/registryhttp}
   out_bundlefetch: {in: internal/adapter/outbound/bundlefetch}
@@ -426,7 +428,7 @@ deps:
     mayDependOn: [out_installation, driver_programs, driver_programs_host, drv_files, drv_files_host, s_program]
   out_releasetest: {mayDependOn: [out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
-  out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
+  out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_llmlink: {mayDependOn: [out_llmlink, domain], canUse: [rapid]}  # Only tests can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
@@ -436,22 +438,25 @@ deps:
     canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control,
+    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_errs, s_faults, domain, drv_files, drv_files_host, s_guestconn, s_process,
                   api]
     canUse: [oci_registry, winio, vsock, xsys, rapid]
+  drv_hypervisor: {mayDependOn: [drv_hypervisor, domain]}
+  drv_hypervisor_host:
+    mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz]
   # bpf is for the test of the filter. depguard keeps it out of other files.
-  out_vmsandbox: {canUse: [bpf, xsys]}
-  out_cloudhypervisor:
-    mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, drv_files]
+  driver_linux_vmsandbox: {canUse: [bpf, xsys]}
+  driver_linux_cloudhypervisor:
+    mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain, drv_files]
     canUse: [xsys]
   out_cloudhypervisor_boot:
     mayDependOn:
-      [out_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, control, domain, s_guestconn, api]
+      [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [oci_registry, xsys]
-  out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
+  driver_macos_vz: {mayDependOn: [driver_macos_vz, domain], canUse: [vz]}
   out_vz_boot:
-    mayDependOn: [out_vz, out_imagedisk, supervisor, control, domain, s_guestconn, api]
+    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [xsys]
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
   out_hcs_boot:
@@ -579,8 +584,9 @@ deps:
                   out_releaselist]
     canUse: [semver]
   boot_workload:
-    mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, out_egress, out_llmlink,
-                  out_vmprovider, out_vmsandbox, supervisor, s_faults, s_guestconn, s_process]
+    mayDependOn: [api, domain, in_guestconn, in_llmproxy, drv_files, drv_files_host, drv_hypervisor,
+                  drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults,
+                  s_guestconn, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog: {mayDependOn: [boot_watchdog, domain, drv_files, drv_files_host, out_stackdump, s_process]}
   boot_localworkload:

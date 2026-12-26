@@ -71,7 +71,7 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-**An `agy` sign-in lasts about an hour,** and afakt can't renew it yet. After that, the server refuses a workload's model requests with `sign-in-expired`.
+An `agy` access token lasts about an hour. When a workload sends a request with less than four minutes left, the server runs `agy` to renew the sign-in and saves the new token. Install `agy` 1.6.4 or newer on the server's computer. If the token expires and renewal fails, see [The server can't renew an agy sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
 
 ## Arguments
 
