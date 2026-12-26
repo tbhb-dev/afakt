@@ -151,6 +151,26 @@ func pack(t *testing.T, source, license string) string {
 	return out
 }
 
+// packHost uses built inputs for the host archive and stages the other
+// platforms so the release packer can produce its full set of archives.
+func packHost(t *testing.T, source string) string {
+	t.Helper()
+
+	for _, platform := range platforms() {
+		stage(t, source, platform)
+	}
+
+	for _, name := range programs() {
+		run(t, "cp", built(name), filepath.Join(source, name, name+"-"+host))
+	}
+
+	for input := range strings.FieldsSeq(os.Getenv("RELEASE_CLOUD_HYPERVISOR")) {
+		run(t, "cp", input, filepath.Join(source, "cloud-hypervisor", filepath.Base(input)))
+	}
+
+	return filepath.Join(pack(t, source, os.Getenv("BUNDLE_LICENSE")), "afakt-"+host+".tar.gz")
+}
+
 // unpack reads an archive with the standard library and requires fixed headers.
 func unpack(t *testing.T, archive []byte) map[string]string {
 	t.Helper()

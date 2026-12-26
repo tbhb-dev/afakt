@@ -440,7 +440,6 @@ exports_files(
         ".github/workflows/prune.yml",
         ".github/workflows/release.yml",
         ".github/workflows/renovate.yml",
-        "LICENSE",
         "mise.lock",
         "mise.toml",
         "renovate.json5",
@@ -462,6 +461,14 @@ exports_files(
 )
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+exports_files(
+    ["LICENSE"],
+    visibility = [
+        "//ci/release:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
+)
 
 # The security pages name the tests that it runs with a real guest.
 exports_files(

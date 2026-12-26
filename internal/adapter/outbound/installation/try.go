@@ -27,9 +27,10 @@ var (
 	errAnswer  = errors.New("it gives another version")
 )
 
-// TryPrograms runs each program in the folder of version, and fails unless each
-// answers --version with exactly that. It leaves out afaktup, which has to show
-// more than its version before it replaces the running one.
+// TryPrograms runs each program in the folder of version with --version and
+// requires a successful exit. afakt, afakt-server, afakt-worker, and
+// afakt-workload must also report the release version. It leaves out afaktup,
+// which has to show more than its version before it replaces the running one.
 func (i Installation) TryPrograms(ctx context.Context, version string) error {
 	names, err := i.programs(version)
 	if err != nil {
@@ -40,8 +41,13 @@ func (i Installation) TryPrograms(ctx context.Context, version string) error {
 		path := filepath.Join(i.Folder(version), name)
 
 		answer, err := program.Try(ctx, os.Environ(), path, "--version")
-		if err == nil && strings.TrimSpace(answer) != version {
-			err = fmt.Errorf("%w: %.100q", errAnswer, answer)
+
+		switch name {
+		case i.driver.Executable("afakt"), i.driver.Executable("afakt-server"),
+			i.driver.Executable("afakt-worker"), i.driver.Executable("afakt-workload"):
+			if err == nil && strings.TrimSpace(answer) != version {
+				err = fmt.Errorf("%w: %.100q", errAnswer, answer)
+			}
 		}
 
 		if err != nil {

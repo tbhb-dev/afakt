@@ -165,6 +165,7 @@ genrule(
         cp $(location @cloud_hypervisor_arm64//file) $(location cloud-hypervisor/cloud-hypervisor-linux_arm64)
     """,
     tags = ["manual"],
+    visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
 # Signing requires a fresh OIDC token and the runner's native trust store.
