@@ -153,6 +153,7 @@ func newMainExit() mainExit {
 // report takes the exit code, once, and never waits.
 func (m mainExit) report(code int) {
 	m.code <- code
+
 	close(m.ended)
 }
 
