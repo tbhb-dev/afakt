@@ -64,6 +64,8 @@ A `GET` request for the LLM profile succeeds in both cases, with status 200. Its
 
 It stops waiting after 30 seconds. The window may still be there. A save without an answer can still write its value later, although the server didn't create the secret. At its next start, the server deletes that value. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret. It also drops the value if it can't check for other profiles after a deletion.
 
+During [agy renewal](sign-in-not-renewed.md), the server waits while the keychain can still write the replacement. Shutdown bounds that wait, and database lock loss interrupts it. A later server can use a replacement that the keychain saved.
+
 ### What to do
 
 After such a change, load each secret while you're at the Mac. A request for its LLM profile does that:

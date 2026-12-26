@@ -2,6 +2,7 @@ import { TimesSample as exampleTimes } from '@afakt/fixtures'
 import { SbC24ComponentGapsHistory as history } from '@afakt/fixtures'
 import { Example } from '@afakt/fixtures'
 import React from 'react'
+import { expect } from 'storybook/test'
 import { Sparkline } from './Sparkline'
 
 export default { tags: ['experimental'], title: 'Components/Sparkline', component: Sparkline }
@@ -27,6 +28,9 @@ export const Default = () => (
     />
   </div>
 )
+Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  expect(canvasElement.textContent).toContain('1 missing hourly samples')
+}
 
 function trend(series: keyof typeof history) {
   return (
