@@ -6,17 +6,23 @@
 package vmprovider //nolint:testpackage // Exercise the private boot listener.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -40,8 +46,16 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	spec, err := plan.machine()
 	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
-		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") {
+		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") ||
+		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.scratch=%d ", scratchSize)) ||
+		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.work=%d ", workspaceSize)) {
 		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
+	}
+
+	for name, want := range map[string]int64{scratchDisk: diskSize, workspaceDisk: diskSize} {
+		if info, e := os.Stat(filepath.Join(plan.Assets, name)); e != nil || info.Size() != want {
+			t.Fatalf("template %s: %v, %v", name, info, e)
+		}
 	}
 
 	checkSigned(t, plan, spec)
@@ -245,5 +259,163 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 				t.Fatalf("supervise: %v, destroyed %v", err, vm.destroyed.Load())
 			}
 		})
+	}
+}
+
+//nolint:paralleltest // storage clones disks into the working folder.
+func TestStorageSizes(t *testing.T) {
+	sizes := rapid.SampledFrom([]int64{4 << 10, 1 << 20, diskSize})
+	targets := rapid.SampledFrom([]int64{2 << 10, 2 << 20, workspaceSize, scratchSize})
+
+	rapid.Check(t, func(draw *rapid.T) {
+		plan := boot{Assets: t.TempDir(), Managed: rapid.Bool().Draw(draw, "managed")}
+		artifact := rapid.Bool().Draw(draw, "artifact")
+		marked := rapid.Bool().Draw(draw, "marked")
+		workBlank := rapid.Bool().Draw(draw, "workBlank")
+		srcScratch, srcWork := sizes.Draw(draw, "srcS"), sizes.Draw(draw, "srcW")
+		wantScratch, wantWork := targets.Draw(draw, "wantS"), targets.Draw(draw, "wantW")
+		workPath := filepath.Join(plan.Assets, workspaceDisk)
+		scratchPath := filepath.Join(plan.Assets, scratchDisk)
+
+		err := errors.Join(
+			os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile),
+			writeSparse(scratchPath, srcScratch, true),
+			writeSparse(workPath, srcWork, workBlank),
+		)
+		if marked {
+			err = errors.Join(err, os.WriteFile(workPath+newMark, nil, privateFile))
+		}
+
+		if artifact {
+			plan.Spec.Workspace = &workload.Workspace{ArtifactDigest: "abc"}
+			workPath = filepath.Join(plan.Assets, "workspaces", "abc.ext4")
+			err = errors.Join(err, os.MkdirAll(filepath.Dir(workPath), privateDir),
+				writeSparse(workPath, srcWork, workBlank))
+		}
+
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		t.Chdir(t.TempDir())
+
+		_, args, err := plan.storage(wantScratch, wantWork)
+		if err != nil {
+			draw.Fatal(err)
+		}
+
+		expScratch, expWork := max(srcScratch, wantScratch), srcWork
+		if !plan.Managed && !artifact && marked && workBlank {
+			expWork = max(srcWork, wantWork)
+		}
+
+		checkDiskState(draw, scratchPath, scratchDisk, srcScratch, expScratch, true)
+		checkDiskState(draw, workPath, workDisk, srcWork, expWork, workBlank)
+
+		fields := strings.Fields(args)
+		if !slices.Contains(fields, fmt.Sprintf("afakt.scratch=%d", expScratch)) ||
+			!slices.Contains(fields, fmt.Sprintf("afakt.work=%d", expWork)) {
+			draw.Fatalf("args %q missing scratch=%d work=%d", args, expScratch, expWork)
+		}
+	})
+}
+
+func writeSparse(path string, size int64, empty bool) error {
+	err := errors.Join(os.WriteFile(path, nil, privateFile), os.Truncate(path, size))
+	if err != nil || empty {
+		return err
+	}
+
+	file, err := os.OpenFile(path, os.O_RDWR, 0) //nolint:gosec // Test directory path.
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	_, err = file.WriteAt([]byte("fs"), 1024)
+
+	return errors.Join(err, file.Close())
+}
+
+func checkDiskState(draw *rapid.T, src, dst string, srcSize, dstSize int64, empty bool) {
+	srcInfo, srcErr := os.Stat(src)
+	dstInfo, dstErr := os.Stat(dst)
+	if srcErr != nil || dstErr != nil || srcInfo.Size() != srcSize || dstInfo.Size() != dstSize {
+		draw.Fatalf("sizes %s=%v(want %d) %s=%v(want %d) err=%v/%v",
+			src, srcInfo, srcSize, dst, dstInfo, dstSize, srcErr, dstErr)
+	}
+
+	file, err := os.Open(dst) //nolint:gosec // Test directory path.
+	if err != nil {
+		draw.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+
+	if !empty {
+		var mark [2]byte
+		if _, err = file.ReadAt(mark[:], 1024); err != nil || string(mark[:]) != "fs" {
+			draw.Fatalf("copy %s lost data: %q, %v", dst, mark, err)
+		}
+
+		return
+	}
+
+	if blank, blankErr := blankDisk(dst); blankErr != nil || !blank {
+		draw.Fatalf("copy %s not blank: %v, %v", dst, blank, blankErr)
+	}
+
+	var buf, zero [16]byte
+	for _, off := range []int64{0, min(srcSize, dstSize-16), dstSize - 16} {
+		if _, err = file.ReadAt(buf[:], off); err != nil || !bytes.Equal(buf[:], zero[:]) {
+			draw.Fatalf("copy %s at %d: %q, %v", dst, off, buf, err)
+		}
+	}
+}
+
+// A second start in a workload directory leaves its existing disks untouched.
+//
+//nolint:paralleltest // storage clones disks into the working folder.
+func TestStorageSecondStartLeavesDisks(t *testing.T) {
+	plan := boot{Assets: t.TempDir()}
+	err := errors.Join(PrepareDisks(plan.Assets),
+		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+
+	if _, _, err = plan.storage(scratchSize, workspaceSize); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{scratchDisk, workDisk} {
+		file, e := os.OpenFile(name, os.O_RDWR, 0) //nolint:gosec // Test directory path.
+		if e == nil {
+			_, e = file.WriteAt([]byte("data"), 0)
+			e = errors.Join(e, file.Close())
+		}
+
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+
+	if _, _, err = plan.storage(scratchSize*2, workspaceSize*2); !errors.Is(err, unix.EEXIST) {
+		t.Fatalf("second storage: got %v, want EEXIST", err)
+	}
+
+	for name, want := range map[string]int64{scratchDisk: scratchSize, workDisk: workspaceSize} {
+		info, e := os.Stat(name)
+		var buf [4]byte
+
+		file, oe := os.Open(name) //nolint:gosec // Test directory path.
+		if oe == nil {
+			_, oe = file.ReadAt(buf[:], 0)
+			oe = errors.Join(oe, file.Close())
+		}
+
+		if e != nil || oe != nil || info.Size() != want || string(buf[:]) != "data" {
+			t.Fatalf("second start changed %s: %v %q %v/%v", name, info, buf, e, oe)
+		}
 	}
 }
