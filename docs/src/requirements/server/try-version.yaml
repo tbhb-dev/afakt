@@ -21,7 +21,7 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. After the update, the newer version shows the same LLM profiles.
+    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. After the update, the newer version has the same records.
   does-not-work:
     method: test
     level: part
