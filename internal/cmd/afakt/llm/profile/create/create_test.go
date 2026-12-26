@@ -373,7 +373,8 @@ func TestAgyCommand(t *testing.T) {
 	_, line, found := strings.Cut(person.question, "\nsh -c ")
 	line, _, _ = strings.Cut(line, "\n")
 
-	if err = errors.Join(failure, err); err != nil || !found {
+	err = errors.Join(failure, err)
+	if err != nil || !found {
 		t.Fatalf("no command in %q: %v", person.question, err)
 	}
 
