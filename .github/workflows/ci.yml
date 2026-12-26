@@ -440,6 +440,14 @@ jobs:
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
           //test/e2e/bundle:bundle_test
+      - name: Trial only, freeze Bazel's client once
+        if: runner.os == 'macOS'
+        run: |
+          (
+            until pgrep -f 'bazel test --config=ci'; do sleep 1; done
+            sleep 5
+            pkill -STOP -f 'bazel test --config=ci'
+          ) >/dev/null 2>&1 &
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
