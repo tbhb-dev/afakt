@@ -8,16 +8,18 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
 # gazelle:exclude agent-use
+# gazelle:exclude testdata
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
-load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "tsc_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
-repo_files()
+# testdata holds imports that //design:boundaries_rules_test wants refused.
+repo_files(exclude = ["testdata/**"])
 
 exports_files(["package.json"])
 
@@ -114,6 +116,19 @@ depcruise_test(
     ],
     node_modules = [":node_modules"],
     strip_prefix = "design",
+)
+
+# Each rule of .dependency-cruiser.cjs still refuses its planted imports.
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    srcs = ["tsconfig.json"],
+    cases = {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/deep-import": "package-name-alone",
+        "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/tokens-imports-ui": "no-cycle",
+    },
 )
 
 js_test(

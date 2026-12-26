@@ -69,7 +69,7 @@ def site_files():
         name = "site_files",
         srcs = native.glob(
             ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs", "**/*.astro"],
-            exclude = ["tokens.css", "values.mjs", "values.json", "layout.json"],
+            exclude = ["testdata/**", "tokens.css", "values.mjs", "values.json", "layout.json"],
             allow_empty = True,
         ),
         deps = ["//" + native.package_name() + "/" + sub + ":site_files" for sub in native.subpackages(include = ["**"], allow_empty = True)],

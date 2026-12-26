@@ -76,6 +76,7 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":all_files"],
     top_level_dirs = [
+        ".afakt",
         ".agents",
         ".claude",
         ".codex",
@@ -957,6 +958,24 @@ sh_test(
     srcs = [".github/lint-packages_test.sh"],
     args = ["$(rootpath .github/lint-packages.sh)"],
     data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
+    name = "workload_setup_test",
+    size = "small",
+    srcs = [".afakt/setup_test.sh"],
+    args = [
+        "$(rootpath .afakt/setup.sh)",
+        "$(rootpath .pre-commit-config.yaml)",
+    ],
+    data = [
+        ".afakt/setup.sh",
+        ".pre-commit-config.yaml",
+    ],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],

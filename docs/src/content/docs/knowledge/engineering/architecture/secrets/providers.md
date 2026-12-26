@@ -48,7 +48,7 @@ type Person interface {
 ```
 
 - **`Person`** stands for whoever runs the command. `Show` gives them a line, `Open` a link with an optional code, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
-- **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool.
+- **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
 - **`Options`** says whether there's a browser on the server's machine.
 - **`Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. It returns an error if the tool didn't replace it.
@@ -71,9 +71,11 @@ type SecretPreparer interface {
 
 ### Panics, limits, and cancelling
 
-**Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
+**Each provider call runs in its own goroutines.** A panic returns `internal-error` and logs only its location. If a check reaches its time limit, the server stops the tool and ignores a late answer.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a `Prepare` has 2 minutes. A refresh has 45 seconds, less than the minute that a stopping server waits for a save. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes unless `--timeout` changes that. A person can also [end either call](failures.md#creating-and-refreshing). Both `Check` and `Prepare` have two minutes.
+
+For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes. Answers stay out of the database.
 
 ## Vendors' tools
 
@@ -89,7 +91,7 @@ type SecretPreparer interface {
 
 **The output of a tool that the server runs is never in a log or on a screen.** A provider reads it from a pseudo-terminal or a pipe, because a sign-in can print a credential there. At output that it doesn't recognize, a sign-in fails with `tool-failed` and a [check](#checks) with `check-failed`. The error never quotes the output.
 
-**Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder, unless a [refresh](rotation.md#after-a-crash) can still use it.
+**Ending a tool ends everything that it started,** through its process group, or a job object on Windows. A file in the folder has the tool's process ID and start time. After a crash of the server, the next start ends a tool that's still running. Then it deletes the folder. The renewed item stays in the keychain.
 
 **Accepted version ranges.** Providers accept a range of versions rather than an exact list, because `claude` updates itself in the background. Unknown output fails closed, and `claude` confirms the token during the check.
 
@@ -115,7 +117,7 @@ type SecretPreparer interface {
 
 ### Renewing agy's sign-in
 
-**The provider has the installed `agy` renew its own sign-in, and never calls Google itself.** For now, only tests run this.
+**The provider has the installed `agy` renew its own sign-in.** The server starts the tool when a workload needs a token close to expiry.
 
 - **Which `agy`:** from 1.6.4 up to, but not including, 2.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs Google's signature.
 - **What runs:** `Refresh` writes the saved file unchanged to both `.gemini/antigravity-cli/antigravity-oauth-token` and `.gemini/antigravity-cli/antigravity-oauth-token-unified` in the temporary home, and runs `agy models`. On Linux, `agy` 1.6.4 reads the first name and writes a renewed sign-in to the second. That command renews and saves a token that has less than 5 minutes left. It doesn't send a model request. The environment adds `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The second one keeps the run from replacing the person's program.
