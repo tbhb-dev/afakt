@@ -100,11 +100,11 @@ x-afakt-rules:
         shows: A test starts a real child process and looks at the exit status, signal, timeout, or pipe that the change to the runner affects.
   go-testing-014:
     level: must
-    rule: Define a fake's interface at the consumer, with at most five methods for interfaces the repository owns.
+    rule: Declare an interface that a test fakes in the package that uses it, or in `internal/domain/port` if it's a port. Include only methods its users call.
     reason: A narrow interface keeps the fake focused on the consumer's needs.
     verification:
       - method: inspection
-        shows: The package that uses the dependency declares the interface, and an interface from this repository has at most five methods.
+        shows: The consuming package or, for a port, `internal/domain/port` declares each interface that a test fakes, and each method has a caller in a consuming package.
   go-testing-015:
     level: must
     rule: Keep a hand-written fake in the consumer's `_test.go` until another consumer needs it.
@@ -195,6 +195,20 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A package that runs only in a VM has one `-pr-coverage` line in `.gitattributes` with the reason above it, and each `//coverage:ignore` comment names what runs the code in a child process.
+  go-testing-028:
+    level: should
+    rule: Review whether the consumer does too much when its interface has more than five methods.
+    reason: A wide interface can reveal responsibilities that belong in separate consumers.
+    verification:
+      - method: inspection
+        shows: For each interface with more than five methods, the pull request explains why the responsibilities that require those methods belong together or shows how the change separates them.
+  go-testing-029:
+    level: should
+    rule: Combine interfaces when the consumer always receives the same value for them, and split an interface only for a reason beyond lowering its method count.
+    reason: A split can hide that the consumer does all its work with the same dependency.
+    verification:
+      - method: inspection
+        shows: Each pair of separate interfaces that a consumer receives together gets different values in at least one case in production wiring or test setup, and the pull request gives a reason beyond lowering the method count for each new split.
 x-afakt-retired-rules:
   - go-testing-016
 x-afakt-exceptions:

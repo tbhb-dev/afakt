@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - programs
+x-afakt-id: 01maqrvtjsftw9d6m142775kdq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks a program for its version
+  system: command-line tool
+  shall: print only that version on standard output, without a server, settings, or a network
+x-afakt-reason: People need it for a report about a fault, often when nothing else works.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  no-server:
+    method: test
+    level: part
+    shows: Without a server and with a broken settings file, `version` and `--version` of both `afakt` and `afaktup` print one line with the version and end with status 0. Standard error is empty.

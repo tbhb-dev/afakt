@@ -15,17 +15,22 @@ import (
 func write(t *testing.T, dir, rel, content string) {
 	t.Helper()
 	path := filepath.Join(dir, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestReadConfig(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "ok", "root=//a:a\npkg_json=a.pkg.json\ntag=x\ngoos=linux\ngoarch=amd64\ngo_version=1.27.3\ncgo_enabled=1\ntest_main=1\n")
+	write(
+		t,
+		dir,
+		"ok",
+		"root=//a:a\npkg_json=a.pkg.json\ntag=x\ngoos=linux\ngoarch=amd64\ngo_version=1.27.3\ncgo_enabled=1\ntest_main=1\n",
+	)
 	cfg, err := readConfig(filepath.Join(dir, "ok"))
 	if err != nil {
 		t.Fatal(err)
@@ -56,19 +61,60 @@ func fixture(t *testing.T) (root string, cfg *config) {
 	root = t.TempDir()
 	write(t, root, "a/a.go", "package a\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n")
 	write(t, root, "a/a_linux.go", "package a\n")
-	write(t, root, "a/a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")
-	write(t, root, "a/x_test.go", "package a_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n")
+	write(
+		t,
+		root,
+		"a/a_test.go",
+		"package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+	)
+	write(
+		t,
+		root,
+		"a/x_test.go",
+		"package a_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+	)
 	write(t, root, "b/b.go", "package b\n\nimport _ \"example.com/a\"\n")
 	write(t, root, "out/a_test/testmain.go", "package main\n")
-	write(t, root, "stdlib.pkg.json", `{"ID":"@std//:fmt","Name":"fmt","PkgPath":"fmt","Standard":true,"GoFiles":["__BAZEL_OUTPUT_BASE__/sdk/src/fmt/print.go"]}
+	write(
+		t,
+		root,
+		"stdlib.pkg.json",
+		`{"ID":"@std//:fmt","Name":"fmt","PkgPath":"fmt","Standard":true,"GoFiles":["__BAZEL_OUTPUT_BASE__/sdk/src/fmt/print.go"]}
 {"ID":"@std//:testing","Name":"testing","PkgPath":"testing","Standard":true}
-`)
-	write(t, root, "a.pkg.json", `{"ID":"//a:a","PkgPath":"example.com/a","ExportFile":"__BAZEL_EXECROOT__/out/a.x","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_linux.go"]}`)
-	write(t, root, "a_test.pkg.json", `{"ID":"//a:a_test","PkgPath":"example.com/a","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_test.go","__BAZEL_WORKSPACE__/a/x_test.go"]}`)
-	write(t, root, "a_test~testmain.pkg.json", `{"ID":"//a:a_test","PkgPath":"testmain","GoFiles":["__BAZEL_EXECROOT__/out/a_test/testmain.go"],"Imports":{"example.com/a":"//a:a_test","example.com/a_test":"//a:a_test"}}`)
-	write(t, root, "b.pkg.json", `{"ID":"//b:b","PkgPath":"example.com/b","GoFiles":["__BAZEL_WORKSPACE__/b/b.go"],"Imports":{"example.com/a":"//a:a"}}`)
+`,
+	)
+	write(
+		t,
+		root,
+		"a.pkg.json",
+		`{"ID":"//a:a","PkgPath":"example.com/a","ExportFile":"__BAZEL_EXECROOT__/out/a.x","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_linux.go"]}`,
+	)
+	write(
+		t,
+		root,
+		"a_test.pkg.json",
+		`{"ID":"//a:a_test","PkgPath":"example.com/a","GoFiles":["__BAZEL_WORKSPACE__/a/a.go","__BAZEL_WORKSPACE__/a/a_test.go","__BAZEL_WORKSPACE__/a/x_test.go"]}`,
+	)
+	write(
+		t,
+		root,
+		"a_test~testmain.pkg.json",
+		`{"ID":"//a:a_test","PkgPath":"testmain","GoFiles":["__BAZEL_EXECROOT__/out/a_test/testmain.go"],"Imports":{"example.com/a":"//a:a_test","example.com/a_test":"//a:a_test"}}`,
+	)
+	write(
+		t,
+		root,
+		"b.pkg.json",
+		`{"ID":"//b:b","PkgPath":"example.com/b","GoFiles":["__BAZEL_WORKSPACE__/b/b.go"],"Imports":{"example.com/a":"//a:a"}}`,
+	)
 	cfg = &config{
-		PkgJSON:      []string{"stdlib.pkg.json", "a.pkg.json", "a_test.pkg.json", "a_test~testmain.pkg.json", "b.pkg.json"},
+		PkgJSON: []string{
+			"stdlib.pkg.json",
+			"a.pkg.json",
+			"a_test.pkg.json",
+			"a_test~testmain.pkg.json",
+			"b.pkg.json",
+		},
 		StdlibPkgDir: "stdlib/darwin_arm64",
 		GOOS:         "darwin",
 		GOARCH:       "arm64",
@@ -92,7 +138,8 @@ func TestRespondLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(resp.Roots, []string{"//b:b"}) || resp.GoVersion != 27 || resp.Arch != "arm64" {
+	if !slices.Equal(resp.Roots, []string{"//b:b"}) || resp.GoVersion != 27 ||
+		resp.Arch != "arm64" {
 		t.Errorf("response = %+v", resp)
 	}
 	pkgs := byID(resp)
@@ -157,7 +204,8 @@ func TestRespondTest(t *testing.T) {
 		t.Fatalf("Roots = %v, want the test main", resp.Roots)
 	}
 	main := byID(resp)["//a:a_test~testmain"]
-	if main.Imports["example.com/a_test"] != "//a:a_test_xtest" || main.Imports["example.com/a"] != "//a:a_test" {
+	if main.Imports["example.com/a_test"] != "//a:a_test_xtest" ||
+		main.Imports["example.com/a"] != "//a:a_test" {
 		t.Errorf("test main imports = %v", main.Imports)
 	}
 }
