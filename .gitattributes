@@ -58,3 +58,6 @@ internal/guest/tun/** -pr-coverage
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union
+# Temporary, 2026-12-26: code moves out of internal/bootstrap and internal/driver.
+# Remove these lines when that's done, so that the limit holds again.
+/internal/** -pr-size
