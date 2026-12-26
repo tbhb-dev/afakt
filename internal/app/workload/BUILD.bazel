@@ -10,15 +10,11 @@ go_library(
     name = "workload",
     srcs = [
         "agent.go",
-        "deadlines.go",
-        "exec.go",
-        "lease.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/agentrun",
-        "//internal/domain/port",
         "//internal/domain/workload",
     ],
 )
