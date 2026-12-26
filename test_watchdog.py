@@ -90,6 +90,7 @@ def test_each_command_has_its_own_warm_up(system: str, commands: int) -> None:
     # .bazelrc gives these to `test` alone, and `build` needs them spelled out.
     lines = re.findall(r"(?m)^test(|:macos) (--\S+)", Path(".bazelrc").read_text())
     test_only = [option for config, option in lines if not config or system == "macOS"]
+    test_only.append("--test_summary=terse")  # test:ci in rules/preset.bazelrc
     steps = [step for step in job["steps"] if runs_on(step, system)]
     checked = 0
     for before, step in pairwise(steps):
@@ -103,11 +104,14 @@ def test_each_command_has_its_own_warm_up(system: str, commands: int) -> None:
         suffix = "ps1" if shell(step, system) == "pwsh" else "sh"
         assert warm_up == f".github/fetch-retry.{suffix}", step["name"]
         assert shell(before, system) == shell(step, system), step["name"]
+        want = shlex.split((startup or "") + args)
         if verb == "test":
+            # The CI preset otherwise gives a failed test another attempt.
+            assert "--flaky_test_attempts=1" in want, step["name"]
             for option in test_only:
                 assert option in got, step["name"]
                 got.remove(option)
-        assert got == shlex.split((startup or "") + args), step["name"]
+        assert got == want, step["name"]
         assert before["continue-on-error"] is True
         assert before["timeout-minutes"] < job["timeout-minutes"]
         assert "continue-on-error" not in step, step["name"]

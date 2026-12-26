@@ -466,7 +466,7 @@ jobs:
       # Each Bazel command below that can download has a warm-up before it: the
       # same options and targets as `build --nobuild`, tried again after a failed
       # download (tbhb-dev/afakt#1415). The command then finds its analysis done.
-      # For `test`, that includes the options that .bazelrc gives only to tests.
+      # For `test`, that includes the test-only options from the Bazel rc files.
       # Use the same shell for the warm-up and the command so they share Bazel's
       # server on Windows, where the shell affects how Bazel finds bash.exe.
       # A client of Bazel can hang on macOS after its work is done, so a warm-up
@@ -529,7 +529,8 @@ jobs:
         shell: pwsh
         run: >-
           .github/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
-          --experimental_thread_dump_interval=5m --test_output=errors '--test_timeout=60,180,300,900'
+          --experimental_thread_dump_interval=5m --flaky_test_attempts=1
+          --test_output=errors --test_summary=terse '--test_timeout=60,180,300,900'
           ${{ runner.os == 'macOS' && '"--@rules_go//go/config:pure"' || '' }}
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
@@ -558,7 +559,7 @@ jobs:
         shell: pwsh
         run: >-
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
-          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
+          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m --flaky_test_attempts=1
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
@@ -587,7 +588,8 @@ jobs:
         continue-on-error: true
         run: >-
           .github/fetch-retry.sh --config=ci --nozip_undeclared_test_outputs
-          --test_output=errors --test_timeout=60,180,300,900 --@rules_go//go/config:pure
+          --flaky_test_attempts=1 --test_output=errors --test_summary=terse
+          --test_timeout=60,180,300,900 --@rules_go//go/config:pure
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
@@ -595,6 +597,7 @@ jobs:
         if: runner.os != 'Windows'
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
+          ${{ runner.os == 'macOS' && '--flaky_test_attempts=1' || '' }}
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
@@ -606,7 +609,7 @@ jobs:
         run: >-
           .github/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
           --experimental_thread_dump_interval=2m --nozip_undeclared_test_outputs
-          --test_output=errors '--test_timeout=60,180,300,900'
+          --flaky_test_attempts=1 --test_output=errors --test_summary=terse '--test_timeout=60,180,300,900'
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
@@ -618,7 +621,7 @@ jobs:
         run: >-
           .github/hang-watchdog.ps1 -Minutes 4 -OutDir "$env:RUNNER_TEMP/bazel-hang/sign" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=2m
-          --nozip_undeclared_test_outputs
+          --nozip_undeclared_test_outputs --flaky_test_attempts=1
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
