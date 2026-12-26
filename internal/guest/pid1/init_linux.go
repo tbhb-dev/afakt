@@ -49,10 +49,10 @@ var (
 // seal stops the containers, syncs the disks and makes the work disk read-only.
 // Nothing can write to it after that, so the host can be told that it's saved.
 // Powering off under a running writer can leave zeros at the end of its file.
-func seal(grace time.Duration) error {
+func seal(grace time.Duration, held runtime.Held) error {
 	go unix.Sync() // Gets ahead while the containers end.
 
-	err := runtime.StopContainers(cgroups, grace)
+	err := runtime.StopContainers(cgroups, grace, held)
 	if err != nil {
 		return err //nolint:wrapcheck // It says what still runs.
 	}
@@ -174,7 +174,8 @@ func serve() error {
 
 	//nolint:wrapcheck // It says what ended the session.
 	return agent.Run(context.Background(), agent.Config{
-		Folder: bootFileFolder, Workload: container, Save: seal,
+		Folder: bootFileFolder, Workload: container,
+		Save: func(grace time.Duration) error { return seal(grace, container.Held()) },
 		Dial: func(ctx context.Context) (net.Conn, error) {
 			return vsock.DialContext(ctx, hostCID, controlPort, nil)
 		},
