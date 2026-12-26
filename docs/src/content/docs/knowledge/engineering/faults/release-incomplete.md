@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/installation/try_test.go#TestTryPrograms"
+    shows: stand-in
   - test: "internal/app/update/update_test.go#TestNewerReleaseDoesNotWait"
     shows: stand-in
   - test: "internal/cmd/afakt/afakt/afakt_test.go#TestMissingServer"
@@ -56,7 +58,7 @@ Reproduced at `9dfdb7b98` on Linux with a real `afakt` alone in a folder. The ot
 
 ## Prevention
 
-`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt` and `afakt-workload` have to be there, and each program except `afaktup` has to start. Before `afaktup` moves, the new `afaktup` has to run `check --json` in an empty home folder with a copy of the state, and find and verify a release. A failed trial leaves its link on the old version. `afaktup` doesn't notice a release without `afakt-server`.
+`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt` and `afakt-workload` have to be there, and each program of afakt except `afaktup` has to start and give the release's version. Programs of other projects, such as `cloud-hypervisor`, have their own versions, so nothing tries them. Before `afaktup` moves, the new `afaktup` has to run `check --json` in an empty home folder with a copy of the state, and find and verify a release. A failed trial leaves its link on the old version. `afaktup` doesn't notice a release without `afakt-server`.
 
 ## Detection
 
@@ -77,6 +79,18 @@ Run `afaktup install`. It downloads the newest release and restores what's missi
 The second attempt by `afaktup update` downloads a fresh copy of the same release to restore missing or damaged programs.
 
 If `afaktup install` itself says that a program is missing, the release is incomplete. An older version still works if you had one. Wait for the next release, then run it again.
+
+An `afaktup` that tries every program refuses a release with `cloud-hypervisor`, and names it:
+
+```text
+cloud-hypervisor of v0.1.0-dev.2+0000002: it gives another version: "cloud-hypervisor v55.0\n"
+```
+
+The old `afakt` stays and works.
+
+The same run still moves `afaktup` to the new version, so run `afaktup install` once more. If something stopped the first run before `afaktup` moved, the next `install` fails with the same message, and the one after it works. Use `install`, because `afaktup update` waits for a while after a failure. A first install is different, because the failed run doesn't add the commands. The same downloaded `afaktup` fails each time it runs. Download `afaktup` from the newest release, or run `install` with the `afaktup` in the folder `updater` of [the installation](../../../manual/reference/commands/afaktup/afaktup-install.1.md).
+
+Reproduced on Linux x86-64 with the end-to-end test's stand-in for `afaktup`, built with and without this trial of every program. The runs stopped with Ctrl-C or `kill -9` during the download or a trial.
 
 ### Not built yet
 
