@@ -28,7 +28,7 @@ afaktup COMMAND [ARGUMENT...] [OPTION...]
 
 ## Description
 
-`afaktup` manages afakt installations for the current user. It installs or repairs the newest release, and can tell you whether there's an update. It doesn't update `afakt` by itself yet: run `afaktup install` again for that.
+`afaktup` manages afakt installations for the current user. Use `install` to set up afakt or repair it. Use `check` to see whether a release is available and `update` to apply it.
 
 Without a command, `afaktup` prints its help and exits with status 0.
 
@@ -39,6 +39,9 @@ Without a command, `afaktup` prints its help and exits with status 0.
 
 [`afaktup install`](afaktup-install.1.md)
 : Install the newest release of `afakt`, or repair it.
+
+[`afaktup update`](afaktup-update.1.md)
+: Move an existing installation to the newest release.
 
 [`afaktup version`](afaktup-version.1.md)
 : Print the version.
@@ -88,4 +91,4 @@ afaktup version
 
 ## See also
 
-[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-update(1)](afaktup-update.1.md), [afaktup-version(1)](afaktup-version.1.md)

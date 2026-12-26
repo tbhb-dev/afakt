@@ -90,9 +90,15 @@ func (s stateFile) Load() update.Record {
 
 func (s stateFile) Save(record update.Record) error {
 	data, err := json.Marshal(record)
+	if err == nil {
+		err = fileshost.New().MakePrivate(filepath.Dir(s.path))
+	}
 
-	return errors.Join(err, fileshost.New().MakePrivate(filepath.Dir(s.path)),
-		files.Replace(s.path, data))
+	if err == nil {
+		err = files.Replace(s.path, data)
+	}
+
+	return errors.Join(err)
 }
 
 type list struct {
@@ -100,6 +106,8 @@ type list struct {
 	inst   installation.Installation
 	notice func(string)
 }
+
+var errVersion = errors.New("invalid release version")
 
 //nolint:ireturn // As the port does.
 func (l list) Newest(ctx context.Context) (update.Release, error) {
@@ -121,8 +129,15 @@ func (l list) Newest(ctx context.Context) (update.Release, error) {
 	}
 
 	found, err := reader.Newest(ctx)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
 
-	return release{l, found}, errors.Join(err)
+	if !semver.IsValid(found.Version) {
+		return nil, fmt.Errorf("%w: %.100q", errVersion, found.Version)
+	}
+
+	return release{l, found}, nil
 }
 
 type release struct {

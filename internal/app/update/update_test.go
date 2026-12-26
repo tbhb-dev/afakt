@@ -22,9 +22,9 @@ func succeeded(now time.Time) update.Record {
 
 // Whatever releases come, however runs fail, get interrupted or killed, and however
 // the clock jumps: a release that failed isn't tried again before its time, no other
-// one waits, no wait is longer than an hour, no link moves back, and only a missing
-// version is downloaded. With a run every 5 minutes that nothing stops, the work is
-// done within an hour.
+// one waits, no wait is longer than an hour, and no link moves back. An update
+// downloads a version that's there only at its second try. With a run every 5
+// minutes that nothing stops, the work is done within an hour.
 func TestUpdateRuns(t *testing.T) {
 	t.Parallel()
 
@@ -94,8 +94,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
-		len(host.wrong) > 0 ||
-		before.Has(host.listed) && slices.Contains(host.calls, download):
+		len(host.wrong) > 0 || worked && wrongDownload(host, &before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
@@ -126,6 +125,19 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 	}
 
 	return want
+}
+
+// wrongDownload reports whether a run that worked checked a release that it
+// didn't need, or left out one that it did, or didn't download what passed.
+func wrongDownload(after, before *host, record update.Record) bool {
+	verified := slices.Contains(after.calls, verify)
+
+	return verified != downloads(before, record) ||
+		slices.Contains(after.calls, download) != (verified && after.failAt != verify)
+}
+
+func downloads(before *host, record update.Record) bool {
+	return !before.Has(before.listed) || record.Release == before.listed && record.Failures == 1
 }
 
 func TestUpdateWaitsLongerEachTime(t *testing.T) {
@@ -252,9 +264,11 @@ func TestUpdateAfterAStop(t *testing.T) {
 			RetryAt: host.now.Add(ahead),
 		}
 
-		// The version is there, so nothing gets verified or downloaded.
+		// Only the wrong clock case still needs work. Its second try repairs the version.
 		version, err := on(host).Update(t.Context())
-		if err != nil || version != newest || slices.Contains(host.calls, verify) ||
+
+		downloaded := slices.Contains(host.calls, download)
+		if err != nil || version != newest || downloaded != (current != newest) ||
 			host.saved != succeeded(host.now) {
 			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
 		}

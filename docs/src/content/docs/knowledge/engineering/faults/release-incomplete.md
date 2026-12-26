@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afakt/afakt/afakt_test.go#TestMissingServer"
     shows: stand-in
-  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstall"
+  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallKeepsWhatWorks"
     shows: stand-in
@@ -73,6 +73,8 @@ The rules for unattended updates are in place, but no command starts them yet. T
 ### What to do
 
 Run `afaktup install`. It downloads the newest release and restores what's missing or damaged. That worked for a real release with one deleted program and one damaged program. If it finds [another file in the place of a command](command-name-taken.md), move that file away first.
+
+The second attempt by `afaktup update` downloads a fresh copy of the same release to restore missing or damaged programs.
 
 If `afaktup install` itself says that a program is missing, the release is incomplete. An older version still works if you had one. Wait for the next release, then run it again.
 
