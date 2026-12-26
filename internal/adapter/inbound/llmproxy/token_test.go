@@ -243,17 +243,22 @@ func TestTokenHostNames(t *testing.T) {
 
 		proxy := start(t, echo, llmproxy.AgyTokenHost)
 
-		var config tls.Config
+		for _, row := range []struct{ tunnel, sni string }{
+			{llmproxy.AgyTokenHost, llmproxy.Name},
+			{llmproxy.Name, llmproxy.AgyTokenHost},
+		} {
+			var config tls.Config
 
-		config.RootCAs, config.ServerName = proxy.roots, llmproxy.Name
+			config.RootCAs, config.ServerName = proxy.roots, row.sni
 
-		var named x509.HostnameError
+			var named x509.HostnameError
 
-		conn := tls.Client(proxy.connectHost(t, llmproxy.AgyTokenHost), &config)
+			conn := tls.Client(proxy.connectHost(t, row.tunnel), &config)
 
-		err := conn.HandshakeContext(t.Context())
-		if err == nil || errors.As(err, &named) {
-			t.Fatalf("token tunnel with model SNI: %v", err)
+			err := conn.HandshakeContext(t.Context())
+			if err == nil || errors.As(err, &named) {
+				t.Fatalf("tunnel %s with SNI %s: %v", row.tunnel, row.sni, err)
+			}
 		}
 	})
 }
