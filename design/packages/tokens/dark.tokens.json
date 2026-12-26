@@ -1,0 +1,124 @@
+{
+  "docs": {
+    "callout": {
+      "note": {
+        "fg": {
+          "$value": "{role.accent.11}"
+        },
+        "icon": {
+          "$value": "{role.accent.9}"
+        }
+      },
+      "tip": {
+        "fg": {
+          "$value": "{role.tip.11}"
+        },
+        "icon": {
+          "$value": "{role.tip.9}"
+        }
+      },
+      "caution": {
+        "fg": {
+          "$value": "{role.alarm-today.11}"
+        },
+        "icon": {
+          "$value": "{role.alarm-today.9}"
+        }
+      },
+      "success": {
+        "fg": {
+          "$value": "{role.added.11}"
+        },
+        "icon": {
+          "$value": "{role.added.9}"
+        }
+      }
+    },
+    "badge": {
+      "note": {
+        "fg": {
+          "$value": "{role.accent.11}"
+        }
+      },
+      "tip": {
+        "fg": {
+          "$value": "{role.tip.11}"
+        }
+      },
+      "caution": {
+        "fg": {
+          "$value": "{role.alarm-today.11}"
+        }
+      },
+      "success": {
+        "fg": {
+          "$value": "{role.added.11}"
+        }
+      }
+    }
+  },
+  "editor": {
+    "terminal": {
+      "$type": "color",
+      "$value": "{color.surface.canvas}"
+    },
+    "ansi": {
+      "black": {
+        "$type": "color",
+        "$value": "{palette.slate.11}"
+      },
+      "bright-black": {
+        "$type": "color",
+        "$value": "{palette.slate.12}"
+      },
+      "red": {
+        "$type": "color",
+        "$value": "{palette.brown.11}"
+      },
+      "bright-red": {
+        "$type": "color",
+        "$value": "{palette.brown.12}"
+      },
+      "green": {
+        "$type": "color",
+        "$value": "{palette.teal.11}"
+      },
+      "bright-green": {
+        "$type": "color",
+        "$value": "{palette.teal.12}"
+      },
+      "yellow": {
+        "$type": "color",
+        "$value": "{palette.grass.11}"
+      },
+      "bright-yellow": {
+        "$type": "color",
+        "$value": "{palette.grass.12}"
+      },
+      "blue": {
+        "$type": "color",
+        "$value": "{palette.blue.10}"
+      },
+      "bright-magenta": {
+        "$type": "color",
+        "$value": "{palette.indigo.12}"
+      },
+      "cyan": {
+        "$type": "color",
+        "$value": "{palette.cyan.11}"
+      },
+      "bright-cyan": {
+        "$type": "color",
+        "$value": "{palette.cyan.12}"
+      },
+      "white": {
+        "$type": "color",
+        "$value": "{palette.sky.11}"
+      },
+      "bright-white": {
+        "$type": "color",
+        "$value": "{palette.sky.12}"
+      }
+    }
+  }
+}
