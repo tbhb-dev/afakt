@@ -50,7 +50,7 @@ The server assigns one ID before the start and Temporal rejects a duplicate work
 
 ## Detection
 
-The server answers 503 with the problem code `temporal-unavailable` and a `Location` header with the launch ID. Its `request failed` log entry has the launch ID and the error from Temporal, and never the prompt. The error says:
+The server answers 503 with the problem code `temporal-unavailable` and a `Location` header with the launch ID. Its `request failed` log entry has the launch ID and the error from Temporal. afakt adds no part of the prompt to it. The error says:
 
 ```text
 launch start was not acknowledged

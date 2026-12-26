@@ -80,7 +80,7 @@ func RegisterAgentLaunches(
 
 		err = starter.Start(startCtx, launch)
 		if err != nil {
-			// Temporal's errors don't repeat a workflow's input, which holds the prompt.
+			// The failure log gets Temporal's own error. This adds no part of the prompt.
 			return 0, nil, fmt.Errorf("agent launch %s: %w: %w",
 				launch.LaunchID, errTemporalUnavailable, err)
 		}
