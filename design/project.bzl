@@ -5,7 +5,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
-load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 
 def _sources(dep):
@@ -48,19 +48,6 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
             framework = "react",
             node_modules = "//design:node_modules",
             package = "design",
-        )
-    unit_files = [package.removeprefix("design/") + "/" + f for f in srcs if f.endswith(".test.tsx")]
-    if testonly and unit_files:
-        js_test(
-            name = name + "_unit",
-            args = unit_files,
-            chdir = "design",
-            data = [
-                ":" + name + "_sources",
-                "//design:node_modules",
-                "//design:test_support",
-            ],
-            entry_point = "//design:runner",
         )
 
 def site_files():

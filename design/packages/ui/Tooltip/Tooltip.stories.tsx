@@ -1,6 +1,7 @@
 import { interaction } from '@afakt/fixtures'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Button } from '../Button/Button'
 import { Tooltip } from './Tooltip'
 
@@ -30,6 +31,9 @@ const Example = ({ defaultOpen = false, disabled = false }) => (
 )
 
 export const Default = () => <Example />
+Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  expect(within(canvasElement).getByRole('button', { name: `${issues[2].id} readiness` })).toBeInTheDocument()
+}
 export const Open = () => <Example defaultOpen />
 export const Disabled = () => <Example disabled />
 export const Focus = {
