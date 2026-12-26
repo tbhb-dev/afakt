@@ -373,7 +373,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.
 - **The output of a command only goes to its client.** Without a client, the guest discards it.
-- **The workload's command ends the boot.** The supervisor writes the exit status to `exited`. It waits for any attached output and status to be sent before asking the guest to save its disks and stopping the virtual machine. There's no `start`.
+- **The workload's command ends the boot.** The supervisor writes the exit status to `exited`. It sends any remaining output and the status to the attached client before asking the guest to save its disks and stopping the virtual machine. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **Linux, macOS, and Windows each have a driver,** but only the Mac's runs workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.

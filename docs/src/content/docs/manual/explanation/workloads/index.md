@@ -84,7 +84,7 @@ That way, afakt never gives the credential to the virtual machine or its supervi
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 
-A supervisor stops its virtual machine when the workload's main process exits and any attached output and status have been sent. It also stops when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer. A command that already runs waits until it does, and a new `exec` or `shell` fails after 60 seconds.
+When the workload's main process exits, the supervisor sends any remaining output and the status to the attached client, then stops its virtual machine. It also stops when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer. A command that already runs waits until it does, and a new `exec` or `shell` fails after 60 seconds.
 
 ## Why there's a container in the virtual machine
 
