@@ -38,6 +38,7 @@ ci.yml:
   Report the 20 slowest tests: Writes the job summary and checks nothing.
   Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
+  Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check the pull request's size: "part 2 of #894"
