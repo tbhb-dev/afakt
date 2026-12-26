@@ -15,6 +15,18 @@ generated:
       at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Providers, order: 3}
+x-afakt-paths:
+  - internal/adapter/outbound/secretprovider/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/unchecked-sign-in.yaml
+    - ../../../../../../requirements/server/refused-new-sign-in.yaml
+    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
+    - ../../../../../../requirements/server/renew-sign-in.yaml
+    - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml
+    - ../../../../../../requirements/command-line-tool/interrupted-sign-in.yaml
+    - ../../../../../../requirements/command-line-tool/nobody-to-sign-in.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

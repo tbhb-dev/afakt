@@ -50,6 +50,20 @@ func All() []kblint.Rule {
 			Check:   kblint.CorpusCheck(checkLinks),
 		},
 		{
+			Name: "path.missing", Level: kblint.Error,
+			Summary: "A page names code that isn't there.",
+			Why:     "The code no longer leads to the page.",
+			Fix:     "Name the code's new path, or remove the entry.",
+			Check:   kblint.CorpusCheck(checkPaths),
+		},
+		{
+			Name: "relation.loop", Level: kblint.Error,
+			Summary: "A page replaces itself through superseded-by.",
+			Why:     "A reader who follows the replacements never reaches a current page.",
+			Fix:     "Point superseded-by to the page that is current.",
+			Check:   kblint.CorpusCheck(checkLoop),
+		},
+		{
 			Name: "relation.broken", Level: kblint.Error,
 			Summary: "A relation points to an absent document.",
 			Why:     "Traversal of the knowledge base depends on valid targets.",
@@ -210,6 +224,56 @@ func checkRelations(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 				emit(missing(resolved, target, key, page.Place(key)))
 			}
 		}
+	}
+}
+
+func checkPaths(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
+	for index, name := range page.Paths() {
+		checkPath(page, corpus, fmt.Sprintf("x-afakt-paths[%d]", index), name, emit)
+	}
+
+	for index, name := range page.CodeFiles() {
+		checkPath(page, corpus, fmt.Sprintf("x-afakt-code[%d].file", index), name, emit)
+	}
+}
+
+func checkPath(page *kb.Page, corpus *kb.Corpus, key, name string, emit kblint.Emit) {
+	if !corpus.HasFile(name) {
+		emit(fieldProblem(page, key, name, "No code at "+name+"."))
+	}
+}
+
+// checkLoop follows the replacements of a page, and of each page that replaces
+// it, until one leads back or there's no new one.
+func checkLoop(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
+	const relation = "superseded-by"
+
+	next := page.Relations()[relation]
+	seen := make(map[string]bool)
+
+	for len(next) > 0 {
+		name := next[0]
+		next = next[1:]
+
+		if name == page.Path {
+			key, message := relationsKey+"."+relation, "The replacements lead back to "+name+"."
+			emit(fieldProblem(page, key, "", message))
+
+			return
+		}
+
+		if replacement := corpus.At(name); replacement != nil && !seen[name] {
+			seen[name] = true
+
+			next = append(next, replacement.Relations()[relation]...)
+		}
+	}
+}
+
+func fieldProblem(page *kb.Page, key, got, message string) kblint.Problem {
+	return kblint.Problem{
+		Page: "", At: page.Place(key), Key: key, Got: got, Message: message,
+		Allowed: nil, Related: nil,
 	}
 }
 

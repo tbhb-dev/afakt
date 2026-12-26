@@ -70,6 +70,7 @@ filegroup(
         ":repo_files",
         ":rule_files",
     ],
+    visibility = ["//docs:__pkg__"],
 )
 
 repo_layout_test(

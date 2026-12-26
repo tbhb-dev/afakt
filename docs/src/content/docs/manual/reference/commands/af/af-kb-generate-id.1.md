@@ -7,6 +7,9 @@ description: Print a new ID for a knowledge base record.
 tags: [af, cli, docs]
 status: stable
 updated: "2026-12-25"
+x-afakt-paths:
+  - internal/cmd/af/kb/generate-id/
+  - internal/domain/typeid/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
