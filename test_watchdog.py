@@ -100,6 +100,8 @@ def test_each_command_has_its_own_warm_up(
     # .bazelrc gives these to `test` alone, and `build` needs them spelled out.
     lines = re.findall(r"(?m)^test(|:macos) (--\S+)", Path(".bazelrc").read_text())
     test_only = [option for config, option in lines if not config or system == "macOS"]
+    # The imported CI preset sets the summary only for tests.
+    test_only.append("--test_summary=terse")
     steps = [step for step in job["steps"] if runs_on(step, system, event)]
     checked = 0
     for before, step in pairwise(steps):
@@ -115,6 +117,7 @@ def test_each_command_has_its_own_warm_up(
         assert warm_up == f".github/fetch-retry.{suffix}", step["name"]
         assert shell(before, system) == shell(step, system), step["name"]
         if verb == "test":
+            assert "--flaky_test_attempts=1" in want, step["name"]
             for option in test_only:
                 assert option in got, step["name"]
                 got.remove(option)
