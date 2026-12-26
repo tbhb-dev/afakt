@@ -73,7 +73,7 @@ bazelisk test --skip_incompatible_explicit_targets //:golangci_lint_test //:go_f
 
 ## Files that only macOS builds
 
-`//:golangci_lint_test` leaves these files out on Linux. Two tests check them:
+`//:golangci_lint_test` leaves these files out on Linux.
 
 - `//:golangci_lint_macos_test` runs every linter, as macOS builds the code without cgo. It can't check a file that needs cgo.
 - `//test/systems:systems_test` finds each line with more than 120 characters, also in files that need cgo.
