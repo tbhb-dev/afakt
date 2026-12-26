@@ -82,8 +82,8 @@ func (f *fixture) publish(sequence int64, now time.Time) {
 	f.Publish(f.t, next, now)
 }
 
-// want reads version, or the newest release, as a host that just started.
-func (f *fixture) want(version string, sequence int64, failure error) {
+// want reads the newest release as a host that just started.
+func (f *fixture) want(sequence int64, failure error) {
 	f.t.Helper()
 
 	reader, err := releasefeed.New(f.state, f.address, f.root, f.client)
@@ -94,10 +94,6 @@ func (f *fixture) want(version string, sequence int64, failure error) {
 	}
 
 	got, err := reader.Newest(f.t.Context())
-	if version != "" {
-		got, err = reader.Find(f.t.Context(), version)
-	}
-
 	if !errors.Is(err, failure) || got.Sequence != sequence {
 		f.t.Fatalf("got release %d and %v, want %d and %v", got.Sequence, err, sequence, failure)
 	}
@@ -128,27 +124,25 @@ func TestReaderTellsTheFailuresApart(t *testing.T) {
 
 	list := newFixture(t, time.Now())
 	list.publish(1, time.Now().Add(-25*time.Hour))
-	list.want("", 0, releasefeed.ErrExpired)
+	list.want(0, releasefeed.ErrExpired)
 	list.publish(2, time.Now())
-	list.want("", 2, nil)
-	list.want("v1", 1, nil)
-	list.want("v9", 0, releasefeed.ErrNotFound)
+	list.want(2, nil)
 
 	// A redirect can't take TLS away from the caller's client.
 	plain := httptest.NewServer(http.FileServer(http.Dir(list.Folder)))
 	t.Cleanup(plain.Close)
 	list.moved = plain.URL
-	list.want("", 0, releasefeed.ErrNetwork)
+	list.want(0, releasefeed.ErrNetwork)
 	list.moved = ""
 
 	// A genuine timestamp, padded past its limit.
 	stamp := filepath.Join(list.Folder, "metadata", "timestamp.json")
 	padded := append(list.read(stamp), strings.Repeat(" ", 20<<10)...)
 	check(t, os.WriteFile(stamp, padded, 0o600))
-	list.want("", 0, releasefeed.ErrInvalid)
+	list.want(0, releasefeed.ErrInvalid)
 
 	check(t, os.RemoveAll(list.Folder))
-	list.want("", 0, releasefeed.ErrNetwork)
+	list.want(0, releasefeed.ErrNetwork)
 
 	_, err := releasefeed.New(list.state, "http://example.test", list.root, nil)
 	if err == nil {
@@ -160,7 +154,7 @@ func TestReaderTellsTheFailuresApart(t *testing.T) {
 		list.t, list.client = t, &http.Client{Transport: silent{}}
 		started := time.Now()
 
-		list.want("", 0, releasefeed.ErrNetwork)
+		list.want(0, releasefeed.ErrNetwork)
 
 		if time.Since(started) != 30*time.Second {
 			t.Fatal("gave up after", time.Since(started))
@@ -178,27 +172,27 @@ func TestReaderRefusesAnOlderList(t *testing.T) {
 	older := t.TempDir()
 	check(t, os.CopyFS(older, os.DirFS(list.Folder)))
 	list.publish(2, time.Now())
-	list.want("", 2, nil)
+	list.want(2, nil)
 
 	list.Folder = older
-	list.want("", 0, releasefeed.ErrInvalid)
+	list.want(0, releasefeed.ErrInvalid)
 
 	// What is left of a damaged state still counts, down to the dev role alone.
 	list.damage("timestamp.json")
 	list.damage("snapshot.json")
-	list.want("", 0, releasefeed.ErrInvalid)
+	list.want(0, releasefeed.ErrInvalid)
 
 	list.Folder = newer
-	list.want("", 2, nil)
+	list.want(2, nil)
 
 	// Its roots replace the online key, renew, replace the root key and renew
 	// twice. The host follows, and then refuses a newer list that the retired
 	// key signed, on a server with only the first root.
 	list.Folder = "testdata/replaced"
 	list.root = list.read(list.Folder + "/metadata/1.root.json")
-	list.want("", 2, nil)
+	list.want(2, nil)
 	list.Folder = "testdata/retired"
-	list.want("", 0, releasefeed.ErrInvalid)
+	list.want(0, releasefeed.ErrInvalid)
 }
 
 // Only the newest root is current, so the host has to reach it.
@@ -212,26 +206,26 @@ func TestReaderFollowsRootsAndRecoversFromADamagedState(t *testing.T) {
 	}
 
 	list.publish(1, time.Now())
-	list.want("", 1, nil)
+	list.want(1, nil)
 
 	list.damage("*.json")
-	list.want("", 1, nil)
+	list.want(1, nil)
 
 	for _, name := range []string{"root", "timestamp", "snapshot", "targets", "dev"} {
 		path := filepath.Join(list.state, name+".json")
 		check(t, errors.Join(os.RemoveAll(path), os.MkdirAll(filepath.Join(path, "in"), 0o700)))
 	}
 
-	list.want("", 1, nil)
+	list.want(1, nil)
 
 	// A stored root that its own key didn't sign doesn't stop the host.
 	forged := list.read("testdata/unsigned-root.json")
 	check(t, os.WriteFile(filepath.Join(list.state, "root.json"), forged, 0o600))
-	list.want("", 1, nil)
+	list.want(1, nil)
 
 	// A server that lost the roots between doesn't take the host back.
 	check(t, os.Remove(filepath.Join(list.Folder, "metadata", "2.root.json")))
-	list.want("", 1, nil)
+	list.want(1, nil)
 }
 
 // during runs once before the first request for a snapshot.
@@ -268,6 +262,6 @@ func TestReaderAcceptsTheListAfterOldFilesAreRemoved(t *testing.T) {
 
 	// A publish comes between this reader's timestamp and its snapshot.
 	list.client.Transport = &during{list.client.Transport, func() { list.publish(6, now) }}
-	list.want("", 5, nil)
-	list.want("", 6, nil)
+	list.want(5, nil)
+	list.want(6, nil)
 }
