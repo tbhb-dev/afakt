@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
 import { ScreenShell } from '@afakt/fixtures'
 import { SbC40LogViewerAnsi as ansi, SbC40LogViewerBuild as build, SbC40LogViewerFailures as failures, SbC40LogViewerTestLine as testLine } from '@afakt/fixtures'
 import { LogViewer } from './LogViewer'
@@ -33,7 +34,18 @@ export const Large: Story = {
     return <LogViewer lines={lines} />
   },
 }
-export const ANSIColors: Story = { name: 'ANSI colors', args: { lines: ansi } }
+export const ANSIColors: Story = {
+  name: 'ANSI colors',
+  args: { lines: ansi },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const search = canvas.getByRole('searchbox', { name: 'Search log' })
+    // The reset sequence falls between MISS and its description.
+    await userEvent.type(search, 'miss no compatible')
+    await expect(canvas.getByText('Matching lines').textContent).toBe('Matching lines1')
+    await userEvent.clear(search)
+  },
+}
 export const Search: Story = { args: { lines: build, initialSearch: 'web:' } }
 export const ErrorLines: Story = { args: { lines: failures } }
 export const Empty: Story = { args: { lines: [] } }
