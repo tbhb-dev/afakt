@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Keeps what a crashed Bazel server leaves on a macOS runner, because nobody
-# knows yet why it crashes (tbhb-dev/afakt#1805).
+# Keeps what may show why Bazel's client loses its server on a macOS runner
+# (tbhb-dev/afakt#1805). Bazel then says that the server terminated, but it often
+# still runs.
 #
-#   keep-crash.sh watch   Record the memory every 10 seconds, until the job ends.
+#   keep-crash.sh watch   Record the memory and the client's connection every 10
+#                         seconds, until the job ends.
 #   keep-crash.sh save    Save the evidence, unless the server still runs.
 #
 # Everyone can download the result. Bazel's java.log, a heap dump, or a list of
@@ -28,6 +30,11 @@ watch)
     sysctl vm.swapusage
     # The server's own memory, in KiB. It isn't there before the first command.
     pid=$(cat "$server/server.pid.txt" 2>/dev/null) && ps -o rss= -p "$pid" || true
+    # Both ends of the connection between Bazel's client and its server. QR counts
+    # the bytes that a process hasn't read, and QS those that wait to be sent.
+    lsof -nP -w -a -c bazel -c java -iTCP@127.0.0.1 -iTCP@'[::1]' -Tqs || true
+    # Did the system run out of buffers for its connections?
+    netstat -m | grep -E 'in use|denied|delayed' || true
   done >"$memory" 2>&1
   ;;
 save)
