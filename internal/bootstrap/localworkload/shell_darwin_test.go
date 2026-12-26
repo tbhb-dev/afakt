@@ -962,14 +962,10 @@ func TestServerPull(t *testing.T) {
 
 	defer server.Close()
 
-	if withServerPull(local, "alpha").PullImage != nil {
-		t.Fatal("a named worker got a server pull")
-	}
-
 	var progress strings.Builder
 
 	local.Progress = &progress
-	got, err := withServerPull(local, "").PullImage(t.Context(), latest)
+	got, err := withServerPull(local).PullImage(t.Context(), latest)
 
 	if err != nil || got != signed ||
 		progress.String() != "The afakt server is downloading the image.\n" {

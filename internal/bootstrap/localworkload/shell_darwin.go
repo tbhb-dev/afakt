@@ -36,13 +36,8 @@ func WaitWorker(ctx context.Context, log func(string, ...any), name string) erro
 }
 
 // withServerPull lets local start afakt's private image through the server.
-// A named worker reads only its Mac's cache, so it gets no server pull. It reads the
-// server's socket from the configuration only when called, so no other image needs it.
-func withServerPull(local vmprovider.Provider, worker string) vmprovider.Provider {
-	if worker != "" {
-		return local
-	}
-
+// The pull reads the server's socket from the configuration only when called.
+func withServerPull(local vmprovider.Provider) vmprovider.Provider {
 	progress := local.Progress
 	local.PullImage = func(ctx context.Context, reference string) (string, error) {
 		if progress != nil {

@@ -306,20 +306,20 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 	if !builtIn {
 		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
 		target = plan.Spec.ImageRef
+	}
 
-		if reference, private := workload.PrivateReference(target); private {
-			fetch := from.fetchPrivate
-			if plan.Client != nil && plan.Client.Worker != "" {
-				fetch = from.fetchCached
-			}
-
-			digest, err := fetch(ctx, layout, target, reference)
-			if err != nil {
-				return "", err
-			}
-
-			return name + "@" + digest, nil
+	if reference, private := workload.PrivateReference(plan.Spec.ImageRef); private {
+		fetch := from.fetchPrivate
+		if plan.Client != nil && plan.Client.Worker != "" {
+			fetch = from.fetchCached
 		}
+
+		digest, err := fetch(ctx, layout, target, reference)
+		if err != nil {
+			return "", err
+		}
+
+		return name + "@" + digest, nil
 	}
 
 	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)

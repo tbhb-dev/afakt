@@ -5,8 +5,9 @@ direction: down
 
 registry: Registry
 server: "afakt server"
+server-cache: "Server Mac's cache\nlayers by digest" {shape: cylinder}
 
-host: Host {
+host: Worker host {
   label.near: top-left
 
   cache: "Cache\nlayers by digest" {shape: cylinder}
@@ -26,6 +27,8 @@ guest: Guest {
   certs -> container: mount
 }
 
-registry -> host.cache: "download, check digests"
-server -> host.cache: "short-lived token\nfor private images"
+registry -> host.cache: "public images"
+registry -> server: "private image download"
+server -> server-cache: "verify signature,\ncache by digest"
+server-cache -> host.cache: "copy blobs to a remote worker"
 host.disk -> guest.container: attach

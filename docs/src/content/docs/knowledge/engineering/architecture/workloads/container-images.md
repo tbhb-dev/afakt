@@ -24,13 +24,13 @@ sidebar: {order: 12}
 
 Containers start from the files of an image: a Linux distribution, tools, and often a program to run. This page covers afakt's images, how afakt adds agents, how projects build on those images, and how their files get into a virtual machine.
 
-**Guests never download their own images.** Instead, the worker fetches them on the host and checks the digests before passing the files to the guest as a disk. Containers start without a download, and guests don't need registry access.
+**Guests never download their own images.** The host verifies cached files and prepares an image disk.
 
 **afakt's base images for agents include Claude Code, Codex, and Antigravity, and are private.** Pulling one requires a sign-in, which the server performs using a classic GitHub token that never leaves the server. No command or worker receives a credential for images.
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![An image comes from a registry. For a private one, the server makes a short-lived token for the worker. The worker downloads the image by digest into its cache and checks each layer. A small virtual machine turns the layers into one read-only file. That's a disk for the workload's virtual machine. In the guest, a container gets that disk with a writable layer on top, while certificates arrive separately and don't change the image.](./container-images.d2)
+![The worker downloads public images. For the private image, the server checks the signature before downloading it into its cache by digest. The operator copies those files to a remote worker's cache. In a small virtual machine, cached layers become a read-only disk for the workload. Its container gets a writable layer on top and receives its certificates separately.](./container-images.d2)
 
 ## Choice of an image
 

@@ -583,8 +583,9 @@ func TestImageCacheOnly(t *testing.T) {
 		fix.fetcher.CacheOnly = true
 		fix.registry.Close() // A request would fail, with another error than these.
 
-		// Root can read a file of any mode.
-		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() == 0]
+		// Root can read a file of any mode. Windows has no effective UID
+		// (Geteuid returns -1), and chmod doesn't remove read access there.
+		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() <= 0]
 		harms := map[string]struct {
 			do   func(string) error
 			want error
