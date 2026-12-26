@@ -125,7 +125,7 @@ func TestNobodyReadsTheError(t *testing.T) {
 		start := time.Now()
 		reader, stderr := io.Pipe()
 
-		status := afaktwatchdog.Main(t.Context(), "dev", nil, io.Discard, stderr)
+		status := afaktwatchdog.Main(t.Context(), "dev", []string{}, io.Discard, stderr)
 		if took := time.Since(start); status != 1 || took != time.Second {
 			t.Errorf("status %d after %v", status, took)
 		}

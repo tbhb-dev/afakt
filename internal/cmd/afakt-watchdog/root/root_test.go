@@ -36,7 +36,7 @@ func TestRunnerGetsOptions(t *testing.T) {
 		return cmd.ExecuteContext(t.Context())
 	}
 
-	for _, args := range [][]string{nil, {"--version"}, {"--service=name", "--folder=here"}} {
+	for _, args := range [][]string{{}, {"--version"}, {"--service=name", "--folder=here"}} {
 		_ = execute(args...)
 	}
 
