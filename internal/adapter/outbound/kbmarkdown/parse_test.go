@@ -285,7 +285,7 @@ func TestTimesKeepTheirText(t *testing.T) {
 func TestParserReuse(t *testing.T) {
 	t.Parallel()
 
-	reused := kbmarkdown.NewParser()
+	reused := kbmarkdown.Parsers{}.NewParser()
 	docs := []struct{ name, src string }{
 		{"a.yaml", "type: Requirement\n"},
 		{"b.md", "---\ntitle: One\n---\n\n## First\n\n[one](one.md)\n"},

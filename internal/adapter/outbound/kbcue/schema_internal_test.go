@@ -15,6 +15,7 @@ import (
 
 	"cuelang.org/go/cue"
 
+	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
@@ -88,7 +89,7 @@ func compileRepo(tb testing.TB, extra map[string][]byte) *Schema {
 func compile(tb testing.TB, files map[string][]byte) *Schema {
 	tb.Helper()
 
-	schema, err := Compile(files, ruleSet(tb))
+	schema, err := compileFiles(files, ruleSet(tb))
 	if err != nil || schema == nil {
 		tb.Fatal(err)
 
@@ -125,8 +126,8 @@ func TestCompileErrors(t *testing.T) {
 				files[k] = []byte(v)
 			}
 
-			_, err := Compile(files, ruleSet(t))
-			if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), row.Want) {
+			_, err := compileFiles(files, ruleSet(t))
+			if !errors.Is(err, kb.ErrSchema) || !strings.Contains(err.Error(), row.Want) {
 				t.Fatalf("err = %v, want ErrSchema containing %q", err, row.Want)
 			}
 		})
@@ -218,8 +219,8 @@ func TestCompileReportsFirstInvalidSource(t *testing.T) {
 	files["docs/cue/z-invalid.cue"] = files[first]
 
 	for attempt := range 32 {
-		_, err := Compile(files, nil)
-		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
+		_, err := compileFiles(files, nil)
+		if !errors.Is(err, kb.ErrSchema) || !strings.Contains(err.Error(), first+":2:5: ") {
 			t.Fatalf("compile %d: want parse error for %s, got %v", attempt+1, first, err)
 		}
 	}
@@ -232,6 +233,6 @@ func FuzzCompile(f *testing.F) {
 	)
 	f.Add([]byte("package docs\nbad {"), []byte("{"))
 	f.Fuzz(func(_ *testing.T, cueSrc, jsonSrc []byte) {
-		_, _ = Compile(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
+		_, _ = compileFiles(map[string][]byte{"docs/cue/a.cue": cueSrc, typesFile: jsonSrc}, nil)
 	})
 }

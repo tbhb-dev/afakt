@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package kbcheck_test
+package kb
 
 import (
 	"errors"
@@ -17,7 +17,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/app/kbcheck"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 	builtin "go.tbhb.dev/afakt/internal/domain/kblint/rules"
@@ -94,10 +93,14 @@ const pageCheck = "page.check"
 
 type schemaFunc func(*kb.Page) []kblint.Failure
 
+func (schemaFunc) Kind(*kb.Page) kb.Kind { return kb.Kind{StatusKey: ""} }
+
+func (schemaFunc) Relations() []string { return nil }
+
 func (f schemaFunc) Check(page *kb.Page) []kblint.Failure { return f(page) }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func rules(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
+func ruleSet(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	t.Helper()
 
 	descriptors := make([]kblint.Rule, 0, len(checks))
@@ -118,20 +121,40 @@ func rules(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	return set
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func input(pages ...*kb.Page) kbcheck.Input {
-	return kbcheck.Input{
-		Now: &kb.Corpus{Pages: pages},
-		Schema: func() (kbcheck.Schema, error) {
-			return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
-		},
+func input(pages ...*kb.Page) checkInput {
+	var request checkInput
+
+	request.now = new(kb.Corpus)
+	request.now.Pages = pages
+	request.schema = func() (Schema, error) {
+		return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
 	}
+
+	return request
 }
 
-func run(t *testing.T, set *kblint.Set, request kbcheck.Input) kblint.Report {
+func pagesAt(paths ...string) []*kb.Page {
+	pages := make([]*kb.Page, len(paths))
+	for index, path := range paths {
+		pages[index] = new(kb.Page)
+		pages[index].Path = path
+	}
+
+	return pages
+}
+
+// failureOf reports a problem without evidence.
+func failureOf(rule kblint.Name) []kblint.Failure {
+	failures := make([]kblint.Failure, 1)
+	failures[0].Rule = rule
+
+	return failures
+}
+
+func run(t *testing.T, set *kblint.Set, request checkInput) kblint.Report {
 	t.Helper()
 
-	report, err := kbcheck.Run(set, request)
+	report, err := check(set, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,16 +162,20 @@ func run(t *testing.T, set *kblint.Set, request kbcheck.Input) kblint.Report {
 	return report
 }
 
-//nolint:exhaustruct_v5 // The fake reports a problem without evidence.
-func emitProblem(_ *kb.Page, emit kblint.Emit) { emit(kblint.Problem{}) }
+func emitProblem(_ *kb.Page, emit kblint.Emit) {
+	var problem kblint.Problem
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
+	emit(problem)
+}
+
 func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
 	for _, message := range []string{"invalid frontmatter", "page exceeds 1 MiB"} {
-		request := input(&kb.Page{Path: "bad.md", Unreadable: message}, &kb.Page{Path: "good.md"})
-		request.Schema = func() (kbcheck.Schema, error) {
+		pages := pagesAt("bad.md", "good.md")
+		pages[0].Unreadable = message
+		request := input(pages...)
+		request.schema = func() (Schema, error) {
 			return schemaFunc(func(page *kb.Page) []kblint.Failure {
 				if page.Unreadable != "" {
 					t.Error("schema checked unreadable page")
@@ -157,7 +184,7 @@ func TestUnreadable(t *testing.T) {
 				return nil
 			}), nil
 		}
-		set := rules(t, map[kblint.Name]kblint.Check{
+		set := ruleSet(t, map[kblint.Name]kblint.Check{
 			"page.unreadable": kblint.SchemaCheck{},
 			pageCheck:         kblint.PageCheck(emitProblem),
 		})
@@ -171,15 +198,18 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func selectionRules(t *testing.T) *kblint.Set {
 	t.Helper()
 
-	return rules(t, map[kblint.Name]kblint.Check{
+	return ruleSet(t, map[kblint.Name]kblint.Check{
 		"schema.check": kblint.SchemaCheck{},
 		pageCheck:      kblint.PageCheck(emitProblem),
 		"corpus.check": kblint.CorpusCheck(func(_ *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
-			emit(kblint.Problem{Related: []kblint.Related{{Page: corpus.Pages[0].Path}}})
+			var problem kblint.Problem
+
+			problem.Related = make([]kblint.Related, 1)
+			problem.Related[0].Page = corpus.Pages[0].Path
+			emit(problem)
 		}),
 	})
 }
@@ -191,8 +221,8 @@ type recorder struct {
 	pages []string
 }
 
-//nolint:ireturn // Input.Schema returns this interface.
-func (r *recorder) schema() (kbcheck.Schema, error) {
+//nolint:ireturn // checkInput.schema returns this interface.
+func (r *recorder) schema() (Schema, error) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
@@ -204,8 +234,7 @@ func (r *recorder) schema() (kbcheck.Schema, error) {
 
 		r.pages = append(r.pages, page.Path)
 
-		//nolint:exhaustruct_v5 // The fake reports a problem without evidence.
-		return []kblint.Failure{{Rule: "schema.check"}}
+		return failureOf("schema.check")
 	}), nil
 }
 
@@ -218,13 +247,12 @@ func (r *recorder) expect(t *testing.T, pages string) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSelection(t *testing.T) {
 	t.Parallel()
 
-	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"}, &kb.Page{Path: "c"})
+	request := input(pagesAt("a", "b", "c")...)
 	seen := new(recorder)
-	request.Schema = seen.schema
+	request.schema = seen.schema
 	set := selectionRules(t)
 	changed := func(page string) bool { return page == "b" }
 
@@ -238,7 +266,7 @@ func TestSelection(t *testing.T) {
 		{nil, nil, "aaabbbccc", "abc"},
 		{nil, changed, "aabbbcc", "b"},
 	} {
-		request.Pages, request.Changed = row.pages, row.changed
+		request.pages, request.changed = row.pages, row.changed
 		seen.made, seen.pages = 0, nil
 
 		report := run(t, set, request)
@@ -276,7 +304,7 @@ func TestEachWorkerHasItsOwnSchema(t *testing.T) {
 	}
 
 	request := input(pages...)
-	request.Schema = func() (kbcheck.Schema, error) {
+	request.schema = func() (Schema, error) {
 		busy := new(atomic.Bool)
 
 		return schemaFunc(func(page *kb.Page) []kblint.Failure {
@@ -292,42 +320,40 @@ func TestEachWorkerHasItsOwnSchema(t *testing.T) {
 		}), nil
 	}
 
-	run(t, rules(t, nil), request)
+	run(t, ruleSet(t, nil), request)
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSchemaErrors(t *testing.T) {
 	t.Parallel()
 
-	set := rules(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
+	set := ruleSet(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
 	for _, row := range []struct {
 		name        kblint.Name
 		start, want error
 	}{
-		{"unknown.rule", nil, kbcheck.ErrRule},
-		{pageCheck, nil, kbcheck.ErrRule},
+		{"unknown.rule", nil, errRule},
+		{pageCheck, nil, errRule},
 		{"", io.ErrUnexpectedEOF, io.ErrUnexpectedEOF},
 	} {
-		request := input(&kb.Page{Path: "a"})
-		request.Schema = func() (kbcheck.Schema, error) {
+		request := input(pagesAt("a")...)
+		request.schema = func() (Schema, error) {
 			return schemaFunc(func(*kb.Page) []kblint.Failure {
-				return []kblint.Failure{{Rule: row.name}}
+				return failureOf(row.name)
 			}), row.start
 		}
 
-		_, err := kbcheck.Run(set, request)
+		_, err := check(set, request)
 		if !errors.Is(err, row.want) {
 			t.Errorf("rule %q: error = %v, want %v", row.name, err, row.want)
 		}
 	}
 }
 
-//nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestEmpty(t *testing.T) {
 	t.Parallel()
 
-	report := run(t, rules(t, nil), kbcheck.Input{Now: &kb.Corpus{}})
-	if !reflect.DeepEqual(report, kblint.Report{}) {
+	report := run(t, ruleSet(t, nil), input())
+	if report.Pages != 0 || len(report.Findings) != 0 {
 		t.Fatalf("report = %+v", report)
 	}
 }
@@ -351,7 +377,7 @@ func TestWorkerOrder(t *testing.T) {
 		{Key: "a", Got: "a", At: kb.Span{End: 2}},
 		{Key: "a", Got: "a", At: kb.Span{End: 1}},
 	}
-	set := rules(t, map[kblint.Name]kblint.Check{
+	set := ruleSet(t, map[kblint.Name]kblint.Check{
 		pageCheck: kblint.PageCheck(func(_ *kb.Page, emit kblint.Emit) {
 			for _, problem := range problems {
 				emit(problem)

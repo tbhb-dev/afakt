@@ -168,7 +168,7 @@ func TestEveryRuleHasExample(t *testing.T) {
 		put("without/"+string(name), example.page)
 	}
 
-	report, _, err := kb.Load(t.Context(), root, root, false, nil, nil)
+	report, _, err := kb.New().Load(t.Context(), root, root, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func BenchmarkLoadRepo(b *testing.B) {
 	ctx := b.Context()
 
 	for b.Loop() {
-		_, _, err := kb.Load(ctx, root, "", false, nil, nil)
+		_, _, err := kb.New().Load(ctx, root, "", nil, nil)
 		if err != nil {
 			b.Fatal(err)
 		}

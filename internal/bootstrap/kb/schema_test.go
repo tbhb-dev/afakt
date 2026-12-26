@@ -23,7 +23,7 @@ const (
 	treeCUE      = "docs/cue/shared.cue"
 	treeJSON     = "docs/frontmatter.schema.json"
 	broken       = "package docs\nbad {"
-	guide        = "---\ntype: Guide\nstatus: old\nx-afakt-staged-status: staged\nx-afakt-disk-status: disk\n---\n"
+	guide        = "---\ntype: Guide\nstatus: old\nx-afakt-disk-status: disk\n---\n"
 )
 
 // statusIn writes a schema in which key holds the status of a page.
@@ -64,17 +64,23 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	writeSchemas(t, root)
 	write(t, root, source, guide)
 	commit(t, root)
-	statusIn(t, root, `"x-afakt-staged-status"`)
-	git(t, root, "add", ".")
 	statusIn(t, root, `"x-afakt-disk-status"`)
 
-	for staged, want := range map[bool]string{false: "disk", true: "staged"} {
-		_, now, err := kb.Load(t.Context(), root, "", staged, nil, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+	_, now, err := kb.New().Load(t.Context(), root, "", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		checkStatus(t, now, want)
+	checkStatus(t, now, "disk")
+
+	got, err := kb.New().Assemble(t.Context(), root, "HEAD", []string{source}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	items := slices.Concat(got.Binding, got.Index)
+	if len(items) != 1 || items[0].Status != "old" {
+		t.Errorf("got %+v, want one page with the status of the commit", got)
 	}
 }
 
@@ -105,7 +111,7 @@ func TestSchemaPlaces(t *testing.T) {
 		write(t, root, source, guide)
 		arrange(root)
 
-		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
+		_, now, err := kb.New().Load(t.Context(), root, root, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -159,7 +165,7 @@ func TestUnusableSchemas(t *testing.T) {
 		write(t, root, source, guide)
 		row.arrange(root)
 
-		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
+		_, now, err := kb.New().Load(t.Context(), root, root, nil, nil)
 		if now != nil || err == nil || !strings.Contains(err.Error(), row.want) {
 			t.Errorf("%s: got %v, want %s", name, err, row.want)
 		}
@@ -170,7 +176,7 @@ func TestUnusableSchemas(t *testing.T) {
 func TestNothingToCheckNeedsNoSchemas(t *testing.T) {
 	root := repository(t)
 
-	report, _, err := kb.Load(t.Context(), root, "", false, nil, nil)
+	report, _, err := kb.New().Load(t.Context(), root, "", nil, nil)
 	if err != nil || report.Pages != 0 {
 		t.Fatalf("%d pages, %v", report.Pages, err)
 	}
@@ -201,7 +207,7 @@ func TestSchemaSelection(t *testing.T) {
 		"changed page": {nil, func(page string) bool { return page == one[0] }, one, all},
 		"no page":      {nil, func(string) bool { return false }, nil, all},
 	} {
-		report, _, err := kb.Load(t.Context(), root, root, false, row.pages, row.changed)
+		report, _, err := kb.New().Load(t.Context(), root, root, row.pages, row.changed)
 		if err != nil {
 			t.Fatal(err)
 		}

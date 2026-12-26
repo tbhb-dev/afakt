@@ -10,20 +10,6 @@ import (
 	"strings"
 )
 
-// IsRecord reports whether a normalized repository-relative path identifies a record.
-func IsRecord(name string) bool {
-	relative, ok := strings.CutPrefix(name, "docs/src/")
-	if !ok || path.Ext(relative) != ".yaml" || path.Clean(name) != name {
-		return false
-	}
-
-	folder, _, nested := strings.Cut(relative, "/")
-
-	return nested && slices.Contains(
-		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
-	)
-}
-
 // Span identifies a half-open byte interval in the original document.
 type Span struct{ Start, End int }
 
