@@ -41,10 +41,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //design:boundaries_test
-        shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and no import of a path below an `@afakt` name resolves through the `paths` of `tsconfig.json`.
-      - method: test
-        program: //design:tsc_test
-        shows: In the same files, an import of an `@afakt` path that doesn't resolve, such as `@afakt/ui/Button/Button.tsx`, fails the type check.
+        shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and each import of an `@afakt` package is the package's name alone.
       - method: inspection
         shows: In all other code, such as an `.mjs`, `.astro`, or `.mdx` file, an import from another package starts with that package's name.
       - method: inspection

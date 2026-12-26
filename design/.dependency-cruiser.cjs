@@ -1,5 +1,5 @@
-// What Bazel doesn't refuse: a cycle between files of one target, and a path
-// into another package. tsc_test refuses the paths that don't resolve.
+// What Bazel doesn't refuse: a cycle between files of one target, a relative
+// path into another package, and a path below a package's name.
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 module.exports = {
@@ -14,8 +14,14 @@ module.exports = {
     {
       name: 'package-name-alone',
       severity: 'error',
-      from: { path: '^packages/' },
+      from: { path: '^packages/.+\\.tsx?$' },
       to: { dependencyTypes: ['aliased'], pathNot: '^packages/[^/]+/index\\.ts$' },
+    },
+    {
+      name: 'package-name-alone-unresolved',
+      severity: 'error',
+      from: { path: '^packages/.+\\.tsx?$' },
+      to: { couldNotResolve: true, path: '^@afakt/' },
     },
   ],
   options: {
