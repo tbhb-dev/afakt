@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload's workspace fills up
-description: Work in /workspace needs more than its 32 GiB disk holds.
+description: Work in /workspace needs more than its disk holds.
 x-afakt-id: 01maff46v6eh8svd10ff496jhk
 x-afakt-fault-status: draft
 generated:
@@ -18,7 +18,7 @@ x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/disks.go
+  - file: internal/domain/workload/disks.go
     names: [workspaceSize]
 ---
 
@@ -28,7 +28,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Read in code | No |
 
-`/workspace` holds 32 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
+`/workspace` holds 32 GiB by default. The [system disk](system-disk-full.md) is a separate one.
 
 ## Effect
 
@@ -42,11 +42,17 @@ The main command of `run` uses the same disk. Copying a repository with `create 
 
 ## Prevention
 
-None.
+Set a larger workspace disk at launch, as in `afakt workload create --local --disk workspace=64GiB`.
 
 ## Detection
 
-None from afakt. The program that failed to write reports it, such as with `No space left on device`. A full [system disk](system-disk-full.md) can give the same error.
+None from afakt. The program that failed to write reports it, such as with:
+
+```text
+No space left on device
+```
+
+A full [system disk](system-disk-full.md) can give the same error.
 
 ## Handling
 
@@ -56,8 +62,8 @@ Nothing. The workload still takes commands.
 
 ### What to do
 
-Delete files in the workload.
+Delete files in the workload. If the work needs more room, save the files you need and create a workload with a larger disk.
 
 ### Not built yet
 
-The plan has a setting for the size of a workspace.
+Changing the size of a disk after launch.

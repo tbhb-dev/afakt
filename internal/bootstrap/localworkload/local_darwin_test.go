@@ -203,10 +203,15 @@ func TestCreateReportsFilesLeft(t *testing.T) {
 	)
 
 	local.Assets = t.TempDir()
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	// create would first ask for the free space of this Mac.
 	_, err := start(local, opts, nil,
 		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+			if spec.Resources.Disks != opts.Disks {
+				t.Fatalf("launch disks: %+v, want %+v", spec.Resources.Disks, opts.Disks)
+			}
+
 			workloadID = spec.Labels[workloadLabel]
 
 			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)

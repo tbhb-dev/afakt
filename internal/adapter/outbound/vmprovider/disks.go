@@ -22,9 +22,7 @@ import (
 
 const (
 	workspaceDisk = "workspace.ext4"
-	diskSize      = 2 << 30
-	workspaceSize = 32 << 30
-	scratchSize   = 64 << 30
+	diskSize      = workload.MinDiskSize
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.

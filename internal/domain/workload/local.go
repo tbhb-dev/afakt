@@ -25,6 +25,8 @@ const (
 type LocalOptions struct {
 	Image string // Empty means the default image.
 	//exhaustruct:optional
+	Disks DiskSizes
+	//exhaustruct:optional
 	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
 	//exhaustruct:optional
 	Repository string // Path to a repository to copy into /workspace. Empty means none.

@@ -329,7 +329,7 @@ Before the system disk and larger sizes come out:
 A local workload has four disks: base, scratch, work, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
-- **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
+- **The workspace defaults to 32 GiB and scratch to 64 GiB.** Local `create` and `run` take `--disk`. Each copy starts from an empty template and grows to the selected size before boot, up to 1 TiB per disk.
 - **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 

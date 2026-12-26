@@ -35,6 +35,8 @@ func TestMachineChecksScratch(t *testing.T) {
 	var plan boot
 
 	plan.Assets = t.TempDir()
+	sizes := workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
+	plan.Spec.Resources.Disks = sizes
 
 	err := errors.Join(PrepareDisks(plan.Assets),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
@@ -47,8 +49,8 @@ func TestMachineChecksScratch(t *testing.T) {
 	spec, err := plan.machine()
 	if err != nil || !strings.Contains(spec.CommandLine, " afakt.scratch.blank=1 ") ||
 		!strings.Contains(spec.CommandLine, " afakt.packs=fuse ") ||
-		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.scratch=%d ", scratchSize)) ||
-		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.work=%d ", workspaceSize)) {
+		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.scratch=%d ", sizes.Scratch)) ||
+		!strings.Contains(spec.CommandLine, fmt.Sprintf(" afakt.work=%d ", sizes.Workspace)) {
 		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
 	}
 
@@ -264,8 +266,10 @@ func TestSuperviseEndsTheVM(t *testing.T) {
 
 //nolint:paralleltest // storage clones disks into the working folder.
 func TestStorageSizes(t *testing.T) {
-	sizes := rapid.SampledFrom([]int64{4 << 10, 1 << 20, diskSize})
-	targets := rapid.SampledFrom([]int64{2 << 10, 2 << 20, workspaceSize, scratchSize})
+	checkGrowthLimits(t)
+
+	sizes := rapid.SampledFrom([]int64{4 << 10, diskSize, 64 << 30})
+	targets := rapid.SampledFrom([]int64{2 << 30, 32 << 30, 64 << 30, 1 << 40})
 
 	rapid.Check(t, func(draw *rapid.T) {
 		plan := boot{Assets: t.TempDir(), Managed: rapid.Bool().Draw(draw, "managed")}
@@ -318,6 +322,25 @@ func TestStorageSizes(t *testing.T) {
 			draw.Fatalf("args %q missing scratch=%d work=%d", args, expScratch, expWork)
 		}
 	})
+}
+
+func checkGrowthLimits(t *testing.T) {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "copy")
+	err := writeSparse(path, diskSize, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, size := range []int64{0, 2<<30 - 1, 1<<40 + 1} {
+		err := growDisk(path, size)
+
+		info, statErr := os.Stat(path)
+		if !errors.Is(err, os.ErrInvalid) || statErr != nil || info.Size() != diskSize {
+			t.Fatalf("grow to %d: got %v, %v, %v", size, err, info, statErr)
+		}
+	}
 }
 
 func writeSparse(path string, size int64, empty bool) error {
@@ -376,6 +399,7 @@ func checkDiskState(draw *rapid.T, src, dst string, srcSize, dstSize int64, empt
 //nolint:paralleltest // storage clones disks into the working folder.
 func TestStorageSecondStartLeavesDisks(t *testing.T) {
 	plan := boot{Assets: t.TempDir()}
+	sizes := workload.DefaultDiskSizes()
 	err := errors.Join(PrepareDisks(plan.Assets),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
 	if err != nil {
@@ -384,7 +408,7 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	if _, _, err = plan.storage(scratchSize, workspaceSize); err != nil {
+	if _, _, err = plan.storage(sizes.Scratch, sizes.Workspace); err != nil {
 		t.Fatal(err)
 	}
 
@@ -400,11 +424,11 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 		}
 	}
 
-	if _, _, err = plan.storage(scratchSize*2, workspaceSize*2); !errors.Is(err, unix.EEXIST) {
+	if _, _, err = plan.storage(sizes.Scratch*2, sizes.Workspace*2); !errors.Is(err, unix.EEXIST) {
 		t.Fatalf("second storage: got %v, want EEXIST", err)
 	}
 
-	for name, want := range map[string]int64{scratchDisk: scratchSize, workDisk: workspaceSize} {
+	for name, want := range map[string]int64{scratchDisk: sizes.Scratch, workDisk: sizes.Workspace} {
 		info, e := os.Stat(name)
 		var buf [4]byte
 

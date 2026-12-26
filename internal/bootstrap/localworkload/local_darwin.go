@@ -396,6 +396,7 @@ func start(local vmprovider.Provider, opts workload.LocalOptions, command []stri
 	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = ref
 	spec.Command = command
+	spec.Resources.Disks = opts.Disks
 
 	err = deletion(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {

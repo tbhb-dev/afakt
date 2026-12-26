@@ -67,6 +67,7 @@ func TestStartAdopts(t *testing.T) {
 	var plan boot
 
 	plan.Key = make([]byte, control.KeySize)
+	plan.Spec.Resources.Disks = workload.DefaultDiskSizes()
 	handle := new(guest)
 	handle.dir, handle.done = t.TempDir(), make(chan struct{})
 	lock := filepath.Join(handle.dir, ownerLock)
@@ -88,7 +89,9 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal("a held lock isn't a live supervisor", err)
 	}
 
-	err = new(Provider).start(t.Context(), handle, plan.Spec)
+	var spec workload.WorkloadSpec
+
+	err = new(Provider).start(t.Context(), handle, spec)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,15 +22,6 @@ x-afakt-values:
   - text: 50 GB
     file: internal/adapter/outbound/imagecache/cache.go
     code: "Limit = 50_000_000_000"
-  - text: 96 GiB
-    file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    code: "plan.storage(scratchSize, workspaceSize)"
-  - text: 64 GiB
-    file: internal/adapter/outbound/vmprovider/disks.go
-    code: "scratchSize = 64 << 30"
-  - text: 32 GiB
-    file: internal/adapter/outbound/vmprovider/disks.go
-    code: "workspaceSize = 32 << 30"
 ---
 
 # Mac exhausted by workloads (R6)
@@ -49,7 +40,7 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 
 ## Residual
 
-One workload can fill 96 GiB of the Mac (64 GiB for scratch and 32 GiB for workspace). afakt checks the free space only at the start, and a full disk also hits the Mac's other programs.
+One workload can fill its scratch and workspace disks up to the sizes set at launch, within the limits in [C11](../controls/fixed-machine-size.md). afakt checks the free space only at the start, and a full disk also hits the Mac's other programs.
 
 afakt doesn't limit the number of workloads, how long they run, or how much they transfer. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
 

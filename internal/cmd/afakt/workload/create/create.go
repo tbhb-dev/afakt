@@ -34,7 +34,7 @@ type Runner func(
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "create [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]"
+	cmd.Use = "create [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]"
 	cmd.Short = "Create a workload"
 	cmd.Long = "Create a local workload and print its ID. A command after -- is its main process, " +
 		"and the workload takes no more commands once that ends. Without one, it runs until deleted."
@@ -50,6 +50,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	})
 	factory.RequireLocal(cmd)
 	profile := factory.AddLLMProfile(cmd)
+	disks := factory.AddDisks(cmd)
 
 	var opts workload.LocalOptions
 
@@ -79,6 +80,8 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 		if err != nil {
 			return errors.Join(err)
 		}
+
+		opts.Disks = *disks
 
 		return run(
 			command.Context(), local, opts, args, command.OutOrStdout(), command.ErrOrStderr(),

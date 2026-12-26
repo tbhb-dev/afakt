@@ -4,6 +4,7 @@
 package root_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -40,6 +41,7 @@ type localWorkloads struct {
 	err   error
 
 	profile string
+	disks   workload.DiskSizes
 	listed  []workload.Local
 	viewed  map[string]workload.LocalView
 }
@@ -50,6 +52,7 @@ func (local *localWorkloads) Create(
 	local.calls++
 	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
 	local.profile = opts.LLMProfile
+	local.disks = opts.Disks
 
 	if opts.Repository != "" {
 		_, _ = fmt.Fprintln(stderr, "copying")
@@ -287,6 +290,7 @@ type localWorkloadCase struct {
 	id, output, diagnostic string
 	image, repo            string //exhaustruct:optional
 	code                   int
+	disks                  *workload.DiskSizes //exhaustruct:optional
 }
 
 func TestLocalWorkloads(t *testing.T) {
@@ -302,7 +306,8 @@ func TestLocalWorkloads(t *testing.T) {
 			code:       1,
 		},
 		{
-			args:       []string{createCommand, localFlag},
+			args:       []string{createCommand, localFlag, "--disk", "workspace=33GiB"},
+			disks:      &workload.DiskSizes{Workspace: 64 << 30, Scratch: 64 << 30},
 			command:    nil,
 			id:         exampleID,
 			output:     exampleID + "\n",
@@ -413,7 +418,7 @@ func TestCreateCommand(t *testing.T) {
 	}
 }
 
-func TestCreateRepoCommand(t *testing.T) {
+func TestCreateOptions(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -425,15 +430,23 @@ func TestCreateRepoCommand(t *testing.T) {
 	for _, test := range []localWorkloadCase{
 		{
 			[]string{createCommand, localFlag, repoFlag, "."},
-			nil, exampleID, exampleID + "\n", "copying\n", "", ".", 0,
+			nil, exampleID, exampleID + "\n", "copying\n", "", ".", 0, nil,
 		},
 		{
 			[]string{createCommand, localFlag, repoFlag, "   "},
-			nil, "", "", "error: usage: --repo needs a path\n", "", "", 1,
+			nil, "", "", "error: usage: --repo needs a path\n", "", "", 1, nil,
 		},
 		{
 			[]string{createCommand, localFlag, repoFlag, ".", "--", "ls"},
-			nil, "", "", cmdErr, "", "", 1,
+			nil, "", "", cmdErr, "", "", 1, nil,
+		},
+		{
+			args:       []string{createCommand, localFlag, "--disk", "workspace=2TiB"},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: --disk workspace needs a size of at most 1TiB, such as 64GiB\n",
+			code:       1,
 		},
 	} {
 		test.check(t)
@@ -467,6 +480,10 @@ func (test localWorkloadCase) check(t *testing.T) {
 			local.repo,
 			local.input,
 		)
+	}
+
+	if want := cmp.Or(test.disks, &local.disks); local.disks != *want {
+		t.Fatalf("disks %+v, want %+v", local.disks, *want)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {

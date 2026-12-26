@@ -75,6 +75,10 @@ stderr '^error: usage: --llm-profile needs a Claude Code profile name such as pr
 ! stdout .
 stderr '^error: usage: --repo needs a path'
 
+! afakt workload create --local --disk workspace=1.0000000000000001TiB
+! stdout .
+stderr '^error: usage: --disk workspace needs a size of at most 1TiB, such as 64GiB$'
+
 ! afakt workload create --local --repo . -- true
 ! stdout .
 stderr '^error: usage: --repo can''t be used with a command after --; leave out the command and use exec or shell'
@@ -241,7 +245,7 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^State: +lost$'
 [darwin] stdout '^LLM profile: +unknown$'
 [darwin] stdout '^Command: +unknown$'
-[darwin] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
+[darwin] stdout '^Disk workspace: +[0-9.]+ (B|KiB) used of \d+ B$'
 [darwin] stdout '^Damaged: +spec: boot record: '
 [darwin] afakt workload view --local --json second
 [darwin] stdout '"damaged":\[{"record":"spec","reason":"boot record: '
@@ -277,6 +281,10 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 [!windows] exec sh -c '"$PROGRAM" workload run --local; echo $?'
 [!windows] stdout '\A125\n\z'
 [!windows] stderr '\Aerror: usage: give a command after --, or name an image with --image to run its own command\n\z'
+
+[!windows] exec sh -c '"$PROGRAM" workload run --local --disk scratch=0B -- true; echo $?'
+[!windows] stdout '\A125\n\z'
+[!windows] stderr '\Aerror: usage: --disk scratch needs a size of at most 1TiB, such as 64GiB\n\z'
 
 [!windows] exec sh -c '"$PROGRAM" workload run --local --image hello-world extra; echo $?'
 [!windows] stdout '\A125\n\z'

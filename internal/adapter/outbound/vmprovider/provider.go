@@ -513,6 +513,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 
 	handle.socket = p.controlSocket(dir)
+	spec.Resources.Disks = cmp.Or(spec.Resources.Disks, workload.DefaultDiskSizes())
 	plan := boot{
 		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,

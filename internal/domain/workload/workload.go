@@ -76,10 +76,11 @@ type Workspace struct {
 
 // Resources describes guest capacity and capabilities.
 type Resources struct {
-	VCPUs                  int
-	MemoryBytes, DiskBytes int64
-	Arch                   string
-	Docker                 bool
+	VCPUs       int
+	MemoryBytes int64
+	Disks       DiskSizes
+	Arch        string
+	Docker      bool
 }
 
 // EgressMode selects the outbound network policy.
