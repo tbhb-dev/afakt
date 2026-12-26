@@ -33,7 +33,7 @@ bazelisk = "1.31.0"
 go = "1.27.5"
 python = "3.15"
 uv = "0.14.0"
-prek = "0.6.1"
+prek = "0.6.2"
 
 # //:renovate_test compares the tools shared with Bazel checks.
 # gitleaks, vale and zizmor are for manual runs and excluded from that test.
