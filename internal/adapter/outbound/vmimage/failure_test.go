@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage //nolint:testpackage // The failure words and the meter are unexported.
 
 import (
@@ -36,6 +34,7 @@ var (
 	_ error = (*errcode.ErrorResponse)(nil)
 	_ error = (*net.DNSError)(nil)
 	_ error = (*tls.CertificateVerificationError)(nil)
+	_ error = syscall.Errno(0)
 )
 
 // wrap adds a URL with a token, as a client's error does.
