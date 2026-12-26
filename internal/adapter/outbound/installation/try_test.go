@@ -51,7 +51,7 @@ func try(t *testing.T, scripts map[string]script) string {
 func TestTryPrograms(t *testing.T) {
 	t.Parallel()
 
-	const afakt, workload, more = "afakt", "afakt-workload", "afakt-more"
+	const afakt, workload, thirdParty = "afakt", "afakt-workload", "cloud-hypervisor"
 
 	if (host.Driver{}).Executable(afakt) != afakt {
 		t.Skip("a shell script is no program here")
@@ -64,14 +64,24 @@ func TestTryPrograms(t *testing.T) {
 		want   string
 	}{
 		"complete": {nil, ""},
-		"one more": {map[string]script{more: {`[ "$*" = --version ] && echo v1`, programMode}}, ""},
-		"one more with a wrong answer": {
-			map[string]script{more: {"echo v2", programMode}},
-			`afakt-more of v1: it gives another version: "v2\n"`,
+		"third-party version": {
+			map[string]script{thirdParty: {`[ "$*" = --version ] && echo "cloud-hypervisor v48.0"`, programMode}}, "",
 		},
-		"one more with a line after its version": {
-			map[string]script{more: {"echo v1; echo more", programMode}},
-			`afakt-more of v1: it gives another version: "v1\nmore\n"`,
+		"broken third-party program": {
+			map[string]script{thirdParty: {"echo no memory >&2; exit 3", programMode}},
+			`cloud-hypervisor of v1: try FOLDER/cloud-hypervisor: exit status 3: "no memory"`,
+		},
+		"afakt-server with a wrong version": {
+			map[string]script{"afakt-server": {"echo v2", programMode}},
+			`afakt-server of v1: it gives another version: "v2\n"`,
+		},
+		"afakt-worker with a wrong version": {
+			map[string]script{"afakt-worker": {"echo v2", programMode}},
+			`afakt-worker of v1: it gives another version: "v2\n"`,
+		},
+		"afakt-workload with a line after its version": {
+			map[string]script{workload: {"echo v1; echo more", programMode}},
+			`afakt-workload of v1: it gives another version: "v1\nmore\n"`,
 		},
 		"broken afakt": {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
