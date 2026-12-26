@@ -8,14 +8,27 @@ package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
+_PROGRAM_ENV = {
+    "BUNDLE_LICENSE": "$(rootpath //:LICENSE)",
+    "BUNDLE_PACKER": "$(rootpath //:bundle)",
+    "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
+    "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
+    "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
+    "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
+    "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
+    "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
+}
+
 go_test(
     name = "bundle_test",
     srcs = [
+        "activation_test.go",
         "bundle_test.go",
         "programs_test.go",
         "server_test.go",
     ],
     data = [
+        "//:LICENSE",
         "//:bundle",
         "//cmd/afakt",  # keep: the test runs the programs
         "//cmd/afakt-server",  # keep
@@ -24,20 +37,23 @@ go_test(
         "//cmd/afakt-workload:sign.sh",
         "//cmd/afaktup",  # keep
         "//images/vm-base:vz.plist",
-    ],
-    env = {
-        "BUNDLE_PACKER": "$(rootpath //:bundle)",
-        "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
-        "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
-        "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
-        "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
-        "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
-        "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
-    },
+    ] + select({
+        "@platforms//os:linux": ["//:release_cloud_hypervisor"],
+        "//conditions:default": [],
+    }),
+    env = select({
+        "@platforms//os:linux": _PROGRAM_ENV | {
+            "RELEASE_CLOUD_HYPERVISOR": "$(rootpaths //:release_cloud_hypervisor)",
+        },
+        "//conditions:default": _PROGRAM_ENV,
+    }),
     rundir = ".",
     deps = [
+        "//internal/adapter/outbound/installation",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/driver/programs",
+        "//internal/driver/programs/host",
         "//internal/support/program",
         "//internal/support/testkit",
     ],

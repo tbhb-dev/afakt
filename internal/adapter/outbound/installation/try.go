@@ -41,6 +41,7 @@ func (i Installation) TryPrograms(ctx context.Context, version string) error {
 		path := filepath.Join(i.Folder(version), name)
 
 		answer, err := program.Try(ctx, os.Environ(), path, "--version")
+
 		switch name {
 		case i.driver.Executable("afakt"), i.driver.Executable("afakt-server"),
 			i.driver.Executable("afakt-worker"), i.driver.Executable("afakt-workload"):
