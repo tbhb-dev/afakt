@@ -5,6 +5,7 @@ tags:
 x-afakt-id: 01maqzxvqrfq4v84qjfk922dxe
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  where: the server reaches its database without a connection pooler
   if: another server already uses the same database or data folder
   system: server
   shall: refuse to start, and say which of the two is in use
@@ -13,6 +14,7 @@ x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
     - "../../needs/easy-to-run.yaml"
+    - "../../constraints/pgbouncer-session-locks.yaml"
 x-afakt-verification:
   folder:
     method: test

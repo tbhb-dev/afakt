@@ -16,7 +16,15 @@ x-afakt-verification:
   stop:
     method: test
     level: whole
+    platforms:
+      - macOS
     shows: A person creates an LLM profile and restarts the server. The profile is still there.
+  update:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: After an update to a newer release and a restart, the profile is still there.
   kill:
     method: test
     level: part

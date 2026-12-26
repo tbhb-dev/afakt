@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A program listens on port 8080. `afakt server start` ends with status 1, and the error has `127.0.0.1:8080` and `--port`. The other program still answers.
+  chosen-port:
+    method: test
+    level: part
+    shows: The same happens with another port from the configuration file, and the error has that one.

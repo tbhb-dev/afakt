@@ -16,4 +16,4 @@ x-afakt-verification:
   each-step:
     method: test
     level: part
-    shows: For each step of the change there's one try in which that step fails, on SQLite and on PostgreSQL. The server ends with the reason each time, and the version from before starts with every record.
+    shows: For each step of the change there's one try in which that step fails, on SQLite and on PostgreSQL. The server ends with the reason each time, and the database has the same tables and records as before. The version from before starts with it.

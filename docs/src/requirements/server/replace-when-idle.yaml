@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the operator or a program is about to replace the server with another version, and tells it so
   system: server
-  shall: go on with its work, and end at the first moment without a request
+  shall: go on with its work, and end once every model request and API request has its answer
 x-afakt-reason: An update can then happen at any time without breaking off an agent's answer.
 x-afakt-relations:
   derived-from:
@@ -16,8 +16,21 @@ x-afakt-verification:
   long-answer:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: A model answer takes three more minutes when the operator tells the server about the replacement. The client gets the whole answer, and the server ends within a second after it.
   new-requests:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: While the server waits, it still answers new requests.
+  health-requests:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: Something requests `/healthz` every second. Without other requests, the server ends within five seconds.

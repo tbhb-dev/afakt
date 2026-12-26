@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: the operator asks a server that doesn't answer what it's doing
   system: server
-  shall: write that into a file for each of its parts, and go on running
+  shall: write one file that says what each of its parts is doing, and go on running
 x-afakt-reason: After a restart, nobody can find out anymore why it stopped answering.
 x-afakt-relations:
   derived-from:
@@ -17,8 +17,14 @@ x-afakt-verification:
   stuck:
     method: test
     level: part
+    platforms:
+      - macOS
+      - Linux
     shows: A part of the server waits for another one, which waits for the first. After the operator's signal, a new file says where each of them waits, and the server's process still runs.
   no-secrets:
     method: test
     level: part
-    shows: After the server has loaded a made-up token, the file doesn't contain that token.
+    platforms:
+      - macOS
+      - Linux
+    shows: A model request with a made-up token waits for its answer. The file from that moment doesn't contain the token.
