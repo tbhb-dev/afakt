@@ -15,12 +15,66 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
+	"go.temporal.io/api/enums/v1"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+// Safety: a boot's attempt has more time than one download, so Temporal never ends
+// a download that has time left. The limit that all attempts share isn't shorter
+// than one attempt's. It's in this file, because Windows doesn't build vmprovider.
+func TestBootOutlastsDownload(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	store, err := sqlite.Open(ctx, ":memory:")
+	check(t, err)
+
+	defer func() { _ = store.Close() }()
+
+	srv := temporalserver.Start("test")
+	defer srv.Stop()
+
+	conn := srv.GetDefaultClient()
+	provider := &injector{VMProvider: vmprovidertest.NewFake(0)}
+
+	defer register(t, conn, store, provider)()
+
+	request := resource()
+	workflowID := "workload/" + request.Workload.ID
+	check(t, start(ctx, conn, request))
+	check(t, conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil))
+
+	var shared, attempt time.Duration
+
+	history := conn.GetWorkflowHistory(
+		ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+	)
+	for history.HasNext() {
+		event, err := history.Next()
+		check(t, err)
+
+		scheduled := event.GetActivityTaskScheduledEventAttributes()
+		if scheduled.GetActivityType().GetName() == "CreateWorkload" {
+			shared = scheduled.GetScheduleToCloseTimeout().AsDuration()
+			attempt = scheduled.GetStartToCloseTimeout().AsDuration()
+		}
+	}
+
+	if attempt <= vmprovider.DownloadLimit || shared < attempt {
+		t.Fatalf("all attempts have %s, one has %s, and one download has %s",
+			shared, attempt, vmprovider.DownloadLimit)
+	}
+}
 
 // retained provides a real guest handle, whose stand-in guest is healthy.
 type retained struct{ port.Guest }
