@@ -41,8 +41,13 @@ def _lint_selection(ctx):
 
     # Anything but a list that .github/lint-packages.sh wrote checks everything.
     packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
+
+    # CI shares a whole lint among four jobs, which each name their part here.
+    part = ctx.getenv("AFAKT_GOLANGCI_PART", "")
+    if part not in ["", "0", "1", "2", "3"]:
+        fail("AFAKT_GOLANGCI_PART is {}: set 0, 1, 2 or 3, or leave it empty".format(repr(part)))
     ctx.file("BUILD.bazel", "")
-    ctx.file("packages.bzl", "LINT_PACKAGES = " + repr(packages))
+    ctx.file("packages.bzl", "LINT_PACKAGES = {}\nLINT_PART = {}\n".format(repr(packages), repr(part)))
 
 lint_selection = repository_rule(implementation = _lint_selection)
 

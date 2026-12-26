@@ -47,7 +47,7 @@ x-afakt-rules:
     reason: A bundle can succeed with a type error. [Vite](https://vite.dev/guide/features)
     verification:
       - method: inspection
-        shows: Each handwritten TypeScript file is an input of a Bazel test that checks its types, such as `//design:typecheck`, `//docs:check_test`, or a `tsc_test` from `@afakt_rules_typescript`.
+        shows: Each handwritten TypeScript file is an input of a Bazel test that checks its types, such as `//design:tsc_test`, `//docs:check_test`, or another `tsc_test` from `@afakt_rules_typescript`.
   typescript-layout-006:
     level: must
     rule: Build static web artifacts with a Vite Bazel target that declares its inputs and outputs.

@@ -11,7 +11,6 @@ go_library(
     srcs = [
         "agent.go",
         "id.go",
-        "lease.go",
         "local.go",
         "machine.go",
         "privateimage.go",
@@ -36,7 +35,6 @@ go_test(
     srcs = [
         "agent_test.go",
         "id_test.go",
-        "lease_test.go",
         "privateimage_test.go",
         "spec_document_test.go",
         "state_internal_test.go",
