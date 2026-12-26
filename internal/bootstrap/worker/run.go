@@ -34,7 +34,6 @@ type agentWorker interface {
 }
 
 type workerDeps struct {
-	supported func() error
 	dial      func(context.Context, client.Options) (client.Client, error)
 	newWorker func(client.Client, string, worker.Options) agentWorker
 	checksum  func(string)
@@ -47,9 +46,15 @@ type workerDeps struct {
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	var local localworkload.Workloads
 
+	if cfg.WorkerName != "" {
+		err := localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
+		if err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+	}
+
 	return run(ctx, log, cfg, workerDeps{
-		supported: localworkload.CheckSupported,
-		dial:      client.DialContext,
+		dial: client.DialContext,
 		newWorker: func(conn client.Client, queue string, opts worker.Options) agentWorker {
 			return worker.New(conn, queue, opts)
 		},
@@ -78,11 +83,6 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, deps workerDe
 func runNamed(
 	ctx context.Context, log *slog.Logger, cfg config.Config, deps workerDeps,
 ) error {
-	err := deps.supported()
-	if err != nil {
-		return fmt.Errorf("worker: %w", err)
-	}
-
 	deps.checksum(cmp.Or(cfg.Version, "dev"))
 
 	var dialOpts client.Options

@@ -31,7 +31,6 @@ func TestUnsupported(t *testing.T) {
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
 	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
-	supportErr := localworkload.CheckSupported()
 	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 
 	if localworkload.ServerPuller() != nil {
@@ -42,7 +41,7 @@ func TestUnsupported(t *testing.T) {
 		t.Errorf("pull: %v", pullErr)
 	}
 
-	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr, supportErr, pullErr} {
+	for _, err := range []error{createErr, runErr, execErr, shellErr, deleteErr, pullErr} {
 		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
 			t.Fatalf("unexpected error: %v", err)
 		}

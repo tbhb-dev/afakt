@@ -39,7 +39,7 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
 
-A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. The limit is for each worker process, so two workers with the same name run one launch each. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
+A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 
@@ -122,9 +122,11 @@ A launch whose timeout passes while it waits never starts. A longer timeout does
 
 ### Crashes and restarts during a run
 
-A crash or a restart of the worker ends its run. afakt doesn't try that launch again, and whoever started it gets a failure or a timeout.
+A worker crash ends its run. Whoever started the launch gets a failure or a timeout, and afakt makes one attempt per launch.
 
-Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40. The restarted worker takes its next launch without waiting for any of this, which can leave two machines running beside each other for that short time.
+Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40.
+
+The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling. If startup fails and names a workload, run `afakt workload delete --local ID` with that ID, then start the worker again.
 
 ### Security notes
 

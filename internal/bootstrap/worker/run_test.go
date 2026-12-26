@@ -26,14 +26,14 @@ import (
 )
 
 const (
-	testWorker, caseUnnamed, caseUnusable = "alpha", "unnamed", "unsupported"
-	caseDialFail, fullSeq                 = "dial-fail", "checksum dial wf act start serve stop close"
+	testWorker, caseUnnamed = "alpha", "unnamed"
+	caseDialFail, fullSeq   = "dial-fail", "checksum dial wf act start serve stop close"
 )
 
 var (
-	errFakeUnsupported, errFakeDial = errors.New(caseUnusable), errors.New("dial failed")
-	errFakeStart, errFakeFatal      = errors.New("start failed"), errors.New("fatal temporal error")
-	errFakeServe                    = errors.New("serve failed")
+	errFakeDial                = errors.New("dial failed")
+	errFakeStart, errFakeFatal = errors.New("start failed"), errors.New("fatal temporal error")
+	errFakeServe               = errors.New("serve failed")
 )
 
 type fakePoller struct {
@@ -62,7 +62,6 @@ type stopCase struct {
 func stopCases() []stopCase {
 	return []stopCase{
 		{caseUnnamed, "serve", nil},
-		{caseUnusable, "", errFakeUnsupported},
 		{caseDialFail, "checksum dial", errFakeDial},
 		{"start-fail", "checksum dial wf act start close", errFakeStart},
 		{"idle-cancel", fullSeq, nil},
@@ -82,8 +81,7 @@ type stopProbe struct {
 
 func (p *stopProbe) deps(ctx context.Context, name string, cancel context.CancelFunc) workerDeps {
 	return workerDeps{
-		supported: func() error { return map[string]error{caseUnusable: errFakeUnsupported}[name] },
-		checksum:  func(sum string) { p.sum = sum; p.events <- "checksum" },
+		checksum: func(sum string) { p.sum = sum; p.events <- "checksum" },
 		dial: func(_ context.Context, opts client.Options) (client.Client, error) {
 			p.dial = opts
 			p.events <- "dial"
@@ -201,7 +199,7 @@ func TestWorkerStop(t *testing.T) {
 }
 
 func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
-	if name == caseUnnamed || name == caseUnusable {
+	if name == caseUnnamed {
 		return
 	}
 

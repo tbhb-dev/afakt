@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
+
 	"go.tbhb.dev/afakt/internal/driver/terminal/host"
 )
 
@@ -26,11 +28,12 @@ func openPipe(t *testing.T) (reader, *os.File) {
 	t.Cleanup(func() { _, _ = input.Close(), typed.Close() })
 
 	terminal, err := newReader(int(input.Fd()))
-	if errors.Is(err, errors.ErrUnsupported) {
-		t.Skip(err)
-	}
-
 	if err != nil {
+		_, ptyErr := pty.GetsizeFull(input)
+		if errors.Is(err, errors.ErrUnsupported) || errors.Is(ptyErr, pty.ErrUnsupported) {
+			t.Skip(err)
+		}
+
 		t.Fatal(err)
 	}
 

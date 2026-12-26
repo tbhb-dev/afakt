@@ -80,7 +80,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 : A port to listen on, from 0 to 65535. With 0, the system picks a free port. The default is 8080 for the server and 8081 for the worker. If both run on one computer and listen on the same address, any other number here gives them the same port, and the second one can't start. Give one of them its own port with `--port` or `AFAKT_SERVER_PORT`.
 
 `temporal_address`, `temporal_namespace`
-: The Temporal service to use, and the namespace in it. The worker ignores both.
+: The Temporal service to use, and the namespace in it. A named worker requires both, and an unnamed worker ignores them.
 
 `postgres_url`
 : The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file. The worker ignores this key.

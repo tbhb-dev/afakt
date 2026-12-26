@@ -162,6 +162,7 @@ components:
   driver_terminal_host: {in: internal/driver/terminal/host}
   driver_linux_terminal: {in: internal/driver/linux/terminal}
   driver_macos_terminal: {in: internal/driver/macos/terminal}
+  driver_windows_terminal: {in: internal/driver/windows/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_linux_service: {in: internal/driver/linux/service}
   driver_macos_programs: {in: internal/driver/macos/programs}
@@ -401,9 +402,10 @@ deps:
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
   driver_macos_diskspace: {mayDependOn: [driver_macos_diskspace], canUse: [xsys]}
   driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
-  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal]}
+  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
   driver_macos_terminal: {canUse: [xsys]}
+  driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, drv_files], canUse: [rapid]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
@@ -590,6 +592,6 @@ deps:
     mayDependOn: [config, in_httpapi, domain, app, workflow, activities, boot_localworkload]
     canUse: [temporal_sdk, rapid]
   boot_worker_boot:
-    mayDependOn: [domain, app, boot_localworkload, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
+    mayDependOn: [domain, app, workflow, activities, out_vmprovider, out_vmprovidertest, out_sqlite,
                   out_temporalserver, s_faults, boot_worker]
     canUse: [temporal_sdk, rapid]
