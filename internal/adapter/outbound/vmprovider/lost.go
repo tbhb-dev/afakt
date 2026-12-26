@@ -186,6 +186,34 @@ func (handle *guest) watch(ctx context.Context, dir string, log *os.File) {
 	close(handle.done)
 }
 
+// removeFiles removes the boot assets, which a killed supervisor leaves. Without a
+// manager, it removes the whole directory, unless that's to be kept and no kill
+// asked for it.
+func (handle *guest) removeFiles(dir string) {
+	if handle.owner.Generation != 0 {
+		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
+	} else if !handle.keepsFiles() {
+		handle.left = removeLocal(dir, handle.logPath, handle.socket)
+
+		return
+	}
+
+	removeBoot(dir)
+}
+
+func (handle *guest) keepsFiles() bool {
+	if handle.kills.Load() > 0 || handle.remove {
+		return false
+	}
+	if handle.keep.Load() {
+		return true
+	}
+
+	_, exited, _ := readExit(handle.dir)
+
+	return exited
+}
+
 // DiscardLost removes the folder and the disks of a lost unmanaged workload. It
 // refuses while a supervisor holds the lock, and holds the lock as it removes.
 func (p Provider) DiscardLost(workloadID string) error {

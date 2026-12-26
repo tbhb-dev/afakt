@@ -199,10 +199,7 @@ type reception struct {
 }
 
 func newReception() *reception {
-	room := new(reception)
-	room.ready = make(chan struct{})
-
-	return room
+	return &reception{ready: make(chan struct{}), router: nil, signedIn: atomic.Bool{}}
 }
 
 // serve runs a client's one command, once the guest is ready. It ends as soon as

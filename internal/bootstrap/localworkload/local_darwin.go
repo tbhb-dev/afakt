@@ -487,11 +487,7 @@ func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Gu
 	}
 
 	guest, err := live(ctx, local, workloadID, cmp.Or(limit, answerWait))
-	exitErr := checkExit(local, workloadID)
-	if exitErr != nil {
-		return nil, exitErr
-	}
-
+	err = cmp.Or(checkExit(local, workloadID), err)
 	if err != nil {
 		return nil, err
 	}
