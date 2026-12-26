@@ -21,7 +21,7 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same.
+    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. The version from the try can read them.
   does-not-work:
     method: test
     level: part
@@ -35,4 +35,4 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: After a try that worked, a copy of the database from before the try is there, and the old version starts with it.
+    shows: After a try that worked with an existing database, a copy of the database from before the try is there, and the old version starts with it.

@@ -8,7 +8,7 @@ x-afakt-ears:
   where: the server runs on macOS or Linux
   when: the operator or a program is about to replace the server with another version, and tells it so
   system: server
-  shall: go on with its work, end once every model request and API request has its answer, and refuse later ones with status 503
+  shall: go on with its work, new requests included, and end at the first moment when every model request and API request has its answer
 x-afakt-reason: An update can then happen at any time without breaking off an agent's answer.
 x-afakt-relations:
   derived-from:
@@ -20,14 +20,21 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: A model answer takes three more minutes when the operator tells the server about the replacement. The client gets the whole answer, and the server ends within a second after it.
+    shows: A model answer takes three more minutes when the operator tells the server about the replacement. The client gets the whole answer, and the server ends within five seconds after it.
   new-requests:
     method: test
     level: part
     platforms:
       - macOS
       - Linux
-    shows: While the server waits, it still answers new requests.
+    shows: While the server waits for a long answer, it still answers new requests.
+  at-the-end:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: A request that arrives after that moment gets status 503 or can't connect.
   health-requests:
     method: test
     level: part

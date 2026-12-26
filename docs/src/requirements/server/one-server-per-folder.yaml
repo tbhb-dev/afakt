@@ -18,6 +18,14 @@ x-afakt-verification:
     method: test
     level: part
     shows: A second server starts with the folder of the first one. It ends with an error that has the folder's path, and the first one still answers.
+  with-postgresql:
+    method: test
+    level: part
+    shows: The same happens when both use PostgreSQL, each with a schema of its own.
+  another-folder:
+    method: test
+    level: part
+    shows: With a folder and a port of its own, the second server starts.
   after-a-kill:
     method: test
     level: part

@@ -23,7 +23,11 @@ x-afakt-verification:
   direct-address:
     method: test
     level: part
-    shows: Both servers use a pooler for their work and have the direct address too. The second one ends with the same error.
+    shows: Both servers use a pooler that hands out connections for one transaction, and have the direct address too. The second one ends with the same error.
+  after-a-kill:
+    method: test
+    level: part
+    shows: Something kills the first server. The next one starts within a minute, and nobody has to clean up before that.
   another-schema:
     method: test
     level: part
