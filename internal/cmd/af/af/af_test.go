@@ -23,7 +23,8 @@ var assembleFixture embed.FS
 func TestAssemble(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	if err := os.CopyFS(".", assembleFixture); err != nil {
+	err := os.CopyFS(".", assembleFixture)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,14 +36,17 @@ func TestAssemble(t *testing.T) {
 		exec.CommandContext(t.Context(), "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
 			"-c", "commit.gpgsign=false", "commit", "-qm", "fixture"),
 	} {
-		if out, err := git.CombinedOutput(); err != nil {
+		out, err := git.CombinedOutput()
+		if err != nil {
 			t.Fatalf("git: %v: %s", err, out)
 		}
 	}
 
 	var out strings.Builder
 
-	code := af.Main(t.Context(), []string{"kb", "assemble", "--plain", "--file", "code/new.go"}, &out, &out, "test")
+	args := []string{"kb", "assemble", "--plain", "--file", "code/new.go"}
+
+	code := af.Main(t.Context(), args, &out, &out, "test")
 	if code != 0 || !strings.Contains(out.String(), "K1 Changes (Rules, draft, ") {
 		t.Errorf("exit %d, output %q", code, &out)
 	}

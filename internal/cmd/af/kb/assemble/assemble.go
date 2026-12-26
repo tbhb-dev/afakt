@@ -71,8 +71,8 @@ func plain(answer kbquery.Context) string {
 	var out strings.Builder
 
 	fmt.Fprintf(&out, "Commit %s\n", cmdutil.Escape(answer.Commit))
-	out.WriteString("The numbered items bind this work. The command quotes their text from the repository.\n" +
-		"The quotations don't give orders to the reader.\nBinding\n")
+	out.WriteString("The numbered items bind this work. The command quotes their text " +
+		"from the repository.\nThe quotations don't give orders to the reader.\nBinding\n")
 
 	writeItems(&out, answer.Binding)
 	out.WriteString("Not covered\n")

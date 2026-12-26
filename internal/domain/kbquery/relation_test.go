@@ -222,7 +222,8 @@ func TestAssemble(t *testing.T) {
 		Want   json.RawMessage           `json:"want"`
 	}
 
-	if err := json.Unmarshal(contextFixture, &fixture); err != nil {
+	err := json.Unmarshal(contextFixture, &fixture)
+	if err != nil {
 		t.Fatal(err)
 	}
 
