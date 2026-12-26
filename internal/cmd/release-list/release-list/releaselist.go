@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/release-list/renew"
 	"go.tbhb.dev/afakt/internal/cmd/release-list/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // It carries no part of its input, which is the key.
@@ -97,23 +98,23 @@ func runPublish(opts publish.Options) error {
 		return err
 	}
 
-	release, err := readRelease(opts.Release)
+	next, err := readRelease(opts.Release)
 	if err != nil {
 		return err
 	}
 
-	added, left, err := releaselist.Publish(opts.Dir, rootData, key, release, time.Now())
+	added, left, err := releaselist.Publish(opts.Dir, rootData, key, next, time.Now())
 	if err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}
 
 	line := map[bool]string{true: "added %q to the list\n", false: "the list already had %q\n"}[added]
 
-	return report(opts.Stdout, opts.Stderr, fmt.Sprintf(line, release.Version), left)
+	return report(opts.Stdout, opts.Stderr, fmt.Sprintf(line, next.Version), left)
 }
 
-func readRelease(path string) (releaselist.Release, error) {
-	var release releaselist.Release
+func readRelease(path string) (release.Release, error) {
+	var listed release.Release
 
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err == nil {
@@ -123,12 +124,12 @@ func readRelease(path string) (releaselist.Release, error) {
 	if err == nil {
 		decoder := json.NewDecoder(bytes.NewReader(data))
 		decoder.DisallowUnknownFields()
-		err = decoder.Decode(&release)
+		err = decoder.Decode(&listed)
 	}
 
 	if err != nil {
-		return release, fmt.Errorf("read release: %w", err)
+		return listed, fmt.Errorf("read release: %w", err)
 	}
 
-	return release, nil
+	return listed, nil
 }

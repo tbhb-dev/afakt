@@ -27,7 +27,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/installation/links.go
-    names: [Foreign, linkCommand]
+    names: [Foreign, Link]
   - file: internal/app/update/install.go
     names: [Install]
   - file: deploy/worker/worker_update.py

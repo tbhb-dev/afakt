@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
@@ -40,7 +41,7 @@ func try(t *testing.T, scripts map[string]script) string {
 		}
 	}
 
-	err := inst.TryPrograms(t.Context(), "v1")
+	err := inst.Try(t.Context(), release.Current, "v1")
 	if err != nil {
 		return strings.ReplaceAll(err.Error(), folder, "FOLDER")
 	}
@@ -115,7 +116,7 @@ func TestTryPrograms(t *testing.T) {
 func TestTryProgramsWithoutVersion(t *testing.T) {
 	t.Parallel()
 
-	err := install(t).TryPrograms(t.Context(), "v1")
+	err := install(t).Try(t.Context(), release.Current, "v1")
 	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "of v1") {
 		t.Errorf("a version that isn't installed: %v", err)
 	}
@@ -156,7 +157,7 @@ echo spoiled >"$copy"
 		}.write(t, filepath.Join(inst.Folder("v1"), updater))
 		write(t, saved, "saved")
 
-		err := inst.TryCheck(t.Context(), "v1")
+		err := inst.Try(t.Context(), release.Updater, "v1")
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", end, err)
 		}
@@ -179,5 +180,5 @@ func TestTryCheckWithoutState(t *testing.T) {
 	inst := install(t)
 	script{body: found + "exit 100", mode: programMode}.
 		write(t, filepath.Join(inst.Folder("v1"), updater))
-	check(t, inst.TryCheck(t.Context(), "v1"))
+	check(t, inst.Try(t.Context(), release.Updater, "v1"))
 }

@@ -61,7 +61,7 @@ The check fails with `the release list has expired`. The error then has the time
 
 `afaktup` doesn't use an expired list, and leaves the installation alone. The next check works again once there's a new list.
 
-A clock that was wrong can also leave a wait after a failed update far in the future. The rules for unattended updates, which no command starts yet, ignore a wait that's more than an hour ahead.
+A clock that was wrong can also leave a wait after a failed update far in the future. `afaktup update` ignores a wait that's more than an hour ahead.
 
 ### What to do
 

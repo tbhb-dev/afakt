@@ -106,6 +106,7 @@ components:
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_port: {in: internal/domain/port}
+  domain_release: {in: internal/domain/release}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
   domain_watchdog: {in: internal/domain/watchdog}
@@ -315,6 +316,7 @@ deps:
       - release_list_publish
       - release_list_renew
       - cmdutil
+      - domain_release
       - out_releaselist
       - release_list
   release_list_root:
@@ -368,7 +370,7 @@ deps:
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   bundle_e2e:
-    mayDependOn: [driver_programs, driver_programs_host, drv_files, drv_files_host,
+    mayDependOn: [domain_release, driver_programs, driver_programs_host, drv_files, drv_files_host,
                   out_installation, s_program, s_testkit]
   workload_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
@@ -395,7 +397,7 @@ deps:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_secrets, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_secrets: {mayDependOn: [domain_port, domain_secret, app_secrets, s_safego, out_secretstoretest], canUse: [rapid]}
-  app_update: {mayDependOn: [app_update], canUse: [rapid]}
+  app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
@@ -502,19 +504,22 @@ deps:
   driver_windows_programs:
     mayDependOn: [driver_windows_programs, driver_programs, driver_programstest]
     canUse: [xsys]
-  out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
+  out_releaselist: {mayDependOn: [domain_release, out_releaselist, s_testkit], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp, s_faults], canUse: [oci_registry]}
   out_egress: {mayDependOn: [domain_network, out_egress], canUse: [rapid]}
   out_bundlefetch:
-    mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest, s_faults]
+    mayDependOn: [domain_release, out_bundlefetch, out_registryhttp, out_vmimagetest, s_faults]
     canUse: [oci_registry]
   out_releasebundle:
-    mayDependOn: [out_releasebundle, out_releaselist, s_testkit]
+    mayDependOn: [domain_release, out_releasebundle, s_testkit]
     canUse: [sigstore_go, tuf, grpc]
-  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf, rapid]}  # Only a test can use rapid.
+  out_releasefeed:
+    mayDependOn: [domain_release, drv_files_host, out_releasefeed, out_releasetest]
+    canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
-    mayDependOn: [out_installation, driver_programs, driver_programs_host, drv_files, drv_files_host, s_program]
-  out_releasetest: {mayDependOn: [out_releaselist, out_vmimagetest], canUse: [oci_registry]}
+    mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
+                  drv_files_host, s_program]
+  out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
@@ -655,14 +660,14 @@ deps:
   afaktworker: {mayDependOn: [afaktworker, boot_worker, cmdutil, s_program, s_testkit, service]}
   cmd_afaktup: {mayDependOn: [afaktup]}
   afaktup:
-    mayDependOn: [afaktup, afaktup_factory, afaktup_root, app_update, boot_afaktup, cmdutil, out_releasetest,
+    mayDependOn: [afaktup, afaktup_factory, afaktup_root, boot_afaktup, cmdutil, domain_release, out_releasetest,
                   s_program]
   afaktup_root:
     mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_update, afaktup_version,
                   cmdutil, cmdutiltest]
     canUse: [cobra]
-  afaktup_factory: {mayDependOn: [afaktup_factory, app_update]}
-  afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, app_update, cmdutil], canUse: [cobra]}
+  afaktup_factory: {mayDependOn: [afaktup_factory, domain_release]}
+  afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, cmdutil, domain_release], canUse: [cobra]}
   afaktup_install: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_update: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
@@ -685,9 +690,8 @@ deps:
                   in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
-    mayDependOn: [app_update, driver_programs, driver_programs_host, drv_files, drv_files_host, out_bundlefetch,
-                  out_installation, out_releasebundle, out_releasefeed, out_releaselist]
-    canUse: [semver]
+    mayDependOn: [app_update, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
+                  out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [api_guest, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,

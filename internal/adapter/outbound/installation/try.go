@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/domain/release"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -27,11 +28,20 @@ var (
 	errAnswer  = errors.New("it gives another version")
 )
 
-// TryPrograms runs each program in the folder of version with --version and
+// Try tries the programs of version that link leads to, or its afaktup.
+func (i Installation) Try(ctx context.Context, link release.Program, version string) error {
+	if link == release.Updater {
+		return i.tryCheck(ctx, version)
+	}
+
+	return i.tryPrograms(ctx, version)
+}
+
+// tryPrograms runs each program in the folder of version with --version and
 // requires a successful exit. afakt, afakt-server, afakt-worker, and
 // afakt-workload must also report the release version. It leaves out afaktup,
 // which has to show more than its version before it replaces the running one.
-func (i Installation) TryPrograms(ctx context.Context, version string) error {
+func (i Installation) tryPrograms(ctx context.Context, version string) error {
 	names, err := i.programs(version)
 	if err != nil {
 		return err
@@ -90,11 +100,11 @@ func (i Installation) programs(version string) ([]string, error) {
 	return names, nil
 }
 
-// TryCheck lets version's afaktup check for an update, so that it reads the state
+// tryCheck lets version's afaktup check for an update, so that it reads the state
 // and the list, and verifies a release. It gets a copy of the state in a home
 // folder of its own, so it can't spoil the state for the old one.
-func (i Installation) TryCheck(ctx context.Context, version string) error {
-	home, err := i.Staging()
+func (i Installation) tryCheck(ctx context.Context, version string) error {
+	home, err := i.emptyStaging()
 	if err != nil {
 		return err
 	}
