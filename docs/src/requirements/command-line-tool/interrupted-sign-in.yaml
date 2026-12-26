@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtt7e1a95dxgdtt1a9ss
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a command ends before the server has answered whether it saved a sign-in
+  system: command-line tool
+  shall: say that the server may have it, and show the command that uses it
+x-afakt-reason: The person would otherwise sign in a second time, or leave a sign-in behind that nobody knows about.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  ctrl-c:
+    method: test
+    level: part
+    shows: A person presses Ctrl+C while the server saves a token. The message has a command, and that command creates the profile with the saved token.
+  server-ends:
+    method: test
+    level: part
+    shows: The server ends while it saves the token. The message has the same words.

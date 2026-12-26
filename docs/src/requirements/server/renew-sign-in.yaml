@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtv7egerbd6hx33p8vv4
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the provider lets a program renew a sign-in
+  system: server
+  shall: renew it before it ends, in one place for all workloads
+x-afakt-reason: Some sign-ins last an hour. A person would otherwise have to come back for each of them.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+    - "../../needs/keeps-running.yaml"
+    - "../../constraints/codex-sign-in-one-copy.yaml"
+x-afakt-verification:
+  short-sign-in:
+    method: test
+    level: part
+    shows: A provider gives out sign-ins that last a minute. Model requests over ten minutes all work.
+  two-workloads:
+    method: test
+    level: part
+    shows: While the sign-in ends, two workloads send requests at the same moment. The provider gets one request to renew it.
+  renewal-refused:
+    method: test
+    level: part
+    shows: The provider refuses to renew the sign-in. The server says that the profile needs a new one.

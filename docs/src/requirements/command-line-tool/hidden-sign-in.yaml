@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtsze9r8fmvmvf3t51c6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person pastes a token or another sign-in
+  system: command-line tool
+  shall: keep it off the screen, and out of command lines, logs, and errors
+x-afakt-reason: Other people see screens, and programs save logs and command lines. Whoever finds a sign-in there can use the account.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../content/docs/knowledge/engineering/security/threats/model-credential-misuse.md"
+x-afakt-verification:
+  accepted:
+    method: test
+    level: part
+    shows: A person pastes a made-up token at the prompt. The output in the terminal and the arguments of each started program don't contain it.
+  refused:
+    method: test
+    level: part
+    shows: After the provider refuses the token, the error doesn't contain any part of it.

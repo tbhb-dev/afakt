@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtt3ej6b0xg7z39h39zg
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a command needs a sign-in, and no person is at a terminal to give it
+  system: command-line tool
+  shall: fail at once, and say how to use a saved one
+x-afakt-reason: An agent or a script would otherwise wait at a prompt that nobody sees.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  agent:
+    method: test
+    level: part
+    shows: An agent creates an LLM profile without a saved sign-in. The command fails without a prompt, and the error says which option takes a saved one.
+  no-terminal:
+    method: test
+    level: part
+    shows: The same command in a script, with standard input from a file, fails the same way.

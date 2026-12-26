@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwttpfyjvama152y6nx8x
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a new secret or LLM profile has the name of an existing one
+  system: server
+  shall: refuse the new one, and don't change the existing one
+x-afakt-reason: Running agents may use the existing one, and nobody can bring back a sign-in that something has replaced.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  secret:
+    method: test
+    level: part
+    shows: A person saves a second secret with the same name. The request fails, and model requests still use the first one.
+  profile:
+    method: test
+    level: part
+    shows: A person creates a second profile with the same provider and name. The command fails and suggests another name.
