@@ -171,18 +171,20 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 // WaitWorker waits for a previous supervisor before this worker polls Temporal.
 func (p Provider) WaitWorker(ctx context.Context, log *slog.Logger) error {
 	path := p.workerLock()
-	id, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
+
+	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
 	if errors.Is(err, os.ErrNotExist) {
 		return errors.Join(os.MkdirAll(p.State, privateDir), files.Create(path))
 	}
 
-	log.InfoContext(ctx, "checking the previous agent workload", "workload", string(id))
+	log.InfoContext(ctx, "checking the previous agent workload", "workload", string(workloadID))
+
 	wait, cancel := context.WithTimeout(ctx, workerWait)
 	defer cancel()
 
 	lock, err := host.New().WaitLock(wait, path, files.Exclusive)
 	if err != nil {
-		return fmt.Errorf("run 'afakt workload delete --local %s' to clear the worker slot: %w", id, err)
+		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
 	}
 
 	return errors.Join(lock.Unlock())

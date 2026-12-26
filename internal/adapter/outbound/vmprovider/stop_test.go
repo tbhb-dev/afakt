@@ -441,17 +441,17 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()
 
-	var p Provider
+	var provider Provider
 
-	p.State, p.Worker = t.TempDir(), "alpha"
-	path := filepath.Join(p.State, ownerLock)
+	provider.State, provider.Worker = t.TempDir(), "alpha"
+	path := filepath.Join(provider.State, ownerLock)
 
 	lock := createExclusiveLock(t, path)
 	if lock == nil {
 		return // Unreachable after createExclusiveLock.
 	}
 
-	stdin, wait, err := startLockHolder(ctx, p, lock)
+	stdin, wait, err := startLockHolder(ctx, provider, lock)
 	if err != nil || stdin == nil || wait == nil {
 		t.Fatal(err)
 
@@ -467,9 +467,9 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, path)
 
-	assertLockHeld(t, p.workerLock())
+	assertLockHeld(t, provider.workerLock())
 
-	err = errors.Join(stdin.Close(), p.WaitWorker(ctx, slog.Default()))
+	err = errors.Join(stdin.Close(), provider.WaitWorker(ctx, slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
