@@ -775,8 +775,7 @@ func (test renewalCase) check(t *testing.T) {
 	}
 
 	fix.database.readErr, fix.lock.after = nil, 0
-	next := secrets.NewCreator(fix.service, providers, homes, nil)
-	err = next.Refresh(ctx, record.ID, 1)
+	err = secrets.NewCreator(fix.service, providers, homes, nil).Refresh(ctx, record.ID, 1)
 	record.Version = test.version
 
 	if got := fix.database.records[record.ID]; got != record ||

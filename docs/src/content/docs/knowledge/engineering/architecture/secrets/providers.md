@@ -71,9 +71,11 @@ type SecretPreparer interface {
 
 ### Panics, limits, and cancelling
 
-**Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
+**Each provider call runs in its own goroutines.** A panic returns `internal-error` and logs only its location. If a check reaches its time limit, the server stops the tool and ignores a late answer.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a `Prepare` has 2 minutes. The provider gets 45 seconds to renew a sign-in. During shutdown, the server gives the refresh and its save up to two minutes to finish. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes unless `--timeout` changes that. A person can also [end either call](failures.md#creating-and-refreshing). Both `Check` and `Prepare` have two minutes.
+
+For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes. Answers stay out of the database.
 
 ## Vendors' tools
 

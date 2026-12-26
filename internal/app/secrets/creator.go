@@ -60,9 +60,6 @@ type Creator struct {
 	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
-
-	onCancel       func(context.CancelFunc) func() bool
-	cancelRenewals context.CancelFunc
 }
 
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
@@ -75,9 +72,6 @@ func NewCreator(
 	creator.service, creator.homes, creator.refusal = svc, homes, refusal
 	creator.providers, creator.renewals = maps.Clone(provs), make(map[string]*renewal)
 	creator.stopped = make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
-	creator.onCancel = func(stop context.CancelFunc) func() bool { return context.AfterFunc(ctx, stop) }
-	creator.cancelRenewals = cancel
 
 	return &creator
 }
@@ -174,12 +168,20 @@ func (c *Creator) Shutdown(ctx context.Context) error {
 }
 
 // CancelRenewals interrupts renewals when their server loses the database lock.
-func (c *Creator) CancelRenewals() { c.cancelRenewals() }
+func (c *Creator) CancelRenewals() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for _, run := range c.renewals {
+		run.cancel()
+	}
+}
 
 type renewal struct {
-	done  chan struct{}
-	err   error // Published when done closes.
-	retry time.Time
+	done   chan struct{}
+	err    error // Published when done closes.
+	retry  time.Time
+	cancel context.CancelFunc
 }
 
 // Refresh renews the secret if this version is still current and due.
@@ -194,12 +196,11 @@ func (c *Creator) Refresh(ctx context.Context, secretID string, version uint64) 
 			return errCancelled()
 		}
 
-		run = &renewal{done: make(chan struct{}), err: nil, retry: time.Time{}}
+		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		run = &renewal{done: make(chan struct{}), err: nil, retry: time.Time{}, cancel: cancel}
 		c.renewals[secretID] = run
 		c.saving.Go(func() {
-			work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 			defer cancel()
-			defer c.onCancel(cancel)()
 
 			err := c.renew(work, secretID, version, run)
 			c.mu.Lock()
