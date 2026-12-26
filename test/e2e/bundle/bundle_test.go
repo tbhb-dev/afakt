@@ -162,9 +162,7 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 		return nil
 	}
 
-	if !zipped.ModTime.IsZero() || zipped.Name != "" {
-		t.Errorf("gzip header has a timestamp or a name: %+v", zipped.Header)
-	}
+	checkGzipHeader(t, zipped.Header)
 
 	members := map[string]string{}
 
@@ -180,10 +178,7 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 			return members
 		}
 
-		if header.Uid != 0 || header.Gid != 0 || header.Uname != "" || header.Gname != "" ||
-			!header.ModTime.Equal(time.Unix(0, 0)) {
-			t.Errorf("header of %s is not fixed: %+v", header.Name, header)
-		}
+		checkTarHeader(t, header)
 
 		content, err := io.ReadAll(reader)
 		if err != nil {
@@ -191,6 +186,23 @@ func unpack(t *testing.T, archive []byte) map[string]string {
 		}
 
 		members[header.Name] = fmt.Sprintf("%o %s", header.Mode, content)
+	}
+}
+
+func checkGzipHeader(t *testing.T, header gzip.Header) {
+	t.Helper()
+
+	if !header.ModTime.IsZero() || header.Name != "" {
+		t.Errorf("gzip header has a timestamp or a name: %+v", header)
+	}
+}
+
+func checkTarHeader(t *testing.T, header *tar.Header) {
+	t.Helper()
+
+	if header.Uid != 0 || header.Gid != 0 || header.Uname != "" || header.Gname != "" ||
+		!header.ModTime.Equal(time.Unix(0, 0)) {
+		t.Errorf("header of %s is not fixed: %+v", header.Name, header)
 	}
 }
 
