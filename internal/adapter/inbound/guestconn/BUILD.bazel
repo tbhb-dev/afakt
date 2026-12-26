@@ -55,7 +55,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
-        "//internal/domain/workload",
         "//internal/support/guestconn",
         "//vendor/pgregory.net/rapid",
     ],
