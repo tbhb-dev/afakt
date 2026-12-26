@@ -43,6 +43,25 @@ const (
 // modelLogName has the name of a workload's folder before modelLogEnd.
 var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)
 
+func (p Provider) confirmLaunch(ctx context.Context, handle *guest, workloadID string) error {
+	err := handle.ready(ctx, cmp.Or(p.launch, launchLimit))
+	if err != nil {
+		// The command of an unattached workload can exit before the first health reply.
+		_, exited, _ := p.Exited(workloadID)
+		if p.client != nil || handle.owner.Generation != 0 || !exited || ctx.Err() != nil {
+			return err
+		}
+	}
+
+	if handle.owner.Generation != 0 {
+		return handle.authorize(ctx, 'B')
+	}
+
+	handle.keep.Store(!handle.remove)
+
+	return nil
+}
+
 // provision readies dir for a new supervisor. The caller holds the owner lock.
 func provision(ctx context.Context, dir string, plan boot, from source) error {
 	// A caller that died while fetching leaves its partial folder behind.

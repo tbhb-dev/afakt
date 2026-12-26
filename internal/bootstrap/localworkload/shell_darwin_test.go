@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -29,6 +30,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 type shellGuest struct {
@@ -909,6 +912,134 @@ func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 	output, err := command.Output()
 	if err != nil || !strings.HasSuffix(string(output), want) {
 		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
+	}
+}
+
+func checkRetainedRun(t *testing.T, terminal, command, output string) {
+	t.Helper()
+
+	var run workload.LocalRun
+
+	run.Command, run.Streams.Terminal = []string{"sh", "-c", command}, terminal
+	run.Options.Image = "alpine:3.23"
+
+	var stdin io.Reader
+	if terminal != "" {
+		_, stdin = openShellPTY(t)
+		run.Streams.Input = true
+	}
+
+	var stderr bytes.Buffer
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+
+	began := sync.OnceValue(time.Now)
+	stdout := new(writes)
+	stdout.seen = func() {
+		// go-testing-024: Pace the live VM's output at 150 kB per second.
+		time.Sleep(time.Until(began().Add(time.Duration(stdout.Len()) * time.Second / 150_000)))
+	}
+
+	code, err := (Workloads{}).Run(ctx, run, stdin, stdout, &stderr)
+
+	workloadID, _, _ := strings.Cut(stderr.String(), "\n")
+	if code != 7 || err != nil || stdout.String() != output {
+		t.Errorf("run with terminal %q returned %d, %v, %d output bytes and stderr %q",
+			terminal, code, err, stdout.Len(), stderr.String())
+	}
+
+	checkRetainedExit(t, workloadID)
+	t.Logf("run with terminal %q returned %d and released the VM", terminal, code)
+}
+
+func checkRetainedExit(t *testing.T, workloadID string) {
+	t.Helper()
+
+	var workloads Workloads
+
+	t.Cleanup(func() {
+		err := workloads.Delete(context.Background(), workloadID)
+		if err != nil {
+			t.Errorf("delete %q: %v", workloadID, err)
+		}
+	})
+
+	requireSupervisorStopped(t, workloadID)
+
+	pinned := "ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:"
+
+	view, err := workloads.View(t.Context(), workloadID)
+	if err != nil || view.State != workload.LocalExited || view.ExitCode == nil ||
+		*view.ExitCode != 7 || !strings.HasPrefix(view.VMImage, pinned) {
+		t.Fatalf("view after shutdown: %+v, %v", view, err)
+	}
+
+	for _, disk := range []string{"work", "scratch"} {
+		_, err := os.Stat(filepath.Join(view.Folder, disk))
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func requireSupervisorStopped(t *testing.T, workloadID string) {
+	t.Helper()
+
+	local, err := provider(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+
+	lock, err := host.New().WaitLock(
+		ctx, filepath.Join(local.Folder(workloadID), "owner"), files.Shared,
+	)
+	if lock != nil {
+		err = errors.Join(err, lock.Unlock())
+	}
+
+	if err != nil || lock == nil {
+		t.Fatal("the supervisor kept the VM:", err)
+	}
+}
+
+func TestExitedWorkloadDoesNotDial(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
+	dir, listener, end := heldSocket(t)
+
+	asked := make(chan byte, 8)
+	go ignore(t, listener, asked, end)
+
+	silent := Workloads{answerWait: 100 * time.Millisecond}
+	args := []string{"whoami"}
+
+	_, err := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
+	if err == nil || len(asked) != 1 {
+		t.Fatalf("exec with a live supervisor: %v, %d dials", err, len(asked))
+	}
+
+	<-asked
+
+	err = os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
+	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
+
+	for _, err := range []error{execErr, shellErr} {
+		if !errors.Is(err, workload.ErrStopped) ||
+			!strings.Contains(err.Error(), "has ended with status 7") {
+			t.Errorf("command after exit: %v", err)
+		}
+	}
+
+	if len(asked) != 0 {
+		t.Fatalf("%d dials after the exit", len(asked))
 	}
 }
 

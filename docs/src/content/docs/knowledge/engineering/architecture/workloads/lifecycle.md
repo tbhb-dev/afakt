@@ -520,9 +520,9 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 [Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
 - **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `start`, `stop`, and `logs` wait for the new guest connection.
-- **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`. The virtual machine runs on, until a `delete`.
+- **`create` also starts the container.** Without a command, `catatonit -P` keeps it open. When the main process of `create` or `run` exits with a status, the supervisor records it and asks the guest to save its disks before it stops the virtual machine. The workload is `exited` and keeps its files and status unless `run --rm` deletes it. New `exec` and `shell` calls refuse it from the exit record.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
-- **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
+- **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
 - **The transition table in `internal/domain/workload/state.go`** has the states of this page, except `quarantined`. It still lets a launch claim an `idle` workload and return it to `idle`, and has no way from `exited` to `provisioning`.
 - **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.

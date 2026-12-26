@@ -97,6 +97,7 @@ type guest struct {
 	failedLog string
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
+	remove    bool        // An attached run asked to delete the folder on exit.
 	left      error       // Why files stayed. Set before done closes.
 }
 
@@ -125,6 +126,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
+	handle.remove = p.client != nil && p.client.Remove
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
@@ -136,16 +138,9 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	err = handle.ready(ctx, cmp.Or(p.launch, launchLimit))
+	err = p.confirmLaunch(ctx, handle, workloadID)
 	if err != nil {
 		return nil, err
-	}
-
-	if handle.owner.Generation != 0 {
-		err = handle.authorize(ctx, 'B')
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	return handle, nil
@@ -562,21 +557,6 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 
 	return errors.Join(err)
-}
-
-// removeFiles removes the boot assets, which a killed supervisor leaves. Without a
-// manager, it removes the whole directory, unless that's to be kept and no kill
-// asked for it.
-func (handle *guest) removeFiles(dir string) {
-	if handle.owner.Generation != 0 {
-		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
-	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
-		handle.left = removeLocal(dir, handle.logPath, handle.socket)
-
-		return
-	}
-
-	removeBoot(dir)
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.

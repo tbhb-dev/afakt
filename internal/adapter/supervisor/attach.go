@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -29,9 +30,10 @@ const (
 // mainProcess is a main process that waits for Attach. One that Start starts
 // stays unclaimed.
 type mainProcess struct {
-	state   atomic.Int32
-	settled chan struct{} // closes when the state is past starting
-	failure error         // of a failed start; set before settled closes
+	state      atomic.Int32
+	settled    chan struct{} // closes when the state is past starting
+	failure    error         // of a failed start; set before settled closes
+	outputDone chan struct{} // closes when the attach call's connection is done
 }
 
 // settle ends starting, and reports whether it did. The first result counts, so
@@ -63,6 +65,16 @@ func (m *mainProcess) wait(ctx context.Context) error {
 	}
 }
 
+// MainOutputDone closes when the router has sent the main process's output and
+// status or the attachment ends early. It is nil for a start without Attach.
+func (g *Guest) MainOutputDone() <-chan struct{} {
+	if g.config.OnAttach == nil {
+		return nil
+	}
+
+	return g.main.outputDone
+}
+
 // Attach starts the main process if it waits for that, and returns its streams.
 // It works once. The result is the state before the start, so the exit code is
 // only in the stream. If ctx ends first, the process still starts, and nobody
@@ -91,18 +103,31 @@ func (g *Guest) Attach(
 	}
 
 	exec := g.control.OpenExec(mainTask)
+	streams := attachedTunnel{tunnel{exec}, sync.OnceFunc(func() { close(g.main.outputDone) })}
 
 	// Runs until the session ends.
 	go g.startMain(context.WithoutCancel(ctx), exec.Tunnel, params.TtySize)
 
 	err := g.main.wait(ctx)
 	if err != nil {
-		_ = exec.Close()
+		_ = streams.Close()
 
 		return before, nil, err
 	}
 
-	return before, tunnel{exec}, nil
+	return before, streams, nil
+}
+
+type attachedTunnel struct {
+	tunnel
+
+	finish func()
+}
+
+func (t attachedTunnel) Close() error {
+	defer t.finish()
+
+	return errors.Join(t.tunnel.Close())
 }
 
 // claim reports whether its caller is the one that starts the main process.

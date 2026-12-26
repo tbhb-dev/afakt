@@ -310,7 +310,17 @@ func checkGuestFinish(t *testing.T, bootErr error) {
 
 	finish := plan.finish(room, attached, stopping)
 
-	err := finish(machine, guestThat(saves), newMainExit(), func() error { return bootErr })
+	over := make(chan struct{})
+	defer close(over)
+
+	err := finish(
+		machine,
+		guestThat(saves),
+		newMainExit(),
+		over,
+		nil,
+		func() error { return bootErr },
+	)
 	if !errors.Is(err, bootErr) {
 		t.Fatalf("finish after sign-in: %v, want %v", err, bootErr)
 	}

@@ -559,39 +559,18 @@ func TestPinnedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
-	defer cancel()
+	checkRetainedRun(t, "", "head -c 3000000 /dev/zero; exit 7", strings.Repeat("\x00", 3_000_000))
+	checkRetainedRun(t, "xterm", "printf done; exit 7", "done")
 
-	var (
-		workloads      Workloads
-		run            workload.LocalRun
-		stdout, stderr bytes.Buffer
-	)
+	opts := workload.LocalOptions{Image: "alpine:3.23"}
 
-	defer func() {
-		// Run names the workload first, also when it fails later.
-		workloadID, _, _ := strings.Cut(stderr.String(), "\n")
-
-		err := workloads.Delete(context.Background(), workloadID)
-		if err != nil {
-			t.Errorf("delete %q: %v", workloadID, err)
-		}
-	}()
-
-	run.Command = strings.Fields("echo booted")
-
-	code, err := workloads.Run(ctx, run, nil, &stdout, &stderr)
-	if err != nil || code != 0 || stdout.String() != "booted\n" {
-		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
+	id, err := (Workloads{}).Create(t.Context(), opts, []string{"sh", "-c", "exit 7"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	view, err := workloads.View(ctx, strings.TrimSpace(stderr.String()))
-	if err != nil ||
-		!strings.HasPrefix(view.VMImage, "ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:") {
-		t.Fatalf("view: %+v, %v", view, err)
-	}
-
-	t.Log("booted", view.VMImage)
+	checkRetainedExit(t, id)
+	t.Log("create kept the short command's exit status")
 }
 
 func requireExec(ctx context.Context, t *testing.T, workloadID string) {

@@ -165,7 +165,7 @@ func adopted(t *testing.T, result byte) (port.Guest, string) {
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 	}()
 
-	guest, err := provider.Adopt("one")
+	guest, err := provider.Adopt(t.Context(), "one")
 	check(t, err)
 
 	return guest, filepath.Join(dir, "work")

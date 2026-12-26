@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -65,6 +66,26 @@ func TestBootRecordAllowPrivate(t *testing.T) {
 			t.Fatalf("allowed=%v: boot record=%s err=%v", allowed, data, err)
 		}
 	}
+}
+
+func TestExitShutdownWait(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const drain = 20 * time.Second
+
+		tried, output := make(chan struct{}), make(chan struct{})
+		close(tried)
+		time.AfterFunc(drain, func() { close(output) })
+
+		began := time.Now()
+
+		stopAfterExit(tried, nil, output, func() {
+			if took := time.Since(began); took != drain {
+				t.Errorf("shutdown after %v, want %v", took, drain)
+			}
+		})
+	})
 }
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.

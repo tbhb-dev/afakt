@@ -221,6 +221,10 @@ func (w Workloads) Run(
 			return errors.Join(err)
 		})
 
+	if attached != nil {
+		defer func() { _ = attached.Close() }()
+	}
+
 	interrupted := launching.Err() != nil
 	// From here on a hangup ends afakt, and the supervisor sees it go.
 	stop()
@@ -459,47 +463,17 @@ func checkCommand(command []string) error {
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
-	guest, err := live(ctx, workloadID, cmp.Or(limit, answerWait))
-	if err != nil {
-		return nil, err
-	}
-
-	local, err := provider(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	status, ended, err := local.Exited(workloadID)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	if ended {
-		return nil, hasEnded(workloadID, status)
-	}
-
-	// Await in live needs the provider's own type, so this comes last.
-	return workspaceGuest{Guest: guest}, nil
-}
-
-func hasEnded(workloadID string, status int) error {
-	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
-		workloadID, status, workload.ErrStopped)
-}
-
-//nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
 
-	if lost {
-		status, ended, _ := local.Exited(workloadID)
-		if ended {
-			return nil, hasEnded(workloadID, status)
-		}
+	err = checkExit(local, workloadID)
+	if err != nil {
+		return nil, err
+	}
 
+	if lost {
 		cause := "its supervisor is gone"
 
 		reason := local.EndReason(workloadID)
@@ -512,27 +486,25 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 			workloadID, cause, workloadID, workload.ErrStopped)
 	}
 
-	guest, err := local.Adopt(workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	guest, err := live(ctx, local, workloadID, cmp.Or(limit, answerWait))
+
+	err = cmp.Or(checkExit(local, workloadID), err)
 	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
+		return nil, errors.Join(err)
 	}
 
-	return guest, nil
+	return workspaceGuest{Guest: guest}, nil
 }
 
-// live finds a workload that can take a command, and gives a silent one until
-// limit to answer.
+// live adopts a supervisor and gives a silent guest up to limit to answer.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func live(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
-	guest, err := find(ctx, workloadID)
+func live(
+	ctx context.Context, local vmprovider.Provider, workloadID string, limit time.Duration,
+) (port.Guest, error) {
+	guest, err := local.Adopt(ctx, workloadID)
 	if err != nil {
-		return nil, err
-	}
-
-	local, err := provider(ctx)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	if local.Booting(workloadID) {
@@ -545,6 +517,16 @@ func live(ctx context.Context, workloadID string, limit time.Duration) (port.Gue
 	}
 
 	return guest, nil
+}
+
+func checkExit(local vmprovider.Provider, workloadID string) error {
+	status, ended, err := local.Exited(workloadID)
+	if ended {
+		return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+			workloadID, status, workload.ErrStopped)
+	}
+
+	return errors.Join(err)
 }
 
 // lookup says whether the supervisor of the workload with this ID is gone.
@@ -663,18 +645,33 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 		return nil
 	}
 
-	guest, err := find(ctx, workloadID)
+	guest, err := local.Adopt(ctx, workloadID)
 	if err != nil {
-		return err
+		gone, checkErr := local.Lost(workloadID)
+		if checkErr == nil && gone {
+			return deletion(workloadID, local.DiscardLost(workloadID))
+		}
+
+		return fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	err = guest.Kill(ctx)
-	if err != nil && !errors.Is(err, workload.ErrFilesLeft) {
+	if errors.Is(err, workload.ErrFilesLeft) {
+		// The VM can stop before Kill's watcher takes the lock to delete it.
+		retry := local.DiscardLost(workloadID)
+		if retry == nil {
+			return nil
+		}
+
+		return deletion(workloadID, err)
+	}
+
+	if err != nil {
 		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
 			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
 	}
 
-	return deletion(workloadID, err)
+	return nil
 }
 
 func (w Workloads) createWithRepository(

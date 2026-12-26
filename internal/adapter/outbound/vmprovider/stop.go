@@ -30,6 +30,26 @@ const (
 	savedResult   = 's'
 )
 
+// stopAfterExit requests shutdown after a record attempt and after the
+// attached output has finished. over also ends the wait on a failed session.
+func stopAfterExit(tried, over, output <-chan struct{}, stop func()) {
+	select {
+	case <-tried:
+	case <-over:
+		return
+	}
+
+	if output != nil {
+		select {
+		case <-output:
+		case <-over:
+			return
+		}
+	}
+
+	stop()
+}
+
 var (
 	errRefused = errors.New("supervisor refused the request")
 	// errUnheard is silence: a dial failed.

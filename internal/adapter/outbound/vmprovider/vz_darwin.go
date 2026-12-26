@@ -194,10 +194,7 @@ type reception struct {
 }
 
 func newReception() *reception {
-	room := new(reception)
-	room.ready = make(chan struct{})
-
-	return room
+	return &reception{ready: make(chan struct{}), router: nil, signedIn: atomic.Bool{}}
 }
 
 // serve runs a client's one command, once the guest is ready. It ends as soon as
@@ -348,7 +345,7 @@ func (plan boot) runGuest(
 	}
 	defer guest.Close()
 
-	return finish(machine, guest, exit, ctx.Err)
+	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and

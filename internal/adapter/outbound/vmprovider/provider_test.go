@@ -124,7 +124,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 			<-handle.done
 		},
 		"watch": func(_ Provider, handle *guest) {
-			go handle.watch(handle.dir, nil)
+			go handle.watch(t.Context(), handle.dir, nil)
 
 			<-handle.done
 		},
@@ -133,7 +133,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		},
 		"live supervisor": func(_ Provider, handle *guest) { _, _ = liveSupervisor(handle.dir) },
 		"lost":            func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
-		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
+		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt(t.Context(), "one") },
 		"discard":         func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
 	} {
 		t.Run(name, func(t *testing.T) {

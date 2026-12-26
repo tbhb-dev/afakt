@@ -32,7 +32,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | containerd | Starts the container and each command in it |
 | Container | Holds Alpine Linux, with bash and Git, and your commands |
 
-`afakt` runs for one command at a time, while the virtual machine and its supervisor run until you delete the workload. The container runs until its main process ends.
+`afakt` runs for one command at a time. When the container's main process ends, the supervisor stops the virtual machine and keeps the disks and exit status on the Mac. Use `run --rm` to delete them at shutdown.
 
 ## The image in the virtual machine
 
@@ -42,7 +42,7 @@ Before the boot, `afakt` unpacks the container image on your Mac into a read-onl
 
 Suppose that you run `afakt workload exec --local ID -- ls`. The first three steps have the same numbers in the diagram:
 
-1. From the ID, `afakt` finds the workload's folder name. It uses that name to find the [control socket](../../reference/commands/afakt/afakt-workload.1.md#files) under the user's temporary directory and connect to the supervisor.
+1. From the ID, `afakt` finds the workload's folder and checks for a saved exit status. For a running workload, it connects to the supervisor's [control socket](../../reference/commands/afakt/afakt-workload.1.md#files) under the user's temporary directory.
 2. The supervisor checks the request, and passes it on to the guest init over the connection that the guest made when it started.
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. On the way back, the supervisor also checks the output and the exit status. `afakt` prints the output and exits with that status.
@@ -84,7 +84,7 @@ That way, afakt never gives the credential to the virtual machine or its supervi
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 
-A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer. A command that already runs waits until it does, and a new `exec` or `shell` fails after 60 seconds.
+When the workload's main process exits, the supervisor sends any remaining output and the status to the attached client, then stops its virtual machine. It also stops when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, the supervisor logs that the guest doesn't answer. A command that already runs waits until it does, and a new `exec` or `shell` fails after 60 seconds.
 
 ## Why there's a container in the virtual machine
 
