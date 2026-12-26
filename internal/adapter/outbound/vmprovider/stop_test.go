@@ -39,7 +39,8 @@ func TestExitShutdownWait(t *testing.T) {
 
 			began, stopped := time.Now(), false
 			stopAfterExit(tried, nil, output, func() { stopped = true })
-			if got, want := time.Since(began), min(drain, mainOutputLimit); !stopped || got != want {
+			got, want := time.Since(began), min(drain, mainOutputLimit)
+			if !stopped || got != want {
 				t.Fatalf("stop called %t after %v, want %v", stopped, got, want)
 			}
 		})

@@ -956,6 +956,7 @@ func checkRetainedExit(t *testing.T, workloadID string) {
 	requireSupervisorStopped(t, workloadID)
 
 	pinned := "ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:"
+
 	view, err := workloads.View(t.Context(), workloadID)
 	if err != nil || view.State != workload.LocalExited || view.ExitCode == nil ||
 		*view.ExitCode != 7 || !strings.HasPrefix(view.VMImage, pinned) {
@@ -981,7 +982,9 @@ func requireSupervisorStopped(t *testing.T, workloadID string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
-	lock, err := host.New().WaitLock(ctx, filepath.Join(local.Folder(workloadID), "owner"), files.Shared)
+	lock, err := host.New().WaitLock(
+		ctx, filepath.Join(local.Folder(workloadID), "owner"), files.Shared,
+	)
 	if lock != nil {
 		err = errors.Join(err, lock.Unlock())
 	}
@@ -1008,7 +1011,8 @@ func TestExitedWorkloadDoesNotDial(t *testing.T) {
 
 	<-asked
 
-	if err := os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600); err != nil {
+	err = os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -1016,7 +1020,8 @@ func TestExitedWorkloadDoesNotDial(t *testing.T) {
 	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
 
 	for _, err := range []error{execErr, shellErr} {
-		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "has ended with status 7") {
+		if !errors.Is(err, workload.ErrStopped) ||
+			!strings.Contains(err.Error(), "has ended with status 7") {
 			t.Errorf("command after exit: %v", err)
 		}
 	}

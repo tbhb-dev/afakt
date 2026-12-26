@@ -194,8 +194,14 @@ func TestMainExitStopsVM(t *testing.T) {
 
 				select {
 				case err := <-done:
-					if err != nil || !vm.destroyed.Load() || !stopping.saved {
-						t.Fatalf("shutdown: %v, destroyed %v, saved %v", err, vm.destroyed.Load(), stopping.saved)
+					destroyed := vm.destroyed.Load()
+					if err != nil || !destroyed || !stopping.saved {
+						t.Fatalf(
+							"shutdown: %v, destroyed %v, saved %v",
+							err,
+							destroyed,
+							stopping.saved,
+						)
 					}
 				case <-time.After(test.wait + powerLimit):
 					t.Fatal("the VM stayed up after the main process exited")
