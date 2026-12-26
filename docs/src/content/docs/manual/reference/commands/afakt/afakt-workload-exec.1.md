@@ -74,15 +74,20 @@ After the workload reports that `COMMAND` runs, closing the terminal or a crash 
 
 ### Replace a file
 
-In a pipe, `exec` can't tell whether the program before it finished or failed. Either way, its input ends, and so does the command's. Write to a new file first, and put it in place with a second `exec`. Join the two with `&&`, after `set -o pipefail`:
+In a pipe, `exec` can't tell whether the program before it finished or failed. Either way, its input ends, and so does the command's. Run these commands in Bash or Zsh:
 
 ```sh
 set -o pipefail
-make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > /workspace/data.new' &&
-  afakt workload exec --local "$id" -- mv /workspace/data.new /workspace/data
+tmp=$(afakt workload exec --local "$id" -- mktemp /workspace/data.XXXXXX) &&
+  make-data | afakt workload exec -i --local "$id" -- sh -c 'cat > "$1"' sh "$tmp" &&
+  afakt workload exec --local "$id" -- mv "$tmp" /workspace/data
 ```
 
-For an archive, unpack it into a new folder, and swap the folders with the second command. Not every program notices that its input is incomplete:
+The commands create a fresh file for each upload, fill it, and move it into place. With `pipefail` and `&&`, the move runs only if both programs in the pipe succeed.
+
+Only the owner can read the new file. Change its mode if others need access. A failed upload can leave its `data.XXXXXX` file behind. Delete that file once nothing writes to it anymore.
+
+For an archive, unpack it into a new folder, and swap the folders with the last command. Not every program notices that its input is incomplete:
 
 - `tar x` returns 0 if the archive stops between two files.
 - `git fast-import` and `git apply` can accept a part, too.
