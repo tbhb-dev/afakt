@@ -15,6 +15,7 @@ go_library(
         "doc_windows.go",
         "document_windows.go",
         "driver_windows.go",
+        "prepare_windows.go",
         "vm_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/hcs",
@@ -38,6 +39,8 @@ go_test(
     srcs = [
         "disk_windows_test.go",
         "hcs_windows_test.go",
+        "prepare_windows_test.go",
+        "vm_windows_test.go",
     ],
     embed = [":hcs"],
     tags = ["windows"],
