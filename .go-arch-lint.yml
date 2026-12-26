@@ -324,6 +324,7 @@ deps:
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   bundle_e2e: {mayDependOn: [drv_files, drv_files_host, s_program, s_testkit]}
+  workload_e2e: {mayDependOn: [out_installation]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
@@ -424,6 +425,7 @@ deps:
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf, rapid]}  # Only a test can use rapid.
   out_installation:
     mayDependOn: [out_installation, driver_programs, driver_programs_host, drv_files, drv_files_host, s_program]
+    canUse: [rapid]  # Only a test can use it.
   out_releasetest: {mayDependOn: [out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
