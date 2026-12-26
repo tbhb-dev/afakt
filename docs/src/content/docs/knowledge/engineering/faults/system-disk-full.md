@@ -48,6 +48,8 @@ The command that fills the disk can lose its output. `exec` then fails, also if 
 
 `/workspace` is on another disk and is intact, but commands may not be able to read it. Severity is 3 because the workload needs repair, and that doesn't always work.
 
+The detached agent scripts keep the transcript and report on the system disk. If the disk fills, the agent can lose transcript output and the runner can fail to write its report. These scripts have no command that starts them yet.
+
 ## Cause
 
 The system disk holds 64 GiB, and it fills up from:
