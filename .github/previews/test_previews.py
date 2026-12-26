@@ -95,9 +95,10 @@ def test_build_runs_at_once_without_secrets() -> None:
     assert '"!main"' in triggers
     assert "secrets." not in text
     assert ": write" not in text
-    # Both events build the branch's own commit, and a fork's never builds.
-    head = "${{ github.event.pull_request.head.sha || github.sha }}"
-    assert text.count(head) == 2
+    # A pull request builds its merge with main, under the name of its head.
+    assert "ref:" not in text
+    assert "HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}" in text
+    # A fork's pull request never builds.
     assert "pull_request.head.repo.full_name == github.repository" in text
     for name in ("build", "deploy", "closed", "cleanup"):
         assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
@@ -201,6 +202,10 @@ def affected(main_file: str, branch_file: str, event: str = "pull_request") -> s
         git("update-ref", "refs/remotes/origin/main", "HEAD")
         git("switch", "work")
         commit(branch_file, "branch\n")
+        if event == "pull_request":
+            # The merge commit that actions/checkout takes for this event.
+            git("switch", "--detach", "main")
+            git("merge", "--no-ff", "work")
         step = "Decide whether the change reaches ${{ matrix.site }}"
         script = step_script(workflow("build"), step)
         command = ["bash", "-euo", "pipefail", "-c", script]

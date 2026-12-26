@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestLaunchLog"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stage_test.go#TestImageStageFails"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmimage/fetch_test.go#TestFetchCore"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/archive_test.go#TestArchiveFromCache"
@@ -91,7 +93,7 @@ For the private image, the error is `image-pull-failed` with a reason in afakt's
 
 ### What afakt does
 
-`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but doesn't send any data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image.
+`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but doesn't send any data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. A worker's create fails after the same tries, and doesn't start another attempt.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 

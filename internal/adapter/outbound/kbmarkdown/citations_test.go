@@ -44,7 +44,10 @@ func TestCitationContexts(t *testing.T) {
 		page := kbmarkdown.Parse(strings.TrimSuffix(guidePath, ".md")+".mdx", []byte(src))
 		start := strings.LastIndex(src, ruleID)
 		want := []kb.Citation{
-			{ID: ruleID, At: kb.Span{Start: start, End: start + len(ruleID)}, Key: ""},
+			{
+				ID: ruleID, At: kb.Span{Start: start, End: start + len(ruleID)},
+				Key: "", InCode: true,
+			},
 		}
 		assertCitations(run, page, want)
 	})
@@ -58,27 +61,27 @@ func TestCitationSpans(t *testing.T) {
 		prefix := rapid.SampledFrom([]string{"hello", "é λ", "it's λ"}).Draw(run, "prefix")
 		ending := rapid.SampledFrom([]string{"\n", "\r\n"}).Draw(run, "line ending")
 		example := rapid.SampledFrom([]struct{ key, src string }{
-			{"", "> PREFIX ID\n> ``begin\n> @ and @``\n"},
+			{"", "> PREFIX ID\n> ``begin\n> $ and $``\n"},
 			{"", "PREFIX [link](../../rules/engineering/missing.yaml#@)\n"},
 			{"", "PREFIX [link](/docs/src/rules/design/missing.yaml#@)\n"},
 			{"", "PREFIX [link](/knowledge/design/rules/missing/#@)\n"},
 			{"", "PREFIX [link](/knowledge/engineering/rules/sub/topic/index.md#@)\n"},
 			{"", "PREFIX [**@**](../../rules/missing.yaml#ID)\n"},
 			{"", "PREFIX [`@`](../../rules/missing.yaml#ID)\n"},
-			{"title", "title: PREFIX ID `@`\n"},
-			{"description", "description: |-\n  PREFIX ID\n  `@` and `@`\n"},
+			{"title", "title: PREFIX ID `$`\n"},
+			{"description", "description: |-\n  PREFIX ID\n  `$` and `$`\n"},
 			{
 				"x-afakt-scope",
-				"x-afakt-retired-rules: [ID]\nx-afakt-scope: >-\n  PREFIX ID\n  `@` and [link](#@)\n",
+				"x-afakt-retired-rules: [ID]\nx-afakt-scope: >-\n  PREFIX ID\n  `$` and [link](#@)\n",
 			},
 			{
 				"x-afakt-rules.go-001.rule",
 				"x-afakt-rules: {go-001: {rule: 'Use [`@`](topic.yaml#ID)'}}\n",
 			},
-			{"x-afakt-exceptions[0]", "x-afakt-exceptions:\n  - 'It''s ID `@`'\n"},
+			{"x-afakt-exceptions[0]", "x-afakt-exceptions:\n  - 'It''s ID `$`'\n"},
 			{
 				"x-afakt-rules.topic-001.reason",
-				"x-afakt-rules: {topic-001: {reason: \"\\u00e9 ID `@`\"}}\n",
+				"x-afakt-rules: {topic-001: {reason: \"\\u00e9 ID `$`\"}}\n",
 			},
 		}).Draw(run, "source")
 
@@ -96,35 +99,56 @@ func TestCitationSpans(t *testing.T) {
 	})
 }
 
+// @ marks a rule-link citation (InCode false); $ marks an inline-code citation (InCode true).
 func markedCitations(marked, ruleID, key string) (string, []kb.Citation) {
-	parts := strings.Split(marked, "@")
-	want := make([]kb.Citation, 0, len(parts)-1)
+	var (
+		out  strings.Builder
+		want []kb.Citation
+	)
 
-	offset := 0
-	for _, part := range parts[:len(parts)-1] {
-		start := offset + len(part)
-		offset = start + len(ruleID)
-		span := kb.Span{Start: start, End: offset}
-		want = append(want, kb.Citation{ID: ruleID, At: span, Key: key})
+	for index := range len(marked) {
+		if marked[index] != '@' && marked[index] != '$' {
+			out.WriteByte(marked[index])
+
+			continue
+		}
+
+		start := out.Len()
+		out.WriteString(ruleID)
+		span := kb.Span{Start: start, End: out.Len()}
+		want = append(want, kb.Citation{
+			ID: ruleID, At: span, Key: key, InCode: marked[index] == '$',
+		})
 	}
 
-	return strings.Join(parts, ruleID), want
+	return out.String(), want
 }
 
 func TestCitationUseAndFallback(t *testing.T) {
 	t.Parallel()
 
-	src := guideHead + "[ref][rule] [`go-002`](../../rules/topic.yaml#go-003)\n\n" +
+	src := guideHead + "[ref][rule] [`go-002`](../../rules/topic.yaml#go-003) " +
+		"[text](../../rules/engineering/go/testing.yaml#go-tesing-103) " +
+		"[`go-tesing-103`](../../rules/engineering/go/testing.yaml#go-tesing-103)\n\n" +
 		"[rule]: ../../rules/topic.yaml#go-001\n"
 	page := kbmarkdown.Parse(guidePath, []byte(src))
 	wantRef := kb.Span{Start: len(guideHead), End: len(guideHead) + len("[ref][rule]")}
-	want := make([]kb.Citation, 1, 3)
-	want[0] = kb.Citation{ID: "go-001", At: wantRef, Key: ""}
+	want := make([]kb.Citation, 1, 5)
+	want[0] = kb.Citation{ID: "go-001", At: wantRef, Key: "", InCode: false}
 
-	for _, rule := range []string{"go-003", "go-002"} {
-		start := strings.Index(src, rule)
-		span := kb.Span{Start: start, End: start + len(rule)}
-		want = append(want, kb.Citation{ID: rule, At: span, Key: ""})
+	for _, item := range []struct {
+		rule   string
+		inCode bool
+		after  string
+	}{
+		{"go-003", false, "#"},
+		{"go-002", true, "`"},
+		{"go-tesing-103", false, "#"},
+		{"go-tesing-103", false, "[`"},
+	} {
+		start := strings.Index(src, item.after+item.rule) + len(item.after)
+		span := kb.Span{Start: start, End: start + len(item.rule)}
+		want = append(want, kb.Citation{ID: item.rule, At: span, Key: "", InCode: item.inCode})
 	}
 
 	assertCitations(t, page, want)
@@ -132,7 +156,7 @@ func TestCitationUseAndFallback(t *testing.T) {
 	for _, scalar := range []string{`"` + "`go-0" + `\x30` + "1`" + `"`, "*example"} {
 		body := "type: Rules\nother: &example '`go-001`'\ntitle: " + scalar + "\n"
 		page = kbmarkdown.Parse(rulesPath, []byte(body))
-		citation := kb.Citation{ID: "go-001", Key: "title", At: page.Place("title")}
+		citation := kb.Citation{ID: "go-001", Key: "title", At: page.Place("title"), InCode: true}
 		assertCitations(t, page, []kb.Citation{citation})
 		checkSpan(t, page, page.Citations[0].At, scalar)
 	}
