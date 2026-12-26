@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -125,7 +127,7 @@ func (*backing) Release() error { return nil }
 // ask sends message through a gateway, and expects the verdict. It returns the
 // answer's header, its body, and the log line.
 func (b *backing) ask(
-	t *testing.T, upstream port.ModelProvider, profile, message, want string,
+	t *testing.T, upstream llmgateway.Provider, profile, message, want string,
 ) (http.Header, string, string) {
 	t.Helper()
 
@@ -294,14 +296,14 @@ func TestGatewayAnswers(t *testing.T) {
 		}
 
 		upstream := provider(func(
-			ctx context.Context, request port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, request llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			sent = fmt.Sprint(request.Header)
 			header := http.Header{"X-Limit": {"5h"}, "Location": {"https://elsewhere.example/"}}
-			got, err := answers(header, strings.NewReader("theirs"))(ctx, request)
+			got, body, err := answers(header, strings.NewReader("theirs"))(ctx, request)
 			got.Status = test.status
 
-			return got, err
+			return got, body, err
 		})
 		header, body, line := back.ask(
 			t, upstream, named, post(test.fields, ""), strconv.Itoa(test.status)+"|||",

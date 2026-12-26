@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -74,13 +74,13 @@ func (w *callerWriter) credential(
 
 // setAccount gives every account line the value account, so that none of the guest's
 // goes with the token. Without such a line, it adds one.
-func setAccount(header []port.HeaderField, account string) []port.HeaderField {
-	isAccount := func(field port.HeaderField) bool {
+func setAccount(header []llm.HeaderField, account string) []llm.HeaderField {
+	isAccount := func(field llm.HeaderField) bool {
 		return strings.EqualFold(field.Name, accountField)
 	}
 
 	if !slices.ContainsFunc(header, isAccount) {
-		return append(header, port.HeaderField{Name: accountField, Value: account})
+		return append(header, llm.HeaderField{Name: accountField, Value: account})
 	}
 
 	for index, field := range header {
