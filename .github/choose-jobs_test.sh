@@ -19,7 +19,9 @@ case "$*" in
   echo //images/vm-base:vz.plist
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
-*gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go ;;
+*gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
+  //internal/updater:update.go ;;
+*deps\(//test/e2e/afaktup:*) echo //internal/updater:update.go ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
@@ -69,6 +71,8 @@ change() {
 # One Go package, in the binary and outside it.
 change internal/app/app.go binary gazelle
 change internal/leaf/leaf.go gazelle
+# A broken afaktup can't update itself, so its test runs on a Mac, too.
+change internal/updater/update.go binary mac gazelle
 # The Mac runs Apple's Git, which the tests of this package meet there.
 change internal/adapter/outbound/gitbundle/git.go binary mac gazelle
 # One page.

@@ -4,8 +4,12 @@
 package afaktup_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,18 +77,44 @@ func firstStarts() []string {
 	return append(programs(), "afaktup-check---json", "afaktup-install")
 }
 
-// publish releases the next version. Each of its programs records its start.
-func (w *world) publish() string {
+// updateStarts are what one update to a new release starts: the run itself,
+// --version of each of the four other programs, and check --json of the new
+// afaktup on trial.
+func updateStarts() []string {
+	return append(programs(), "afaktup-check---json", "afaktup-update")
+}
+
+// publish releases the next version. Each of its programs records its start. A
+// fault is "forged" for a wrong signature, or the name of a program and what it
+// does: "broken" fails, "kill" ends the afaktup that tries it, and an "idle"
+// afaktup does nothing and reports success.
+func (w *world) publish(faults ...string) string {
 	w.Helper()
 
 	version := w.site.Next()
 	files := map[string]string{"LICENSE": "license", "afaktup": w.standin, "version": version}
 
 	for _, name := range programs() {
-		files[name] = "#!/bin/sh\n: >\"$STANDIN_FOLDER/starts/" + name + ".$$\"\necho " + version + "\n"
+		end := "echo " + version
+
+		switch {
+		case slices.Contains(faults, name+" broken"):
+			end = "exit 1"
+		case slices.Contains(faults, name+" kill"):
+			// Only a stand-in that tries this script, and never another parent.
+			end = `[ "$PPID" = "$STANDIN_PID" ] && kill -9 "$PPID"; exit 1`
+		}
+
+		files[name] = "#!/bin/sh\n: >\"$STANDIN_FOLDER/starts/" + name + ".$$\"\n" + end + "\n"
 	}
 
-	return w.site.Publish(w, files, false).Version
+	for _, fault := range faults {
+		if does, found := strings.CutPrefix(fault, "afaktup "); found {
+			files["version"] += " " + does
+		}
+	}
+
+	return w.site.Publish(w, files, slices.Contains(faults, "forged")).Version
 }
 
 func (w *world) program(path string, args ...string) *exec.Cmd {
@@ -121,19 +151,118 @@ func (w *world) first() *exec.Cmd {
 	return w.program(path, "install")
 }
 
-// run checks the exit status, and that the output has want.
-func (w *world) run(command *exec.Cmd, code int, want string) {
+// run checks the exit status, and that the output has want. It returns the output.
+func (w *world) run(command *exec.Cmd, code int, want string) string {
 	w.Helper()
 
-	out, err := command.CombinedOutput()
-	if command.ProcessState == nil || command.ProcessState.ExitCode() != code ||
-		!strings.Contains(string(out), want) {
+	return w.finish(command, w.start(command), code, want)
+}
+
+// start starts command, and returns where its output goes.
+func (w *world) start(command *exec.Cmd) *bytes.Buffer {
+	w.Helper()
+
+	var out bytes.Buffer
+
+	command.Stdout, command.Stderr = &out, &out
+
+	err := command.Start()
+	if err != nil {
+		w.Fatal(err)
+	}
+
+	return &out
+}
+
+// finish is the rest of run, after start.
+func (w *world) finish(command *exec.Cmd, out *bytes.Buffer, code int, want string) string {
+	w.Helper()
+
+	err := command.Wait()
+	if command.ProcessState.ExitCode() != code || !strings.Contains(out.String(), want) {
 		w.Fatalf("%v: %v, %s; want %d, %s", command.Args[1:], err, out, code, want)
+	}
+
+	return out.String()
+}
+
+// installed is the afaktup that the timer runs.
+func (w *world) installed() string { return filepath.Join(w.root, "updater", "afaktup") }
+
+// update runs the installed afaktup, as the timer does.
+func (w *world) update(code int, want string) string {
+	w.Helper()
+
+	return w.run(w.program(w.installed(), "update"), code, want)
+}
+
+// waitingUpdate starts an update that has to wait for the lock. The function that
+// it returns waits for its end, and checks that it succeeds with version.
+func (w *world) waitingUpdate(version string) func() {
+	w.Helper()
+
+	var out strings.Builder
+
+	command := w.program(w.installed(), "update")
+	command.Stdout = &out
+
+	stderr, err := command.StderrPipe()
+	if err == nil {
+		err = command.Start()
+	}
+
+	if err != nil {
+		w.Fatal(err)
+	}
+
+	said := bufio.NewReader(stderr)
+
+	line, err := said.ReadString('\n')
+	if !strings.Contains(line, "waiting for another afaktup") {
+		w.Fatalf("it didn't wait: %q, %v", line, err)
+	}
+
+	return func() {
+		w.Helper()
+
+		rest, readErr := io.ReadAll(said)
+
+		err := errors.Join(readErr, command.Wait())
+		if err != nil || out.String() != version+"\n" {
+			w.Errorf("update: %v, %q, %s", err, &out, rest)
+		}
 	}
 }
 
-// expect checks both links and the versions, and that nothing is left over.
-func (w *world) expect(current, updater string, versions ...string) {
+// endWait puts the next try of a failed release into the past, in place of a real
+// wait. Deleting the record would also forget how often it failed.
+func (w *world) endWait() {
+	w.Helper()
+
+	record := map[string]any{}
+
+	path := filepath.Join(w.root, "state", "last-run.json")
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err == nil {
+		err = json.Unmarshal(data, &record)
+	}
+
+	if err != nil || record["retry_at"] == nil {
+		w.Fatalf("no wait to end: %v, %s", err, data)
+	}
+
+	record["retry_at"] = record["last_run"]
+
+	data, err = json.Marshal(record)
+
+	err = errors.Join(err, os.WriteFile(path, data, 0o600))
+	if err != nil {
+		w.Fatal(err)
+	}
+}
+
+func (w *world) links(current, updater string) {
 	w.Helper()
 
 	for link, want := range map[string]string{"current": current, "updater": updater} {
@@ -141,6 +270,13 @@ func (w *world) expect(current, updater string, versions ...string) {
 			w.Errorf("%s leads to %q, want %q", link, got, want)
 		}
 	}
+}
+
+// expect checks both links and the versions, and that nothing is left over.
+func (w *world) expect(current, updater string, versions ...string) {
+	w.Helper()
+
+	w.links(current, updater)
 
 	if got := w.names(filepath.Join(w.root, "versions")); !slices.Equal(got, versions) {
 		w.Errorf("versions %v, want %v", got, versions)
