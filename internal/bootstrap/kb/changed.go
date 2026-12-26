@@ -39,7 +39,7 @@ func Changed(ctx context.Context, dir, file string, since time.Time) (
 		return "", nil
 	}
 
-	names, err := relativePages(root, dir, []string{filepath.Base(file)})
+	names, err := relativePages(root, dir, []string{filepath.Base(file)}, true)
 	if err != nil || !strings.HasPrefix(names[0], "docs/src/") {
 		return "", nil
 	}

@@ -4,14 +4,20 @@
 package kbquery_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"pgregory.net/rapid"
+
+	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
@@ -30,6 +36,8 @@ const (
 	unused    = "eaten-by" // Only the schemas have this relation.
 )
 
+const relationsKey = "x-afakt-relations"
+
 var errOutside = errors.New("path outside the repository")
 
 //nolint:exhaustruct_v5 // The query reads only these fields.
@@ -37,7 +45,7 @@ func garden() *kb.Corpus {
 	relations := func(name, id string, grows ...any) *kb.Page {
 		return &kb.Page{Path: name, Data: map[string]any{
 			// A relation can have the name of a fixed filter.
-			idKey: id, "x-afakt-relations": map[string]any{"grows-on": grows, "tag": grows},
+			idKey: id, relationsKey: map[string]any{"grows-on": grows, "tag": grows},
 		}}
 	}
 
@@ -197,6 +205,77 @@ func TestFolderParts(t *testing.T) {
 		})
 		if err != nil || (len(answer.Results) == 1) != want {
 			run.Errorf("got %+v, %v", answer, err)
+		}
+	})
+}
+
+//go:embed testdata/context.json
+var contextFixture []byte
+
+func TestAssemble(t *testing.T) {
+	t.Parallel()
+
+	var fixture struct {
+		Pages  map[string]map[string]any `json:"pages"`
+		Files  []string                  `json:"files"`
+		Starts []string                  `json:"starts"`
+		Want   json.RawMessage           `json:"want"`
+	}
+
+	err := json.Unmarshal(contextFixture, &fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	corpus := &kb.Corpus{Files: fixture.Files, Pages: nil, SitePages: nil}
+	for _, path := range slices.Sorted(maps.Keys(fixture.Pages)) {
+		page := new(kb.Page)
+		page.Path, page.Data, page.Kind.StatusKey = path, fixture.Pages[path], "status"
+		page.Unreadable, _ = page.Data["unreadable"].(string)
+		corpus.Pages = append(corpus.Pages, page)
+	}
+
+	answer := kbquery.Assemble(corpus, nil, fixture.Starts)
+
+	got, err := json.MarshalIndent(answer, "  ", "  ")
+	if err != nil || !bytes.Equal(got, fixture.Want) {
+		t.Errorf("got %s, want %s, error %v", got, fixture.Want, err)
+	}
+}
+
+func TestAssembleAnyGraph(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		count := rapid.IntRange(3, 12).Draw(run, "pages")
+		edges := rapid.SliceOfN(rapid.IntRange(1, count-1), count, count).Draw(run, "extra links")
+		corpus := new(kb.Corpus)
+
+		// A described retired record enters a replacement cycle with extra links.
+		for index, target := range edges {
+			page := file(strconv.Itoa(index), "Requirement", "", "", "")
+			page.Data[relationsKey] = map[string]any{
+				"superseded-by": []any{strconv.Itoa(index%(count-1) + 1), strconv.Itoa(target)},
+			}
+			corpus.Pages = append(corpus.Pages, page)
+		}
+
+		corpus.Pages[0].Data[relationsKey] = map[string]any{"describes": []any{"1"}}
+		withStatus(corpus.Pages[1], "status", "retired")
+		got := kbquery.Assemble(corpus, nil, []string{"0"})
+
+		seen := make(map[string]bool, count)
+
+		for _, item := range slices.Concat(got.Binding, got.Index) {
+			if seen[item.Path] || (item.Path == "1") != (item.Number == "") {
+				run.Fatalf("%s has wrong binding status or appears twice", item.Path)
+			}
+
+			seen[item.Path] = true
+		}
+
+		if len(seen) != count {
+			run.Fatalf("assembled %d records, want %d", len(seen), count)
 		}
 	})
 }

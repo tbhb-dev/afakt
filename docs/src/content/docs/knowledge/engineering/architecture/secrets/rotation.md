@@ -21,6 +21,8 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/server/renew-sign-in.yaml
+    - ../../../../../../requirements/server/sign-ins-after-restart.yaml
+    - ../../../../../../requirements/server/refused-sign-in.yaml
     - ../../../../../../constraints/codex-sign-in-one-copy.yaml
 ---
 
