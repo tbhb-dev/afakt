@@ -8,9 +8,13 @@
 // end. The stand-in counts itself before anything else, and fails unless the test
 // started it, few of them ran before, and it knows its version. It also needs the
 // address of the test's list, so it never reads the published one.
+//
+// A word after the version makes it play a bad release. STANDIN_LIMIT ends its
+// commands earlier than afaktup's own limit.
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -19,7 +23,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
@@ -49,7 +55,44 @@ func main() {
 		os.Exit(1)
 	}
 
+	version, fault, _ := strings.Cut(version, " ")
+	// A copy on trial may end only the copy that tries it, so each says who it is.
+	// An orphan gets another parent, which has to stay alive.
+	parent := os.Getenv("STANDIN_PID")
+
+	err = os.Setenv("STANDIN_PID", strconv.Itoa(os.Getpid()))
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+
+		os.Exit(1)
+	}
+
+	switch fault {
+	case "broken":
+		os.Exit(1)
+	case "idle": // It does nothing, and reports success.
+		os.Exit(0)
+	case "kill":
+		if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
+			kill(ppid)
+		}
+
+		os.Exit(1)
+	}
+
 	os.Exit(play(folder, list, version))
+}
+
+// kill ends the process with this number at once.
+func kill(number int) {
+	process, err := os.FindProcess(number)
+	if err == nil {
+		err = process.Kill()
+	}
+
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+	}
 }
 
 // count records this start in folder, and returns the version that this copy plays.
@@ -109,6 +152,14 @@ func play(folder, list, version string) int {
 	var options afaktup.Options
 
 	options.Version = version
+	// Without the variable, this is zero: afaktup's own limit.
+	options.Limit, err = time.ParseDuration(cmp.Or(os.Getenv("STANDIN_LIMIT"), "0"))
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+
+		return 1
+	}
+
 	options.Source = source.Source{
 		List: list, Root: root,
 		Verify: releasetest.Verify, Transport: &transport,
