@@ -12,6 +12,7 @@ go_library(
         "config_windows.go",
         "directory_windows.go",
         "folders_windows.go",
+        "socket_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/folders",
     target_compatible_with = ["@platforms//os:windows"],

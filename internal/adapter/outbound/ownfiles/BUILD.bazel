@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "ownfiles",
+    srcs = ["ownfiles.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/support/faults"],
+)
+
+go_test(
+    name = "ownfiles_test",
+    srcs = ["ownfiles_internal_test.go"],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
+    embed = [":ownfiles"],
+    visibility = ["//:__pkg__"],
+    deps = ["//vendor/pgregory.net/rapid"],
+)

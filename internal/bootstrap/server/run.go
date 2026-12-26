@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
@@ -211,7 +212,7 @@ func runServer(
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
-	files *ownFiles,
+	files *ownfiles.Files,
 	pull port.ImagePuller,
 ) error {
 	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
@@ -259,7 +260,7 @@ func runServer(
 func serve(
 	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks,
 	secret []byte, service *secrets.Service, creator *secrets.Creator,
-	profiles *llmprofiles.Service, requests *httpapi.Requests, files *ownFiles,
+	profiles *llmprofiles.Service, requests *httpapi.Requests, files *ownfiles.Files,
 	pull port.ImagePuller, starter httpapi.AgentStarter,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -355,13 +356,13 @@ func imagePullWithGrant(
 // addFileChecks adds the checks of the server's own files. They use the context of the
 // service, because a server that stops deletes its socket, and that's no loss.
 func addFileChecks(
-	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownFiles,
+	service context.Context, checks httpapi.Checks, cfg config.Config, files *ownfiles.Files,
 ) {
 	for name, needed := range map[string]bool{
-		databaseCheck: onDisk(cfg), socketCheck: cfg.Server.Socket != "",
+		ownfiles.Database: onDisk(cfg), ownfiles.Socket: cfg.Server.Socket != "",
 	} {
 		if needed {
-			checks[name] = func(context.Context) bool { return files.present(service, name) }
+			checks[name] = func(context.Context) bool { return files.Present(service, name) }
 		}
 	}
 }

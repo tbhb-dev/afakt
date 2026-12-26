@@ -11,7 +11,13 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
+
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
 
 func TestStoreFolder(t *testing.T) {
 	t.Parallel()
@@ -74,5 +80,50 @@ func TestPermissionWarning(t *testing.T) {
 
 	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
 		t.Errorf("log: %s", got)
+	}
+}
+
+// A server that can't take a lock still checks its database. One with a lock also
+// checks the lock file.
+func TestDatabaseFilesWithoutLock(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+
+	store, err := openStore(t.Context(), cfg.Folders.Store)
+	requireOK(t, err)
+
+	defer func() { requireOK(t, store.Close()) }()
+
+	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	if err != nil || held == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { requireOK(t, held.Release()) }()
+
+	without, missed := databaseFiles(nil, cfg, noLock{memoryLock{}})
+	with, err := databaseFiles(nil, cfg, held)
+
+	if err = errors.Join(missed, err); err != nil || without == nil || with == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	requireOK(t, os.Remove(held.Path()))
+
+	if !without.Present(t.Context(), ownfiles.Database) ||
+		with.Present(t.Context(), ownfiles.Database) {
+		t.Error("only a server with the lock has to miss its lock file")
+	}
+
+	requireOK(t, os.Remove(filepath.Join(cfg.Folders.Store, "server.db")))
+
+	if without.Present(t.Context(), ownfiles.Database) {
+		t.Error("the lost database isn't missed")
 	}
 }

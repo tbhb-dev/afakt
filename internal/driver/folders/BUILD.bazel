@@ -12,6 +12,7 @@ go_library(
         "folders.go",
         "local.go",
         "secure.go",
+        "socket.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/folders",
     visibility = ["//:__subpackages__"],
@@ -19,6 +20,9 @@ go_library(
 
 go_test(
     name = "folders_test",
-    srcs = ["folders_test.go"],
-    deps = [":folders"],
+    srcs = [
+        "folders_test.go",
+        "socket_internal_test.go",
+    ],
+    embed = [":folders"],
 )

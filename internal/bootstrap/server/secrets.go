@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -203,7 +205,11 @@ func signInHomes(
 		return none, secrets.ErrMemoryDatabase
 	}
 
-	store, err := trustedPath(cfg.Folders.Store)
+	store, err := files.TrustedPath(cfg.Folders.Store, host.Owner)
+	if errors.Is(err, files.ErrUnsafe) {
+		err = fmt.Errorf("%w: %w", err, secrets.ErrOpenFolder)
+	}
+
 	homes := vendortool.Homes{Root: filepath.Join(store, signInFolder)}
 
 	if err == nil {

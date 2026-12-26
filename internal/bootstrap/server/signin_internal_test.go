@@ -702,19 +702,3 @@ func checkSignInLeft(
 		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
 	}
 }
-
-func TestTrustedPath(t *testing.T) {
-	t.Parallel()
-
-	loop := filepath.Join(filepath.Dir(stateFolder(t)), "loop")
-	requireOK(t, os.Symlink(loop, loop))
-
-	_, err := trustedPath(loop)
-	if !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("a loop of links: %v", err)
-	}
-
-	if replaceable(os.Geteuid(), private) || !replaceable(os.Geteuid()+1, private) {
-		t.Error("another user's folder has to be unsafe, and only that one")
-	}
-}

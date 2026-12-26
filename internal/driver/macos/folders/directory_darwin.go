@@ -5,6 +5,8 @@
 package folders
 
 import (
+	"context"
+	"net"
 	"os"
 	"syscall"
 
@@ -20,6 +22,11 @@ type Resolver struct{}
 // CheckSocket refuses a path that is too long for a Unix socket.
 func (Resolver) CheckSocket(path string) error {
 	return folders.LimitSocket(path, socketLimit) //nolint:wrapcheck // It names the path.
+}
+
+// ListenSocket opens a socket as [folders.ListenSocket] does.
+func (Resolver) ListenSocket(ctx context.Context, path string) (net.Listener, error) {
+	return folders.ListenSocket(ctx, path, owned) //nolint:wrapcheck // The caller adds the path.
 }
 
 // PrepareDirectory creates a private directory. It refuses a symbolic link or

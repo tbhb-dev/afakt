@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -264,6 +265,13 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 	}
 
 	return context.WithValue(ctx, callerKey{}, uid)
+}
+
+// SameUser reports whether the server's own user is at the other end of a Unix socket.
+func SameUser(conn net.Conn) bool {
+	uid, err := CallerUID(conn)
+
+	return err == nil && uid == os.Geteuid()
 }
 
 // CallerUID returns the user ID of the process at the other end of a Unix socket.

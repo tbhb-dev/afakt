@@ -8,6 +8,7 @@ package folders
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 )
 
@@ -35,6 +36,10 @@ type Resolver interface {
 	PrepareDirectory(path string) error
 	// CheckSocket refuses a path that the system can't give to a Unix socket.
 	CheckSocket(path string) error
+	// ListenSocket opens a Unix socket at path. Linux and macOS give it to this
+	// account alone, replace one that nothing answers on if it's this account's in
+	// a private folder, and refuse any other file.
+	ListenSocket(ctx context.Context, path string) (net.Listener, error)
 }
 
 // Create makes a directory and its missing parents with PrivateMode.

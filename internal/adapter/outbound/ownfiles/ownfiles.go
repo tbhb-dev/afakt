@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+// Package ownfiles watches the files that a server needs at their paths for as long as
+// it runs, and reports one that someone deleted or replaced.
+package ownfiles
 
 import (
 	"context"
@@ -18,8 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-// The names of the checks in /readyz.
-const databaseCheck, socketCheck, modelCheck = "database", "socket", "model_socket"
+// The names of the checks in /readyz. Each file belongs to one.
+const Database, Socket, ModelSocket = "database", "socket", "model_socket"
 
 // Tells the errortype analyzer that this error is a pointer.
 var _ error = (*fs.PathError)(nil)
@@ -70,25 +72,26 @@ func identify(path string) (fs.FileInfo, error) {
 	return info, err
 }
 
-// ownFiles are the files that the server needs. It only looks at them, and logs each
+// Files are the files that the server needs. It only looks at them, and logs each
 // change once.
-type ownFiles struct {
+type Files struct {
 	log   *slog.Logger
 	mutex sync.Mutex // Held during a look, so that two at once log a change once.
 	files []*ownFile // Complete before the first look.
 }
 
-// newOwnFiles logs nothing without a log.
-func newOwnFiles(log *slog.Logger) *ownFiles {
+// New returns a watch over no files. It logs nothing without a log.
+func New(log *slog.Logger) *Files {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 
-	return &ownFiles{log: log, mutex: sync.Mutex{}, files: nil}
+	return &Files{log: log, mutex: sync.Mutex{}, files: nil}
 }
 
-// add takes the file that's at path now as the server's own.
-func (o *ownFiles) add(check, path string) error {
+// Add takes the file that's at path now as the server's own. Add every file before the
+// first look.
+func (o *Files) Add(check, path string) error {
 	info, err := identify(path)
 	if err != nil {
 		return fmt.Errorf("check %s: %w", filepath.Base(path), err)
@@ -99,10 +102,10 @@ func (o *ownFiles) add(check, path string) error {
 	return nil
 }
 
-// present says whether each file of these checks is there and still the server's own.
+// Present says whether each file of these checks is there and still the server's own.
 // Without checks, it looks at every file. It's false once service ends, because a server
 // that stops deletes its own socket.
-func (o *ownFiles) present(service context.Context, checks ...string) bool {
+func (o *Files) Present(service context.Context, checks ...string) bool {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 
@@ -128,7 +131,7 @@ func (o *ownFiles) present(service context.Context, checks ...string) bool {
 }
 
 // note logs what a look found if the last look found something else.
-func (o *ownFiles) note(ctx context.Context, file *ownFile, err error) {
+func (o *Files) note(ctx context.Context, file *ownFile, err error) {
 	trouble := ""
 	if err != nil {
 		trouble = err.Error()
@@ -156,7 +159,7 @@ func (o *ownFiles) note(ctx context.Context, file *ownFile, err error) {
 	}
 
 	fault := faults.ServerFolderDeleted
-	if file.check == modelCheck {
+	if file.check == ModelSocket {
 		fault = faults.ModelSocketMissing
 	}
 
@@ -166,14 +169,14 @@ func (o *ownFiles) note(ctx context.Context, file *ownFile, err error) {
 	})
 }
 
-// watch looks at every file each interval until service ends.
-func (o *ownFiles) watch(service context.Context, interval time.Duration) {
+// Watch looks at every file each interval until service ends.
+func (o *Files) Watch(service context.Context, interval time.Duration) {
 	for tick := time.Tick(interval); ; {
 		select {
 		case <-service.Done():
 			return
 		case <-tick:
-			o.present(service)
+			o.Present(service)
 		}
 	}
 }

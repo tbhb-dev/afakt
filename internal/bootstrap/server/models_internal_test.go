@@ -35,6 +35,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -350,7 +351,7 @@ func serveModels(
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots, nil)
 	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
-		newOwnFiles(log), httpapi.Checks{}))
+		ownfiles.New(log), httpapi.Checks{}))
 
 	return cfg.Folders.Link
 }
@@ -572,7 +573,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	go func() {
 		done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway,
-			newOwnFiles(nil), nil)
+			ownfiles.New(nil), nil)
 	}()
 
 	// The server looks for a program behind its path once link.sock is open.
@@ -581,7 +582,8 @@ func TestFailureDuringSave(t *testing.T) {
 	waitGone(t, link, values, 0)
 
 	err = values.endSave(t, time.After(saveMargin), done)
-	if err == nil || !strings.Contains(err.Error(), "a program answers") {
+	if err == nil || !strings.Contains(err.Error(), "a program answers") ||
+		!strings.Contains(err.Error(), "listen on "+cfg.Server.Socket) {
 		t.Errorf("a taken socket: %v", err)
 	}
 
@@ -698,7 +700,7 @@ func TestNoModels(t *testing.T) {
 
 		gateway, checks := newGateway(log, nil, dialPublic, nil, nil), httpapi.Checks{}
 		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
-			newOwnFiles(log), checks)
+			ownfiles.New(log), checks)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
@@ -710,7 +712,7 @@ func TestNoModels(t *testing.T) {
 			checkLongPathLog(t, logs.String(), test.link)
 		}
 
-		check, hasCheck := checks[modelCheck]
+		check, hasCheck := checks[ownfiles.ModelSocket]
 		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
 			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
 				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))

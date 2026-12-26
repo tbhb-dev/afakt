@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/config"
@@ -55,15 +56,15 @@ func onDisk(cfg config.Config) bool { return cfg.PostgresURL == "" && cfg.Folder
 // The caller has opened the database. A server without a lock has no lock file.
 func databaseFiles(
 	log *slog.Logger, cfg config.Config, lock port.ServerLock,
-) (*ownFiles, error) {
-	files := newOwnFiles(log)
+) (*ownfiles.Files, error) {
+	files := ownfiles.New(log)
 	if !onDisk(cfg) {
 		return files, nil
 	}
 
-	err := files.add(databaseCheck, filepath.Join(cfg.Folders.Store, databaseFile))
+	err := files.Add(ownfiles.Database, filepath.Join(cfg.Folders.Store, databaseFile))
 	if held, ok := lock.(*sqlite.ServerLock); ok && err == nil {
-		err = files.add(databaseCheck, held.Path())
+		err = files.Add(ownfiles.Database, held.Path())
 	}
 
 	return files, err

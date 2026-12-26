@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package server
 
 import (
@@ -26,8 +24,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 // leaveSocket leaves a socket file behind, as a killed server does.
@@ -54,84 +54,8 @@ func TestLeftoverSocket(t *testing.T) {
 	checkListeners(t, cfg, 2)
 
 	info, err := os.Stat(runtime)
-	if err != nil || info.Mode().Perm() != folderMode {
+	if err != nil || info.Mode().Perm() != folders.PrivateMode {
 		t.Errorf("folder after the start: %v, %v", info, err)
-	}
-}
-
-func TestSocketInUse(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(socketFolder(t), "server.sock")
-
-	first, err := listenSocket(t.Context(), path)
-	requireOK(t, err)
-
-	defer func() { _ = first.Close() }()
-
-	before, err := os.Lstat(path)
-	if err != nil || before.Mode() != fs.ModeSocket|socketMode {
-		t.Fatalf("new socket: %v, %v", before, err)
-	}
-
-	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil, newOwnFiles(nil))
-	if !errors.Is(err, errSocketInUse) || !strings.Contains(err.Error(), path) {
-		t.Errorf("second server: %v", err)
-	}
-
-	after, err := os.Lstat(path)
-	if err != nil || !os.SameFile(before, after) {
-		t.Errorf("socket of the first server: %v, %v", after, err)
-	}
-}
-
-func TestSocketKept(t *testing.T) {
-	t.Parallel()
-
-	folder := socketFolder(t)
-	leftover := filepath.Join(folder, "leftover")
-	leaveSocket(t, leftover)
-
-	file, link := filepath.Join(folder, "file"), filepath.Join(folder, "link")
-	shared := filepath.Join(folder, "shared")
-
-	requireOK(t, os.WriteFile(file, nil, socketMode))
-	requireOK(t, os.Symlink(leftover, link))
-	requireOK(t, os.Mkdir(shared, 0o755)) // #nosec G301 -- Others can read this folder.
-
-	open := filepath.Join(shared, "server.sock")
-	leaveSocket(t, open)
-
-	for path, want := range map[string]error{
-		file: errNotSocket, link: errNotSocket, open: errKeptSocket,
-	} {
-		_, err := listenSocket(t.Context(), path)
-
-		_, missing := os.Lstat(path)
-		if !errors.Is(err, want) || missing != nil {
-			t.Errorf("%s: got %v, want %v and the file: %v", path, err, want, missing)
-		}
-	}
-
-	seen, err := os.Lstat(leftover)
-	if err != nil || seen == nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	// Another server took the path after the probe.
-	requireOK(t, os.Remove(leftover))
-	leaveSocket(t, leftover)
-
-	err = removeSocket(leftover, seen)
-	if !errors.Is(err, errKeptSocket) {
-		t.Errorf("replaced socket: %v", err)
-	}
-
-	root, err := os.Lstat("/")
-	if err != nil || owned(root) != (os.Geteuid() == 0) {
-		t.Errorf("owner of the root folder: %v", err)
 	}
 }
 
@@ -146,7 +70,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil))
+			new(secrets.Creator), nil, new(httpapi.Requests), ownfiles.New(nil), nil, nil))
 
 		return
 	}
@@ -259,8 +183,11 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	tcp := serveSecrets(t, log, addresses, socket, nil, nil) // Its cleanup checks the end.
 	finish := halfWebhook(t, tcp)
 
+	self, err := os.FindProcess(os.Getpid())
+	requireOK(t, err)
+
 	for range 2 {
-		requireOK(t, syscall.Kill(os.Getpid(), syscall.SIGHUP))
+		requireOK(t, self.Signal(syscall.SIGHUP))
 		<-hangups
 	}
 
@@ -272,7 +199,7 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	wantStatus(t, socket, os.Getpid(), 1)
 
 	// A server that goes on keeps the connection for longer than the reader waits.
-	_, err := finish().ReadByte()
+	_, err = finish().ReadByte()
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("the server goes on without a request: %v", err)
 	}
@@ -299,7 +226,7 @@ func TestTry(t *testing.T) {
 	// Another server runs, a killed try left its folder, and a change is unfinished.
 	cfg.Server.Socket = filepath.Join(store, "server.sock")
 	serveSecrets(t, log, addresses, cfg.Server.Socket, nil, nil)
-	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
+	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folders.PrivateMode))
 
 	database, version := earlierDatabase(t, path)
 	change, err := database.BeginTx(t.Context(), nil)

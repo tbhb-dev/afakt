@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+package files
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -20,9 +18,13 @@ const (
 	maxLinks    = 40 // As many as Linux follows.
 )
 
-// trustedPath returns the absolute path without its symbolic links. It refuses a path
-// that a user other than root and this one could lead somewhere else, now or later.
-func trustedPath(path string) (string, error) {
+// ErrUnsafe refuses a path that another user could lead somewhere else.
+var ErrUnsafe = errors.New("isn't safe from other users")
+
+// TrustedPath returns the absolute path without its symbolic links. It refuses, with
+// [ErrUnsafe], a path that a user other than root and this one could lead somewhere
+// else, now or later. owner is as for [SocketOwner].
+func TrustedPath(path string, owner func(os.FileInfo) (int, bool)) (string, error) {
 	current, rest, links := separator, strings.Split(path, separator), 0
 
 	for len(rest) > 0 {
@@ -34,9 +36,9 @@ func trustedPath(path string) (string, error) {
 			return "", fmt.Errorf("inspect the folder: %w", err)
 		}
 
-		owner, known := host.Owner(info)
-		if !known || replaceable(owner, info.Mode()) {
-			return "", fmt.Errorf("%q isn't safe from other users: %w", next, secrets.ErrOpenFolder)
+		user, known := owner(info)
+		if !known || replaceable(user, info.Mode()) {
+			return "", fmt.Errorf("%q %w", next, ErrUnsafe)
 		}
 
 		if info.Mode().Type() != fs.ModeSymlink {

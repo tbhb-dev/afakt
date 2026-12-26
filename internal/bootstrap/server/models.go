@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,10 +22,12 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	folderhost "go.tbhb.dev/afakt/internal/driver/folders/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -92,13 +93,13 @@ func (g countedGateway) Serve(
 
 // startModels answers the model requests of this user's supervisors on
 // cfg.Folders.Link until ctx ends, and counts them in requests. It registers
-// modelCheck in checks when the listener is enabled. The function that it
+// [ownfiles.ModelSocket] in checks when the listener is enabled. The function that it
 // returns ends that too, and waits for the open requests. Without a gateway, a
 // path, or leave to use Unix sockets, it does nothing. If the socket doesn't
-// open or can't be identified, it only logs a warning and keeps modelCheck false.
+// open or can't be identified, it only logs a warning and keeps that check false.
 func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
-	requests *httpapi.Requests, files *ownFiles, checks httpapi.Checks,
+	requests *httpapi.Requests, files *ownfiles.Files, checks httpapi.Checks,
 ) func() {
 	if gateway == nil || cfg.Folders.Link == "" ||
 		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
@@ -106,12 +107,12 @@ func startModels(
 	}
 
 	// Default false until listening and identity capture succeed.
-	// present returns true for a check with no file.
-	checks[modelCheck] = func(context.Context) bool { return false }
+	// Present returns true for a check with no file.
+	checks[ownfiles.ModelSocket] = func(context.Context) bool { return false }
 
 	listener, err := listenModels(ctx, cfg)
 	if err == nil {
-		err = files.add(modelCheck, cfg.Folders.Link)
+		err = files.Add(ownfiles.ModelSocket, cfg.Folders.Link)
 		if err != nil {
 			err = errors.Join(err, listener.Close())
 		}
@@ -124,7 +125,9 @@ func startModels(
 		return func() {}
 	}
 
-	checks[modelCheck] = func(context.Context) bool { return files.present(ctx, modelCheck) }
+	checks[ownfiles.ModelSocket] = func(context.Context) bool {
+		return files.Present(ctx, ownfiles.ModelSocket)
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -132,7 +135,7 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sameUser,
+		err := supervisorlink.Serve(ctx, log, listener, httpapi.SameUser,
 			countedGateway{gateway, requests})
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
@@ -161,12 +164,5 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, err //nolint:wrapcheck // Has the path.
 	}
 
-	return listenSocket(ctx, path)
-}
-
-// sameUser reports whether the server's own user is at the other end.
-func sameUser(conn net.Conn) bool {
-	uid, err := httpapi.CallerUID(conn)
-
-	return err == nil && uid == os.Geteuid()
+	return folderhost.New().ListenSocket(ctx, path)
 }

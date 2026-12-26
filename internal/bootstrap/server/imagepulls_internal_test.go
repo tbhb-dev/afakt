@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/ownfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -37,7 +38,7 @@ func serveImagePulls(
 
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, service,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), pull, nil)
+			new(secrets.Creator), nil, new(httpapi.Requests), ownfiles.New(nil), pull, nil)
 	}()
 
 	finish := sync.OnceFunc(func() { stop(); requireOK(t, <-done) })

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+package ownfiles
 
 import (
 	"bytes"
@@ -18,12 +18,20 @@ import (
 	"time"
 
 	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-const lostLine = "level=ERROR msg=fault fault=server-folder-deleted subject="
+const (
+	lostLine = "level=ERROR msg=fault fault=server-folder-deleted subject="
+	interval = 15 * time.Second // As the server's.
+)
+
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 // place is what can be at the path of one of the server's files.
 type place struct {
@@ -68,9 +76,9 @@ func TestOwnFilesFollowPath(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var logs bytes.Buffer
 
-		files, before := newOwnFiles(slog.New(slog.NewTextHandler(&logs, nil))), all[0]
+		files, before := New(slog.New(slog.NewTextHandler(&logs, nil))), all[0]
 		put(before)
-		requireOK(t, files.add(databaseCheck, filepath.Join(folder, "server.db")))
+		requireOK(t, files.Add(Database, filepath.Join(folder, "server.db")))
 
 		for _, index := range rapid.SliceOfN(rapid.IntRange(0, 4), 1, 8).Draw(run, "places") {
 			now := all[index]
@@ -81,7 +89,7 @@ func TestOwnFilesFollowPath(t *testing.T) {
 
 			var looks sync.WaitGroup
 			for look := range answers {
-				looks.Go(func() { answers[look] = files.present(t.Context(), databaseCheck) })
+				looks.Go(func() { answers[look] = files.Present(t.Context(), Database) })
 			}
 
 			looks.Wait()
@@ -105,7 +113,7 @@ func TestWatchLogsLostFile(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		lost := time.Duration(rapid.Int64Range(0, int64(3*lockCheckInterval)).Draw(run, "lost"))
+		lost := time.Duration(rapid.Int64Range(0, int64(3*interval)).Draw(run, "lost"))
 		endsFirst := rapid.Bool().Draw(run, "ends first")
 		folder := filepath.Join(t.TempDir(), "run")
 		database, socket := filepath.Join(folder, "server.db"), filepath.Join(folder, "server.sock")
@@ -113,21 +121,21 @@ func TestWatchLogsLostFile(t *testing.T) {
 
 		var logs bytes.Buffer
 
-		files := newOwnFiles(slog.New(slog.NewTextHandler(&logs, nil)))
+		files := New(slog.New(slog.NewTextHandler(&logs, nil)))
 
 		requireOK(t, os.Mkdir(folder, 0o700))
 		requireOK(t, os.WriteFile(database, nil, 0o600))
 		requireOK(t, os.WriteFile(socket, nil, 0o600))
 		requireOK(t, os.WriteFile(model, nil, 0o600))
-		requireOK(t, files.add(databaseCheck, database))
-		requireOK(t, files.add(socketCheck, socket))
-		requireOK(t, files.add(modelCheck, model))
+		requireOK(t, files.Add(Database, database))
+		requireOK(t, files.Add(Socket, socket))
+		requireOK(t, files.Add(ModelSocket, model))
 
 		synctest.Test(t, func(t *testing.T) {
 			ctx, end := context.WithCancel(t.Context())
 			defer end()
 
-			go files.watch(ctx, lockCheckInterval)
+			go files.Watch(ctx, interval)
 
 			time.Sleep(lost)
 
@@ -136,10 +144,10 @@ func TestWatchLogsLostFile(t *testing.T) {
 			}
 
 			requireOK(t, os.RemoveAll(folder))
-			time.Sleep(lockCheckInterval)
+			time.Sleep(interval)
 			synctest.Wait()
 
-			if endsFirst && files.present(ctx) {
+			if endsFirst && files.Present(ctx) {
 				t.Error("a server that ended has its files")
 			}
 		})
@@ -158,29 +166,4 @@ func TestWatchLogsLostFile(t *testing.T) {
 			}
 		}
 	})
-}
-
-// A server that can't take a lock still checks its database.
-func TestDatabaseFilesWithoutLock(t *testing.T) {
-	t.Parallel()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = stateFolder(t)
-
-	store, err := openStore(t.Context(), cfg.Folders.Store)
-	requireOK(t, err)
-
-	defer func() { requireOK(t, store.Close()) }()
-
-	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
-	requireOK(t, err)
-
-	defer func() { requireOK(t, held.Release()) }()
-
-	for count, lock := range map[int]port.ServerLock{1: noLock{memoryLock{}}, 2: held} {
-		files, err := databaseFiles(nil, cfg, lock)
-		if err != nil || len(files.files) != count || !files.present(t.Context(), databaseCheck) {
-			t.Errorf("want %d healthy files: %v", count, err)
-		}
-	}
 }

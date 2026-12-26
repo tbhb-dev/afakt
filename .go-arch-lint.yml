@@ -176,6 +176,7 @@ components:
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
+  out_ownfiles: {in: internal/adapter/outbound/ownfiles}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
@@ -437,6 +438,7 @@ deps:
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_llmlink: {mayDependOn: [out_llmlink, domain], canUse: [rapid]}  # Only tests can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
+  out_ownfiles: {mayDependOn: [out_ownfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
     mayDependOn: [out_vmimage, out_vmimagetest, out_cow, drv_files, drv_files_host, out_registryhttp, s_faults]
@@ -574,7 +576,8 @@ deps:
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_agylogin,
                   out_secretprovider_claudecode, out_secretprovider_codexlogin, out_secretprovider_githubpackages,
-                  drv_files_host, out_serverapi, in_supervisorlink,
+                  drv_files, drv_files_host, drv_folders, drv_folders_host, out_ownfiles, out_serverapi,
+                  in_supervisorlink,
                   out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
                   out_storetest]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.

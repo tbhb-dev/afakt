@@ -60,9 +60,6 @@ internal/bootstrap/localworkload/local_other.go: local workloads run on macOS ho
 internal/bootstrap/localworkload/local_other_test.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin.go: local workloads run on macOS hosts alone
 internal/bootstrap/localworkload/shell_darwin_test.go: local workloads run on macOS hosts alone
-internal/bootstrap/server/socket_unix.go: opens the server's private socket
-internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
-internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
