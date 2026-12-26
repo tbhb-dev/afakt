@@ -117,25 +117,30 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
    afakt server start 2>>afakt-server.log
    ```
 
-3. After revoking a Codex or `agy` sign-in, [save a new one](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Then [point the old profile to it](../../reference/commands/afakt/afakt-server-start.1.md#description), because your workloads keep that profile. For Claude, run `claude setup-token` in another terminal and copy the new one. This stores it and points the LLM profile to it. Put your profile's name in place of `claude-code:primary`, and a name that no secret has yet in place of `claude-2`:
+3. Save a new token or sign-in under a name that no secret has yet. afakt-secret-create(1) has the steps for [Codex](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) and [`agy`](../../reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server). Leave out their last command, which creates a profile. The answer has the new secret's `id`. For Claude, run `claude setup-token` in another terminal, copy the new token, and run this with your own name in place of `claude-2`:
 
    ```sh
    api() {
      curl -sS --fail-with-body --unix-socket \
        ~/Library/Application\ Support/dev.afakt/run/server.sock "$@"
    }
-   profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    id=$(pbpaste | tr -d '[:space:]' |
      jq -Rs '{name: "claude-2", value: @base64,
        type: "claude-code-oauth-token"}' |
      api --json @- http://localhost/api/v1/secrets | jq -r .id)
+   ```
+
+4. [Point the old profile to the new secret](../../reference/commands/afakt/afakt-server-start.1.md#description), because your workloads keep that profile. Put its name in place of `claude-code:primary`. After saving a Codex or `agy` sign-in, set `id` to the new secret's ID first, and define `api` as in step 3:
+
+   ```sh
+   profile=http://localhost/api/v1/llm-profiles/claude-code:primary
    tag=$(api -o /dev/null -w '%header{etag}' "$profile")
    api -X PATCH -H "If-Match: $tag" \
      --json '[{"op":"replace","path":"/secret_id","value":"'"$id"'"}]' \
      "$profile"
    ```
 
-   The answer has `claude-2` as its `secret_name`. The next model request uses the new token. The old one stays in your keychain, where it's worthless.
+   The answer has the new name as its `secret_name`. The next model request uses the new secret. The old one stays in your keychain, where it's worthless.
 
 ## End the Docker server
 

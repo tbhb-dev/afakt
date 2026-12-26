@@ -3,7 +3,7 @@ type: Trust Zone
 title: "Internet (Z6)"
 sidebar:
   order: 6
-description: "Every public address that a program in a workload connects to."
+description: "Every public address that a program in a workload connects to, and each private one that the user allowed."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
@@ -14,7 +14,7 @@ x-afakt-label: Z6
 
 # Internet (Z6)
 
-Every public address that a program in a workload connects to.
+Every public address that a program in a workload connects to, and each private one that the user allowed.
 
 | Trust |
 | --- |
