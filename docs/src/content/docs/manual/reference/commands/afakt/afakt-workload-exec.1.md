@@ -27,7 +27,7 @@ afakt-workload-exec - run a command in a workload
 ## Synopsis
 
 ```text
-afakt workload exec --local [-i] ID -- COMMAND [ARG...]
+afakt workload exec --local [-i [-t]] ID -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -104,6 +104,9 @@ For an archive, unpack it into a new folder, and swap the folders with the secon
 `-i`, `--interactive`
 : Pass your standard input to the command. The command's input ends 0.1 seconds after yours, so that an interrupt can still arrive first.
 
+`-t`, `--tty`
+: Give the command a terminal that matches your window and resizes with it. Needs `-i` and a terminal on standard input. `TERM` defaults to `dumb`. Standard output and standard error both arrive on standard output, and your terminal stays in raw mode until the command ends. To leave a command that stops answering, press Ctrl-P and then Ctrl-Q ([see `shell`](afakt-workload-shell.1.md)), which kills the command if the workload responds and exits with status 2.
+
 ## Exit status
 
 `exec` returns the exit status, or exit code, of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
@@ -142,6 +145,12 @@ Send a file to a command in the workload:
 
 ```sh
 afakt workload exec -i --local "$id" -- sha256sum <notes.txt
+```
+
+Start an interactive editor in a running workload:
+
+```sh
+afakt workload exec -it --local "$id" -- vi README.md
 ```
 
 ## See also

@@ -70,11 +70,12 @@ func (Workloads) View(context.Context, string) (workload.LocalView, error) {
 // Delete reports that local workloads are unavailable.
 func (Workloads) Delete(context.Context, string) error { return errUnsupported }
 
-// Shell reports that local workloads are unavailable.
-func (Workloads) Shell(
+// Terminal reports that local workloads are unavailable.
+func (Workloads) Terminal(
 	context.Context,
 	string,
 	string,
+	[]string,
 	*os.File,
 	io.Writer,
 	io.Writer,

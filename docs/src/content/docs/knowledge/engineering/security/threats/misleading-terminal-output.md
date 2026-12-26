@@ -30,7 +30,7 @@ x-afakt-relations:
 
 A program in the guest sends control sequences in its output. `run`, `exec`, and `shell` write that output to the user's terminal unchanged, and error messages from the guest get there the same way. The effect depends on the terminal. Some terminals let a sequence write to the clipboard, and most let one hide or rewrite text on the screen. The user then pastes a command they didn't copy, or believes false output.
 
-Some sequences are queries. A terminal replies to one with bytes on its input, as if the user had typed them. `shell` and `run -it` put the terminal in raw mode and pass those replies to the program in the guest. That program can then learn details of the terminal, and on some terminals a title or clipboard contents.
+Some sequences are queries. A terminal replies to one with bytes on its input, as if the user had typed them. `shell`, `exec -t`, and `run -it` put the terminal in raw mode and pass those replies to the program in the guest. That program can then learn details of the terminal, and on some terminals a title or clipboard contents.
 
 ## Controls
 

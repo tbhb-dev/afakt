@@ -16,7 +16,6 @@ go_library(
         "//internal/cmdutil",
         "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
-        "//vendor/golang.org/x/term",
     ],
 )
 

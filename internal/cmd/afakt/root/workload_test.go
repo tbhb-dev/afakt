@@ -80,10 +80,11 @@ func (local *localWorkloads) Exec(
 	return 7, nil
 }
 
-func (local *localWorkloads) Shell(
+func (local *localWorkloads) Terminal(
 	context.Context,
 	string,
 	string,
+	[]string,
 	*os.File,
 	io.Writer,
 	io.Writer,

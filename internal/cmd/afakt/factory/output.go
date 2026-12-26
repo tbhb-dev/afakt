@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -49,4 +50,23 @@ func Interactive(stdin *os.File, stderr io.Writer, getenv func(string) string) b
 	return ok && term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(screen.Fd())) &&
 		!cmdutil.IsAgent(getenv) && getenv("CI") == "" &&
 		(getenv("AFAKT_OUTPUT") == "" || getenv("AFAKT_OUTPUT") == cmdutil.ModeHuman)
+}
+
+var (
+	errNoInput = errors.New("-t needs -i too: give -it")
+	errNoTTY   = errors.New("-t needs a terminal on standard input: in a script, leave -t out")
+)
+
+// CheckTerminal refuses -t without the input and the terminal that it needs.
+func CheckTerminal(command *cobra.Command, input bool) error {
+	if !input {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoInput))
+	}
+
+	stdin, ok := command.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(stdin.Fd())) {
+		return errors.Join(cmdutil.FlagErrorFunc(command, errNoTTY))
+	}
+
+	return nil
 }

@@ -29,7 +29,7 @@ func TestUnsupported(t *testing.T) {
 	_, createErr := local.Create(t.Context(), opts, nil, io.Discard)
 	_, runErr := local.Run(t.Context(), run, nil, io.Discard, io.Discard)
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, nil, io.Discard, io.Discard)
-	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
+	_, shellErr := local.Terminal(t.Context(), "example", "", nil, nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
 	_, pullErr := localworkload.PullImage(t.Context(), port.NewSecretValue(nil), "", "latest")
 

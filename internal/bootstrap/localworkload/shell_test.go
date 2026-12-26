@@ -83,21 +83,37 @@ const (
 	killed     = "killed"
 )
 
+func testCommand(withCommand bool) workload.Command {
+	size := workload.TerminalSize{Rows: 32, Columns: 100}
+	if withCommand {
+		return terminalCommand([]string{"echo", "hi"}, xterm, size)
+	}
+
+	return shellCommand(xterm, size)
+}
+
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
 
-	for _, scenario := range []string{
-		normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed,
-	} {
-		t.Run(scenario, func(t *testing.T) {
-			t.Parallel()
+	for _, withCommand := range []bool{false, true} {
+		mode := "shell"
+		if withCommand {
+			mode = "command"
+		}
 
-			checkShell(t, scenario)
-		})
+		for _, scenario := range []string{
+			normalExit, "start error", "VM stopped", "supervisor disconnected", canceled, killed,
+		} {
+			t.Run(mode+"/"+scenario, func(t *testing.T) {
+				t.Parallel()
+
+				checkShell(t, scenario, testCommand(withCommand))
+			})
+		}
 	}
 }
 
-func checkShell(t *testing.T, scenario string) {
+func checkShell(t *testing.T, scenario string, want workload.Command) {
 	t.Helper()
 
 	master, slave := openShellPTY(t)
@@ -114,7 +130,7 @@ func checkShell(t *testing.T, scenario string) {
 	guest := shellGuest{
 		Guest: nil,
 		start: func(ctx context.Context, cmd workload.Command, stdout io.Writer) (port.Process, error) {
-			checkShellCommand(t, terminalFD, before, cmd)
+			checkShellCommand(t, terminalFD, before, cmd, want)
 
 			if scenario == "start error" {
 				return nil, io.ErrUnexpectedEOF
@@ -152,7 +168,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	var stdout strings.Builder
 
-	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard, nil)
+	code, err := interact(ctx, guest, want, slave, &stdout, io.Discard, nil)
 	checkShellResult(t, scenario, code, err, stdout.String())
 
 	after, stateErr := term.GetState(terminalFD)
@@ -198,7 +214,9 @@ func checkRaw(t *testing.T, terminalFD int, before *term.State) {
 }
 
 // Until the shell runs, the terminal turns Ctrl-C into a signal.
-func checkShellCommand(t *testing.T, terminalFD int, before *term.State, cmd workload.Command) {
+func checkShellCommand(
+	t *testing.T, terminalFD int, before *term.State, cmd, want workload.Command,
+) {
 	t.Helper()
 
 	state, err := term.GetState(terminalFD)
@@ -206,9 +224,8 @@ func checkShellCommand(t *testing.T, terminalFD int, before *term.State, cmd wor
 		t.Errorf("terminal changed before the shell ran: %v", err)
 	}
 
-	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{xterm}) ||
-		cmd.Size == nil || *cmd.Size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
-		t.Errorf("shell command: %+v", cmd)
+	if !reflect.DeepEqual(cmd, want) {
+		t.Errorf("command: %+v, want %+v", cmd, want)
 	}
 }
 
@@ -249,7 +266,9 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 		signals <- os.Interrupt
 	}()
 
-	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, signals)
+	_, err = interact(
+		t.Context(), guest, testCommand(false), slave, io.Discard, io.Discard, signals,
+	)
 	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
 		t.Fatalf("error %v", err)
 	}
@@ -292,7 +311,7 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 		},
 	}
 
-	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
+	_, err = interact(t.Context(), guest, testCommand(false), slave, io.Discard, io.Discard, nil)
 	if err == nil || <-recording.sent != workload.Kill {
 		t.Fatalf("error %v", err)
 	}
@@ -392,7 +411,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, testCommand(false), slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil || ctx.Err() != nil {
 		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
 	}
@@ -409,10 +428,11 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	want := testCommand(false)
 	guest := shellGuest{
 		Guest: nil,
 		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
-			checkShellCommand(t, terminalFD, before, cmd)
+			checkShellCommand(t, terminalFD, before, cmd, want)
 
 			_, writer := io.Pipe()
 
@@ -433,7 +453,7 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	func() {
 		defer func() { recovered = recover() }()
 
-		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
+		_, _ = interact(t.Context(), guest, want, slave, io.Discard, io.Discard, nil)
 	}()
 
 	after, err := term.GetState(terminalFD)
@@ -481,7 +501,7 @@ func (p killedShell) Signal(workload.Signal) error { return p.signal() }
 // leaveShell runs a shell that takes no input, and returns what interact did. The
 // terminal has to be the same afterward.
 func leaveShell(
-	t *testing.T, signal func() error,
+	t *testing.T, withCommand bool, signal func() error,
 	wait func(context.Context, *os.File, <-chan struct{}) (workload.Exit, error),
 ) (int, error) {
 	t.Helper()
@@ -508,7 +528,7 @@ func leaveShell(
 	defer cancel()
 
 	guest := shellGuest{Guest: nil, start: start}
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, testCommand(withCommand), slave, io.Discard, io.Discard, nil)
 
 	after, stateErr := term.GetState(terminalFD)
 	if stateErr != nil || !reflect.DeepEqual(before, after) || ctx.Err() != nil {
@@ -534,48 +554,61 @@ func typeKeys(t *testing.T, master io.StringWriter, keys ...string) {
 func TestShellLeave(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		name, want string
-		answers    bool
-	}{
-		{name: "silent workload", want: stillRunning, answers: false},
-		{name: "takes the kill", want: commandKill, answers: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+	for _, withCommand := range []bool{false, true} {
+		mode := "shell"
+		if withCommand {
+			mode = "command"
+		}
 
-			silent := make(chan struct{})
+		for _, test := range []struct {
+			name, want string
+			answers    bool
+		}{
+			{name: "silent workload", want: stillRunning, answers: false},
+			{name: "takes the kill", want: commandKill, answers: true},
+		} {
+			t.Run(mode+"/"+test.name, func(t *testing.T) {
+				t.Parallel()
 
-			t.Cleanup(func() { close(silent) })
-
-			var pressed time.Time
-
-			_, err := leaveShell(t, func() error {
-				if !test.answers {
-					<-silent
-				}
-
-				return nil
-			}, func(ctx context.Context, master *os.File, waits <-chan struct{}) (workload.Exit, error) {
-				typeKeys(t, master, "\x03")
-				<-waits // Now the shell's input takes nothing more.
-				typeKeys(t, master, "\x03", "\x03", "exit\r")
-
-				pressed = time.Now()
-
-				typeKeys(t, master, plainP, plainQ)
-				<-ctx.Done()
-
-				return workload.Exit{}, io.ErrClosedPipe
+				checkShellLeave(t, withCommand, test.want, test.answers)
 			})
-			if took := time.Since(pressed); took >= time.Second {
-				t.Errorf("shell returned after %v", took)
-			}
+		}
+	}
+}
 
-			if !errors.Is(err, context.Canceled) || err.Error() != test.want {
-				t.Fatalf("error %v, want %q", err, test.want)
-			}
-		})
+func checkShellLeave(t *testing.T, withCommand bool, want string, answers bool) {
+	t.Helper()
+
+	silent := make(chan struct{})
+
+	t.Cleanup(func() { close(silent) })
+
+	var pressed time.Time
+
+	_, err := leaveShell(t, withCommand, func() error {
+		if !answers {
+			<-silent
+		}
+
+		return nil
+	}, func(ctx context.Context, master *os.File, waits <-chan struct{}) (workload.Exit, error) {
+		typeKeys(t, master, "\x03")
+		<-waits // Now the shell's input takes nothing more.
+		typeKeys(t, master, "\x03", "\x03", "exit\r")
+
+		pressed = time.Now()
+
+		typeKeys(t, master, plainP, plainQ)
+		<-ctx.Done()
+
+		return workload.Exit{}, io.ErrClosedPipe
+	})
+	if took := time.Since(pressed); took >= time.Second {
+		t.Errorf("shell returned after %v", took)
+	}
+
+	if !errors.Is(err, context.Canceled) || err.Error() != want {
+		t.Fatalf("error %v, want %q", err, want)
 	}
 }
 
@@ -583,7 +616,7 @@ func TestShellLeave(t *testing.T) {
 func TestShellLeaveAfterEnd(t *testing.T) {
 	t.Parallel()
 
-	code, err := leaveShell(t, func() error { return nil },
+	code, err := leaveShell(t, false, func() error { return nil },
 		func(ctx context.Context, master *os.File, _ <-chan struct{}) (workload.Exit, error) {
 			typeKeys(t, master, plainP+plainQ)
 			<-ctx.Done()
@@ -635,7 +668,7 @@ func typeUntilFull(ctx context.Context, master io.StringWriter, data string) {
 func TestShellEndsWithFullInput(t *testing.T) {
 	t.Parallel()
 
-	code, err := leaveShell(t, func() error { return nil },
+	code, err := leaveShell(t, false, func() error { return nil },
 		func(ctx context.Context, master *os.File, _ <-chan struct{}) (workload.Exit, error) {
 			typeUntilFull(ctx, master, manyReads())
 
@@ -690,7 +723,7 @@ func TestShellInput(t *testing.T) {
 
 	guest := shellGuest{Guest: nil, start: start}
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, testCommand(false), slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil {
 		t.Fatalf("shell status %d, error %v", code, err)
 	}
@@ -850,7 +883,7 @@ func TestShellResize(t *testing.T) {
 
 	guest := shellGuest{Guest: nil, start: start}
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, testCommand(false), slave, io.Discard, io.Discard, nil)
 	if calls := shell.running.Load(); code != 3 || err != nil || ctx.Err() != nil || calls != 0 {
 		t.Fatalf("status %d, error %v, %d calls still run", code, err, calls)
 	}
@@ -910,5 +943,31 @@ func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 	output, err := command.Output()
 	if err != nil || !strings.HasSuffix(string(output), want) {
 		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
+	}
+}
+
+func TestTerminalSelection(t *testing.T) {
+	t.Parallel()
+
+	size := workload.TerminalSize{Rows: 24, Columns: 80}
+	if !reflect.DeepEqual(selectTerminalCommand(xterm, nil, size), shellCommand(xterm, size)) {
+		t.Fatal("empty args did not select shell command")
+	}
+
+	args := []string{"vi", "a b"}
+	if !reflect.DeepEqual(
+		selectTerminalCommand(xterm, args, size), terminalCommand(args, xterm, size),
+	) {
+		t.Fatal("args did not select terminal command")
+	}
+
+	if terminalFallback("demo", nil) != nil {
+		t.Fatal("shell fallback must be nil")
+	}
+
+	got := terminalFallback("demo", args)
+	if got == nil || !errors.Is(got, errMemory) ||
+		!strings.Contains(got.Error(), "afakt workload exec --local demo -- dmesg") {
+		t.Fatalf("unexpected fallback: %v", got)
 	}
 }

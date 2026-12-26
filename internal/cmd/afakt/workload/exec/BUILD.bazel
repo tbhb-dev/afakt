@@ -25,5 +25,6 @@ go_test(
         ":exec",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
+        "//vendor/github.com/creack/pty",
     ],
 )

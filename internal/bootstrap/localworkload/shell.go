@@ -24,8 +24,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Shell opens a terminal in a live local workload.
-func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
+// Terminal runs args with the terminal of stdin. Without args, it opens the
+// run user's login shell.
+func (w Workloads) Terminal(ctx context.Context, workloadID, terminalType string, args []string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
@@ -41,12 +42,37 @@ func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 		return 0, err
 	}
 
-	code, err := interact(ctx, guest, terminalType, stdin, stdout, stderr, signals)
+	size, err := windowSize(int(stdin.Fd()))
+	if err != nil {
+		return 0, err
+	}
+
+	code, err := interact(
+		ctx, guest, selectTerminalCommand(terminalType, args, size), stdin, stdout, stderr, signals,
+	)
 	if err != nil || code != killedStatus {
 		return code, err
 	}
 
-	return code, explainKilled(ctx, workloadID, code, nil)
+	return code, explainKilled(ctx, workloadID, code, terminalFallback(workloadID, args))
+}
+
+func selectTerminalCommand(
+	terminalType string, args []string, size workload.TerminalSize,
+) workload.Command {
+	if len(args) > 0 {
+		return terminalCommand(args, terminalType, size)
+	}
+
+	return shellCommand(terminalType, size)
+}
+
+func terminalFallback(workloadID string, args []string) error {
+	if len(args) > 0 {
+		return memoryAdvice(workloadID)
+	}
+
+	return nil
 }
 
 // killWait is how long shell waits for the workload to take the kill of a shell
@@ -70,15 +96,10 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 	}
 }
 
-func interact(caller context.Context, guest port.Guest, terminalType string,
+func interact(caller context.Context, guest port.Guest, command workload.Command,
 	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
-
-	size, err := windowSize(terminalFD)
-	if err != nil {
-		return 0, err
-	}
 
 	ctx, cancel := context.WithCancelCause(caller)
 	defer cancel(nil)
@@ -86,7 +107,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.
 	proc, err := begin(ctx, signals, func() { cancel(nil) }, func() (port.Process, error) {
-		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
+		return guest.Start(ctx, command, stdout, stderr)
 	})
 	if err != nil {
 		return 0, errors.Join(err)

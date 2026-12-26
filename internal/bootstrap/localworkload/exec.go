@@ -40,6 +40,18 @@ const (
 // workspaceGuest starts a command in the workspace, unless the command names a folder.
 type workspaceGuest struct{ port.Guest }
 
+func terminalCommand(
+	args []string, terminalType string, size workload.TerminalSize,
+) workload.Command {
+	return workload.Command{
+		TTY:  true,
+		Args: args,
+		Env:  []string{"TERM=" + cmp.Or(terminalType, "dumb")},
+		Dir:  "",
+		Size: &size,
+	}
+}
+
 //nolint:ireturn // Guest.Start returns the process port.
 func (g workspaceGuest) Start(
 	ctx context.Context, command workload.Command, stdout, stderr io.Writer,

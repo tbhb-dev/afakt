@@ -628,13 +628,15 @@ func (w Workloads) Exec(
 		return code, err
 	}
 
-	memory := fmt.Errorf(
+	return code, explainKilled(ctx, workloadID, code, memoryAdvice(workloadID))
+}
+
+func memoryAdvice(workloadID string) error {
+	return fmt.Errorf(
 		"%w; run 'afakt workload exec --local %s -- dmesg' to check",
 		errMemory,
 		workloadID,
 	)
-
-	return code, explainKilled(ctx, workloadID, code, memory)
 }
 
 // explainKilled resolves the workload's exit record before polling it.

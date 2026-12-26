@@ -55,7 +55,7 @@ func NewCmdShell(deps factory.Factory, run Runner) *cobra.Command {
 func Run(ctx context.Context, local factory.LocalWorkloads, id, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) error {
-	code, err := local.Shell(ctx, id, terminalType, stdin, stdout, stderr)
+	code, err := local.Terminal(ctx, id, terminalType, nil, stdin, stdout, stderr)
 	if code != 0 {
 		return errors.Join(cmdutil.ChildExit(code, err))
 	}

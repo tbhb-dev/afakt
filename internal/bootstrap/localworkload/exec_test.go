@@ -114,6 +114,40 @@ func TestStartsInWorkspace(t *testing.T) {
 	}
 }
 
+func TestTerminalCommand(t *testing.T) {
+	t.Parallel()
+
+	word := rapid.OneOf(
+		rapid.Just(""),
+		rapid.SampledFrom([]string{
+			"-t", "--", "-i", "a b", "'quoted'", `"double"`, "$HOME; echo x",
+		}),
+		rapid.String(),
+	)
+
+	rapid.Check(t, func(draw *rapid.T) {
+		args := rapid.SliceOfN(word, 1, 8).Draw(draw, "args")
+		terminalType := rapid.OneOf(rapid.Just(""), rapid.Just("xterm-256color"), rapid.String()).
+			Draw(draw, "term")
+		size := workload.TerminalSize{
+			Rows:    rapid.Uint16().Draw(draw, "rows"),
+			Columns: rapid.Uint16().Draw(draw, "cols"),
+		}
+
+		wantTerm := terminalType
+		if wantTerm == "" {
+			wantTerm = "dumb"
+		}
+
+		cmd := terminalCommand(args, terminalType, size)
+		if !cmd.TTY || !slices.Equal(cmd.Args, args) || cmd.Dir != "" ||
+			!slices.Equal(cmd.Env, []string{"TERM=" + wantTerm}) ||
+			cmd.Size == nil || *cmd.Size != size {
+			draw.Fatalf("terminalCommand(%q, %q, %v) = %+v", args, terminalType, size, cmd)
+		}
+	})
+}
+
 func TestExecInput(t *testing.T) {
 	t.Parallel()
 

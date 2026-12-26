@@ -9,11 +9,9 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -24,9 +22,7 @@ var (
 	errCommand = errors.New(
 		"give a command after --, or name an image with --image to run its own command",
 	)
-	errImage   = errors.New("--image needs a value")
-	errNoInput = errors.New("-t needs -i too: give -it")
-	errNoTTY   = errors.New("-t needs a terminal on standard input: in a script, leave -t out")
+	errImage = errors.New("--image needs a value")
 )
 
 // Runner runs a command in a new workload.
@@ -115,7 +111,7 @@ func checkFlags(
 	}
 
 	if err == nil && tty {
-		err = checkTerminal(command, opts.Streams.Input)
+		err = factory.CheckTerminal(command, opts.Streams.Input)
 	}
 
 	return errors.Join(err)
@@ -129,20 +125,6 @@ func badCommand(command *cobra.Command, args []string) bool {
 	}
 
 	return command.ArgsLenAtDash() != 0
-}
-
-// checkTerminal refuses -t without the input and the terminal that it needs.
-func checkTerminal(command *cobra.Command, input bool) error {
-	if !input {
-		return errors.Join(cmdutil.FlagErrorFunc(command, errNoInput))
-	}
-
-	stdin, ok := command.InOrStdin().(*os.File)
-	if !ok || !term.IsTerminal(int(stdin.Fd())) {
-		return errors.Join(cmdutil.FlagErrorFunc(command, errNoTTY))
-	}
-
-	return nil
 }
 
 // tool marks err as afakt's own failure, unless it's an interruption.

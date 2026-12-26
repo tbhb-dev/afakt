@@ -35,12 +35,10 @@ type LocalWorkloads interface {
 		stdin io.Reader, // A nil reader gives the command an empty input.
 		stdout, stderr io.Writer,
 	) (int, error)
-	Shell(
-		ctx context.Context,
-		workloadID, terminalType string,
-		stdin *os.File,
-		stdout, stderr io.Writer,
-	) (int, error)
+	// Terminal runs args with the terminal of stdin. Without args, it opens the
+	// run user's login shell.
+	Terminal(ctx context.Context, workloadID, terminalType string, args []string,
+		stdin *os.File, stdout, stderr io.Writer) (int, error)
 	Delete(ctx context.Context, workloadID string) error
 	List(ctx context.Context) ([]workload.Local, error)
 	View(ctx context.Context, workloadID string) (workload.LocalView, error)

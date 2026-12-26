@@ -16,11 +16,11 @@ x-afakt-verification:
   python-prompt:
     method: test
     level: whole
-    shows: With `exec -it` and with `run -it`, `Ctrl+C` at the prompt of `python3` gives a new prompt, and the program still runs.
+    shows: With `exec -it` and with `run -it`, `Ctrl+C` at the prompt of `python3` gives a new prompt, and the program still runs. `TestTerminalCommand`, `TestExecTerminalFlags`, `TestShellRestoresTerminal`, `TestShellLeave`, and `TestExec` cover `exec -it`.
   editor:
     method: test
     level: whole
-    shows: '`exec -it` with `vi` shows the file, and the arrow keys move the cursor.'
+    shows: '`exec -it` with `vi` shows the file, and the arrow keys move the cursor. `TestTerminalCommand`, `TestExecTerminalFlags`, `TestShellRestoresTerminal`, `TestShellLeave`, and `TestExec` cover `exec -it`.'
   without-input:
     method: test
     level: whole

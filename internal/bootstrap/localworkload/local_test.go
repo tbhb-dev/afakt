@@ -1008,7 +1008,7 @@ func TestSilentWorkload(t *testing.T) {
 	args := []string{"ls"}
 
 	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
-	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
+	_, shellErr := silent.Terminal(t.Context(), "held", "", nil, nil, io.Discard, io.Discard)
 
 	for _, err := range []error{execErr, shellErr} {
 		if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) {
@@ -1024,7 +1024,7 @@ func TestSilentWorkload(t *testing.T) {
 
 	go func() { operations = append(operations, <-asked); cancel() }()
 
-	_, err := (Workloads{}).Shell(ctx, "held", "", nil, io.Discard, io.Discard)
+	_, err := (Workloads{}).Terminal(ctx, "held", "", nil, nil, io.Discard, io.Discard)
 	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
 		t.Fatal(err)
 	}

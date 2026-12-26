@@ -21,8 +21,8 @@ type killed struct {
 	reason error
 }
 
-func (k killed) Shell(
-	context.Context, string, string, *os.File, io.Writer, io.Writer,
+func (k killed) Terminal(
+	context.Context, string, string, []string, *os.File, io.Writer, io.Writer,
 ) (int, error) {
 	return 137, k.reason
 }

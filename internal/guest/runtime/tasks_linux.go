@@ -277,7 +277,7 @@ func (w *Workload) startExec(
 // container. It's the run user's, also beside a process 1 of another user.
 func (w *Workload) describe(ctx context.Context, spec *oci.Spec, params guestv1.ExecParams) error {
 	command, process := w.create, spec.Process
-	command.Hold, command.Tty = false, false
+	command.Hold, command.Tty = false, value(params.Tty)
 	command.Args, command.Security.Main = &params.Command.Args, &w.create.Security.Exec
 	command.WorkingDir = new(cmp.Or(value(params.Command.Dir), value(w.create.WorkingDir), "/"))
 	command.Env = new(slices.Concat(value(w.create.Env), value(params.Command.Env)))
