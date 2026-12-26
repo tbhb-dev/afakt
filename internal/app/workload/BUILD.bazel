@@ -8,9 +8,7 @@ repo_files()
 
 go_library(
     name = "workload",
-    srcs = [
-        "agent.go",
-    ],
+    srcs = ["agent.go"],
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
     visibility = ["//:__subpackages__"],
     deps = [
