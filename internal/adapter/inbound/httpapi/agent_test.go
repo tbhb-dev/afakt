@@ -198,7 +198,7 @@ func expectLaunchReply(
 	launch workload.AgentLaunch,
 ) {
 	// A lost start logs Temporal's own error with the launch ID, and never the prompt.
-	cause := "launch_id=" + launch.LaunchID + " worker=" + launch.Worker + ` error="` + errStorage.Error()
+	cause := "agent launch " + launch.LaunchID + ": launch start was not acknowledged: " + errStorage.Error()
 	if lost && status == 503 && strings.Contains(body, "may have started") &&
 		strings.Contains(logs, cause) && !strings.Contains(logs, "quoted") {
 		return

@@ -50,10 +50,10 @@ The server assigns one ID before the start and Temporal rejects a duplicate work
 
 ## Detection
 
-The server answers 503 with the problem code `temporal-unavailable` and a `Location` header with the launch ID. Its log has the error from Temporal with the launch ID, and never the prompt:
+The server answers 503 with the problem code `temporal-unavailable` and a `Location` header with the launch ID. Its `request failed` log entry has the launch ID and the error from Temporal, and never the prompt. The error says:
 
 ```text
-agent launch not acknowledged
+launch start was not acknowledged
 ```
 
 ## Handling

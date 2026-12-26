@@ -113,7 +113,7 @@ A field that's missing, unknown, repeated, or outside its limit gets status 400 
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`. No route answers there yet, so the server doesn't return the run's result. No `afakt` command starts a launch yet either.
 
-A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server logs `agent launch not acknowledged` with the launch's ID and the error from Temporal. Keep the ID and check the workflow `agent-launch/LAUNCH_ID` in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
+A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server's `request failed` log entry has the launch's ID and the error from Temporal. Keep the ID and check the workflow `agent-launch/LAUNCH_ID` in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
 
 ## Options
 
