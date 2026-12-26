@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -45,7 +46,7 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 	var policy egress.Config // Its zero value is the strictest.
 
 	conn, err := egress.New(policy).Dial(ctx, host, uint16(number))
-	if denied, ok := errors.AsType[*egress.DeniedError](err); ok {
+	if denied, ok := errors.AsType[*network.DeniedError](err); ok {
 		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
 	}
 

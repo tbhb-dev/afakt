@@ -32,7 +32,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -40,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -161,8 +161,8 @@ func serveTLS(
 	server.StartTLS()
 	t.Cleanup(server.Close)
 
-	return func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, network, server.Listener.Addr().String())
+	return func(ctx context.Context, family, _ string) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, family, server.Listener.Addr().String())
 	}, roots
 }
 
@@ -805,8 +805,8 @@ func TestHostileProvider(t *testing.T) {
 func TestRefusedAddress(t *testing.T) {
 	t.Parallel()
 
-	checkRefusal(t, func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return dialPublic(ctx, network, "10.0.0.1:443")
+	checkRefusal(t, func(ctx context.Context, family, _ string) (net.Conn, error) {
+		return dialPublic(ctx, family, "10.0.0.1:443")
 	}, nil, "upstream-unreachable: afakt refused the model provider's address",
 		` error="refused the address of 10.0.0.1: private address"`)
 }
@@ -818,7 +818,7 @@ func TestDialPublic(t *testing.T) {
 	for address, want := range map[string]string{
 		"no-port": "dial", "127.0.0.1:https": "dial",
 		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
-		"afakt.internal:443": egress.ErrDenied.Error(),
+		"afakt.internal:443": network.ErrDenied.Error(),
 	} {
 		conn, err := dialPublic(t.Context(), "tcp", address)
 		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {

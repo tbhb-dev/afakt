@@ -15,10 +15,9 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-)
 
-// ErrInvalidTarget reports a name or a port that no connection can have.
-var ErrInvalidTarget = errors.New("invalid egress target")
+	"go.tbhb.dev/afakt/internal/domain/network"
+)
 
 var errNoAddress = errors.New("the name has no address")
 
@@ -44,7 +43,7 @@ type ModelDial func(ctx context.Context, name string, port uint16) (Conn, error)
 
 // Resolver looks up the addresses of a name, as a *net.Resolver does.
 type Resolver interface {
-	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
+	LookupNetIP(ctx context.Context, family, host string) ([]netip.Addr, error)
 }
 
 // Config has the parts of a Dialer. The zero value of each one is safe.
@@ -87,16 +86,16 @@ func New(config Config) *Dialer {
 }
 
 // Dial connects to a port of a name or an IP address. It returns
-// ErrInvalidTarget, wrapped, for a target without a clear form, and ErrDenied
-// for one that a workload may not connect to. A name is resolved once, and one
-// refused address in the answer refuses the name. The connection is a
-// *net.TCPConn, except for the one that Config.Model returns.
+// [network.ErrInvalidTarget], wrapped, for a target without a clear form, and
+// [network.ErrDenied] for one that a workload may not connect to. A name is
+// resolved once, and one refused address in the answer refuses the name. The
+// connection is a *net.TCPConn, except for the one that Config.Model returns.
 //
 //nolint:ireturn // Config.Model returns its own type.
 func (d *Dialer) Dial(ctx context.Context, name string, port uint16) (Conn, error) {
 	host, ok := canonical(name)
 	if !ok || port == 0 {
-		return nil, fmt.Errorf("%w: %q port %d", ErrInvalidTarget, name, port)
+		return nil, fmt.Errorf("%w: %q port %d", network.ErrInvalidTarget, name, port)
 	}
 
 	if host == internalZone || strings.HasSuffix(host, "."+internalZone) {
@@ -126,7 +125,7 @@ func canonical(name string) (string, bool) {
 //nolint:ireturn // The result of Config.Model.
 func (d *Dialer) internal(ctx context.Context, host string, port uint16) (Conn, error) {
 	if host != modelName || port != modelPort || d.config.Model == nil {
-		return nil, fmt.Errorf("%w: %s port %d is an internal name", ErrDenied, host, port)
+		return nil, fmt.Errorf("%w: %s port %d is an internal name", network.ErrDenied, host, port)
 	}
 
 	return d.config.Model(ctx, host, port)
@@ -179,7 +178,7 @@ func (d *Dialer) connectAny(ctx context.Context, addrs []netip.Addr, port uint16
 
 		failure = err
 		// An attempt's deadline can fire before the one of ctx, at the same instant.
-		if errors.Is(err, ErrDenied) || ctx.Err() != nil || time.Until(deadline) <= 0 {
+		if errors.Is(err, network.ErrDenied) || ctx.Err() != nil || time.Until(deadline) <= 0 {
 			break
 		}
 	}
@@ -202,14 +201,14 @@ func (d *Dialer) dialTCP(ctx context.Context, addr netip.AddrPort) (Conn, error)
 }
 
 // control checks the address that a socket is about to connect to.
-func (d *Dialer) control(_ context.Context, network, address string, _ syscall.RawConn) error {
-	if network != "tcp4" && network != "tcp6" {
-		return fmt.Errorf("%w: network %s", ErrDenied, network)
+func (d *Dialer) control(_ context.Context, family, address string, _ syscall.RawConn) error {
+	if family != "tcp4" && family != "tcp6" {
+		return fmt.Errorf("%w: network %s", network.ErrDenied, family)
 	}
 
 	target, err := netip.ParseAddrPort(address)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrDenied, err)
+		return fmt.Errorf("%w: %w", network.ErrDenied, err)
 	}
 
 	return d.check(target)

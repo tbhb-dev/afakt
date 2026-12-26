@@ -64,7 +64,7 @@ type Config struct {
 	//
 	// The guest gets the same refusal for each error, and nothing of its text: the
 	// reason would tell a program which internal names exist. Nothing logs it here
-	// yet, so Dial has to. The Kind of an egress.DeniedError belongs in the host's
+	// yet, so Dial has to. The Kind of a network.DeniedError belongs in the host's
 	// log alone.
 	Dial guestconn.Dial
 	// WallClock returns the host's wall time. Nil uses time.Now.
