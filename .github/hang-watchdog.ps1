@@ -14,7 +14,6 @@
 param(
   [Parameter(Mandatory = $true)][int]$Minutes,
   [Parameter(Mandatory = $true)][string]$OutDir,
-  [int]$CheckSeconds = 30,
   [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]]$BazelArgs
 )
 $ErrorActionPreference = 'Stop'
@@ -56,6 +55,8 @@ function Test-ServerIdle {
   }
 }
 
+# Not a parameter, because PowerShell would give it the first Bazel argument.
+$checkSeconds = if ($env:HANG_CHECK_SECONDS) { [int]$env:HANG_CHECK_SECONDS } else { 30 }
 $attempts = 2
 for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   $client = Start-Process -FilePath $bazel -ArgumentList $BazelArgs -NoNewWindow -PassThru
@@ -63,7 +64,7 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   $null = $client.Handle
   $limit = (Get-Date).AddMinutes($Minutes)
   $idle = 0
-  while (-not $client.WaitForExit($CheckSeconds * 1000) -and $idle -lt 3 -and (Get-Date) -lt $limit) {
+  while (-not $client.WaitForExit($checkSeconds * 1000) -and $idle -lt 3 -and (Get-Date) -lt $limit) {
     if (Test-ServerIdle) { $idle++ } else { $idle = 0 }
   }
   if ($client.HasExited) { exit $client.ExitCode }
