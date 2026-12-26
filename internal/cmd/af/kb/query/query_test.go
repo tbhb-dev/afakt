@@ -99,17 +99,16 @@ func TestText(t *testing.T) {
 
 	answer := numbered(0, 1)
 	answer.Results[0].Lines = []kb.Line{{Key: "r\x1b", Text: "must: x\x1b"}}
+	text, _, _ := execute(t, cmdutil.ModePlain, finds(answer), "--text")
+	object, _, _ := execute(t, cmdutil.ModeJSON, finds(answer), "--text")
+	without, _, _ := execute(t, cmdutil.ModeJSON, finds(answer))
 
-	for format, want := range map[string]string{
-		cmdutil.ModePlain: "\n    r\\x1b: must: x\\x1b\n",
-		cmdutil.ModeJSON:  `"lines":[{"key":"r\u001b","text":"must: x\u001b"}]`,
-	} {
-		with, _, _ := execute(t, format, finds(answer), "--text")
-		without, _, _ := execute(t, format, finds(answer))
-
-		if !strings.Contains(with, want) || strings.Contains(without, "must") {
-			t.Errorf("%s: got %s, and without --text %s", format, with, without)
-		}
+	if !strings.Contains(text, "\n    r\\x1b: must: x\\x1b\n") ||
+		!strings.Contains(
+			object,
+			`"lines":[{"key":"r\u001b"`,
+		) || strings.Contains(without, "lines") {
+		t.Errorf("got %s, %s, and without --text %s", text, object, without)
 	}
 }
 

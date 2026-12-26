@@ -451,7 +451,7 @@ func TestMissingPath(t *testing.T) {
 	}
 	corpus := &kb.Corpus{Pages: nil, SitePages: nil, Files: []string{file}}
 
-	var found []string
+	found := make([]string, 0, len(page.Paths()))
 	for _, problem := range corpusProblems(t, "path.missing", page, corpus) {
 		found = append(found, problem.Key+" "+problem.Got)
 	}
@@ -468,20 +468,20 @@ func TestMissingPath(t *testing.T) {
 func TestReplacementLoop(t *testing.T) {
 	t.Parallel()
 
-	const a, b, c = "a.md", "b.md", "c.md"
+	const one, two, end = "a.md", "b.md", "c.md"
 
 	for name, row := range map[string]struct {
 		replaced map[string][]any // By page: what replaces it.
 		looping  []string
 	}{
-		"itself":         {map[string][]any{a: {a}}, []string{a}},
-		"each other":     {map[string][]any{a: {b}, b: {a}}, []string{a, b}},
-		"a loop further": {map[string][]any{a: {b}, b: {c}, c: {b}}, []string{b, c}},
-		"no loop":        {map[string][]any{a: {b, c}, b: {c}, c: {"gone.md"}}, nil},
+		"itself":         {map[string][]any{one: {one}}, []string{one}},
+		"each other":     {map[string][]any{one: {two}, two: {one}}, []string{one, two}},
+		"a loop further": {map[string][]any{one: {two}, two: {end}, end: {two}}, []string{two, end}},
+		"no loop":        {map[string][]any{one: {two, end}, two: {end}, end: {"gone.md"}}, nil},
 	} {
 		corpus := new(kb.Corpus)
 
-		for _, file := range []string{a, b, c} {
+		for _, file := range []string{one, two, end} {
 			page := new(kb.Page)
 			page.Path, page.Data = file, map[string]any{
 				"x-afakt-relations": map[string]any{"superseded-by": row.replaced[file]},

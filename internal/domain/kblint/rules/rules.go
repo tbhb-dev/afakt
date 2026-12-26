@@ -256,14 +256,15 @@ func checkLoop(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		next = next[1:]
 
 		if name == page.Path {
-			emit(fieldProblem(page, relationsKey+"."+relation, "",
-				"The replacements lead back to "+name+"."))
+			key, message := relationsKey+"."+relation, "The replacements lead back to "+name+"."
+			emit(fieldProblem(page, key, "", message))
 
 			return
 		}
 
 		if replacement := corpus.At(name); replacement != nil && !seen[name] {
 			seen[name] = true
+
 			next = append(next, replacement.Relations()[relation]...)
 		}
 	}
