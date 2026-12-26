@@ -38,7 +38,7 @@ x-afakt-verification:
   no-network:
     method: test
     level: part
-    shows: The computer has no network for an hour, and the sign-in ends during that time. Once the network is back, a model request works, and nobody signs in again.
+    shows: The computer has no network for an hour, and the sign-in ends during that time. Within ten minutes after the network is back, a model request works, and nobody signs in again.
   long-stop:
     method: test
     level: part
