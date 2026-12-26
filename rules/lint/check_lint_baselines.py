@@ -203,8 +203,10 @@ DIRECTIVES = (
         r"editorconfig-checker-disable(?:-next-line|-line|-file)?",
     ),
 )
-CONFIG_START = r"eslint\s+|(?:rumdl|markdownlint)-configure-file\s+"
-CONFIG_COMMENT = re.compile(rf"^\s*\*?\s*(?P<kind>{CONFIG_START})(?P<settings>[\s\S]+)")
+CONFIG_START = r"eslint|(?:rumdl|markdownlint)-configure-file"
+CONFIG_COMMENT = re.compile(
+    rf"^\s*\*?\s*(?P<kind>{CONFIG_START})\s+(?P<settings>[\s\S]+)"
+)
 ESLINT_TOKEN = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|[\[\]{},]""")
 ESLINT_OFF = re.compile(
     rf"""^\s*["']?({RULE_ID})["']?\s*:\s*(?:\[\s*)?(?:0\b|["']off["']|off\b)"""
@@ -402,6 +404,8 @@ def _eslint_sections(settings: str) -> list[str]:
             case "," if depth == 0:
                 sections.append(settings[start : token.start()])
                 start = token.end()
+            case _:
+                continue
     return [*sections, settings[start:]]
 
 
