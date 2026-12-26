@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -38,9 +39,10 @@ var (
 )
 
 // ConnectPublic installs the default public egress dialer for a local workload.
-func ConnectPublic(config *supervisor.Config) {
+func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
 	var defaults egress.Config
 
+	defaults.Policy = egress.NewPolicy(nil, allowed...)
 	config.Dial = publicDial(egress.New(defaults).Dial)
 }
 

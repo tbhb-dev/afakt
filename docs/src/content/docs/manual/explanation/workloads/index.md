@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. They can connect to public addresses on the internet, but not to your Mac or to private networks. With an LLM profile, they can also use a model, through the afakt server.
+A workload is a place to run commands that you don't want to run directly on your Mac. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. They can connect to public addresses on the internet, but not to your Mac or to private networks. Pass `--allow-private ADDRESS:PORT` to [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) to allow one workload to reach a specific private IPv4 address and port. With an LLM profile, they can also use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 
@@ -55,7 +55,7 @@ Programs in a workload use the internet over TCP as on any computer, and you don
 
 1. A program looks up a name, such as `example.com`. It gets a made-up address that stands for the name, from the guest init, and your Mac doesn't hear about it.
 2. When the program connects to that address, the guest init catches the connection. It passes the name and the port to the supervisor over the connection that it already has.
-3. On your Mac, the supervisor looks the name up and checks each address. If each one is public and outside your Mac's own networks, it connects. Encrypted traffic stays encrypted from the program to the site.
+3. On your Mac, the supervisor looks the name up and checks each address. If each one is public and outside your Mac's own networks, or is a target that you allowed, it connects. Encrypted traffic stays encrypted from the program to the site.
 
 A connection to an IP address takes the same way, with the address in place of the name. You don't need an LLM profile or a server for it.
 

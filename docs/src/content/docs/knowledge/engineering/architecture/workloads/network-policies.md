@@ -39,7 +39,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
 - **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
-- **Layer 2 always wins.** A rule that allows `10.0.0.5` has no effect.
+- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private` when launching a local workload, which still never opens the host's own addresses.
 - **The security preset of a container** doesn't change any of these layers.
 
 ## Rule table
@@ -261,7 +261,7 @@ The same limit applies to saved answers from name lookups, and to connections in
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
-**With `--local`, there's no timer.** A local workload doesn't get rules from a server. Only the built-in deny list applies, and it can't go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
+**With `--local`, there's no timer.** A local workload doesn't get rules from a server. It applies only the built-in deny list and any `--allow-private` exceptions set at launch, and neither can go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
 
 ## Traffic that afakt decrypts
 
@@ -320,7 +320,7 @@ There's one record for each connection. Requests inside a connection only show u
 - **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
 - **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
 - **Rows, Cedar, revisions, and audit records follow later.**
-- **For `--local`, the built-in deny list alone is the final design.**
+- **For `--local`, the built-in deny list plus any `--allow-private` exceptions set at launch is the final design.**
 
 ## Open questions
 

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Something damages the saved image
-description: A downloaded part of an image on the Mac is incomplete or was changed.
+description: A downloaded part of an image is incomplete or was changed.
 x-afakt-id: 01maff46vbefmt8y00hx13vpgs
 x-afakt-fault-status: draft
 generated:
@@ -18,6 +18,10 @@ x-afakt-tests:
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestSavedDamage"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/cache_test.go#TestReadOnlyEntry"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/cache_test.go#TestPublishRetry"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestHalfWrittenFolder"
     shows: stand-in
@@ -48,7 +52,7 @@ afakt keeps downloaded images between workloads. A failing disk or another progr
 
 ## Cause
 
-A failing disk, or another program that writes to the file. Probability is 1, a guess, because afakt puts a file in place only when it's complete. Reproduced at `579dec05` with a real workload, by changing 4 bytes of a download. The next `create` fetched it again.
+A failing disk, or another program that writes to the file. Probability is 1, a guess, because afakt puts a file in place only when it's complete. Reproduced at `579dec05` with a real workload, by changing 4 bytes of a download. The next `create` fetched it again. The cache tests also replace a damaged read-only entry and retry after a folder blocks a replacement.
 
 ## Prevention
 
@@ -62,7 +66,9 @@ afakt compares each saved part with its digest before each use. The workload's l
 
 ### What afakt does
 
-`create` replaces the damaged part with a new download. Without a connection, it fails with the error of that download, such as `image-registry-unreachable`, and deletes the log.
+`create` fetches the part again. Without a connection, it fails with the error of that download, such as `image-registry-unreachable`, and deletes the log.
+
+After verification, afakt closes the file. It removes the damaged entry before moving the new part into place. If either operation fails, the verified part keeps its partial name, so the next fetch can use it once the path is clear.
 
 ### What to do
 

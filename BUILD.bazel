@@ -273,6 +273,14 @@ pytest_test(
     coverage = ["test_watchdog"],
 )
 
+sh_test(
+    name = "hang_watchdog_test",
+    size = "medium",
+    srcs = [".github/hang-watchdog_test.sh"],
+    data = [".github/hang-watchdog.ps1"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 pytest_test(
     name = "workflow_bases_test",
     srcs = [
