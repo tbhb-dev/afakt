@@ -168,6 +168,41 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// With //... as its universe, the query downloads tools for every platform.
+func TestTestsQuery(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var test scenario
+
+	test.diff = goFile
+
+	got, err := run(t, test)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, query, _ := strings.Cut(got, "bazelisk query ")
+	query, _, _ = strings.Cut(query, "\n")
+
+	if strings.Contains(query, "rdeps(//...") {
+		t.Errorf("the universe of the query is every target:\n%s", query)
+	}
+
+	for _, part := range []string{
+		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
+		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
+	} {
+		if !strings.Contains(query, part) {
+			t.Errorf("%q is missing in the query:\n%s", part, query)
+		}
+	}
+}
+
 // The checks see only the files that are checked out, so the hook skips other pushes.
 func TestHookSkips(t *testing.T) {
 	for name, test := range map[string]struct {
