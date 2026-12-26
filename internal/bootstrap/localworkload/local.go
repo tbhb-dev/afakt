@@ -9,7 +9,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,7 +25,6 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
@@ -37,6 +35,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -229,21 +228,23 @@ func (w Workloads) Run(
 
 	if interrupted {
 		if attached != nil {
-			err = deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
+			err = app.DeletionAdvice(workloadID, attached.Remove(context.WithoutCancel(ctx)))
 		}
 
 		return 0, errors.Join(interruption(notStarted), err)
 	}
 
 	if err != nil || attached == nil {
-		return 0, err
+		return 0, errors.Join(err)
 	}
 
 	code, killed, err := attend(ctx, attached, opts.Streams.Terminal != "",
 		stdin, stdout, stderr, signals)
 
 	return finishRun(code, err, opts.Remove, killed, func() error {
-		return deletion(workloadID, attached.Remove(context.WithoutCancel(ctx)))
+		return errors.Join(
+			app.DeletionAdvice(workloadID, attached.Remove(context.WithoutCancel(ctx))),
+		)
 	})
 }
 
@@ -345,9 +346,9 @@ func finished(err error) bool {
 func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
 ) (string, error) {
-	err := checkCommand(command)
+	err := app.CheckCommand(command)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	local, err := provider(ctx)
@@ -400,7 +401,7 @@ func start(local vmprovider.Provider, opts workload.LocalOptions, command []stri
 	spec.Command = command
 	spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
 
-	err = deletion(workloadID, launch(local, spec))
+	err = app.DeletionAdvice(workloadID, launch(local, spec))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
@@ -433,26 +434,6 @@ func resolveImage(image, assets string) (string, error) {
 	}
 
 	return "", errors.Join(err)
-}
-
-// checkCommand refuses a command that wouldn't reach the guest as written. The
-// error never repeats it.
-func checkCommand(command []string) error {
-	// A guest request is one frame of 64 KiB, and escaping can grow the text.
-	const limit = 32 << 10
-
-	data, err := json.Marshal(command)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	if len(data) > limit || slices.ContainsFunc(command, func(arg string) bool {
-		return !utf8.ValidString(arg)
-	}) {
-		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", os.ErrInvalid)
-	}
-
-	return nil
 }
 
 // enter finds a live workload whose main process hasn't ended. It gives a silent
@@ -676,7 +657,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
 	}
 
-	return deletion(workloadID, err)
+	return errors.Join(app.DeletionAdvice(workloadID, err))
 }
 
 func (w Workloads) createWithRepository(
@@ -685,26 +666,39 @@ func (w Workloads) createWithRepository(
 	copying, stop := hangup(ctx)
 	defer stop()
 
-	var (
-		local vmprovider.Provider
-		spec  workload.WorkloadSpec
-	)
+	workloadID, err := app.CreateWithRepository(copying, opts.Repository, stderr,
+		gitbundle.Repository{}, repositoryTarget{workloads: w, opts: opts, command: command})
 
-	return createRepository(copying, opts.Repository, stderr, repositoryCreate{
-		makeBundle: gitbundle.New,
-		create: func(ctx context.Context, launch func() error) (string, error) {
-			return create(
-				ctx, opts, command,
-				func(p vmprovider.Provider, s workload.WorkloadSpec) error {
-					local, spec, local.Telemetry = p, s, w.Telemetry
+	return workloadID, errors.Join(err)
+}
 
-					return launch()
-				},
-			)
-		},
-		launch: func(ctx context.Context) (port.Guest, error) { return local.Launch(ctx, spec) },
-		send:   sendRepository,
-	})
+// repositoryTarget is a new workload that gets a copy of a repository.
+type repositoryTarget struct {
+	workloads Workloads
+	opts      workload.LocalOptions
+	command   []string
+}
+
+//nolint:ireturn // The copy only needs what every guest can do.
+func (t repositoryTarget) Launch(
+	ctx context.Context, before func() error,
+) (string, port.Guest, error) {
+	var guest port.Guest
+
+	workloadID, err := create(ctx, t.opts, t.command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			err := before()
+			if err != nil {
+				return err
+			}
+
+			local.Telemetry = t.workloads.Telemetry
+			guest, err = local.Launch(ctx, spec)
+
+			return errors.Join(err)
+		})
+
+	return workloadID, guest, err
 }
 
 // wait sees a main process to its end. A first signal goes to it, and a second
