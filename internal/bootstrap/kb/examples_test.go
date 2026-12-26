@@ -110,7 +110,7 @@ func ruleExamples() map[kblint.Name]struct{ page, from, to string } {
 			draftStatus,
 			draftStatus + "\nx-afakt-relations: {superseded-by: [relation.loop.md]}",
 		},
-		unreadable:          {exampleGuide, "---\ntype", "type"},
+		unreadable: {exampleGuide, "---\ntype", "type"},
 		"relation.broken": {
 			exampleGuide,
 			"status: draft",

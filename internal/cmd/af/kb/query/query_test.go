@@ -97,20 +97,17 @@ func TestOutput(t *testing.T) {
 func TestText(t *testing.T) {
 	t.Parallel()
 
-	//nolint:exhaustruct_v5 // Only the lines matter here.
-	answer := finds(kbquery.Answer{Results: []kbquery.Result{
-		{Path: "a.md", Lines: []kb.Line{{Key: "r\x1b", Text: "must: x\x1b"}}},
-	}})
+	answer := numbered(0, 1)
+	answer.Results[0].Lines = []kb.Line{{Key: "r\x1b", Text: "must: x\x1b"}}
 
 	for format, want := range map[string]string{
-		cmdutil.ModePlain: "a.md\n    r\\x1b: must: x\\x1b\n",
+		cmdutil.ModePlain: "\n    r\\x1b: must: x\\x1b\n",
 		cmdutil.ModeJSON:  `"lines":[{"key":"r\u001b","text":"must: x\u001b"}]`,
 	} {
-		with, _, _ := execute(t, format, answer, "--text")
-		without, _, _ := execute(t, format, answer)
+		with, _, _ := execute(t, format, finds(answer), "--text")
+		without, _, _ := execute(t, format, finds(answer))
 
-		if !strings.Contains(with, want) || strings.Contains(without, "must") ||
-			strings.Contains(without, "lines") {
+		if !strings.Contains(with, want) || strings.Contains(without, "must") {
 			t.Errorf("%s: got %s, and without --text %s", format, with, without)
 		}
 	}

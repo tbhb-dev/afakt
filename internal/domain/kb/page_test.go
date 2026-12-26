@@ -181,8 +181,6 @@ func TestIsRecord(t *testing.T) {
 
 // A page is found for a name exactly if it names that file or a folder above it,
 // or a file that's directly in that folder.
-//
-//nolint:exhaustruct_v5 // CodeKey reads only the data.
 func TestCodeKey(t *testing.T) {
 	t.Parallel()
 
@@ -206,7 +204,8 @@ func TestCodeKey(t *testing.T) {
 			value = []any{listed + "/"}
 			covered = len(name) >= len(entry) && slices.Equal(name[:len(entry)], entry)
 		case rapid.Bool().Draw(run, "code"):
-			key, value = "x-afakt-code", []any{map[string]any{"names": nil}, map[string]any{"file": listed}}
+			key = "x-afakt-code"
+			value = []any{map[string]any{"names": nil}, map[string]any{"file": listed}}
 		}
 
 		if !covered {
@@ -214,9 +213,10 @@ func TestCodeKey(t *testing.T) {
 		}
 
 		asked := strings.Join(name, "/") + rapid.SampledFrom([]string{"", "/"}).Draw(run, "slash")
-		data := map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
+		page := new(kb.Page)
+		page.Data = map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
 
-		if got := (&kb.Page{Data: data}).CodeKey(asked); got != key {
+		if got := page.CodeKey(asked); got != key {
 			run.Fatalf("%q under %v: got %q, want %q", asked, value, got, key)
 		}
 	})

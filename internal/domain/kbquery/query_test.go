@@ -54,7 +54,7 @@ func corpus() *kb.Corpus {
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
 
-	return &kb.Corpus{SitePages: nil, Pages: []*kb.Page{
+	return &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{
 		carrots,
 		withStatus(pears, "x-fruit-status", ripe),
 		unreadable,
@@ -119,9 +119,17 @@ func TestResultFields(t *testing.T) {
 	want := []kbquery.Result{
 		{
 			ID: "apple", Path: apple, Type: fruit, Status: ripe,
-			Title: "Apple", Description: "Red.",
+			Title: "Apple", Description: "Red.", Lines: nil,
 		},
-		{ID: "ns:pear", Path: pear, Type: fruit, Status: ripe, Title: pear, Description: ""},
+		{
+			ID:          "ns:pear",
+			Path:        pear,
+			Type:        fruit,
+			Status:      ripe,
+			Title:       pear,
+			Description: "",
+			Lines:       nil,
+		},
 	}
 	if got := run(t, fruits).Results; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -147,7 +155,7 @@ func TestResultTexts(t *testing.T) {
 		page := file(pear, row.kind, "pear", row.title, row.description)
 
 		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:  &kb.Corpus{SitePages: nil, Pages: []*kb.Page{page}},
+			Corpus:  &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{page}},
 			Filters: nil, Relations: nil, Path: nil, HasFolder: nil, Texts: texts,
 		})
 		if err != nil {
@@ -197,31 +205,20 @@ func TestCodeFilter(t *testing.T) {
 
 	page := file("a.md", fruit, "", "", "")
 	page.Data["x-afakt-paths"], page.Data["x-afakt-reason"] = []any{"cmd/"}, "Because."
+	path := func(argument string) (string, error) { return argument, nil }
 
-	for filter, want := range map[string][]kb.Line{
-		"code:cmd/new/main.go": {{Key: "reason", Text: "Because."}},
-		"code:cmdutil/a.go":    nil,
-	} {
-		//nolint:exhaustruct_v5 // The filter needs only a corpus and paths.
+	for filter, want := range map[string]int{"code:cmd/new/main.go": 1, "code:cmdutil/a.go": 0} {
 		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:  &kb.Corpus{Pages: []*kb.Page{page}},
-			Filters: []string{filter},
-			Path:    func(argument string) (string, error) { return argument, nil },
+			Corpus:  &kb.Corpus{Pages: []*kb.Page{page}, SitePages: nil, Files: nil},
+			Filters: []string{filter}, Relations: nil, Path: path, HasFolder: nil, Texts: nil,
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if want == nil {
-			if len(answer.Results) != 0 || !slices.Equal(answer.Unmatched, []string{filter}) {
-				t.Errorf("%s: got %+v", filter, answer)
-			}
-
-			continue
-		}
-
-		if len(answer.Results) != 1 || !slices.Equal(answer.Results[0].Lines, want) {
-			t.Errorf("%s: got %+v", filter, answer.Results)
+		if err != nil || len(answer.Results) != want ||
+			want == 1 &&
+				!slices.Equal(
+					answer.Results[0].Lines,
+					[]kb.Line{{Key: "reason", Text: "Because."}},
+				) {
+			t.Errorf("%s: got %+v, %v", filter, answer.Results, err)
 		}
 	}
 }

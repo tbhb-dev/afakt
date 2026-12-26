@@ -237,23 +237,17 @@ func checkPaths(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The evidence is the entry itself.
 func checkPath(page *kb.Page, corpus *kb.Corpus, key, name string, emit kblint.Emit) {
 	if !corpus.HasFile(name) {
-		emit(kblint.Problem{
-			At: page.Place(key), Key: key, Got: name, Message: "No code at " + name + ".",
-		})
+		emit(fieldProblem(page, key, name, "No code at "+name+"."))
 	}
 }
 
 // checkLoop follows the replacements of a page, and of each page that replaces
 // it, until one leads back or there's no new one.
-//
-//nolint:exhaustruct_v5 // The evidence is the relation itself.
 func checkLoop(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 	const relation = "superseded-by"
 
-	key := relationsKey + "." + relation
 	next := page.Relations()[relation]
 	seen := make(map[string]bool)
 
@@ -262,9 +256,8 @@ func checkLoop(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 		next = next[1:]
 
 		if name == page.Path {
-			emit(kblint.Problem{
-				At: page.Place(key), Key: key, Message: "The replacements lead back to " + name + ".",
-			})
+			emit(fieldProblem(page, relationsKey+"."+relation, "",
+				"The replacements lead back to "+name+"."))
 
 			return
 		}
@@ -273,6 +266,13 @@ func checkLoop(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 			seen[name] = true
 			next = append(next, replacement.Relations()[relation]...)
 		}
+	}
+}
+
+func fieldProblem(page *kb.Page, key, got, message string) kblint.Problem {
+	return kblint.Problem{
+		Page: "", At: page.Place(key), Key: key, Got: got, Message: message,
+		Allowed: nil, Related: nil,
 	}
 }
 

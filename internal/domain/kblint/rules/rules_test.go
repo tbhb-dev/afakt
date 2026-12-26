@@ -184,7 +184,7 @@ func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) 
 	t.Helper()
 
 	return corpusProblems(
-		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil},
+		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil, Files: nil},
 	)
 }
 
@@ -439,23 +439,25 @@ func TestBrokenRelation(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // The fixtures contain only the fields under inspection.
 func TestMissingPath(t *testing.T) {
 	t.Parallel()
 
-	page := &kb.Page{Path: "a.md", Data: map[string]any{
-		"x-afakt-paths": []any{"here/", "here/a.go", "moved/", "here/b.go"},
-		"x-afakt-code": []any{map[string]any{"file": "here/a.go"}, map[string]any{"file": "gone.go"}},
-	}}
-	got := corpusProblems(t, "path.missing", page, &kb.Corpus{Files: []string{"here/a.go"}})
+	const file, gone = "here/a.go", "gone.go"
 
-	found := make([]string, 0, len(got))
-	for _, problem := range got {
+	page := new(kb.Page)
+	page.Data = map[string]any{
+		"x-afakt-paths": []any{"here/", file, "moved/", "here/b.go"},
+		"x-afakt-code":  []any{map[string]any{"file": file}, map[string]any{"file": gone}},
+	}
+	corpus := &kb.Corpus{Pages: nil, SitePages: nil, Files: []string{file}}
+
+	var found []string
+	for _, problem := range corpusProblems(t, "path.missing", page, corpus) {
 		found = append(found, problem.Key+" "+problem.Got)
 	}
 
 	want := []string{
-		"x-afakt-paths[2] moved/", "x-afakt-paths[3] here/b.go", "x-afakt-code[1].file gone.go",
+		"x-afakt-paths[2] moved/", "x-afakt-paths[3] here/b.go", "x-afakt-code[1].file " + gone,
 	}
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("got %q", found)
@@ -463,25 +465,28 @@ func TestMissingPath(t *testing.T) {
 }
 
 // Following superseded-by ends on every page, and reports the pages in a loop.
-//
-//nolint:exhaustruct_v5 // The fixtures contain only paths and relations.
 func TestReplacementLoop(t *testing.T) {
 	t.Parallel()
+
+	const a, b, c = "a.md", "b.md", "c.md"
 
 	for name, row := range map[string]struct {
 		replaced map[string][]any // By page: what replaces it.
 		looping  []string
 	}{
-		"itself":         {map[string][]any{"a.md": {"a.md"}}, []string{"a.md"}},
-		"each other":     {map[string][]any{"a.md": {"b.md"}, "b.md": {"a.md"}}, []string{"a.md", "b.md"}},
-		"a loop further": {map[string][]any{"a.md": {"b.md"}, "b.md": {"c.md"}, "c.md": {"b.md"}}, []string{"b.md", "c.md"}},
-		"no loop":        {map[string][]any{"a.md": {"b.md", "c.md"}, "b.md": {"c.md"}, "c.md": {"gone.md"}}, nil},
+		"itself":         {map[string][]any{a: {a}}, []string{a}},
+		"each other":     {map[string][]any{a: {b}, b: {a}}, []string{a, b}},
+		"a loop further": {map[string][]any{a: {b}, b: {c}, c: {b}}, []string{b, c}},
+		"no loop":        {map[string][]any{a: {b, c}, b: {c}, c: {"gone.md"}}, nil},
 	} {
-		corpus := &kb.Corpus{}
-		for _, file := range []string{"a.md", "b.md", "c.md"} {
-			corpus.Pages = append(corpus.Pages, &kb.Page{Path: file, Data: map[string]any{
+		corpus := new(kb.Corpus)
+
+		for _, file := range []string{a, b, c} {
+			page := new(kb.Page)
+			page.Path, page.Data = file, map[string]any{
 				"x-afakt-relations": map[string]any{"superseded-by": row.replaced[file]},
-			}})
+			}
+			corpus.Pages = append(corpus.Pages, page)
 		}
 
 		var looping []string

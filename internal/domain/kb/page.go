@@ -152,7 +152,8 @@ func (p *Page) CodeKey(name string) string {
 
 	for _, entry := range p.Paths() {
 		folder, isFolder := strings.CutSuffix(entry, "/")
-		if isFolder && (name == folder || strings.HasPrefix(name, entry)) || !isFolder && isFile(entry) {
+		below := isFolder && (name == folder || strings.HasPrefix(name, entry))
+		if below || !isFolder && isFile(entry) {
 			return pathsKey
 		}
 	}

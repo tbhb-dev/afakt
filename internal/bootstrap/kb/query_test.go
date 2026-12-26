@@ -30,7 +30,15 @@ func TestQuery(t *testing.T) {
 	got, err := kb.Query(t.Context(), dir, "..", []string{"type:Fruit", "tag:green"})
 	want := kbquery.Answer{
 		Results: []kbquery.Result{
-			{ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: ""},
+			{
+				ID:          "",
+				Path:        source,
+				Type:        "Fruit",
+				Status:      "",
+				Title:       "Pear",
+				Description: "",
+				Lines:       nil,
+			},
 		},
 		Read: 2, Unreadable: []string{bad}, Unmatched: nil,
 	}
