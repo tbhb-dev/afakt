@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise the private boot listener.
 
@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -44,7 +43,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	spec, err := plan.machine()
+	spec, err := plan.machine(t.Context())
 	if err != nil {
 		t.Fatalf("empty disks: %q, %v", spec.CommandLine, err)
 	}
@@ -63,7 +62,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	docker := plan
 	docker.Spec.Resources.Docker = true
-	_, err = docker.machine()
+	_, err = docker.machine(t.Context())
 
 	if !errors.Is(err, workload.ErrUnsupported) {
 		t.Fatalf("Docker: %v", err)
@@ -72,7 +71,7 @@ func TestMachineChecksScratch(t *testing.T) {
 	writeLate(t, filepath.Join(plan.Templates, scratchDisk))
 	t.Chdir(t.TempDir())
 
-	spec, err = plan.machine()
+	spec, err = plan.machine(t.Context())
 	if !errors.Is(err, errScratch) || spec.Disks != nil {
 		t.Fatalf("a scratch disk with data: %+v, %v", spec, err)
 	}
@@ -373,7 +372,7 @@ func TestStorageSizes(t *testing.T) {
 
 		t.Chdir(t.TempDir())
 
-		_, args, err := plan.storage(wantScratch, wantWork)
+		_, args, err := plan.storage(t.Context(), wantScratch, wantWork)
 		if err != nil {
 			draw.Fatal(err)
 		}
@@ -463,6 +462,47 @@ func checkDiskState(draw *rapid.T, src, dst string, srcSize, dstSize int64, empt
 	}
 }
 
+// The copies can change without altering their templates. A second clone
+// refuses the destination and preserves its contents.
+func TestStorageCopies(t *testing.T) {
+	const size = 4 << 10
+
+	var plan boot
+
+	plan.Templates = t.TempDir()
+
+	t.Chdir(t.TempDir())
+
+	for template, dest := range map[string]string{scratchDisk: scratchDisk, workspaceDisk: workDisk} {
+		source := filepath.Join(plan.Templates, template)
+
+		err := writeSparse(source, size, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		disk, err := plan.clone(t.Context(), dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = os.WriteFile(disk, []byte("changed"), privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, replaced := plan.clone(t.Context(), dest)
+		blank, blankErr := blankDisk(source)
+		data, readErr := os.ReadFile(filepath.Clean(disk))
+
+		if !errors.Is(replaced, os.ErrExist) || !blank || string(data) != "changed" ||
+			errors.Join(blankErr, readErr) != nil {
+			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %q, %v",
+				template, replaced, blank, blankErr, data, readErr)
+		}
+	}
+}
+
 // A second start in a workload directory leaves its existing disks untouched.
 func TestStorageSecondStartLeavesDisks(t *testing.T) {
 	var plan boot
@@ -477,7 +517,7 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	_, _, err = plan.storage(scratchSize, workspaceSize)
+	_, _, err = plan.storage(t.Context(), scratchSize, workspaceSize)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,12 +528,10 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 
-	const contents = "data"
-
 	for _, name := range []string{scratchDisk, workDisk} {
 		file, err := root.OpenFile(name, os.O_RDWR, 0)
 		if err == nil {
-			_, err = file.WriteAt([]byte(contents), 0)
+			_, err = file.WriteAt([]byte(originalWork), 0)
 			err = errors.Join(err, file.Close())
 		}
 
@@ -502,13 +540,13 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 		}
 	}
 
-	_, _, err = plan.storage(scratchSize*2, workspaceSize*2)
-	if !errors.Is(err, unix.EEXIST) {
-		t.Fatalf("second storage: got %v, want EEXIST", err)
+	_, _, err = plan.storage(t.Context(), scratchSize*2, workspaceSize*2)
+	if !errors.Is(err, os.ErrExist) {
+		t.Fatalf("second storage: got %v, want %v", err, os.ErrExist)
 	}
 
-	checkUnchangedDisk(t, root, scratchDisk, scratchSize, contents)
-	checkUnchangedDisk(t, root, workDisk, workspaceSize, contents)
+	checkUnchangedDisk(t, root, scratchDisk, scratchSize, originalWork)
+	checkUnchangedDisk(t, root, workDisk, workspaceSize, originalWork)
 }
 
 func checkUnchangedDisk(t *testing.T, root *os.Root, name string, size int64, contents string) {

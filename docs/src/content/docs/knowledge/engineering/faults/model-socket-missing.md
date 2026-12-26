@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateRefusesLink"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
     shows: stand-in
@@ -34,7 +34,7 @@ x-afakt-code:
     names: [startModels, listenModels]
   - file: internal/bootstrap/server/ownfiles.go
     names: [note, present, watch]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [checkLink]
   - file: internal/bootstrap/workload/models.go
     names: [connect, ConnectModel]

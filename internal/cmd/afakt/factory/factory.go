@@ -108,7 +108,7 @@ var errLocal = errors.New("--local is required; server workloads are not availab
 
 // RequireLocal registers the local flag and refuses the unavailable server path.
 func RequireLocal(cmd *cobra.Command) {
-	local := cmd.Flags().Bool("local", false, "Use the local macOS workload supervisor")
+	local := cmd.Flags().Bool("local", false, "Use the local workload supervisor on macOS or Linux")
 	cmd.PreRunE = func(command *cobra.Command, _ []string) error {
 		if !*local {
 			return cmdutil.FlagErrorFunc(command, errLocal)

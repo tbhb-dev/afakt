@@ -47,6 +47,7 @@ go_test(
         "//internal/cmdutil/cmdutiltest",
         "//internal/domain/llmprofile",
         "//internal/domain/workload",
+        "//internal/driver/service/host",
         "//internal/support/faults",
         "//vendor/github.com/spf13/cobra",
         "//vendor/pgregory.net/rapid",

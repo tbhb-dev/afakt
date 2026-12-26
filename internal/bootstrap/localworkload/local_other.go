@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build !darwin
+//go:build !darwin && !linux
 
 package localworkload
 
@@ -16,9 +16,9 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-var errUnsupported = errors.New("local workloads require macOS")
+var errUnsupported = errors.New("local workloads require macOS or Linux")
 
-// Workloads reports unsupported operations outside macOS.
+// Workloads reports unsupported operations outside macOS and Linux.
 type Workloads struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
 }
@@ -85,7 +85,7 @@ func (Workloads) Shell(
 // WaitWorker reports that named workers are unavailable.
 func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
 
-// ServerPuller returns nil outside macOS, so the server doesn't register the route.
+// ServerPuller returns nil outside macOS and Linux, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }
 
 // PullImage reports that local workloads are unavailable.
