@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 )
 
 // ErrDenied reports that a workload may not connect to an address.
@@ -66,10 +67,11 @@ var (
 	}
 )
 
-// Policy refuses the addresses that no workload may connect to. No setting
-// turns a rule off, and the zero value applies all of them.
+// Policy refuses the addresses that a workload may not connect to, except the
+// private IPv4 targets given to NewPolicy. Its zero value has no exceptions.
 type Policy struct {
-	own func() ([]netip.Prefix, error)
+	own     func() ([]netip.Prefix, error)
+	allowed []netip.AddrPort
 }
 
 // NewPolicy returns a Policy that also refuses the networks that own returns:
@@ -77,13 +79,16 @@ type Policy struct {
 // public addresses, and the addresses of the afakt server. Each check calls own,
 // so a change applies at once. A nil own means the networks of the host's
 // interfaces. A caller's own replaces those, so it has to include them.
-func NewPolicy(own func() ([]netip.Prefix, error)) *Policy {
-	return &Policy{own: own}
+// Targets in allowed take effect only for private IPv4 addresses (RFC 1918)
+// with a nonzero port, and never for the host's own addresses.
+func NewPolicy(own func() ([]netip.Prefix, error), allowed ...netip.AddrPort) *Policy {
+	return &Policy{own: own, allowed: slices.Clone(allowed)}
 }
 
-// Check returns nil if a workload may connect to addr, and otherwise an error
-// that wraps ErrDenied, as a [*DeniedError].
-func (p *Policy) Check(addr netip.Addr) error {
+// Check returns nil if a workload may connect to destination, and otherwise an
+// error that wraps ErrDenied, as a [*DeniedError].
+func (p *Policy) Check(destination netip.AddrPort) error {
+	addr := destination.Addr()
 	if !addr.IsValid() || addr.Zone() != "" {
 		return &DeniedError{
 			"invalid address", fmt.Errorf("%w: %s is invalid or has a zone", ErrDenied, addr),
@@ -97,15 +102,26 @@ func (p *Policy) Check(addr netip.Addr) error {
 		}
 	}
 
-	for _, prefix := range denied {
-		if prefix.Contains(target) {
-			return &DeniedError{
-				kindOf(target), fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix),
+	except := p.isAllowed(target, destination.Port())
+	if !except {
+		for _, prefix := range denied {
+			if prefix.Contains(target) {
+				return &DeniedError{
+					kindOf(target), fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix),
+				}
 			}
 		}
 	}
 
-	return p.checkOwn(addr, target)
+	return p.checkOwn(addr, target, except)
+}
+
+func (p *Policy) isAllowed(target netip.Addr, port uint16) bool {
+	if !target.Is4() || !target.IsPrivate() || port == 0 {
+		return false
+	}
+
+	return slices.Contains(p.allowed, netip.AddrPortFrom(target, port))
 }
 
 // kindOf names what a denied address is for.
@@ -128,7 +144,7 @@ func kindOf(addr netip.Addr) string {
 	}
 }
 
-func (p *Policy) checkOwn(addr, target netip.Addr) error {
+func (p *Policy) checkOwn(addr, target netip.Addr, except bool) error {
 	const unknown = "address that can't be compared with the host's networks"
 
 	own := p.own
@@ -158,7 +174,14 @@ func (p *Policy) checkOwn(addr, target netip.Addr) error {
 			}
 		}
 
-		if prefix.Contains(target) {
+		if inner == target {
+			return &DeniedError{
+				"the host's own address",
+				fmt.Errorf("%w: %s is the host's own address", ErrDenied, addr),
+			}
+		}
+
+		if !except && prefix.Contains(target) {
 			return &DeniedError{
 				"address in the host's own network",
 				fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix),
