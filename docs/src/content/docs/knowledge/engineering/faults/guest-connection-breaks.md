@@ -68,7 +68,7 @@ The supervisor and the guest have one connection for everything: calls, the outp
 
 ## Effect
 
-All tunnels and output streams end together. The guest's agent stops without saving the disks, and the guest powers itself off. Everything that runs in the guest ends, and the last seconds of what it wrote can be missing. Severity is 4, because people lose that work.
+All tunnels and output streams end together. The guest's agent stops without saving the disks, and the guest powers itself off. Everything that runs in the guest ends. If a crash ends the guest at once, the last data a command wrote may still be missing from the workspace disk. Severity is 4, because people lose that work.
 
 ## Cause
 

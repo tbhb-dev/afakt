@@ -10,7 +10,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 
 def agent_use(name, page):
-    """Writes a component's briefs and checks its saved answers.
+    """Runs a component's agent use test, or briefs and checks saved answers.
 
     Args:
         name: Component slug and command name.
@@ -33,6 +33,7 @@ def agent_use(name, page):
             package + "/" + answers,
             package + "/instructions.md",
             package + "/" + task_copy,
+            package + "/models.json",
             docs + "/index.md",
             docs + "/code/index.md",
             docs + "/accessibility/index.md",

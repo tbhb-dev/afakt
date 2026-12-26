@@ -168,7 +168,7 @@ func TestFirstBootGate(t *testing.T) {
 	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
 	// The script runs again after a restart, and nobody can answer on a console.
 	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") ||
-		!strings.Contains(local, "mkfs.ext4 -qF ") {
+		!strings.Contains(local, "mkfs.ext4 -qF -J size=64 ") {
 		t.Fatal(err, local)
 	}
 

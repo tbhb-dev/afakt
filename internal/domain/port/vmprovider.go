@@ -45,9 +45,3 @@ type Process interface {
 	Resize(size workload.TerminalSize) error
 	Wait() (workload.Exit, error)
 }
-
-// LeaseStore records each lease state and its triggering event together.
-// The initial request has an empty action. Reject stale generations.
-type LeaseStore interface {
-	RecordLease(ctx context.Context, lease workload.Lease, action workload.Action) error
-}

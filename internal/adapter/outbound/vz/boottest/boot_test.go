@@ -90,7 +90,7 @@ func machine(
 		t.Fatal(err)
 	}
 
-	args := "panic=1 afakt.packs=fuse" + newScratch
+	args := "panic=1 afakt.packs=none" + newScratch
 	disks := []workload.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthdfvetn3265888tkr1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: something stops an installation or an update halfway
+  system: updater
+  shall: leave the commands on the old version or the new one, and finish the work at the next installation
+x-afakt-reason: Computers restart, and people press Ctrl-C. Nobody should have to clean up a folder by hand afterwards.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  each-step:
+    method: test
+    level: part
+    shows: In one try for each step, something kills `afaktup install` after that step. `afakt version` works every time. The next `afaktup install` ends well and removes what the stopped one left.
+  power-loss:
+    method: test
+    level: whole
+    shows: The power goes off during an installation. After the restart, `afakt version` works.

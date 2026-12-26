@@ -59,9 +59,11 @@ var signIns = map[llmprofile.Provider]signInText{
 		question: "A new agy profile needs a sign-in of its own, which only afakt uses. To sign " +
 			"in, run this in another terminal on a computer with a browser:\n" +
 			`sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; ` +
-			`HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
+			`HOME="$d" AGY_UNIFIED_LOGIN=0 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ` +
 			`AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && ` +
 			`cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'` + "\n" +
+			"AGY_UNIFIED_LOGIN=0 is there because agy's newer kind of sign-in doesn't work " +
+			"in a workload.\n" +
 			`Paste the line that starts with {"token":, up to its last } (it stays hidden; ` +
 			"press Enter after pasting, or Ctrl+D when done): ",
 		got:  "Got the sign-in, so don't paste it again.",
