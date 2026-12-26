@@ -18,6 +18,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/launch.go
     names: [supervisorEnv]
+  - file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    names: [launch]
 x-afakt-requirements:
   - id: no-token
     text: A registry token in the user's environment doesn't get to the supervisor.
@@ -28,7 +30,7 @@ x-afakt-requirements:
     text: The supervisor gets the home folder and the temporary folder, and no other variable.
     evidence: []
   - id: no-programs
-    text: The supervisor doesn't start other programs.
+    text: On macOS the supervisor doesn't start other programs. On Linux it starts only the hypervisor launcher, with an empty environment.
     evidence: []
 ---
 
@@ -42,7 +44,7 @@ x-afakt-requirements:
 
 The supervisor gets the home folder and the temporary folder from the user's environment, and no other variable. A registry token in the user's shell stays out of it.
 
-The supervisor doesn't download anything or start other programs. `afakt` fetches the images before it starts the supervisor.
+The supervisor doesn't download anything. `afakt` fetches the images before it starts the supervisor. On macOS the supervisor starts no other programs. On Linux it starts `afakt-workload launch-hypervisor` with an empty environment. The launcher then becomes bubblewrap, which runs the confinement mode that starts Cloud Hypervisor.
 
 ## Requirements
 
@@ -50,7 +52,7 @@ The supervisor doesn't download anything or start other programs. `afakt` fetche
 | --- | --- |
 | A registry token in the user's environment doesn't get to the supervisor. | `TestSupervisorEnvironment` |
 | The supervisor gets the home folder and the temporary folder, and no other variable. | None |
-| The supervisor doesn't start other programs. | None |
+| On macOS the supervisor doesn't start other programs. On Linux it starts only the hypervisor launcher, with an empty environment. | None |
 
 ## Limits
 
@@ -59,4 +61,4 @@ The supervisor doesn't download anything or start other programs. `afakt` fetche
 
 ## Source files
 
-`supervisorEnv` in [`launch.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch.go). `TestSupervisorEnvironment` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) checks it.
+`supervisorEnv` in [`launch.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch.go) sets the supervisor's environment. `TestSupervisorEnvironment` in [`stage_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stage_test.go) checks it. `launch` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) sets the launcher's empty environment.
