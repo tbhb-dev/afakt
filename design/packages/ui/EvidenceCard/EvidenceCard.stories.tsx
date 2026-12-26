@@ -4,6 +4,7 @@ import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsObservations as observations } from '@afakt/fixtures'
 import { Example } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { EvidenceCard } from './EvidenceCard'
 
 export default { tags: ['experimental'], title: 'Components/Evidence card', component: EvidenceCard }
@@ -52,18 +53,23 @@ function evidence(state: keyof typeof observations) {
     </Example>
   )
 }
-export const Pass = () => evidence('Pass')
+export const Pass = {
+  render: () => evidence('Pass'),
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(within(canvasElement).getByRole('link', { name: /r43/ })).toHaveAttribute('href', '#receipt')
+  },
+}
 export const Mismatch = () => evidence('Mismatch')
 export const Pending = () => evidence('Pending')
 export const Missing = () => evidence('Missing')
 export const Superseded = () => evidence('Superseded')
 
 export const Hover = {
-  render: () => <Pass />,
+  render: Pass.render,
   play: interaction('.designed article a', 'hover'),
 }
 
 export const Focus = {
-  render: () => <Pass />,
+  render: Pass.render,
   play: interaction('.designed article a', 'focus'),
 }

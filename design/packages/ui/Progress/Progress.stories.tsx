@@ -1,4 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { Progress } from './Progress'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
@@ -29,7 +30,14 @@ const Example = ({
     <Progress aria-label="Checks passed" value={value} max={total} />
   </div>
 )
-export const Default = () => <Example />
+export const Default = {
+  render: () => <Example />,
+  play: async ({ canvas }) => {
+    const bar = canvas.getByRole('progressbar')
+    await expect(bar).toHaveAttribute('aria-valuenow', String(historyRun.checks.passed))
+    await expect(bar).toHaveAttribute('aria-valuemax', String(total))
+  },
+}
 export const Empty = () => <Example value={0} />
 export const Loading = () => <Example value={null} />
 export const Complete = () => <Example value={total} />

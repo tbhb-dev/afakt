@@ -2,6 +2,7 @@ import { FixturesIssues as queueIssues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsBacklog as backlog } from '@afakt/fixtures'
 import { Example, activate } from '@afakt/fixtures'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { SidePanel } from './SidePanel'
 
@@ -44,3 +45,11 @@ export const ReadOnly = () => (
     <SidePanel readOnly records={queueIssues} />
   </Example>
 )
+
+export const SuppliedContent = {
+  tags: ['test-case'],
+  render: () => <SidePanel>Evidence</SidePanel>,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('complementary').textContent).toBe('Evidence')
+  },
+}
