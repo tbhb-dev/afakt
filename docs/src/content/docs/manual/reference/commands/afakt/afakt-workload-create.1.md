@@ -34,9 +34,13 @@ afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
+<<<<<<< HEAD
 Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option turns it off. Connections to your Mac and to private networks fail, except to a target that you pass with [`--allow-private`](#options). Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
 
 Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses an image whose `USER` is something other than `1000`, `1000:1000`, `root`, `0`, `root:root`, or `0:0`. An image without a `USER` works too. Commands run as user 1000 in each case, also in an image that names root. An image can have up to 256 variables, and its settings can take up to 31 KiB.
+=======
+Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, or [afakt's private image](#afakts-private-image), using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing images, other private images, and images without a build for this Mac's CPU. It also refuses images with `ENTRYPOINT` or a `USER` other than `1000` or `1000:1000`. An image can have up to 256 variables, and its settings can take up to 31 KiB.
+>>>>>>> 1467e0d5785e04153b780c8c022c7f2721b09fd3
 
 The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image. It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
 
@@ -56,6 +60,34 @@ The command doesn't get any input, and you can't see what it prints. Use [`run`]
 
 If the terminal closes or `afakt` crashes while the images download, a `lost` workload stays, which `delete` removes. If that happens while the virtual machine boots, the workload starts anyway. In both cases, [`list`](afakt-workload-list.1.md) shows its ID. With `--repo`, closing the terminal stops the launch or the copy and deletes the workload.
 
+### afakt's private image
+
+`ghcr.io/tbhb-dev/afakt-workload-agents`, afakt's image with the agents, is private. `create` starts from it by tag or digest, and only through the [afakt server](afakt-server-start.1.md):
+
+```sh
+afakt workload create --local --image ghcr.io/tbhb-dev/afakt-workload-agents
+```
+
+Before the first use, [store a token in the server](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). The server has to run for each start, also by digest and also when the whole image is in the cache, because the server checks the signature of afakt's publishing workflow each time. It downloads only the parts that the cache doesn't have yet. `create` then takes the image with the digest in the server's answer, and no other, from its own cache, so run both with the same `HOME`. Starting this image without the server, or offline, doesn't work yet.
+
+When standard error is a terminal, a line there says `The afakt server is downloading the image.`, also when the cache has the whole image. The server's download doesn't show progress.
+
+Each error about this image starts with its name and says what to do:
+
+| Error | Meaning |
+| --- | --- |
+| `server-unreachable` | No server answers |
+| `server-timeout` | The server took more than 31 minutes |
+| `server-stopped` | The server stopped before it answered |
+| `image-token-missing` | The server has no usable token |
+| `image-token-refused` | GitHub refuses the token, or its account can't read the package |
+| `image-not-found` | There's no such tag or digest |
+| `image-not-signed` | The server couldn't verify the publisher's signature |
+| `image-pull-failed` | The download failed for another reason, which the server's log has |
+| `image-cache-differs` | The server downloaded the image into [another cache](../../../../knowledge/engineering/faults/server-uses-another-cache.md) than the one that `create` reads |
+
+An error of the server's secret store, such as `secret-store-locked`, has the image's name too. Its text still says that the server didn't create a secret, and the advice in it applies.
+
 ## Arguments
 
 `COMMAND`, `ARG`
@@ -67,14 +99,18 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The Mac's own addresses, private IPv6, `100.64.0.0/10`, loopback, and link-local addresses stay refused.
 
 `--image REF`
-: Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
+: Use the container image `REF` instead of afakt's Alpine base image. It has to be public, unless it's [afakt's private image](#afakts-private-image). Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
 
 `--llm-profile NAME`
 : Let programs in the workload use a model through the afakt server. A plain `NAME`, such as `primary`, selects the Claude Code profile `claude-code:NAME`. `codex:NAME`, such as `codex:primary`, selects a Codex profile, and `agy:NAME`, such as `agy:primary`, selects an `agy` profile. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. afakt never gives the workload the credential. The model connection is apart from the connections to public addresses, which work with or without this option. With it, programs can also send the model provider [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md), even to somebody else's account there. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
 
+<<<<<<< HEAD
   The default image has no Claude Code, Codex, or `agy`. Choose an image that has the program with `--image`. For Codex, the image also needs `config.toml` and an inert `auth.json` that send requests to `https://llm.afakt.internal` with the placeholder. Leave `tokens.account_id` out of `auth.json`. The gateway adds the account header for the provider.
 
   `codex exec` only starts in a Git repository. In an empty `/workspace`, add its own option for that: `codex exec --skip-git-repo-check "PROMPT"`. An interactive `codex` starts without it.
+=======
+  The default image has no Claude Code. Choose an image that has it with `--image`, such as [afakt's private image](#afakts-private-image).
+>>>>>>> 1467e0d5785e04153b780c8c022c7f2721b09fd3
 
   The server has to run on this Mac, for as long as the workload uses the model. Give it the same `AFAKT_STORAGE_ASSETS` as `create`, which has to be an absolute path here. The profile can't change later.
 

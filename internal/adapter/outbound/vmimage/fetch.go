@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,6 +44,8 @@ var (
 	ErrNoVerify = errors.New("a sign-in needs a signature check")
 	// ErrCredential means that Credential has a refresh or access token.
 	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+	// ErrNotCached means that a CacheOnly fetch found a part missing or damaged.
+	ErrNotCached = errors.New("the cache doesn't have the whole image")
 )
 
 // Fetcher fetches images from registries. Without a Credential, it signs in to none.
@@ -58,6 +61,9 @@ type Fetcher struct {
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
 	// Credential signs in to the registry of the reference, and nowhere else.
 	Credential auth.Credential
+	// CacheOnly takes every part from the cache and sends no request. The cache has
+	// no signatures, so with Verify there's nothing to take.
+	CacheOnly bool
 }
 
 // pull fetches from one repository.
@@ -239,7 +245,11 @@ func (p *pull) place(
 	entry := cache.entry(blob.Digest)
 
 	err := give(ctx, entry, dest, blob)
-	if err != nil {
+
+	switch {
+	case err != nil && p.CacheOnly:
+		err = notCached(ctx, entry, err)
+	case err != nil:
 		err = p.fetch(ctx, blob.Digest, err, download)
 	}
 
@@ -253,6 +263,21 @@ func (p *pull) place(
 	p.move(before+desc.Size, false)
 
 	return nil
+}
+
+// notCached says why the cache didn't give an entry: ErrNotCached if it's missing or
+// damaged, and else the error of the disk or of ctx.
+func notCached(ctx context.Context, entry string, why error) error {
+	_, err := os.Lstat(entry)
+
+	switch {
+	case ctx.Err() != nil:
+		return errors.Join(ctx.Err())
+	case errors.Is(err, fs.ErrNotExist), errors.Is(why, ErrMismatch):
+		return ErrNotCached
+	}
+
+	return why
 }
 
 // fetch downloads a part that the cache couldn't give. If the saved copy was

@@ -26,12 +26,12 @@ import (
 
 func serveImagePulls(
 	t *testing.T, log *slog.Logger, addresses <-chan string,
-	service *secrets.Service, pull port.ImagePuller,
+	service *secrets.Service, cache string, pull port.ImagePuller,
 ) (func(string, string) (int, string), func()) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(t.TempDir(), "api.sock"))
-	cfg.Folders.Cache = t.TempDir()
+	cfg.Folders.Cache = cache
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
@@ -71,6 +71,7 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 		pullErr    error
 		wantAudits int
 		gotToken   string
+		cache      = t.TempDir()
 		addresses  = make(chan string, 2)
 		log        = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
 		values     = secretstoretest.NewFake(0)
@@ -84,7 +85,11 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 	created, err := service.Create(t.Context(), "tester", record, []byte(token))
 	requireOK(t, err)
 
-	pull := func(ctx context.Context, val port.SecretValue, _, _ string) (string, error) {
+	pull := func(ctx context.Context, val port.SecretValue, folder, reference string) (string, error) {
+		if folder != cache || reference != "latest" {
+			t.Errorf("the download got %q and %q", folder, reference)
+		}
+
 		query := secret.AuditQuery{SecretID: created.ID, From: time.Time{}, Until: time.Time{}}
 		entries, readErr := store.ReadSecretAudit(ctx, query)
 		requireOK(t, readErr)
@@ -96,7 +101,7 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 		return digest, pullErr
 	}
 
-	send, finish := serveImagePulls(t, log, addresses, service, pull)
+	send, finish := serveImagePulls(t, log, addresses, service, cache, pull)
 	wantAudits = 1
 	status, okBody := send(route, reqBody)
 
@@ -120,7 +125,7 @@ func TestImagePullRoute(t *testing.T) { //nolint:funlen // Keep one server for a
 		}
 	}
 
-	sendNone, _ := serveImagePulls(t, log, addresses, nil, nil)
+	sendNone, _ := serveImagePulls(t, log, addresses, nil, cache, nil)
 	if status, resp := sendNone(route, reqBody); status != http.StatusNotFound {
 		t.Fatalf("without puller: got %d %s, want 404", status, resp)
 	}

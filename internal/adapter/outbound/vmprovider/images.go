@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
 const (
@@ -241,6 +242,7 @@ type source struct {
 	prefix  string // Ends the repository names of the base images with "-base-NAME".
 	vm      string // Only tests set another VM image than the pinned one.
 	fetcher vmimage.Fetcher
+	pull    func(ctx context.Context, reference string) (string, error) // Provider.PullImage.
 }
 
 // fetchImages fills dir, a private folder, and returns the image that the
@@ -304,6 +306,15 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 	if !builtIn {
 		name, _, _ = strings.Cut(plan.Spec.ImageRef, "@")
 		target = plan.Spec.ImageRef
+
+		if reference, private := workload.PrivateReference(target); private {
+			digest, err := from.fetchPrivate(ctx, layout, target, reference)
+			if err != nil {
+				return "", err
+			}
+
+			return name + "@" + digest, nil
+		}
 	}
 
 	digest, err := from.fetcher.Image(ctx, target, runtime.GOARCH, layout)
@@ -312,6 +323,47 @@ func (plan boot) fetchContainer(ctx context.Context, dir string, from source) (s
 	}
 
 	return name + "@" + digest, nil
+}
+
+// fetchPrivate puts the layout of afakt's private image into the folder layout and
+// returns the digest of the platform's manifest. The cache only knows that content is
+// whole, so each call asks the server which digest is signed, and takes that digest
+// and no other from the cache. An error of its own starts with image.
+func (from source) fetchPrivate(
+	ctx context.Context, layout, image, reference string,
+) (string, error) {
+	if from.pull == nil {
+		return "", fmt.Errorf("%s: only a command on a Mac can start this image: %w",
+			image, workload.ErrUnsupported)
+	}
+
+	signed, err := from.pull(ctx, reference)
+	if err != nil {
+		return "", naming(image, err)
+	}
+
+	fetcher := from.fetcher
+	fetcher.CacheOnly = true
+
+	digest, err := fetcher.Image(ctx, workload.PrivateImage+"@"+signed, runtime.GOARCH, layout)
+	if errors.Is(err, vmimage.ErrNotCached) {
+		return "", naming(image, &errs.CodeError{Code: "image-cache-differs", Message: "The " +
+			"server downloaded the image, but it isn't in this command's cache, " + fetcher.Cache +
+			". Start afakt server and this command with the same HOME."})
+	}
+
+	return digest, errors.Join(err)
+}
+
+// naming puts image in front of the message of a coded error, which is all that a
+// command shows. Another error stays as it is, so that an interruption stays one.
+func naming(image string, err error) error {
+	coded, ok := errors.AsType[*errs.CodeError](err)
+	if !ok {
+		return err
+	}
+
+	return &errs.CodeError{Code: coded.Code, Message: image + ": " + coded.Message}
 }
 
 // fetchVM puts the files of the VM image into dir, with the records of what it

@@ -46,6 +46,9 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | --- | --- |
 | `image-registry-unreachable` | [The image registry doesn't answer](../../knowledge/engineering/faults/image-registry-unreachable.md) |
 | `image-download-slow` | [The image download is too slow](../../knowledge/engineering/faults/image-download-slow.md) |
+| `image-token-refused` | [GitHub refuses the token for the private image](../../knowledge/engineering/faults/image-token-refused.md) |
+| `image-not-signed` | [The private image has no valid signature](../../knowledge/engineering/faults/image-not-signed.md) |
+| `image-cache-differs` | [The server uses another cache](../../knowledge/engineering/faults/server-uses-another-cache.md) |
 | `mac-disk-full` | [The Mac's disk fills up](../../knowledge/engineering/faults/mac-disk-full.md) |
 | `mount the image disk` | [Something damages an image's disk](../../knowledge/engineering/faults/image-disk-damaged.md) |
 | `the workload ended`, with a reason and a log's path | [A workload fails to start](../../knowledge/engineering/faults/guest-boot-fails.md) |
