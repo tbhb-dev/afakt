@@ -26,7 +26,7 @@ x-afakt-verification:
   crash-with-new-sign-in:
     method: test
     level: part
-    shows: Something kills the server at each step after the provider's tool or the server has written the new sign-in to a disk. After each restart, a model request works.
+    shows: Something kills the server at each step after the provider's tool or the server has written the new sign-in to a disk. The provider refuses the old one from then on. After each restart, a model request works.
   crash-before-saving:
     method: test
     level: part

@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: the server has no way to check the sign-ins of a provider
   system: server
-  shall: save a new one as unchecked, and tell the person that nobody has checked it
+  shall: save a new one only if the request accepts that nobody has checked it, and mark it as unchecked
 x-afakt-reason: The person then knows where to look first when an agent can't use the provider.
 x-afakt-relations:
   derived-from:
@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A person saves a sign-in for such a provider. The command says that nothing has checked it, and the record in the server has the state `unchecked`.
+  not-accepted:
+    method: test
+    level: part
+    shows: A request to the server saves such a sign-in and doesn't accept that. The request fails with `check-failed`, and the server has no new record.

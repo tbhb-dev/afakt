@@ -17,7 +17,7 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: After the provider has refused a made-up token, the command fails, and the server has no new secret and no new profile.
+    shows: After the provider has refused a made-up token, the command fails and says that the provider refused it. The server has no new secret and no new profile.
   provider-away:
     method: test
     level: part
