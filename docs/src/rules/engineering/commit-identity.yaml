@@ -15,7 +15,7 @@ x-afakt-rules:
         shows: For the commits of the pull request, `git log --no-merges --format='%an <%ae> -> %cn <%ce>'` prints only lines that `ALLOWED_PAIRS` in `rules/lint/private/commit_identity.bzl` has.
   commit-identity-002:
     level: must
-    rule: Include the agent identity trailers from the [commit identity guide](../../content/docs/knowledge/engineering/guides/commit-identity.md) in every commit with `agent@tonyburns.net` as author or committer, and omit `Signed-off-by` and `Co-authored-by` lines.
+    rule: Include the agent identity trailers from the [commit identity guide](../../content/docs/knowledge/engineering/guides/commit-identity.md) in every non-merge commit with `agent@tonyburns.net` as author or committer, and omit `Signed-off-by` and `Co-authored-by` lines from those commits.
     reason: Reviewers and tools can trace which harness, model, and tool produced each commit.
     verification:
       - method: test

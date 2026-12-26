@@ -64,7 +64,7 @@ Writes inside the guest fail, and that may damage its file system. Severity is 4
 Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
-- **`afaktup`** can't install an update. The old version keeps working.
+- **`afaktup`** can't install an update. The old version keeps working. Its rules for unattended updates, which no command starts yet, save a record before their work, and download nothing if they can't.
 - **[`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version)** fails if two copies of the database don't fit. It deletes what it copied, and changes neither the database nor an earlier copy.
 - **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
 - **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.

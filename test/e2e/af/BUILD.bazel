@@ -28,6 +28,7 @@ go_test(
     embedsrcs = [
         "testdata/kb-check.txt",
         "testdata/kb-check-hook.txt",
+        "testdata/kb-generate-id.txt",
         "testdata/kb-query.txt",
         "testdata/usage.txt",
         "testdata/version.txt",

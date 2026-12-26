@@ -335,7 +335,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
 
-`resources.disks` sets the sizes of the `workspace`, `scratch`, and `home` disks (proposed). Each size is a power of two, from 2 GiB. As first defaults, afakt uses 32 GiB, 16 GiB, and 16 GiB. Nobody has measured yet whether they fit. On the host, a disk takes up only the space of its data.
+`resources.disks` sets the sizes of the `workspace`, `scratch`, and `home` disks. Each size is a power of two, from 2 GiB (proposed). As first defaults, afakt uses 32 GiB, 64 GiB, and 16 GiB. Nobody has measured yet whether the workspace and home disks fit. On the host, a disk takes up only the space of its data.
 
 ## Network
 
