@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 ---
-# Points the job's Bazel at the bazel-r2-cache remote cache. Every
+# Points the job's Bazel at the bazel-r2-cache remote cache, and on GitHub's
+# x64 Linux runners also at a disk cache that GitHub keeps. Every
 # workflow in this repository uses this action, so the setup lives in one
 # place. The caller checks out first: a local action is only reachable by
 # path after checkout. The action takes both tokens and picks one by the
@@ -12,7 +13,7 @@
 # flag or the build's logs. An empty chosen token, as a fork's pull request
 # gets, leaves the cache off.
 name: Use the bazel-r2-cache remote cache
-description: Configure Bazel to read and write the bazel-r2-cache remote cache.
+description: Configure Bazel to use GitHub's copy of its disk cache and the bazel-r2-cache remote cache.
 
 inputs:
   main-token:
@@ -33,11 +34,13 @@ runs:
   steps:
     # Bazel asks its disk cache first and the remote cache only for the rest.
     # GitHub keeps the disk cache, and only the job `checks` on main saves it,
-    # for the platform that it runs on. A release doesn't read it.
+    # for the platform that it runs on. A release doesn't read it, and neither
+    # does the job `choose`, which only queries and would unpack it for nothing.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
         runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+        github.job != 'choose' &&
         (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
