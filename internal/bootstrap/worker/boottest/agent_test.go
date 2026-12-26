@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -164,7 +165,10 @@ func TestAgentWorker(t *testing.T) {
 		var got workload.AgentResult
 
 		want, err := wants[i], item.Get(ctx, &got)
-		if err != nil || got.LaunchID != want.LaunchID || got.Worker != want.Worker ||
+		read, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
+
+		if err != nil || readErr != nil || !reflect.DeepEqual(read, got) ||
+			got.LaunchID != want.LaunchID || got.Worker != want.Worker ||
 			got.Stdout != want.Worker ||
 			got.Stderr != want.Prompt ||
 			got.WorkloadID != "workload-"+want.Worker ||
