@@ -111,7 +111,7 @@ curl -i --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.so
   http://localhost/api/v1/agent-launch-requests
 ```
 
-The response has the launch's ID, but the server doesn't return the run's result, so for now it's only in the history of the workflow `agent-launch/LAUNCH_ID`. See [the server's launch route](afakt-server-start.1.md#start-an-agent-launch) for the fields, their limits, and the answers. No `afakt` command starts a launch yet.
+The response has the launch's ID and, in its `Location` header, where to [read the run's result](afakt-server-start.1.md#read-the-result-of-a-launch) on the same socket. See [the server's launch route](afakt-server-start.1.md#start-an-agent-launch) for the fields, their limits, and the answers. No `afakt` command starts a launch yet.
 
 ### How long a launch can wait
 
