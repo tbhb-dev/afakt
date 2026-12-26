@@ -10,14 +10,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// VMProvider launches independently managed guests.
-type VMProvider interface {
-	Launch(ctx context.Context, spec workload.WorkloadSpec) (Guest, error)
-	// Discard destroys any guest of the spec's workload under spec.Owner, and
-	// boots none. It returns nil only once no such guest is running.
-	Discard(ctx context.Context, spec workload.WorkloadSpec) error
-}
-
 // Guest owns the resources of one launch until Shutdown or Kill returns.
 type Guest interface {
 	Health(ctx context.Context) error
