@@ -73,15 +73,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Wrangler
-        working-directory: .github/previews
+        working-directory: ci/previews
         run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Download Storybook
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: storybook-latest
-          path: .github/previews/storybook/site
+          path: ci/previews/storybook/site
       - name: Deploy and check the address
-        working-directory: .github/previews/storybook
+        working-directory: ci/previews/storybook
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

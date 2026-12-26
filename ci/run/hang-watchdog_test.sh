@@ -38,7 +38,7 @@ check() {
   : >"$TEST_TMPDIR/clients"
   # shellcheck disable=SC2016 # PowerShell expands these.
   CLIENT=$1 THREAD=$2 timeout 40 pwsh -NoProfile -Command \
-    '.github/hang-watchdog.ps1 -Minutes 5 -OutDir "$env:JAVA_HOME/out" -- test --config=ci; exit $LASTEXITCODE' \
+    'ci/run/hang-watchdog.ps1 -Minutes 5 -OutDir "$env:JAVA_HOME/out" -- test --config=ci; exit $LASTEXITCODE' \
     >"$TEST_TMPDIR/log" 2>&1 || got=$?
   clients=$(wc -l <"$TEST_TMPDIR/clients")
   echo "client $1, thread $2: status $got, clients $clients"

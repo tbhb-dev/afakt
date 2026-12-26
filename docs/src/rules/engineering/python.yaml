@@ -48,7 +48,7 @@ x-afakt-rules:
     reason: One broad rule set and one formatter remove style discussion from review.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` has nothing to report or to format in the Python files outside test data: in the changed ones on a pull request and in every one on `main`."
       - method: inspection
         shows: The `pyproject.toml` of each project with Python code, apart from the examples in `e2e/`, selects `ALL` for `ruff` and sets the line length to 88.
@@ -58,7 +58,7 @@ x-afakt-rules:
     reason: Python 3.14 and later defer annotation evaluation. The import adds noise and hides real forward references.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: Outside test data and the examples in `e2e/`, a Python file doesn't import `annotations` from `__future__`, because the `ruff` rule `TID251` refuses it.
   python-006:
     level: must
@@ -66,7 +66,7 @@ x-afakt-rules:
     reason: Small, shallow functions are easier to test and review.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: The `ruff` rule `C901` doesn't find a function with a `mccabe` complexity over 15 in the Python files, apart from test data and the examples in `e2e/`.
       - method: test
         program: "@afakt_rules//tools:complexipy_test"
@@ -122,7 +122,7 @@ x-afakt-rules:
     reason: A list of arguments prevents shell injection.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` doesn't find a literal `shell=True` (`S602` and `S604`), or a call that always starts a shell, such as `os.system` (`S605`)."
       - method: inspection
         shows: Each call that starts a program gets every argument by itself, such as in a list or a tuple, its `shell` argument is never a variable, and no code calls `asyncio.create_subprocess_shell`.

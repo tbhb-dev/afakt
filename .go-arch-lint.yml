@@ -104,6 +104,7 @@ components:
   domain_kblint_rules: {in: internal/domain/kblint/rules}
   domain_kbquery: {in: internal/domain/kbquery}
   domain_llmprofile: {in: internal/domain/llmprofile}
+  domain_network: {in: internal/domain/network}
   domain_port: {in: internal/domain/port}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
@@ -378,6 +379,7 @@ deps:
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
+  domain_network: {mayDependOn: [domain_network]}
   domain_port: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_workload]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
@@ -500,7 +502,7 @@ deps:
     canUse: [xsys]
   out_releaselist: {mayDependOn: [out_releaselist, s_testkit], canUse: [tuf]}
   out_registryhttp: {mayDependOn: [out_registryhttp, s_faults], canUse: [oci_registry]}
-  out_egress: {mayDependOn: [out_egress], canUse: [rapid]}
+  out_egress: {mayDependOn: [domain_network, out_egress], canUse: [rapid]}
   out_bundlefetch:
     mayDependOn: [out_bundlefetch, out_registryhttp, out_releaselist, out_vmimagetest, s_faults]
     canUse: [oci_registry]
@@ -677,8 +679,9 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [boot_watchdog, driver_service,  # Only a test runs the watchdog.
-                  domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles, app_secrets, config,
-                  in_httpapi, in_webhook, out_temporalserver, out_sqlite, out_postgres, out_nats, out_secretstore,
+                  domain_llmprofile, domain_network, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
+                  app_secrets, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite, out_postgres,
+                  out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
@@ -689,8 +692,9 @@ deps:
                   out_releasebundle, out_releasefeed, out_releaselist, s_atomicfile]
     canUse: [semver]
   boot_workload:
-    mayDependOn: [api_guest, domain_llmprofile, domain_port, in_guestconn, in_llmproxy, drv_files, drv_files_host,
-                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults,
+    mayDependOn: [api_guest, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
+                  drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
+                  supervisor, s_faults,
                   s_guestconn, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:

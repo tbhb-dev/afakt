@@ -4,7 +4,10 @@
 package capture_test
 
 import (
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,5 +30,24 @@ func TestLimit(t *testing.T) {
 
 	if kept.String() != "abcde" {
 		t.Errorf("kept %q", kept.String())
+	}
+}
+
+func TestLimitReportsAFailedWrite(t *testing.T) {
+	t.Parallel()
+
+	closed, err := os.Create(filepath.Join(t.TempDir(), "output"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = closed.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := io.WriteString(capture.Limit(closed, 5), "abc")
+	if n != 0 || !errors.Is(err, os.ErrClosed) {
+		t.Errorf("wrote %d to a closed file: %v", n, err)
 	}
 }

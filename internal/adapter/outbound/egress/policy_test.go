@@ -13,6 +13,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // Safety property: Check never allows an address that a rule refuses, in
@@ -28,8 +29,8 @@ var errList = errors.New("no interfaces")
 func fixed(networks ...string) func() ([]netip.Prefix, error) {
 	return func() ([]netip.Prefix, error) {
 		own := make([]netip.Prefix, 0, len(networks))
-		for _, network := range networks {
-			own = append(own, netip.MustParsePrefix(network))
+		for _, subnet := range networks {
+			own = append(own, netip.MustParsePrefix(subnet))
 		}
 
 		return own, nil
@@ -67,7 +68,7 @@ func deny(t *testing.T, policy *egress.Policy, addrs ...string) {
 
 		for _, form := range check {
 			err := policy.Check(netip.AddrPortFrom(netip.MustParseAddr(form), testPort))
-			if !errors.Is(err, egress.ErrDenied) {
+			if !errors.Is(err, network.ErrDenied) {
 				t.Errorf("Check(%s:%d) = %v, want ErrDenied", form, testPort, err)
 			}
 		}
@@ -151,7 +152,7 @@ func TestKinds(t *testing.T) {
 				netip.AddrPortFrom(netip.MustParseAddr(addr), testPort),
 			)
 
-			denied, ok := errors.AsType[*egress.DeniedError](err)
+			denied, ok := errors.AsType[*network.DeniedError](err)
 			if !ok || denied.Kind != test.kind {
 				t.Errorf("Check(%s) = %v, want the kind %q", addr, err, test.kind)
 			}
@@ -181,7 +182,7 @@ func TestInvalidAndZoned(t *testing.T) {
 	policy := egress.NewPolicy(fixed())
 
 	err := policy.Check(netip.AddrPort{})
-	if !errors.Is(err, egress.ErrDenied) {
+	if !errors.Is(err, network.ErrDenied) {
 		t.Errorf("Check(invalid) = %v, want ErrDenied", err)
 	}
 
@@ -239,7 +240,7 @@ func TestOwnNetworksFail(t *testing.T) {
 	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, errList })
 
 	err := policy.Check(netip.MustParseAddrPort(publicV4 + ":443"))
-	if !errors.Is(err, egress.ErrDenied) || !errors.Is(err, errList) {
+	if !errors.Is(err, network.ErrDenied) || !errors.Is(err, errList) {
 		t.Errorf("Check = %v, want ErrDenied and the error of own", err)
 	}
 }
@@ -260,7 +261,7 @@ func TestAllowedPrivateIPv6HasNoEffect(t *testing.T) {
 	policy := egress.NewPolicy(fixed(), target)
 
 	err := policy.Check(target)
-	if !errors.Is(err, egress.ErrDenied) {
+	if !errors.Is(err, network.ErrDenied) {
 		t.Errorf("Check(%s) = %v, want ErrDenied", target, err)
 	}
 }

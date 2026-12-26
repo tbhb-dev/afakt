@@ -10,7 +10,7 @@ exports_files(
     [
         "choose-jobs.sh",
     ],
-    visibility = ["//:__pkg__"],
+    visibility = ["//ci/workflows:__pkg__"],
 )
 
 sh_test(

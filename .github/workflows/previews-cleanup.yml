@@ -124,15 +124,15 @@ jobs:
       - name: Check the site's config
         id: check
         run: |
-          if [[ -f .github/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
+          if [[ -f ci/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
           echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
       - name: Install Wrangler
         if: steps.check.outputs.ready == 'true'
-        working-directory: .github/previews
+        working-directory: ci/previews
         run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Delete the pr-${{ env.PR }} Preview
         if: steps.check.outputs.ready == 'true'
-        working-directory: .github/previews/${{ matrix.site }}
+        working-directory: ci/previews/${{ matrix.site }}
         env:
           # Name each secret, so the runner gets that site's token alone.
           CLOUDFLARE_API_TOKEN: >-
@@ -186,4 +186,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ matrix.number }}
-        run: python3 -I .github/previews/comment.py "$PR_NUMBER"
+        run: python3 -I ci/previews/comment.py "$PR_NUMBER"

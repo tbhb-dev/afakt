@@ -28,7 +28,7 @@ jobs:
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Fuzz each target for a minute
-        run: timeout -k 30s 80m bash .github/fuzz.sh "$RUNNER_TEMP/fuzz"
+        run: timeout -k 30s 80m bash ci/run/fuzz.sh "$RUNNER_TEMP/fuzz"
       - name: Upload the inputs that failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

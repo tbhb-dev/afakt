@@ -12,7 +12,7 @@ set -euo pipefail
 mkdir -p "${1:?}"
 out=$(cd "$1" && pwd)
 shift
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 (($#)) || set -- '*_test.go' ':!vendor' ':!third_party'
 bazel=${BAZEL:-bazel}
 

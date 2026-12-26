@@ -84,6 +84,7 @@ func TestLinkedPrivateModes(t *testing.T) {
 
 	err := errors.Join(
 		os.Mkdir(dir, 0o750),
+		os.Chmod(dir, 0o750), // Mkdir subtracts the umask.
 		os.Symlink(dir, link),
 	)
 	if err != nil {

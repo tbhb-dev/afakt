@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // Run a failed case again with the seed from its output:
@@ -145,7 +146,7 @@ func TestLocalEgress(t *testing.T) {
 		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
 		conn, err := config.Dial(t.Context(), denied, 443)
 
-		if conn != nil || !errors.Is(err, egress.ErrDenied) {
+		if conn != nil || !errors.Is(err, network.ErrDenied) {
 			run.Fatalf("%s: got %v, %v", denied, conn, err)
 		}
 

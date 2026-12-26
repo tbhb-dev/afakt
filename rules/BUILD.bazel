@@ -144,7 +144,7 @@ repo_files(
 
 copy_file(
     name = "stage_conclusion",
-    src = "@@//:.github/actions/ci-conclusion/action.yml",
+    src = "@@//.github:actions/ci-conclusion/action.yml",
     out = ".github/actions/ci-conclusion/action.yml",
     visibility = ["//repo/tests:__pkg__"],
 )
