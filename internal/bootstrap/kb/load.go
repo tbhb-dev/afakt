@@ -8,9 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -23,9 +21,8 @@ import (
 )
 
 var (
-	errEmptyTree         = errors.New("no knowledge base pages or records in root")
-	errMissingPage       = errors.New("no knowledge base page")
-	errOutsideRepository = errors.New("path outside the repository")
+	errEmptyTree   = errors.New("no knowledge base pages or records in root")
+	errMissingPage = errors.New("no knowledge base page")
 )
 
 // Load checks the current repository view.
@@ -35,12 +32,12 @@ func Load(
 	ctx context.Context, dir, tree string, staged bool, pages []string,
 	changed func(page string) bool,
 ) (kblint.Report, *kb.Corpus, error) {
-	root, err := sourceRoot(ctx, dir, tree)
+	root, err := gitsnapshot.SourceRoot(ctx, dir, tree)
 	if err != nil {
 		return kblint.Report{}, nil, fmt.Errorf("load repository: %w", err)
 	}
 
-	pages, err = relativePages(root, dir, pages, true)
+	pages, err = gitsnapshot.RelativePaths(root, dir, pages, true)
 	if err != nil {
 		return kblint.Report{}, nil, err
 	}
@@ -64,30 +61,6 @@ func Load(
 
 	// Evaluating the rules takes no context, so report a cancellation during it here.
 	return report, now, errors.Join(err, ctx.Err())
-}
-
-func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
-	if tree == "" {
-		root, err := gitsnapshot.Root(ctx, dir)
-
-		return root, errors.Join(err)
-	}
-
-	if !filepath.IsAbs(tree) {
-		tree = filepath.Join(dir, tree)
-	}
-
-	absolute, err := filepath.Abs(tree)
-	if err != nil {
-		return "", fmt.Errorf("resolve root %q: %w", tree, err)
-	}
-
-	root, err := filepath.EvalSymlinks(absolute)
-	if err != nil {
-		return "", fmt.Errorf("resolve root %q: %w", tree, err)
-	}
-
-	return root, nil
 }
 
 type rawCorpus struct {
@@ -137,17 +110,9 @@ func failedRaw(err error) *rawCorpus {
 }
 
 func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCorpus {
-	open := gitsnapshot.OpenWorktree
-
-	if tree != "" {
-		open = gitsnapshot.OpenDir
-	} else if staged {
-		open = gitsnapshot.OpenIndex
-	}
-
-	snapshot, err := open(ctx, root)
+	snapshot, err := gitsnapshot.OpenCurrent(ctx, root, tree != "", staged)
 	if err != nil {
-		return failedRaw(fmt.Errorf("open current view: %w", err))
+		return failedRaw(err)
 	}
 
 	raw := readCorpus(ctx, snapshot)
@@ -156,55 +121,6 @@ func loadCurrentRaw(ctx context.Context, root, tree string, staged bool) *rawCor
 	}
 
 	return raw
-}
-
-// Worktree paths resolve symlinks. Commit paths use only path spelling.
-func relativePages(root, dir string, pages []string, resolveLinks bool) ([]string, error) {
-	names := make([]string, 0, len(pages))
-	for _, name := range pages {
-		absolute := name
-		if !filepath.IsAbs(name) {
-			absolute = filepath.Join(dir, name)
-		}
-
-		absolute, err := filepath.Abs(absolute)
-		if err != nil {
-			return nil, fmt.Errorf("resolve page %q: %w", name, err)
-		}
-
-		if resolveLinks {
-			absolute, err = resolvePage(absolute)
-		}
-
-		if err != nil {
-			return nil, fmt.Errorf("resolve page %q: %w", name, err)
-		}
-
-		relative, err := filepath.Rel(root, absolute)
-		if err != nil || relative == ".." ||
-			strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("%w: %q", errOutsideRepository, name)
-		}
-
-		names = append(names, filepath.ToSlash(relative))
-	}
-
-	return names, nil
-}
-
-// Resolve existing ancestors even when the named page was deleted.
-func resolvePage(name string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(name)
-	if !errors.Is(err, os.ErrNotExist) || filepath.Dir(name) == name {
-		return resolved, errors.Join(err)
-	}
-
-	parent, err := resolvePage(filepath.Dir(name))
-	if err != nil {
-		return "", err
-	}
-
-	return filepath.Join(parent, filepath.Base(name)), nil
 }
 
 func validateSelection(
@@ -226,7 +142,7 @@ func validateSelection(
 		if ancestor == nil {
 			var err error
 
-			ancestor, err = openAncestor(ctx, root)
+			ancestor, err = gitsnapshot.OpenAncestor(ctx, root)
 			if err != nil {
 				return fmt.Errorf("look up %q in ancestor: %w", name, err)
 			}
@@ -243,17 +159,6 @@ func validateSelection(
 	}
 
 	return nil
-}
-
-func openAncestor(ctx context.Context, root string) (*gitsnapshot.Snapshot, error) {
-	merge, err := gitsnapshot.MergeBase(ctx, root, "origin/main")
-	if err != nil {
-		return nil, fmt.Errorf("resolve ancestor: %w", err)
-	}
-
-	ancestor, err := gitsnapshot.OpenCommit(ctx, root, merge)
-
-	return ancestor, errors.Join(err)
 }
 
 func candidate(name string) bool {

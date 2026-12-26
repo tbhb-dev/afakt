@@ -24,13 +24,13 @@ const textsFile = "docs/src/records/texts.json"
 func Query(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error) {
 	var none kbquery.Answer
 
-	root, rootErr := sourceRoot(ctx, dir, tree)
+	root, rootErr := gitsnapshot.SourceRoot(ctx, dir, tree)
 	resolve := func(argument string) (string, error) {
 		if root == "" {
 			return argument, nil // The root is what's wrong, and not the argument.
 		}
 
-		names, err := relativePages(root, dir, []string{argument}, true)
+		names, err := gitsnapshot.RelativePaths(root, dir, []string{argument}, true)
 		if err != nil {
 			return "", err
 		}

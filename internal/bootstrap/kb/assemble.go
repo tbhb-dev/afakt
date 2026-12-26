@@ -19,9 +19,9 @@ func Assemble(ctx context.Context, dir, rev string, code, ids []string) (kbquery
 		return kbquery.Context{}, fmt.Errorf("load repository: %w", err)
 	}
 
-	dir, err = sourceRoot(ctx, dir, ".")
+	dir, err = gitsnapshot.SourceRoot(ctx, dir, ".")
 	if err == nil {
-		code, err = relativePages(root, dir, code, false)
+		code, err = gitsnapshot.RelativePaths(root, dir, code, false)
 	}
 
 	if err != nil {
