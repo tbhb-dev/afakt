@@ -20,7 +20,13 @@ load("//docs:sidebar.bzl", "sidebar_configs")
 
 repo_files()
 
-# Every file, because a page can name any code.
+# Every file, because a page can name any code. A pull request needs a very good
+# reason to check everything. Whoever moves code sees the page that still names
+# the old place, and corrects it in the same change. On main alone, it would fail
+# after the merge, for somebody else. At 42b66c7d5, the test took 3.5 seconds in
+# the CI job "Build and test", which took 13 minutes. //:vale_test and
+# //:cspell_test read every file too, with 122 and 42 seconds. A pull request
+# that changes neither the docs nor af now runs this test as well.
 tree_check_test(
     name = "kb_check_test",
     size = "small",
