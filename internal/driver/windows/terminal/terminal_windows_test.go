@@ -137,27 +137,27 @@ func TestErrorsAndSurrogates(t *testing.T) {
 
 func TestConsoleLiveness(t *testing.T) {
 	t.Parallel()
+	const wait = 150 * time.Millisecond
 	buf := make([]byte, 32)
 	focus := inputRecord{eventType: focusEventType}
 	up := inputRecord{eventType: windows.KEY_EVENT, char: 'z'}
+	mixed := []inputRecord{focus, up, keyDown('a'), keyDown(0xD83D), keyDown(0xDE00)}
 	cases := []struct {
-		name  string
 		waits []time.Duration
 		recs  []inputRecord
 		want  string
 	}{
-		{"focus only", []time.Duration{150 * time.Millisecond}, []inputRecord{focus}, ""},
-		{"no input", []time.Duration{100 * time.Millisecond}, nil, ""},
-		{"mixed input", []time.Duration{150 * time.Millisecond}, []inputRecord{focus, up, keyDown('a'), keyDown(0xD83D), keyDown(0xDE00)}, "a😀"},
-		{"lone high", []time.Duration{150 * time.Millisecond, pairWait}, []inputRecord{keyDown(0xD83D)}, "\uFFFD"},
+		{[]time.Duration{wait}, []inputRecord{focus}, ""},
+		{[]time.Duration{100 * time.Millisecond}, nil, ""},
+		{[]time.Duration{wait}, mixed, "a😀"},
+		{[]time.Duration{wait, pairWait}, []inputRecord{keyDown(0xD83D)}, "\uFFFD"},
 	}
 	if os.Getenv(childEnv) != "1" {
 		for _, tc := range cases {
 			api, _, waits := fakeAPI(tc.recs, nil, 0)
-			var saved uint16
-			n, err := api.read(tc.waits[0], buf, &saved)
+			n, err := api.read(tc.waits[0], buf, new(uint16))
 			if err != nil || string(buf[:n]) != tc.want || !slices.Equal(*waits, tc.waits) {
-				t.Fatalf("%s: read() = (%q, %v), waits = %v, want %q and %v", tc.name, buf[:n], err, *waits, tc.want, tc.waits)
+				t.Fatalf("read() = (%q, %v), waits %v, case %+v", buf[:n], err, *waits, tc)
 			}
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -193,7 +193,7 @@ func TestConsoleLiveness(t *testing.T) {
 		}
 		n, readErr := Read(int(h), tc.waits[0], buf)
 		if readErr != nil || string(buf[:n]) != tc.want {
-			t.Fatalf("%s: Read() = (%q, %v), want %q", tc.name, buf[:n], readErr, tc.want)
+			t.Fatalf("Read() = (%q, %v), want %q", buf[:n], readErr, tc.want)
 		}
 	}
 }
