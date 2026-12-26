@@ -5,7 +5,7 @@ load("//design:project.bzl", "site_files")
 # gazelle:resolve js @afakt/tokens //design/packages/tokens
 # gazelle:resolve js @afakt/ui //design/packages/ui
 # gazelle:js_validate_import_statements error
-# gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
+# gazelle:js_test_files {dirname}_tests **/*.stories.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
 # gazelle:exclude agent-use
 # gazelle:exclude testdata
@@ -24,18 +24,6 @@ repo_files(exclude = ["testdata/**"])
 exports_files(["package.json"])
 
 site_files()
-
-js_library(
-    name = "runner",
-    srcs = ["run-tests.mjs"],
-    visibility = [":__subpackages__"],
-)
-
-js_library(
-    name = "test_support",
-    srcs = ["package.json"],
-    visibility = [":__subpackages__"],
-)
 
 npm_link_all_packages(name = "node_modules")
 
