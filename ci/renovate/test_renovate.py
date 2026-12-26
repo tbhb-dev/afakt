@@ -349,7 +349,9 @@ def test_validator_pin() -> None:
         if "renovatebot/renovate" in m["matchStrings"][0]
     ]
     pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
-    (image,) = re.findall(pattern, Path("renovate_validator_test.sh").read_text())
+    (image,) = re.findall(
+        pattern, Path("ci/renovate/renovate_validator_test.sh").read_text()
+    )
     assert re.search("^sha256:[a-f0-9]{64}$", image[2])
 
 
@@ -377,9 +379,9 @@ def test_workflow_allowlist() -> None:
 def test_workflow_image_matches_validator() -> None:
     pattern = r"ghcr\.io/renovatebot/renovate:[0-9.]+@sha256:[a-f0-9]{64}"
     (image,) = re.findall(pattern, WORKFLOW)
-    assert re.findall(pattern, Path("renovate_validator_test.sh").read_text()) == [
-        image
-    ]
+    assert re.findall(
+        pattern, Path("ci/renovate/renovate_validator_test.sh").read_text()
+    ) == [image]
 
 
 def test_workflow_dry_run_and_scope() -> None:

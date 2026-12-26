@@ -68,7 +68,7 @@ Each job lints a quarter of the packages, and `conclusion` needs all four. `Buil
 To check only your changed packages, run this command:
 
 ```sh
-bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash ci/select/lint-packages.sh origin/main)"
 ```
 
 ## Count the size of a package

@@ -51,10 +51,10 @@ jobs:
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
-          .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
+          ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
-          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
+          ci/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.
@@ -62,8 +62,8 @@ jobs:
           layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
           crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
-          openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
-          PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign \
+          openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \
             "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/vz-inputs/arm64.tar"
       - name: Upload the guest inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

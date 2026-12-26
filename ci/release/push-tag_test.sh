@@ -5,7 +5,7 @@
 # Checks push-tag.sh against a real remote, with a stand-in git whose push fails.
 set -euo pipefail
 
-script="$PWD/.github/release/push-tag.sh"
+script="$PWD/ci/release/push-tag.sh"
 dir=$(mktemp -d "${TEST_TMPDIR:?}/push-tag.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 real=$(command -v git)

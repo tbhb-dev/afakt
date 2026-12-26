@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(".github/release").resolve()))
+sys.path.insert(0, str(Path("ci/release").resolve()))
 
 import prune  # noqa: F401  # coverage measures the module by this name
 
@@ -67,7 +67,7 @@ def run(
 
     monkeypatch.setattr(subprocess, "check_output", github)
     monkeypatch.setattr(sys, "argv", ["prune.py", *args])
-    runpy.run_path(".github/release/prune.py", run_name="__main__")
+    runpy.run_path("ci/release/prune.py", run_name="__main__")
     return deleted
 
 

@@ -25,13 +25,13 @@ expect() {
   git clean -qfd
 }
 
-mkdir -p a b/testdata api rules/go/private vendor/dep .github
+mkdir -p a b/testdata api rules/go/private vendor/dep ci/select
 touch a/BUILD.bazel a/a.go b/BUILD.bazel b/b.go b/testdata/x \
   api/BUILD.bazel api/defs.bzl \
   BUILD.bazel .bazelrc .golangci.yml lint.bzl files.bzl go.sum \
   rules/go/private/tools.bzl vendor/BUILD.bazel vendor/modules.txt \
   vendor/dep/BUILD.bazel vendor/dep/.golangci.yml \
-  .github/lint-packages.sh
+  ci/select/lint-packages.sh
 printf '%s\n' \
   'module example.com/repo' \
   '' \
@@ -93,7 +93,7 @@ for file in \
   lint.bzl:all \
   files.bzl:all \
   rules/go/private/tools.bzl:all \
-  .github/lint-packages.sh:all; do
+  ci/select/lint-packages.sh:all; do
   echo >>"${file%%:*}"
   expect "${file#*:}" HEAD
 done
