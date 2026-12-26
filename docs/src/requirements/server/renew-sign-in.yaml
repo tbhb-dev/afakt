@@ -35,3 +35,15 @@ x-afakt-verification:
     method: test
     level: part
     shows: The provider refuses to renew the sign-in. The server says that the profile needs a new one.
+  no-network:
+    method: test
+    level: part
+    shows: The computer has no network for an hour, and the sign-in ends during that time. Once the network is back, a model request works, and nobody signs in again.
+  long-stop:
+    method: test
+    level: part
+    shows: The server is off for two weeks. The short part of the sign-in has ended by then, and the provider still renews it. After the start, a model request works, and nobody signs in again.
+  not-due-yet:
+    method: test
+    level: part
+    shows: The provider's tool runs and decides that the sign-in doesn't need a renewal yet. Model requests still work, the server doesn't report a failure, and a later try renews the sign-in.
