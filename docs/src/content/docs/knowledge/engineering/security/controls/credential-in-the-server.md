@@ -97,6 +97,8 @@ A request goes to a fixed host for the profile's provider, whatever host it name
 
 Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
+When an agy sign-in needs renewal, the server runs the installed `agy` in a private temporary home. `agy` sets up its own connections to Google. On a Mac, the server requires Google's signature on the tool. The server admits only one renewal per secret while it holds the database lock. Workloads keep using the placeholder during renewal.
+
 ## Requirements
 
 | What must be true | Tests |

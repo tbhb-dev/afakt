@@ -79,8 +79,7 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 		// The version before stays until the next release, as a way back by hand.
 		return current, u.save(Record{}, nil) //nolint:exhaustruct_v5 // Nothing to add.
 	case before.Release == release.Version() && u.waits(before):
-		//nolint:gosmopolitan // A person reads it.
-		until := before.RetryAt.Local().Format(time.TimeOnly)
+		until := before.RetryAt.Local().Format(time.RFC3339)
 
 		return "", fmt.Errorf(`update: %w until %s ("afaktup install" tries now): %s`,
 			ErrWaiting, until, before.Error)
@@ -131,6 +130,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 	}
 
 	wait := min(firstWait<<min(failed.Failures, doublings), lastWait)
+	repair := failed.Failures == 1
 	failed.Failures++
 	failed.RetryAt = u.Now().UTC().Add(wait)
 
@@ -138,7 +138,7 @@ func (u Updater) try(ctx context.Context, release Release, before Record) (strin
 
 	err := u.save(failed, errUnfinished)
 	if err == nil {
-		current, err = u.apply(ctx, release, false)
+		current, err = u.apply(ctx, release, repair)
 	}
 
 	switch {

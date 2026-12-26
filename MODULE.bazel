@@ -60,6 +60,12 @@ local_path_override(
     path = "rules/go",
 )
 
+bazel_dep(name = "afakt_rules_design", version = "0.0.0")
+local_path_override(
+    module_name = "afakt_rules_design",
+    path = "rules/design",
+)
+
 bazel_dep(name = "afakt_rules_playwright", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_playwright",
@@ -360,4 +366,4 @@ use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8
 
 include("//images/base-alpine:base.MODULE.bazel")
 include("//images/base-ubuntu:base.MODULE.bazel")
-include("//images/workload-alpine:agents.MODULE.bazel")
+include("//images/workload-agents:agents.MODULE.bazel")

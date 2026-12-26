@@ -23,16 +23,16 @@ case "$*" in
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
-  //internal/adapter/outbound/cloudhypervisor:{vm,vm_test}.go ;;
+  //internal/driver/linux/cloudhypervisor:{vm,vm_test}.go ;;
 *//images/vm-base:amd64*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
 *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
 *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
-*hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
-*boottest_test*) printf '%s\n' //internal/adapter/outbound/vmsandbox:launcher.go \
+*hostile_test*) echo //internal/driver/linux/vmsandbox:launcher.go ;;
+*boottest_test*) printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
   //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-  //internal/adapter/outbound/vmimage:images.txt ;;
+  //internal/adapter/outbound/vmimage:{,hyperv/}images.txt ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -83,19 +83,20 @@ change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
 change .github/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
-change internal/adapter/outbound/cloudhypervisor/vm.go kernel gazelle
-change internal/adapter/outbound/cloudhypervisor/vm_test.go kernel gazelle
+change internal/driver/linux/cloudhypervisor/vm.go kernel gazelle
+change internal/driver/linux/cloudhypervisor/vm_test.go kernel gazelle
 # A test beside the image that isn't in it.
 change images/vm-base/containerd_osv_test.go gazelle
-change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
+change internal/driver/linux/vmsandbox/launcher.go hostile boot gazelle
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change internal/adapter/outbound/vmimage/images.txt boot vm_pins
+change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
 change .github/release/vm-images.sh binary vm_pins
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
 change .github/release/prune.py binary
-# The image with the agents, its base, and the program in the base.
-change images/workload-alpine/version_test.sh agents
+# The image with the agents, the bases that its job tests, and their af program.
+change images/workload-agents/version_test.sh agents
 change images/base-alpine/rootfs.sh agents
 change images/af/version_test.sh agents
 change cmd/af/main.go binary agents gazelle

@@ -36,8 +36,9 @@ const (
 	// onTrial is set for a program that Try runs.
 	onTrial = "AFAKTUP_TRIAL"
 
-	trialLimit = time.Minute
-	pipeDelay  = time.Second // For output that a process outside the group keeps open.
+	trialLimit       = time.Minute
+	pipeDelay        = time.Second // For output that a process outside the group keeps open.
+	trialStderrLimit = 200
 )
 
 var (
@@ -229,7 +230,7 @@ func Try(ctx context.Context, env []string, path string, args ...string) (string
 	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // The caller's program.
 
 	command.Env = append(slices.Clone(env), onTrial+"=1")
-	command.Stdout, command.Stderr = &stdout, &stderr
+	command.Stdout, command.Stderr = &stdout, files.Limit(&stderr, trialStderrLimit)
 	command.WaitDelay = pipeDelay
 	process.Group(command)
 
@@ -244,7 +245,7 @@ func Try(ctx context.Context, env []string, path string, args ...string) (string
 
 	reason := strings.TrimSpace(stderr.String())
 	if reason != "" {
-		err = fmt.Errorf("%w: %s", err, reason)
+		err = fmt.Errorf("%w: %q", err, reason)
 	}
 
 	return stdout.String(), fmt.Errorf("try %s: %w", path, err)

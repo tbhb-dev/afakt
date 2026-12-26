@@ -67,7 +67,9 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # No --action_env and no pure mode: either one would change the keys.
+      # It takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
       - name: Build the Go packages and tests
+        timeout-minutes: 15
         run: |
           bazel query --config=ci --output=label \
             'kind("go_(library|binary|test) rule", //...) except attr(tags, manual, //...)' \

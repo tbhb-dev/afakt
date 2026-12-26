@@ -24,25 +24,26 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
-- **Root module:** this is the only one that the targets in the root `BUILD.bazel` read. Two of them are `//:golangci_lint_test` and `//:go_arch_lint_test`.
-- **Rules module:** it has its own checks, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`. They turn on fewer linters and formatters, and there's no architecture check. Where one of them checks a rule, the rule names it too. For the rest, the rule says what to look at.
+- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//:crypto_imports_test` read `rules/go` too.
+- **Rules module:** it has its own test targets, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`, and a copy of the root's `.golangci.yml`. New packages join these targets by themselves. The [exception in the rules for Go](../../../../../rules/engineering/go.yaml) names the older files that may keep their present form.
 
-`//:nogo` isn't a test. Its analyzers run whenever Bazel compiles a package of the root module, and a finding fails the build.
+`//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
-## Check the rules module by hand
+## Change the rules module
 
-CI doesn't run these commands. Run them in `rules/go` after a change there. The first prints what's missing in a `BUILD.bazel` file. The last one runs linters from the root's `.golangci.yml`, so compare its list with the one on `main`:
+In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
+
+After a change to `.golangci.yml`, copy it to the rules module, or `//:rules_go_golangci_config_test` fails:
 
 ```sh
-bazelisk run //:gazelle -- -mode=diff
-bazelisk run @rules_go//go -- mod download
-bazelisk run --run_in_cwd //private:golangci_fmt_tool -- fmt --diff --no-config --enable goimports private tools
-bazelisk run --run_in_cwd //private:golangci_fmt_tool -- run --config ../../.golangci.yml \
-  --max-issues-per-linter 0 --max-same-issues 0 \
-  --enable-only bodyclose,cyclop,err113,errorlint,funlen,gocognit,gosec,noctx,wrapcheck ./...
+cp .golangci.yml rules/go/.golangci.yml
 ```
 
-`tests/self/BUILD.bazel` lists the targets and files that the module's own checks read. Add each new package and test there, because no check notices a missing one.
+After a change to the imports or files of a package, run Gazelle on the rules module from the root:
+
+```sh
+bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules/go"
+```
 
 ## Lint only your changed packages
 
@@ -73,6 +74,10 @@ bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGE
 ## Count the size of a package
 
 [`go-010`](../../../../../rules/engineering/go.yaml#go-010) limits a package's lines and exported names. Count the lines that contain code, without tests, and the exported names at package level. A package that's already over a limit may not grow, so compare it with `main`: the same count or a lower one is fine.
+
+## Handle a lint exception
+
+Fix the code before you switch off a check. Because the repository total can't rise, a new exception replaces an old one and includes the rule identifier alongside a unique 5-to-12-word reason on the same line, while any rule that doesn't fit this repository belongs in a separate pull request that updates its setting.
 
 ## Findings in a dependency
 

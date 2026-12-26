@@ -129,6 +129,7 @@ repo_files(
     exclude_subpackages = [
         "testdata",
         "astro/**",
+        "design/**",
         "diagrams/d2/**",
         "diagrams/structurizr/**",
         "e2e/**",
@@ -350,6 +351,7 @@ FORMAT_EXCLUDE = [
     "repo/baseline/seed/*",
     "*/testdata/*",
     "astro/*",
+    "design/*",
     "diagrams/d2/*",
     "diagrams/structurizr/*",
     "go/*",
@@ -384,6 +386,7 @@ repo_layout_test(
     top_level_dirs = [
         "agent_use",
         "astro",
+        "design",
         "diagrams",
         "docs",
         "e2e",
