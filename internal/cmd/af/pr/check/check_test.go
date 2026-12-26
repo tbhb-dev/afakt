@@ -169,8 +169,6 @@ func TestCheck(t *testing.T) {
 }
 
 // With //... as its universe, the query downloads tools for every platform.
-//
-//nolint:paralleltest // Chdir sets the folder.
 func TestTestsQuery(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -179,8 +177,11 @@ func TestTestsQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	//nolint:exhaustruct_v5 // The changed Go files alone matter here.
-	got, err := run(t, scenario{diff: goFile})
+	var test scenario
+
+	test.diff = goFile
+
+	got, err := run(t, test)
 	if err != nil {
 		t.Fatal(err)
 	}
