@@ -111,13 +111,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: If the code stops a process with work in it because of a fault, the page of that fault argues why going on would do more harm.
-  fault-handling-013:
-    level: must
-    rule: Once the server has a fault manager (tbhb-dev/afakt#1081), get a permit from it before starting new work, unless the code runs without a server.
-    reason: A restriction takes effect everywhere.
-    verification:
-      - method: inspection
-        shows: Once the server has a fault manager, the code gets a permit from it before the first step of new work, such as a workload or an agent launch, unless it runs without a server.
   fault-handling-014:
     level: must
     rule: Add a test that causes the fault, and checks the report and the state after the limit.
@@ -125,13 +118,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `x-afakt-tests` list on the fault's page has a test that brings the condition about, and its assertions look at the report and at what's left once the tries run out.
-  fault-handling-015:
-    level: must
-    rule: Once the process has a [runner for detectors](../../content/docs/knowledge/engineering/architecture/fdir/detectors.md#the-runner), check for a fault that code paths don't run into with a detector there, and change nothing in its check.
-    reason: All detectors count, wait, and report in the same way.
-    verification:
-      - method: inspection
-        shows: Once the process has a runner for detectors, a fault that no ordinary call would run into has a `Detector` there, and its `Check` method only reads.
   fault-handling-016:
     level: must
     rule: Treat missing or old data as unknown, and never as healthy.
@@ -207,6 +193,9 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each channel receive, lock, polling loop, and single sleep ends after a set time, and a constant string beside it, such as `guest to answer`, says what's missing.
+x-afakt-retired-rules:
+  - fault-handling-013
+  - fault-handling-015
 x-afakt-relations:
   explained-by:
     - ../../content/docs/knowledge/engineering/guides/fault-handling.md
