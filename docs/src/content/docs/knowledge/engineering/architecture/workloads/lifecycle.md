@@ -15,6 +15,14 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
+x-afakt-paths:
+  - internal/domain/workload/
+  - internal/workflow/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/worker/second-start.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

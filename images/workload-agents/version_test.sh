@@ -20,6 +20,23 @@ tag=version-test:$BASHPID
   def blob: "blobs/sha256/" + (.digest | split(":")[1]);
   [{Config: (.config | blob), RepoTags: [$tag], Layers: [.layers[] | blob]}]
 ' "$blobs/${digest#sha256:}" >"$TEST_TMPDIR/manifest.json"
+
+# Some unpackers give implicit parent directories default ownership and mode.
+layers=$("$jq" -er '.[0].Layers[]' "$TEST_TMPDIR/manifest.json")
+for layer in $layers; do
+  tar -tf "$image/$layer" | awk -v layer="$layer" '
+    { sub(/^(\.\/)+/, ""); sub(/\/$/, "") }
+    $0 == "home/ubuntu" { home = 1 }
+    /^home\/ubuntu\// { child = 1 }
+    END {
+      if (child && !home) {
+        print layer ": missing home/ubuntu directory entry" > "/dev/stderr"
+        exit 1
+      }
+    }
+  '
+done
+
 tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.json
 docker load -i "$TEST_TMPDIR/image.tar"
 trap 'docker image rm "$tag" >/dev/null' EXIT

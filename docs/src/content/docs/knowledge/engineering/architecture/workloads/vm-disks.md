@@ -15,6 +15,17 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
+x-afakt-paths:
+  - internal/adapter/outbound/cow/
+  - internal/driver/linux/files/
+  - internal/driver/windows/files/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
