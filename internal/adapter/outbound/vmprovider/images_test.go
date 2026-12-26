@@ -677,11 +677,15 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 	reg := newFixtureRegistry(t)
 	manifest, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	newer, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
 	tagRef := reg.Host() + "/custom/debian:stable"
 	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
-	reg.Tag("custom/debian", "stable", manifest)
+	reg.Tag("custom/debian", "stable", newer)
+	reg.Tag("custom/debian", "latest", newer)
 
-	for _, ref := range []string{tagRef, digestRef} {
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
+	} {
 		plan := reg.plan()
 		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
@@ -693,7 +697,7 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 		ready, err := plan.finished(dir)
 
-		want := strings.Split(ref, "@")[0] + "@" + manifest.Digest.String()
+		want := strings.Split(ref, "@")[0] + "@" + digest
 		if err != nil || ready.Spec.ImageRef != want {
 			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
 		}
