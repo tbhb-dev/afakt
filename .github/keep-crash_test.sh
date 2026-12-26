@@ -13,7 +13,7 @@ crash=$RUNNER_TEMP/bazel-hang/crash
 mkdir -p "$server" "$RUNNER_TEMP" "$SYSTEM_REPORTS" "$HOME/Library/Logs/DiagnosticReports" \
   "$TEST_TMPDIR/bin"
 for name in vm_stat sysctl log lsof; do
-  printf '#!/bin/sh\necho "%s says"\n' "$name" >"$TEST_TMPDIR/bin/$name"
+  printf '#!/bin/sh\necho "%s says $*"\n' "$name" >"$TEST_TMPDIR/bin/$name"
   chmod +x "$TEST_TMPDIR/bin/$name"
 done
 
@@ -39,6 +39,8 @@ for ((i = 0; i < 100; i++)); do
 done
 grep -qE '^ *[0-9]+$' "$RUNNER_TEMP/server-memory.log" || fail "no memory of the server"
 grep -q "lsof says" "$RUNNER_TEMP/server-memory.log" || fail "no connection of the client"
+grep -q "sysctl says .*kern.ipc.nmbclusters" "$RUNNER_TEMP/server-memory.log" ||
+  fail "no limit of the network buffers"
 
 "$script" save
 [[ ! -e $crash ]] || fail "saved something while the server runs"

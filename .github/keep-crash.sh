@@ -27,13 +27,14 @@ watch)
   while sleep "${INTERVAL:-10}"; do
     date -u +%FT%TZ
     vm_stat
-    sysctl vm.swapusage
+    sysctl vm.swapusage kern.ipc.nmbclusters
     # The server's own memory, in KiB. It isn't there before the first command.
     pid=$(cat "$server/server.pid.txt" 2>/dev/null) && ps -o rss= -p "$pid" || true
     # Both ends of the connection between Bazel's client and its server. QR counts
     # the bytes that a process hasn't read, and QS those that wait to be sent.
     lsof -nP -w -a -c bazel -c java -iTCP@127.0.0.1 -iTCP@'[::1]' -Tqs || true
-    # Did the system run out of buffers for its connections?
+    # Did the system run out of buffers for its connections? The limit is above, in
+    # nmbclusters. The denied requests count from the start of the system.
     netstat -m | grep -E 'in use|denied|delayed' || true
   done >"$memory" 2>&1
   ;;
