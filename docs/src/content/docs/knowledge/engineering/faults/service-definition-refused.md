@@ -36,7 +36,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-`afaktup service enable updater` writes a per-user service definition and registers it with the system's service manager. On a Mac, that file is `~/Library/LaunchAgents/dev.afakt.updater.plist`, registered through `launchctl`.
+`afaktup service enable updater` writes a per-user service definition and registers it with the system's service manager. On a Mac, that file is `~/Library/LaunchAgents/dev.afakt.updater.plist`, registered through `launchctl`. `afaktup service disable updater` unloads the job and deletes the file.
 
 ## Effect
 
@@ -48,7 +48,7 @@ Unattended updates aren't enabled, or `afaktup service disable updater` stops wi
 - On a Mac, the command path contains a control character, which `launchd` would cut off.
 - On a Mac, `launchctl bootstrap` or `launchctl print` exits with a status other than 113 (unknown job) or 125 (not signed in at the screen).
 
-The probability is a guess, read from the code. On Linux and Windows, `afaktup service enable updater` fails because those service drivers aren't connected yet.
+The probability is a guess, read from the code. On Linux and Windows, both commands fail because those service drivers aren't connected yet.
 
 ## Prevention
 
@@ -60,7 +60,11 @@ The probability is a guess, read from the code. On Linux and Windows, `afaktup s
 | --- | --- |
 | Foreign definition file | Path followed by `afaktup didn't write this file, so it stays: delete it first` |
 | Control character in a Mac command path | `a command argument has a control character` |
-| `launchctl` refuses to load or inspect the job | Starts with `error: failure: enable the updater: enable updater:` followed by the `launchctl` command, exit status, and output |
+| `enable`: `launchctl` refuses to load the job | Starts with `error: failure: enable updater: /bin/launchctl bootstrap` |
+| `enable`: `launchctl` refuses to inspect the job | Starts with `error: failure: enable updater: /bin/launchctl print` |
+| `disable`: `launchctl` refuses to inspect the job | Starts with `error: failure: disable updater: /bin/launchctl print` |
+
+The `launchctl` messages go on with the arguments, the exit status, and the output.
 
 ## Handling
 
@@ -70,9 +74,9 @@ If the definition lacks its marker line, `afaktup` leaves the file untouched and
 
 ### What to do
 
-- If the file isn't `afaktup`'s, inspect it, move or delete it, and run `afaktup service enable updater` (or `disable updater`) again.
+- If the file isn't `afaktup`'s, inspect it, move or delete it, and repeat the command that failed: `afaktup service enable updater` or `afaktup service disable updater`.
 - If the path contains a control character on a Mac, install `afakt` under a home directory path without control characters.
-- If `launchctl` refused the job, read the message after `launchctl bootstrap`, fix the cause, and run `afaktup service enable updater` again. If no user holds a screen session, see [The user isn't signed in at the Mac's screen](user-not-signed-in.md).
+- If `launchctl` refused, read the end of the message, fix the cause, and repeat the command that failed: `afaktup service enable updater` or `afaktup service disable updater`. If no user holds a screen session, see [The user isn't signed in at the Mac's screen](user-not-signed-in.md).
 
 ### Not built yet
 

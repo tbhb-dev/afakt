@@ -29,6 +29,8 @@ afaktup service enable updater
 
 Registers a per-user scheduled job named `updater` that runs [`afaktup update`](afaktup-update.1.md) at once and every five minutes afterwards. Run [`afaktup install`](afaktup-install.1.md) first.
 
+It refuses if `afakt` or `afaktup` is missing.
+
 The job invokes the `afaktup` executable through the installation's stable `updater` link. The scheduled definition never changes across updates. There's no `--now` option: enabling always starts the job at once, where the user session allows it.
 
 The command prints nothing on standard output. If the system's service manager returns a note (for example, when no user holds a screen session on a Mac), that note goes to standard error.

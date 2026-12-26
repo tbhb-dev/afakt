@@ -27,9 +27,11 @@ afaktup service disable updater
 
 ## Description
 
-Stops the per-user `updater` scheduled job and removes its definition file. It succeeds if no definition exists.
+Stops the per-user `updater` scheduled job and removes its definition file.
 
-On a Mac, `disable` unloads the LaunchAgent and removes `~/Library/LaunchAgents/dev.afakt.updater.plist`. It refuses to delete a file that `afaktup` didn't write. On Linux and Windows, this command isn't supported yet and fails with an error.
+On a Mac, `disable` unloads the LaunchAgent and removes `~/Library/LaunchAgents/dev.afakt.updater.plist`. It succeeds if no definition exists. It refuses to delete a file that `afaktup` didn't write.
+
+Linux and Windows aren't supported yet. There the command fails, also if no definition exists.
 
 The command prints nothing on standard output or standard error on success.
 

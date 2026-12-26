@@ -29,7 +29,7 @@ afaktup service COMMAND [ARGUMENT...]
 
 Turns unattended updates for the current user's afakt installation on or off. Without a subcommand, `afaktup service` prints its help and exits with status 0.
 
-Today only macOS has an active service manager driver. On Linux and Windows, enabling or disabling the updater reports that `afaktup` can't run by itself on this system yet.
+Today only macOS has an active service manager driver. On Linux and Windows, both commands fail, because `afaktup` can't run by itself there yet. `enable` checks the installation first. Without one, it reports on every system that `afakt` isn't installed.
 
 ## Commands
 

@@ -7,7 +7,7 @@ sidebar:
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
