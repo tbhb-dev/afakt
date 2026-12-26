@@ -15,6 +15,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
+	sdklog "go.temporal.io/sdk/log"
+
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
@@ -91,6 +93,7 @@ func runNamed(
 	var dialOpts client.Options
 
 	dialOpts.HostPort, dialOpts.Namespace = cfg.TemporalAddress, cfg.TemporalNamespace
+	dialOpts.Logger = sdklog.NewStructuredLogger(log) // The library writes plain text otherwise.
 
 	conn, err := deps.dial(ctx, dialOpts)
 	if err != nil {

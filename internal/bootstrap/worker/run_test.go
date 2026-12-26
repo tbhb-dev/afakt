@@ -207,7 +207,7 @@ func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 	}
 
 	if probe.sum != cmp.Or(ver, "dev") || probe.dial.HostPort != "127.0.0.1:7233" ||
-		probe.dial.Namespace != "ns" {
+		probe.dial.Namespace != "ns" || probe.dial.Logger == nil {
 		trial.Fatalf("%s: sum=%q dial=%+v", name, probe.sum, probe.dial)
 	}
 
