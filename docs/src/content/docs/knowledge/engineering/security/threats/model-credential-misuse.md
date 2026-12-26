@@ -29,7 +29,7 @@ x-afakt-relations:
 
 ## Attack
 
-This needs an LLM profile. A program in a workload sends model requests without end, or uses the user's account at the provider for something else. With Codex, that can be the settings and plugins of the ChatGPT account. An agent in a loop does the same without an attacker.
+This needs an LLM profile. A program in a workload sends model requests without end, or uses the user's account at the provider for something else. With Codex, that can be the settings and plugins of the ChatGPT account. With `agy`, it can read the details of the Google Account, such as the email address. An agent in a loop does the same without an attacker.
 
 Hostile code or another account on the Mac can also try to get the credential, to use it from anywhere.
 

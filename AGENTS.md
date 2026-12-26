@@ -62,6 +62,7 @@ Keep credentials and private infrastructure details out of this public repositor
 - Find pages and records by type, status, tag, ID, folder, relation, or missing field with `bazelisk run //cmd/af -- kb query type:Policy`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
+- Test a changed package with `bazelisk test --config=cover //PACKAGE:all`. `af pr check` reuses its result.
 - Check a branch before pushing with `bazelisk run //cmd/af -- pr check`. The `pre-push` hook runs it without the two slow Go linters.
 
 ## Changes

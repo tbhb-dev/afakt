@@ -157,7 +157,9 @@ func (a ResourceWorkloads) ensure(
 //nolint:ireturn // The provider returns the guest port.
 func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) (port.Guest, error) {
 	guest, err := a.Provider.Launch(ctx, item.Spec)
-	if errors.Is(err, workload.ErrUnsupported) || errors.Is(err, os.ErrExist) {
+	// The image stage has its own tries, so another attempt would repeat its downloads.
+	if errors.Is(err, workload.ErrUnsupported) || errors.Is(err, workload.ErrImage) ||
+		errors.Is(err, os.ErrExist) {
 		return nil, final(err)
 	}
 
