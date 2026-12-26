@@ -16,6 +16,8 @@ generated:
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 x-afakt-paths:
+  - internal/adapter/outbound/secretprovider/agylogin/
+  - internal/adapter/outbound/secretprovider/codexlogin/
   - internal/app/secrets/creator.go
 x-afakt-relations:
   describes:
