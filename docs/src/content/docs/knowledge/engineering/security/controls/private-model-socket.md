@@ -55,6 +55,7 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 ## Limits
 
 - The check is about the user, not the program. Any program of the user's account can send model requests for any workload ID and any LLM profile.
+- A worker with a name starts agents for whoever can connect to its Temporal service. That service has no sign-in, so another account on the Mac can use the model through it.
 - `TestOwn` uses a stand-in for the other user.
 
 ## Source files

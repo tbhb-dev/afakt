@@ -28,4 +28,4 @@ The bytes of each connection that a guest opened, in both directions. The superv
 
 ## What protects it
 
-A check of each address ([C14](../controls/public-addresses-only.md)). It protects the user's own network, and doesn't limit what goes out ([R8](../threats/data-sent-out-by-a-guest.md)) or which public server gets it. Encryption is up to the program in the guest.
+A check of each address ([C14](../controls/public-addresses-only.md)). It protects the user's own network, apart from what the user opens with `--allow-private`. It doesn't limit what goes out ([R8](../threats/data-sent-out-by-a-guest.md)) or which public server gets it. Encryption is up to the program in the guest.
