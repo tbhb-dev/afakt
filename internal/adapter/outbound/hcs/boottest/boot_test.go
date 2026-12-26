@@ -43,8 +43,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hcs"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -278,8 +278,8 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 // start boots spec. After the test it destroys the VM, and logs the console of a
 // failed test.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
+//nolint:ireturn // The test passes on the VM that HCS started.
+func start(t *testing.T, spec workload.Machine) (hypervisor.VM, func() string) {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "console")
@@ -321,10 +321,10 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 // boot starts spec, signs its guest in, and checks that the console shows
 // the kernel's first line.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
+//nolint:ireturn // It returns the VM of start with its guest.
 func boot(
 	t *testing.T, spec workload.Machine, config supervisor.Config,
-) (port.VM, *supervisor.Guest) {
+) (hypervisor.VM, *supervisor.Guest) {
 	t.Helper()
 
 	began := time.Now()
@@ -386,7 +386,7 @@ func run(t *testing.T, guest *supervisor.Guest, script, input string) string {
 	return fmt.Sprintf("%q %q %d", out.String(), errs.String(), code)
 }
 
-func destroy(t *testing.T, running port.VM) {
+func destroy(t *testing.T, running hypervisor.VM) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), bootLimit)
@@ -399,7 +399,7 @@ func destroy(t *testing.T, running port.VM) {
 }
 
 // ends checks how the VM ended and that its guest port closed.
-func ends(t *testing.T, running port.VM, want workload.VMExit) {
+func ends(t *testing.T, running hypervisor.VM, want workload.VMExit) {
 	t.Helper()
 
 	select {

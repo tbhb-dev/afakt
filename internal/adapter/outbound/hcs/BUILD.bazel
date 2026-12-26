@@ -23,7 +23,7 @@ go_library(
         "//internal/domain/workload",
     ] + select({
         "@rules_go//go/platform:windows": [
-            "//internal/domain/port",
+            "//internal/driver/hypervisor",
             "//vendor/github.com/Microsoft/go-winio",
             "//vendor/github.com/Microsoft/go-winio/pkg/guid",
             "//vendor/golang.org/x/sys/windows",
