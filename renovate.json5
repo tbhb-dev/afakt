@@ -22,7 +22,7 @@
   ],
   platformCommit: "enabled",
   // Renovate's App turns on GitHub's automatic merge for the updates below.
-  // Each waits for an approval, which .github/renovate-approval.sh withholds
+  // Each waits for an approval, which ci/renovate/renovate-approval.sh withholds
   // from anything else, and for CI. Then GitHub adds it to the merge queue.
   automerge: false,
   platformAutomerge: true,
@@ -121,7 +121,7 @@
     {
       customType: "regex",
       description: "Renovate image in the validator test and the Renovate workflow",
-      managerFilePatterns: ["/^renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
+      managerFilePatterns: ["/^ci/renovate/renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
       matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
     },

@@ -5,7 +5,7 @@
 # Pull requests and merge groups check what the diff touches: the affected
 # targets are built and tested, a file check runs when the diff changes what it
 # reads, and the other systems' jobs, the kernel boot and the VM images run when
-# the diff reaches them. .github/choose-jobs.sh decides. A push to main checks
+# the diff reaches them. ci/select/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
 # show, except the macOS job when it completed successfully in the merge queue
 # on the same commit, and the VM images, which base-images.yml and vz.yml build
@@ -90,10 +90,10 @@ jobs:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
-          lint=$(bash .github/lint-packages.sh "$BASE_SHA")
+          lint=$(bash ci/select/lint-packages.sh "$BASE_SHA")
           # The four lint jobs take the lint test when its shared inputs change.
           if [[ ${lint%%:*} == all ]]; then
-            split=$(bash .github/choose-jobs.sh split_lint)
+            split=$(bash ci/select/choose-jobs.sh split_lint)
             [[ $split != split_lint=true ]] || echo -//:golangci_lint_test >>"$TARGETS"
           fi
           status=0
@@ -157,7 +157,7 @@ jobs:
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
-        run: bash .github/choose-jobs.sh hostile boot agents
+        run: bash ci/select/choose-jobs.sh hostile boot agents
       - name: Test building the Alpine layer on tmpfs
         if: steps.choose.outputs.agents == 'true'
         run: >-
@@ -252,7 +252,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js vm_pins
+        run: bash ci/select/choose-jobs.sh vendor gazelle gazelle_js vm_pins
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-
@@ -276,8 +276,8 @@ jobs:
       - name: Check the pinned VM images
         if: steps.choose.outputs.vm_pins == 'true'
         run: |
-          .github/release/vm-images.sh check
-          .github/release/vm-images.sh check-hyperv
+          ci/release/vm-images.sh check
+          ci/release/vm-images.sh check-hyperv
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |
@@ -399,7 +399,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
+        run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -556,7 +556,7 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           ${{ runner.os == 'Windows' && '//internal/driver/windows/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/...' || '//internal/driver/windows/...' }}
-          ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
+          ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -588,7 +588,7 @@ jobs:
           //internal/adapter/outbound/vmimage:vmimage_test
           ${{ runner.os == 'Windows' && '//internal/driver/windows/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/...' || '//internal/driver/windows/...' }}
-          ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
+          ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Load and analyze the signature test on macOS
@@ -601,7 +601,7 @@ jobs:
           --test_timeout=60,180,300,900 --@rules_go//go/config:pure
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //:signature_test
+          //ci/release:signature_test
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
         run: >-
@@ -609,7 +609,7 @@ jobs:
           ${{ runner.os == 'macOS' && '--flaky_test_attempts=1' || '' }}
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //:signature_test
+          //ci/release:signature_test
       - name: Load and analyze the signature test on Windows
         if: runner.os == 'Windows'
         timeout-minutes: 8
@@ -622,7 +622,7 @@ jobs:
           '--test_timeout=60,180,300,900'
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //:signature_test
+          //ci/release:signature_test
       # Fit both attempts and diagnostics within the existing ten-minute limit.
       - name: Build, sign and verify afakt
         if: runner.os == 'Windows'
@@ -634,7 +634,7 @@ jobs:
           --nozip_undeclared_test_outputs --flaky_test_attempts=1
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //:signature_test
+          //ci/release:signature_test
       - name: Keep what a crashed Bazel server leaves
         if: ${{ failure() && runner.os == 'macOS' }}
         timeout-minutes: 3
@@ -696,13 +696,13 @@ jobs:
           echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
       - name: Boot the kernel
         run: >-
-          timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
+          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
           test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all --test_env=PATH
           //images/kernel:virtio-amd64_boot_test
       - name: Build the amd64 VM image
         if: needs.choose.outputs.amd64_image != 'false'
         run: >-
-          timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
+          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
           build --config=ci //images/vm-base:amd64
 
   # Builds the Arm VM image as vz.yml does on main, where a push leaves it to
@@ -733,7 +733,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Build the Arm VM image
         run: >-
-          timeout -k 30s 28m .github/release/with-btf-tools.sh arm64
+          timeout -k 30s 28m ci/release/with-btf-tools.sh arm64
           build --config=ci //images/vm-base:arm64
 
   # Tests the image with the coding agents. Their licenses don't let us publish

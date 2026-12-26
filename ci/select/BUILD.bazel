@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+exports_files(
+    [
+        "choose-jobs.sh",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+sh_test(
+    name = "choose_jobs_test",
+    size = "small",
+    srcs = ["choose-jobs_test.sh"],
+    data = ["choose-jobs.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "lint_packages_test",
+    size = "small",
+    srcs = ["lint-packages_test.sh"],
+    args = ["$(rootpath lint-packages.sh)"],
+    data = ["lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)

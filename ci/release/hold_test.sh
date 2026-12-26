@@ -5,7 +5,7 @@
 # Checks hold.sh with a stand-in clock and a sleep that only takes notes.
 set -euo pipefail
 
-script="$PWD/.github/release/hold.sh"
+script="$PWD/ci/release/hold.sh"
 dir=$(mktemp -d "${TEST_TMPDIR:?}/hold.XXXXXX")
 trap 'rm -rf "$dir"' EXIT
 export SLEPT=$dir/slept

@@ -30,7 +30,7 @@ vm-base-*)
 *) set -- "images/$IMAGE" ;;
 esac
 # A change to publishing or signing republishes every image, so latest carries a signature.
-set -- "$@" .github/release/{push-built,sign-image}.sh
+set -- "$@" ci/release/{push-built,sign-image}.sh
 # Only the build carrying latest completed publication. Without one, or without
 # the package (3), publish. Treat registry read failures as fatal.
 scripts=$(dirname "$0")
@@ -65,4 +65,4 @@ if [[ -n $build ]] && commit=$(git rev-parse --verify --quiet "${build#* }^{comm
     test "$?" = 1
   fi
 fi
-.github/release/version.sh
+ci/release/version.sh

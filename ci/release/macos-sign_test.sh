@@ -6,7 +6,7 @@
 # those, and must be refused for nothing else but the fault that it has.
 set -euo pipefail
 
-script=.github/release/macos-sign.sh
+script=ci/release/macos-sign.sh
 entitlements=images/vm-base/vz.plist
 programs=(afakt afakt-server afakt-worker afakt-workload afaktup)
 # The programs that start virtual machines.
