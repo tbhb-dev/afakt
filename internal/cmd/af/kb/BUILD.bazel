@@ -13,6 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmd/af/factory",
+        "//internal/cmd/af/kb/assemble",
         "//internal/cmd/af/kb/check",
         "//internal/cmd/af/kb/generate-id",
         "//internal/cmd/af/kb/query",

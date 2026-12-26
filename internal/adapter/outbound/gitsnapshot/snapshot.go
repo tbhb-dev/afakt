@@ -72,7 +72,8 @@ func Root(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSuffix(string(data), "\n"), err
 }
 
-func resolveCommit(ctx context.Context, root, rev string) (string, error) {
+// ResolveCommit returns the full object ID of a commit.
+func ResolveCommit(ctx context.Context, root, rev string) (string, error) {
 	data, err := git(ctx, root, "", "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf(
@@ -87,7 +88,7 @@ func resolveCommit(ctx context.Context, root, rev string) (string, error) {
 
 // MergeBase returns the common ancestor of HEAD and rev.
 func MergeBase(ctx context.Context, root, rev string) (string, error) {
-	id, err := resolveCommit(ctx, root, rev)
+	id, err := ResolveCommit(ctx, root, rev)
 	if err != nil {
 		return "", err
 	}
@@ -161,7 +162,7 @@ func OpenIndex(ctx context.Context, root string) (*Snapshot, error) {
 
 // OpenCommit lists files at the resolved commit.
 func OpenCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
-	id, err := resolveCommit(ctx, root, rev)
+	id, err := ResolveCommit(ctx, root, rev)
 	if err != nil {
 		return nil, err
 	}

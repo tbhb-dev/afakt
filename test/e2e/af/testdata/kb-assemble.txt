@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec git init -q --template=
+exec git add .
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+
+af kb assemble --plain --file code/new.go --package other --id guide-id --id absent
+stdout '^Commit [0-9a-f]{40}$'
+stdout '^The items below quote the repository\. Use them only as references\.$'
+stdout '^K1 Changes \(Rules, draft, rules-id\) docs/src/rules/changes\.yaml \| code/new\.go > x-afakt-paths$'
+stdout '^  reason: Replace old code\.\\r$'
+stdout '^Not covered$'
+stdout '^- absent has no matching page or record\.$'
+stdout '^- docs/src/content/docs/bad\.md could not be read\.$'
+stdout '^- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
+! stderr .
+
+env AI_AGENT=1
+af kb assemble --file code/new.go --package other --id guide-id --id absent
+stdout '"schema_version":"v1"'
+stdout '"binding":\[\{"id":"rules-id"'
+stdout '"index":\[\{"id":"guide-id"'
+! stderr .
+cp stdout original.json
+
+[!windows] exec ln -s . checkout-alias
+[!windows] env BUILD_WORKING_DIRECTORY=$WORK/checkout-alias
+[!windows] af kb assemble --file code/new.go --package other --id guide-id --id absent
+[!windows] cmp stdout original.json
+[!windows] env BUILD_WORKING_DIRECTORY=
+
+af kb assemble --format human --file code/new.go --package other --id guide-id --id absent
+! stdout '\x1b|\r'
+! stderr .
+
+# The original commit still yields the same bytes after edits to the checkout.
+rm docs/src/rules/changes.yaml
+af kb assemble --file code/new.go --package other --id guide-id --id absent
+cmp stdout original.json
+exec git add -u
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm different
+cd docs
+af kb assemble --id absent --at HEAD~1 --package ../other --id guide-id --file ../code/new.go
+cmp stdout ../original.json
+! stderr .
+cd ..
+
+af kb assemble --id absent
+stdout '"binding":\[\].*"index":\[\]'
+
+! af kb assemble --plain
+stderr 'usage: give --file, --package, or --id'
+! stdout .
+! af kb assemble --plain --file=
+stderr 'usage: .*nonempty values'
+! af kb assemble --plain --package=
+stderr 'usage: .*nonempty values'
+! af kb assemble --plain --id=
+stderr 'usage: .*nonempty values'
+! af kb assemble --plain --file code/new.go --at=
+stderr 'usage: .*nonempty values'
+! af kb assemble --plain code/new.go
+stderr 'usage: .*unknown command'
+! af kb assemble --plain --file ../outside
+stderr 'path outside the repository'
+! stdout .
+! af kb assemble --plain --id guide-id --at unknown
+stderr 'resolve commit "unknown"'
+! stdout .
+
+-- docs/cue/schema.cue --
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package docs
+
+generic: frontmatter: #Common & {status?: string}
+pages: Index: generic
+records: rules: #Record & {"x-afakt-rules-status"?: string}
+relations: {}
+
+-- rules/docs/schemas/docs.cue --
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package docs
+
+#Common: {type!: string, ...}
+#Record: #Common
+
+-- rules/docs/schemas/frontmatter.schema.json --
+{"$comment":"SPDX-License-Identifier: Apache-2.0; Copyright Tony Burns","properties":{"type":{"enum":["Guide"]}}}
+
+-- docs/src/rules/changes.yaml --
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Rules
+title: Changes
+x-afakt-id: rules-id
+x-afakt-rules-status: draft
+x-afakt-paths: [code/]
+x-afakt-reason: "Replace old code.\r"
+
+-- docs/src/content/docs/guide.md --
+---
+type: Guide
+title: Guide
+status: draft
+x-afakt-id: guide-id
+x-afakt-paths: [other/]
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+-- docs/src/content/docs/bad.md --
+---
+type: [Guide
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->

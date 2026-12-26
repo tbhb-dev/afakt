@@ -27,6 +27,7 @@ components:
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
   af_kb: {in: internal/cmd/af/kb}
+  af_kb_assemble: {in: internal/cmd/af/kb/assemble}
   af_kb_check: {in: internal/cmd/af/kb/check}
   af_kb_generate_id: {in: internal/cmd/af/kb/generate-id}
   af_kb_query: {in: internal/cmd/af/kb/query}
@@ -308,7 +309,10 @@ deps:
     mayDependOn: [af_factory, af_kb, af_pr, af_version, boot_kb, domain, cmdutil, af_root, cmdutiltest]
     canUse: [cobra]
   af_factory: {mayDependOn: [af_factory]}
-  af_kb: {mayDependOn: [af_factory, af_kb_check, af_kb_generate_id, af_kb_query, cmdutil, domain], canUse: [cobra]}
+  af_kb:
+    mayDependOn: [af_factory, af_kb_assemble, af_kb_check, af_kb_generate_id, af_kb_query, cmdutil, domain]
+    canUse: [cobra]
+  af_kb_assemble: {mayDependOn: [af_factory, cmdutil, domain], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra, rapid]}
   af_kb_generate_id: {mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain, s_testkit], canUse: [cobra, rapid]}
   af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain], canUse: [cobra]}

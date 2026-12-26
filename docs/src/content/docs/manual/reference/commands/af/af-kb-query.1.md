@@ -50,6 +50,8 @@ The output lists unreadable files apart from the results, because filters skip t
 
 Output stops at 8,000 bytes, ends after a whole result, and gives the total number of results. Add a filter to narrow them, or use `--all` to see them all. Error diagnostics go to standard error.
 
+To collect the records and related pages for a plan at a fixed commit, use [`af kb assemble`](af-kb-assemble.1.md).
+
 ## Filters
 
 The first colon ends the name, so a value can contain colons. A value has to be the same as in the file, including uppercase and lowercase letters.

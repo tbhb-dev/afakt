@@ -5,7 +5,9 @@ package af_test
 
 import (
 	"context"
+	"embed"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -14,6 +16,42 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/af/af"
 )
+
+//go:embed testdata/assemble
+var assembleFixture embed.FS
+
+func TestAssemble(t *testing.T) {
+	dir := t.TempDir()
+
+	err := os.CopyFS(dir, assembleFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(filepath.Join(dir, "testdata", "assemble"))
+	ctx := t.Context()
+
+	for _, git := range []*exec.Cmd{
+		exec.CommandContext(ctx, "git", "init", "-q", "--template="),
+		exec.CommandContext(ctx, "git", "add", "."),
+		exec.CommandContext(ctx, "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+			"-c", "commit.gpgsign=false", "commit", "-qm", "fixture"),
+	} {
+		out, err := git.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git: %v: %s", err, out)
+		}
+	}
+
+	var out strings.Builder
+
+	args := []string{"kb", "assemble", "--plain", "--file", "code/new.go"}
+
+	code := af.Main(ctx, args, &out, &out, "test")
+	if code != 0 || !strings.Contains(out.String(), "K1 Changes (Rules, draft, ") {
+		t.Errorf("exit %d, output %q", code, &out)
+	}
+}
 
 // measure is a command that runs Git.
 func measure() []string { return []string{"pr", "size", "HEAD", "HEAD"} }

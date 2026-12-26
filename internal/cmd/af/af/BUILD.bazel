@@ -21,5 +21,11 @@ go_library(
 go_test(
     name = "af_test",
     srcs = ["af_test.go"],
+    data = glob(["testdata/**"]),
+    embedsrcs = [
+        "testdata/assemble/docs/src/rules/changes.yaml",
+        "testdata/assemble/rules/docs/schemas/docs.cue",
+        "testdata/assemble/rules/docs/schemas/frontmatter.schema.json",
+    ],
     deps = [":af"],
 )
