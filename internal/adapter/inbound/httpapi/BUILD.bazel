@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "httpapi",
     srcs = [
+        "agent.go",
         "doc.go",
         "health.go",
         "imagepulls.go",
@@ -27,6 +28,7 @@ go_library(
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/domain/typeid",
+        "//internal/domain/workload",
         "//internal/support/process",
         "//internal/support/wirecheck",
     ],
@@ -35,6 +37,7 @@ go_library(
 go_test(
     name = "httpapi_test",
     srcs = [
+        "agent_test.go",
         "health_test.go",
         "imagepulls_test.go",
         "llmprofiles_internal_test.go",
@@ -42,6 +45,7 @@ go_test(
         "newsecret_test.go",
         "requests_test.go",
     ],
+    args = ["-rapid.nofailfile"],
     data = glob(["testdata/**"]),
     embed = [":httpapi"],
     deps = [
@@ -50,6 +54,8 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/domain/workload",
         "//internal/support/wirecheck",
+        "//vendor/pgregory.net/rapid",
     ],
 )
