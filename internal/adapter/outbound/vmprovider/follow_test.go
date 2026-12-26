@@ -477,7 +477,7 @@ func TestTaskAttach(t *testing.T) {
 	}
 
 	err = proc.Signal(workload.Kill)
-	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
+	if got := <-played.signals; err != nil || !isMainKill(got) {
 		t.Fatalf("signal %+v: %v", got, err)
 	}
 
@@ -989,7 +989,7 @@ func (g *slowGuest) Signal(
 
 	time.Sleep(time.Until(start))
 
-	if params.Signal == "KILL" {
+	if params.Signal == killSignal {
 		delete(g.commands, *params.TaskId)
 	}
 
