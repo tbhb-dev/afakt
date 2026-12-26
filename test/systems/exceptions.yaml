@@ -7,7 +7,6 @@
 ---
 internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
 internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go: the hypervisor for Linux hosts
-internal/adapter/outbound/gitsnapshot/snapshot_internal_test.go: asks if a file name may hold a newline
 internal/adapter/outbound/hcs/boottest/boot_test.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/computecore.go: the hypervisor for Windows hosts
 internal/adapter/outbound/hcs/console.go: the hypervisor for Windows hosts
@@ -52,7 +51,6 @@ internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hyper
 internal/adapter/outbound/vmprovider/view.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
-internal/bootstrap/kb/load_test.go: asks if the host lets a user make links
 internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linux
 internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
@@ -64,7 +62,6 @@ internal/bootstrap/server/socket_unix_internal_test.go: opens the server's priva
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
-internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
 internal/support/process/identity_darwin.go: identifies and ends processes
 internal/support/process/identity_linux.go: identifies and ends processes
 internal/support/process/identity_windows.go: identifies and ends processes
