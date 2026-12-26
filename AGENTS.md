@@ -67,7 +67,7 @@ Keep credentials and private infrastructure details out of this public repositor
 
 ## Changes
 
-afakt has no backwards compatibility code. A change replaces the old way everywhere and deletes it: no fallbacks for old data, version checks, aliases, transition flags, or migrations of old files. A person with an old workload or database deletes it and starts again.
+afakt has no backwards compatibility code. A change replaces the old way everywhere and deletes it: no fallbacks for old data, version checks, aliases, transition flags, or migrations of old files. A person with an old workload or database deletes it and starts again. The [rule on changes](docs/src/rules/engineering/changes.yaml) is what each review checks.
 
 ## Standards
 

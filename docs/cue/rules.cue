@@ -43,6 +43,7 @@ import (
 		"x-afakt-rules"!: _
 	}
 	"x-afakt-exceptions"?:            [#RuleText, ...#RuleText]
+	"x-afakt-paths"?:                 #Paths
 	"x-afakt-relations"?:             #Relations & {#type: "Rules", #retired: status == "retired"}
 }
 

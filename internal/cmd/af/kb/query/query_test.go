@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/query"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
 )
 
@@ -62,8 +63,8 @@ func TestOutput(t *testing.T) {
 	}{
 		"results": {
 			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
-				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long},
-				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: ""},
+				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long, Lines: nil},
+				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: "", Lines: nil},
 			}},
 			"2 results. Read 3 files.\n" +
 				"Can't read 1 file. Run `af kb check` to see why.\n  bad\\x1b.md\n" +
@@ -93,6 +94,28 @@ func TestOutput(t *testing.T) {
 	}
 }
 
+func TestText(t *testing.T) {
+	t.Parallel()
+
+	//nolint:exhaustruct_v5 // Only the lines matter here.
+	answer := finds(kbquery.Answer{Results: []kbquery.Result{
+		{Path: "a.md", Lines: []kb.Line{{Key: "r\x1b", Text: "must: x\x1b"}}},
+	}})
+
+	for format, want := range map[string]string{
+		cmdutil.ModePlain: "a.md\n    r\\x1b: must: x\\x1b\n",
+		cmdutil.ModeJSON:  `"lines":[{"key":"r\u001b","text":"must: x\u001b"}]`,
+	} {
+		with, _, _ := execute(t, format, answer, "--text")
+		without, _, _ := execute(t, format, answer)
+
+		if !strings.Contains(with, want) || strings.Contains(without, "must") ||
+			strings.Contains(without, "lines") {
+			t.Errorf("%s: got %s, and without --text %s", format, with, without)
+		}
+	}
+}
+
 // numbered counts down in paths and titles, so 0001 marks the last one of each.
 func numbered(unreadable, results int) kbquery.Answer {
 	answer := kbquery.Answer{Read: results, Unreadable: nil, Unmatched: nil, Results: nil}
@@ -108,6 +131,7 @@ func numbered(unreadable, results int) kbquery.Answer {
 			Status:      "",
 			Title:       fmt.Sprintf("title-%04d", results-index),
 			Description: strings.Repeat("x", 100),
+			Lines:       nil,
 		})
 	}
 

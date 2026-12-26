@@ -15,6 +15,13 @@ generated:
       at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
+x-afakt-paths:
+  - internal/app/secrets/creator.go
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/renew-sign-in.yaml
+    - ../../../../../../constraints/codex-sign-in-one-copy.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

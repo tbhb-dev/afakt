@@ -438,3 +438,62 @@ func TestBrokenRelation(t *testing.T) {
 		t.Fatalf("malformed relations: %+v", got)
 	}
 }
+
+//nolint:exhaustruct_v5 // The fixtures contain only the fields under inspection.
+func TestMissingPath(t *testing.T) {
+	t.Parallel()
+
+	page := &kb.Page{Path: "a.md", Data: map[string]any{
+		"x-afakt-paths": []any{"here/", "here/a.go", "moved/", "here/b.go"},
+		"x-afakt-code": []any{map[string]any{"file": "here/a.go"}, map[string]any{"file": "gone.go"}},
+	}}
+	got := corpusProblems(t, "path.missing", page, &kb.Corpus{Files: []string{"here/a.go"}})
+
+	found := make([]string, 0, len(got))
+	for _, problem := range got {
+		found = append(found, problem.Key+" "+problem.Got)
+	}
+
+	want := []string{
+		"x-afakt-paths[2] moved/", "x-afakt-paths[3] here/b.go", "x-afakt-code[1].file gone.go",
+	}
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("got %q", found)
+	}
+}
+
+// Following superseded-by ends on every page, and reports the pages in a loop.
+//
+//nolint:exhaustruct_v5 // The fixtures contain only paths and relations.
+func TestReplacementLoop(t *testing.T) {
+	t.Parallel()
+
+	for name, row := range map[string]struct {
+		replaced map[string][]any // By page: what replaces it.
+		looping  []string
+	}{
+		"itself":         {map[string][]any{"a.md": {"a.md"}}, []string{"a.md"}},
+		"each other":     {map[string][]any{"a.md": {"b.md"}, "b.md": {"a.md"}}, []string{"a.md", "b.md"}},
+		"a loop further": {map[string][]any{"a.md": {"b.md"}, "b.md": {"c.md"}, "c.md": {"b.md"}}, []string{"b.md", "c.md"}},
+		"no loop":        {map[string][]any{"a.md": {"b.md", "c.md"}, "b.md": {"c.md"}, "c.md": {"gone.md"}}, nil},
+	} {
+		corpus := &kb.Corpus{}
+		for _, file := range []string{"a.md", "b.md", "c.md"} {
+			corpus.Pages = append(corpus.Pages, &kb.Page{Path: file, Data: map[string]any{
+				"x-afakt-relations": map[string]any{"superseded-by": row.replaced[file]},
+			}})
+		}
+
+		var looping []string
+
+		for _, page := range corpus.Pages {
+			if len(corpusProblems(t, "relation.loop", page, corpus)) > 0 {
+				looping = append(looping, page.Path)
+			}
+		}
+
+		if !reflect.DeepEqual(looping, row.looping) {
+			t.Errorf("%s: got %q", name, looping)
+		}
+	}
+}

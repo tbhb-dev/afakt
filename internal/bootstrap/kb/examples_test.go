@@ -104,6 +104,12 @@ func ruleExamples() map[kblint.Name]struct{ page, from, to string } {
 		"page.missing-key":  {exampleGuide, "title: Example\n", ""},
 		"page.unknown-key":  {exampleGuide, "title:", "titel: Example\ntitle:"},
 		"page.unknown-type": {exampleGuide, "type: Guide", "type: Essay"},
+		"path.missing":      {exampleFault, "file: a.go", "file: b.go"},
+		"relation.loop": {
+			exampleGuide,
+			draftStatus,
+			draftStatus + "\nx-afakt-relations: {superseded-by: [relation.loop.md]}",
+		},
 		unreadable:          {exampleGuide, "---\ntype", "type"},
 		"relation.broken": {
 			exampleGuide,
@@ -154,6 +160,7 @@ func TestEveryRuleHasExample(t *testing.T) {
 	}
 
 	repositorySchemas(t, root)
+	write(t, root, "a.go", "package a\n")
 	write(t, root, docs+"first.md", strings.Replace(exampleGuide, "ID", sharedID, 1))
 
 	for name, example := range examples {

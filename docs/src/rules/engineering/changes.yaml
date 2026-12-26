@@ -1,0 +1,23 @@
+---
+type: Rules
+title: Changes
+description: Replace the old way in the change that brings the new one.
+x-afakt-id: 01mark7anef14bwj2r1b3xj3er
+x-afakt-rules-status: draft
+x-afakt-scope: Every change in this repository, without fallbacks for old data, version checks, aliases, transition flags, or migrations of old files.
+x-afakt-paths:
+  - cmd/
+  - design/
+  - docs/
+  - images/
+  - internal/
+  - rules/
+  - test/
+x-afakt-rules:
+  changes-001:
+    level: must
+    rule: Take the old way out of the code, the tests, the docs, and the stand-ins in the change that brings the new one.
+    reason: An old way that stays needs tests and docs of its own, and somebody can still end up on it.
+    verification:
+      - method: inspection
+        shows: The pull request says what it replaced, and a search for the old names finds nothing.

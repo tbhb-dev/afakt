@@ -5,6 +5,10 @@ description: Specify agent output, result schemas, errors, and write behavior.
 x-afakt-id: 01mamj1drre31b7zgknm9ezee3
 x-afakt-rules-status: approved
 x-afakt-scope: These rules apply to public result commands in the afakt command-line tool. The compatibility rule also applies when porting a result command, hook, or wrapper with an existing protocol. The [command-line guide](../../content/docs/knowledge/design/cli/index.mdx) shows how commands look, sound, and behave.
+x-afakt-paths:
+  - internal/cmd/af/
+  - internal/cmd/afakt/
+  - internal/cmdutil/
 x-afakt-rules:
   ux-cli-agent-001:
     level: must

@@ -170,7 +170,7 @@ func TestUsageErrors(t *testing.T) {
 		filters []string
 		want    string
 	}{
-		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: folder, id, status, tag, type, without`},
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: code, folder, id, status, tag, type, without`},
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
@@ -188,6 +188,40 @@ func TestUsageErrors(t *testing.T) {
 		usage, ok := errors.AsType[*kbquery.UsageError](err)
 		if !ok || usage.Error() != row.want {
 			t.Errorf("%q: got %v, want %s", row.filters, err, row.want)
+		}
+	}
+}
+
+func TestCodeFilter(t *testing.T) {
+	t.Parallel()
+
+	page := file("a.md", fruit, "", "", "")
+	page.Data["x-afakt-paths"], page.Data["x-afakt-reason"] = []any{"cmd/"}, "Because."
+
+	for filter, want := range map[string][]kb.Line{
+		"code:cmd/new/main.go": {{Key: "reason", Text: "Because."}},
+		"code:cmdutil/a.go":    nil,
+	} {
+		//nolint:exhaustruct_v5 // The filter needs only a corpus and paths.
+		answer, err := kbquery.Run(kbquery.Input{
+			Corpus:  &kb.Corpus{Pages: []*kb.Page{page}},
+			Filters: []string{filter},
+			Path:    func(argument string) (string, error) { return argument, nil },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if want == nil {
+			if len(answer.Results) != 0 || !slices.Equal(answer.Unmatched, []string{filter}) {
+				t.Errorf("%s: got %+v", filter, answer)
+			}
+
+			continue
+		}
+
+		if len(answer.Results) != 1 || !slices.Equal(answer.Results[0].Lines, want) {
+			t.Errorf("%s: got %+v", filter, answer.Results)
 		}
 	}
 }
