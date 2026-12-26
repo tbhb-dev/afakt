@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "releasetest",
+    testonly = True,
     srcs = ["releasetest.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasetest",
     visibility = ["//:__subpackages__"],

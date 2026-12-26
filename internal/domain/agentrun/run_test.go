@@ -4,7 +4,6 @@
 package agentrun_test
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -131,7 +130,7 @@ func plainName(id string) bool {
 func TestCheckID(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{rand.Text(), "a", strings.Repeat("Z", 64)} {
+	for _, id := range []string{"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "a", strings.Repeat("Z", 64)} {
 		err := agentrun.CheckID(id)
 		if err != nil {
 			t.Errorf("CheckID(%q) = %v", id, err)

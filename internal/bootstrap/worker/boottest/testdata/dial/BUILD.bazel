@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "dial_lib",
+    testonly = True,
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker/boottest/testdata/dial",
     visibility = ["//:__subpackages__"],
@@ -17,6 +18,7 @@ go_library(
 # It runs in a guest on a Mac.
 go_binary(
     name = "dial",
+    testonly = True,
     embed = [":dial_lib"],
     goarch = "arm64",
     goos = "linux",
