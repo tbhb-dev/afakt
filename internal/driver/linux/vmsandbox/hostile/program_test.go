@@ -162,7 +162,9 @@ func opens(name, path string, flags int) action {
 func mountWrite(name, path string) action {
 	return action{name, func() error {
 		var mount unix.Statfs_t
-		if err := unix.Statfs(path, &mount); err != nil {
+
+		err := unix.Statfs(path, &mount)
+		if err != nil {
 			return err
 		}
 
@@ -171,9 +173,9 @@ func mountWrite(name, path string) action {
 			want = unix.EROFS
 		}
 
-		err := open(filepath.Join(path, "new"), unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY)
+		err = open(filepath.Join(path, "new"), unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY)
 		if !errors.Is(err, want) {
-			return fmt.Errorf("%w for %s: got %v, want %v", errMountWrite, path, err, want)
+			return fmt.Errorf("%w for %s with flags %#x", errMountWrite, path, mount.Flags)
 		}
 
 		return want

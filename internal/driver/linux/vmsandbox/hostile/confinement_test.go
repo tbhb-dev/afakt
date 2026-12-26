@@ -217,6 +217,9 @@ func (b bed) runAll(t *testing.T, run string, build command) map[string]string {
 		targets.Disks, targets.Sockets = "/disks", "/sockets"
 		targets.Launcher, targets.Image = "/launcher", "/images/kernel"
 		targets.MountRoot = "/"
+	} else {
+		targets.MountRoot = b.folder(t, "mounts")
+		b.folder(t, "mounts/dev")
 	}
 
 	encoded, err := json.Marshal(targets)
@@ -316,8 +319,6 @@ func newBed(t *testing.T) bed {
 	host.folder(t, "other/sockets")
 	host.folder(t, "worker")
 	host.folder(t, "images")
-	mountRoot := host.folder(t, "mounts")
-	host.folder(t, "mounts/dev")
 
 	bus := filepath.Join(host.runtime, "bus")
 
@@ -328,7 +329,7 @@ func newBed(t *testing.T) bed {
 
 	device, address := hostInterface(t)
 	host.targets = plan{
-		Disks: "", Sockets: "",
+		Disks: "", Sockets: "", MountRoot: "",
 		VictimDisk:     host.file(t, "other/disks/root.raw"),
 		VictimControl:  listen(t, "unix", filepath.Join(root, "other/sockets/control")),
 		WorkerSettings: host.file(t, "worker/settings.toml"),
@@ -337,7 +338,6 @@ func newBed(t *testing.T) bed {
 		Launcher: filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
 			os.Getenv("AFAKT_LAUNCHER")),
 		Image:        host.file(t, "images/kernel"),
-		MountRoot:    mountRoot,
 		Outsider:     os.Getpid(),
 		SharedMemory: sharedMemory(t),
 		Namespaces:   map[string]string{},
