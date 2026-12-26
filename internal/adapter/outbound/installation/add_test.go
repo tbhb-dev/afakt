@@ -77,8 +77,10 @@ func compress(t *testing.T, content []byte) []byte {
 func add(t *testing.T, inst installation.Installation) error {
 	t.Helper()
 
+	archive := bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle())))
+
 	//nolint:wrapcheck // The test looks at the error itself.
-	return inst.Add("v1", bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle()))))
+	return inst.Add(t.Context(), "v1", archive)
 }
 
 // addWhole adds the bundle and compares the version with it.
@@ -149,7 +151,7 @@ func TestRefusedArchives(t *testing.T) {
 			staging := filepath.Join(inst.Root, "staging")
 			write(t, filepath.Join(staging, "download"), "kept")
 
-			err := inst.Add("v1", bytes.NewReader(test.archive))
+			err := inst.Add(t.Context(), "v1", bytes.NewReader(test.archive))
 			if err == nil || !strings.Contains(err.Error(), test.reason) || has(t, inst, "v1") {
 				t.Errorf("added it, or failed for another reason: %v", err)
 			}
@@ -167,7 +169,7 @@ func TestAddChecksTheVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"", "1", "..", "v/../../x", `v\x`, "v1."} {
-		err := install(t).Add(name, strings.NewReader(""))
+		err := install(t).Add(t.Context(), name, strings.NewReader(""))
 		if err == nil || !strings.Contains(err.Error(), "not the name of a version") {
 			t.Errorf("%q: %v", name, err)
 		}

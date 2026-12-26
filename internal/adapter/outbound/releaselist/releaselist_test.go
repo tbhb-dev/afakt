@@ -28,6 +28,7 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
@@ -102,21 +103,21 @@ func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
 }
 
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
-	release := releaselist.Release{
+	next := release.Release{
 		Version: "v0.1.0-dev", Commit: testCommit, Sequence: sequence,
-		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
+		Identity: "https://example.test/release", Platforms: map[string]release.Platform{},
 	}
 	// One artifact holds every platform's bundle.
 	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
 
 	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
 		sum := fmt.Sprintf("sha256:%s%d", strings.Repeat(digest, 63), index)
-		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
+		next.Platforms[name] = release.Platform{Address: address, Digest: sum, Size: 1}
 	}
 
 	var err error
 
-	_, f.left, err = releaselist.Publish(f.dir, f.root, f.key, release, now)
+	_, f.left, err = releaselist.Publish(f.dir, f.root, f.key, next, now)
 
 	return err //nolint:wrapcheck // Tests read the refusal as it is.
 }

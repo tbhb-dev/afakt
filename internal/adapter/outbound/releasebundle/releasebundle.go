@@ -21,7 +21,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // The one signer of bundles. The release list names a signer too, but whoever
@@ -52,17 +52,44 @@ var (
 
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
+// Verifier checks signatures. Its zero value turns no check off.
+type Verifier struct {
+	trustDir string // Keeps Sigstore's trusted root.
+	// The rest is what tests replace. Without trusted, it takes Sigstore's.
+	trusted root.TrustedMaterial
+	// A virtual Sigstore issues no SCT. Nothing else sets this.
+	noSCT bool
+}
+
+// New returns a verifier that keeps Sigstore's trusted root in trustDir.
+func New(trustDir string) Verifier {
+	return Verifier{trustDir: trustDir, trusted: nil, noSCT: false}
+}
+
 // Verify checks that signature, the content of a .sigstore.json file, is the
-// release workflow's on main, at release.Commit, for the digest that release
-// lists for platform. It doesn't see the archive, so whoever downloads that
-// checks its bytes against the same digest. It ignores release.Identity, and
-// keeps Sigstore's trusted root in trustDir.
-func Verify(
-	ctx context.Context, release releaselist.Release, platform string,
-	signature []byte, trustDir string,
+// release workflow's on main, at the listed commit, for the digest that listed has
+// for platform. It doesn't see the archive, so whoever downloads that checks its
+// bytes against the same digest. It ignores the listed identity.
+func (v Verifier) Verify(
+	ctx context.Context, listed release.Release, platform string, signature []byte,
 ) error {
-	//nolint:exhaustruct_v5 // The zero value checks everything.
-	return verifier{}.verify(ctx, release, platform, signature, trustDir)
+	bundle, found := listed.Platforms[platform]
+	if !found {
+		return fmt.Errorf("%w: no %s", errRelease, platform)
+	}
+
+	// First, so that a host without a trusted root does no other work.
+	trusted, err := v.material(ctx)
+	if err != nil {
+		return err
+	}
+
+	sum, valid := parseDigest(bundle.Digest)
+	if !valid {
+		return fmt.Errorf("%w: no SHA-256 digest for %s", errRelease, platform)
+	}
+
+	return v.verifySignature(trusted, listed.Commit, sum, signature)
 }
 
 // VerifyImage checks that one of bundles, each the content of a Sigstore bundle,
@@ -70,8 +97,7 @@ func Verify(
 // digits. The error is ErrSignature or ErrTrustedRoot, and never both. It keeps
 // Sigstore's trusted root in trustDir.
 func VerifyImage(ctx context.Context, digest string, bundles [][]byte, trustDir string) error {
-	//nolint:exhaustruct_v5 // The zero value checks everything.
-	return verifier{}.verifyImage(ctx, digest, bundles, trustDir, imageSigner())
+	return New(trustDir).verifyImage(ctx, digest, bundles, imageSigner())
 }
 
 // signer is who has to have made a signature, and the kind of statement in it. An
@@ -82,14 +108,7 @@ func imageSigner() signer {
 	return signer{issuer: issuer, identity: imageIdentity, commit: "", statement: imageStatement}
 }
 
-// verifier holds what tests replace. Without trusted, it takes Sigstore's.
-type verifier struct {
-	trusted root.TrustedMaterial
-	// A virtual Sigstore issues no SCT. Nothing else sets this.
-	noSCT bool
-}
-
-func (v verifier) checks() []verify.VerifierOption {
+func (v Verifier) checks() []verify.VerifierOption {
 	opts := []verify.VerifierOption{verify.WithTransparencyLog(1), verify.WithObserverTimestamps(1)}
 	if !v.noSCT {
 		opts = append(opts, verify.WithSignedCertificateTimestamps(1))
@@ -98,38 +117,15 @@ func (v verifier) checks() []verify.VerifierOption {
 	return opts
 }
 
-func (v verifier) verify(
-	ctx context.Context, release releaselist.Release, platform string,
-	signature []byte, trustDir string,
-) error {
-	listed, found := release.Platforms[platform]
-	if !found {
-		return fmt.Errorf("%w: no %s", errRelease, platform)
-	}
-
-	// First, so that a host without a trusted root does no other work.
-	trusted, err := v.material(ctx, trustDir)
-	if err != nil {
-		return err
-	}
-
-	sum, valid := parseDigest(listed.Digest)
-	if !valid {
-		return fmt.Errorf("%w: no SHA-256 digest for %s", errRelease, platform)
-	}
-
-	return v.verifySignature(trusted, release.Commit, sum, signature)
-}
-
-func (v verifier) verifyImage(
-	ctx context.Context, digest string, bundles [][]byte, trustDir string, expected signer,
+func (v Verifier) verifyImage(
+	ctx context.Context, digest string, bundles [][]byte, expected signer,
 ) error {
 	sum, valid := parseDigest(digest)
 	if !valid || len(bundles) == 0 {
 		return fmt.Errorf("%w: %d signatures of %q", ErrSignature, len(bundles), digest)
 	}
 
-	trusted, err := v.material(ctx, trustDir)
+	trusted, err := v.material(ctx)
 	if err != nil {
 		return err
 	}
@@ -151,12 +147,12 @@ func (v verifier) verifyImage(
 // material returns Sigstore's trusted root, or the one of a test.
 //
 //nolint:ireturn // sigstore-go takes this interface.
-func (v verifier) material(ctx context.Context, trustDir string) (root.TrustedMaterial, error) {
+func (v Verifier) material(ctx context.Context) (root.TrustedMaterial, error) {
 	if v.trusted != nil {
 		return v.trusted, nil
 	}
 
-	loaded, err := trustedRoot(ctx, trustDir, tuf.DefaultMirror, tuf.DefaultRoot())
+	loaded, err := trustedRoot(ctx, v.trustDir, tuf.DefaultMirror, tuf.DefaultRoot())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTrustedRoot, err)
 	}
@@ -172,7 +168,7 @@ func parseDigest(digest string) ([]byte, bool) {
 }
 
 // verifySignature needs only the archive's digest.
-func (v verifier) verifySignature(
+func (v Verifier) verifySignature(
 	trusted root.TrustedMaterial,
 	commit string,
 	sum, signature []byte,
@@ -187,7 +183,7 @@ func (v verifier) verifySignature(
 }
 
 // check is the one check of a signature, for a release and for an image.
-func (v verifier) check(
+func (v Verifier) check(
 	trusted root.TrustedMaterial, expected signer, sum, signature []byte,
 ) error {
 	var signed bundle.Bundle
