@@ -8,7 +8,6 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor launc
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,8 +24,6 @@ import (
 
 	"oras.land/oras-go/v2/errdef"
 	"pgregory.net/rapid"
-
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
@@ -842,16 +839,16 @@ const agents = "test/agents"
 func (reg *fixtureRegistry) publishAgents(t *testing.T, command string) (string, string) {
 	t.Helper()
 
-	layer := make([]byte, 1024)
-	config := reg.Put(ocispec.MediaTypeImageConfig, fmt.Appendf(nil,
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", make([]byte, 1024))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
 		`{"os":"linux","architecture":%q,"config":{"Cmd":[%q]},`+
-			`"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
-		runtime.GOARCH, command, sha256.Sum256(layer)))
-	manifest := reg.Manifest(t, config, reg.Put(ocispec.MediaTypeImageLayer, layer))
+			`"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, command, layer.Digest))
+	manifest := reg.Manifest(t, config, layer)
 	list := fmt.Appendf(nil, `{"schemaVersion":2,"manifests":[`+
 		`{"mediaType":%q,"digest":%q,"size":%d,"platform":{"os":"linux","architecture":%q}}]}`,
 		manifest.MediaType, manifest.Digest, manifest.Size, runtime.GOARCH)
-	index := reg.Put(ocispec.MediaTypeImageIndex, list)
+	index := reg.Put("application/vnd.oci.image.index.v1+json", list)
 	reg.Tag(agents, "latest", index)
 
 	return index.Digest.String(), manifest.Digest.String()

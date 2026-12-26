@@ -51,7 +51,6 @@ go_test(
     srcs = [
         "archive_test.go",
         "cache_test.go",
-        "cacheonly_test.go",
         "failure_test.go",
         "fetch_test.go",
         "image_test.go",

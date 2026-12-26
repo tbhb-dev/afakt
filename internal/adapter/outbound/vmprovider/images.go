@@ -245,17 +245,6 @@ type source struct {
 	pull    func(ctx context.Context, reference string) (string, error) // Provider.PullImage.
 }
 
-// imageSource is where a boot gets its images, with progress and telemetry for the caller.
-func (p Provider) imageSource() source {
-	images := p.images
-	images.fetcher.Progress = new(vmimage.Progress)
-	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
-	images.pull = p.PullImage
-
-	return images
-}
-
 // fetchImages fills dir, a private folder, and returns the image that the
 // guest runs.
 func (plan boot) fetchImages(ctx context.Context, dir string, from source) (string, error) {
