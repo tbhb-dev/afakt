@@ -14,6 +14,10 @@ import yaml
 
 PLATFORMS = ("linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64")
 PROGRAMS = runpy.run_path(".github/release/bundle.py")["PROGRAMS"]
+HYPERVISOR_LICENSES = (
+    "LICENSE-cloud-hypervisor-Apache-2.0",
+    "LICENSE-cloud-hypervisor-BSD-3-Clause",
+)
 # The folders of programs that prune.py knows a package for.
 PACKAGES = ("afakt", "afakt-guest-init", "afakt-workload")
 IDENTITY = (
@@ -59,6 +63,12 @@ BUILD_STUBS = {
 for target; do
   case $target in
   --platforms=*windows*) suffix=.exe ;;
+  //:release_cloud_hypervisor)
+    dir=.bazel-bin/cloud-hypervisor
+    mkdir -p "$dir"
+    touch "$dir"/cloud-hypervisor-linux_{amd64,arm64}
+    touch "$dir"/LICENSE-cloud-hypervisor-{Apache-2.0,BSD-3-Clause}
+    ;;
   //*)
     label=${target##*/} name=${target##*:}
     if [[ $target != *:* ]]; then name=$label; fi
@@ -98,6 +108,13 @@ def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, lis
             path = work / "out" / program / f"{program}-{platform}{suffix}"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"{program} {platform}")
+    hypervisor = work / "out/cloud-hypervisor"
+    hypervisor.mkdir()
+    for platform in ("linux_amd64", "linux_arm64"):
+        path = hypervisor / f"cloud-hypervisor-{platform}"
+        path.write_text(f"hypervisor {platform}")
+    for name in HYPERVISOR_LICENSES:
+        (hypervisor / name).write_text(name)
     guest = work / "out/afakt-guest-init/afakt-guest-init-linux_amd64"
     guest.parent.mkdir()
     guest.write_text("guest")
@@ -147,7 +164,12 @@ def test_the_build_makes_every_program(tmp_path: Path, system: str) -> None:
     if system == "Linux":
         hosts = ("linux_amd64", "linux_arm64", "windows_amd64.exe")
         programs = {f"{name}-{host}" for name in PROGRAMS for host in hosts}
-        assert made == programs | {f"afakt-guest-init-{host}" for host in hosts[:2]}
+        assert made == (
+            programs
+            | {f"afakt-guest-init-{host}" for host in hosts[:2]}
+            | {f"cloud-hypervisor-{host}" for host in hosts[:2]}
+            | set(HYPERVISOR_LICENSES)
+        )
         return
     assert made == {f"{name}-darwin_arm64" for name in PROGRAMS}
     calls = (stub / "calls").read_text().splitlines()
@@ -197,6 +219,9 @@ def test_each_bundle_holds_every_program(tmp_path: Path, platform: str) -> None:
         program + suffix: (0o755, f"{program} {platform}") for program in PROGRAMS
     }
     expected["LICENSE"] = (0o644, "license")
+    if platform.startswith("linux_"):
+        expected["cloud-hypervisor"] = (0o755, f"hypervisor {platform}")
+        expected.update({name: (0o644, name) for name in HYPERVISOR_LICENSES})
     with tarfile.open(tmp_path / f"stub/registry/afakt-{platform}.tar.gz") as archive:
         members = {
             member.name: (member.mode, archive.extractfile(member).read().decode())
