@@ -11,6 +11,7 @@ go_library(
     name = "serverapi",
     srcs = [
         "client.go",
+        "images.go",
         "llmprofiles.go",
         "secrets.go",
         "status.go",

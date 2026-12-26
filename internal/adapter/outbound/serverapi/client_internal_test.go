@@ -290,7 +290,37 @@ func TestLostAnswer(t *testing.T) {
 	}
 }
 
-// A server that never answers ends the request for a profile after 45 seconds.
+// The answer has to be a digest, and the one that was asked for if that was one.
+func TestPullImage(t *testing.T) {
+	t.Parallel()
+
+	one, other := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+
+	for _, test := range []struct{ reference, answer, code string }{
+		{"latest", one, ""},
+		{one, one, ""},
+		{one, other, "server-error: "},
+		{"latest", one[:70], "server-error: "},
+	} {
+		asked := make(chan string, 1)
+		client, _ := serve(t, func(conn net.Conn) {
+			asked <- reply(conn, http.StatusOK, `{"digest":"`+test.answer+`"}`)
+		})
+
+		got, err := client.PullImage(t.Context(), test.reference)
+		sent := <-asked
+
+		if test.code != "" {
+			requireCode(t, err, test.code, "")
+		} else if got != test.answer || err != nil ||
+			sent != `POST /api/v1/image-pulls {"reference":"`+test.reference+`"}` {
+			t.Errorf("%s: got %q, %v after %s", test.reference, got, err, sent)
+		}
+	}
+}
+
+// A server that never answers ends the request for a profile after 45 seconds, and the
+// one for a download a minute after the server's own 30.
 func TestSilentProfile(t *testing.T) {
 	t.Parallel()
 
@@ -309,6 +339,14 @@ func TestSilentProfile(t *testing.T) {
 
 		if took := time.Since(begin); took != 45*time.Second {
 			t.Errorf("it took %s", took)
+		}
+
+		begin = time.Now()
+		_, err = client.PullImage(t.Context(), "latest")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 31*time.Minute {
+			t.Errorf("the download took %s", took)
 		}
 	})
 }

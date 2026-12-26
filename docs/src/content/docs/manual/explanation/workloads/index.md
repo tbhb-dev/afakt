@@ -95,4 +95,4 @@ afakt treats everything in the virtual machine as untrusted, even its root user.
 
 ## Where it runs
 
-Local workloads run on macOS, on Apple's Virtualization framework. No worker takes part, and the afakt server only passes on model requests. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.
+Local workloads run on macOS, on Apple's Virtualization framework. No worker takes part. The afakt server only passes on model requests, and downloads and checks [afakt's private image](../../reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.

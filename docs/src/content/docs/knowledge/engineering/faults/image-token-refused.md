@@ -8,7 +8,6 @@ generated:
   by: antigravity/gemini-helium
   at: "2026-12-25T09:10:00Z"
 x-afakt-fault-step: fetch
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
@@ -20,9 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSignIn"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPrivateImageRefused"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
+  - file: internal/adapter/outbound/vmprovider/images.go
+    names: [fetchPrivate, naming]
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [PullImage, pullFailure]
   - file: internal/adapter/outbound/registryhttp/registry.go
@@ -43,7 +46,7 @@ No new workload starts from the private image, even if the image is already in t
 
 ## Cause
 
-The token has expired. Somebody can also have revoked it, or taken the account's access to the package away. A download link of the registry's storage that expires gives the same error. Probability is 3. That's a guess, because each token expires at some point. Reproduced on a Mac with the committed tests, a stand-in registry, and a made-up token. No command of afakt calls the function yet.
+The token has expired. Somebody can also have revoked it, or taken the account's access to the package away. A download link of the registry's storage that expires gives the same error. Probability is 3. That's a guess, because each token expires at some point. Reproduced on a Mac with the committed tests, a stand-in registry, and a made-up token.
 
 ## Prevention
 
@@ -51,7 +54,7 @@ None. afakt doesn't warn before the token ends.
 
 ## Detection
 
-The pull fails with `image-token-refused`, in afakt's own words, because the registry's answer could repeat the token.
+The pull fails with `image-token-refused`, which `create` and `run` show with the image's name, in afakt's own words, because the registry's answer could repeat the token.
 
 ## Handling
 
@@ -65,4 +68,4 @@ Check that `tbhb-agent` can read the package `afakt-workload-agents`. If it can,
 
 ### Not built yet
 
-The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-token-refused` with these steps. No workload command calls the route yet.
+Nobody has decided on a warning before the token ends.
