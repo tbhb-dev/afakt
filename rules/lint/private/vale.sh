@@ -143,8 +143,8 @@ awk '
 
 cd "$scan"
 # Other tests share the machine. A vale_test for a large tree reserves these
-# processors with the tag cpu:4.
-export GOMAXPROCS=4
+# processors with the tag cpu:2.
+export GOMAXPROCS=2
 
 # Vale leaves out some folders, such as node_modules, and doesn't say so. A
 # rule that fires once on every file shows which files it reads, even one with
