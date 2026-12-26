@@ -340,7 +340,7 @@ deps:
                   guest, s_guestconn, api]
     canUse: [rapid]
   in_httpapi: {mayDependOn: [in_httpapi, s_errs, s_process, s_wirecheck, domain, app, api]}
-  in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
