@@ -24,8 +24,8 @@ From [Z3](../zones/user-account.md) to [Z5](../zones/model-provider.md).
 
 ## What crosses
 
-The model requests with the user's credential, and the provider's answers. The server passes the answers on to the guest.
+The model requests with the user's credential, and the provider's answers. The server passes the answers on to the guest. During renewal, the server runs the installed `agy` tool, which sends its own requests to Google with the stored sign-in.
 
 ## What protects it
 
-HTTPS to a fixed name, and a check of the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). The server doesn't check what the requests contain ([R8](../threats/data-sent-out-by-a-guest.md)).
+For forwarded model requests, the gateway uses HTTPS to fixed names and checks the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). For renewal, `agy` controls its own Google connections. The server doesn't check what the requests contain ([R8](../threats/data-sent-out-by-a-guest.md)).

@@ -146,6 +146,7 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 
 	host := newHost("v1", "v1")
 	host.failAt = download
+	host.now = host.now.In(time.FixedZone("EST", -5*60*60)) // The computer's, not UTC.
 
 	for _, minutes := range []int{10, 20, 40, 60, 60} {
 		_, failed := on(host).Update(t.Context())
@@ -153,8 +154,9 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 
 		// Only the list says whether there's a newer one.
 		_, early := on(host).Update(t.Context())
+		at := ", at " + host.saved.RetryAt.In(host.now.Location()).Format("15:04 MST")
 		if !errors.Is(failed, errFake) || !errors.Is(early, update.ErrWaiting) ||
-			slices.Contains(host.calls, verify) {
+			slices.Contains(host.calls, verify) || !strings.Contains(early.Error(), at) {
 			t.Fatalf("before %d minutes: %v, then %v, %q", minutes, failed, early, host.calls)
 		}
 

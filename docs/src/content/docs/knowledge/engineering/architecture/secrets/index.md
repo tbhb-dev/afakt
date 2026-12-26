@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-**Only part of it exists.** `afakt server` has the records, the audit log, and the store in the macOS keychain. Through its Unix socket, it lists secrets and shows their records. It also [creates secrets](access.md#creating-a-secret), but only from a Claude token. It can't rotate or refresh a secret yet, and there's no `afakt secret` command. Before you build a part, look in `internal/app/secrets`, `internal/adapter/outbound/secretprovider`, and `internal/adapter/inbound/httpapi`, which have code that the server doesn't use yet.
+The server keeps secret records and audit entries in the database, and values in the macOS keychain. It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
 
 ## The whole in five minutes
 
@@ -25,7 +25,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 - **A [secret provider](providers.md) creates it.** That's Go code in the server, one package for each type. For `afakt secret create codex-login codex-primary`, it runs the vendor's own sign-in. For a key, it asks the person.
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
-- **The server [refreshes](rotation.md) a Codex or `agy` sign-in,** and stores each new version before anyone uses it.
+- **The server [renews](rotation.md) a used `agy` sign-in** and saves the new version before the gateway uses it.
 - **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
