@@ -161,7 +161,8 @@ needs() {
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
-        'internal/domain/network/*' ||
+        'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
+        'internal/bootstrap/watchdog/*' 'internal/domain/network/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -177,6 +178,8 @@ needs() {
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
+        //internal/app/watchdog:watchdog_test + //internal/driver/service:service_test +
+        //internal/bootstrap/watchdog:watchdog_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +
         //internal/driver/macos/... + //internal/driver/windows/...'
