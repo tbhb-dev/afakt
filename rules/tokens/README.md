@@ -8,4 +8,4 @@ Use `tokens_values` to write `values.json` and `values.mjs`. Both contain `light
 
 Use `tokens_bundle` to write a standalone `tokens.json` resolver with the input token files embedded. Pass the resulting file as the resolver of `tokens_test` with `srcs = []` to check it on its own.
 
-Load public symbols from `@afakt_rules_tokens//:defs.bzl`. From the afakt root, run `bazel test @afakt_rules_tokens//...` for module tests and `bazel test //:rules_smoke_tokens_e2e_smoke` for consumer tests.
+Load public symbols from `@afakt_rules_tokens//:defs.bzl`. From the afakt root, run `bazel test @afakt_rules_tokens//...` for module tests and `bazel test //test/rules:rules_smoke_tokens_e2e_smoke` for consumer tests.

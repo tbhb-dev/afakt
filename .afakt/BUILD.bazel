@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+sh_test(
+    name = "workload_setup_test",
+    size = "small",
+    srcs = ["setup_test.sh"],
+    args = [
+        "$(rootpath setup.sh)",
+        "$(rootpath //:.pre-commit-config.yaml)",
+    ],
+    data = [
+        "setup.sh",
+        "//:.pre-commit-config.yaml",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)

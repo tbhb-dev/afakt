@@ -6,7 +6,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
-# The runner for the //:rules_smoke_* tests.
+# The runner for the //test/rules:rules_smoke_* tests.
 sh_binary(
     name = "runner",
     srcs = ["runner.sh"],

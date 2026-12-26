@@ -35,7 +35,7 @@ x-afakt-rules:
     reason: A narrow target keeps affected-test selection precise.
     verification:
       - method: inspection
-        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has tests from that package alone or, like `//:rules_tests`, from other modules alone.
+        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has tests from that package alone or, like `//test/rules:rules_tests`, from other modules alone.
   bazel-005:
     level: must
     rule: Let each test finish inside the Bazel timeout class it declares, from short (60 seconds) up to eternal (900 seconds).
