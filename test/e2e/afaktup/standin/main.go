@@ -37,7 +37,7 @@ import (
 )
 
 // maxStarts is far more than one test needs.
-const maxStarts = 100
+const maxStarts = 600
 
 var (
 	errAlone = errors.New("only afaktup's end-to-end test starts this program")
@@ -59,6 +59,9 @@ func main() {
 	}
 
 	version, fault, _ := strings.Cut(version, " ")
+
+	trace(folder, "ppid=%d v=%s fault=%s args=%s",
+		os.Getppid(), version, cmp.Or(fault, "-"), strings.Join(os.Args[1:], ","))
 	// A copy on trial may end only the copy that tries it, so each says who it is.
 	// An orphan gets another parent, which has to stay alive.
 	parent := os.Getenv("STANDIN_PID")
@@ -92,10 +95,38 @@ func main() {
 			os.Exit(1)
 		case "update-idle": // As "idle".
 			os.Exit(0)
+		case "update-deaf": // As "update-hangs", and it ignores the request to end.
+			signal.Ignore(syscall.SIGTERM)
+			time.Sleep(time.Hour)
+			os.Exit(1)
 		}
 	}
 
-	os.Exit(play(folder, list, version))
+	code := play(folder, list, version)
+
+	// The whole update is done. The run that handed over ends before it looks.
+	if fault == "update-kills-parent" && len(os.Args) > 1 && os.Args[1] == "update" {
+		if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
+			trace(folder, "kills=%d", ppid)
+			kill(ppid)
+		}
+	}
+
+	trace(folder, "exit=%d", code)
+	os.Exit(code)
+}
+
+// trace records what this copy does, for the trial.
+func trace(folder, format string, values ...any) {
+	file, err := os.OpenFile(filepath.Join(folder, "trace"), //nolint:gosec // The test's own.
+		os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+
+	_, _ = fmt.Fprintf(file, "t=%d pid=%d "+format+"\n",
+		append([]any{time.Now().UnixMilli(), os.Getpid()}, values...)...)
+	_ = file.Close()
 }
 
 // kill ends the process with this number at once.
