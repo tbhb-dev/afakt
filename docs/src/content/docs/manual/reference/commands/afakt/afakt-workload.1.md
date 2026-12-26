@@ -27,8 +27,8 @@ afakt-workload - create, use, list, view, and delete workloads
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-- COMMAND [ARG...]]
 afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -57,7 +57,7 @@ Files
 : `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. Without `--repo`, a new workload has an empty `/workspace`. Deleting the workload deletes its files.
 
 Network
-: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your Mac and to private networks fail, and no other computer can connect to the command. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your Mac. It takes your Mac's routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
+: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your Mac and to private networks fail, and no other computer can connect to the command. Pass `--allow-private ADDRESS:PORT` to [`create`](afakt-workload-create.1.md#options) or [`run`](afakt-workload-run.1.md#options) to let one workload connect to a specific private IPv4 address and port (RFC 1918), except the Mac's own addresses. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your Mac. It takes your Mac's routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
 
   Programs in a workload can send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) there to any public server, such as your files in `/workspace` and what you type. afakt doesn't check what they send.
 

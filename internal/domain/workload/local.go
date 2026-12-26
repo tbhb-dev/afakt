@@ -4,7 +4,10 @@
 //nolint:tagliatelle // The CLI output uses snake case JSON fields.
 package workload
 
-import "time"
+import (
+	"net/netip"
+	"time"
+)
 
 // MinFreeSpace is how many bytes the disk for workloads needs before one starts.
 // A worker will use the same limit: docs/src/requirements/space-for-the-computer.yaml.
@@ -28,6 +31,8 @@ type LocalOptions struct {
 	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
 	//exhaustruct:optional
 	Repository string // Path to a repository to copy into /workspace. Empty means none.
+	//exhaustruct:optional
+	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
 }
 
 // LocalRun describes a workload launched for a foreground run.
@@ -68,6 +73,22 @@ type LocalDisk struct {
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"size_bytes"`
 	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+}
+
+// ErrPrivateTarget reports a value that isn't a plain private IPv4 address
+// and nonzero port.
+const ErrPrivateTarget Error = "needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, " +
+	"or 192.168.0.0/16) and a port, such as 10.0.0.5:5432"
+
+// ParsePrivateTarget parses a plain private IPv4 address (RFC 1918) and a
+// nonzero port.
+func ParsePrivateTarget(text string) (netip.AddrPort, error) {
+	target, err := netip.ParseAddrPort(text)
+	if err != nil || !target.Addr().Is4() || !target.Addr().IsPrivate() || target.Port() == 0 {
+		return netip.AddrPort{}, ErrPrivateTarget
+	}
+
+	return target, nil
 }
 
 // Damage names a record that couldn't be read.

@@ -41,6 +41,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusedAtOnce"
     shows: stand-in
+  - test: "internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse"
+    shows: stand-in
+  - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialAllowed"
+    shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestAbandonedConnections"
     shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestHalfCloseAndIdle"
@@ -125,7 +129,7 @@ For a refused address or internal name, the supervisor records the first refusal
 ### What to do
 
 1. Run `afakt workload view --local ID` and read the `Log` row to find the supervisor's log. Search that file for `refused a connection of the guest` and read its `rule` field. Because `delete` and `run --rm` remove the supervisor's log, run the command again without `--rm` if you need to read it.
-2. A line with a `rule` field means that afakt refused the address or the name. Use a public one. No setting allows another.
+2. A line with a `rule` field means that afakt refused the address or the name. Use a public one. For `rule="private address"` on a private IPv4 device (RFC 1918) that this workload needs, run it again with `--allow-private ADDRESS:PORT`. No setting allows any other refused address. The Mac's own addresses remain refused with `rule="the host's own address"`.
 3. When the log doesn't show a refusal rule, read the line's `reason`, such as `no such host`, and try that name and port on the Mac itself. A program that works there may be passing a limit in the workload: more than 64 connections at once, or more than 64 in a second.
 4. If each new connection resets, or lookups of new names fail, make a new workload. `delete` removes the old one with its files, so [take your work out](../../../manual/guides/workloads/take-work-out.md) first.
 
