@@ -57,6 +57,7 @@ See the [full draft](docs/src/content/docs/knowledge/policies/factory-constituti
 Keep credentials and private infrastructure details out of this public repository. Run the root checks and the tests for each rules module you change before pushing.
 
 - Build with `bazel build //...` and test with `bazel test //...`.
+- Put a test beside what it tests, and scripts for CI and releases in `ci/`. The root and `.github/` contain only the files that `//:repo_layout_test` lists.
 - Check the knowledge base with `bazel test //docs:kb_check_test`.
 - After a change under `docs/src`, Claude Code and Antigravity show an answer that starts with `af kb check`. It covers only what that command checks. If there's no answer, or it says that the check failed, nothing has checked the change yet. Run `bazel test //docs:kb_check_test`. A slow command, a missing program, or an untrusted hook can cause that.
 - Find pages and records by type, status, tag, ID, folder, relation, or missing field with `bazelisk run //cmd/af -- kb query type:Policy`.
