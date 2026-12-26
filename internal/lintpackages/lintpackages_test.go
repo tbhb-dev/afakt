@@ -70,7 +70,7 @@ func (r repo) write(tree files) {
 	for name, text := range tree {
 		file := filepath.Join(r.dir, filepath.FromSlash(name))
 
-		err := os.MkdirAll(filepath.Dir(file), 0o750)
+		err := os.MkdirAll(filepath.Dir(file), 0o700)
 		if err != nil {
 			r.t.Fatal(err)
 		}
