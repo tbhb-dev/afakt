@@ -109,7 +109,7 @@ components:
   domain_typeid: {in: internal/domain/typeid}
   domain_watchdog: {in: internal/domain/watchdog}
   domain_workload: {in: internal/domain/workload}
-  app_kbcheck: {in: internal/app/kbcheck}
+  app_kb: {in: internal/app/kb}
   app_llmgateway: {in: internal/app/llmgateway}
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_secrets: {in: internal/app/secrets}
@@ -380,7 +380,7 @@ deps:
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
-  app_kbcheck: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kbcheck], canUse: [rapid]}
+  app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
                   s_httphead, out_secretstoretest]
@@ -434,10 +434,10 @@ deps:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
-  out_kbmarkdown: {mayDependOn: [domain_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
-  out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, out_kbcue], canUse: [cue]}
+  out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
+  out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_gitbundle: {mayDependOn: [out_gitbundle, drv_files, s_process], canUse: [rapid]}
-  out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
+  out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [domain_port, out_secretstoretest]}
   out_secretstore:
     mayDependOn: [domain_port, driver_secret, out_secretstore, out_secretstoretest, s_safego]
@@ -660,7 +660,7 @@ deps:
   afaktup_standin: {mayDependOn: [afaktup, boot_afaktup, out_releasetest, s_program]}
 
   boot_kb:
-    mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery, app_kbcheck, out_gitsnapshot,
+    mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery, app_kb, out_gitsnapshot,
                   out_kbmarkdown, out_kbcue, boot_kb]
   boot_server:
     anyProjectDeps: false

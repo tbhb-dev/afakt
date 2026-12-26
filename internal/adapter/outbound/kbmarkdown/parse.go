@@ -20,6 +20,7 @@ import (
 	"github.com/yuin/goldmark/v2/util"
 	"go.yaml.in/yaml/v3"
 
+	app "go.tbhb.dev/afakt/internal/app/kb"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
@@ -32,10 +33,13 @@ type Parser struct {
 	mdx parser.Parser
 }
 
+// Parsers makes a parser for each goroutine that needs one.
+type Parsers struct{}
+
 // NewParser returns a reusable Markdown and MDX parser.
-func NewParser() *Parser {
-	return new(Parser)
-}
+//
+//nolint:ireturn // The use case declares the parser that it calls.
+func (Parsers) NewParser() app.Parser { return new(Parser) }
 
 // Parse reads a page and records byte positions relative to src.
 func (p *Parser) Parse(name string, src []byte) *kb.Page {
@@ -78,7 +82,7 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 
 // Parse reads a page and records byte positions relative to src.
 func Parse(name string, src []byte) *kb.Page {
-	return NewParser().Parse(name, src)
+	return new(Parser).Parse(name, src)
 }
 
 func (p *Parser) frontmatter(page *kb.Page, src []byte, offset int) bool {

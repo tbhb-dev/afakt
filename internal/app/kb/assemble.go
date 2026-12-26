@@ -8,37 +8,41 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot"
+	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
 )
 
 // Assemble reads the knowledge base of one commit.
-func Assemble(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error) {
-	root, err := gitsnapshot.Root(ctx, dir)
+func (r *Reader) Assemble(
+	ctx context.Context, dir, rev string, code, ids []string,
+) (kbquery.Context, error) {
+	root, err := r.sources.Root(ctx, dir, "")
 	if err != nil {
 		return kbquery.Context{}, fmt.Errorf("load repository: %w", err)
 	}
 
-	dir, err = sourceRoot(ctx, dir, ".")
+	dir, err = r.sources.Root(ctx, dir, ".")
 	if err == nil {
-		code, err = relativePages(root, dir, code, false)
+		code, err = r.sources.Relative(ctx, kb.Paths{
+			Root: root, Dir: dir, Names: code, ResolveLinks: false,
+		})
 	}
 
 	if err != nil {
-		return kbquery.Context{}, err
+		return kbquery.Context{}, errors.Join(err)
 	}
 
-	commit, err := gitsnapshot.ResolveCommit(ctx, root, rev)
+	commit, err := r.sources.ResolveCommit(ctx, root, rev)
 	if err != nil {
 		return kbquery.Context{}, fmt.Errorf("read repository revision: %w", err)
 	}
 
-	snapshot, err := gitsnapshot.OpenCommit(ctx, root, commit)
+	view, err := r.sources.Open(ctx, kb.ViewSpec{Root: root, Commit: commit, Kind: kb.CommitView})
 	if err != nil {
 		return kbquery.Context{}, fmt.Errorf("open repository commit: %w", err)
 	}
 
-	loaded, err := loadView(ctx, readCorpus(ctx, snapshot), true)
+	loaded, err := r.loadView(ctx, readCorpus(ctx, view), true)
 	if err != nil {
 		return kbquery.Context{}, err
 	}

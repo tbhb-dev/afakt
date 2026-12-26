@@ -69,7 +69,7 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	statusIn(t, root, `"x-afakt-disk-status"`)
 
 	for staged, want := range map[bool]string{false: "disk", true: "staged"} {
-		_, now, err := kb.Load(t.Context(), root, "", staged, nil, nil)
+		_, now, err := kb.New().Load(t.Context(), root, "", staged, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +105,7 @@ func TestSchemaPlaces(t *testing.T) {
 		write(t, root, source, guide)
 		arrange(root)
 
-		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
+		_, now, err := kb.New().Load(t.Context(), root, root, false, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -159,7 +159,7 @@ func TestUnusableSchemas(t *testing.T) {
 		write(t, root, source, guide)
 		row.arrange(root)
 
-		_, now, err := kb.Load(t.Context(), root, root, false, nil, nil)
+		_, now, err := kb.New().Load(t.Context(), root, root, false, nil, nil)
 		if now != nil || err == nil || !strings.Contains(err.Error(), row.want) {
 			t.Errorf("%s: got %v, want %s", name, err, row.want)
 		}
@@ -170,7 +170,7 @@ func TestUnusableSchemas(t *testing.T) {
 func TestNothingToCheckNeedsNoSchemas(t *testing.T) {
 	root := repository(t)
 
-	report, _, err := kb.Load(t.Context(), root, "", false, nil, nil)
+	report, _, err := kb.New().Load(t.Context(), root, "", false, nil, nil)
 	if err != nil || report.Pages != 0 {
 		t.Fatalf("%d pages, %v", report.Pages, err)
 	}
@@ -201,7 +201,7 @@ func TestSchemaSelection(t *testing.T) {
 		"changed page": {nil, func(page string) bool { return page == one[0] }, one, all},
 		"no page":      {nil, func(string) bool { return false }, nil, all},
 	} {
-		report, _, err := kb.Load(t.Context(), root, root, false, row.pages, row.changed)
+		report, _, err := kb.New().Load(t.Context(), root, root, false, row.pages, row.changed)
 		if err != nil {
 			t.Fatal(err)
 		}

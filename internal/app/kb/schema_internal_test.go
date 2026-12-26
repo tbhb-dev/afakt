@@ -4,48 +4,44 @@
 package kb
 
 import (
-	"os"
 	"sync"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/kbcue"
+	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
-	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
+
+// countingSchemas makes a new schema for each call.
+type countingSchemas struct{}
+
+type countedSchema struct {
+	schemaFunc
+
+	_ byte // Gives each schema its own address.
+}
+
+//nolint:ireturn // Schemas returns this interface.
+func (countingSchemas) Compile(kb.Files, *kblint.Set) (Schema, error) {
+	return new(countedSchema), nil
+}
 
 // The workers ask at the same time, right after loading used the first schema.
 func TestNextGivesEachCallerItsOwnSchema(t *testing.T) {
 	t.Parallel()
 
-	set, err := kblint.NewSet(rules.All()...)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	compiled := new(schemas)
-	compiled.set, compiled.files = set, make(map[string][]byte)
-
-	for _, name := range []string{
-		"docs/cue/schema.cue", "rules/docs/schemas/docs.cue",
-		"rules/docs/schemas/frontmatter.schema.json",
-	} {
-		//nolint:gosec // Reads this test's own schemas.
-		compiled.files[name], err = os.ReadFile("testdata/schemas/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	compiled.compiler = countingSchemas{}
 
 	first, err := compiled.next()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	compiled.spare.Store(first)
+	compiled.spare.Store(&first)
 
 	var (
 		group sync.WaitGroup
-		got   [maxWorkers]*kbcue.Schema
+		got   [maxWorkers]Schema
 	)
 
 	for index := range got {
@@ -61,7 +57,7 @@ func TestNextGivesEachCallerItsOwnSchema(t *testing.T) {
 
 	group.Wait()
 
-	callers := make(map[*kbcue.Schema]bool)
+	callers := make(map[Schema]bool)
 	for _, schema := range got {
 		callers[schema] = true
 	}

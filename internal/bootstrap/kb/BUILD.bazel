@@ -8,47 +8,36 @@ repo_files()
 
 go_library(
     name = "kb",
-    srcs = [
-        "assemble.go",
-        "changed.go",
-        "load.go",
-        "query.go",
-        "schema.go",
-    ],
+    srcs = ["kb.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/kb",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/gitsnapshot",
         "//internal/adapter/outbound/kbcue",
         "//internal/adapter/outbound/kbmarkdown",
-        "//internal/app/kbcheck",
-        "//internal/domain/kb",
-        "//internal/domain/kblint",
-        "//internal/domain/kblint/rules",
-        "//internal/domain/kbquery",
+        "//internal/app/kb",
     ],
 )
 
 go_test(
     name = "kb_test",
     srcs = [
+        "assemble_test.go",
         "bench_test.go",
         "changed_test.go",
         "examples_test.go",
         "load_test.go",
         "query_test.go",
-        "schema_internal_test.go",
         "schema_test.go",
     ],
     data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
-    embed = [":kb"],
     embedsrcs = [
         "testdata/schemas/docs/cue/schema.cue",
         "testdata/schemas/rules/docs/schemas/docs.cue",
         "testdata/schemas/rules/docs/schemas/frontmatter.schema.json",
     ],
     deps = [
-        "//internal/adapter/outbound/kbcue",
+        ":kb",
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//internal/domain/kblint/rules",

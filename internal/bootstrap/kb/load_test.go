@@ -168,7 +168,7 @@ func TestCitationSnapshots(t *testing.T) {
 	write(t, root, topic, active)
 
 	for _, staged := range []bool{false, true, false} {
-		report, _, err := kb.Load(t.Context(), root, "", staged, []string{topic}, nil)
+		report, _, err := kb.New().Load(t.Context(), root, "", staged, []string{topic}, nil)
 		if err != nil {
 			t.Fatalf("load: %v", err)
 
@@ -190,7 +190,7 @@ func TestLoad(t *testing.T) {
 
 	dir := filepath.Join(root, "docs")
 
-	report, now, err := kb.Load(t.Context(), dir, "", false, nil, nil)
+	report, now, err := kb.New().Load(t.Context(), dir, "", false, nil, nil)
 	if err != nil || now == nil {
 		t.Fatalf("load: %v", err)
 
@@ -228,7 +228,7 @@ func checkCancel(t *testing.T, dir string) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, got, err := kb.Load(cancelled, dir, "", false, nil, nil)
+	_, got, err := kb.New().Load(cancelled, dir, "", false, nil, nil)
 	if got != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled load = %v, %v; want nil, context.Canceled", got, err)
 	}
@@ -254,7 +254,7 @@ func TestDirectory(t *testing.T) {
 	symlink(t, root, linked)
 	dir := filepath.Join(linked, "docs")
 
-	report, now, err := kb.Load(t.Context(), dir, "..", false, nil, nil)
+	report, now, err := kb.New().Load(t.Context(), dir, "..", false, nil, nil)
 	if err != nil || now == nil || report.Pages != 6 {
 		t.Fatalf("directory load: %+v, %v", report, err)
 
@@ -279,7 +279,7 @@ func TestDirectory(t *testing.T) {
 func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 	t.Helper()
 
-	report, _, err := kb.Load(
+	report, _, err := kb.New().Load(
 		t.Context(),
 		dir,
 		"..",
@@ -294,7 +294,7 @@ func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 	checkFindings(t, report, map[string]kblint.Name{nested: unreadable})
 
 	for _, page := range []string{"../absent.md", "../../outside.md"} {
-		_, _, err := kb.Load(t.Context(), dir, "..", false, []string{page}, nil)
+		_, _, err := kb.New().Load(t.Context(), dir, "..", false, []string{page}, nil)
 		if err == nil {
 			t.Fatalf("accepted %s", page)
 		}
@@ -302,7 +302,7 @@ func checkDirectorySelection(t *testing.T, root, dir, nested string) {
 
 	empty := t.TempDir()
 
-	_, now, err := kb.Load(t.Context(), root, empty, false, nil, nil)
+	_, now, err := kb.New().Load(t.Context(), root, empty, false, nil, nil)
 	if now != nil || err == nil || !strings.Contains(err.Error(), filepath.Base(empty)) {
 		t.Fatalf("empty root: %v", err)
 	}
@@ -327,13 +327,13 @@ func checkFindings(t *testing.T, report kblint.Report, want map[string]kblint.Na
 func checkStaged(t *testing.T, root string) {
 	t.Helper()
 
-	report, now, err := kb.Load(t.Context(), root, "", true, []string{source}, nil)
+	report, now, err := kb.New().Load(t.Context(), root, "", true, []string{source}, nil)
 	if err != nil || now == nil || len(report.Findings) != 0 ||
 		requirePage(t, now, source).Data["title"] != "Staged" {
 		t.Fatalf("staged: %+v, %v", report, err)
 	}
 
-	_, _, err = kb.Load(t.Context(), root, "", true, []string{docs + "absent.md"}, nil)
+	_, _, err = kb.New().Load(t.Context(), root, "", true, []string{docs + "absent.md"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "origin/main") {
 		t.Fatalf("missing ancestor: %v", err)
 	}
@@ -352,7 +352,7 @@ func checkReadFailure(t *testing.T, root string) {
 	//nolint:gosec // The path is a file in this test's temporary repository.
 	_, err = os.ReadFile(file)
 	if err != nil {
-		report, _, err := kb.Load(t.Context(), root, "", false, []string{bad, source}, nil)
+		report, _, err := kb.New().Load(t.Context(), root, "", false, []string{bad, source}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +412,7 @@ func checkNamedPages(t *testing.T, root string) {
 		}
 
 		for _, page := range []string{relative, absolute} {
-			report, _, err := kb.Load(
+			report, _, err := kb.New().Load(
 				t.Context(), dir, "", false, []string{page}, nil,
 			)
 			if err != nil {
@@ -429,7 +429,7 @@ func checkOutsidePage(t *testing.T, root string) {
 
 	outside := filepath.Join(t.TempDir(), "outside.md")
 
-	_, now, err := kb.Load(t.Context(), root, "", false, []string{outside}, nil)
+	_, now, err := kb.New().Load(t.Context(), root, "", false, []string{outside}, nil)
 	if err == nil || now != nil || !strings.Contains(err.Error(), "outside the repository") ||
 		!strings.Contains(err.Error(), strconv.Quote(outside)) {
 		t.Fatalf("outside page: %v", err)
@@ -453,7 +453,7 @@ func checkDeletedPage(t *testing.T, root string) {
 		}
 
 		for _, staged := range []bool{false, true} {
-			report, now, err := kb.Load(
+			report, now, err := kb.New().Load(
 				t.Context(), root, "", staged, []string{filepath.Join(root, source)}, nil,
 			)
 			if err != nil || now == nil || now.At(source) != nil {
@@ -464,7 +464,7 @@ func checkDeletedPage(t *testing.T, root string) {
 		}
 	}
 
-	_, _, err := kb.Load(t.Context(), root, "", true, []string{docs + "absent.md"}, nil)
+	_, _, err := kb.New().Load(t.Context(), root, "", true, []string{docs + "absent.md"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "no knowledge base page") {
 		t.Fatalf("absent page: %v", err)
 	}
@@ -492,7 +492,7 @@ func TestHookAndNonregularFiles(t *testing.T) {
 
 	dir := filepath.Join(linked, "docs")
 	for _, staged := range []bool{false, true} {
-		report, now, err := kb.Load(t.Context(), dir, "", staged, nil, nil)
+		report, now, err := kb.New().Load(t.Context(), dir, "", staged, nil, nil)
 		if err != nil || now == nil || report.Pages != 1 ||
 			len(report.Findings) != 0 ||
 			requirePage(t, now, source).Data["title"] != "Alternate" {

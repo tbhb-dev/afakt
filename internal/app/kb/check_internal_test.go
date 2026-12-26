@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package kbcheck_test
+package kb
 
 import (
 	"errors"
@@ -17,7 +17,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/app/kbcheck"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 	builtin "go.tbhb.dev/afakt/internal/domain/kblint/rules"
@@ -94,10 +93,14 @@ const pageCheck = "page.check"
 
 type schemaFunc func(*kb.Page) []kblint.Failure
 
+func (schemaFunc) Kind(*kb.Page) kb.Kind { return kb.Kind{StatusKey: ""} }
+
+func (schemaFunc) Relations() []string { return nil }
+
 func (f schemaFunc) Check(page *kb.Page) []kblint.Failure { return f(page) }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func rules(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
+func ruleSet(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	t.Helper()
 
 	descriptors := make([]kblint.Rule, 0, len(checks))
@@ -119,19 +122,19 @@ func rules(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func input(pages ...*kb.Page) kbcheck.Input {
-	return kbcheck.Input{
-		Now: &kb.Corpus{Pages: pages},
-		Schema: func() (kbcheck.Schema, error) {
+func input(pages ...*kb.Page) checkInput {
+	return checkInput{
+		now: &kb.Corpus{Pages: pages},
+		schema: func() (Schema, error) {
 			return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
 		},
 	}
 }
 
-func run(t *testing.T, set *kblint.Set, request kbcheck.Input) kblint.Report {
+func run(t *testing.T, set *kblint.Set, request checkInput) kblint.Report {
 	t.Helper()
 
-	report, err := kbcheck.Run(set, request)
+	report, err := check(set, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +151,7 @@ func TestUnreadable(t *testing.T) {
 
 	for _, message := range []string{"invalid frontmatter", "page exceeds 1 MiB"} {
 		request := input(&kb.Page{Path: "bad.md", Unreadable: message}, &kb.Page{Path: "good.md"})
-		request.Schema = func() (kbcheck.Schema, error) {
+		request.schema = func() (Schema, error) {
 			return schemaFunc(func(page *kb.Page) []kblint.Failure {
 				if page.Unreadable != "" {
 					t.Error("schema checked unreadable page")
@@ -157,7 +160,7 @@ func TestUnreadable(t *testing.T) {
 				return nil
 			}), nil
 		}
-		set := rules(t, map[kblint.Name]kblint.Check{
+		set := ruleSet(t, map[kblint.Name]kblint.Check{
 			"page.unreadable": kblint.SchemaCheck{},
 			pageCheck:         kblint.PageCheck(emitProblem),
 		})
@@ -175,7 +178,7 @@ func TestUnreadable(t *testing.T) {
 func selectionRules(t *testing.T) *kblint.Set {
 	t.Helper()
 
-	return rules(t, map[kblint.Name]kblint.Check{
+	return ruleSet(t, map[kblint.Name]kblint.Check{
 		"schema.check": kblint.SchemaCheck{},
 		pageCheck:      kblint.PageCheck(emitProblem),
 		"corpus.check": kblint.CorpusCheck(func(_ *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
@@ -191,8 +194,8 @@ type recorder struct {
 	pages []string
 }
 
-//nolint:ireturn // Input.Schema returns this interface.
-func (r *recorder) schema() (kbcheck.Schema, error) {
+//nolint:ireturn // checkInput.schema returns this interface.
+func (r *recorder) schema() (Schema, error) {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
@@ -224,7 +227,7 @@ func TestSelection(t *testing.T) {
 
 	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"}, &kb.Page{Path: "c"})
 	seen := new(recorder)
-	request.Schema = seen.schema
+	request.schema = seen.schema
 	set := selectionRules(t)
 	changed := func(page string) bool { return page == "b" }
 
@@ -238,7 +241,7 @@ func TestSelection(t *testing.T) {
 		{nil, nil, "aaabbbccc", "abc"},
 		{nil, changed, "aabbbcc", "b"},
 	} {
-		request.Pages, request.Changed = row.pages, row.changed
+		request.pages, request.changed = row.pages, row.changed
 		seen.made, seen.pages = 0, nil
 
 		report := run(t, set, request)
@@ -276,7 +279,7 @@ func TestEachWorkerHasItsOwnSchema(t *testing.T) {
 	}
 
 	request := input(pages...)
-	request.Schema = func() (kbcheck.Schema, error) {
+	request.schema = func() (Schema, error) {
 		busy := new(atomic.Bool)
 
 		return schemaFunc(func(page *kb.Page) []kblint.Failure {
@@ -292,30 +295,30 @@ func TestEachWorkerHasItsOwnSchema(t *testing.T) {
 		}), nil
 	}
 
-	run(t, rules(t, nil), request)
+	run(t, ruleSet(t, nil), request)
 }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func TestSchemaErrors(t *testing.T) {
 	t.Parallel()
 
-	set := rules(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
+	set := ruleSet(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
 	for _, row := range []struct {
 		name        kblint.Name
 		start, want error
 	}{
-		{"unknown.rule", nil, kbcheck.ErrRule},
-		{pageCheck, nil, kbcheck.ErrRule},
+		{"unknown.rule", nil, errRule},
+		{pageCheck, nil, errRule},
 		{"", io.ErrUnexpectedEOF, io.ErrUnexpectedEOF},
 	} {
 		request := input(&kb.Page{Path: "a"})
-		request.Schema = func() (kbcheck.Schema, error) {
+		request.schema = func() (Schema, error) {
 			return schemaFunc(func(*kb.Page) []kblint.Failure {
 				return []kblint.Failure{{Rule: row.name}}
 			}), row.start
 		}
 
-		_, err := kbcheck.Run(set, request)
+		_, err := check(set, request)
 		if !errors.Is(err, row.want) {
 			t.Errorf("rule %q: error = %v, want %v", row.name, err, row.want)
 		}
@@ -326,7 +329,7 @@ func TestSchemaErrors(t *testing.T) {
 func TestEmpty(t *testing.T) {
 	t.Parallel()
 
-	report := run(t, rules(t, nil), kbcheck.Input{Now: &kb.Corpus{}})
+	report := run(t, ruleSet(t, nil), checkInput{now: &kb.Corpus{}})
 	if !reflect.DeepEqual(report, kblint.Report{}) {
 		t.Fatalf("report = %+v", report)
 	}
@@ -351,7 +354,7 @@ func TestWorkerOrder(t *testing.T) {
 		{Key: "a", Got: "a", At: kb.Span{End: 2}},
 		{Key: "a", Got: "a", At: kb.Span{End: 1}},
 	}
-	set := rules(t, map[kblint.Name]kblint.Check{
+	set := ruleSet(t, map[kblint.Name]kblint.Check{
 		pageCheck: kblint.PageCheck(func(_ *kb.Page, emit kblint.Emit) {
 			for _, problem := range problems {
 				emit(problem)

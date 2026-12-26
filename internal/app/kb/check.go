@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package kbcheck evaluates knowledge base rules against a repository view.
-package kbcheck
+package kb
 
 import (
 	"errors"
@@ -15,35 +14,30 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-// Schema evaluates the schema rules for one page.
-type Schema interface {
-	Check(page *kb.Page) []kblint.Failure
-}
+// checkInput supplies the full repository view and optional report selection.
+type checkInput struct {
+	now    *kb.Corpus
+	schema func() (Schema, error) // Makes one for each worker that needs it.
+	pages  []string
 
-// Input supplies the full repository view and optional report selection.
-type Input struct {
-	Now    *kb.Corpus
-	Schema func() (Schema, error) // Makes one for each worker that needs it.
-	Pages  []string
-
-	// Changed selects the pages for the schema rules without limiting the report.
-	// If it's nil, Pages selects them.
-	Changed func(page string) bool
+	// changed selects the pages for the schema rules without limiting the report.
+	// If it's nil, pages selects them.
+	changed func(page string) bool
 }
 
 // wantsSchema reports whether to check a page against its schema. A schema
 // finding is always about its own page, so no other page needs one.
-func (i Input) wantsSchema(page string) bool {
-	if i.Changed != nil {
-		return i.Changed(page)
+func (i checkInput) wantsSchema(page string) bool {
+	if i.changed != nil {
+		return i.changed(page)
 	}
 
-	return len(i.Pages) == 0 || slices.Contains(i.Pages, page)
+	return len(i.pages) == 0 || slices.Contains(i.pages, page)
 }
 
 // lazySchema gets a schema for the first page that needs one.
 type lazySchema struct {
-	input  Input
+	input  checkInput
 	schema Schema
 }
 
@@ -53,7 +47,7 @@ func (l *lazySchema) check(page *kb.Page) ([]kblint.Failure, error) {
 	}
 
 	if l.schema == nil {
-		schema, err := l.input.Schema()
+		schema, err := l.input.schema()
 		if err != nil {
 			return nil, fmt.Errorf("initialize schema: %w", err)
 		}
@@ -64,9 +58,9 @@ func (l *lazySchema) check(page *kb.Page) ([]kblint.Failure, error) {
 	return l.schema.Check(page), nil
 }
 
-// Run applies the schema rules to the selected pages and all others to the full
+// check applies the schema rules to the selected pages and all others to the full
 // corpus, and then filters the report to the selected pages.
-func Run(set *kblint.Set, input Input) (kblint.Report, error) {
+func check(set *kblint.Set, input checkInput) (kblint.Report, error) {
 	findings, err := checkPages(set, input)
 	if err != nil {
 		return kblint.Report{}, err
@@ -75,9 +69,9 @@ func Run(set *kblint.Set, input Input) (kblint.Report, error) {
 	kblint.Sort(findings)
 
 	return kblint.Report{
-		Pages: len(input.Now.Pages),
+		Pages: len(input.now.Pages),
 		Findings: slices.DeleteFunc(findings, func(f kblint.Finding) bool {
-			return !touches(f, input.Pages)
+			return !touches(f, input.pages)
 		}),
 	}, nil
 }
@@ -89,14 +83,12 @@ func touches(f kblint.Finding, pages []string) bool {
 		})
 }
 
-const maxWorkers = 8
+// errRule indicates a failure to associate evidence with a declared rule.
+var errRule = errors.New("invalid check rule")
 
-// ErrRule indicates a failure to associate evidence with a declared rule.
-var ErrRule = errors.New("invalid check rule")
-
-func checkPages(set *kblint.Set, input Input) ([]kblint.Finding, error) {
-	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(input.Now.Pages))
-	results := make([][]kblint.Finding, len(input.Now.Pages))
+func checkPages(set *kblint.Set, input checkInput) ([]kblint.Finding, error) {
+	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(input.now.Pages))
+	results := make([][]kblint.Finding, len(input.now.Pages))
 	errs := make([]error, workers)
 
 	var group sync.WaitGroup
@@ -105,7 +97,7 @@ func checkPages(set *kblint.Set, input Input) ([]kblint.Finding, error) {
 			schema := &lazySchema{input: input, schema: nil}
 
 			for i := worker; i < len(results); i += workers {
-				results[i], errs[worker] = checkPage(set, input, input.Now.Pages[i], schema)
+				results[i], errs[worker] = checkPage(set, input, input.now.Pages[i], schema)
 				if errs[worker] != nil {
 					return
 				}
@@ -124,7 +116,7 @@ func finding(rule kblint.Rule, page *kb.Page, p kblint.Problem) kblint.Finding {
 
 func checkPage(
 	set *kblint.Set,
-	input Input,
+	input checkInput,
 	page *kb.Page,
 	schema *lazySchema,
 ) ([]kblint.Finding, error) {
@@ -140,7 +132,7 @@ func checkPage(
 	if page.Unreadable != "" {
 		rule, ok := set.Get("page.unreadable")
 		if !ok {
-			return nil, fmt.Errorf("%w: page.unreadable", ErrRule)
+			return nil, fmt.Errorf("%w: page.unreadable", errRule)
 		}
 
 		//nolint:exhaustruct_v5 // An unreadable page has no parsed location.
@@ -157,7 +149,7 @@ func checkPage(
 	for _, failure := range failures {
 		rule, ok := set.Get(failure.Rule)
 		if !ok || rule.Scope() != kblint.SchemaScope {
-			return nil, fmt.Errorf("%w: %q", ErrRule, failure.Rule)
+			return nil, fmt.Errorf("%w: %q", errRule, failure.Rule)
 		}
 
 		emit(rule)(failure.Problem)
@@ -168,13 +160,13 @@ func checkPage(
 	return findings, nil
 }
 
-func pageRules(set *kblint.Set, input Input, page *kb.Page, emit func(kblint.Rule) kblint.Emit) {
+func pageRules(set *kblint.Set, input checkInput, page *kb.Page, emit func(kblint.Rule) kblint.Emit) {
 	for _, rule := range set.All() {
-		switch check := rule.Check.(type) {
+		switch evaluate := rule.Check.(type) {
 		case kblint.PageCheck:
-			check(page, emit(rule))
+			evaluate(page, emit(rule))
 		case kblint.CorpusCheck:
-			check(page, input.Now, emit(rule))
+			evaluate(page, input.now, emit(rule))
 		case kblint.SchemaCheck:
 			// Evaluated separately.
 		}

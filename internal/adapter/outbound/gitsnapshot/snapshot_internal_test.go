@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
 func repository(t *testing.T) string {
@@ -93,7 +95,7 @@ func TestSources(t *testing.T) {
 	runGit(t, root, "add", ".")
 	runGit(t, root, "commit", "-qm", "base")
 
-	staged := "package p; type Staged int; func (Staged) Method() {}; const C = 1; var A, B = 1, 2"
+	staged := "package p; type Staged int"
 	write(t, root, name, staged)
 	runGit(t, root, "add", "--", name)
 	write(t, root, name, "package p; func Disk() {}")
@@ -107,21 +109,21 @@ func TestSources(t *testing.T) {
 
 	ctx := t.Context()
 
-	disk, err := OpenWorktree(ctx, root)
+	disk, err := openWorktree(ctx, root)
 	if err != nil || disk == nil {
 		t.Errorf("open disk: %v", err)
 
 		return
 	}
 
-	index, err := OpenIndex(ctx, root)
+	index, err := openIndex(ctx, root)
 	if err != nil || index == nil {
 		t.Errorf("open index: %v", err)
 
 		return
 	}
 
-	commit, err := OpenCommit(ctx, root, "HEAD")
+	commit, err := openCommit(ctx, root, "HEAD")
 	if err != nil || commit == nil {
 		t.Errorf("open commit: %v", err)
 
@@ -132,10 +134,6 @@ func TestSources(t *testing.T) {
 	checkView(t, index, []string{ignoreFile, goneFile, name}, name, "Staged", goneFile)
 	checkView(t, commit, []string{ignoreFile, goneFile, name}, name, "Old", goneFile)
 	checkSnapshotEdges(t, disk, commit, goneFile)
-
-	for _, declaration := range []string{"Method", "C", "A", "B"} {
-		checkDeclares(t, index, name, declaration, true)
-	}
 }
 
 func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
@@ -148,18 +146,18 @@ func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
 		t.Fatalf("deleted tracked file has = %v, %v; want false", has, err)
 	}
 
-	_, err = disk.ReadAll(ctx, []string{goneFile})
+	_, err = disk.readAll(ctx, []string{goneFile})
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleted tracked file read = %v; want ErrNotExist", err)
 	}
 
-	got, err := commit.ReadAll(ctx, nil)
+	got, err := commit.readAll(ctx, nil)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("empty ReadAll = %v, %v", got, err)
 	}
 
 	for _, entry := range []string{"no-tab", "100644 blob\tfile", "120000 blob abc\tlink"} {
-		if _, _, ok := parseObjectEntry(entry, kindCommit); ok {
+		if _, _, ok := parseObjectEntry(entry, kb.CommitView); ok {
 			t.Fatalf("accepted invalid object entry %q", entry)
 		}
 	}
@@ -188,7 +186,7 @@ func TestOpenDir(t *testing.T) {
 		}
 	}
 
-	snapshot, err := OpenDir(t.Context(), root)
+	snapshot, err := openDir(t.Context(), root)
 	if err != nil || snapshot == nil {
 		t.Fatal(err)
 
@@ -197,7 +195,7 @@ func TestOpenDir(t *testing.T) {
 
 	checkList(t, snapshot, "", []string{".gitignore", ignoredFile, nestedFile})
 
-	data, err := snapshot.ReadAll(t.Context(), []string{nestedFile})
+	data, err := snapshot.readAll(t.Context(), []string{nestedFile})
 	if err != nil || string(data[nestedFile]) != "contents" {
 		t.Fatalf("read: %q, %v", data, err)
 	}
@@ -205,12 +203,12 @@ func TestOpenDir(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = OpenDir(ctx, root)
+	_, err = openDir(ctx, root)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled walk: %v", err)
 	}
 
-	_, err = OpenDir(t.Context(), filepath.Join(root, "absent"))
+	_, err = openDir(t.Context(), filepath.Join(root, "absent"))
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing root: %v", err)
 	}
@@ -230,15 +228,12 @@ func checkView(t *testing.T, snapshot *Snapshot, want []string, file, decl, othe
 		}
 	}
 
-	files, err := snapshot.ReadAll(ctx, []string{file, other})
+	files, err := snapshot.readAll(ctx, []string{file, other})
 	if err != nil || !strings.Contains(string(files[file]), decl) || string(files[other]) != other {
 		t.Fatalf("read files = %q, %v", files, err)
 	}
 
-	checkDeclares(t, snapshot, file, decl, true)
-	checkDeclares(t, snapshot, file, "Missing", false)
-
-	_, err = snapshot.ReadAll(ctx, []string{file, "absent\nfile"})
+	_, err = snapshot.readAll(ctx, []string{file, "absent\nfile"})
 	if err == nil || !strings.Contains(err.Error(), "absent") {
 		t.Fatal("missing file returned successfully")
 	}
@@ -250,15 +245,6 @@ func checkList(t *testing.T, s *Snapshot, prefix string, want []string) {
 	names, err := s.List(t.Context(), prefix)
 	if err != nil || !slices.Equal(names, want) {
 		t.Fatalf("files with prefix %q = %q, %v; want %q", prefix, names, err, want)
-	}
-}
-
-func checkDeclares(t *testing.T, s *Snapshot, file, name string, want bool) {
-	t.Helper()
-
-	found, err := s.Declares(t.Context(), file, name)
-	if err != nil || found != want {
-		t.Fatalf("declares %q = %v, %v; want %v", name, found, err, want)
 	}
 }
 
@@ -280,18 +266,18 @@ func TestRootMergeBaseAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := Root(ctx, linked)
+	got, err := worktreeRoot(ctx, linked)
 	if err != nil || got != absolute {
 		t.Fatalf("root = %q, %v; want %q", got, err, absolute)
 	}
 
-	got, err = MergeBase(ctx, root, base)
+	got, err = mergeBase(ctx, root, base)
 	if err != nil || got != base {
 		t.Fatalf("merge base = %q, %v", got, err)
 	}
 
 	for _, rev := range []string{strings.Repeat("f", 40), "--help"} {
-		_, err := MergeBase(ctx, root, rev)
+		_, err := mergeBase(ctx, root, rev)
 		if err == nil || !strings.Contains(err.Error(), "missing from this clone") {
 			t.Fatalf("merge-base error for %q = %v", rev, err)
 		}
@@ -300,7 +286,7 @@ func TestRootMergeBaseAndErrors(t *testing.T) {
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 
-	_, err = Root(cancelled, root)
+	_, err = worktreeRoot(cancelled, root)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled root: %v", err)
 	}
@@ -330,7 +316,7 @@ func TestConcurrentHasAndStages(t *testing.T) {
 
 	checkIndexStages(t, root)
 
-	disk, err := OpenWorktree(t.Context(), root)
+	disk, err := openWorktree(t.Context(), root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,11 +344,11 @@ func checkIndexStages(t *testing.T, root string) {
 
 	oid := runGit(t, root, "rev-parse", "HEAD:present")
 
-	if _, _, ok := parseObjectEntry("100644 "+oid+" 1\tconflict", kindIndex); ok {
+	if _, _, ok := parseObjectEntry("100644 "+oid+" 1\tconflict", kb.IndexView); ok {
 		t.Fatal("accepted non-zero index stage")
 	}
 
-	name, gotOID, ok := parseObjectEntry("100644 "+oid+" 0\tpresent", kindIndex)
+	name, gotOID, ok := parseObjectEntry("100644 "+oid+" 0\tpresent", kb.IndexView)
 	if !ok || name != "present" || gotOID != oid {
 		t.Fatalf("parseObjectEntry = %q, %q, %v", name, gotOID, ok)
 	}
