@@ -16,7 +16,7 @@ x-afakt-verification:
   broken-updater:
     method: test
     level: part
-    shows: In one try each, the new `afaktup` is missing, ends with an error at its start, and can't find a release. After `afaktup install`, `afaktup version` prints the old version and `afakt version` the new one. The installation ends with status 1, and its error says what's wrong with the new `afaktup`. The next release then replaces both.
+    shows: In one try each, the new `afaktup` is missing, ends with an error at its start, and can't find a release. After `afaktup install`, and in another try after `afaktup update`, `afaktup version` prints the old version and `afakt version` the new one. The command ends with status 1, and its error says what's wrong with the new `afaktup`. The next release then replaces both.
   both-work:
     method: test
     level: part

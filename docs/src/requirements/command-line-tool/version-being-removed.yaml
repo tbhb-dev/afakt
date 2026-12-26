@@ -17,4 +17,4 @@ x-afakt-verification:
   during-the-removal:
     method: test
     level: part
-    shows: While `afaktup update` removes an old version, a person starts `afakt workload list` from its folder. It fails with that message, and nobody finds a trace of it on the server. The same command then works from the new version.
+    shows: While an update has an old version locked to remove it, a person starts `afakt workload list` from its folder. It fails with that message, and nobody finds a trace of it on the server. The same command then works from the new version.

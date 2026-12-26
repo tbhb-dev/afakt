@@ -19,7 +19,7 @@ x-afakt-verification:
   during-the-wait:
     method: test
     level: part
-    shows: Five minutes after a failed update, a person runs `afaktup update`. It fails, and the error has the five minutes and the time with its zone. Beside them is the command that updates at once.
+    shows: Five minutes after a failed update, a person runs `afaktup update`. It fails, and the error has the five minutes and the time with its zone. Beside them is the command that updates at once, and it doesn't wait. In the last minute, the error still says that some time is left.
   clocks-go-back:
     method: test
     level: part
