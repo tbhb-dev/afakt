@@ -26,18 +26,6 @@ internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, 
 internal/adapter/outbound/secretstore/keychain_other_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/terminaltool/run_test.go: signals a process group
 internal/adapter/outbound/vendortool/tool_test.go: asks if the host has process groups and signatures
-internal/adapter/outbound/vmimage/archive.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/archive_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/cache.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/cache_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/failure_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/fetch.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/fetch_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/image.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/image_test.go: locks and opens files with Unix calls
-internal/adapter/outbound/vmimage/pinned.go: part of vmimage, which builds for Unix hosts alone
-internal/adapter/outbound/vmimage/pinned_test.go: part of vmimage, which builds for Unix hosts alone
-internal/adapter/outbound/vmimage/progress.go: locks and opens files with Unix calls
 internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/discover.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks.go: needs vmimage, or the hypervisor for macOS

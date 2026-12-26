@@ -140,7 +140,7 @@ func checkFolderRecords(t *testing.T, dir, state string) {
 	}
 }
 
-func TestUseAndWritersHoldOff(t *testing.T) {
+func TestUseHoldsOff(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -149,28 +149,21 @@ func TestUseAndWritersHoldOff(t *testing.T) {
 	write(t, filepath.Join(dir, "images/disk"), 1)
 	write(t, filepath.Join(dir, "partial/broken"), 1)
 
-	err := files.Create(filepath.Join(dir, "partial/written"))
+	err := files.Create(filepath.Join(dir, "partial/broken.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	clean(t, dir, 0)
-	check(t, dir, true, "images/disk", "partial/broken")
+	check(t, dir, true, "images/disk", "partial/broken", "partial/broken.lock")
 
 	err = held.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	writer, err := host.New().TryLock(filepath.Join(dir, "partial/written"), files.Exclusive)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = writer.Unlock() }()
-
-	// A partial file goes even under the limit.
+	// Partial files and their locks go even under the limit.
 	clean(t, dir, imagecache.Limit)
-	check(t, dir, false, "partial/broken")
-	check(t, dir, true, "partial/written", "images/disk")
+	check(t, dir, false, "partial/broken", "partial/broken.lock")
+	check(t, dir, true, "images/disk")
 }
