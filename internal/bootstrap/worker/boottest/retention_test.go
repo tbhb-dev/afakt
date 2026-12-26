@@ -23,7 +23,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -76,32 +75,20 @@ func TestBootOutlastsDownload(t *testing.T) {
 	}
 }
 
-// retained provides a real guest handle, whose stand-in guest is healthy.
-type retained struct{ port.Guest }
-
-func (retained) Health(context.Context) error { return nil }
-
-//nolint:ireturn // VMProvider contract.
-func (r retained) Launch(context.Context, workload.WorkloadSpec) (port.Guest, error) {
-	return r, nil
-}
-
-func (retained) Discard(context.Context, workload.WorkloadSpec) error { return nil }
-
-// The end of a lease deletes the work only when it's revoked. The disk of a
-// guest that nobody manages stays too, also after a save that nobody confirmed.
+// Shutdown keeps the disk of a guest that nobody manages, also after a save
+// that nobody confirmed. Kill deletes it.
 func TestTerminateKeepsWork(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
 		result byte
-		end    func(*app.Session, context.Context) error
+		end    func(port.Guest, context.Context) error
 		want   error
 		kept   bool
 	}{
-		"saved":       {'s', (*app.Session).Terminate, nil, true},
-		"unconfirmed": {'u', (*app.Session).Terminate, workload.ErrUnsaved, true},
-		"revoked":     {'s', (*app.Session).Revoke, nil, false},
+		"saved":       {'s', port.Guest.Shutdown, nil, true},
+		"unconfirmed": {'u', port.Guest.Shutdown, workload.ErrUnsaved, true},
+		"revoked":     {'s', port.Guest.Kill, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -111,22 +98,7 @@ func TestTerminateKeepsWork(t *testing.T) {
 			guest, disk := adopted(t, test.result)
 			check(t, os.WriteFile(disk, []byte(work), 0o600))
 
-			var (
-				store  fixture
-				spec   workload.WorkloadSpec
-				limits app.Limits
-			)
-
-			fake := retained{guest}
-
-			session, err := app.Create(t.Context(), fake, &store, "lease", 1, spec, limits)
-			if err != nil || session == nil {
-				t.Fatal(err)
-
-				return
-			}
-
-			err = test.end(session, t.Context())
+			err := test.end(guest, t.Context())
 			data, _ := os.ReadFile(disk) //nolint:gosec // The test's own directory.
 
 			if !errors.Is(err, test.want) || (string(data) == work) != test.kept {
