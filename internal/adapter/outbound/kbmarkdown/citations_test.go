@@ -10,6 +10,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown"
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
@@ -40,7 +41,8 @@ func TestCitationContexts(t *testing.T) {
 		punctuation := rapid.SampledFrom([]string{", here", ".", "!"}).Draw(run, "punctuation")
 		src := "---\ntitle: Topic\n---\n\n" + strings.ReplaceAll(hidden, "ID", ruleID) +
 			"\n\n" + fence + "ignore " + ruleID + punctuation + fence
-		page := parsePage(strings.TrimSuffix(guidePath, ".md")+".mdx", []byte(src))
+		name := strings.TrimSuffix(guidePath, ".md") + ".mdx"
+		page := new(kbmarkdown.Parser).Parse(name, []byte(src))
 		start := strings.LastIndex(src, ruleID)
 		want := []kb.Citation{
 			{
@@ -94,7 +96,7 @@ func TestCitationSpans(t *testing.T) {
 
 		marked = strings.NewReplacer("PREFIX", prefix, "ID", ruleID, "\n", ending).Replace(marked)
 		src, want := markedCitations(marked, ruleID, example.key)
-		assertCitations(run, parsePage(name, []byte(src)), want)
+		assertCitations(run, new(kbmarkdown.Parser).Parse(name, []byte(src)), want)
 	})
 }
 
@@ -130,7 +132,7 @@ func TestCitationUseAndFallback(t *testing.T) {
 		"[text](../../rules/engineering/go/testing.yaml#go-tesing-103) " +
 		"[`go-tesing-103`](../../rules/engineering/go/testing.yaml#go-tesing-103)\n\n" +
 		"[rule]: ../../rules/topic.yaml#go-001\n"
-	page := parsePage(guidePath, []byte(src))
+	page := new(kbmarkdown.Parser).Parse(guidePath, []byte(src))
 	wantRef := kb.Span{Start: len(guideHead), End: len(guideHead) + len("[ref][rule]")}
 	want := make([]kb.Citation, 1, 5)
 	want[0] = kb.Citation{ID: "go-001", At: wantRef, Key: "", InCode: false}
@@ -154,7 +156,7 @@ func TestCitationUseAndFallback(t *testing.T) {
 
 	for _, scalar := range []string{`"` + "`go-0" + `\x30` + "1`" + `"`, "*example"} {
 		body := "type: Rules\nother: &example '`go-001`'\ntitle: " + scalar + "\n"
-		page = parsePage(rulesPath, []byte(body))
+		page = new(kbmarkdown.Parser).Parse(rulesPath, []byte(body))
 		citation := kb.Citation{ID: "go-001", Key: "title", At: page.Place("title"), InCode: true}
 		assertCitations(t, page, []kb.Citation{citation})
 		checkSpan(t, page, page.Citations[0].At, scalar)

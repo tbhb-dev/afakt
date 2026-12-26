@@ -19,8 +19,6 @@ const (
 	paragraphBlock = "paragraph"
 )
 
-func parsePage(name string, src []byte) *kb.Page { return new(kbmarkdown.Parser).Parse(name, src) }
-
 func TestParse(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +28,9 @@ func TestParse(t *testing.T) {
 	}
 
 	for _, ending := range []string{"\n", "\r\n"} {
-		page := parsePage("a.mdx", []byte(strings.ReplaceAll(string(src), "\n", ending)))
+		text := strings.ReplaceAll(string(src), "\n", ending)
+		page := new(kbmarkdown.Parser).Parse("a.mdx", []byte(text))
+
 		if page.Unreadable != "" || len(page.Outline.Headings) != 3 || len(page.Links) != 15 ||
 			page.Outline.Headings[0].Title+"|"+page.Outline.Headings[1].Title != "A title|#literal" {
 			t.Fatal(page.Unreadable, page.Outline.Headings, page.Links)
@@ -87,7 +87,7 @@ func TestOutline(t *testing.T) {
 	for _, name := range []string{"page.md", "page.mdx"} {
 		for _, ending := range []string{"\n", "\r\n"} {
 			src := strings.ReplaceAll("---\ntitle: é\n---\n\n"+body, "\n", ending)
-			checkOutline(t, parsePage(name, []byte(src)))
+			checkOutline(t, new(kbmarkdown.Parser).Parse(name, []byte(src)))
 		}
 	}
 }
@@ -134,7 +134,7 @@ func TestOutlineBlockKinds(t *testing.T) {
 
 	src := "---\ntitle: Example\n---\n\n    indented code\n\n<!-- comment -->\n\n***\n\n" +
 		"[ref]: example.md\n\n[^note]: Footnote.\n"
-	page := parsePage("page.md", []byte(src))
+	page := new(kbmarkdown.Parser).Parse("page.md", []byte(src))
 	want := []string{"code", "html", "thematicBreak", "definition", "footnoteDefinition"}
 
 	if !slices.Equal(page.Outline.Preamble, want) || page.Outline.Headings == nil ||
@@ -142,7 +142,7 @@ func TestOutlineBlockKinds(t *testing.T) {
 		t.Fatalf("outline = %v, want preamble %v and empty headings", page.Outline, want)
 	}
 
-	empty := parsePage("page.md", []byte("---\ntitle: Example\n---\n")).Outline
+	empty := new(kbmarkdown.Parser).Parse("page.md", []byte("---\ntitle: Example\n---\n")).Outline
 	if empty.Preamble == nil || len(empty.Preamble) != 0 || empty.Headings == nil ||
 		len(empty.Headings) != 0 {
 		t.Fatalf("empty outline = %#v", empty)
@@ -156,7 +156,7 @@ func TestOutlineJSX(t *testing.T) {
 	// The attribute-masked Markdown tree also exposes blocks inside JSX.
 	src := "---\ntitle: Example\n---\n\n<Component note={`text\n\n# hidden\n[hidden](bad.md)`}>\n\n" +
 		"## Visible\n\n- [inside](inside.md)\n\n</Component>\n"
-	page := parsePage("page.mdx", []byte(src))
+	page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
 
 	if !slices.Equal(page.Outline.Preamble, []string{paragraphBlock}) ||
 		len(page.Outline.Headings) != 1 {
@@ -185,9 +185,9 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte("type: Rules\ntitle: 'See `go-001`'\n"))
 	f.Add([]byte("---\ntitle: Guide\n---\n[`go-001`](topic.yaml#go-002)\n"))
 	f.Fuzz(func(t *testing.T, src []byte) {
-		checkFuzzPage(t, parsePage("page.md", src))
-		checkFuzzPage(t, parsePage("page.mdx", src))
-		checkFuzzPage(t, parsePage(rulesPath, src))
+		checkFuzzPage(t, new(kbmarkdown.Parser).Parse("page.md", src))
+		checkFuzzPage(t, new(kbmarkdown.Parser).Parse("page.mdx", src))
+		checkFuzzPage(t, new(kbmarkdown.Parser).Parse(rulesPath, src))
 	})
 }
 
@@ -235,7 +235,7 @@ func TestUnreadable(t *testing.T) {
 		"# No frontmatter", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
 		"---\nkey: a\u0085next: b\n---\n", "---\nkey: a\u2028next: b\n---\n",
 	} {
-		page := parsePage("page.md", []byte(src))
+		page := new(kbmarkdown.Parser).Parse("page.md", []byte(src))
 		if !strings.HasSuffix(page.Unreadable, ".") {
 			t.Errorf("missing diagnostic for %q: %q", src, page.Unreadable)
 		}
@@ -246,7 +246,7 @@ func TestRecordHasToBeMapping(t *testing.T) {
 	t.Parallel()
 
 	for _, src := range []string{"# Only a comment\n", "null\n", "- type: Need\n", "Need\n"} {
-		page := parsePage("a.yaml", []byte(src))
+		page := new(kbmarkdown.Parser).Parse("a.yaml", []byte(src))
 		if page.Unreadable != "Record must be a YAML mapping." {
 			t.Errorf("%q: %q", src, page.Unreadable)
 		}
@@ -258,7 +258,7 @@ func TestQuoted(t *testing.T) {
 
 	long := strings.Repeat("some text ", (1<<20)/10+1)
 	for _, value := range []string{`"` + long + `"`, `'` + long + `'`, `! "x"`} {
-		page := parsePage("page.md", []byte("---\nkey: "+value+"\n---\n"))
+		page := new(kbmarkdown.Parser).Parse("page.md", []byte("---\nkey: "+value+"\n---\n"))
 		if page.Unreadable != "" {
 			t.Fatal(page.Unreadable)
 		}
@@ -272,7 +272,8 @@ func TestTimesKeepTheirText(t *testing.T) {
 
 	const text = "2026-12-22"
 
-	page := parsePage("a.md", []byte("---\nupdated: &day 2026-12-22\nsame: *day\n"+
+	page := new(kbmarkdown.Parser).Parse("a.md", []byte("---\n"+
+		"updated: &day 2026-12-22\nsame: *day\n"+
 		"at: [2026-12-22T10:00:00Z]\nquoted: \"2026-12-22\"\ncount: 2026\n---\n"))
 	want := map[string]any{
 		"updated": text, "same": text, "quoted": text, "count": 2026,
@@ -300,7 +301,7 @@ func TestParserReuse(t *testing.T) {
 
 	for _, doc := range docs {
 		got := reused.Parse(doc.name, []byte(doc.src))
-		want := parsePage(doc.name, []byte(doc.src))
+		want := new(kbmarkdown.Parser).Parse(doc.name, []byte(doc.src))
 
 		if got.Unreadable != want.Unreadable || !reflect.DeepEqual(got.Outline, want.Outline) ||
 			!slices.Equal(got.Links, want.Links) {

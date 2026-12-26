@@ -52,6 +52,8 @@ func (r *Reader) Query(
 }
 
 // prepare adds the filters in their order, so the first wrong one is the error.
+// Without files, it can't judge the target of a relation. So a later filter with
+// a wrong form or path is reported before an earlier target that doesn't exist.
 func (r *Reader) prepare(
 	ctx context.Context, root, dir string, filters []string, input kbquery.Input,
 ) (*kbquery.Query, error) {
