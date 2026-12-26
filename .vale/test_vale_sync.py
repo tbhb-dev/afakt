@@ -8,6 +8,8 @@ import subprocess
 from pathlib import Path, PurePosixPath
 
 FIRST_PARTY_RULE = ".vale/afakt/Semicolons.yml"
+# First-party files that the copy of the tree has beside the packages.
+OWN_FILES = {".vale/BUILD.bazel", ".vale/test_vale_sync.py"}
 SYNC_METADATA = (
     ".vale/.vale-config/sync/.gitignore",
     ".vale/.vale-config/sync/stamp",
@@ -70,7 +72,9 @@ def test_git_ignores_and_repo_files_exclude_synced_files() -> None:
         path.touch()
 
     synced_files = sorted(
-        path.as_posix() for path in Path(".vale").rglob("*") if path.is_file()
+        path.as_posix()
+        for path in Path(".vale").rglob("*")
+        if path.is_file() and path.as_posix() not in OWN_FILES
     )
     synced_set = set(synced_files)
     checked_paths = [*synced_files, FIRST_PARTY_RULE]
@@ -93,9 +97,12 @@ def test_git_ignores_and_repo_files_exclude_synced_files() -> None:
         capture_output=True,
         text=True,
     ).stdout
-    assert not untracked
+    assert set(untracked.split()) == OWN_FILES
 
-    excludes = _repo_files_excludes(Path("BUILD.bazel"))
+    excludes = [
+        f".vale/{pattern}"
+        for pattern in _repo_files_excludes(Path(".vale/BUILD.bazel"))
+    ]
     excluded = {path for path in checked_paths if _matches_any(path, excludes)}
     assert FIRST_PARTY_RULE not in excluded, (
         f"repo_files must not exclude {FIRST_PARTY_RULE}"

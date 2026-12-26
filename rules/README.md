@@ -66,7 +66,7 @@ curl --fail --location \
 printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
-Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
+Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //test/rules:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 

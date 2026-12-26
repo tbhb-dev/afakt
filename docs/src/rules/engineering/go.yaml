@@ -78,7 +78,7 @@ x-afakt-rules:
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: Under the same configuration, each Go file in `rules/go` outside the fixtures is in a target that the linter reads, and has no finding apart from the exception.
       - method: test
-        program: //:rules_go_golangci_config_test
+        program: //test/lint:rules_go_golangci_config_test
         shows: Both modules have the same `.golangci.yml`.
       - method: test
         program: //test/systems:systems_test

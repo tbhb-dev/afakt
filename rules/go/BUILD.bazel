@@ -103,7 +103,7 @@ formatter(
 #
 # .golangci.yml is a copy too, and not a link, because a link breaks when
 # somebody extracts this module alone. It isn't in LINT_CONFIGS, which compares
-# with the module in rules/: the root's //:rules_go_golangci_config_test compares
+# with the module in rules/: the root's //test/lint:rules_go_golangci_config_test compares
 # it. After a change to the root's file, run
 # `cp .golangci.yml rules/go/.golangci.yml` in the root.
 LINT_CONFIGS = [

@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
+load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
+
+repo_files()
+
+test_suite(
+    name = "rules_tests",
+    tests = [
+        "@afakt_rules//:package_tests",
+        "@afakt_rules//agent_use:package_tests",
+        "@afakt_rules//docs:package_tests",
+        "@afakt_rules//format/tests:package_tests",
+        "@afakt_rules//lint:package_tests",
+        "@afakt_rules//lint/ast_grep:package_tests",
+        "@afakt_rules//lint/private/claude_settings:package_tests",
+        "@afakt_rules//lint/private/design_report:package_tests",
+        "@afakt_rules//lint/private/required_status_checks:package_tests",
+        "@afakt_rules//lint/tests:package_tests",
+        "@afakt_rules//lint/tests/claude_settings:package_tests",
+        "@afakt_rules//lint/tests/content:package_tests",
+        "@afakt_rules//lint/tests/decision_records:package_tests",
+        "@afakt_rules//lint/tests/gitleaks_guard:package_tests",
+        "@afakt_rules//lint/tests/job_timeouts:package_tests",
+        "@afakt_rules//lint/tests/mutation_oses:package_tests",
+        "@afakt_rules//lint/tests/okf_docs:package_tests",
+        "@afakt_rules//lint/tests/required_status_checks:package_tests",
+        "@afakt_rules//lint/tests/reuse:package_tests",
+        "@afakt_rules//lint/tests/runner_default:package_tests",
+        "@afakt_rules//pins/tests:package_tests",
+        "@afakt_rules//quality/tests:package_tests",
+        "@afakt_rules//repo/tests:package_tests",
+        "@afakt_rules//runtime/private:package_tests",
+        "@afakt_rules//smoke:package_tests",
+        "@afakt_rules//testing/tests:package_tests",
+        "@afakt_rules//tools:package_tests",
+        "@afakt_rules_astro//:package_tests",
+        "@afakt_rules_astro//tests:package_tests",
+        "@afakt_rules_d2//:package_tests",
+        "@afakt_rules_d2//tests:package_tests",
+        "@afakt_rules_design//:package_tests",
+        "@afakt_rules_go//:package_tests",
+        "@afakt_rules_go//private/driver:package_tests",
+        "@afakt_rules_go//private/gobco:package_tests",
+        "@afakt_rules_go//private/gomutants:package_tests",
+        "@afakt_rules_go//private/govulncheck:package_tests",
+        "@afakt_rules_go//private/report:package_tests",
+        "@afakt_rules_go//private/scratch:package_tests",
+        "@afakt_rules_go//tests/analysis:package_tests",
+        "@afakt_rules_go//tests/deadcode:package_tests",
+        "@afakt_rules_go//tests/deadcode/fixture/lib:package_tests",
+        "@afakt_rules_go//tests/fmt:package_tests",
+        "@afakt_rules_go//tests/gofix:package_tests",
+        "@afakt_rules_go//tests/golangci:package_tests",
+        "@afakt_rules_go//tests/gomod:package_tests",
+        "@afakt_rules_go//tests/self:package_tests",
+        "@afakt_rules_go//tests/siblings:package_tests",
+        "@afakt_rules_go//tools:package_tests",
+        "@afakt_rules_go//tools/sdkchecksums:package_tests",
+        "@afakt_rules_playwright//:package_tests",
+        "@afakt_rules_playwright//private:package_tests",
+        "@afakt_rules_python//:package_tests",
+        "@afakt_rules_python//private:package_tests",
+        "@afakt_rules_python//tests/analysis:package_tests",
+        "@afakt_rules_storybook//:package_tests",
+        "@afakt_rules_storybook//tests:package_tests",
+        "@afakt_rules_structurizr//:package_tests",
+        "@afakt_rules_structurizr//tests:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/inspect:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/missing_png:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/missing_render:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/noisy:accepts_other_output",
+        "@afakt_rules_structurizr//tests/proofs/orphan:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_json:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_png:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_svg:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/update:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/validate:package_tests",
+        "@afakt_rules_tokens//:package_tests",
+        "@afakt_rules_tokens//tests:package_tests",
+        "@afakt_rules_typescript//:package_tests",
+    ],
+)
+
+# CI runs the unit tests of rules/go only if //test/rules:rules_tests has them. This file
+# names each one that it lacks.
+genquery(
+    name = "unlisted_rules_go_tests",
+    testonly = True,
+    expression = """kind("go_test rule", deps(@afakt_rules_go//:go_targets))
+        except tests(//test/rules:rules_tests)""",
+    scope = [
+        ":rules_tests",
+        "@afakt_rules_go//:go_targets",
+    ],
+)
+
+sh_test(
+    name = "rules_go_tests_listed_test",
+    size = "small",
+    srcs = ["rules_go_tests_listed_test.sh"],
+    args = ["$(rootpath :unlisted_rules_go_tests)"],
+    data = [":unlisted_rules_go_tests"],
+)
+
+rules_smoke_tests(
+    name = "rules_smoke",
+    bazel_binaries = bazel_binaries,
+    bazel_integration_test = bazel_integration_test,
+    workspaces = WORKSPACES,
+)

@@ -6,20 +6,16 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
-load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
-load("@bazel_binaries//:defs.bzl", "bazel_binaries")
-load("@bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
 load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
 load("@rule_sources//:files.bzl", "RULE_FILES")
-load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
+load("//.vale:packages.bzl", "VALE_PACKAGES")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
@@ -43,17 +39,7 @@ filegroup(
 )
 
 repo_files(
-    exclude = [
-        ".vale/.vale-config/**",
-        ".vale/Google/**",
-        ".vale/ai-tells/**",
-        ".vale/ai-tells-experimental/**",
-        ".vale/config/scripts/**",
-        ".vale/config/templates/**",
-        ".vale/proselint/**",
-        ".vale/write-good/**",
-        "vendor/**",
-    ],
+    exclude = ["vendor/**"],
     exclude_subpackages = [
         "rules",
         "vendor",
@@ -70,7 +56,10 @@ filegroup(
         ":repo_files",
         ":rule_files",
     ],
-    visibility = ["//docs:__pkg__"],
+    visibility = [
+        "//docs:__pkg__",
+        "//test/lint:__pkg__",
+    ],
 )
 
 repo_layout_test(
@@ -251,17 +240,6 @@ pytest_test(
     ],
     args = ["test_cancel_dropped.py"],
     coverage = ["test_cancel_dropped"],
-)
-
-pytest_test(
-    name = "crypto_imports_test",
-    srcs = [
-        ".golangci.yml",
-        "test_crypto_imports.py",
-        ":all_files",
-    ],
-    args = ["test_crypto_imports.py"],
-    coverage = ["test_crypto_imports"],
 )
 
 pytest_test(
@@ -650,6 +628,19 @@ exports_files([
     "third_party/zig-downloader.cfg",
 ])
 
+# For the tests in .vale and test, which read these.
+exports_files(
+    [
+        ".go-arch-lint.yml",
+        ".golangci.yml",
+        ".vale.ini",
+    ],
+    visibility = [
+        "//.vale:__pkg__",
+        "//test:__subpackages__",
+    ],
+)
+
 exports_files([".github/actions/ci-conclusion/action.yml"])
 
 # The security pages name the tests that it runs with a real guest.
@@ -682,136 +673,8 @@ exports_files(
     visibility = [
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
+        "//test/lint:__pkg__",
     ],
-)
-
-test_suite(
-    name = "rules_tests",
-    tests = [
-        "@afakt_rules//:package_tests",
-        "@afakt_rules//agent_use:package_tests",
-        "@afakt_rules//docs:package_tests",
-        "@afakt_rules//format/tests:package_tests",
-        "@afakt_rules//lint:package_tests",
-        "@afakt_rules//lint/ast_grep:package_tests",
-        "@afakt_rules//lint/private/claude_settings:package_tests",
-        "@afakt_rules//lint/private/design_report:package_tests",
-        "@afakt_rules//lint/private/required_status_checks:package_tests",
-        "@afakt_rules//lint/tests:package_tests",
-        "@afakt_rules//lint/tests/claude_settings:package_tests",
-        "@afakt_rules//lint/tests/content:package_tests",
-        "@afakt_rules//lint/tests/decision_records:package_tests",
-        "@afakt_rules//lint/tests/gitleaks_guard:package_tests",
-        "@afakt_rules//lint/tests/job_timeouts:package_tests",
-        "@afakt_rules//lint/tests/mutation_oses:package_tests",
-        "@afakt_rules//lint/tests/okf_docs:package_tests",
-        "@afakt_rules//lint/tests/required_status_checks:package_tests",
-        "@afakt_rules//lint/tests/reuse:package_tests",
-        "@afakt_rules//lint/tests/runner_default:package_tests",
-        "@afakt_rules//pins/tests:package_tests",
-        "@afakt_rules//quality/tests:package_tests",
-        "@afakt_rules//repo/tests:package_tests",
-        "@afakt_rules//runtime/private:package_tests",
-        "@afakt_rules//smoke:package_tests",
-        "@afakt_rules//testing/tests:package_tests",
-        "@afakt_rules//tools:package_tests",
-        "@afakt_rules_astro//:package_tests",
-        "@afakt_rules_astro//tests:package_tests",
-        "@afakt_rules_d2//:package_tests",
-        "@afakt_rules_d2//tests:package_tests",
-        "@afakt_rules_design//:package_tests",
-        "@afakt_rules_go//:package_tests",
-        "@afakt_rules_go//private/driver:package_tests",
-        "@afakt_rules_go//private/gobco:package_tests",
-        "@afakt_rules_go//private/gomutants:package_tests",
-        "@afakt_rules_go//private/govulncheck:package_tests",
-        "@afakt_rules_go//private/report:package_tests",
-        "@afakt_rules_go//private/scratch:package_tests",
-        "@afakt_rules_go//tests/analysis:package_tests",
-        "@afakt_rules_go//tests/deadcode:package_tests",
-        "@afakt_rules_go//tests/deadcode/fixture/lib:package_tests",
-        "@afakt_rules_go//tests/fmt:package_tests",
-        "@afakt_rules_go//tests/gofix:package_tests",
-        "@afakt_rules_go//tests/golangci:package_tests",
-        "@afakt_rules_go//tests/gomod:package_tests",
-        "@afakt_rules_go//tests/self:package_tests",
-        "@afakt_rules_go//tests/siblings:package_tests",
-        "@afakt_rules_go//tools:package_tests",
-        "@afakt_rules_go//tools/sdkchecksums:package_tests",
-        "@afakt_rules_playwright//:package_tests",
-        "@afakt_rules_playwright//private:package_tests",
-        "@afakt_rules_python//:package_tests",
-        "@afakt_rules_python//private:package_tests",
-        "@afakt_rules_python//tests/analysis:package_tests",
-        "@afakt_rules_storybook//:package_tests",
-        "@afakt_rules_storybook//tests:package_tests",
-        "@afakt_rules_structurizr//:package_tests",
-        "@afakt_rules_structurizr//tests:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/inspect:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/missing_png:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/missing_render:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/noisy:accepts_other_output",
-        "@afakt_rules_structurizr//tests/proofs/orphan:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_json:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_png:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_svg:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/update:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/validate:package_tests",
-        "@afakt_rules_tokens//:package_tests",
-        "@afakt_rules_tokens//tests:package_tests",
-        "@afakt_rules_typescript//:package_tests",
-    ],
-)
-
-# CI runs the unit tests of rules/go only if //:rules_tests has them. This file
-# names each one that it lacks.
-genquery(
-    name = "unlisted_rules_go_tests",
-    testonly = True,
-    expression = """kind("go_test rule", deps(@afakt_rules_go//:go_targets))
-        except tests(//:rules_tests)""",
-    scope = [
-        ":rules_tests",
-        "@afakt_rules_go//:go_targets",
-    ],
-)
-
-sh_test(
-    name = "rules_go_tests_listed_test",
-    size = "small",
-    srcs = ["rules_go_tests_listed_test.sh"],
-    args = ["$(rootpath :unlisted_rules_go_tests)"],
-    data = [":unlisted_rules_go_tests"],
-)
-
-# After a change to .golangci.yml, run
-# `cp .golangci.yml rules/go/.golangci.yml`.
-diff_test(
-    name = "rules_go_golangci_config_test",
-    file1 = ".golangci.yml",
-    file2 = "@afakt_rules_go//:.golangci.yml",
-)
-
-# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
-sh_test(
-    name = "golangci_config_test",
-    srcs = ["golangci_config_test.sh"],
-    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
-    data = [
-        ".golangci.yml",
-        "@afakt_rules_go//private:golangci_fmt_tool",
-    ],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)
-
-rules_smoke_tests(
-    name = "rules_smoke",
-    bazel_binaries = bazel_binaries,
-    bazel_integration_test = bazel_integration_test,
-    workspaces = WORKSPACES,
 )
 
 nogo(
@@ -895,14 +758,6 @@ sh_test(
     }),
 )
 
-VALE_PACKAGES = {
-    "Google": "@vale_google//file",
-    "ai-tells": "@vale_ai_tells//file",
-    "ai-tells-experimental": "@vale_ai_tells_experimental//file",
-    "proselint": "@vale_proselint//file",
-    "write-good": "@vale_write_good//file",
-}
-
 vale_test(
     name = "vale_test",
     srcs = [":all_files"],
@@ -925,34 +780,6 @@ vale_sync(
     name = "vale_sync",
     config = ".vale.ini",
     packages = VALE_PACKAGES,
-)
-
-pytest_test(
-    name = "vale_sync_test",
-    srcs = [
-        ".gitignore",
-        ".vale.ini",
-        "BUILD.bazel",
-        "test_vale_sync.py",
-    ],
-    args = ["test_vale_sync.py"],
-    coverage = ["test_vale_sync"],
-    path_tools = ["@afakt_rules_vale//:vale"],
-    vale_packages = VALE_PACKAGES,
-)
-
-sh_test(
-    name = "vale_rule_tests",
-    srcs = ["vale_rule_tests.sh"],
-    args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = [
-        ".vale.ini",
-        "@afakt_rules_vale//:vale",
-    ] + glob([
-        ".vale/afakt/**/*.yml",
-        ".vale/config/views/**",
-        ".vale/project/**/*.yml",
-    ]),
 )
 
 cspell_test(
@@ -988,24 +815,6 @@ sh_test(
     srcs = [".github/lint-packages_test.sh"],
     args = ["$(rootpath .github/lint-packages.sh)"],
     data = [".github/lint-packages.sh"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)
-
-sh_test(
-    name = "workload_setup_test",
-    size = "small",
-    srcs = [".afakt/setup_test.sh"],
-    args = [
-        "$(rootpath .afakt/setup.sh)",
-        "$(rootpath .pre-commit-config.yaml)",
-    ],
-    data = [
-        ".afakt/setup.sh",
-        ".pre-commit-config.yaml",
-    ],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -1121,17 +930,5 @@ sh_test(
     tags = [
         "manual",
         "no-sandbox",
-    ],
-)
-
-sh_test(
-    name = "arch_violation_test",
-    srcs = ["arch_violation_test.sh"],
-    args = ["$(rootpath @afakt_rules_go_arch_lint//:go-arch-lint)"],
-    data = [
-        ".go-arch-lint.yml",
-        "go.mod",
-        ":repo_files",
-        "@afakt_rules_go_arch_lint//:go-arch-lint",
     ],
 )
