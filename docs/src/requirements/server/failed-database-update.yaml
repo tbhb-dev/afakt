@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvr9edka5tzjve4bghww
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the change of the database for a new version fails
+  system: server
+  shall: undo that change, and end with the reason
+x-afakt-reason: The version from before can then go on with the same database.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  each-step:
+    method: test
+    level: part
+    shows: For each step of the change there's one try in which that step fails, on SQLite and on PostgreSQL. The server ends with the reason each time, and the version from before starts with every record.

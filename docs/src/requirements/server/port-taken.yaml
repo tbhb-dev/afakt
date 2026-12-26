@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvqzeamtp6grbbn1h8gk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: another program uses the server's port
+  system: server
+  shall: end with an error that has the address, and says how to choose another port
+x-afakt-reason: Other tools for developers use the same port. If the server took another one by itself, people would look for it in vain.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  taken:
+    method: test
+    level: part
+    shows: A program listens on port 8080. `afakt server start` ends with status 1, and the error has `127.0.0.1:8080` and `--port`. The other program still answers.

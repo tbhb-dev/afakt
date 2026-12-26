@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvreeqv9w0y5dx8xgzex
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the operator tries a version of afakt
+  system: server
+  shall: start that version on a copy of the database, and say whether it gets ready
+x-afakt-reason: A version that doesn't work with the operator's data then shows it before the update, while the old one still runs.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  works:
+    method: test
+    level: whole
+    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same.
+  does-not-work:
+    method: test
+    level: part
+    shows: The new version can't read one record. The try ends with status 1 and the reason, and the running server isn't affected.
+  way-back:
+    method: test
+    level: part
+    shows: After a try that worked, a copy of the database from before the try is there, and the old version starts with it.
