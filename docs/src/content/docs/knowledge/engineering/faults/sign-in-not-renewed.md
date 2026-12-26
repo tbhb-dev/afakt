@@ -29,7 +29,7 @@ x-afakt-code:
   - file: internal/app/secrets/creator.go
     names: [Refresh]
   - file: internal/app/secrets/service.go
-    names: [Replace]
+    names: [reconcileVersions]
 ---
 
 # The server can't renew an agy sign-in
@@ -59,10 +59,14 @@ Install a supported version of `agy` on the server's computer. On a model reques
 The gateway returns HTTP 403 with the code `sign-in-not-renewed`. The message includes:
 
 ```text
-afakt couldn't renew its sign-in. Check the network and agy on the server's computer.
+afakt couldn't renew its sign-in. Check the server log, keychain, network, and agy.
 ```
 
-The server logs the cause of the failed renewal.
+The server logs the cause of the failed renewal. If it runs out of time to save a replacement during shutdown, it logs:
+
+```text
+new sign-in unsaved at shutdown
+```
 
 ## Handling
 
@@ -70,7 +74,9 @@ The server logs the cause of the failed renewal.
 
 An unexpired token still works after a failed renewal. The gateway gives renewal and the next profile read a shared 60-second limit.
 
-After a failure, the server pauses new attempts for one minute. A replacement from `agy` stays in the temporary home while the server saves it. A pending keychain write must finish first.
+After a failure, the server pauses new attempts for one minute. A replacement from `agy` stays in the temporary home while the server saves it. Other secret operations wait while a keychain write can still finish. This keeps the server from trying to save over an item that the keychain is still writing.
+
+Shutdown stops retries and gives the renewal and save up to two minutes to finish. Losing the database lock interrupts the wait. If the keychain already has the replacement, the next server can make it current when a workload next uses the sign-in.
 
 ### What to do
 

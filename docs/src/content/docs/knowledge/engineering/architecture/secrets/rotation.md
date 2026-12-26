@@ -32,7 +32,7 @@ Each value is one immutable item in the [store](stores.md). The database record 
 2. Read the current value through an audited profile grant. Run `agy models` in a private temporary home.
 3. Write the new item as version 8. Change the record from 7 to 8, only if it still says 7 and the secret is still present.
 4. Delete version 7 as soon as the record names version 8. Requests already using version 7 have the value in memory.
-5. Remove the temporary home after saving the replacement. If the save fails, retry the save with the same replacement.
+5. Remove the temporary home after saving the replacement. If the save fails, retry with the same replacement once a minute while the server runs and holds the lock.
 
 ## Sign-ins that change in use
 
@@ -48,7 +48,7 @@ A 401 from the vendor doesn't prove that the secret is bad. A workload writes th
 
 ## One writer at a time
 
-The server shares one renewal for each secret. The database lock also keeps another server from using the same stored refresh token. The lock remains held while a stopping server finishes its admitted renewals.
+The server shares one renewal for each secret. The database lock also keeps another server from using the same stored refresh token. A stopping server stops retrying saves and waits up to two minutes for work it already admitted. If the server loses the lock, it interrupts renewals and leaves any saved item for the next server to recover.
 
 **The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 

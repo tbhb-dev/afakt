@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	createLimit  = 15 * time.Minute
-	checkLimit   = 2 * time.Minute
+	createLimit = 15 * time.Minute
+	checkLimit  = 2 * time.Minute
+	// A provider can report a saved replacement after this deadline.
 	refreshLimit = 45 * time.Second
 )
 

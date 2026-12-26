@@ -57,7 +57,7 @@ func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
 func signInNotRenewed(profile llmprofile.Ref) *RefusalError {
 	return finalRefusal(http.StatusForbidden, "sign-in-not-renewed",
 		"LLM profile "+profile.String()+": afakt couldn't renew its sign-in. "+
-			"Check the network and agy on the server's computer. agy must be 1.6.4 or newer. "+
+			"Check the server log, keychain, network, and agy. agy must be 1.6.4 or newer. "+
 			"If renewal still fails, sign in again and update the profile")
 }
 
@@ -75,7 +75,7 @@ func (g *Gateway) renewAgy(
 	selection, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	err = g.renewer.Refresh(selection, resolved.SecretID, resolved.SecretVersion)
+	err = g.renewer(selection, resolved.SecretID, resolved.SecretVersion)
 	if err != nil {
 		return resolved, nil // The original token must still pass the expiry check.
 	}

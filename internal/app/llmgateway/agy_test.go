@@ -191,7 +191,7 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			log := slog.New(slog.NewTextHandler(&logs, nil))
 			back.stallOnRenewal = item.offset < 0
 			gateway := llmgateway.NewGateway(back.profiles,
-				llmgateway.NewForwarder(upstream, log, ignoreTimeout), project, back)
+				llmgateway.NewForwarder(upstream, log, ignoreTimeout), project, back.Refresh)
 			reader, writer := io.Pipe()
 
 			go func() {

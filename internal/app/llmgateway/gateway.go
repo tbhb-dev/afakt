@@ -29,9 +29,7 @@ type ProfileResolver interface {
 }
 
 // Renewer refreshes a sign-in only if the given version is still current and due.
-type Renewer interface {
-	Refresh(ctx context.Context, secretID string, version uint64) error
-}
+type Renewer func(ctx context.Context, secretID string, version uint64) error
 
 // Gateway answers the model requests of workloads through the LLM profiles of one
 // project.
@@ -74,7 +72,7 @@ func (g *Gateway) Serve(
 			return reply
 		}
 
-		credential := sync.OnceValues(func() (string, error) {
+		return g.forwarder.forward(ctx, out, message, sync.OnceValues(func() (string, error) {
 			resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
 			if err != nil {
 				return "", unresolved(ref, err)
@@ -94,9 +92,7 @@ func (g *Gateway) Serve(
 			}
 
 			return string(resolved.Value()), nil
-		})
-
-		return g.forwarder.forward(ctx, out, message, credential)
+		}))
 	})
 }
 

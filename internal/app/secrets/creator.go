@@ -57,8 +57,12 @@ type Creator struct {
 	refusal   error
 	mu        sync.Mutex
 	stopping  bool
+	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
+
+	onCancel       func(context.CancelFunc) func() bool
+	cancelRenewals context.CancelFunc
 }
 
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
@@ -70,6 +74,10 @@ func NewCreator(
 
 	creator.service, creator.homes, creator.refusal = svc, homes, refusal
 	creator.providers, creator.renewals = maps.Clone(provs), make(map[string]*renewal)
+	creator.stopped = make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	creator.onCancel = func(stop context.CancelFunc) func() bool { return context.AfterFunc(ctx, stop) }
+	creator.cancelRenewals = cancel
 
 	return &creator
 }
@@ -145,7 +153,10 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 // Shutdown stops admitting saves and renewals, and waits for both within ctx.
 func (c *Creator) Shutdown(ctx context.Context) error {
 	c.mu.Lock()
-	c.stopping = true
+	if !c.stopping {
+		c.stopping = true
+		close(c.stopped)
+	}
 	c.mu.Unlock()
 
 	done := make(chan struct{})
@@ -155,11 +166,15 @@ func (c *Creator) Shutdown(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // Callers inspect context errors directly.
+		c.CancelRenewals()
+		c.service.log.WarnContext(context.WithoutCancel(ctx), "new sign-in unsaved at shutdown")
+
+		return fmt.Errorf("wait for sign-in saves: %w", ctx.Err())
 	}
 }
 
-const renewalPause = time.Minute
+// CancelRenewals interrupts renewals when their server loses the database lock.
+func (c *Creator) CancelRenewals() { c.cancelRenewals() }
 
 type renewal struct {
 	done  chan struct{}
@@ -182,16 +197,20 @@ func (c *Creator) Refresh(ctx context.Context, secretID string, version uint64) 
 		run = &renewal{done: make(chan struct{}), err: nil, retry: time.Time{}}
 		c.renewals[secretID] = run
 		c.saving.Go(func() {
-			err := c.renew(context.WithoutCancel(ctx), secretID, version, run)
+			work, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			defer cancel()
+			defer c.onCancel(cancel)()
+
+			err := c.renew(work, secretID, version, run)
 			c.mu.Lock()
 			defer c.mu.Unlock()
 
-			c.report(ctx, secretID, run, err)
+			c.report(context.WithoutCancel(ctx), secretID, run, err)
 
 			if err == nil {
 				delete(c.renewals, secretID)
 			} else {
-				run.retry = time.Now().Add(renewalPause)
+				run.retry = time.Now().Add(time.Minute)
 			}
 		})
 	}
@@ -387,21 +406,29 @@ func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) e
 	value := result.Value.Reveal()
 	defer clear(value)
 
-	// Check once a minute whether the replacement can be saved.
-	for !c.saveRenewal(ctx, grant, value, run) {
-		time.Sleep(renewalPause)
-	}
-
-	return nil
+	return c.saveRenewal(ctx, grant, value, run)
 }
 
-func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) bool {
-	err := c.service.Replace(ctx, grant.SecretID, grant.Version, value)
-	if err == nil || errors.Is(err, secret.ErrNotFound) {
-		return true
+func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {
+	// ast-grep-ignore: fault-handling-003 -- The replacement may contain the only usable refresh token.
+	for {
+		_, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
+		switch {
+		case err == nil || errors.Is(err, secret.ErrNotFound):
+			return nil
+		case errors.Is(err, port.ErrServerLockLost):
+			return err
+		}
+
+		c.report(context.WithoutCancel(ctx), grant.SecretID, run, err)
+
+		select {
+		case <-time.After(time.Minute):
+			continue
+		case <-ctx.Done():
+		case <-c.stopped:
+		}
+
+		return err
 	}
-
-	c.report(ctx, grant.SecretID, run, err)
-
-	return false
 }

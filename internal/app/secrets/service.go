@@ -257,13 +257,6 @@ func (s *Service) Recover(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// Replace keeps value as the version after from, and makes it the current one.
-func (s *Service) Replace(ctx context.Context, secretID string, from uint64, value []byte) error {
-	_, err := s.reconcileVersions(context.WithoutCancel(ctx), secretID, from, value)
-
-	return err
-}
-
 func (s *Service) grantGateway(
 	ctx context.Context, secretID, purpose, launchID string,
 ) (Grant, error) {
@@ -430,7 +423,11 @@ func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value [
 	putErr := s.values.Put(ctx, key, value)
 	if putErr != nil {
 		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
-			<-pending.Done
+			select {
+			case <-pending.Done:
+			case <-ctx.Done():
+				return fmt.Errorf("save replacement: %w", putErr)
+			}
 		}
 
 		_, err := s.values.Get(ctx, key)
@@ -453,16 +450,14 @@ func (s *Service) moveVersion(ctx context.Context, secretID string, from, next u
 	value.Version, value.State, value.Expiry = next, secret.Ready, secret.ExpiryUnknown
 
 	err = s.records.MoveSecretVersion(ctx, secretID, from, value)
-	if err == nil {
-		return nil
+	if err != nil {
+		record, readErr := s.readHeld(ctx, secretID)
+		if readErr != nil || record.Version != next || record.State == secret.Deleted {
+			return fmt.Errorf("move secret version: %w", errors.Join(err, readErr))
+		}
 	}
 
-	record, readErr := s.readHeld(ctx, secretID)
-	if readErr == nil && record.Version == next && record.State != secret.Deleted {
-		return nil
-	}
-
-	return fmt.Errorf("move secret version: %w", errors.Join(err, readErr))
+	return nil
 }
 
 // reconcileVersions promotes any saved replacement before a caller can spend the old
@@ -507,15 +502,12 @@ func (s *Service) reconcileVersions(
 		latest++
 	}
 
-	if err != nil {
-		return secret.Secret{}, err
+	if err == nil {
+		s.deleteOlder(ctx, keys, prefix, latest)
+		record.Version = latest
 	}
 
-	s.deleteOlder(ctx, keys, prefix, latest)
-
-	record.Version = latest
-
-	return record, nil
+	return record, err
 }
 
 func versionOf(key, prefix string) uint64 {
@@ -529,8 +521,7 @@ func versionOf(key, prefix string) uint64 {
 
 func (s *Service) deleteOlder(ctx context.Context, keys []string, prefix string, latest uint64) {
 	for _, key := range keys {
-		number := versionOf(key, prefix)
-		if number != 0 && number < latest {
+		if number := versionOf(key, prefix); number != 0 && number < latest {
 			err := s.values.Delete(ctx, key)
 			if err != nil {
 				s.log.WarnContext(ctx, "remove old secret version", "error", err)

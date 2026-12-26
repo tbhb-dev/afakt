@@ -19,8 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
-const madeUp = `{"token":{"access_token":"made-up-value-7f3a",` +
-	`"refresh_token":"made-up-refresh-7f3a","expiry":"2099-01-01T00:00:00Z"}}`
+const madeUp = "made-up-value-7f3a"
 
 // provider is a made-up provider that does what its function says.
 type provider func(context.Context) error
@@ -169,26 +168,6 @@ func TestCheckTimeLimit(t *testing.T) {
 
 		if err == nil || err.Error() != "timeout" || time.Since(start) != 2*time.Minute {
 			t.Errorf("Check() error = %v after %s", err, time.Since(start))
-		}
-	})
-}
-
-func TestRefreshTimeLimit(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
-		hang := provider(func(context.Context) error {
-			time.Sleep(time.Minute)
-
-			return nil
-		})
-
-		result, err := secrets.Refresh(t.Context(), hang, "", port.NewSecretValue(nil))
-		took := time.Since(start)
-
-		if err != nil || took != time.Minute || string(result.Value.Reveal()) != madeUp {
-			t.Errorf("Refresh() error = %v after %s", err, took)
 		}
 	})
 }

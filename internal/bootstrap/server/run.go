@@ -112,13 +112,15 @@ func runLocked(
 	serveCtx, cancelServe := context.WithCancel(ctx)
 	defer cancelServe()
 
-	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
-	defer stopWatch()
+	onLoss := func() { cancelServe(); creator.CancelRenewals() }
+	stop, lockErr := watchLock(context.WithoutCancel(ctx), onLoss, lock, lockCheckInterval, log)
 
-	gateway := newGateway(log, profiles, dial, roots, creator)
+	gateway := newGateway(log, profiles, dial, roots, creator.Refresh)
 	err = runServer(
 		serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files, pull,
 	)
+
+	stop()
 
 	return errors.Join(err, lockErr())
 }
@@ -237,7 +239,10 @@ func runServer(
 	stopModels()
 
 	// The database and its lock stay available until admitted renewals have saved.
-	err = errors.Join(err, creator.Shutdown(context.WithoutCancel(ctx)))
+	wait, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute+secrets.SaveLimit)
+	defer cancel()
+
+	err = errors.Join(err, creator.Shutdown(wait))
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
