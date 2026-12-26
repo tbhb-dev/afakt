@@ -178,7 +178,7 @@ A Linux worker keeps its images and disks on XFS or `btrfs`, and `afakt doctor` 
 | Hypervisor | Format |
 | --- | --- |
 | Apple's Virtualization framework, Cloud Hypervisor | The raw bytes of the disk. For Cloud Hypervisor, the supervisor says `image_type=raw`. Otherwise the hypervisor looks at the first bytes to guess the format, and a guest could write a header there that makes it open another file |
-| Hyper-V | A [fixed virtual hard disk](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd) has the raw bytes followed by 512 bytes with a description. The driver adds them to its copy of a read-only disk, and to a writable disk's own file. Removing them before the host saves the disk is planned |
+| Hyper-V | A [fixed virtual hard disk](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd) has the raw bytes followed by 512 bytes with a description. The driver adds them to its copy of a read-only disk, and to a writable disk's own file. No code removes them yet before the host saves a disk |
 
 This lets a saved disk work on every hypervisor. In a test, workspaces moved between Firecracker and Hyper-V in both directions.
 
