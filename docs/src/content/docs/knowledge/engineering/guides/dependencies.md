@@ -17,7 +17,7 @@ The [rules for dependencies](../../../../../rules/engineering/dependencies.yaml)
 
 The rules for choosing are stricter for some dependencies:
 
-- **Everything applies** to a dependency that ends up in a program or a guest image, or on the published site. A tool that runs with secrets counts too, such as the one that signs releases.
+- **Everything applies** to a dependency that ends up in a program or a VM image, or on the published site. A tool that runs with secrets counts too, such as the one that signs releases.
 - **A tool that only builds or tests** has to meet `dependencies-011`, `dependencies-014`, `dependencies-017`, and `dependencies-018`. It may miss the other rules from `dependencies-009` to `dependencies-021` without an exception, because afakt can replace it and publish the same programs.
 
 Code that handles secrets, cryptography, or hostile input needs more: well-known users alone don't meet `dependencies-009` there. Hostile input is anything that a workload, an image, or a stranger on the network can shape.
