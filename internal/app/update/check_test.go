@@ -72,10 +72,10 @@ func (h *host) Newest(context.Context) (update.Release, error) {
 	return listedRelease{h, h.listed}, h.call(list)
 }
 
-func (h *host) Foreign() []string                              { return h.foreign }
-func (h *host) Clean(string)                                   { _ = h.do(clean, true, func() {}) }
-func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
-func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
+func (h *host) Foreign() []string        { return h.foreign }
+func (h *host) Clean(string)             { _ = h.do(clean, true, func() {}) }
+func (h *host) Current() (string, error) { return h.current, h.call(current) }
+func (h *host) Updater() (string, error) { return h.updater, h.call(updater) }
 
 // Has knows the listed version's folder, and those that the links lead to.
 func (h *host) Has(version string) (bool, error) {

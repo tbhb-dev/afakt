@@ -23,9 +23,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
@@ -178,5 +180,9 @@ func play(folder, list, version string) int {
 		Verify: releasetest.Verify, Transport: &transport,
 	}
 
-	return afaktup.Main(context.Background(), options, os.Args[1:], os.Stdout, os.Stderr)
+	// As cmd/afaktup does, so that a request to end reaches the hand-over.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return afaktup.Main(ctx, options, os.Args[1:], os.Stdout, os.Stderr)
 }

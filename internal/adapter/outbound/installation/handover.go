@@ -18,6 +18,9 @@ import (
 const (
 	handOverLimit = 3 * time.Minute
 	handOverGrace = 10 * time.Second // Between the request to end and the kill.
+	// launchd kills a job 5 seconds after it asked it to end. So a run that's told
+	// to end has less time for the program that it started.
+	stopGrace = 3 * time.Second
 )
 
 // HandOver runs "afaktup update" of version, with both of its outputs going to
@@ -25,37 +28,39 @@ const (
 //
 // After three minutes, or when ctx ends, the program gets the request to end, so
 // that it can end a trial of its own, which has a process group of its own. Ten
-// seconds later its group gets killed.
+// seconds later its group gets killed, or three seconds after ctx ended.
 func (i Installation) HandOver(ctx context.Context, version string, output *os.File) error {
-	ctx, cancel := context.WithTimeout(ctx, handOverLimit)
+	limited, cancel := context.WithTimeout(ctx, handOverLimit)
 	defer cancel()
 
 	path := filepath.Join(i.Folder(version), i.driver.Executable("afaktup"))
 
-	command := exec.CommandContext(ctx, path, "update") //nolint:gosec // A verified release.
+	command := exec.CommandContext(limited, path, "update") //nolint:gosec // A verified release.
 
 	command.Stdout, command.Stderr = output, output
 	process.Group(command)
 
-	var kill *time.Timer
+	over, asked := make(chan struct{}), false
 
 	command.Cancel = func() error {
-		pid := command.Process.Pid
-		kill = time.AfterFunc(handOverGrace, func() { _ = process.KillGroup(pid) })
+		asked = true
+
+		go killLater(ctx, over, command.Process.Pid)
 
 		return process.Terminate(command.Process)
 	}
 
 	err := command.Run()
 
+	close(over)
+
 	// What the program left in its group goes, too.
-	if kill != nil {
-		kill.Stop()
+	if asked {
 		_ = process.KillGroup(command.Process.Pid)
 	}
 
-	if ctx.Err() != nil {
-		err = errors.Join(ctx.Err(), err)
+	if limited.Err() != nil {
+		err = errors.Join(limited.Err(), err)
 	}
 
 	if err != nil {
@@ -63,4 +68,25 @@ func (i Installation) HandOver(ctx context.Context, version string, output *os.F
 	}
 
 	return nil
+}
+
+// killLater kills the group of pid if its program doesn't end in time. ctx is the
+// caller's, without the limit of the hand-over.
+func killLater(ctx context.Context, over <-chan struct{}, pid int) {
+	limit := time.After(handOverGrace)
+
+	select {
+	case <-over:
+		return
+	case <-limit:
+	case <-ctx.Done():
+		select {
+		case <-over:
+			return
+		case <-limit:
+		case <-time.After(stopGrace):
+		}
+	}
+
+	_ = process.KillGroup(pid)
 }
