@@ -61,7 +61,7 @@ func TestClassify(t *testing.T) {
 		unreachable bool
 	}{
 		{wrap(faults.ErrSilent), faults.ErrSilent.Error(), true},
-		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
+		{answer(http.StatusForbidden), "403 Forbidden: only public images and afakt's private image work", false},
 		{wrap(registryhttp.ErrOrigin), registryhttp.ErrOrigin.Error(), false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
 		{answer(http.StatusRequestTimeout), "408 Request Timeout", true},
