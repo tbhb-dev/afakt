@@ -13,6 +13,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -583,8 +584,9 @@ func TestImageCacheOnly(t *testing.T) {
 		fix.fetcher.CacheOnly = true
 		fix.registry.Close() // A request would fail, with another error than these.
 
-		// Root can read a file of any mode.
-		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() == 0]
+		// Root can read a file of any mode, and chmod 0 leaves files readable on Windows.
+		readable := os.Geteuid() == 0 || runtime.GOOS == "windows"
+		denied := map[bool]error{false: fs.ErrPermission}[readable]
 		harms := map[string]struct {
 			do   func(string) error
 			want error

@@ -30,7 +30,7 @@ Containers start from the files of an image: a Linux distribution, tools, and of
 
 [Workload model](model.md) defines the terms. For the kernel and afakt's own programs, see the [VM image](vm-images.md).
 
-![An image comes from a registry. For a private one, the server makes a short-lived token for the worker. The worker downloads the image by digest into its cache and checks each layer. A small virtual machine turns the layers into one read-only file. That's a disk for the workload's virtual machine. In the guest, a container gets that disk with a writable layer on top, while certificates arrive separately and don't change the image.](./container-images.d2)
+![A public image comes from a registry into the worker's cache, where the worker checks each layer. For a private image, the server checks the signature and downloads the image by digest into that cache. A small virtual machine turns the layers into one read-only file. That's a disk for the workload's virtual machine. In the guest, a container gets that disk with a writable layer on top, while certificates arrive separately and don't change the image.](./container-images.d2)
 
 ## Choice of an image
 

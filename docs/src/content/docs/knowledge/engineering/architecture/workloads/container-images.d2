@@ -26,6 +26,7 @@ guest: Guest {
   certs -> container: mount
 }
 
-registry -> host.cache: "download, check digests"
-server -> host.cache: "short-lived token\nfor private images"
+registry -> host.cache: "public images,\ndownload and check digests"
+registry -> server: "private images"
+server -> host.cache: "check signature,\ndownload by digest"
 host.disk -> guest.container: attach

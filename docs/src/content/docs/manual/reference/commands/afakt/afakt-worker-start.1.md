@@ -97,7 +97,7 @@ ssh -N -o ExitOnForwardFailure=yes \
    afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@DIGEST -- claude --version
    ```
 
-   For a worker on another Mac, copy that Mac's `blobs` folder (`~/Library/Caches/dev.afakt/blobs`) to the same path on the worker's Mac, since the worker doesn't need an `afakt server` or a GitHub token of its own. It reads only its Mac's cache, and doesn't check the signature. If a part is missing, the launch fails, and the worker's log says that the image isn't in this Mac's cache.
+   For a worker on another Mac, copy the `blobs` folder (`~/Library/Caches/dev.afakt/blobs`) from the server's Mac to the same path on the worker's Mac, since the worker doesn't need an `afakt server` or a GitHub token of its own. Both Macs need the same CPU type, and the worker's user has to be able to read the files. It reads only its Mac's cache, and doesn't check the signature. If a part is missing, the launch fails, and the worker's log says that the image isn't in this Mac's cache.
 
 5. Start the worker with its unique name:
 
