@@ -324,9 +324,10 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  workload_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   bundle_e2e: {mayDependOn: [drv_files, drv_files_host, s_program, s_testkit]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
-  service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
+  service: {mayDependOn: [service, cmdutil, cmdutiltest, config, driver_service_host], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest], canUse: [rapid]}  # As in the domain.
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
@@ -397,7 +398,7 @@ deps:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
-  driver_service_host: {mayDependOn: [driver_service, driver_macos_service]}
+  driver_service_host: {mayDependOn: [driver_service, driver_linux_service, driver_macos_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -505,7 +506,7 @@ deps:
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
-                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, s_faults]
+                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, driver_service_host, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}

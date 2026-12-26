@@ -12,10 +12,11 @@ go_test(
     timeout = "long",
     srcs = ["workload_test.go"],
     data = [
-        "//cmd/afakt",
-        "//cmd/afakt-workload",
-        "@cloud_hypervisor//file",
+        "//cmd/afakt",  # keep: the script stages the release files
+        "//cmd/afakt-workload",  # keep
+        "@cloud_hypervisor//file",  # keep
     ],
+    embedsrcs = ["testdata/local.txt"],
     env = {
         "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
         "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
@@ -29,4 +30,8 @@ go_test(
         "requires-network",
     ],
     target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
 )

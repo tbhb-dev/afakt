@@ -6,7 +6,6 @@ package root_test
 import (
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -103,12 +103,19 @@ func TestStartWorker(t *testing.T) {
 		calls, wantCalls := 0, 1
 		wantStatus := 0
 
-		if rapid.Bool().Draw(run, "invalid flag") {
+		invalid := rapid.Bool().Draw(run, "invalid flag")
+		refused := host.NamedWorkerRefusal != "" && want["name"] != "" && !invalid
+		if invalid {
 			args = append(args, "--unknown")
+		}
+
+		if invalid || refused {
 			wantCalls, wantStatus = 0, 1
 		}
 
-		deps.Stderr = io.Discard
+		var stderr strings.Builder
+
+		deps.Stderr = &stderr
 		deps.LookupEnv = func(key string) (string, bool) {
 			run.Fatalf("afakt read %s", key)
 
@@ -128,6 +135,10 @@ func TestStartWorker(t *testing.T) {
 		if calls != wantCalls || status != wantStatus {
 			run.Fatalf("%v: got %d calls and exit %d, want %d calls and exit %d",
 				args, calls, status, wantCalls, wantStatus)
+		}
+
+		if refused && !strings.Contains(stderr.String(), "named workers need macOS for now") {
+			run.Fatalf("%v: got %q", args, stderr.String())
 		}
 	})
 }

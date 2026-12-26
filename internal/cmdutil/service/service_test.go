@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 const (
@@ -228,7 +229,13 @@ func TestWorkerNameFlag(t *testing.T) {
 
 	got := startService(t, service.Worker, nil, nil,
 		"--name=alpha", "--temporal-address=127.0.0.1:7233", "--temporal-namespace=ns")
-	if got.status != 0 || got.cfg.WorkerName != "alpha" {
+	switch {
+	case host.NamedWorkerRefusal != "":
+		if got.status != 1 || got.cfg.WorkerName != "" ||
+			!strings.Contains(got.stderr, "named workers need macOS for now") {
+			t.Fatalf("named worker should be refused: %+v", got)
+		}
+	case got.status != 0 || got.cfg.WorkerName != "alpha":
 		t.Fatalf("named worker: %+v", got)
 	}
 

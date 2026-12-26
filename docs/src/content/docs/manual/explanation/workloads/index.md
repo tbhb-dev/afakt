@@ -15,7 +15,7 @@ updated: "2026-12-25"
 
 # Local workloads
 
-A workload is a place to run commands that you don't want to run directly on your computer. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. By default, they can connect to public addresses on the internet. Pass `--allow-private ADDRESS:PORT` to [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) to allow one workload to reach a specific private IPv4 address and port. Connections to your own computer still fail. With an LLM profile, they can also use a model, through the afakt server.
+A workload is a place to run commands that you don't want to run directly on your computer. It's a small Linux virtual machine with one container in it. Your commands run in the container. They can't see your files. By default, they can connect to public addresses on the internet. Connections to your computer and to private networks fail. Pass `--allow-private ADDRESS:PORT` to [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) to allow one workload to reach a specific private IPv4 address and port, except your computer's own addresses. With an LLM profile, they can also use a model, through the afakt server.
 
 This page introduces the parts. [`afakt workload`](../../reference/commands/afakt/afakt-workload.1.md) describes the commands themselves.
 
