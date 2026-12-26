@@ -16,7 +16,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/app/workload/agent_test.go#TestAgentCapture"
+  - test: "internal/app/workload/agent_test.go#TestAgentResultOutcome"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/attend_test.go#TestAttachedCleanup"
     shows: stand-in

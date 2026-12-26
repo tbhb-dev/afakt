@@ -344,7 +344,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, s_guestrules, api], canUse: [rapid]}
 
   out_agentstore: {mayDependOn: [domain, drv_files, drv_files_host, out_agentstore], canUse: [rapid]}
-  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server]}
+  out_temporalserver: {mayDependOn: [s_errs, domain, out_temporalserver], canUse: [temporal_sdk, temporal_server, rapid]}
   out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, api, drv_files, drv_files_host, s_guestrules, s_wirecheck]
@@ -557,7 +557,7 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, config, in_httpapi, in_webhook, out_temporalserver, out_sqlite,
-                  boot_watchdog, driver_service,  # Only a test runs the watchdog.
+                  boot_watchdog, driver_service, boot_worker_boot,  # Only tests run the watchdog and worker.
                   out_postgres, out_nats, out_secretstore, out_secretstoretest, out_vendortool,
                   out_secretprovider_agylogin,
                   out_secretprovider_claudecode, out_secretprovider_codexlogin, out_secretprovider_githubpackages,

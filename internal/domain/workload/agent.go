@@ -19,6 +19,12 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrLaunchPending means a result read ended while the launch was running.
+	ErrLaunchPending Error = "launch-running"
+	// ErrLaunchNotFound means Temporal has no history for the launch.
+	ErrLaunchNotFound Error = "launch-not-found"
+	// ErrLaunchUnavailable means Temporal could not answer a result read.
+	ErrLaunchUnavailable Error = "temporal-unavailable"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.

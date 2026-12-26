@@ -66,7 +66,9 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `POST /api/v1/agent-launch-requests` takes five JSON strings: `worker`, `harness`, `llm_profile`, `image_digest`, and `prompt`. Use the worker's [configured name](afakt-worker-start.1.md), `claude` as the harness, a ready `claude-code:NAME` profile, and the private image's SHA-256 digest. The profile check may wait for the keychain. A missing profile gives 404 and an unready one gives 422 with `profile-not-ready`.
 
-When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header. A 503 with `temporal-unavailable` includes the same header because the launch may already have started. Keep the ID and check the workflow in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
+When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header. A 503 with `temporal-unavailable` includes the same header because the launch may already have started. Keep the result location and check it before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
+
+`GET /api/v1/agent-launches/{id}/result` waits up to two seconds. It returns 202 with `launch_id` and `outcome: running` while the launch is still running. When it ends, 200 includes `launch_id`, `worker`, `workload_id`, `outcome`, `exit_code`, `stdout`, `stderr`, and `reason`. The outcome is `succeeded`, `failed`, `timed-out`, or `lost`. If the exit status is unknown, `exit_code` is null. If Temporal ended the workflow without a worker result, unknown strings are empty. A reason ending in `workload-may-still-run` calls for checking the worker. [A missing or invalid ID gives 404 with `launch-not-found`.](../../../../knowledge/engineering/faults/agent-result-lost.md) If Temporal can't answer the read, the server returns 503 with `temporal-unavailable`.
 
 On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
@@ -164,6 +166,35 @@ pbpaste | tr -d '[:space:]' |
   curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
     --json @- http://localhost/api/v1/secrets
 ```
+
+### Run Claude on a named worker
+
+On a Mac, use a ready Claude Code profile, a polling worker named `alpha`, and the digest returned by the signed image pull. Set `digest` to that digest before running this example:
+
+```sh
+socket="$HOME/Library/Application Support/dev.afakt/run/server.sock"
+launch=$(jq -nc --arg digest "$digest" '{worker:"alpha", harness:"claude",
+  llm_profile:"claude-code:primary", image_digest:$digest, prompt:"Reply with exactly READY-A"}' |
+  curl --silent --show-error --max-time 20 --dump-header - --output /dev/null \
+    --unix-socket "$socket" --json @- http://localhost/api/v1/agent-launch-requests)
+location=$(printf '%s\n' "$launch" | tr -d '\r' | awk 'tolower($1) == "location:" {print $2}')
+```
+
+Use `location` to read the result. This loop ends on a terminal result or an HTTP error, or after 180 reads. `jq` displays the result as escaped JSON. Keep the output in JSON when you display it, because a model or workload can supply terminal control characters.
+
+```sh
+if [ -n "$location" ]; then
+  for attempt in $(seq 180); do
+    result=$(curl --silent --show-error --fail --max-time 4 --unix-socket "$socket" \
+      "http://localhost$location") || break
+    printf '%s\n' "$result" | jq --ascii-output --compact-output .
+    printf '%s\n' "$result" | jq -e '.outcome == "running"' >/dev/null || break
+    sleep 1
+  done
+fi
+```
+
+You can interrupt and repeat the result read without canceling the launch. Each `POST` creates new work and may repeat the model requests.
 
 ### Try another version
 

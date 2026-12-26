@@ -264,6 +264,10 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	got, err := harness.RunHarness(ctx, request)
 	check(t, err)
 
+	if probe && presence != 0 {
+		want.Reason += "-workload-may-still-run"
+	}
+
 	started := probe || mode == bootFailure
 	if got.Worker != agentAlpha || got.LaunchID != request.LaunchID ||
 		got.Outcome != want.Outcome ||
@@ -293,6 +297,8 @@ func TestAgentTimeouts(t *testing.T) {
 	t.Cleanup(srv.Stop)
 
 	conn := srv.GetDefaultClient()
+
+	results := temporalserver.AgentStarter{Client: conn}
 
 	var limits sdkworkflow.ActivityOptions
 
@@ -341,6 +347,16 @@ func TestAgentTimeouts(t *testing.T) {
 		timeout, ok := errors.AsType[*temporal.TimeoutError](err)
 		if !ok || timeout.TimeoutType() != scenario.want || calls.Load() != 1 {
 			t.Fatalf("want %v, got %v with %d attempts", scenario.want, err, calls.Load())
+		}
+
+		want := agentrun.TimedOut
+		if scenario.want == enums.TIMEOUT_TYPE_HEARTBEAT {
+			want = agentrun.Lost
+		}
+
+		got, err := results.Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
+		if err != nil || got.Outcome != want || got.ExitCode != nil {
+			t.Fatalf("terminal result: %+v, %v", got, err)
 		}
 	}
 }

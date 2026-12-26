@@ -55,7 +55,7 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 ## Detection
 
-Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the server's eight-minute workflow execution timeout applies. A 202 response means Temporal accepted the launch. The worker may still be away.
+Once a workflow starts, its activity can spend at most seven minutes waiting and running, and at most six minutes running. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the server's eight-minute workflow execution timeout applies. A result read returns 202 while the workflow is open. Once it ends, the result reports `timed-out` for an execution deadline or `lost` for a missed heartbeat.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 
@@ -63,7 +63,7 @@ After a launch times out or loses its exit status, the worker may log `agent wor
 
 ### What afakt does
 
-When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. The worker logs a warning if the workload remains or if the check can't confirm its removal. If Temporal loses the activity before it can return, there may be no workload ID in the result.
+When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. The worker logs a warning if the workload remains or if the check can't confirm its removal. In those cases the result reason ends in `workload-may-still-run`. If Temporal loses the activity before it can return, there may be no workload ID in the result.
 
 ### What to do
 
@@ -71,4 +71,4 @@ Check that the worker is polling the expected queue in the server's current Temp
 
 ### Not built yet
 
-A result route would let callers check the launch through afakt. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.
+The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.

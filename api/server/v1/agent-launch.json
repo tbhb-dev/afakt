@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.afakt.dev/server/v1/agent-launch.json",
-  "title": "Agent launch admission",
+  "title": "Agent launches",
   "$defs": {
     "AgentLaunchRequest": {
       "description": "A request to run an agent on one named worker.",
@@ -23,6 +23,32 @@
       "required": ["launch_id"],
       "properties": {
         "launch_id": {"description": "The ID of the acknowledged launch.", "type": "string", "maxLength": 39}
+      }
+    },
+    "AgentLaunchPending": {
+      "description": "The launch is still running.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id", "outcome"],
+      "properties": {
+        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "outcome": {"description": "The current outcome.", "type": "string", "enum": ["running"]}
+      }
+    },
+    "AgentLaunchResult": {
+      "description": "The result of a launch that ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id", "worker", "workload_id", "outcome", "exit_code", "stdout", "stderr", "reason"],
+      "properties": {
+        "launch_id": {"description": "The ID of the launch.", "type": "string", "maxLength": 39},
+        "worker": {"description": "The worker's name, if known.", "type": "string", "maxLength": 63},
+        "workload_id": {"description": "The workload's ID, if known.", "type": "string", "maxLength": 35},
+        "outcome": {"description": "How the launch ended.", "type": "string", "enum": ["succeeded", "failed", "timed-out", "lost"]},
+        "exit_code": {"description": "The exit status, or null if unknown.", "type": ["integer", "null"], "minimum": 0, "maximum": 255},
+        "stdout": {"description": "Captured standard output.", "type": "string", "maxLength": 262144},
+        "stderr": {"description": "Captured standard error.", "type": "string", "maxLength": 16384},
+        "reason": {"description": "A reason code, empty on success.", "type": "string", "maxLength": 63}
       }
     }
   }

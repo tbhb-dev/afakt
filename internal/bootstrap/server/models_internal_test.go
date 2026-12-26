@@ -13,7 +13,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -21,6 +23,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -41,9 +44,12 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/bootstrap/worker/boottest"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -293,48 +299,121 @@ func TestModelRequests(t *testing.T) {
 	}
 }
 
-func TestLaunchHistory(t *testing.T) {
+func TestRemoteAgentRoundTrip(t *testing.T) {
 	t.Parallel()
 
-	var logs bytes.Buffer
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
 
-	state, values := stateFolder(t), secretstoretest.NewFake(0)
-	createProfile(t, state, values)
-	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	recorded, err := os.ReadFile("testdata/claude-code.http")
+	requireOK(t, err)
 
-	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
-		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
-	status, body := send("POST /api/v1/agent-launch-requests", launch)
+	seen, replies := make(chan string, 2), make(chan string, 2)
+	dial, roots := recordProvider(t, providerName, seen, replies)
 
-	if status != http.StatusAccepted {
-		t.Errorf("agent launch got %d %s", status, body)
+	for range 2 {
+		replies <- "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nnote"
 	}
 
-	requireOK(t, stop())
-
-	// The listener has stopped, but the built-in Temporal service still holds its history.
-
-	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
-	fields := accepted.FindStringSubmatch(logs.String())
-
-	if len(fields) == 0 {
-		t.Fatal("the accepted launch lacks Temporal coordinates")
-	}
-
-	var opts client.Options
-
-	opts.HostPort, opts.Namespace = fields[1], fields[2]
-
-	conn, err := client.DialContext(t.Context(), opts)
+	logs, err := os.CreateTemp(t.TempDir(), "server-log")
 	if err != nil {
 		t.Fatal(err)
 
 		return
 	}
 
-	defer conn.Close()
+	t.Cleanup(func() { requireOK(t, logs.Close()) })
 
-	events := conn.GetWorkflowHistory(t.Context(), "agent-launch/"+fields[3], "", false, 0)
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+	send, stop := startSignIns(t, logs, state, values, nil, dial, roots)
+	t.Cleanup(func() { requireOK(t, stop()) })
+
+	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
+		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
+	status, body := send(
+		"POST /api/v1/agent-launch-requests",
+		strings.Replace(launch, `"beta"`, `"alpha"`, 1),
+	)
+
+	var alpha workload.AgentResult
+
+	requireOK(t, json.Unmarshal([]byte(body), &alpha))
+
+	if status != http.StatusAccepted {
+		t.Fatalf("first launch: %d %s", status, body)
+	}
+
+	status, body = send("POST /api/v1/agent-launch-requests", launch)
+
+	if status != http.StatusAccepted {
+		t.Errorf("agent launch got %d %s", status, body)
+	}
+
+	logged, err := os.ReadFile(logs.Name())
+	requireOK(t, err)
+
+	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
+	fields := accepted.FindStringSubmatch(string(logged))
+	socket := regexp.MustCompile(`\baddress=(/\S+)`).FindSubmatch(logged)
+
+	if len(fields) == 0 || len(socket) == 0 {
+		t.Fatal("the server log lacks the Temporal or Unix listener address")
+	}
+
+	var opts client.Options
+
+	opts.HostPort, opts.Namespace = fields[1], fields[2]
+
+	conn, err := client.DialContext(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	t.Cleanup(conn.Close)
+
+	beta := fields[3]
+
+	pending := "GET /api/v1/agent-launches/" + alpha.LaunchID + "/result"
+	if status, body = send(
+		pending,
+		"",
+	); status != http.StatusAccepted ||
+		!strings.Contains(body, `"outcome":"running"`) {
+		t.Fatalf("pending launch: %d %s", status, body)
+	}
+
+	cutResultRead(ctx, t, string(socket[1]), pending)
+
+	release := make(chan struct{}, 1)
+	defer close(release)
+
+	for _, name := range []string{"alpha", "beta"} {
+		boottest.PollAgent(t, conn, name, remoteRunner(state, string(recorded), name, release))
+	}
+
+	betaBody := readRemoteAgent(ctx, t, conn, send, beta, "beta")
+
+	release <- struct{}{}
+	alphaBody := readRemoteAgent(ctx, t, conn, send, alpha.LaunchID, "alpha")
+
+	logged, err = os.ReadFile(logs.Name())
+	requireOK(t, err)
+	checkRemoteHistory(ctx, t, conn, beta, string(logged)+alphaBody+betaBody)
+
+	for range 2 {
+		if !strings.Contains(<-seen, "Authorization: Bearer "+routeValue+"\r\n") {
+			t.Error("the provider didn't get the substituted credential")
+		}
+	}
+}
+
+func checkRemoteHistory(ctx context.Context, t *testing.T, conn client.Client, beta, text string) {
+	t.Helper()
+
+	events := conn.GetWorkflowHistory(ctx, "agent-launch/"+beta, "", false, 0)
 	if !events.HasNext() {
 		t.Fatal("the accepted workflow has no history")
 	}
@@ -351,9 +430,86 @@ func TestLaunchHistory(t *testing.T) {
 		t.Fatal("Temporal recorded different start options")
 	}
 
-	if strings.Contains(event.String()+logs.String(), routeValue) {
+	text += event.String()
+	for events.HasNext() {
+		event, err = events.Next()
+		requireOK(t, err)
+
+		text += event.String()
+	}
+
+	if strings.Contains(text, routeValue) {
 		t.Error("the provider credential left the gateway")
 	}
+}
+
+// cutResultRead drops a Unix HTTP connection while the workflow is still queued.
+func cutResultRead(ctx context.Context, t *testing.T, socket, request string) {
+	t.Helper()
+
+	peer, err := new(net.Dialer).DialContext(ctx, unixNetwork, socket)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	_, err = fmt.Fprintf(peer, "%s HTTP/1.1\r\nHost: localhost\r\n\r\n", request)
+	requireOK(t, errors.Join(err, peer.Close()))
+}
+
+func remoteRunner(state, recorded, name string, release <-chan struct{}) app.RunMain {
+	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, unixNetwork, filepath.Join(state, "link.sock"))
+	}, "workload", "claude-code:try", func(context.Context) {})
+
+	return func(ctx context.Context, opts workload.LocalOptions, argv []string, stdout, stderr io.Writer) (string, int, error) {
+		if name == "alpha" {
+			<-release
+		}
+
+		if opts.Image != workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64) ||
+			opts.LLMProfile != "claude-code:try" || strings.Join(argv, " ") != "claude -p -- - Reply with READY" {
+			return "", -1, workload.ErrInvalidLaunch
+		}
+
+		answer, err := link.Send(ctx, llmproxy.Name, strings.NewReader(recorded))
+		if err != nil {
+			return "", -1, fmt.Errorf("replay Claude request: %w", err)
+		}
+
+		_, outErr := io.WriteString(stdout, name+"\n")
+		_, errErr := io.Copy(stderr, answer.Body)
+
+		return "workload-" + name, 0, errors.Join(outErr, errErr, answer.Body.Close())
+	}
+}
+
+func readRemoteAgent(
+	ctx context.Context,
+	t *testing.T,
+	conn client.Client,
+	send func(string, string) (int, string),
+	id, name string,
+) string {
+	t.Helper()
+
+	requireOK(t, conn.GetWorkflow(ctx, "agent-launch/"+id, "").Get(ctx, nil))
+	status, body := send("GET /api/v1/agent-launches/"+id+"/result", "")
+
+	var result workload.AgentResult
+
+	requireOK(t, json.Unmarshal([]byte(body), &result))
+
+	want := workload.AgentResult{
+		LaunchID: id, Worker: name, WorkloadID: "workload-" + name, Stdout: name + "\n",
+		Stderr: "note", Outcome: "succeeded", ExitCode: new(int), Reason: "",
+	}
+	if status != http.StatusOK || !reflect.DeepEqual(result, want) {
+		t.Fatalf("%s result: %d %s", name, status, body)
+	}
+
+	return body
 }
 
 // A locked database fails one request in words of its own, and the next one after the

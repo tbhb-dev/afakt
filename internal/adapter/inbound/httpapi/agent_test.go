@@ -39,6 +39,10 @@ func (start launchStarter) Start(ctx context.Context, launch workload.AgentLaunc
 	return start(ctx, launch)
 }
 
+func (launchStarter) Result(context.Context, string) (workload.AgentResult, error) {
+	return workload.AgentResult{}, workload.ErrLaunchNotFound
+}
+
 func startLaunches(
 	t *testing.T, network string, uid int, hidePeer bool,
 	profiles fakeProfiles, start launchStarter,

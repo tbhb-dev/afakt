@@ -231,6 +231,11 @@ func walk(node any, prefix string, visit func(name string) error) error {
 
 	properties, _ := schema["properties"].(map[string]any)
 	if prefix == openAPI {
+		if _, nullable := schema["type"].([]any); nullable {
+			// Lint allows only the bounded integer and null union.
+			schema["type"], schema["nullable"] = "integer", true
+		}
+
 		goType(schema)
 	}
 

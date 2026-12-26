@@ -110,7 +110,7 @@ const outLimit, errLimit = 256 << 10, 16 << 10
 // of it, never changes a known exit status, and succeeds only when it's whole.
 //
 //nolint:funlen // The table of ends belongs beside the checks of each one.
-func TestAgentCapture(t *testing.T) {
+func TestAgentResultOutcome(t *testing.T) {
 	t.Parallel()
 
 	parent := t.Context()

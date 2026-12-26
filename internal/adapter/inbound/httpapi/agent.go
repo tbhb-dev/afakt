@@ -25,9 +25,10 @@ var (
 	errTemporalUnavailable = errors.New("launch start was not acknowledged")
 )
 
-// AgentStarter submits a launch and waits for its acknowledgement.
+// AgentStarter submits launches and reads their results.
 type AgentStarter interface {
 	Start(ctx context.Context, launch workload.AgentLaunch) error
+	Result(ctx context.Context, id string) (workload.AgentResult, error)
 }
 
 // RegisterAgentLaunches accepts launches from the server's own user on its Unix socket.
@@ -40,7 +41,13 @@ func RegisterAgentLaunches(
 		return fmt.Errorf("register agent launches: %w", err)
 	}
 
-	secretRoutes(mux, log, uid)("POST /api/v1/agent-launch-requests", func(
+	handle := secretRoutes(mux, log, uid)
+	handle("GET /api/v1/agent-launches/{id}/result", func(
+		_ http.ResponseWriter, request *http.Request,
+	) (int, any, error) {
+		return launchResult(request.Context(), starter, request.PathValue("id"))
+	})
+	handle("POST /api/v1/agent-launch-requests", func(
 		writer http.ResponseWriter, request *http.Request,
 	) (int, any, error) {
 		raw, err := readBody(writer, request, "")
@@ -90,6 +97,22 @@ func RegisterAgentLaunches(
 	})
 
 	return nil
+}
+
+func launchResult(ctx context.Context, starter AgentStarter, launchID string) (int, any, error) {
+	parsed, err := typeid.Parse("agent_launch", launchID)
+	if err != nil || parsed != launchID {
+		return 0, nil, workload.ErrLaunchNotFound
+	}
+
+	result, err := starter.Result(ctx, launchID)
+	if errors.Is(err, workload.ErrLaunchPending) {
+		return http.StatusAccepted, serverv1.AgentLaunchPending{
+			LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
+		}, nil
+	}
+
+	return http.StatusOK, result, errors.Join(err)
 }
 
 // decodeLaunch returns only an error safe to share with the caller.

@@ -2,9 +2,25 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
+
+go_library(
+    name = "boottest",
+    testonly = True,
+    srcs = ["poll_agent.go"],
+    importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker/boottest",
+    visibility = ["//internal/bootstrap/server:__pkg__"],
+    deps = [
+        "//internal/app/workload",
+        "//internal/domain/workload",
+        "//internal/workflow",
+        "//internal/workflow/activities",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
+)
 
 # The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
 go_test(

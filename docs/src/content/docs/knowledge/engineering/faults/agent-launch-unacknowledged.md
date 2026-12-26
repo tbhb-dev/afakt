@@ -60,8 +60,8 @@ The server allows up to five seconds for the start after the profile check. If i
 
 ### What to do
 
-Keep the launch ID. Look up `agent-launch/<id>` in the server's Temporal namespace before sending another request.
+Keep the result location and read it before sending another launch request. If Temporal has no history for that ID, the server returns [`launch-not-found`](agent-result-lost.md).
 
 ### Not built yet
 
-A result route would let callers check the launch through afakt.
+Request deduplication across repeated submissions.

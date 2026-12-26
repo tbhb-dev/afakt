@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -124,6 +125,8 @@ var secretProblems = []struct {
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{errProfileNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
+	{workload.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{workload.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal couldn't answer"},
 	{errTemporalUnavailable, unavailable, "temporal-unavailable", "Temporal did not acknowledge " +
 		"the launch. The workflow may have started. Keep the result location and check before submitting again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},

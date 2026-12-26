@@ -135,7 +135,7 @@ func stateFolder(t *testing.T) string {
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
 func startSignIns(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
+	t *testing.T, logs io.Writer, state string, values port.SecretValueStore, claude fakeClaude,
 	dial llmupstream.Dial, roots *x509.CertPool,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
