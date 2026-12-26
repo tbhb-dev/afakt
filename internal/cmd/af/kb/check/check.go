@@ -18,15 +18,15 @@ import (
 )
 
 var errRoot = errors.New(
-	"--root requires a directory and cannot be combined with --base or --staged",
+	"--root requires a directory and cannot be combined with --staged",
 )
 
-// Load checks the repository and returns its report and current and base views.
+// Load checks the repository and returns its report and current view.
 // With changed, only those pages are checked against the schemas.
 type Load func(
-	ctx context.Context, dir, tree, base string, staged bool, pages []string,
+	ctx context.Context, dir, tree string, staged bool, pages []string,
 	changed func(page string) bool,
-) (kblint.Report, *kb.Corpus, *kb.Corpus, error)
+) (kblint.Report, *kb.Corpus, error)
 
 // NewCmdCheck constructs the check command.
 func NewCmdCheck(
@@ -39,7 +39,6 @@ func NewCmdCheck(
 		"Exit 1 for error findings or a failed check, 0 for advice or no findings, and 2 for interruption.\n" +
 		"With --format hook, answer the post-edit hook of an agent's harness instead."
 	cmd.Example = "  af kb check --staged"
-	base := cmd.Flags().String("base", "origin/main", "Compare with the merge base of this commit")
 	all := cmd.Flags().Bool("all", false, "Show every finding")
 	tree := cmd.Flags().String("root", "", "Check an unpacked source tree without Git")
 	staged := cmd.Flags().Bool("staged", false, "Check staged pages")
@@ -49,24 +48,18 @@ func NewCmdCheck(
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		commit := *base
-
-		if command.Flags().Changed("root") {
-			if *tree == "" || command.Flags().Changed("base") || command.Flags().Changed("staged") {
-				return cmdutil.FlagErrorFunc(command, errRoot)
-			}
-
-			commit = ""
+		if command.Flags().Changed("root") && (*tree == "" || command.Flags().Changed("staged")) {
+			return cmdutil.FlagErrorFunc(command, errRoot)
 		}
 
 		dir := cmdutil.StartDir(deps.Getenv)
 
-		got, now, before, err := load(command.Context(), dir, *tree, commit, *staged, args, nil)
+		got, now, err := load(command.Context(), dir, *tree, *staged, args, nil)
 		if err != nil {
 			return fmt.Errorf("check pages: %w", err)
 		}
 
-		result := summarize(got, now, before, rules)
+		result := summarize(got, now, rules)
 
 		err = result.write(deps.Stdout, output.Format, *all)
 		if err != nil {

@@ -40,7 +40,7 @@ Any Linux image for the host's CPU works, including third-party ones. Specify it
 | --- | --- |
 | `base-ubuntu`, from afakt | The default for every type but `agent` (proposed). It has Ubuntu 26.04, and most tools work there |
 | `base-alpine`, from afakt | For a small image. It has Alpine 3.25, and not every tool works there |
-| One of the two with the agents in it, from afakt | For a workload that runs an agent. See [Images with agents](#images-with-agents) |
+| The image with the agents, from afakt | For a workload that runs an agent. It has Ubuntu 26.04. See [Images with agents](#images-with-agents) |
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
 | Any published image | For a database or another service |
 
@@ -119,35 +119,37 @@ In Bazel, each base image has these targets (proposed):
 
 ## Images with agents
 
-The program that runs an agent is its harness. The image contains that program. For each distribution, afakt builds one image with Claude Code, Codex, and Antigravity (`agy`). A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
+The program that runs an agent is its harness. The image contains that program. afakt builds one image with Claude Code, Codex, and Antigravity (`agy`), on Ubuntu. A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
 
 - **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](container-hardening.md#files) what's there, and can't change it in the preset for agents.
 - **The build takes each vendor's own file** and checks it against the vendor's hash.
 - **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
+- **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
+- **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
 - **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
 - **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
-- **Claude Code starts without questions.** `/home/agent/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
+- **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
 - **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
 - **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
-- **`agy` starts without questions and doesn't contain a real token.** Below `/home/agent/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores a placeholder sign-in with an expiry in 2099 so that `agy` doesn't ask Google for a token, `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
+- **`agy` starts without questions and doesn't contain a real token.** Below `/home/ubuntu/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores a placeholder sign-in with an expiry in 2099 so that `agy` doesn't ask Google for a token, `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
 - **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
 
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and Alpine has `musl`. afakt doesn't use a layer that imitates `glibc`. For `agy`, which has only a `glibc` build, Alpine gets `glibc`'s own loader and six core libraries beside `musl`, copied from the pinned Ubuntu image.
+Each harness has to fit the image's C library. Ubuntu has `glibc`, and so do the builds of Bazel and most other locked tools. Alpine has `musl`, where those don't start, so afakt builds no image with agents on it.
 
-| Harness | Ubuntu | Alpine |
-| --- | --- | --- |
-| Claude Code | The build for `glibc` | The build for `musl` |
-| Codex | The build for `musl`, which is static. There's no other one for Linux | The same file |
-| `agy` | The build for `glibc` | The same file, with `glibc`'s loader and six core libraries from the pinned Ubuntu image |
+| Harness | Build in the image |
+| --- | --- |
+| Claude Code | The build for `glibc` |
+| Codex | The build for `musl`, which is static. There's no other one for Linux |
+| `agy` | The build for `glibc`, which is its only one |
 
-Its build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
 
 ### Private packages
 
 The images with agents are private packages on GitHub's registry, `ghcr.io`, for now. A registry of afakt's own can replace it later, and nothing waits for that.
 
-**This repository doesn't publish them.** Because it's public, any package its workflows create is public too. GitHub can't make a public package private again. Image sources stay here, and CI tests `images/workload-alpine` on both CPU types without publishing it, while a separate private repository checks this one out to build and publish those images.
+**This repository doesn't publish them.** Because it's public, any package its workflows create is public too. GitHub can't make a public package private again. Image sources stay here, and CI tests `images/workload-agents` on both CPU types without publishing it, while a separate private repository checks this one out to build and publish those images.
 
 - **A workflow here names such an image only to run its two tests,** and a test checks that.
 - **The image doesn't go into a public build cache.** Its targets are `manual` and `no-remote-cache`.
@@ -332,7 +334,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code, Codex, and `agy`. Because `agy` has only a `glibc` build, the image adds `glibc`'s loader and six core libraries from the pinned Ubuntu image beside `musl`, with no layer that imitates `glibc`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/agent/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). No command signs in to a registry yet, so they all only get public images |
+| Agents, sign-in | `images/workload-agents` builds `buildpack-deps` for Ubuntu 26.04 with Claude Code, Codex, `agy`, `mise`, and `af`, and sets `agy`'s placeholder sign-in, onboarding, and trusted-workspace files under `/home/ubuntu/.gemini/antigravity-cli/`. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). No command signs in to a registry yet, so they all only get public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
 | Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in the process that creates the workload, and not in a virtual machine. The contents of files wait in an unnamed file beside the disk |

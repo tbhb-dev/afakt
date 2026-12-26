@@ -105,10 +105,13 @@ x-afakt-rules:
       - method: test
         program: //:go_arch_lint_test
         shows: Each vendored package that Go code of the root module imports is on the list of the importing component in `.go-arch-lint.yml`.
+      - method: test
+        program: "@afakt_rules_go//tests/self:go_arch_lint_test"
+        shows: In `rules/go`, each vendored package that a Go file imports is on the list of its component.
       - method: inspection
         shows: A component that gets a new vendored package in `.go-arch-lint.yml` is the one adapter or driver around it, or its code builds on it as a framework.
       - method: inspection
-        shows: In `rules/go` and in Python, TypeScript, and JavaScript, one wrapper alone imports the package, or it's the framework of the code that does.
+        shows: In Python, TypeScript, and JavaScript, one wrapper alone imports the package, or it's the framework of the code that does.
   dependencies-001:
     level: must
     rule: Commit a lock file beside each manifest, and change the two together.

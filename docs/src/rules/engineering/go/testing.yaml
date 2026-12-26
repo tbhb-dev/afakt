@@ -168,11 +168,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: "@afakt_rules_go//tests/self:go_test_sleep_test"
-        shows: No test file that `GO_SRCS` in `rules/go/tests/self/BUILD.bazel` lists calls `time.Sleep` outside a bubble without a comment that gives a reason.
+        shows: No test file of the rules module outside the fixtures calls `time.Sleep` outside a bubble without a comment that gives a reason.
       - method: inspection
         shows: In every Go module, `rules/go` included, a `time.Sleep` in a test runs inside a `synctest.Test` bubble, or a comment beside it gives `go-testing-024` and the actual reason, and the test has a deadline.
-      - method: inspection
-        shows: In the rules module, `GO_SRCS` in `tests/self/BUILD.bazel` names each test file.
   go-testing-025:
     level: must
     rule: Run at least 80% of the changed lines that can run in a test, where a change has ten or more.

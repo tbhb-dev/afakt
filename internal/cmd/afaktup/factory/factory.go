@@ -18,4 +18,5 @@ type Factory struct {
 	Getenv         func(string) string
 	Check          func(context.Context) (update.Status, error)
 	Install        func(context.Context) (string, error)
+	Update         func(context.Context) (string, error)
 }

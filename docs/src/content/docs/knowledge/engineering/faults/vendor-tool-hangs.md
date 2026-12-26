@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/secrets/secrets_test.go#TestCheckTimeLimit"
     shows: stand-in
-  - test: "internal/app/secrets/secrets_test.go#TestRefreshTimeLimit"
+  - test: "internal/app/secrets/service_test.go#TestRenewalRecovery"
     shows: stand-in
   - test: "internal/adapter/outbound/secretprovider/agylogin/refresh_test.go#TestRefreshEnds"
     shows: stand-in
@@ -65,7 +65,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-afakt runs `claude` to check a new token, and `agy` to renew a sign-in, which nothing asks for yet. Such a program can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
+afakt runs `claude` to check a new token, and `agy` to renew a sign-in when a workload uses it. Such a program can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
 
 ## Effect
 
@@ -83,7 +83,7 @@ None. afakt doesn't change how `claude` talks to the provider, so the time limit
 
 ## Detection
 
-The error is `timeout`, with `this took too long`, after 2 minutes. A renewal ends after at most 45 seconds. A hung `agy` that didn't write a new sign-in gives `tool-failed: agy didn't renew the sign-in`. Until then, nothing says what the server waits for. In the terminal, afakt doesn't notice.
+The error is `timeout`, with `this took too long`, after 2 minutes. The server asks `agy` to stop within 45 seconds. A hung `agy` that didn't write a new sign-in gives `tool-failed: agy didn't renew the sign-in`. Until then, nothing says what the server waits for. In the terminal, afakt doesn't notice.
 
 ## Handling
 

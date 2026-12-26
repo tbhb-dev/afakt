@@ -46,14 +46,13 @@ func TestCitationViews(t *testing.T) {
 		retired := &kb.Page{Path: active.Path, Data: map[string]any{
 			typeKey: "Rules", "x-afakt-retired-rules": []any{ruleID},
 		}}
-		base := &kb.Corpus{Pages: []*kb.Page{page, active}}
 		index, worktree := active, retired
 
 		events := rapid.SliceOfN(rapid.SampledFrom([]string{"stage", "restore", "retire"}), 0, 8).
 			Draw(check, "events")
 		for _, event := range append([]string{"read"}, events...) {
 			index, worktree = stepCitationView(event, active, index, worktree, retired)
-			checkCitationViews(t, check, set, name, page, base, active, index, worktree)
+			checkCitationViews(t, check, set, name, page, active, index, worktree)
 		}
 	})
 }
@@ -75,14 +74,13 @@ func stepCitationView(
 
 func checkCitationViews(
 	t *testing.T, check *rapid.T, set *kblint.Set, name kblint.Name,
-	page *kb.Page, base *kb.Corpus, active, index, worktree *kb.Page,
+	page, active, index, worktree *kb.Page,
 ) {
 	t.Helper()
 
 	views := rapid.Permutation([]*kb.Page{active, index, worktree}).Draw(check, "views")
 	for _, view := range views {
 		request := input(page, view)
-		request.Base = base
 		findings := run(t, set, request).Findings
 
 		if (len(findings) == 0) != (view == active) ||
@@ -92,23 +90,20 @@ func checkCitationViews(
 	}
 }
 
-const (
-	guide     = "Guide"
-	pageCheck = "page.check"
-)
+const pageCheck = "page.check"
 
 type schemaFunc func(*kb.Page) []kblint.Failure
 
 func (f schemaFunc) Check(page *kb.Page) []kblint.Failure { return f(page) }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func rules(t *testing.T, checks map[kblint.Name]kblint.Check, types ...string) *kblint.Set {
+func rules(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	t.Helper()
 
 	descriptors := make([]kblint.Rule, 0, len(checks))
 	for name, check := range checks {
 		descriptors = append(descriptors, kblint.Rule{
-			Name: name, Level: kblint.Error, Check: check, Types: types,
+			Name: name, Level: kblint.Error, Check: check,
 			Summary: "summary", Why: "reason", Fix: "fix",
 		})
 	}
@@ -176,10 +171,6 @@ func TestUnreadable(t *testing.T) {
 	}
 }
 
-type files struct{}
-
-func (files) Has(path string) bool { return path == "exists" }
-
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
 func selectionRules(t *testing.T) *kblint.Set {
 	t.Helper()
@@ -190,17 +181,7 @@ func selectionRules(t *testing.T) *kblint.Set {
 		"corpus.check": kblint.CorpusCheck(func(_ *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
 			emit(kblint.Problem{Related: []kblint.Related{{Page: corpus.Pages[0].Path}}})
 		}),
-		"files.check": kblint.FilesCheck(func(_ *kb.Page, view kb.Files, emit kblint.Emit) {
-			if view.Has("exists") {
-				emit(kblint.Problem{})
-			}
-		}),
-		"base.check": kblint.BaseCheck(func(now, base *kb.Corpus, emit kblint.Emit) {
-			for _, page := range slices.Concat(now.Pages, base.Pages) {
-				emit(kblint.Problem{Page: page.Path, Related: []kblint.Related{{Page: "a"}}})
-			}
-		}),
-	}, guide)
+	})
 }
 
 // recorder counts the schemas of the workers, and keeps the pages that they saw.
@@ -238,34 +219,26 @@ func (r *recorder) expect(t *testing.T, pages string) {
 }
 
 //nolint:exhaustruct_v5 // The tests supply only the fields under inspection.
-func TestSelectionAndTypes(t *testing.T) {
+func TestSelection(t *testing.T) {
 	t.Parallel()
 
-	typed := func(path, kind string) *kb.Page {
-		return &kb.Page{Path: path, Data: map[string]any{"type": kind}}
-	}
-	request := input(typed("a", guide), typed("b", guide), typed("c", "Other"))
-	request.Pages, request.Files = []string{"a"}, files{}
+	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"}, &kb.Page{Path: "c"})
 	seen := new(recorder)
 	request.Schema = seen.schema
 	set := selectionRules(t)
 	changed := func(page string) bool { return page == "b" }
 
-	base := &kb.Corpus{Pages: []*kb.Page{typed("d", guide), typed("e", "Other")}}
 	for _, row := range []struct {
-		base    *kb.Corpus
 		pages   []string
 		changed func(string) bool
 		want    string
 		asked   string
-		skipped []kblint.Scope
 	}{
-		{nil, []string{"a"}, nil, "aaaab", "a", []kblint.Scope{kblint.BaseScope}},
-		{base, []string{"a"}, nil, "aaaaabbd", "a", nil},
-		{base, nil, nil, "aaaaabbbbbd", "abc", nil},
-		{nil, nil, changed, "aaabbbb", "b", []kblint.Scope{kblint.BaseScope}},
+		{[]string{"a"}, nil, "aaabc", "a"},
+		{nil, nil, "aaabbbccc", "abc"},
+		{nil, changed, "aabbbcc", "b"},
 	} {
-		request.Base, request.Pages, request.Changed = row.base, row.pages, row.changed
+		request.Pages, request.Changed = row.pages, row.changed
 		seen.made, seen.pages = 0, nil
 
 		report := run(t, set, request)
@@ -275,8 +248,7 @@ func TestSelectionAndTypes(t *testing.T) {
 			paths.WriteString(finding.Page)
 		}
 
-		if report.Pages != 3 || paths.String() != row.want ||
-			!slices.Equal(report.Skipped, row.skipped) {
+		if report.Pages != 3 || paths.String() != row.want {
 			t.Fatalf("report = %+v", report)
 		}
 
@@ -354,7 +326,7 @@ func TestSchemaErrors(t *testing.T) {
 func TestEmpty(t *testing.T) {
 	t.Parallel()
 
-	report := run(t, rules(t, nil), kbcheck.Input{Now: &kb.Corpus{}, Base: &kb.Corpus{}})
+	report := run(t, rules(t, nil), kbcheck.Input{Now: &kb.Corpus{}})
 	if !reflect.DeepEqual(report, kblint.Report{}) {
 		t.Fatalf("report = %+v", report)
 	}
@@ -401,21 +373,5 @@ func TestWorkerOrder(t *testing.T) {
 
 	if len(first.Findings) != 32 || !reflect.DeepEqual(first, second) {
 		t.Fatalf("reports differ: %+v, %+v", first, second)
-	}
-}
-
-//nolint:exhaustruct_v5 // Only the relevant fields are supplied.
-func TestSelectionFingerprint(t *testing.T) {
-	t.Parallel()
-
-	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"})
-	set := rules(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
-	all := run(t, set, request)
-	request.Pages = []string{"b"}
-
-	selected := run(t, set, request)
-	if len(all.Findings) != 2 || len(selected.Findings) != 1 ||
-		!reflect.DeepEqual(all.Findings[1], selected.Findings[0]) {
-		t.Fatalf("selection changed findings: all=%+v selected=%+v", all, selected)
 	}
 }

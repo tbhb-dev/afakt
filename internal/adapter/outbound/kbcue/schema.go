@@ -32,7 +32,6 @@ type Schema struct {
 	generic        cue.Value
 	common, record cue.Value // What each page and each record has.
 	pages, records map[string]cue.Value
-	recordFolders  []string
 	relations      []string
 	declared       map[string]bool
 	rules          map[ruleKey]kblint.Name
@@ -178,8 +177,7 @@ func buildSchema(ctx *cue.Context, root cue.Value, declared map[string]bool) (*S
 
 	return &Schema{
 		ctx: ctx, generic: generic, common: common, record: record, pages: pages, records: records,
-		recordFolders: slices.Sorted(maps.Keys(records)),
-		relations:     slices.Sorted(maps.Keys(relations)), declared: declared, rules: nil,
+		relations: slices.Sorted(maps.Keys(relations)), declared: declared, rules: nil,
 	}, nil
 }
 
@@ -215,9 +213,6 @@ func extractMap(root cue.Value, field string) (map[string]cue.Value, error) {
 
 	return entries, nil
 }
-
-// RecordFolders returns the sorted record folder names declared by the schema.
-func (s *Schema) RecordFolders() []string { return slices.Clone(s.recordFolders) }
 
 // Relations returns the sorted names of the relations that the schema declares.
 func (s *Schema) Relations() []string { return slices.Clone(s.relations) }

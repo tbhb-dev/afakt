@@ -59,7 +59,7 @@ func play(role string) {
 		os.Exit(0)
 	case "fails":
 		_, _ = os.Stdout.WriteString("some output")
-		_, _ = os.Stderr.WriteString("no such option\n")
+		_, _ = os.Stderr.WriteString("no such option\n\x1b" + strings.Repeat("x", 300))
 	case "tries another":
 		// The second program would answer.
 		_, err := Try(context.Background(), []string{played + "=answers"}, os.Args[0])
@@ -101,7 +101,7 @@ func TestTry(t *testing.T) {
 
 	for role, want := range map[string]struct{ out, reason string }{
 		"answers":       {"1--version,v1", ""},
-		"fails":         {"some output", "no such option"},
+		"fails":         {"some output", `"no such option\n\x1b` + strings.Repeat("x", 184) + `"`},
 		"tries another": {"", "refused"},
 		"unknown":       {"", "exit status 1"},
 	} {

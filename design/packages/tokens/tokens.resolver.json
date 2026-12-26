@@ -1,0 +1,116 @@
+{
+  "name": "afakt",
+  "version": "2025.10",
+  "sets": {
+    "base": {
+      "sources": [
+        {
+          "$ref": "base.tokens.json"
+        },
+        {
+          "$ref": "role.tokens.json"
+        },
+        {
+          "$ref": "semantic.tokens.json"
+        }
+      ]
+    }
+  },
+  "modifiers": {
+    "mode": {
+      "contexts": {
+        "light": [
+          {
+            "$ref": "radix/slate.light.tokens.json"
+          },
+          {
+            "$ref": "radix/cyan.light.tokens.json"
+          },
+          {
+            "$ref": "radix/red.light.tokens.json"
+          },
+          {
+            "$ref": "radix/amber.light.tokens.json"
+          },
+          {
+            "$ref": "radix/blue.light.tokens.json"
+          },
+          {
+            "$ref": "radix/teal.light.tokens.json"
+          },
+          {
+            "$ref": "radix/iris.light.tokens.json"
+          },
+          {
+            "$ref": "radix/brown.light.tokens.json"
+          },
+          {
+            "$ref": "radix/grass.light.tokens.json"
+          },
+          {
+            "$ref": "radix/sky.light.tokens.json"
+          },
+          {
+            "$ref": "radix/indigo.light.tokens.json"
+          },
+          {
+            "$ref": "radix/violet.light.tokens.json"
+          },
+          {
+            "$ref": "light.tokens.json"
+          }
+        ],
+        "dark": [
+          {
+            "$ref": "radix/slate.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/cyan.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/red.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/amber.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/blue.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/teal.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/iris.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/brown.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/grass.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/sky.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/indigo.dark.tokens.json"
+          },
+          {
+            "$ref": "radix/violet.dark.tokens.json"
+          },
+          {
+            "$ref": "dark.tokens.json"
+          }
+        ]
+      },
+      "default": "light"
+    }
+  },
+  "resolutionOrder": [
+    {
+      "$ref": "#/sets/base"
+    },
+    {
+      "$ref": "#/modifiers/mode"
+    }
+  ]
+}

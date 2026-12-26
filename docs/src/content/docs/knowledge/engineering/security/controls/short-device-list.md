@@ -16,7 +16,7 @@ x-afakt-relations:
   mitigates:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vz/configuration.go
+  - file: internal/driver/macos/vz/configuration.go
     names: [configuration, attachDevices, storage]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [storage]
@@ -50,4 +50,4 @@ Each device is code on the Mac that reads what the guest sends. A short list lea
 
 ## Source files
 
-`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go) describe the devices. `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go) lists the four disks.
+`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go) describe the devices. `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go) lists the four disks.
