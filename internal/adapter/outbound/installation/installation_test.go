@@ -199,6 +199,13 @@ func TestLinkCommands(t *testing.T) {
 			current != version || updater != "" {
 			t.Errorf("current %q, updater %q, commands %q, want %q", current, updater, got, want)
 		}
+
+		wantUpdater := filepath.Join(
+			inst.Root, installation.Updater, host.Driver{}.Executable("afaktup"),
+		)
+		if got := inst.Command("afaktup"); got != wantUpdater || inst.Command("other") != "" {
+			t.Errorf("Command(afaktup) = %q, want %q", got, wantUpdater)
+		}
 	}
 }
 

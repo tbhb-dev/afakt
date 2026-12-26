@@ -19,4 +19,6 @@ type Factory struct {
 	Check          func(context.Context) (update.Status, error)
 	Install        func(context.Context) (string, error)
 	Update         func(context.Context) (string, error)
+	EnableUpdater  func(context.Context) (string, error)
+	DisableUpdater func(context.Context) (string, error)
 }

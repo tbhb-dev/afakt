@@ -40,6 +40,9 @@ Without a command, `afaktup` prints its help and exits with status 0.
 [`afaktup install`](afaktup-install.1.md)
 : Install the newest release of `afakt`, or repair it.
 
+[`afaktup service`](afaktup-service.1.md)
+: Turn unattended updates on or off.
+
 [`afaktup update`](afaktup-update.1.md)
 : Move an existing installation to the newest release.
 
@@ -91,4 +94,4 @@ afaktup version
 
 ## See also
 
-[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-update(1)](afaktup-update.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-service(1)](afaktup-service.1.md), [afaktup-update(1)](afaktup-update.1.md), [afaktup-version(1)](afaktup-version.1.md)

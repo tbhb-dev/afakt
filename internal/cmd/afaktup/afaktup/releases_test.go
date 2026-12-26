@@ -148,6 +148,7 @@ func TestCheck(t *testing.T) {
 	site := releasetest.New(t)
 	emptyHome(t, site)
 	run(t, site, 1, "could not download the release list", "check")
+	run(t, site, 1, "isn't installed", "service", "enable", "updater")
 
 	first := site.Publish(t, bundle(site.Next()), false).Version
 	run(t, site, 100, "afakt    not installed\nafaktup  not installed\nnewest   "+first+"\n",

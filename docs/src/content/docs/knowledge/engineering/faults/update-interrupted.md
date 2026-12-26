@@ -94,7 +94,7 @@ The next run empties `staging` and starts again. If the new version was already 
 
 ### What to do
 
-Run `afaktup install` again. After the limit, check the connection first. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
+Run `afaktup install` again. After the limit, check the connection and whether another `afaktup` is still running. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
 
 ### Not built yet
 

@@ -70,7 +70,7 @@ A registry that sends a byte now and then reaches only the limit of six hours. T
 
 `afaktup` deletes the part that it downloaded, and leaves the installed version alone. It doesn't try again by itself. The next run starts the download from the beginning.
 
-The rules for unattended updates are in place, but no command starts them yet. A list that they can't read doesn't start a wait. A download that fails does, as any failed release does.
+`afaktup update` makes one attempt, and `afaktup service enable updater` runs it every five minutes where the system has a driver (today on a Mac). A list that an update can't read doesn't start a wait. A download that fails does, as any failed release does.
 
 ### What to do
 
@@ -78,4 +78,4 @@ Check the connection and try again later. You can cancel a download that doesn't
 
 ### Not built yet
 
-The plan is a service that checks for updates at an interval, which makes up for a failed run.
+Unattended scheduling for Linux and Windows isn't wired up yet.

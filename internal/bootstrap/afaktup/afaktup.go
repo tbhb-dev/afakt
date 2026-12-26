@@ -26,6 +26,8 @@ import (
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/driver/service"
+	services "go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // VerifyFunc checks the signature of platform's bundle in release.
@@ -67,6 +69,7 @@ func New(
 	updater.Programs, updater.Folders = here, here
 	updater.Releases = list{source, inst, notice}
 	updater.State = stateFile{filepath.Join(inst.State(), "last-run.json")}
+	updater.Schedule = schedule{inst}
 	updater.Now = time.Now
 
 	return updater, nil
@@ -259,4 +262,21 @@ func (i installed) linked(link string) (string, error) {
 	}
 
 	return version, nil
+}
+
+// name is what a person calls the job.
+const name = "updater"
+
+type schedule struct{ installation.Installation }
+
+func (s schedule) Enable(ctx context.Context) (string, error) {
+	note, err := services.New().Enable(ctx, service.Job{
+		Name: name, Command: []string{s.Command("afaktup"), "update"}, Every: update.Interval,
+	})
+
+	return note, errors.Join(err)
+}
+
+func (schedule) Disable(ctx context.Context) error {
+	return errors.Join(services.New().Disable(ctx, name))
 }
