@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package cloudhypervisor
 
 import (
 	"context"
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
 )
 
-var (
-	errNoDriver    = errors.New("afakt-workload has no VM driver for this architecture yet")
-	errLaunchUsage = errors.New(
-		"usage: afakt-workload launch-hypervisor BINARY IMAGES DISKS SOCKETS [ARG...]",
-	)
+var errLaunchUsage = errors.New(
+	"usage: afakt-workload launch-hypervisor BINARY IMAGES DISKS SOCKETS [ARG...]",
 )
 
-// checkArch refuses an architecture that no driver is offered for.
-func checkArch(goarch string) error {
-	if goarch == "arm64" {
-		return fmt.Errorf("linux/%s: %w", goarch, errNoDriver)
-	}
-
-	return nil
-}
-
-func commands() map[string]command {
-	return map[string]command{
+// Commands returns the modes that afakt-workload offers on Linux.
+func Commands() map[string]hypervisor.Command {
+	return map[string]hypervisor.Command{
 		"launch-hypervisor":  launchHypervisor,
 		"confine-hypervisor": confineHypervisor,
 	}

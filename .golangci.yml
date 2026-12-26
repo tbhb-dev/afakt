@@ -231,7 +231,7 @@ linters:
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
-      - path: '(^|/)internal/adapter/outbound/vmsandbox/[^/]+\.go$'
+      - path: '(^|/)internal/driver/linux/vmsandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers

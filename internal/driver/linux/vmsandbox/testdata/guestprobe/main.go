@@ -22,7 +22,7 @@ import (
 	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
+	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
 )
 
 const (

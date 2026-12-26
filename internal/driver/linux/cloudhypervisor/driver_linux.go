@@ -20,10 +20,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
 )
 
 const (

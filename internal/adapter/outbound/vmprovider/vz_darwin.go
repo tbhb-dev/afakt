@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
-
 package vmprovider
 
 import (
@@ -25,7 +23,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vz"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -102,10 +99,10 @@ func (plan boot) machine() (workload.Machine, error) {
 // that nobody asked for has [errEnded] and the reason, for [endReason] to find.
 //
 //coverage:ignore Only a supervisor process runs Serve.
-func Serve(connect Connect) error {
+func Serve(connect Connect, driver func(dir string) port.VMDriver) error {
 	stopping := newHalt()
 
-	err := serve(stopping, connect)
+	err := serve(stopping, connect, driver)
 	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
 		return err
 	}
@@ -113,7 +110,7 @@ func Serve(connect Connect) error {
 	return unasked(err, workload.VMExit{})
 }
 
-func serve(stopping *halt, connect Connect) error {
+func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDriver) error {
 	// A polite signal is a forced stop, so boot children don't outlive us.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM)
@@ -190,7 +187,7 @@ func serve(stopping *halt, connect Connect) error {
 	defer closeSocket()
 
 	return stopping.see(room, func(ctx context.Context) error {
-		return plan.run(ctx, stopping, room, attached, connect)
+		return plan.run(ctx, stopping, room, attached, connect, driver)
 	})
 }
 
@@ -281,6 +278,7 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan *boot) run(
 	ctx context.Context, stopping *halt, room *reception, attached attachment, connect Connect,
+	driver func(dir string) port.VMDriver,
 ) error {
 	var err error
 
@@ -301,9 +299,7 @@ func (plan *boot) run(
 		return err
 	}
 
-	var driver vz.Driver
-
-	vm, err := driver.Start(ctx, spec)
+	vm, err := driver(bootDir).Start(ctx, spec)
 	if err != nil {
 		return errors.Join(err)
 	}

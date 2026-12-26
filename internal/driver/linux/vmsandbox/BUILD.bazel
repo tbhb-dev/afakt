@@ -18,7 +18,7 @@ go_library(
         "syscalls_amd64.go",
         "syscalls_arm64.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox",
+    importpath = "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
     deps = select({
