@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
@@ -92,14 +93,14 @@ func (g countedGateway) Serve(
 }
 
 // startModels answers the model requests of this user's supervisors on
-// cfg.Folders.Link until ctx ends, and counts them in requests. It registers
-// modelCheck in checks when the listener is enabled. The function that it
+// cfg.Folders.Link until ctx ends, and counts them in requests. When the listener is
+// enabled, it registers the check of its socket in checks. The function that it
 // returns ends that too, and waits for the open requests. Without a gateway, a
 // path, or leave to use Unix sockets, it does nothing. If the socket doesn't
-// open or can't be identified, it only logs a warning and keeps modelCheck false.
+// open or can't be identified, it only logs a warning and the check stays false.
 func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
-	requests *httpapi.Requests, files *ownFiles, checks httpapi.Checks,
+	requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
 ) func() {
 	if gateway == nil || cfg.Folders.Link == "" ||
 		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
@@ -108,11 +109,11 @@ func startModels(
 
 	// Default false until listening and identity capture succeed.
 	// present returns true for a check with no file.
-	checks[modelCheck] = func(context.Context) bool { return false }
+	checks[serverfiles.ModelSocket] = func(context.Context) bool { return false }
 
 	listener, err := listenModels(ctx, cfg)
 	if err == nil {
-		err = files.add(modelCheck, cfg.Folders.Link)
+		err = files.Add(serverfiles.ModelSocket, cfg.Folders.Link)
 		if err != nil {
 			err = errors.Join(err, listener.Close())
 		}
@@ -125,7 +126,9 @@ func startModels(
 		return func() {}
 	}
 
-	checks[modelCheck] = func(context.Context) bool { return files.present(ctx, modelCheck) }
+	checks[serverfiles.ModelSocket] = func(context.Context) bool {
+		return files.Present(ctx, serverfiles.ModelSocket)
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
 
 func TestStoreFolder(t *testing.T) {
@@ -75,4 +77,38 @@ func TestPermissionWarning(t *testing.T) {
 	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
 		t.Errorf("log: %s", got)
 	}
+}
+
+// A server checks its database file, and the file of its lock only if it has one.
+func TestDatabaseFilesWithoutLock(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+
+	store, err := openStore(t.Context(), cfg.Folders.Store)
+	requireOK(t, err)
+
+	defer func() { requireOK(t, store.Close()) }()
+
+	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	requireOK(t, err)
+
+	defer func() { requireOK(t, held.Release()) }()
+
+	withLock, err := databaseFiles(nil, cfg, held)
+	requireOK(t, err)
+
+	without, err := databaseFiles(nil, cfg, noLock{memoryLock{}})
+	requireOK(t, err)
+
+	check := func(place string, wantWith bool) {
+		if withLock.Present(t.Context()) != wantWith || !without.Present(t.Context()) {
+			t.Errorf("%s: want %t with a lock, and true without", place, wantWith)
+		}
+	}
+
+	check("all files there", true)
+	requireOK(t, os.Remove(filepath.Join(cfg.Folders.Store, "server.db.lock")))
+	check("no lock file", false)
 }

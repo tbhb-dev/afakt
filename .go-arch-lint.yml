@@ -208,6 +208,7 @@ components:
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_serverprocess: {in: internal/adapter/outbound/serverprocess}
+  out_serverfiles: {in: internal/adapter/outbound/serverfiles}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
   out_watchdogrecord: {in: internal/adapter/outbound/watchdogrecord}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
@@ -535,6 +536,7 @@ deps:
   out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
   out_llmlink: {mayDependOn: [out_llmlink, domain_port], canUse: [rapid]}  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [out_serverprocess, s_process]}
+  out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
   out_watchdogrecord: {mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord]}
   out_vmimagetest: {canUse: [oci_registry]}
@@ -705,7 +707,8 @@ deps:
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
-                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults]
+                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
+                  out_serverfiles]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
     mayDependOn: [app_update, driver_programs, driver_programs_host, out_bundlefetch, out_installation,

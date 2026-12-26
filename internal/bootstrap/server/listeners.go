@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -25,14 +26,14 @@ type endpoint struct {
 }
 
 // listen adds a socket to files, because someone can delete it while the server runs.
-func (e endpoint) listen(ctx context.Context, files *ownFiles) (net.Listener, error) {
+func (e endpoint) listen(ctx context.Context, files *serverfiles.Files) (net.Listener, error) {
 	if e.network == unixNetwork {
 		listener, err := listenSocket(ctx, e.address)
 		if err != nil {
 			return nil, err
 		}
 
-		err = files.add(socketCheck, e.address)
+		err = files.Add(serverfiles.Socket, e.address)
 		if err != nil {
 			return nil, errors.Join(err, listener.Close())
 		}
@@ -60,7 +61,7 @@ func serveAll(
 	log *slog.Logger,
 	endpoints []endpoint,
 	checks httpapi.Checks,
-	files *ownFiles,
+	files *serverfiles.Files,
 ) error {
 	listeners := make([]net.Listener, 0, len(endpoints))
 	for _, target := range endpoints {
@@ -82,7 +83,7 @@ func serveAll(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	watching.Go(func() { files.watch(ctx, lockCheckInterval) })
+	watching.Go(func() { files.Watch(ctx, lockCheckInterval) })
 
 	done := make(chan error, len(listeners))
 	for i, listener := range listeners {
