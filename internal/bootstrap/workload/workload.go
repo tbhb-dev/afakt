@@ -50,6 +50,7 @@ func Run(ctx context.Context, args []string) error {
 		return errors.Join(err)
 	}
 
+	//nolint:contextcheck // A supervisor outlasts whoever starts it, and has its own signals.
 	err = vmprovider.Serve(
 		vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel},
 		func(dir string) port.VMDriver { return host.New(launcher, dir) },
