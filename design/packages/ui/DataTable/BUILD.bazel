@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
@@ -52,4 +53,15 @@ design_project(
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Time",
     ],
+)
+
+playwright_js_test(
+    name = "browser_test",
+    chdir = "design",
+    data = [
+        "//design:node_modules/playwright",
+        "//design:node_modules/vite",
+        "//design:storybook_dist",
+    ],
+    entry_point = "DataTable.browser.test.mjs",
 )

@@ -24,8 +24,11 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	const attempts, heartbeat, attempt = 3, 30 * time.Second, 3 * time.Minute
 
 	// A boot fetches its images, and a slow download that still moves must go on.
-	// The fetch fails on silence, and the heartbeat finds a lost worker.
-	const bootAttempt = 2 * time.Hour
+	// The fetch gives each part of an image 6 hours and its own tries, and fails on
+	// silence. A shorter limit here would end a download that has time left, so this
+	// one is an hour longer, for the rest of the boot. All attempts share it. The
+	// heartbeat finds a lost worker, and its next attempt gets what's left.
+	const bootLimit = 7 * time.Hour
 
 	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
 	ctx = workflow.WithWaitForCancellation(ctx, true)
@@ -33,8 +36,8 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	var policy temporal.RetryPolicy
 
 	policy.MaximumAttempts = attempts
-	boot := workflow.WithStartToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), bootAttempt)
-	boot = workflow.WithScheduleToCloseTimeout(boot, attempts*bootAttempt)
+	boot := workflow.WithStartToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), bootLimit)
+	boot = workflow.WithScheduleToCloseTimeout(boot, bootLimit)
 	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
 
 	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)

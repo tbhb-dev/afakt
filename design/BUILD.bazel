@@ -12,7 +12,6 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
@@ -32,12 +31,7 @@ js_library(
 
 js_library(
     name = "test_support",
-    srcs = [
-        "accessibility.mjs",
-        "package.json",
-        "stories.test.mjs",
-    ],
-    types = ["accessibility.mjs"],
+    srcs = ["package.json"],
     visibility = [":__subpackages__"],
 )
 
@@ -65,6 +59,10 @@ storybook_build(
     config_dir = "storybook",
     framework = "react",
     node_modules = ":node_modules",
+    visibility = [
+        "//design/packages/ui/AlarmList:__pkg__",
+        "//design/packages/ui/DataTable:__pkg__",
+    ],
 )
 
 storybook_dev(
@@ -149,15 +147,4 @@ js_library(
     name = "raw_values_fixtures",
     srcs = ["raw-values.fixtures.mjs"],
     visibility = ["//design/agent-use:__pkg__"],
-)
-
-playwright_js_test(
-    name = "browser_test",
-    data = [
-        ":node_modules/playwright",
-        ":node_modules/vite",
-        ":storybook_dist",
-    ],
-    entry_point = "browser.test.mjs",
-    shard_count = 4,
 )
