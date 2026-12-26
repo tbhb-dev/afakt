@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01mar2z4v7ek6sby5s7a9n2ms3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: another server already uses the same data folder
+  system: server
+  shall: refuse to start, and say which folder is in use
+x-afakt-reason: With two servers, each launch would start twice, and one would spoil the records of the other.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  same-folder:
+    method: test
+    level: part
+    shows: A second server starts with the folder of the first one. It ends with an error that has the folder's path, and the first one still answers.
+  with-postgresql:
+    method: test
+    level: part
+    shows: The same happens when both use PostgreSQL, each with a schema of its own.
+  another-folder:
+    method: test
+    level: part
+    shows: With its own folder, port, and socket, the second server starts.
+  after-a-kill:
+    method: test
+    level: part
+    shows: Something kills the first server. The next one starts, and nobody has to clean up before that.

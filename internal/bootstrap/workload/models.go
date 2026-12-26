@@ -39,9 +39,9 @@ var (
 // CA certificate that the guest has to trust, as PEM. The proxy sends the model
 // requests to the server's socket at path, link.sock.
 func newModelProxy(
-	log *slog.Logger, workloadID, profile, path string,
+	log *slog.Logger, workloadID, profile, path string, localTokenHosts ...string,
 ) (*llmproxy.Proxy, []byte, error) {
-	return newServerSocket(log, path).proxy(workloadID, profile)
+	return newServerSocket(log, path).proxy(workloadID, profile, localTokenHosts...)
 }
 
 // ConnectModel starts the workload's model proxy, and
@@ -59,14 +59,25 @@ func ConnectModel(
 		return nil, err
 	}
 
-	proxy, certificate, err := newModelProxy(log, workloadID, model.Profile, model.Socket)
+	var localTokenHosts []string
+	if ref.Provider == llmprofile.Agy {
+		localTokenHosts = []string{llmproxy.AgyTokenHost}
+	}
+
+	proxy, certificate, err := newModelProxy(
+		log,
+		workloadID,
+		model.Profile,
+		model.Socket,
+		localTokenHosts...,
+	)
 	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
 
 	allowModel(&config.Create, ref.Provider, certificate)
 
-	dialer := newModelDialer(log, proxy)
+	dialer := newModelDialer(log, proxy, localTokenHosts...)
 	dialer.outside, config.Dial = config.Dial, dialer.Dial
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -99,15 +110,18 @@ func newServerSocket(log *slog.Logger, path string) *serverSocket {
 	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: process.PeerUID}
 }
 
-func (s *serverSocket) proxy(workloadID, profile string) (*llmproxy.Proxy, []byte, error) {
-	authority, err := llmproxy.NewCA()
+func (s *serverSocket) proxy(
+	workloadID, profile string,
+	localTokenHosts ...string,
+) (*llmproxy.Proxy, []byte, error) {
+	authority, err := llmproxy.NewCA(localTokenHosts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
 	}
 
 	link := modelLink(s.dial, workloadID, profile, faults.LogReporter{Log: s.log})
 
-	proxy, err := llmproxy.New(authority, link)
+	proxy, err := llmproxy.New(authority, link, localTokenHosts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
 	}

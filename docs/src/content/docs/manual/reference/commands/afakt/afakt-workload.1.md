@@ -27,8 +27,8 @@ afakt-workload - create, use, list, view, and delete workloads
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-- COMMAND [ARG...]]
 afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -57,7 +57,7 @@ Files
 : `/workspace`, `/tmp` and the home folder `/home/agent` are writable, and [Storage](../../../explanation/workloads/storage.md#where-commands-can-write) says how much room each has. Without `--repo`, a new workload has an empty `/workspace`. Deleting the workload deletes its files.
 
 Network
-: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your computer and to private networks fail, and no other computer can connect to the command. There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your computer and uses its routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
+: Every port of every public address on the internet is open to a command over TCP. You don't have to set anything up, and an LLM profile doesn't change it. Connections to your computer fail, and no other computer can connect to the command. Pass `--allow-private ADDRESS:PORT` to [`create`](afakt-workload-create.1.md#options) or [`run`](afakt-workload-run.1.md#options) to let one workload connect to a specific private IPv4 address and port (RFC 1918). There's no network interface in the virtual machine. The guest catches each connection and hands it to the [supervisor](#description), which makes it from your computer and uses its routes, so on a virtual private network, a command can also connect to public addresses that only that network's users get to. [C14](../../../../knowledge/engineering/security/controls/public-addresses-only.md) lists what afakt refuses.
 
   Programs in a workload can send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) there to any public server, such as your files in `/workspace` and what you type. afakt doesn't check what they send.
 
@@ -73,6 +73,8 @@ Network
 
 Model
 : With `--llm-profile`, each command gets the variables for its provider. For Claude Code (`NAME`), `ANTHROPIC_BASE_URL` is `https://llm.afakt.internal`, `CLAUDE_CODE_OAUTH_TOKEN` is a placeholder, and `NODE_EXTRA_CA_CERTS` names the certificate that programs have to trust for that address. For Codex (`codex:NAME`), `CODEX_CA_CERTIFICATE` names that certificate, and the agents' image supplies Codex's settings and inert sign-in file. For `agy` (`agy:NAME`), `CLOUD_CODE_URL` is `https://llm.afakt.internal`, `USER_INFO_OVERRIDE_URL` is that address with `/oauth2/v2/userinfo`, and `AGY_CA_CERT` names the same certificate. The agents' image supplies `agy`'s settings and placeholder sign-in. The credential stays on the Mac, and only model requests go through the server: connections to public addresses also work while it's stopped.
+
+  With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
 
 The workload enters the `exited` state when the main process ends. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. After a restart, the workload keeps its `exited` state and exit status.
 

@@ -17,7 +17,7 @@ func TestHidden(t *testing.T) {
 
 	inst, other, linked := install(t, "v1"), t.TempDir(), t.TempDir()
 	use(t, inst, installation.Current, "v1")
-	check(t, inst.LinkCommands())
+	check(t, inst.LinkCurrent())
 
 	ours, theirs := filepath.Join(inst.Commands, "afakt"), filepath.Join(other, "afakt")
 	program := script{"", programMode}

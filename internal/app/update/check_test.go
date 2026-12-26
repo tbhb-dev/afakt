@@ -46,6 +46,7 @@ type host struct {
 
 	foreign                          []string
 	busy, verified, installed, ready bool
+	updaterReady                     bool
 	wrong                            []string // What a caller must never do.
 }
 
@@ -61,8 +62,8 @@ func (h *host) Updater() (string, error)                       { return h.update
 func (h *host) Newer(version string) bool { return version != "" && h.listed > version }
 
 // Has knows the listed version's folder, and those that the links lead to.
-func (h *host) Has(version string) bool {
-	return h.installed || h.current == version || h.updater == version
+func (h *host) Has(version string) (bool, error) {
+	return h.has(version), h.call("has")
 }
 
 func (h *host) Load() update.Record { return h.saved }
@@ -87,15 +88,37 @@ func (h *host) Install(context.Context) error {
 }
 
 func (h *host) UseCurrent(_ context.Context, version string) error {
-	return h.do(useCurrent, h.Has(version), func() { h.current = version })
+	return h.do(useCurrent, h.has(version), func() { h.current = version })
 }
 
 func (h *host) UseUpdater(_ context.Context, version string) error {
-	return h.do(useUpdater, h.Has(version), func() { h.updater = version })
+	return h.do(useUpdater, h.has(version), func() { h.updater = version })
 }
 
-func (h *host) LinkCommands() error {
-	return h.do("link", h.current != "" && h.updater != "", func() { h.ready = true })
+func (h *host) LinkCurrent() error {
+	return h.link("link afakt", h.current != "", &h.ready)
+}
+
+func (h *host) LinkUpdater() error {
+	return h.link("link afaktup", h.updater != "", &h.updaterReady)
+}
+
+// added reports whether there's a command now.
+func (h *host) added() bool { return h.ready || h.updaterReady }
+
+// link adds a command. With something in the way of either one, it adds none.
+func (h *host) link(name string, allowed bool, made *bool) error {
+	if len(h.foreign) > 0 {
+		h.calls = append(h.calls, name)
+
+		return update.ErrForeign
+	}
+
+	return h.do(name, allowed, func() { *made = true })
+}
+
+func (h *host) has(version string) bool {
+	return h.installed || h.current == version || h.updater == version
 }
 
 // do makes a change that needs the lock, and that only an earlier one may allow.

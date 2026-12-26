@@ -19,11 +19,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/update/install_test.go#TestInstallKeepsForeignFiles"
     shows: stand-in
+  - test: "internal/app/update/update_test.go#TestUpdateMovesEachLink"
+    shows: stand-in
+  - test: "test/e2e/afaktup/install_test.go#TestUpdateLeavesCommands"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/installation/links.go
-    names: [Foreign, LinkCommands]
+    names: [Foreign, linkCommand]
   - file: internal/app/update/install.go
     names: [Install]
   - file: deploy/worker/worker_update.py
@@ -35,11 +39,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-`afaktup` puts links to `afakt` and `afaktup` into `~/.local/bin`. Something else can already have one of these names there.
+`afaktup install` puts links to `afakt` and `afaktup` into `~/.local/bin`. Something else can already have one of these names there.
 
 ## Effect
 
-`afaktup install` stops and doesn't install a new version. Someone who types `afakt` gets the other file, which may be an old version that nothing updates anymore. Severity is 2, because nobody can use the new version by its name until a person acts.
+`afaktup install` stops and doesn't install a new version. `afaktup update` still moves the installed versions, and leaves the other file. Someone who types `afakt` gets the other file, which may be an old version that nothing updates anymore. Severity is 2, because nobody can use the new version by its name until a person acts.
 
 ## Cause
 
@@ -49,7 +53,7 @@ x-afakt-code:
 
 If the script for workers runs after `afaktup`, it replaces the link with its own file.
 
-Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. Probability is 3, because every move from the script to `afaktup` leads here.
+Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. Probability is 3, because every move from the script to `afaktup` leads here. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0.
 
 ## Prevention
 
@@ -57,13 +61,13 @@ None.
 
 ## Detection
 
-`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path.
+`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path. `afaktup update` doesn't report the file.
 
 ## Handling
 
 ### What afakt does
 
-`afaktup` checks both names before it downloads anything, and again before it adds a link. Whatever it finds there stays. A version that it installed earlier stays in its folder.
+`afaktup install` checks both names before it downloads anything, and again before it adds a link. `afaktup update` doesn't change either name. Whatever is there stays. A version that it installed earlier stays in its folder.
 
 ### What to do
 
