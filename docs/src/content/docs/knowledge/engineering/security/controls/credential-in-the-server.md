@@ -20,6 +20,8 @@ x-afakt-code:
     names: [swapPlaceholder]
   - file: internal/app/llmgateway/codex.go
     names: [setAccount]
+  - file: internal/app/llmgateway/agy.go
+    names: [hostOf, agyCredential, checkExpiry]
   - file: internal/adapter/outbound/llmupstream/client.go
     names: [connect]
   - file: internal/app/llmgateway/stream.go
@@ -40,6 +42,13 @@ x-afakt-requirements:
       - test: internal/app/llmgateway/codex_test.go#TestRebuildAccount
         shows: stand-in
       - test: internal/bootstrap/server/codex_internal_test.go#TestCodexReachesChatGPT
+        shows: stand-in
+  - id: hosts-of-agy
+    text: Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google.
+    evidence:
+      - test: internal/app/llmgateway/agy_test.go#TestGatewayAgyHostSelection
+        shows: stand-in
+      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyReachesGoogle
         shows: stand-in
   - id: provider-certificate
     text: The server refuses a provider without a valid certificate for its name.
@@ -80,7 +89,13 @@ x-afakt-requirements:
 
 Programs in a workload with an LLM profile have the word `placeholder` as their credential. Where a request has `Authorization: Bearer placeholder`, the server puts the credential there. For Codex, such a request gets the ID of the ChatGPT account too. Otherwise, it only changes the host name and the lines about the program's own connection.
 
-Each request goes to the one host of the profile's provider, whatever it says: `api.anthropic.com` for Claude Code, and `chatgpt.com` for Codex. Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
+A request goes to a fixed host for the profile's provider, whatever host it names:
+
+- **Claude Code:** `api.anthropic.com`.
+- **Codex:** `chatgpt.com`.
+- **`agy`:** `daily-cloudcode-pa.googleapis.com`. A request for the path `/oauth2/v2/userinfo`, spelled like this, goes to `www.googleapis.com` instead.
+
+Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
 ## Requirements
 
@@ -88,6 +103,7 @@ Each request goes to the one host of the profile's provider, whatever it says: `
 | --- | --- |
 | The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestHarnessUnaltered` |
 | A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount`, `TestCodexReachesChatGPT` |
+| Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection`, `TestAgyReachesGoogle` |
 | The server refuses a provider without a valid certificate for its name. | `TestHostileProvider` |
 | The server refuses a provider at a private address. | `TestRefusedAddress` |
 | The server doesn't follow a redirect. | `TestHarnessUnaltered` |
@@ -97,9 +113,9 @@ Each request goes to the one host of the profile's provider, whatever it says: `
 ## Limits
 
 - The server doesn't search the provider's answers. If one quoted the credential, the workload would see it ([A7](../assumptions/provider-keeps-the-credential.md)).
-- The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in.
+- The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in. With `agy`, it's whatever those two hosts accept.
 - A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-out-by-a-guest.md)).
 
 ## Source files
 
-`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `dialPublic` in [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) checks the address.
+`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `dialPublic` in [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) checks the address.

@@ -31,7 +31,7 @@ Local `create` and `run` on a Mac send a record of each call to an image registr
 - the result, with the kind of failure
 - the version of `afakt`
 
-When the command ends, it also sends the durations of these calls. Each has its operation and result.
+When the command ends, it also sends the durations of these calls. Each has its operation and result. For a failed call, that includes the name of the fault, as in its record.
 
 What the user puts into OpenTelemetry's own variables goes along, such as a token for the collector. What `afakt` itself adds doesn't include the name of the image, the workload's ID, its command, or the text of an error. The guest can't add anything, because `afakt` makes all these calls before the guest starts.
 

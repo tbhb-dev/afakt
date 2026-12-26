@@ -28,7 +28,7 @@ afakt-workload - create, use, list, view, and delete workloads
 
 ```text
 afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-- COMMAND [ARG...]]
 afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -38,7 +38,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image. In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image. In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, a workload from `create` keeps running until you delete it, while `run --image` runs the image's own command. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No worker takes part. A workload with an LLM profile needs the [afakt server](afakt-server-start.1.md) for its model requests.
 

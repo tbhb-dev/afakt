@@ -1,20 +1,248 @@
+---
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
----
-# golangci-lint config for this module's own Go code (the packages driver
-# and the report tool), linted by //tests/self through the aspect it ships.
 version: "2"
 
-linters:
-  default: standard
-  enable:
-    - gocritic
-    - misspell
-    - revive
-    - unparam
-
 formatters:
+  exclusions:
+    paths:
+      - '^vendor/'
+      # Reason: golines would add 200 code lines to two files over go-009's limit.
+      - '^(rules/go/)?private/gomutants/main(_test)?\.go$'
   enable:
     - gci
     - gofumpt
+    - goimports
+    - golines
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(go.tbhb.dev/afakt)
+        - blank
+        - dot
+        - alias
+        - localmodule
+      custom-order: true
+    gofumpt:
+      module-path: go.tbhb.dev/afakt
+      extra:
+        group-params: true
+        clothe-returns: true
+        balance-calls: true
+    goimports:
+      local-prefixes:
+        - go.tbhb.dev/afakt
+
+linters:
+  default: all
+  disable:
+    - exhaustruct
+    - gomodguard
+    - wsl
+  settings:
+    cyclop:
+      package-average: 10.0
+    errcheck:
+      check-type-assertions: true
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+    gomoddirectives:
+      replace-allow-list:  # go.mod gives the reasons.
+        - github.com/spf13/pflag
+        - go.opentelemetry.io/otel/exporters/prometheus
+    gocognit:
+      min-complexity: 15
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: "^time\\.Now$"
+          msg: "Pass the clock into domain code"
+        - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
+          pkg: '^net/http$'
+          msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
+        - pattern: '^net\.(Dialer|Dial|DialTimeout|DialTCP|DialUDP|DialUnix|DialIP)$'
+          pkg: '^net$'
+          msg: "make the connection inside faults.Call or faults.Retry"
+        - pattern: '^tls\.(Dialer|Dial|DialWithDialer)$'
+          pkg: '^crypto/tls$'
+          msg: "make the connection inside faults.Call or faults.Retry"
+    depguard:
+      rules:
+        "domain":
+          files: ["**/internal/domain/**/*.go"]
+          deny:
+            - pkg: net/http
+            - pkg: database/sql
+            - pkg: os$
+            - pkg: os/exec
+        "all files":
+          deny:
+            - pkg: go.tbhb.dev/tbhbdev
+            - pkg: github.com/tbhb-dev/tbhbdev
+            - pkg: oras.land/oras-go/v2/registry/remote/retry
+              desc: "use faults.Retry (fault-handling-005)"
+        "non-test files":
+          files:
+            - "!$test"
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/support/testkit
+            - pkg: math/rand$
+              desc: "Use math/rand/v2 instead"
+            - pkg: golang.org/x/net/bpf
+              desc: "only a test runs a BPF program here"
+        "non-main files":
+          files:
+            - "!**/cmd/*/main.go"
+          deny:
+            - pkg: log$
+              desc: "Use log/slog instead"
+        "crypto building blocks":
+          files:
+            - "!$test"
+          deny:
+            - pkg: crypto/aes$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/cipher$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/des$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/rc4$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/md5$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/sha1$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/hmac$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/hkdf$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/pbkdf2$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/rsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/dsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ecdsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ecdh$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/elliptic$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ed25519$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/mlkem$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: golang.org/x/crypto
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: encoding/asn1$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: C$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: unsafe$
+              desc: "use a maintained library, or add this package to the list with a reason"
+  exclusions:
+    paths: ['^vendor/']
+    rules:
+      - path-except: '(^|/)internal/domain/'
+        linters: [forbidigo]
+        text: 'Pass the clock into domain code'
+      # Tests can connect as they like, and the guest never reports faults.
+      - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
+      # Reason: prints a failed update's retry time for a person (time-007).
+      - path: '^internal/app/update/update\.go$'
+        linters: [gosmopolitan]
+        text: '^usage of time\.Local$'
+      # The tools in rules/go, which has a copy of this file. Each entry names its
+      # files, so a new file there gets every linter.
+      # Reason: only style, and a person would have to edit each finding.
+      - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)(_test)?\.go$'
+        linters: [exhaustruct_v5, noinlineerr, tagliatelle, varnamelen]
+      # Reason: a test's expected text is easier to read in place.
+      - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)_test\.go$'
+        linters: [goconst]
+      # Reason: Bazel or a test names each path on the command line.
+      - path: '^(rules/go/)?(tools|private/(driver|gobco|gomutants|govulncheck|report))/main(_test)?\.go$'
+        linters: [gosec]
+        text: '^G(304|703):'
+      - path: '^(rules/go/)?private/scratch/scratch(_test)?\.go$'
+        linters: [gosec]
+        text: '^G(304|703):'
+      # Reason for the next four: older code that nobody is changing, and each
+      # linter reports something in it. The next change to how one of these files
+      # behaves deletes its entry, or takes linters off it.
+      - path: '^(rules/go/)?private/driver/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd, musttag,
+                  nlreturn, noinlineerr, nonamedreturns, paralleltest, tagliatelle, varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?private/gomutants/main(_test)?\.go$'
+        linters: [cyclop, dupword, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd,
+                  nestif, nlreturn, noinlineerr, nonamedreturns, paralleltest, prealloc, recvcheck, tagliatelle,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gocognit, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/sdkchecksums/checksums(_test)?\.go$'
+        linters: [cyclop, err113, funlen, gocognit, goconst, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  testpackage, varnamelen, wrapcheck, wsl_v5]
+      # Reason: this module can't import faults.NewHTTPClient.
+      - path: '^(rules/go/)?tools/main\.go$'
+        linters: [forbidigo]
+        text: '^use of `(http\.)?(Client|Transport)` forbidden'
+      # Exceptions to "crypto building blocks", one entry per package.
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
+      - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes ECDSA keys for certificates that crypto/x509 signs
+      - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
+      - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
+      # Reason: signs and parses Ed25519 keys for TUF release metadata
+      - path: '(^|/)internal/adapter/outbound/releaselist/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
+      - path: '(^|/)internal/cmd/release-list/release-list/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the keys of a test's own list, which releaselist signs
+      - path: '(^|/)internal/adapter/outbound/releasetest/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata
+      - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls macOS Security.framework keychain APIs via cgo
+      - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
+      - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/adapter/outbound/vmsandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows DeviceIoControl for sparse file ranges with struct pointers
+      - path: '(^|/)internal/driver/windows/files/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

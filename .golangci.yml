@@ -6,7 +6,10 @@ version: "2"
 
 formatters:
   exclusions:
-    paths: ['^vendor/']
+    paths:
+      - '^vendor/'
+      # Reason: golines would add 200 code lines to two files over go-009's limit.
+      - '^(rules/go/)?private/gomutants/main(_test)?\.go$'
   enable:
     - gci
     - gofumpt
@@ -168,9 +171,32 @@ linters:
       - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)_test\.go$'
         linters: [goconst]
       # Reason: Bazel or a test names each path on the command line.
-      - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)(_test)?\.go$'
+      - path: '^(rules/go/)?(tools|private/(driver|gobco|gomutants|govulncheck|report))/main(_test)?\.go$'
         linters: [gosec]
         text: '^G(304|703):'
+      - path: '^(rules/go/)?private/scratch/scratch(_test)?\.go$'
+        linters: [gosec]
+        text: '^G(304|703):'
+      # Reason for the next four: older code that nobody is changing, and each
+      # linter reports something in it. The next change to how one of these files
+      # behaves deletes its entry, or takes linters off it.
+      - path: '^(rules/go/)?private/driver/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd, musttag,
+                  nlreturn, noinlineerr, nonamedreturns, paralleltest, tagliatelle, varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?private/gomutants/main(_test)?\.go$'
+        linters: [cyclop, dupword, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd,
+                  nestif, nlreturn, noinlineerr, nonamedreturns, paralleltest, prealloc, recvcheck, tagliatelle,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gocognit, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/sdkchecksums/checksums(_test)?\.go$'
+        linters: [cyclop, err113, funlen, gocognit, goconst, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  testpackage, varnamelen, wrapcheck, wsl_v5]
+      # Reason: this module can't import faults.NewHTTPClient.
+      - path: '^(rules/go/)?tools/main\.go$'
+        linters: [forbidigo]
+        text: '^use of `(http\.)?(Client|Transport)` forbidden'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
