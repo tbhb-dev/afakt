@@ -7,9 +7,7 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -26,7 +24,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 )
 
@@ -275,81 +272,5 @@ func TestSIGHUPWaitsForRequest(t *testing.T) {
 	_, err := finish().ReadByte()
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("the server goes on without a request: %v", err)
-	}
-}
-
-func TestTry(t *testing.T) {
-	t.Parallel()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	store := filepath.Join(socketFolder(t), "run")
-	path, folder := filepath.Join(store, databaseFile), filepath.Join(store, "try")
-	cfg.Folders.Store = store
-	addresses := make(chan string, 2)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-
-	try := func() error { return Try(t.Context(), slog.New(slog.DiscardHandler), cfg) }
-	requireOK(t, try())
-
-	left, err := os.ReadDir(store)
-	if err != nil || len(left) != 0 {
-		t.Errorf("a try without a database left %v, %v", left, err)
-	}
-
-	// Another server runs, a killed try left its folder, and a change is unfinished.
-	cfg.Server.Socket = filepath.Join(store, "server.sock")
-	serveSecrets(t, log, addresses, cfg.Server.Socket, nil, nil)
-	requireOK(t, os.MkdirAll(filepath.Join(folder, databaseFile), folderMode))
-
-	database, version := earlierDatabase(t, path)
-	change, err := database.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	_, err = change.ExecContext(t.Context(), "CREATE TABLE unfinished (id integer)")
-	requireOK(t, err)
-
-	before := readFile(t, path)
-	requireOK(t, try())
-
-	if !bytes.Equal(before, readFile(t, path)) {
-		t.Error("the try changed the database")
-	}
-
-	requireOK(t, change.Rollback())
-	wantStatus(t, cfg.Server.Socket, os.Getpid(), 0)
-
-	var kept, tables int
-
-	const query = `SELECT version, (SELECT count(*) FROM sqlite_schema WHERE name = 'unfinished')
-		FROM schema_migrations`
-	requireOK(t, storetest.OpenSQL(t, "sqlite", path+".previous").
-		QueryRowContext(t.Context(), query).Scan(&kept, &tables))
-
-	if kept != version || tables != 0 {
-		t.Errorf("the copy has migration %d, not %d, or %d new tables", kept, version, tables)
-	}
-
-	checkNewerDatabase(t, database, path+".previous", try)
-
-	_, err = os.Lstat(folder)
-	if !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the folder of the try is left: %v", err)
-	}
-}
-
-// checkNewerDatabase expects a try with a newer database to fail, and to keep the
-// earlier copy.
-func checkNewerDatabase(t *testing.T, database *sql.DB, previous string, try func() error) {
-	t.Helper()
-
-	_, err := database.ExecContext(t.Context(), "UPDATE schema_migrations SET version = 999")
-	requireOK(t, err)
-
-	before := readFile(t, previous)
-
-	err = try()
-
-	same := bytes.Equal(before, readFile(t, previous))
-	if err == nil || !strings.Contains(err.Error(), "999") || !same {
-		t.Errorf("a newer database: %v, and the earlier copy stayed: %t", err, same)
 	}
 }

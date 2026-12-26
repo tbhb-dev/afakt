@@ -31,7 +31,7 @@ afakt-server-start - start the afakt server
 afakt server start [--port PORT] [--temporal-address ADDRESS]
                    [--temporal-namespace NAMESPACE] [--postgres-url URL]
                    [--postgres-direct-url URL] [--nats-url URL]
-                   [--no-user-config] [--try]
+                   [--no-user-config]
 ```
 
 ## Description
@@ -194,19 +194,13 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 `--no-user-config`
 : Skip the system and user configuration files.
 
-`--try`
-: Start on a copy of the database, and stop once ready. This shows whether this version of the server works with your data. Another server can go on using the database meanwhile. The try changes `server.db` only if a killed server left `server.db-journal`. It then finishes that journal, as the next start would. Your stored data stays. The try ignores the other settings for services and addresses. It uses the built-in ones, a free port on `127.0.0.1`, and a socket of its own. It doesn't read the values of secrets. If the server isn't ready within a minute, the try fails. It needs a built-in database on disk, and doesn't work on Windows. See [Try another version](#try-another-version).
-
 ## Exit status
 
 `0`
-: The server stopped after an interrupt, a termination signal, or `SIGHUP`. With `--try`, the server was ready.
+: The server stopped after an interrupt, a termination signal, or `SIGHUP`.
 
 `1`
-: The server couldn't start, or it failed. With `--try`, it wasn't ready in time, or it stopped before that.
-
-`2`
-: You interrupted `--try` before the server was ready.
+: The server couldn't start, or it failed.
 
 ## Examples
 
@@ -276,30 +270,6 @@ fi
 
 To read a result again later, keep the value of `location`. Don't send the launch request again for that, because it starts a second run.
 
-### Try another version
-
-Before you change to another version of afakt, check that its server works with your database. The server that you have can keep running:
-
-```sh
-./new/afakt server start --try
-```
-
-This takes seconds. Run only one at a time for a database, because two would disturb each other. After a success, `server.db.previous` beside the database is a copy from the start of the try, so you can go back to it if the new version fails later. The copy lacks everything that the server stored after that. Stop the server first. Then replace the database, on a Mac with:
-
-```sh
-(
-  set -e
-  cd ~/Library/Application\ Support/dev.afakt/run
-  test -f server.db.previous || { echo 'server.db.previous is missing' >&2; exit 1; }
-  old=$(mktemp -d server.db.old.XXXXXX)
-  mv server.db "$old/"
-  if [ -e server.db-journal ]; then mv server.db-journal "$old/"; fi
-  mv server.db.previous server.db
-)
-```
-
-If you leave `server.db-journal` in place, SQLite applies it to the copy and mixes two states. The commands move the replaced files into the new `server.db.old.XXXXXX` folder. If a step fails, keep the server stopped, check both folders, and fix the cause before you go on. To run the commands again, first move any files in the new folder back into `run`. Start the earlier version only after every step succeeds.
-
 ## Environment
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
@@ -351,12 +321,6 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/server.db`
 : The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
 
-`~/Library/Application Support/dev.afakt/run/server.db.previous`
-: The copy of the database from the last `--try` that succeeded. The next one replaces it.
-
-`~/Library/Application Support/dev.afakt/run/try/`
-: The files of a running `--try`, which deletes them at its end. If something killed it, the next one does.
-
 `~/Library/Application Support/dev.afakt/run/server.sock`
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.
 
@@ -369,13 +333,13 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/server-dump-TIME.txt`
 : The stack dump of the server that started at `TIME`, from the last `SIGQUIT`. The file is empty until then. At its start, a server deletes the empty ones and all but the newest four others. With `--postgres-url`, the dumps are here too. If the server can't create the file, it logs a warning and runs without it.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database, its copies, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
+Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
 
 On Linux and macOS, the server refuses a folder for `server.db` that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them. This also applies with `--postgres-url`, because the server locks that folder too.
 
 On a Mac, the server leaves old workload folders and disks in place when it starts, and doesn't report them.
 
-To erase the database, stop the server and delete `server.db`, `server.db-journal`, `server.db.previous`, and any `server.db.old.*` folders, because they have the same records. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records than the one from `--try`.
+To erase the database, stop the server and delete `server.db` and `server.db-journal`. Don't treat `server.db` like a leftover socket file, because afakt has no other copy of its records.
 
 The values of secrets stay in your login keychain after you delete the database. In Keychain Access, the names of those items start with `afakt/` and the ID of the database, such as `afakt/deployment_01kd2y8m3zf5s9q7v4x6n0t1ab/`. A new database has another ID, so its server doesn't mention or delete the old items. Before you delete an item, [find out which server it belongs to](../../../../knowledge/engineering/faults/secrets-database-mismatch.md#what-to-do). If an item has the ID of the server's own database but no record there, the server keeps it, and logs a warning for it at each start.
 

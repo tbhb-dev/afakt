@@ -18,7 +18,7 @@ go_library(
     deps = [
         "//internal/domain/port",
         "//internal/driver/files",
-        "//internal/driver/secret",
+        "//internal/driver/process/host",
         "//internal/support/process",
         "//vendor/golang.org/x/mod/semver",
     ],
@@ -35,6 +35,7 @@ go_test(
     deps = [
         ":vendortool",
         "//internal/domain/port",
+        "//internal/driver/process/host",
         "//internal/support/process",
     ],
 )
