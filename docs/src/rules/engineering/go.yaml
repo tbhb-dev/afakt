@@ -33,12 +33,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there."
+        shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there, and `forbidigo` doesn't find `fmt.Print*` there, or `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv` in a command leaf."
       - method: test
         program: //internal/cmdutil:cmdutil_test
         shows: No file under `internal/cmd/` uses `os.Stdout`, `os.Stderr`, `fmt.Print*`, or the default logger.
-      - method: inspection
-        shows: No command leaf uses `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv`, and no domain package calls `fmt.Print*`.
   go-004:
     level: must
     rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, and `golines` with max line length 100).

@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "guesttest",
+    testonly = True,
     srcs = ["doc.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/supervisor/guesttest",
     visibility = ["//:__subpackages__"],

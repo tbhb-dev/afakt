@@ -11,6 +11,7 @@ repo_files()
 # The check of the whole repository leaves it out, because it has to fail.
 go_library(
     name = "around",
+    testonly = True,
     srcs = ["around.go"],
     importpath = "go.tbhb.dev/afakt/internal/support/faults/testdata/around",
     tags = ["no-go-lint"],
