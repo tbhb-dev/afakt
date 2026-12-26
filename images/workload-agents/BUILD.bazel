@@ -85,14 +85,16 @@ ARCHES = [
 ]
 
 # With these settings, Claude Code's first start asks nothing. It rewrites the
-# file, so the run user owns it. The layer has no parent folders, so that those
-# in the base image keep their owners.
+# file, so the run user owns it. Each layer that adds files under /home/ubuntu
+# includes the directory with the base image's owner and mode.
 pkg_tar(
     name = "claude_settings",
     create_parents = False,
+    empty_dirs = ["home/ubuntu"],
     extension = "tar.gz",
     files = {"claude.json": "home/ubuntu/.claude.json"},
     mode = "0600",
+    modes = {"home/ubuntu": "0750"},
     owner = "1000.1000",
     tags = PRIVATE,
 )
@@ -102,11 +104,17 @@ pkg_tar(
 pkg_tar(
     name = "codex_auth",
     create_parents = False,
-    empty_dirs = ["home/ubuntu/.codex"],
+    empty_dirs = [
+        "home/ubuntu",
+        "home/ubuntu/.codex",
+    ],
     extension = "tar.gz",
     files = {"codex-auth.json": "home/ubuntu/.codex/auth.json"},
     mode = "0700",
-    modes = {"home/ubuntu/.codex/auth.json": "0600"},
+    modes = {
+        "home/ubuntu": "0750",
+        "home/ubuntu/.codex/auth.json": "0600",
+    },
     owner = "1000.1000",
     tags = PRIVATE,
 )
@@ -127,12 +135,12 @@ pkg_tar(
 # With these settings, agy skips its first screens and holds only an expired
 # unified placeholder sign-in, so it asks for a token at each start and gets a
 # placeholder from afakt. It rewrites these files, so the run user owns them
-# and their folders. Leave /home/ubuntu out so it keeps its owner and mode
-# from the base image.
+# and their folders.
 pkg_tar(
     name = "agy_settings",
     create_parents = False,
     empty_dirs = [
+        "home/ubuntu",
         "home/ubuntu/.gemini",
         "home/ubuntu/.gemini/antigravity-cli",
         "home/ubuntu/.gemini/antigravity-cli/cache",
@@ -145,6 +153,7 @@ pkg_tar(
     },
     mode = "0600",
     modes = {
+        "home/ubuntu": "0750",
         "home/ubuntu/.gemini": "0700",
         "home/ubuntu/.gemini/antigravity-cli": "0700",
         "home/ubuntu/.gemini/antigravity-cli/cache": "0700",
