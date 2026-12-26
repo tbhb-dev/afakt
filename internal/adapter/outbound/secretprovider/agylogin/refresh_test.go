@@ -22,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	driver "go.tbhb.dev/afakt/internal/driver/secret"
 )
 
 const (
@@ -105,12 +104,7 @@ func TestRefresh(t *testing.T) {
 		verify(test, left, result, err)
 		noLeak(test, logs, err, result)
 
-		second := ""
-		if driver.AgyMayReadUnifiedFile {
-			second = old
-		}
-
-		if read(home, "seen") != old || read(home, "seen-unified") != second ||
+		if read(home, "seen") != old || read(home, "seen-unified") != "" ||
 			read(home, "args") != "usage\n--json\n" {
 			test.Fatalf("agy got %q, %q, and %q", read(home, "seen"), read(home, "seen-unified"),
 				read(home, "args"))

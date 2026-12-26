@@ -18,7 +18,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	driver "go.tbhb.dev/afakt/internal/driver/secret"
 )
 
 const (
@@ -81,16 +80,9 @@ func (p *Provider) Refresh(
 		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
 	}
 
-	inputs := []string{signInFile}
-	if driver.AgyMayReadUnifiedFile {
-		inputs = append(inputs, unifiedSignInFile)
-	}
-
-	for _, name := range inputs {
-		err = writeSignIn(filepath.Join(home, name), raw)
-		if err != nil {
-			return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
-		}
+	err = writeSignIn(filepath.Join(home, signInFile), raw)
+	if err != nil {
+		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
 	}
 
 	run := ctx
