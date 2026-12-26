@@ -103,6 +103,9 @@ func (h *host) LinkUpdater() error {
 	return h.link("link afaktup", h.updater != "", &h.updaterReady)
 }
 
+// added reports whether there's a command now.
+func (h *host) added() bool { return h.ready || h.updaterReady }
+
 // link adds a command. With something in the way of either one, it adds none.
 func (h *host) link(name string, allowed bool, made *bool) error {
 	if len(h.foreign) > 0 {

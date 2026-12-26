@@ -10,9 +10,10 @@ import (
 	"strings"
 	"testing"
 	"time"
-	_ "time/tzdata" // Windows has no zone data of its own.
 
 	"pgregory.net/rapid"
+
+	_ "time/tzdata" // Windows has no zone data of its own.
 
 	"go.tbhb.dev/afakt/internal/app/update"
 )
@@ -96,7 +97,7 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
-		host.ready || host.updaterReady ||
+		host.added() ||
 		len(host.wrong) > 0 || worked && wrongDownload(host, &before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
@@ -299,12 +300,12 @@ func TestUpdateMovesEachLink(t *testing.T) {
 			host := newHost(test[0], test[1]) // Without either command.
 			host.foreign = foreign
 			version, err := on(host).Update(t.Context())
-			linked := slices.Contains(host.calls, "link afakt") ||
-				slices.Contains(host.calls, "link afaktup")
 
 			status, checkErr := on(host).Check(t.Context())
-			if err != nil || version != test[2] || host.current != test[2] ||
-				host.updater != test[3] || checkErr != nil || status.Update || linked {
+
+			links := [2]string{host.current, host.updater}
+			if err != nil || version != test[2] || links != [2]string{test[2], test[3]} ||
+				checkErr != nil || status.Update || host.added() {
 				t.Errorf("%q, %q: %q, %v, then %+v, %v, %q",
 					test, foreign, version, err, status, checkErr, host.calls)
 			}
