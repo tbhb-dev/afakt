@@ -34,7 +34,7 @@ func TestEarlyRefusals(t *testing.T) {
 	handle, plan, provider := new(guest), new(boot), new(Provider)
 
 	// Nothing can be made under a device.
-	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
+	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/afakt/a/control"
 	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()

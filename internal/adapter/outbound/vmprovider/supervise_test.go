@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build cgo
+//go:build darwin || linux
 
 package vmprovider //nolint:testpackage // Exercise private supervision.
 
@@ -71,7 +71,7 @@ type superviseCase struct {
 }
 
 func superviseCases() map[string]superviseCase {
-	const forcing = "forcing vz stop\n"
+	const forcing = "forcing the VM to stop\n"
 
 	return map[string]superviseCase{
 		"a save that works": {

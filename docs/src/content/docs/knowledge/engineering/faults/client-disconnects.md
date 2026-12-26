@@ -15,7 +15,7 @@ x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/supervise_darwin_test.go#TestKilledClient"
+  - test: "internal/adapter/outbound/vmprovider/supervise_test.go#TestKilledClient"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestInterruptedStart"
     shows: stand-in
@@ -25,7 +25,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/runtime/signals_linux_test.go#TestSignalGroup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
     shows: stand-in
   - test: "internal/adapter/outbound/agentstore/transcript_test.go#TestStoreLock"
     shows: stand-in
@@ -33,11 +33,11 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [Exec]
   - file: internal/bootstrap/localworkload/exec.go
     names: [begin, interrupt]
-  - file: internal/bootstrap/localworkload/shell_darwin.go
+  - file: internal/bootstrap/localworkload/shell.go
     names: [copyInput, killUnreachable]
   - file: internal/bootstrap/localworkload/leave.go
     names: [keyWatch]
@@ -45,7 +45,7 @@ x-afakt-code:
     names: [Start, abandon]
   - file: internal/guest/runtime/tasks_linux.go
     names: [Exec, Signal]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [watchHangup]
   - file: internal/adapter/outbound/agentstore/store.go
     names: [Lock]

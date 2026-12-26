@@ -32,9 +32,14 @@ func (h host) check(ctx context.Context, program, launcher string) error {
 	}
 
 	err := checkProgram(program)
-	if err != nil {
-		return missing("install the static build of Cloud Hypervisor (cloud-hypervisor-static) "+
-			"and point afakt at it", err)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return missing(
+			"cloud-hypervisor is missing beside afakt-workload: install the release again",
+			err,
+		)
+	case err != nil:
+		return missing("check cloud-hypervisor beside afakt-workload", err)
 	}
 
 	err = checkProgram(launcher)

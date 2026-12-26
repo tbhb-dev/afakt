@@ -39,6 +39,7 @@ components:
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
+  workload_e2e: {in: test/e2e/workload}
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
@@ -330,8 +331,9 @@ deps:
   bundle_e2e:
     mayDependOn: [driver_programs, driver_programs_host, drv_files, drv_files_host,
                   out_installation, s_program, s_testkit]
+  workload_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
-  service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
+  service: {mayDependOn: [service, cmdutil, cmdutiltest, config, driver_service_host], canUse: [cobra]}
   domain: {mayDependOn: [domain], canUse: [rapid]}  # Its target is testonly, so only a test can use it.
   app: {mayDependOn: [domain, app, s_safego, s_httphead, out_secretstoretest], canUse: [rapid]}  # As in the domain.
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
@@ -404,7 +406,7 @@ deps:
     mayDependOn: [driver_programs, driver_linux_programs, driver_macos_programs, driver_windows_programs]
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
-  driver_service_host: {mayDependOn: [driver_service, driver_macos_service]}
+  driver_service_host: {mayDependOn: [driver_service, driver_linux_service, driver_macos_service]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -445,7 +447,7 @@ deps:
     canUse: [oci_registry, rapid]
   out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
+    mayDependOn: [out_vmprovider, out_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_errs, s_faults, domain, drv_files, drv_files_host, s_guestconn, s_process,
                   api]
     canUse: [oci_registry, winio, vsock, xsys, rapid]
@@ -512,7 +514,7 @@ deps:
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version,
-                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, s_faults]
+                  afakt_workload, afakt_root, cmdutil, cmdutiltest, service, domain, driver_service_host, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory: {mayDependOn: [api, service, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
