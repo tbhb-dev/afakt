@@ -215,6 +215,8 @@ func (w *world) waitingUpdate(version string) func() {
 		w.Fatal(err)
 	}
 
+	w.Cleanup(func() { _ = errors.Join(command.Process.Kill(), command.Wait()) })
+
 	said := bufio.NewReader(stderr)
 
 	line, err := said.ReadString('\n')

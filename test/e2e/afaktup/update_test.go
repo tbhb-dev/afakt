@@ -81,6 +81,8 @@ func (w *world) lock(path string, mode files.Mode) func() {
 		return func() {} // For the nil analyzer.
 	}
 
+	w.Cleanup(func() { _ = lock.Unlock() }) // Fails harmlessly after the returned function.
+
 	return func() {
 		w.Helper()
 
