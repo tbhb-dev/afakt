@@ -59,7 +59,6 @@ design_project(
     srcs = [
         "LineOverview.stories.tsx",
         "line-overview.stories.tsx",
-        "line-overview.test.tsx",
     ],
     declaration = True,
     emit_declaration_only = True,
@@ -69,9 +68,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":line-overview",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Charts",

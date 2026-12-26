@@ -1,4 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
+import { expect, userEvent } from 'storybook/test'
 import React from 'react'
 import { PasswordToggleField } from './PasswordToggleField'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
@@ -40,4 +41,15 @@ export const Hover = {
 export const Focus = {
   render: () => <Default />,
   play: interaction('input', 'focus'),
+}
+
+export const Reveal = {
+  tags: ['test-case'],
+  render: () => <Example />,
+  play: async ({ canvas }) => {
+    const field = canvas.getByLabelText('Host password')
+    await expect(field).toHaveAttribute('type', 'password')
+    await userEvent.click(canvas.getByRole('button'))
+    await expect(field).toHaveAttribute('type', 'text')
+  },
 }
