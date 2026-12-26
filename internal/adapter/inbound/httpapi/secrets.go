@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -125,7 +126,8 @@ var secretProblems = []struct {
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{errProfileNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
 	{errTemporalUnavailable, unavailable, "temporal-unavailable", "Temporal did not acknowledge " +
-		"the launch. The workflow may have started. Keep the result location and check before submitting again"},
+		"the launch. The workflow may have started. Keep the launch ID from the Location header, and check "+
+		"Temporal for it before submitting again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
@@ -204,6 +206,10 @@ func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serve
 
 	if isProvider && provider.Detail != "" {
 		body.Detail = provider.Detail
+	}
+
+	if bad, ok := errors.AsType[*workload.LaunchFieldError](err); ok {
+		body.Detail = bad.Error()
 	}
 
 	rand.Read(trace[:])

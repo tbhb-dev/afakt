@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -80,6 +81,10 @@ func RegisterAgentLaunches(
 
 		err = starter.Start(startCtx, launch)
 		if err != nil {
+			// Temporal's errors don't repeat a workflow's input, which holds the prompt.
+			log.ErrorContext(request.Context(), "agent launch not acknowledged",
+				"launch_id", launch.LaunchID, "worker", launch.Worker, "error", err)
+
 			return 0, nil, errTemporalUnavailable
 		}
 
@@ -94,9 +99,16 @@ func RegisterAgentLaunches(
 
 // decodeLaunch returns only an error safe to share with the caller.
 func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch, error) {
-	asked, err := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
-	if err != nil {
-		return workload.AgentLaunch{}, errInvalidRequest
+	asked, schemaErr := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
+	if schemaErr != nil {
+		// The schema doesn't say which field is over its limit, so ask the domain below.
+		// This decode still refuses unknown and repeated fields.
+		asked = serverv1.AgentLaunchRequest{} //nolint:exhaustruct_v5 // The decode below fills it.
+
+		err := json.Unmarshal(raw, &asked, json.RejectUnknownMembers(true))
+		if err != nil {
+			return workload.AgentLaunch{}, errInvalidRequest
+		}
 	}
 
 	launch := workload.AgentLaunch{
@@ -104,7 +116,14 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch,
 		Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
 	}
-	if launch.Validate() != nil {
+	err := launch.Validate()
+	if bad, ok := errors.AsType[*workload.LaunchFieldError](err); ok {
+		return workload.AgentLaunch{}, &profileError{
+			"read " + bad.Field, bad.Field, errors.Join(errInvalidRequest, bad),
+		}
+	}
+
+	if err != nil || schemaErr != nil {
 		return workload.AgentLaunch{}, errInvalidRequest
 	}
 

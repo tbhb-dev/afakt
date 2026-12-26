@@ -64,9 +64,7 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `PATCH /api/v1/llm-profiles/{ref}` points a profile to another secret, such as after the model provider refused the old one. The body is a JSON Patch with one operation, `[{"op":"replace","path":"/secret_id","value":"SECRET_ID"}]`. Running workloads use the other secret from their next model request, and the profile loses a `state_reason` about the old secret at once. `DELETE /api/v1/llm-profiles/{ref}` deletes a profile, and its name is free again. The secret stays. Both need the `ETag` from a view of the profile in `If-Match`. Without it, the response has status 428. If the profile has changed since that view, the response has status 412 and `revision-mismatch`, and nothing happens.
 
-`POST /api/v1/agent-launch-requests` takes five JSON strings: `worker`, `harness`, `llm_profile`, `image_digest`, and `prompt`. Use the worker's [configured name](afakt-worker-start.1.md), `claude` as the harness, a ready `claude-code:NAME` profile, and the private image's SHA-256 digest. The profile check may wait for the keychain. A missing profile gives 404 and an unready one gives 422 with `profile-not-ready`.
-
-When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header. A 503 with `temporal-unavailable` includes the same header because the launch may already have started. Keep the ID and check the workflow in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
+`POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker.
 
 On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
@@ -91,6 +89,31 @@ If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`
 `GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server listens for local model requests) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
 The `afakt workload` commands run workloads on this computer with `--local`. They use the server only for `--llm-profile`.
+
+### Start an agent launch
+
+`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 64 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+
+`worker`
+: The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
+
+`harness`
+: `claude`.
+
+`llm_profile`
+: A ready profile, `claude-code:NAME`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
+
+`image_digest`
+: The private image's digest: `sha256:` and 64 of 0-9 and a-f.
+
+`prompt`
+: At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
+
+A field that's missing or outside its limit gets status 400 with `invalid-request`. `errors` then has the field's name, and its `detail` says the limit. An unknown or repeated field, or a value that isn't a string, gets the same status without a field's name. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain.
+
+When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`. No route answers there yet, so the server doesn't return the run's result. No `afakt` command starts a launch yet either.
+
+A 503 with `temporal-unavailable` includes the same header, because the launch may already have started. The server logs `agent launch not acknowledged` with the launch's ID and the error from Temporal. Keep the ID and check the workflow `agent-launch/LAUNCH_ID` in Temporal before you submit again. Temporal retains the prompt and results, so keep credentials out of the prompt.
 
 ## Options
 

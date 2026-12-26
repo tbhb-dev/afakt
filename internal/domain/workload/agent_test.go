@@ -49,7 +49,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 		bad   []string
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
-		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
+		"worker":      {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
 		"harness":     {&changed.Harness, []string{"", "codex"}},
 		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
@@ -66,8 +66,10 @@ func TestAgentLaunchValidate(t *testing.T) {
 			*check.value = value
 
 			got := changed.Validate()
-			if !errors.Is(got, workload.ErrInvalidLaunch) ||
-				!strings.HasSuffix(fmt.Sprint(got), ": "+field) {
+
+			bad, ok := errors.AsType[*workload.LaunchFieldError](got)
+			if !ok || !errors.Is(got, workload.ErrInvalidLaunch) || bad.Field != field ||
+				fmt.Sprint(got) != field+" "+bad.Limit {
 				t.Errorf("%s %.20q: %v", field, value, got)
 			}
 		}

@@ -24,7 +24,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks, and the server can't hand out launches yet. You can start `afakt-worker` with either worker command or run it directly.
+Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks. The server takes launch requests on its Unix socket, but no `afakt` command sends one yet, and the server doesn't return results. You can start `afakt-worker` with either worker command or run it directly.
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 

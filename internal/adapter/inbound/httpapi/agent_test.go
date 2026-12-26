@@ -5,6 +5,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"net"
@@ -147,6 +148,44 @@ func TestLaunchAdmission(t *testing.T) {
 	}
 }
 
+// A refused field comes back by name with its limit, and without what it held.
+func TestLaunchRefusalNamesTheField(t *testing.T) {
+	t.Parallel()
+
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			return profileView(call), nil
+		}, func(context.Context, workload.AgentLaunch) error {
+			t.Error("a refused launch reached Temporal")
+
+			return nil
+		})
+
+	for _, test := range []struct{ from, to, field, limit string }{
+		{`"worker":"alpha",`, "", "worker", "1 to 63"},
+		{"alpha", strings.Repeat("z", 64), "worker", "1 to 63"},
+		{`"claude"`, `"codex"`, "harness", "must be claude"},
+		{"claude-code:primary", "codex:primary", "llm_profile", "claude-code:NAME"},
+		{"sha256:", "sha512:", "image_digest", "64 of 0-9 and a-f"},
+		{"- Reply", strings.Repeat("z", 4097), "prompt", "at most 4096 bytes"},
+		{"- Reply", strings.Repeat("é", 2049), "prompt", "at most 4096 bytes"},
+	} {
+		asked := strings.Replace(launchBody, test.from, test.to, 1)
+		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+
+		var got serverv1.Error
+
+		requireOK(t, json.Unmarshal([]byte(strings.TrimSuffix(body, "<nil>")), &got))
+
+		if status != 400 || got.Code != invalid || got.Errors == nil || len(*got.Errors) != 1 ||
+			(*got.Errors)[0].Field != test.field || (*got.Errors)[0].Detail != got.Detail ||
+			!strings.HasPrefix(got.Detail, test.field+" ") || !strings.Contains(got.Detail, test.limit) ||
+			test.to != "" && strings.Contains(body, test.to) {
+			t.Errorf("%s: got %d %s", test.field, status, body)
+		}
+	}
+}
+
 func TestLaunchSubmission(t *testing.T) {
 	t.Parallel()
 
@@ -190,6 +229,15 @@ func TestLaunchSubmission(t *testing.T) {
 		}
 
 		expectLaunchReply(trial, checker, peer == 1, status, body, got.LaunchID)
+
+		// Only a lost start logs Temporal's own error, with the launch ID and no prompt.
+		logs := servers[peer].logs.String()
+		cause := `msg="agent launch not acknowledged" launch_id=` + got.LaunchID +
+			" worker=" + worker + ` error="` + errStorage.Error() + `"`
+
+		if strings.Contains(logs, cause) != (peer == 1) || strings.Contains(logs, "quoted") {
+			trial.Fatalf("launch log: %s", logs)
+		}
 	})
 }
 
