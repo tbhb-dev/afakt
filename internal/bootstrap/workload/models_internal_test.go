@@ -39,7 +39,7 @@ import (
 const (
 	refused    = "503 server-unavailable"
 	socketName = "link.sock"
-	network    = "unix"
+	unixSocket = "unix"
 )
 
 var errUnknown = errors.New("the system can't say")
@@ -62,7 +62,7 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 	requireOK(t, err)
 
 	path := filepath.Join(dir, socketName)
-	listener, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
+	listener, err := net.ListenUnix(unixSocket, &net.UnixAddr{Name: path, Net: unixSocket})
 	requireOK(t, err)
 	t.Cleanup(func() { _ = errors.Join(listener.Close(), os.RemoveAll(dir)) })
 
@@ -73,7 +73,7 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 func leaveSocket(t *testing.T, path string) {
 	t.Helper()
 
-	left, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
+	left, err := net.ListenUnix(unixSocket, &net.UnixAddr{Name: path, Net: unixSocket})
 	requireOK(t, err)
 	left.SetUnlinkOnClose(false)
 	requireOK(t, left.Close())
@@ -370,7 +370,7 @@ func requireRefusal(t *testing.T, socket *serverSocket, listener net.Listener) {
 	}
 
 	// This connection comes after any that the proxy made, and sends one byte.
-	conn, err := new(net.Dialer).DialContext(t.Context(), network, listener.Addr().String())
+	conn, err := new(net.Dialer).DialContext(t.Context(), unixSocket, listener.Addr().String())
 	if conn == nil {
 		t.Fatal(err)
 

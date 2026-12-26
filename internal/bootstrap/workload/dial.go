@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -123,7 +124,7 @@ func (d *modelDialer) Dial(
 		tunnel, err = d.connect(ctx, name, port)
 	}
 
-	if !errors.Is(err, egress.ErrDenied) {
+	if !errors.Is(err, network.ErrDenied) {
 		d.record(ctx, model, slog.String("name", name), slog.Int("port", int(port)), err)
 	}
 

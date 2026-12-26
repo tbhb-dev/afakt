@@ -5,7 +5,7 @@
 # Runs keep-crash.sh with stand-ins for the commands that only macOS has.
 set -euo pipefail
 
-script=$PWD/.github/keep-crash.sh
+script=$PWD/ci/run/keep-crash.sh
 export HOME=$TEST_TMPDIR/home RUNNER_TEMP=$TEST_TMPDIR/temp SYSTEM_REPORTS=$TEST_TMPDIR/reports
 export INTERVAL=0.1 PATH=$TEST_TMPDIR/bin:$PATH
 server=$HOME/.bazel/server

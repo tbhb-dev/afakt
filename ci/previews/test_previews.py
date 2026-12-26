@@ -24,7 +24,7 @@ import types  # noqa: TC003 - a script, so nothing gains from a lazy import
 import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PREVIEWS = ROOT / ".github" / "previews"
+PREVIEWS = ROOT / "ci" / "previews"
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("previews-*.yml"))
 ALLOWED = {"storybook": "afakt-preview-storybook", "docs": "afakt-preview-docs"}
 PREVIEW_CALL = re.compile(r'^preview (delete )?--name "pr-\$\{?PR\}?"')

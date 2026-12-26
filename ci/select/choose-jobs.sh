@@ -155,12 +155,13 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        'ci/release/macos-sign*' .github/fetch-retry.{ps1,sh} \
-        .github/hang-watchdog.ps1 .github/keep-crash.sh '*.bzl' go.mod go.sum \
+        'ci/release/macos-sign*' ci/run/fetch-retry.{ps1,sh} \
+        ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh '*.bzl' go.mod go.sum \
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
-      touches 'internal/adapter/outbound/gitbundle/*' ||
+      touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
+        'internal/domain/network/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -170,6 +171,7 @@ needs() {
         //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
+        //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/driver/macos/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +

@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 var errOther = errors.New("not denied")
@@ -48,7 +49,7 @@ func TestRefusalsKeepTheRule(t *testing.T) {
 		{"loopback address", policy.Check(netip.MustParseAddrPort("127.0.0.1:443"))},
 		{
 			internalRule,
-			fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", egress.ErrDenied),
+			fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", network.ErrDenied),
 		},
 	}
 
@@ -255,7 +256,7 @@ func checkDialRefusal(
 
 	if withProfile {
 		checkProfileRefusal(t, name, port, dialErr, modelPath)
-	} else if !errors.Is(dialErr, egress.ErrDenied) {
+	} else if !errors.Is(dialErr, network.ErrDenied) {
 		t.Errorf("profile=false %s:%d got %v, want ErrDenied", name, port, dialErr)
 	}
 
@@ -268,7 +269,7 @@ func checkProfileRefusal(t *testing.T, name string, port uint16, dialErr error, 
 	t.Helper()
 
 	if dialErr == nil || dialErr.Error() != errRefused.Error() ||
-		errors.Is(dialErr, egress.ErrDenied) {
+		errors.Is(dialErr, network.ErrDenied) {
 		t.Errorf("profile=true %s:%d got %v, want errRefused", name, port, dialErr)
 	}
 
@@ -309,7 +310,7 @@ func TestTwoWorkloadsAllowed(t *testing.T) {
 			t.Parallel()
 
 			_, err := test.cfg.Dial(ctx, test.target.Addr().String(), test.target.Port())
-			if errors.Is(err, egress.ErrDenied) != test.denied {
+			if errors.Is(err, network.ErrDenied) != test.denied {
 				t.Errorf("%s: got %v, want denied=%t", test.name, err, test.denied)
 			}
 		})
