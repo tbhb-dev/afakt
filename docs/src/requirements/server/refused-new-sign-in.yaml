@@ -17,12 +17,12 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: The provider refuses a made-up token. The command fails, and the server has no new secret and no new profile.
+    shows: After the provider has refused a made-up token, the command fails, and the server has no new secret and no new profile.
   provider-away:
     method: test
     level: part
-    shows: The provider doesn't answer. The error says that the check failed, and leaves open whether the token is good.
+    shows: During the check, the provider doesn't answer. The server saves nothing, and the error says that the check failed.
   unchecked:
     method: test
     level: part
-    shows: For a provider whose sign-ins the server can't check, the command says that nothing has checked this one.
+    shows: A provider has no way to check a sign-in. The command says that the server has saved this one as unchecked.

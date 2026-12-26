@@ -20,8 +20,8 @@ x-afakt-verification:
   never-connected:
     method: test
     level: part
-    shows: Without a running server, the command says so, and doesn't say that a server may have the token.
+    shows: After the person has pasted the token, the server ends before the command connects. A message says that the server didn't get the token.
   server-ends:
     method: test
     level: part
-    shows: While it saves the token, the server ends. The message has the same words.
+    shows: While it saves the token, the server ends. This message has the same words.

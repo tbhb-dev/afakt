@@ -18,8 +18,12 @@ x-afakt-verification:
   restart:
     method: test
     level: whole
+    platforms:
+      - macOS
     shows: The server stops and starts again. A model request with a saved profile works, and nothing asks a person.
   update:
     method: test
     level: whole
+    platforms:
+      - macOS
     shows: After an update to a newer release, a model request with the same profile works without a new sign-in.

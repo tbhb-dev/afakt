@@ -21,4 +21,4 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: After the provider refuses the token, the error doesn't contain it, not even its first ten characters.
+    shows: After the provider refuses the token, neither the error nor a log contains any ten characters in a row from the secret part of the token.

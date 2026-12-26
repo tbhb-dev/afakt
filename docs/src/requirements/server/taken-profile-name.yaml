@@ -20,7 +20,7 @@ x-afakt-verification:
   profile:
     method: test
     level: part
-    shows: A person creates a second profile with the same provider and name. The command fails, and the first profile still has its secret.
+    shows: A person creates a second profile with the same provider and name. The command fails, and the first profile is the same as before.
   other-provider:
     method: test
     level: part

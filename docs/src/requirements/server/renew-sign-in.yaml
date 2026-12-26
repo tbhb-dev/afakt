@@ -23,10 +23,14 @@ x-afakt-verification:
     method: test
     level: part
     shows: While the sign-in ends, two workloads send requests at the same moment. The provider gets one request to renew it.
-  crash-while-renewing:
+  crash-after-saving:
     method: test
     level: part
-    shows: The server ends right after the provider has sent the new sign-in. After the restart, it doesn't send the old one to the provider again. A model request then works, or the server says that the profile needs a new sign-in.
+    shows: The server saves the new sign-in and ends at once. After the restart, a model request works with it.
+  crash-before-saving:
+    method: test
+    level: part
+    shows: The server ends before it has saved the new sign-in anywhere, and the provider refuses the old one. After the restart, the server says that the profile needs a new sign-in.
   renewal-refused:
     method: test
     level: part
