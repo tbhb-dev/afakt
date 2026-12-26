@@ -135,6 +135,7 @@ func TestAgentWorker(t *testing.T) {
 				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
 			}
 			defer busy.Add(-1)
+
 			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
 
 			_, outErr := io.WriteString(out, name)
@@ -164,8 +165,7 @@ func TestAgentWorker(t *testing.T) {
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
-			got.Worker != want.Worker ||
-			got.Stdout != want.Worker ||
+			got.Worker != want.Worker || got.Stdout != want.Worker ||
 			got.Stderr != want.Prompt ||
 			got.WorkloadID != "workload-"+want.Worker ||
 			got.Outcome != agentrun.Succeeded ||
