@@ -598,7 +598,8 @@ def test_the_merge_base_judges_the_lint(tmp_path: Path, judge: str) -> None:
     (tmp_path / "bazel").chmod(0o755)
     env["PATH"] = f"{tmp_path}{os.pathsep}{env['PATH']}"
     check = step("files", LINT_CHECK)
-    status, errors = bash(check["run"], env | {"BASE_SHA": shas[0]}, tmp_path)
+    env |= {"BASE_SHA": shas[0], "TMPDIR": str(tmp_path)}
+    status, errors = bash(check["run"], env, tmp_path)
     assert (status, errors.strip()) == (1, judge)
     assert check["if"] == "github.event_name != 'push'"
     assert "files" in ci()["jobs"]["conclusion"]["needs"]
