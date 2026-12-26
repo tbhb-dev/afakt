@@ -188,15 +188,14 @@ func scratchArgument(path string) (string, error) {
 	return " afakt.scratch.blank=1", nil
 }
 
-// packArgument names the packs of kernel modules that the workload needs. The
-// guest loads no other pack, and none later. It needs fuse itself.
+// packArgument names the packs of kernel modules that the workload needs. FUSE
+// is built into the kernel, so ordinary workloads load no module packs.
 func packArgument(resources workload.Resources) string {
-	argument := " afakt.packs=fuse"
 	if resources.Docker {
-		argument += ",docker"
+		return " afakt.packs=docker"
 	}
 
-	return argument
+	return " afakt.packs=none"
 }
 
 // blankDisk reports whether the disk at path reads as zeros.

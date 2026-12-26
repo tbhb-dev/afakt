@@ -17,18 +17,21 @@ import (
 	"fmt"
 	"hash"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/unix"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -637,4 +640,141 @@ func TestKilledStarter(t *testing.T) {
 	}
 
 	t.Logf("kill to the end of the VM's process: %v", time.Since(began))
+}
+
+// Four VMs started in the same second must all sign in, run a command, and stop
+// cleanly within bootLimit. It starts four VMs at once and must run alone.
+func TestConcurrentBoot(t *testing.T) {
+	const count = 4
+
+	specs := make([]workload.Machine, count)
+	configs := make([]supervisor.Config, count)
+
+	for i := range count {
+		specs[i], configs[i] = machine(t, "")
+	}
+
+	start := make(chan struct{})
+
+	var ready, done sync.WaitGroup
+	ready.Add(count)
+
+	errs := make([]error, count)
+
+	for i := range count {
+		done.Go(func() {
+			ready.Done()
+			<-start
+			errs[i] = runConcurrentVM(t, specs[i], configs[i])
+		})
+	}
+
+	ready.Wait()
+	close(start)
+	done.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("vm %d: %v", i, err)
+		}
+	}
+}
+
+func runConcurrentVM(t *testing.T, spec workload.Machine, config supervisor.Config) error {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), bootLimit)
+	defer cancel()
+
+	began := time.Now()
+	running := boot(t, spec, new(bytes.Buffer))
+
+	config.Exited = func(int) {}
+	if !config.Create.Hold {
+		config.OnAttach = func() bool { return true }
+	}
+
+	connected, err := supervisor.Start(ctx, running.Guest(), config)
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	defer connected.Close()
+
+	router, err := control.NewRouter(connected, slog.Default())
+	if err != nil {
+		return fmt.Errorf("router: %w", err)
+	}
+
+	t.Logf("start to the guest's container: %v", time.Since(began))
+
+	err = runEcho(ctx, router)
+	if err != nil {
+		return err
+	}
+
+	err = connected.Save(ctx)
+	if err != nil {
+		return fmt.Errorf("save: %w", err)
+	}
+
+	select {
+	case exit := <-running.Exited():
+		want := workload.VMExit{Status: 0, Reason: workload.VMStopped}
+		if exit != want {
+			return fmt.Errorf("exit = %+v, want %+v", exit, want)
+		}
+	case <-ctx.Done():
+		return fmt.Errorf("wait for exit: %w", ctx.Err())
+	}
+
+	if conn, acceptErr := running.Guest().Accept(); !errors.Is(acceptErr, net.ErrClosed) {
+		if conn != nil {
+			_ = conn.Close()
+		}
+
+		return fmt.Errorf("accept after the VM's end: %v, want %w", acceptErr, net.ErrClosed)
+	}
+
+	t.Logf("total boot, command, and save: %v", time.Since(began))
+
+	return nil
+}
+
+func runEcho(ctx context.Context, router *control.Router) error {
+	near, far := net.Pipe()
+	served := make(chan struct{})
+
+	go func() {
+		defer close(served)
+
+		router.Serve(ctx, far)
+	}()
+
+	err := control.Call(ctx, near, "exec", command("echo", "ok"), nil)
+	if err != nil {
+		_ = near.Close()
+		<-served
+
+		return fmt.Errorf("exec echo ok: %w", err)
+	}
+
+	stream := control.NewStream(near)
+
+	var out, errs strings.Builder
+
+	_ = stream.CloseWrite()
+	code, err := stream.Copy(&out, &errs)
+	_ = stream.Close()
+	<-served
+
+	if err != nil {
+		return fmt.Errorf("echo ok: %w", err)
+	}
+
+	if code != 0 || out.String() != "ok\n" || errs.String() != "" {
+		return fmt.Errorf("echo ok: stdout %q stderr %q code %d",
+			out.String(), errs.String(), code)
+	}
+
+	return nil
 }

@@ -86,8 +86,8 @@ printf '%s\n' bridge veth virtio_gpu >expected
 cmp expected loaded
 grep -qx 1 "$lock"
 
-# Lock after loading only the named packs. FUSE is built in.
-for selection in 'none:' 'fuse:' 'docker:bridge veth' 'fuse,docker:bridge veth' 'gpu,docker:bridge veth virtio_gpu'; do
+# Lock after loading only the named packs.
+for selection in 'none:' 'docker:bridge veth' 'gpu,docker:bridge veth virtio_gpu'; do
   rm -rf run
   mkdir run
   echo 0 >"$lock"
@@ -107,7 +107,7 @@ rm -rf run
 mkdir run
 echo 0 >"$lock"
 : >loaded
-for selection in none,docker docker,unknown fuse,none fuse,unknown; do
+for selection in none,docker docker,unknown fuse fuse,docker; do
   echo "panic=1 afakt.packs=$selection" >proc/cmdline
   if sh "$src/load-modules.sh"; then exit 1; fi
   test ! -s loaded
