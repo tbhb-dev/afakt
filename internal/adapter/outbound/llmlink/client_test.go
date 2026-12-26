@@ -20,7 +20,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 var errRefused = errors.New("connection refused")
@@ -124,14 +124,14 @@ func startServer(cleanup func(func()), handler http.HandlerFunc) *server {
 
 // fetch sends message and reads the whole answer.
 func fetch(ctx context.Context, client *llmlink.Client, message string) (string, error) {
-	answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader(message))
+	_, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader(message))
 	if err != nil {
 		return "", fmt.Errorf("fetch: %w", err)
 	}
 
-	defer func() { _ = answer.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	body, err := io.ReadAll(answer.Body)
+	body, err := io.ReadAll(answer)
 
 	return string(body), err
 }
@@ -232,12 +232,12 @@ func TestCuts(t *testing.T) {
 		// The caller ends the request, as when a harness goes away.
 		ctx, cancel := context.WithCancel(t.Context())
 
-		answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
+		_, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("wait"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = answer.Body.Close() }()
+		defer func() { _ = answer.Close() }()
 
 		cancel()
 
@@ -262,18 +262,18 @@ func TestCutLeavesOthersRunning(t *testing.T) {
 			_, _ = io.WriteString(writer, "done")
 		})
 
-		other, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("stay"))
+		_, other, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("stay"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = other.Body.Close() }()
+		defer func() { _ = other.Close() }()
 
 		_, cutErr := fetch(t.Context(), client, "cut")
 
 		close(release)
 
-		got, err := io.ReadAll(other.Body)
+		got, err := io.ReadAll(other)
 		if cutErr == nil || err != nil || string(got) != "done" {
 			t.Errorf("cut: %v; other: %q, %v", cutErr, got, err)
 		}
@@ -305,7 +305,7 @@ func TestServerGoneAndBack(t *testing.T) {
 		}
 
 		_, err = fetch(t.Context(), client, "ready")
-		if !errors.Is(err, port.ErrModelServerUnreachable) {
+		if !errors.Is(err, llm.ErrModelServerUnreachable) {
 			t.Errorf("failed dial: %v", err)
 		}
 
@@ -395,7 +395,7 @@ func checkSilence(run *rapid.T, streams, cancelled int, leave time.Duration, par
 func checkStream(
 	run *rapid.T, client *llmlink.Client, stream int, partial, early bool, leave time.Duration,
 ) {
-	limit, wantTime, want := 31*time.Second, 30*time.Second, port.ErrModelServerHung
+	limit, wantTime, want := 31*time.Second, 30*time.Second, llm.ErrModelServerHung
 	if early {
 		limit, wantTime, want = leave, leave, context.DeadlineExceeded
 	}
@@ -461,7 +461,7 @@ func TestBlockedPreface(t *testing.T) {
 		defer cancel()
 
 		_, err := fetch(ctx, client, "blocked")
-		if !errors.Is(err, port.ErrModelServerHung) || reports != 1 {
+		if !errors.Is(err, llm.ErrModelServerHung) || reports != 1 {
 			t.Errorf("blocked preface: %v, %d reports", err, reports)
 		}
 	})
@@ -474,12 +474,12 @@ func TestLateReader(t *testing.T) {
 		reports := 0
 		client := fake.link(func(context.Context) { reports++ })
 
-		answer, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("wait"))
+		_, answer, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("wait"))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		defer func() { _ = answer.Body.Close() }()
+		defer func() { _ = answer.Close() }()
 
 		fake.frozen.Store(true)
 		time.Sleep(31 * time.Second)
@@ -487,8 +487,8 @@ func TestLateReader(t *testing.T) {
 		checkReady(client, t.Fatalf)
 
 		for range 2 {
-			_, err := io.ReadAll(answer.Body)
-			if !errors.Is(err, port.ErrModelServerHung) {
+			_, err := io.ReadAll(answer)
+			if !errors.Is(err, llm.ErrModelServerHung) {
 				t.Errorf("late body read: %v", err)
 			}
 		}

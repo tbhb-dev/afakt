@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // workload is a proxy that runs, and what its harness trusts.
@@ -114,8 +113,8 @@ func TestHarness(t *testing.T) {
 
 		var got []string
 
-		server := func(_ context.Context, message io.Reader) (port.ModelResponse, error) {
-			all, err := io.ReadAll(message)
+		server := func(_ context.Context, message io.Reader) (io.Reader, error) {
+			all, _ := io.ReadAll(message) // A cut request differs from the wanted one.
 			got = append(got, string(all))
 			answer, events := io.Pipe()
 
@@ -129,7 +128,7 @@ func TestHarness(t *testing.T) {
 				_ = events.Close()
 			}()
 
-			return ok(answer), err
+			return answer, nil
 		}
 
 		client := start(t, server).dial(t)
@@ -158,7 +157,7 @@ func TestSixteenAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		proxy := start(t, func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+		proxy := start(t, func(ctx context.Context, message io.Reader) (io.Reader, error) {
 			<-release
 
 			return echo(ctx, message)
@@ -193,13 +192,13 @@ func TestSixteenAtOnce(t *testing.T) {
 func TestWorkloadEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		proxy := start(t, func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+		proxy := start(t, func(ctx context.Context, message io.Reader) (io.Reader, error) {
 			_, _ = io.Copy(io.Discard, message)
 			answer, events := io.Pipe()
 
 			context.AfterFunc(ctx, func() { _ = events.CloseWithError(ctx.Err()) })
 
-			return ok(answer), nil
+			return answer, nil
 		})
 
 		proxy.connect(t) // in its handshake

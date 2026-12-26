@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // Name is the proxy's host for model requests.
@@ -30,7 +30,7 @@ const agyOAuthHost = "oauth2.googleapis.com"
 const AgyTokenHost = agyOAuthHost
 
 // Placeholder is what an agent's program gets in place of a sign-in's token.
-const Placeholder = port.ModelPlaceholder
+const Placeholder = llm.ModelPlaceholder
 
 var (
 	errInvalidName      = errors.New("invalid DNS name for workload CA")

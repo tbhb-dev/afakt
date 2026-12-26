@@ -39,6 +39,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -179,18 +180,18 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 	return func(status int, start string) io.Reader {
 		t.Helper()
 
-		answer, err := link.Send(t.Context(), "llm.afakt.internal", strings.NewReader(modelMessage))
+		answer, body, err := link.Send(t.Context(), llmproxy.Name, strings.NewReader(modelMessage))
 		requireOK(t, err)
-		t.Cleanup(func() { _ = answer.Body.Close() })
+		t.Cleanup(func() { _ = body.Close() })
 
 		got := make([]byte, len(start))
 
-		_, err = io.ReadFull(answer.Body, got)
+		_, err = io.ReadFull(body, got)
 		if err != nil || answer.Status != status || string(got) != start {
 			t.Fatalf("got %d %q, %v, want %d %q", answer.Status, got, err, status, start)
 		}
 
-		return answer.Body
+		return body
 	}
 }
 
@@ -733,6 +734,15 @@ func checkLongPathLog(t *testing.T, logged, link string) {
 	}
 }
 
+func claudeBinding(profile string) llmgateway.Binding {
+	return llmgateway.Binding{
+		Scope: llm.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profile},
+	}
+}
+
 // checkRefusal sends a request through the gateway, and expects exactly this text for
 // the agent and this error in the log.
 func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, told, logged string) {
@@ -744,12 +754,7 @@ func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, tol
 	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
 		providerTimeout(faults.LogReporter{Log: log}))
 	forwarder.Forward(
-		t.Context(), answer, strings.NewReader(modelMessage), routeValue, llmgateway.Binding{
-			Scope: port.ModelScope{
-				WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
-			},
-			Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
-		},
+		t.Context(), answer, strings.NewReader(modelMessage), routeValue, claudeBinding("try"),
 	)
 
 	body := answer.Body.String()
@@ -881,12 +886,7 @@ func (m *modelTrial) ask(
 	}()
 
 	message := &preparedModel{strings.NewReader(modelMessage), prepare}
-	m.gateway.Forward(ctx, answer, message, routeValue, llmgateway.Binding{
-		Scope: port.ModelScope{
-			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
-		},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "deadline"},
-	})
+	m.gateway.Forward(ctx, answer, message, routeValue, claudeBinding("deadline"))
 
 	return false
 }
