@@ -10,6 +10,6 @@
 # A change on the host that needs something new from the guest waits until an
 # image with it is published. It takes the version line and both digests from
 # .github/release/vm-images.sh newest.
-# version: v0.1.0-dev.5314_079f528
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:9d5fe232feebb5f624283a7925a11e47905b91c65f6ca7c531fba02ca6fad474
-ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:d3e3072d1ce7d5e7b7e798b42bdaf51dd5ac3dc76e1f632e39649dbb7a1a96c3
+# version: v0.1.0-dev.5916_3be9f7c
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:0a7c48171ff97209670fe904c192ebba297269aacae546eb8f00975b2797d55a
+ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:63e902889ca22ddda37d5fd0b2753935f1cf3bf6557fd31f856394ebddeb927c
