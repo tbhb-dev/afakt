@@ -944,9 +944,12 @@ func TestServerPull(t *testing.T) {
 	home := shortFolder(t)
 	t.Setenv("HOME", home)
 
-	folder := filepath.Join(home, "Library", "Application Support", "dev.afakt", "run")
-	err := os.MkdirAll(folder, 0o700)
-	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/server.sock")
+	// Linux has no default socket.
+	socket, settings := filepath.Join(home, "server.sock"), filepath.Join(home, "config.toml")
+	t.Setenv("AFAKT_CONFIG", settings)
+
+	err := os.WriteFile(settings, []byte("[server]\nsocket = '"+socket+"'\n"), 0o600)
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "unix", socket)
 	local, providerErr := provider(t.Context())
 
 	err = errors.Join(err, listenErr, providerErr)
