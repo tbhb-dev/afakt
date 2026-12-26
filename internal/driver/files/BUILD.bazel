@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "files",
-    srcs = [
-        "files.go",
-        "portable.go",
-    ],
+    srcs = ["files.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/files",
     visibility = ["//:__subpackages__"],
 )
@@ -28,6 +25,7 @@ go_test(
     deps = [
         ":files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -16,6 +16,7 @@ go_library(
         "//internal/domain/watchdog",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
         "//internal/support/process",
     ],
 )
@@ -27,5 +28,6 @@ go_test(
         ":watchdog",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
     ],
 )

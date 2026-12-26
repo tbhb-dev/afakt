@@ -21,6 +21,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -46,7 +47,7 @@ func Use(ctx context.Context, dir string) (files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 
 	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
-		files.Create(name))
+		fileio.Create(name))
 	if err != nil {
 		return nil, fmt.Errorf("prepare the image cache: %w", err)
 	}

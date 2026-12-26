@@ -14,8 +14,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:linux": [
-            "//internal/driver/files",
             "//internal/driver/service",
+            "//internal/support/fileio",
         ],
         "//conditions:default": [],
     }),

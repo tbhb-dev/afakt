@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 // Local resolves the folders for local workloads. Their sockets are in the
@@ -19,7 +20,7 @@ import (
 func (r Resolver) Local(
 	ctx context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
-	paths, err := folders.Local(r, lookup, assets)
+	paths, err := folder.Local(r, lookup, assets)
 	if err != nil {
 		return paths, err //nolint:wrapcheck // It says what failed.
 	}
@@ -46,7 +47,7 @@ func (r Resolver) Local(
 // Resolve finds the folders below the user's Library. Without an absolute HOME,
 // it returns only the ones that don't need it.
 func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
+	paths := found(folder.Own(lookup, assets))
 	paths.platform(lookup)
 
 	return folders.Folders(paths), nil

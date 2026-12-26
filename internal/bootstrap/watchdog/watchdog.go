@@ -28,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -133,7 +134,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 
 	path := filepath.Join(*folder, "watchdog.json")
 
-	err = files.Create(path + ".lock")
+	err = fileio.Create(path + ".lock")
 	if err != nil {
 		return err //nolint:wrapcheck // Has the path.
 	}
@@ -275,7 +276,7 @@ func report(ctx context.Context, log *slog.Logger, last, next watchdog.Record) {
 func write(path string, record watchdog.Record) error {
 	data, _ := json.Marshal(record) //nolint:errchkjson // Only strings, numbers and times.
 
-	err := files.Replace(path, data)
+	err := fileio.Replace(path, data)
 	if err != nil {
 		return fmt.Errorf("write the record: %w", err)
 	}

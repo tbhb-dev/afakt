@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package secret_test
+package secretstore_test
 
 import (
 	"errors"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/driver/secret"
 )
 
 func TestUnavailable(t *testing.T) {
 	t.Parallel()
 
-	ctx, driver := t.Context(), secret.Unavailable{}
+	ctx, driver := t.Context(), secretstore.Unavailable{}
 	_, get := driver.Get(ctx, "key")
 	_, list := driver.List(ctx)
 	_, status := driver.Status(ctx)

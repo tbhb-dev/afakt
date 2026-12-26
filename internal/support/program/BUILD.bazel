@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
         "//internal/support/process",
     ],
 )
@@ -26,5 +27,6 @@ go_test(
     deps = [
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
     ],
 )

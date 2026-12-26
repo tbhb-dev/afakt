@@ -17,7 +17,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
@@ -96,12 +95,27 @@ func createDisk(path string, format bool) error {
 		return err
 	}
 
-	err = files.Place(file.Name(), path)
+	err = place(file.Name(), path)
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}
 
 	return errors.Join(err)
+}
+
+// place moves the file at from to the unused name to, on the same file system. It
+// returns [os.ErrExist] and keeps both files when to is taken.
+func place(from, to string) error {
+	err := os.Link(from, to) // Unlike a rename, a link never replaces.
+	if err == nil {
+		err = os.Remove(from)
+	}
+
+	if err != nil {
+		return fmt.Errorf("place: %w", err)
+	}
+
+	return nil
 }
 
 // formatsWork reports whether the first boot formats disk, a local workload's

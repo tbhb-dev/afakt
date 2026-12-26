@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -28,7 +29,7 @@ type Cache struct{ dir string }
 func Open(dir string) (Cache, error) {
 	name := filepath.Join(dir, lockFile)
 
-	err := errors.Join(os.MkdirAll(dir, 0o700), files.Create(name)) //nolint:mnd // Private.
+	err := errors.Join(os.MkdirAll(dir, 0o700), fileio.Create(name)) //nolint:mnd // Private.
 	if err != nil {
 		return Cache{}, errors.Join(err)
 	}
@@ -61,7 +62,7 @@ func Publish(ctx context.Context, name string, layers ...Layer) error {
 
 	lock := filepath.Join(dir, lockFile)
 
-	err := files.Create(lock)
+	err := fileio.Create(lock)
 	if err != nil {
 		return errors.Join(err)
 	}

@@ -5,14 +5,21 @@
 // The package host picks the driver of the system that a program is built for.
 package folders
 
-import (
-	"context"
-	"fmt"
-	"os"
-)
+import "context"
 
-// PrivateMode gives a directory to its owner alone.
-const PrivateMode os.FileMode = 0o700
+// AssetsEnv names the variable with the operator's own folder for the assets.
+const AssetsEnv = "AFAKT_STORAGE_ASSETS"
+
+// Folders separates workload data from history, logs and disposable files.
+// An empty path means that no absolute base was available.
+type Folders struct {
+	SystemConfig, UserConfig            string
+	ServiceState, ServiceLogs           string
+	Assets, State, Logs, Cache, Runtime string
+	Store                               string // Empty keeps the embedded database in memory.
+	Link                                string // The socket for supervisors. Empty means none.
+	Socket                              string // The server's default socket. Empty means none.
+}
 
 // Lookup returns the value of an environment variable, and if it's set.
 type Lookup func(string) (string, bool)
@@ -35,24 +42,4 @@ type Resolver interface {
 	PrepareDirectory(path string) error
 	// CheckSocket refuses a path that the system can't give to a Unix socket.
 	CheckSocket(path string) error
-}
-
-// Create makes a directory and its missing parents with PrivateMode.
-func Create(path string) error {
-	err := os.MkdirAll(path, PrivateMode)
-	if err != nil {
-		return fmt.Errorf("create directory: %w", err)
-	}
-
-	return nil
-}
-
-// LimitSocket refuses a socket's path that has more than limit bytes.
-func LimitSocket(path string, limit int) error {
-	if len(path) > limit {
-		return fmt.Errorf("socket %q has %d bytes and exceeds the %d-byte limit: %w",
-			path, len(path), limit, os.ErrInvalid)
-	}
-
-	return nil
 }

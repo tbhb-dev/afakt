@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
@@ -21,7 +22,7 @@ var _ error = syscall.Errno(0)
 func (r Resolver) Local(
 	_ context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
-	return folders.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
+	return folder.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
 }
 
 // Resolve asks Windows for its folders if includeLocal is set. Windows has no
@@ -29,7 +30,7 @@ func (r Resolver) Local(
 func (Resolver) Resolve(
 	lookup folders.Lookup, assets string, includeLocal bool,
 ) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
+	paths := found(folder.Own(lookup, assets))
 	err := paths.platform(lookup, includeLocal)
 
 	return folders.Folders(paths), err

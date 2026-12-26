@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -418,7 +419,7 @@ func startLockHolder(
 
 	stdin, err := cmd.StdinPipe()
 
-	err = errors.Join(err, files.Create(provider.workerLock("alpha")))
+	err = errors.Join(err, fileio.Create(provider.workerLock("alpha")))
 	if err != nil || stdin == nil {
 		return nil, nil, errors.Join(err, lock.Unlock())
 	}
@@ -445,7 +446,7 @@ func startLockHolder(
 func createExclusiveLock(t *testing.T, path string) files.Lock {
 	t.Helper()
 
-	err := files.Create(path)
+	err := fileio.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}

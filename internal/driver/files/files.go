@@ -12,6 +12,18 @@ import (
 	"os/exec"
 )
 
+// ErrLocked reports a lock that someone else holds.
+var ErrLocked = errors.New("the file is locked")
+
+// Mode says whether a lock admits other holders.
+type Mode int
+
+// [Shared] locks coexist. An [Exclusive] lock is alone.
+const (
+	Shared Mode = iota
+	Exclusive
+)
+
 // ErrNoClone asks for a copy of the data, because a clone isn't possible here.
 var ErrNoClone = errors.New("cloning isn't supported here")
 

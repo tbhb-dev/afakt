@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const maxSymlinkHops = 16
@@ -27,7 +28,7 @@ func LockServer(path string) (*ServerLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	err = files.Create(beside)
+	err = fileio.Create(beside)
 	if err != nil {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // lock is a file that's open with a restrictive share mode.
@@ -60,7 +61,7 @@ func (FS) TryLock(path string, mode files.Mode) (files.Lock, error) {
 func (f FS) WaitLock(ctx context.Context, path string, mode files.Mode) (files.Lock, error) {
 	var held files.Lock
 
-	err := files.Poll(ctx, func() error {
+	err := fileio.Poll(ctx, func() error {
 		var err error
 
 		held, err = f.TryLock(path, mode)

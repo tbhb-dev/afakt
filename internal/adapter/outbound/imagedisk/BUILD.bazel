@@ -21,6 +21,7 @@ go_library(
         "//api/guest/v1",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/fileio",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
         "//vendor/github.com/erofs/go-erofs",

@@ -8,7 +8,7 @@ import (
 	"os"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 // macOS keeps 104 bytes for a socket's path, with the zero byte at its end.
@@ -19,19 +19,19 @@ type Resolver struct{}
 
 // CheckSocket refuses a path that is too long for a Unix socket.
 func (Resolver) CheckSocket(path string) error {
-	return folders.LimitSocket(path, socketLimit) //nolint:wrapcheck // It names the path.
+	return folder.LimitSocket(path, socketLimit) //nolint:wrapcheck // It names the path.
 }
 
 // PrepareDirectory creates a private directory. It refuses a symbolic link or
 // another user's directory, and sets the mode to 0700.
 func (Resolver) PrepareDirectory(path string) error {
-	err := folders.Create(path)
+	err := folder.Create(path)
 	if err != nil {
 		return err //nolint:wrapcheck // It names the path.
 	}
 
 	//nolint:wrapcheck // It names the path.
-	return folders.Secure(path, syscall.O_DIRECTORY|syscall.O_NOFOLLOW, owned)
+	return folder.Secure(path, syscall.O_DIRECTORY|syscall.O_NOFOLLOW, owned)
 }
 
 func owned(info os.FileInfo) bool {

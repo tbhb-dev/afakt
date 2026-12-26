@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -49,7 +50,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 
 	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.Join(os.MkdirAll(p.State, privateDir), files.Create(path))
+		return errors.Join(os.MkdirAll(p.State, privateDir), fileio.Create(path))
 	}
 
 	log("worker slot check", "workload", string(workloadID))
@@ -229,7 +230,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 	path := filepath.Join(dir, ownerLock)
 
-	err = files.Create(path)
+	err = fileio.Create(path)
 	if err != nil {
 		return errors.Join(err)
 	}

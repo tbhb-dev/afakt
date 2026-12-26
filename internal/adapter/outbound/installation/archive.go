@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -75,7 +75,7 @@ func Unpack(archive io.Reader, folder string) error {
 	}
 
 	//nolint:wrapcheck // It says what it does.
-	return files.Create(filepath.Join(folder, program.InUse))
+	return fileio.Create(filepath.Join(folder, program.InUse))
 }
 
 func extract(stream *io.LimitedReader, root *os.Root) error {

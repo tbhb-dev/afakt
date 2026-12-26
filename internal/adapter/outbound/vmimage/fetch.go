@@ -23,8 +23,8 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // DownloadLimit is how long the download of one part of an image may take.
@@ -156,7 +156,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 	}
 
 	if err == nil {
-		err = files.Replace(path, []byte(desc.Digest.String()))
+		err = fileio.Replace(path, []byte(desc.Digest.String()))
 	}
 
 	return desc, errors.Join(err)

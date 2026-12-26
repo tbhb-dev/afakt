@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package secret has the interface to a host's store of secret values, and the
-// host facilities that secret providers need.
+// Package secret has the interface to a host's store of secret values. The
+// package host picks what else secret providers need of a system.
 package secret
 
 import (

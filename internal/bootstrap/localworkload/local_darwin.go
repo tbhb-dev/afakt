@@ -39,9 +39,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -136,7 +136,7 @@ func checkLink(ctx context.Context, path string) error {
 		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
 	}
 
-	owner, err := files.SocketOwner(path, host.Owner)
+	owner, err := fileio.SocketOwner(path, host.Owner)
 	if err != nil || owner != os.Geteuid() {
 		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
 	}

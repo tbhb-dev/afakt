@@ -43,6 +43,37 @@ func TestPrepareDisksTogether(t *testing.T) {
 	}
 }
 
+func TestPlaceKeepsAnExistingFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	from, dest := filepath.Join(dir, "from"), filepath.Join(dir, "to")
+	err := os.WriteFile(from, nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(from, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = os.Stat(from)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the old name is still there: %v", err)
+	}
+
+	err = os.WriteFile(from, nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(from, dest)
+	if !errors.Is(err, os.ErrExist) {
+		t.Errorf("place over a file: %v; want %v", err, os.ErrExist)
+	}
+}
+
 // A disk that is neither an ext4 file system nor empty and marked new is
 // refused, and left as it was.
 func TestDamagedDiskRefused(t *testing.T) {

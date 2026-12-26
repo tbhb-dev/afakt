@@ -22,8 +22,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -129,7 +129,7 @@ func (d *Driver) launch(ctx context.Context, made folder, machine workload.Machi
 	command.Env = []string{} // A nil list would pass on this process's variables.
 
 	// Not a file, so that Wait also waits for every process that holds the pipe.
-	output := files.Limit(console, consoleLimit)
+	output := fileio.Limit(console, consoleLimit)
 	command.Stdout, command.Stderr = output, output
 	command.SysProcAttr = new(syscall.SysProcAttr)
 	// The group holds what bubblewrap starts before it ties itself to its parent.

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 // Local resolves the folders for local workloads. It's an error if one of them
@@ -19,7 +20,7 @@ import (
 func (r Resolver) Local(
 	_ context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
-	paths, err := folders.Local(r, lookup, assets)
+	paths, err := folder.Local(r, lookup, assets)
 
 	needed := []string{paths.Assets, paths.State, paths.Cache, paths.Runtime}
 	if err == nil && slices.Contains(needed, "") {
@@ -32,7 +33,7 @@ func (r Resolver) Local(
 // Resolve follows the XDG variables, and the ones that systemd gives a service.
 // Linux has no secret store yet, so the server has no default socket.
 func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
+	paths := found(folder.Own(lookup, assets))
 	paths.platform(lookup)
 
 	return folders.Folders(paths), nil

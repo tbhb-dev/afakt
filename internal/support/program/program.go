@@ -20,6 +20,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -230,7 +231,7 @@ func Try(ctx context.Context, env []string, path string, args ...string) (string
 	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // The caller's program.
 
 	command.Env = append(slices.Clone(env), onTrial+"=1")
-	command.Stdout, command.Stderr = &stdout, files.Limit(&stderr, trialStderrLimit)
+	command.Stdout, command.Stderr = &stdout, fileio.Limit(&stderr, trialStderrLimit)
 	command.WaitDelay = pipeDelay
 	process.Group(command)
 

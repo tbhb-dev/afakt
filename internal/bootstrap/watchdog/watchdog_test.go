@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const service = "--service=server"
@@ -395,7 +396,7 @@ func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, 
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // A folder.
 
 	err := os.Chmod(folder, 0o500) //nolint:gosec // As above.
-	if err != nil || files.Create(filepath.Join(folder, "probe")) == nil {
+	if err != nil || fileio.Create(filepath.Join(folder, "probe")) == nil {
 		t.Skipf("this user or system can still write to the folder: %v", err)
 	}
 
@@ -442,7 +443,7 @@ func TestOtherCheck(t *testing.T) {
 	old, young := filepath.Join(folder, ".new-1"), filepath.Join(folder, ".new-2")
 	past := time.Now().Add(-2 * time.Hour)
 
-	err := errors.Join(files.Create(old), files.Create(young), os.Chtimes(old, past, past))
+	err := errors.Join(fileio.Create(old), fileio.Create(young), os.Chtimes(old, past, past))
 	if err != nil {
 		t.Fatal(err)
 	}

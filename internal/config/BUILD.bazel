@@ -32,5 +32,6 @@ go_test(
     deps = [
         ":config",
         "//internal/driver/folders",
+        "//internal/support/folder",
     ],
 )

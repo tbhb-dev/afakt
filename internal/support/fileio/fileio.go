@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package files
+// Package fileio does with files what every host system does the same way.
+package fileio
 
 import (
 	"context"
@@ -11,32 +12,22 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 const private = 0o600
 
 const pollLock = 20 * time.Millisecond
 
-// ErrLocked reports a lock that someone else holds.
-var ErrLocked = errors.New("the file is locked")
-
-// Mode says whether a lock admits other holders.
-type Mode int
-
-// [Shared] locks coexist. An [Exclusive] lock is alone.
-const (
-	Shared Mode = iota
-	Exclusive
-)
-
-// Poll calls try until it returns something other than [ErrLocked], or until ctx
+// Poll calls try until it returns something other than [files.ErrLocked], or until ctx
 // ends. It calls try at least once. The drivers wait for a lock this way, because
 // nothing can cancel a wait inside the kernel.
 func Poll(ctx context.Context, try func() error) error {
 	// ast-grep-ignore: fault-handling-003 -- Waits for a held lock, until the caller's context ends.
 	for {
 		err := try()
-		if !errors.Is(err, ErrLocked) {
+		if !errors.Is(err, files.ErrLocked) {
 			return err
 		}
 
@@ -62,17 +53,6 @@ func Create(path string) error {
 	}
 
 	return wrap("create the lock", err)
-}
-
-// Place moves the file at from to the unused name to, on the same file system. It
-// returns [os.ErrExist] and keeps both files when to is taken.
-func Place(from, to string) error {
-	err := os.Link(from, to) // Unlike a rename, a link never replaces.
-	if err == nil {
-		err = os.Remove(from)
-	}
-
-	return wrap("place", err)
 }
 
 // Replace writes data to path. A reader sees the old file or the whole new one. On

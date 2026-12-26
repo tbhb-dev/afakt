@@ -19,9 +19,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -178,7 +178,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 		return nil, errFolder
 	}
 
-	owner, err := files.SocketOwner(s.path, host.Owner)
+	owner, err := fileio.SocketOwner(s.path, host.Owner)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):

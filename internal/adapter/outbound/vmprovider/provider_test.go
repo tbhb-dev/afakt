@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -71,7 +72,7 @@ func TestStartAdopts(t *testing.T) {
 	handle.dir, handle.done = t.TempDir(), make(chan struct{})
 	lock := filepath.Join(handle.dir, ownerLock)
 
-	err := errors.Join(writeBoot(handle.dir, plan), files.Create(lock))
+	err := errors.Join(writeBoot(handle.dir, plan), fileio.Create(lock))
 	if err != nil {
 		t.Fatal(err)
 	}

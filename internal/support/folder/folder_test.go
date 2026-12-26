@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package folders_test
+package folder_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 func TestLimitSocket(t *testing.T) {
@@ -18,14 +18,14 @@ func TestLimitSocket(t *testing.T) {
 	// The limit counts bytes, and this letter has two.
 	longest := strings.Repeat("s", 101) + "é"
 
-	err := folders.LimitSocket(longest, 103)
+	err := folder.LimitSocket(longest, 103)
 	if err != nil {
 		t.Fatalf("103 bytes: %v", err)
 	}
 
 	over := longest + "s"
 
-	err = folders.LimitSocket(over, 103)
+	err = folder.LimitSocket(over, 103)
 	if err == nil || !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("104 bytes: got %v, want os.ErrInvalid", err)
 

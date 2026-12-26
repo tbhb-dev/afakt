@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // lock is a flock on an open file. A child that inherits the file shares it.
@@ -32,7 +33,7 @@ func (FS) TryLock(path string, mode files.Mode) (files.Lock, error) {
 //
 //nolint:ireturn // As above.
 func (FS) WaitLock(ctx context.Context, path string, mode files.Mode) (files.Lock, error) {
-	return acquire(path, mode, func(try func() error) error { return files.Poll(ctx, try) })
+	return acquire(path, mode, func(try func() error) error { return fileio.Poll(ctx, try) })
 }
 
 //nolint:ireturn // As above.

@@ -13,6 +13,7 @@ go_library(
         "keychain_darwin.go",
         "keychain_other.go",
         "store.go",
+        "unavailable.go",
     ],
     cgo = True,
     clinkopts = select({
@@ -40,6 +41,7 @@ go_test(
         "keychain_darwin_test.go",
         "keychain_other_test.go",
         "store_test.go",
+        "unavailable_test.go",
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],

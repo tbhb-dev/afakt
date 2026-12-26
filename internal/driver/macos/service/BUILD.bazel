@@ -14,12 +14,12 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
-            "//internal/driver/files",
             "//internal/driver/service",
+            "//internal/support/fileio",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/driver/files",
             "//internal/driver/service",
+            "//internal/support/fileio",
         ],
         "//conditions:default": [],
     }),

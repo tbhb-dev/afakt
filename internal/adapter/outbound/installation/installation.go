@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -45,7 +46,7 @@ func New(folders programs.Folders, driver programs.Driver) Installation {
 func (i Installation) Lock(ctx context.Context, waiting func()) (func(), error) {
 	path := filepath.Join(i.Root, "lock")
 
-	err := errors.Join(host.New().MakePrivate(i.Root), files.Create(path))
+	err := errors.Join(host.New().MakePrivate(i.Root), fileio.Create(path))
 	if err != nil {
 		return nil, fmt.Errorf("prepare %q: %w", i.Root, err)
 	}

@@ -32,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -504,7 +505,7 @@ func (handle *guest) await(asked error) error {
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
 
-	err := files.Create(filepath.Join(dir, ownerLock))
+	err := fileio.Create(filepath.Join(dir, ownerLock))
 	if err != nil {
 		// Without the lock, only an empty folder is sure to be nobody's.
 		_ = os.Remove(dir)
@@ -826,7 +827,7 @@ func writeBoot(dir string, plan boot) error {
 		return errors.Join(err)
 	}
 
-	return errors.Join(files.Replace(filepath.Join(dir, "spec"), data))
+	return errors.Join(fileio.Replace(filepath.Join(dir, "spec"), data))
 }
 
 // A local supervisor outlives the invoking CLI and its output pipes.

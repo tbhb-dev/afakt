@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // The folders of version v1, before and after its cleanup.
@@ -201,7 +202,7 @@ func install(t *testing.T, root, name string) (string, string) {
 	folder := filepath.Join(root, name)
 	inUse := filepath.Join(folder, InUse)
 
-	err := errors.Join(os.MkdirAll(folder, 0o700), files.Create(inUse))
+	err := errors.Join(os.MkdirAll(folder, 0o700), fileio.Create(inUse))
 	if err != nil {
 		t.Fatal(err)
 	}

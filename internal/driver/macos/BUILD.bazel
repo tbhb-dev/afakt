@@ -8,7 +8,8 @@ repo_files()
 
 go_library(
     name = "macos",
-    srcs = ["signature.go"],
+    srcs = ["signature_darwin.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos",
+    target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
 )

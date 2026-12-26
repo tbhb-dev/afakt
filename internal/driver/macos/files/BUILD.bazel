@@ -20,10 +20,12 @@ go_library(
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/driver/files",
+            "//internal/support/fileio",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/driver/files",
+            "//internal/support/fileio",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],

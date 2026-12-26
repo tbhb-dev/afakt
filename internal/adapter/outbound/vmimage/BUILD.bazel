@@ -37,6 +37,7 @@ go_library(
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/support/faults",
+        "//internal/support/fileio",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",

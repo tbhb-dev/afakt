@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/folder"
 )
 
 var (
@@ -79,7 +80,7 @@ func (resolver) Resolve(_ folders.Lookup, assets string, _ bool) (folders.Folder
 func (resolver) Local(
 	_ context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
-	return folders.Own(lookup, assets), nil
+	return folder.Own(lookup, assets), nil
 }
 
 func loader(files []string, err error, relative bool) config.Loader {

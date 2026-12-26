@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -47,7 +47,7 @@ func (t Tool) Output(
 
 	var captured bytes.Buffer
 
-	cmd.Stdout = files.Limit(&captured, outputLimit+1)
+	cmd.Stdout = fileio.Limit(&captured, outputLimit+1)
 
 	err = start(ctx, cmd, home)
 	if err != nil {

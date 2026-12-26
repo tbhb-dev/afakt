@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -269,7 +270,7 @@ func checkOlder(t *testing.T, provider Provider) {
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
 	path := filepath.Join(dir, ownerLock)
-	createErr := files.Create(path)
+	createErr := fileio.Create(path)
 
 	lock, lockErr := host.New().TryLock(path, files.Exclusive)
 	if lockErr == nil {

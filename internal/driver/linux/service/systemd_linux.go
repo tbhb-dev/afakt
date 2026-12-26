@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 const (
@@ -64,7 +64,7 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 
 	err = os.MkdirAll(filepath.Dir(unit), private)
 	if err == nil {
-		err = errors.Join(files.Replace(unit, unitText), files.Replace(timer, timerText))
+		err = errors.Join(fileio.Replace(unit, unitText), fileio.Replace(timer, timerText))
 	}
 
 	if err != nil {

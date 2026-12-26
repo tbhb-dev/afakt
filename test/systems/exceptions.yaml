@@ -66,9 +66,6 @@ internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/cmd/af/af/af_test.go: asks if the host runs a shell script as Git
-internal/driver/macos/signature.go: calls a program of macOS, but builds everywhere
-internal/driver/secret/signature_darwin.go: picks a driver outside a host package
-internal/driver/secret/signature_other.go: picks a driver outside a host package
 internal/support/process/identity_darwin.go: identifies and ends processes
 internal/support/process/identity_linux.go: identifies and ends processes
 internal/support/process/identity_windows.go: identifies and ends processes

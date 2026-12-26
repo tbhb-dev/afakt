@@ -22,10 +22,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/app/update"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/support/fileio"
 )
 
 // VerifyFunc checks the signature of platform's bundle in release.
@@ -95,7 +95,7 @@ func (s stateFile) Save(record update.Record) error {
 	}
 
 	if err == nil {
-		err = files.Replace(s.path, data)
+		err = fileio.Replace(s.path, data)
 	}
 
 	return errors.Join(err)
