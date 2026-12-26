@@ -439,9 +439,10 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 		}
 
 		_, writeErr := file.WriteAt([]byte(originalWork), 0)
-		writeErr = errors.Join(writeErr, file.Close())
-		if writeErr != nil {
-			t.Fatal(writeErr)
+
+		err := errors.Join(writeErr, file.Close())
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 
