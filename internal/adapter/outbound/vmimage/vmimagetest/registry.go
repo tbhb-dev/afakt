@@ -6,12 +6,15 @@ package vmimagetest
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -50,10 +53,27 @@ func New(tb testing.TB) *Registry {
 
 	reg.content, reg.types, reg.tags = map[string][]byte{}, map[string]string{}, map[string]string{}
 	reg.refer = map[string][]ocispec.Descriptor{}
-	reg.server = httptest.NewTLSServer(&reg)
+	reg.server = httptest.NewUnstartedServer(&reg)
+	reg.server.Config.ConnContext = smallBuffer
+	reg.server.StartTLS()
 	tb.Cleanup(reg.server.Close)
 
 	return &reg
+}
+
+// smallBuffer keeps a large file from taking megabytes of the system's network
+// buffers. A Mac in CI ran out of them, and refused a write on another connection:
+// "no buffer space available".
+func smallBuffer(ctx context.Context, conn net.Conn) context.Context {
+	const size = 64 << 10
+
+	if secure, ok := conn.(*tls.Conn); ok {
+		if plain, ok := secure.NetConn().(*net.TCPConn); ok {
+			_ = plain.SetWriteBuffer(size)
+		}
+	}
+
+	return ctx
 }
 
 // Host is the registry part of a reference.
