@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -405,7 +406,14 @@ func mode(path string) string {
 func TestFrozenUpload(t *testing.T) {
 	t.Parallel()
 
-	var logs bytes.Buffer
+	folder := t.TempDir()
+
+	log, file, err := supervisor.NewModelLog(filepath.Join(folder, "model.log"))
+	if err != nil {
+		t.Errorf("make the log: %v", err)
+
+		return
+	}
 
 	link := modelLink(func(context.Context) (net.Conn, error) {
 		client, peer := net.Pipe()
@@ -416,7 +424,7 @@ func TestFrozenUpload(t *testing.T) {
 		go func() { _, _ = io.CopyN(io.Discard, peer, 8<<10) }()
 
 		return client, nil
-	}, "workload", "claude-code:one", faults.LogReporter{Log: limitedLogger(&logs, maxModelLog)})
+	}, "workload", "claude-code:one", faults.LogReporter{Log: log})
 
 	const streams = 16
 
@@ -429,10 +437,14 @@ func TestFrozenUpload(t *testing.T) {
 	}
 
 	requests.Wait()
+	requireOK(t, file.Close())
 
-	got := strings.Count(logs.String(), "fault=server-hangs")
-	if got != streams || strings.Contains(logs.String(), "private-model-input") {
-		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, &logs)
+	logs, err := fs.ReadFile(os.DirFS(folder), "model.log")
+	requireOK(t, err)
+
+	got := bytes.Count(logs, []byte("fault=server-hangs"))
+	if got != streams || bytes.Contains(logs, []byte("private-model-input")) {
+		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, logs)
 	}
 }
 

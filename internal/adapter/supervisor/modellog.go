@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package supervisor
 
 import (
 	"bytes"
@@ -14,15 +14,15 @@ import (
 
 const (
 	// maxModelLog is the most bytes in one workload's log of its connections. A guest
-	// that dials without end needs hours to fill it, because of maxLines.
+	// that dials without end needs hours to fill it, because its dials get only so many lines.
 	maxModelLog = 10 << 20
 	logMode     = 0o600
 	lastLine    = "level=WARN msg=\"the log is full, so it has no later lines\"\n"
 )
 
-// newModelLog makes the file for the log of a workload's modelDialer, and the logger
+// NewModelLog makes the file for the log of a guest's connections, and the logger
 // that writes to it. The file is new and only this user can open it.
-func newModelLog(path string) (*slog.Logger, io.Closer, error) {
+func NewModelLog(path string) (*slog.Logger, io.Closer, error) {
 	flags := os.O_CREATE | os.O_EXCL | os.O_WRONLY
 
 	file, err := os.OpenFile(path, flags, logMode) //nolint:gosec // The host chose the path.
