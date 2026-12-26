@@ -19,7 +19,7 @@ go_library(
         "doc.go",
         "driver.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vz",
+    importpath = "go.tbhb.dev/afakt/internal/driver/macos/vz",
     # The linter can't type-check the Objective-C dependency, so nogo alone
     # checks this package.
     tags = ["no-go-lint"],

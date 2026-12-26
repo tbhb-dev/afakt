@@ -80,11 +80,11 @@ sh_test(
     srcs = ["boot_test.sh"],
     args = [
         "$(location virtio-amd64/kernel)",
-        "$(rootpath //internal/adapter/outbound/vmsandbox/testdata/guestprobe)",
+        "$(rootpath //internal/driver/linux/vmsandbox/testdata/guestprobe)",
     ],
     data = [
         "virtio-amd64/kernel",
-        "//internal/adapter/outbound/vmsandbox/testdata/guestprobe",
+        "//internal/driver/linux/vmsandbox/testdata/guestprobe",
     ],
     tags = [
         "local",
