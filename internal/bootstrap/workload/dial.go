@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,9 +40,10 @@ var (
 )
 
 // ConnectPublic installs the default public egress dialer for a local workload.
-func ConnectPublic(config *supervisor.Config) {
+func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
 	var defaults egress.Config
 
+	defaults.Policy = egress.NewPolicy(nil, allowed...)
 	config.Dial = publicDial(egress.New(defaults).Dial)
 }
 
@@ -75,28 +78,31 @@ func publicDial(dial func(context.Context, string, uint16) (egress.Conn, error))
 
 // modelDialer connects a guest to its model proxy and delegates other targets.
 type modelDialer struct {
-	log *slog.Logger
-	// connect is the proxy's Connect. The proxy's places are all for the model,
-	// because no other dial gets this far.
-	connect func(ctx context.Context, name string, port uint16) (*llmproxy.Tunnel, error)
-	outside guestconn.Dial
+	log             *slog.Logger
+	connect         func(ctx context.Context, name string, port uint16) (*llmproxy.Tunnel, error)
+	outside         guestconn.Dial
+	localTokenHosts []string
 
 	mutex sync.Mutex
-	// Only dials to the model count in started, and they have their own lines, so
-	// that refused ones can use up neither.
+	// Dials to a proxy authority count in started and have their own lines.
 	started, modelLines, otherLines window
 }
 
-func newModelDialer(log *slog.Logger, proxy *llmproxy.Proxy) *modelDialer {
+func newModelDialer(
+	log *slog.Logger,
+	proxy *llmproxy.Proxy,
+	localTokenHosts ...string,
+) *modelDialer {
 	lines := window{limit: maxLines, period: linePeriod, passed: nil, missed: 0}
 
 	return &modelDialer{ //nolint:exhaustruct_v5 // The mutex starts unlocked.
-		log: log, connect: proxy.Connect, outside: nil, modelLines: lines, otherLines: lines,
+		log: log, connect: proxy.Connect, outside: nil, localTokenHosts: localTokenHosts,
+		modelLines: lines, otherLines: lines,
 		started: window{limit: maxNewModel, period: time.Second, passed: nil, missed: 0},
 	}
 }
 
-// Dial is a [guestconn.Dial]. It sends only the exact model authority to the proxy.
+// Dial is a [guestconn.Dial]. It sends exact proxy authorities to the proxy.
 //
 //nolint:ireturn // As guestconn.Dial.
 func (d *modelDialer) Dial(
@@ -104,10 +110,11 @@ func (d *modelDialer) Dial(
 ) (guestconn.Conn, error) {
 	var tunnel guestconn.Conn
 
-	model, err := name == llmproxy.Name && port == modelPort, llmproxy.ErrTarget
+	model, reserved := d.proxyTarget(name, port)
+	err := llmproxy.ErrTarget
 
 	switch {
-	case !model && d.outside != nil:
+	case !model && !reserved && d.outside != nil:
 		tunnel, err = d.outside(ctx, name, port)
 	case !model:
 	case !d.start():
@@ -125,6 +132,15 @@ func (d *modelDialer) Dial(
 	}
 
 	return tunnel, nil
+}
+
+func (d *modelDialer) proxyTarget(name string, port uint16) (bool, bool) {
+	model := port == modelPort &&
+		(name == llmproxy.Name || slices.Contains(d.localTokenHosts, name))
+	// The public dialer also folds case and removes one final dot.
+	reserved := slices.Contains(d.localTokenHosts, strings.TrimSuffix(strings.ToLower(name), "."))
+
+	return model, reserved
 }
 
 func (d *modelDialer) start() bool {

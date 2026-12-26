@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
+load("@afakt_rules_tokens//:defs.bzl", "radix_palettes", "tokens_css", "tokens_test", "tokens_values")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary", "js_test")
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -118,4 +120,70 @@ js_test(
         "//design:node_modules/colorjs.io",
     ],
     entry_point = "editor.test.mjs",
+)
+
+# The DTCG form of tokens.json, built into dtcg/ while equal_test compares it
+# with generate.mjs.
+SCALES = [
+    "slate",
+    "cyan",
+    "red",
+    "amber",
+    "blue",
+    "teal",
+    "iris",
+    "brown",
+    "grass",
+    "sky",
+    "indigo",
+    "violet",
+]
+
+radix_palettes(
+    name = "radix",
+    scales = SCALES,
+)
+
+DTCG = [
+    "base.tokens.json",
+    "dark.tokens.json",
+    "light.tokens.json",
+    "role.tokens.json",
+    "semantic.tokens.json",
+    ":radix",
+]
+
+tokens_css(
+    name = "dtcg_css",
+    srcs = DTCG,
+    out = "dtcg/tokens.css",
+    palette = "",
+    prefix = "afakt",
+    resolver = "tokens.resolver.json",
+)
+
+tokens_values(
+    name = "dtcg_values",
+    srcs = DTCG,
+    json = "dtcg/values.json",
+    mjs = "dtcg/values.mjs",
+    resolver = "tokens.resolver.json",
+)
+
+tokens_test(
+    name = "dtcg_test",
+    srcs = DTCG,
+    resolver = "tokens.resolver.json",
+)
+
+playwright_js_test(
+    name = "equal_test",
+    data = [
+        "tokens.css",
+        "values.json",
+        ":dtcg_css",
+        ":dtcg_values",
+        "//design:node_modules/playwright",
+    ],
+    entry_point = "equal.test.mjs",
 )

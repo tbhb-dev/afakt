@@ -8,7 +8,10 @@ repo_files()
 
 # The root package's go_fix_test loads the embed, and prune_bases_test checks the pins.
 exports_files(
-    ["images.txt"],
+    [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
     visibility = ["//:__pkg__"],
 )
 
@@ -22,7 +25,10 @@ go_library(
         "pinned.go",
         "progress.go",
     ],
-    embedsrcs = ["images.txt"],
+    embedsrcs = [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage",
     visibility = ["//:__subpackages__"],
     deps = [

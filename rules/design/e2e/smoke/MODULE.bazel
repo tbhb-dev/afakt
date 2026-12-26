@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Consumes elk_layout with no npm dependencies of its own."""
+
+module(name = "afakt_rules_design_smoke")
+
+bazel_dep(name = "afakt_rules")
+local_path_override(
+    module_name = "afakt_rules",
+    path = "../../..",
+)
+
+local_path_override(
+    module_name = "afakt_rules_python",
+    path = "../../../python",
+)
+
+bazel_dep(name = "afakt_rules_design")
+local_path_override(
+    module_name = "afakt_rules_design",
+    path = "../..",
+)
+
+local_path_override(
+    module_name = "afakt_rules_typescript",
+    path = "../../../typescript",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")

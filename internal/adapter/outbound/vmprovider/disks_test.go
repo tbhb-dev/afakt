@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -170,7 +171,7 @@ func TestFirstBootGate(t *testing.T) {
 
 	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
 	// The script runs again after a restart, and nobody can answer on a console.
-	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") ||
+	if err != nil || local != "panic=1"+supervisor.FirstBoot ||
 		!strings.Contains(local, "mkfs.ext4 -qF -J size=64 ") {
 		t.Fatal(err, local)
 	}

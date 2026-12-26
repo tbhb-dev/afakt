@@ -35,6 +35,7 @@ go_test(
     srcs = [
         "agent_test.go",
         "id_test.go",
+        "private_test.go",
         "privateimage_test.go",
         "spec_document_test.go",
         "state_internal_test.go",
@@ -45,4 +46,5 @@ go_test(
         "//:__pkg__",
         "//internal/domain:__pkg__",
     ],
+    deps = ["//vendor/pgregory.net/rapid"],
 )

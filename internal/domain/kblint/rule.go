@@ -6,8 +6,6 @@ package kblint
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"reflect"
@@ -31,7 +29,6 @@ const (
 	Error       Level = "error"
 	Advice      Level = "advice"
 	SchemaScope Scope = "schema"
-	BaseScope   Scope = "base"
 )
 
 // Rule describes a check and how to act on its findings.
@@ -39,9 +36,7 @@ type Rule struct {
 	Name              Name
 	Level             Level
 	Missing           bool
-	Types             []string
 	Summary, Why, Fix string
-	Replaces          []Name
 	Check             Check
 }
 
@@ -55,36 +50,25 @@ type (
 	PageCheck func(*kb.Page, Emit)
 	// CorpusCheck inspects a page in relation to its peers.
 	CorpusCheck func(*kb.Page, *kb.Corpus, Emit)
-	// FilesCheck inspects a page against repository paths.
-	FilesCheck func(*kb.Page, kb.Files, Emit)
-	// BaseCheck compares repository views.
-	BaseCheck func(now, base *kb.Corpus, emit Emit)
 )
 
 func (SchemaCheck) scope() Scope { return SchemaScope }
 func (PageCheck) scope() Scope   { return "page" }
 func (CorpusCheck) scope() Scope { return "corpus" }
-func (FilesCheck) scope() Scope  { return "files" }
-func (BaseCheck) scope() Scope   { return BaseScope }
 
 // Scope returns the kind of check.
 func (r Rule) Scope() Scope { return r.Check.scope() }
 
-// AppliesTo reports whether the rule includes the given page type.
-func (r Rule) AppliesTo(pageType string) bool {
-	return len(r.Types) == 0 || slices.Contains(r.Types, pageType)
-}
-
 // LevelOn accounts for unfinished pages when the rule detects missing content.
 func (r Rule) LevelOn(p *kb.Page) Level {
-	if r.Missing && p != nil && p.Status() == kb.WIP {
+	if r.Missing && p.Status() == kb.WIP {
 		return Advice
 	}
 
 	return r.Level
 }
 
-// Set keeps rules in name order and resolves their previous names.
+// Set keeps rules in name order.
 type Set struct {
 	rules  []Rule
 	byName map[Name]Rule
@@ -109,17 +93,11 @@ func NewSet(rules ...Rule) (*Set, error) {
 			)
 		}
 
-		for _, name := range append([]Name{rule.Name}, rule.Replaces...) {
-			if !ruleName.MatchString(string(name)) {
-				return nil, fmt.Errorf("%w: invalid name %q", ErrInvalidRule, name)
-			}
-
-			if _, exists := set.byName[name]; exists {
-				return nil, fmt.Errorf("%w: duplicate name %q", ErrInvalidRule, name)
-			}
-
-			set.byName[name] = rule
+		if _, exists := set.byName[rule.Name]; exists {
+			return nil, fmt.Errorf("%w: duplicate name %q", ErrInvalidRule, rule.Name)
 		}
+
+		set.byName[rule.Name] = rule
 	}
 
 	return set, nil
@@ -140,7 +118,7 @@ func validRule(rule Rule) bool {
 // All returns the rules in name order.
 func (s *Set) All() []Rule { return slices.Clone(s.rules) }
 
-// Get resolves a current or replaced name.
+// Get resolves a rule by name.
 func (s *Set) Get(name Name) (Rule, bool) {
 	rule, ok := s.byName[name]
 
@@ -177,20 +155,18 @@ type Emit func(Problem)
 type Finding struct {
 	Problem
 
-	Rule        Name
-	Level       Level
-	Fingerprint string
+	Rule  Name
+	Level Level
 }
 
 // Report summarizes one evaluation.
 type Report struct {
 	Findings []Finding
 	Pages    int
-	Skipped  []Scope
 }
 
-// Stamp orders findings and identifies repeated instances of the same problem.
-func Stamp(findings []Finding, corpus *kb.Corpus) {
+// Sort orders findings by page, position, rule, and evidence.
+func Sort(findings []Finding) {
 	slices.SortStableFunc(findings, func(left, right Finding) int {
 		return cmp.Or(
 			cmp.Compare(left.Page, right.Page),
@@ -202,22 +178,4 @@ func Stamp(findings []Finding, corpus *kb.Corpus) {
 			cmp.Compare(left.Message, right.Message),
 		)
 	})
-
-	seen := make(map[string]int)
-
-	for i := range findings {
-		finding := &findings[i]
-
-		identity := "path:" + finding.Page
-
-		page := corpus.At(finding.Page)
-		if page != nil && page.ID() != "" && len(corpus.WithID(page.ID())) == 1 {
-			identity = "id:" + page.ID()
-		}
-
-		key := fmt.Sprintf("%q/%q/%q/%q", finding.Rule, identity, finding.Key, finding.Got)
-		seen[key]++
-		digest := sha256.Sum256(fmt.Appendf(nil, "%s/%d", key, seen[key]))
-		finding.Fingerprint = hex.EncodeToString(digest[:16])
-	}
 }

@@ -29,7 +29,7 @@ tree_check_test(
         ":shared_cue_schema",
     ],
     min_files = 1,
-    output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\. Skipped base checks\.$",
+    output_guard = r"^0 errors and [0-9]+ advice on [0-9]+ pages?\. Checked [1-9][0-9]{2,} pages?\.$",
     tool = "//cmd/af",
     tool_args = [
         "kb",
@@ -425,8 +425,8 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/secretprovider/githubpackages:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
-    "//internal/adapter/outbound/vz:repo_files",
     "//internal/adapter/outbound/vz/boottest:repo_files",
+    "//internal/driver/macos/vz:repo_files",
     "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/adapter/supervisor:repo_files",
     "//internal/app/llmgateway:repo_files",

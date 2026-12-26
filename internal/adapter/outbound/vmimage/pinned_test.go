@@ -14,14 +14,15 @@ import (
 func TestPinned(t *testing.T) {
 	t.Parallel()
 
-	for _, arch := range []string{"amd64", "arm64"} {
+	// Each name gets its own repository, and never one whose name only ends alike.
+	for _, target := range []string{"amd64", "arm64", "hyperv-amd64"} {
 		want := regexp.MustCompile(
-			"^ghcr[.]io/tbhb-dev/afakt-vm-base-" + arch + "@sha256:[0-9a-f]{64}$",
+			"^ghcr[.]io/tbhb-dev/afakt-vm-base-" + target + "@sha256:[0-9a-f]{64}$",
 		)
 
-		got, err := vmimage.Pinned(arch)
+		got, err := vmimage.Pinned(target)
 		if err != nil || !want.MatchString(got) {
-			t.Errorf("%s: %q, %v", arch, got, err)
+			t.Errorf("%s: %q, %v", target, got, err)
 		}
 	}
 

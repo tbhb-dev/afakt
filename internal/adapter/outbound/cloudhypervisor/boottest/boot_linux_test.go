@@ -26,12 +26,12 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -242,13 +242,6 @@ func machine(
 	sparse(t, scratch, scratchSize)
 	sparse(t, work, workSize)
 
-	//nolint:gosec // A file in the test's own folder.
-	output, err := exec.CommandContext(t.Context(), "/usr/sbin/mkfs.ext4", "-qF", work).
-		CombinedOutput()
-	if err != nil {
-		t.Fatalf("mkfs.ext4: %s: %v", output, err)
-	}
-
 	info, err := os.Stat(base)
 	if err != nil || info == nil {
 		// A panic, because nilaway doesn't know that t.Fatal ends the test.
@@ -278,12 +271,12 @@ func machine(
 	return workload.Machine{
 		Kernel: filepath.Join(images.dir, "kernel"), Initrd: signed,
 		CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
-			info.Size(), scratchSize, workSize),
+			info.Size(), scratchSize, workSize) + supervisor.FirstBoot,
 		VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
 		Disks: []workload.Disk{
+			{Name: "work", Path: work, ReadOnly: false},
 			{Name: "base", Path: base, ReadOnly: true},
 			{Name: "scratch", Path: scratch, ReadOnly: false},
-			{Name: "work", Path: work, ReadOnly: false},
 			{Name: "image", Path: images.disk.Disk, ReadOnly: true},
 		},
 	}, config
@@ -493,7 +486,8 @@ func runAndShutdown(t *testing.T, images guestImages) {
 	}
 
 	began = time.Now()
-	output, code := connected.run(t, "abc", "sh", "-c", "id -u; uname -r; cat; exit 7")
+	output, code := connected.run(t, "abc", "sh", "-c",
+		"id -u; uname -r; cat >/workspace/probe && cat /workspace/probe; exit 7")
 
 	lines := strings.Split(output, "\n")
 	if code != 7 || len(lines) != 3 || lines[0] != "1000" ||

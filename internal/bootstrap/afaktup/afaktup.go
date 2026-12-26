@@ -90,9 +90,15 @@ func (s stateFile) Load() update.Record {
 
 func (s stateFile) Save(record update.Record) error {
 	data, err := json.Marshal(record)
+	if err == nil {
+		err = fileshost.New().MakePrivate(filepath.Dir(s.path))
+	}
 
-	return errors.Join(err, fileshost.New().MakePrivate(filepath.Dir(s.path)),
-		files.Replace(s.path, data))
+	if err == nil {
+		err = files.Replace(s.path, data)
+	}
+
+	return errors.Join(err)
 }
 
 type list struct {
@@ -100,6 +106,8 @@ type list struct {
 	inst   installation.Installation
 	notice func(string)
 }
+
+var errVersion = errors.New("invalid release version")
 
 //nolint:ireturn // As the port does.
 func (l list) Newest(ctx context.Context) (update.Release, error) {
@@ -121,8 +129,15 @@ func (l list) Newest(ctx context.Context) (update.Release, error) {
 	}
 
 	found, err := reader.Newest(ctx)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
 
-	return release{l, found}, errors.Join(err)
+	if !semver.IsValid(found.Version) {
+		return nil, fmt.Errorf("%w: %.100q", errVersion, found.Version)
+	}
+
+	return release{l, found}, nil
 }
 
 type release struct {
@@ -216,8 +231,8 @@ func (i installed) UseUpdater(ctx context.Context, version string) error {
 	return errors.Join(err)
 }
 
-func (i installed) LinkCommands() error {
-	err := i.Installation.LinkCommands()
+func (i installed) LinkCurrent() error {
+	err := i.Installation.LinkCurrent()
 
 	hidden := i.Hidden(os.Getenv("PATH"))
 	if err == nil && hidden != "" {
@@ -227,21 +242,14 @@ func (i installed) LinkCommands() error {
 	return errors.Join(err)
 }
 
-func (i installed) Current() (string, error) { return i.linked(installation.Current) }
+func (i installed) Current() (string, error) {
+	version, err := i.LinkedHere(installation.Current)
 
-func (i installed) Updater() (string, error) { return i.linked(installation.Updater) }
+	return version, errors.Join(err)
+}
 
-// linked returns nothing if link doesn't lead to its version in this installation, as
-// after a move of the home folder. The next install then repairs the link.
-func (i installed) linked(link string) (string, error) {
-	version, err := i.Linked(link)
-	// Without one of the two folders, they aren't the same.
-	target, _ := os.Stat(filepath.Join(i.Root, link))
-	folder, _ := os.Stat(i.Folder(version))
+func (i installed) Updater() (string, error) {
+	version, err := i.LinkedHere(installation.Updater)
 
-	if err != nil || !os.SameFile(target, folder) {
-		return "", errors.Join(err)
-	}
-
-	return version, nil
+	return version, errors.Join(err)
 }

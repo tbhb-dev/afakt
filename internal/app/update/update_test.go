@@ -7,10 +7,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"pgregory.net/rapid"
+
+	_ "time/tzdata" // Windows has no zone data of its own.
 
 	"go.tbhb.dev/afakt/internal/app/update"
 )
@@ -22,9 +25,9 @@ func succeeded(now time.Time) update.Record {
 
 // Whatever releases come, however runs fail, get interrupted or killed, and however
 // the clock jumps: a release that failed isn't tried again before its time, no other
-// one waits, no wait is longer than an hour, no link moves back, and only a missing
-// version is downloaded. With a run every 5 minutes that nothing stops, the work is
-// done within an hour.
+// one waits, no wait is longer than an hour, no link moves back, and no command is
+// added. An update downloads a version that's there only at its second try. With a
+// run every 5 minutes that nothing stops, the work is done within an hour.
 func TestUpdateRuns(t *testing.T) {
 	t.Parallel()
 
@@ -94,8 +97,8 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 
 	switch {
 	case host.current < before.current || host.updater < before.updater || host.busy ||
-		len(host.wrong) > 0 ||
-		before.Has(host.listed) && slices.Contains(host.calls, download):
+		host.added() ||
+		len(host.wrong) > 0 || worked && wrongDownload(host, &before, want):
 		run.Fatalf("%v: calls %q from %+v", err, host.calls, before)
 	case waiting || hit && how == interrupt:
 		if host.saved != before.saved ||
@@ -128,11 +131,25 @@ func step(run *rapid.T, host *host, want update.Record, how string) update.Recor
 	return want
 }
 
+// wrongDownload reports whether a run that worked checked a release that it
+// didn't need, or left out one that it did, or didn't download what passed.
+func wrongDownload(after, before *host, record update.Record) bool {
+	verified := slices.Contains(after.calls, verify)
+
+	return verified != downloads(before, record) ||
+		slices.Contains(after.calls, download) != (verified && after.failAt != verify)
+}
+
+func downloads(before *host, record update.Record) bool {
+	return !before.has(before.listed) || record.Release == before.listed && record.Failures == 1
+}
+
 func TestUpdateWaitsLongerEachTime(t *testing.T) {
 	t.Parallel()
 
 	host := newHost("v1", "v1")
 	host.failAt = download
+	host.now = host.now.In(time.FixedZone("EST", -5*60*60)) // The computer's, not UTC.
 
 	for _, minutes := range []int{10, 20, 40, 60, 60} {
 		_, failed := on(host).Update(t.Context())
@@ -140,8 +157,10 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 
 		// Only the list says whether there's a newer one.
 		_, early := on(host).Update(t.Context())
+		at := ", at " + host.saved.RetryAt.In(host.now.Location()).Format("15:04 MST")
+
 		if !errors.Is(failed, errFake) || !errors.Is(early, update.ErrWaiting) ||
-			slices.Contains(host.calls, verify) {
+			slices.Contains(host.calls, verify) || !strings.Contains(early.Error(), at) {
 			t.Fatalf("before %d minutes: %v, then %v, %q", minutes, failed, early, host.calls)
 		}
 
@@ -252,9 +271,11 @@ func TestUpdateAfterAStop(t *testing.T) {
 			RetryAt: host.now.Add(ahead),
 		}
 
-		// The version is there, so nothing gets verified or downloaded.
+		// Only the wrong clock case still needs work. Its second try repairs the version.
 		version, err := on(host).Update(t.Context())
-		if err != nil || version != newest || slices.Contains(host.calls, verify) ||
+
+		downloaded := slices.Contains(host.calls, download)
+		if err != nil || version != newest || downloaded != (current != newest) ||
 			host.saved != succeeded(host.now) {
 			t.Errorf("%s: %q, %v, %q, saved %+v", current, version, err, host.calls, host.saved)
 		}
@@ -262,7 +283,8 @@ func TestUpdateAfterAStop(t *testing.T) {
 }
 
 // Each link moves only forwards. Afterwards there's nothing left to update. Before
-// the first install, an update moves none.
+// the first install, an update moves none. It adds no command, whether a person
+// removed it or has a file of their own in its place.
 func TestUpdateMovesEachLink(t *testing.T) {
 	t.Parallel()
 
@@ -274,13 +296,96 @@ func TestUpdateMovesEachLink(t *testing.T) {
 	for _, test := range [][4]string{
 		{"v3", "v3", "v3", "v3"}, {"v1", "v3", newest, "v3"}, {"v3", "v1", "v3", newest},
 	} {
-		host := newHost(test[0], test[1])
-		version, err := on(host).Update(t.Context())
+		for _, foreign := range [][]string{nil, {"/bin/afakt"}} {
+			host := newHost(test[0], test[1]) // Without either command.
+			host.foreign = foreign
+			version, err := on(host).Update(t.Context())
 
-		status, checkErr := on(host).Check(t.Context())
-		if err != nil || version != test[2] || host.current != test[2] ||
-			host.updater != test[3] || checkErr != nil || status.Update {
-			t.Errorf("%q: %q, %v, then %+v, %v", test, version, err, status, checkErr)
+			status, checkErr := on(host).Check(t.Context())
+
+			links := [2]string{host.current, host.updater}
+			if err != nil || version != test[2] || links != [2]string{test[2], test[3]} ||
+				checkErr != nil || status.Update || host.added() {
+				t.Errorf("%q, %q: %q, %v, then %+v, %v, %q",
+					test, foreign, version, err, status, checkErr, host.calls)
+			}
+		}
+	}
+}
+
+func TestUpdateStopsWhenUpdaterCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v3", "v3")
+	host.failAt = updater
+
+	_, err := on(host).Update(t.Context())
+	if !errors.Is(err, errFake) || host.current != "v3" || host.updater != "v3" {
+		t.Fatalf("with an unreadable updater: %v, %+v", err, host)
+	}
+
+	for _, call := range []string{list, download, clean} {
+		if slices.Contains(host.calls, call) {
+			t.Fatalf("with an unreadable updater, the run continued to %s", call)
+		}
+	}
+
+	host.failAt, host.updater = "", ""
+
+	_, err = on(host).Update(t.Context())
+	if err != nil || host.current != "v3" || host.updater != newest ||
+		!slices.Contains(host.calls, download) {
+		t.Errorf("with a missing updater: %v, %+v", err, host)
+	}
+}
+
+func TestUpdateStopsWhenVersionCannotBeRead(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("v1", "v1")
+	host.failAt = "has"
+
+	_, err := on(host).Update(t.Context())
+	if !errors.Is(err, errFake) || host.current != "v1" || host.updater != "v1" ||
+		slices.Contains(host.calls, download) || slices.Contains(host.calls, clean) {
+		t.Errorf("with an unreadable version: %v, %+v", err, host)
+	}
+}
+
+// New York's clocks go back on this day, so 01:05 comes twice, an hour apart.
+func TestUpdateShowsRetryWaitAndZone(t *testing.T) {
+	t.Parallel()
+
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first := time.Date(2026, time.November, 1, 5, 5, 0, 0, time.UTC)
+	second := first.Add(time.Hour)
+
+	for _, test := range []struct {
+		retry time.Time
+		wait  time.Duration
+		want  string
+	}{
+		{first, 4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EDT"},
+		{second, 4*time.Minute + time.Second, "tries again in 5 minutes, at 01:05 EST"},
+		{second, time.Second, "tries again in 1 minute, at 01:05 EST"},
+	} {
+		host, retry := newHost("v1", "v1"), test.retry
+		host.now = retry.Add(-test.wait).In(zone)
+		host.saved = update.Record{
+			LastRun: retry.Add(-10 * time.Minute), Error: broken, Release: newest,
+			Failures: 1, RetryAt: retry,
+		}
+		before := host.saved
+
+		_, err := on(host).Update(t.Context())
+		if !errors.Is(err, update.ErrWaiting) || !strings.HasPrefix(err.Error(), test.want) ||
+			!strings.Contains(err.Error(), `"afaktup install" tries now`) ||
+			!strings.HasSuffix(err.Error(), broken) || host.saved != before {
+			t.Errorf("with %v left: %v, saved %+v", test.wait, err, host.saved)
 		}
 	}
 }

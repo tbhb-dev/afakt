@@ -4,16 +4,22 @@
 package afaktup_test
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
+	"go.tbhb.dev/afakt/internal/app/update"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
 )
@@ -21,8 +27,8 @@ import (
 // run checks a command of afaktup, with the releases of site and a home folder
 // that the caller has set. A failure writes want to standard error, and any other
 // exit status writes it to standard output. The other stream stays empty, apart from
-// what install tells a person. If not, the test ends, because each step builds on
-// the ones before. It returns what install tells a person, or otherwise what the
+// what install or update tells a person. If not, the test ends, because each step
+// builds on the ones before. It returns those messages, or otherwise what the
 // command wrote to the stream with want.
 func run(t *testing.T, site *releasetest.Site, code int, want string, args ...string) string {
 	t.Helper()
@@ -44,12 +50,19 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 		written, empty = empty, written
 	}
 
-	told := code == 0 && slices.Contains(args, "install") && stdout.String() == want
-	if got != code || !strings.Contains(written.String(), want) || empty.Len() != 0 && !told {
+	versionOnly := code == 0 &&
+		(slices.Contains(args, "install") || slices.Contains(args, "update"))
+	matches := strings.Contains(written.String(), want)
+
+	if versionOnly {
+		matches = stdout.String() == want
+	}
+
+	if got != code || !matches || empty.Len() != 0 && !versionOnly {
 		t.Fatalf("%q: exit %d, %q, %q; want %d, %q", args, got, &stdout, &stderr, code, want)
 	}
 
-	if told {
+	if versionOnly {
 		return stderr.String()
 	}
 
@@ -148,16 +161,64 @@ func TestCheck(t *testing.T) {
 
 	site.Publish(t, nil, true)
 	run(t, site, 1, "wrong signature", "check")
+
+	site.Version = "v999\ninvalid"
+	site.Publish(t, nil, false)
+	run(t, site, 1, `invalid release version: "v999\ninvalid"`, "install")
+
+	synctest.Test(t, commandEndsAtLimit)
+}
+
+type silentList struct{}
+
+func (silentList) RoundTrip(req *http.Request) (*http.Response, error) {
+	<-req.Context().Done()
+
+	return nil, errors.Join(req.Context().Err())
+}
+
+func commandEndsAtLimit(t *testing.T) {
+	t.Helper()
+
+	var options afaktup.Options
+
+	options.Source.List = "https://example.test"
+	options.Source.Root = afaktup.Root()
+	options.Source.Transport = silentList{}
+	options.Limit = time.Second
+	start := time.Now()
+
+	var stderr strings.Builder
+
+	code := afaktup.Main(t.Context(), options, []string{"check"}, io.Discard, &stderr)
+	said := stderr.String()
+
+	if elapsed := time.Since(start); elapsed != options.Limit || code != 1 ||
+		!strings.Contains(said, "afaktup stopped after ten minutes: ") ||
+		!strings.Contains(said, "context deadline exceeded") {
+		t.Fatalf("silent list: exit %d after %s, stderr %q", code, elapsed, said)
+	}
+
+	// A person who stops the command before the limit doesn't hear of it.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	time.AfterFunc(options.Limit/2, cancel)
+	stderr.Reset()
+
+	code = afaktup.Main(ctx, options, []string{"check"}, io.Discard, &stderr)
+	if code != 2 || strings.Contains(stderr.String(), "ten minutes") {
+		t.Fatalf("interrupted: exit %d, stderr %q", code, &stderr)
+	}
 }
 
 //nolint:paralleltest // It sets HOME.
-func TestInstall(t *testing.T) {
+func TestInstallAndUpdate(t *testing.T) {
 	site := releasetest.New(t)
 	home := emptyHome(t, site)
 	first := site.Publish(t, bundle(site.Next()), false).Version
 
 	folder, _ := installs(t, site, home, first)
-
 	// The same command repairs a program that's damaged, and one that's gone.
 	must(t, os.WriteFile(filepath.Join(folder, afakt), nil, 0o600),
 		os.Remove(filepath.Join(folder, "afakt-server")))
@@ -173,12 +234,56 @@ func TestInstall(t *testing.T) {
 		os.RemoveAll(command(moved, "")))
 	setHome(t, moved)
 
-	_, told := installs(t, site, moved, second)
+	folder, told := installs(t, site, moved, second)
 	for _, want := range []string{"downloading " + second, "warning: keep", "isn't on PATH"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("a person doesn't see %q: %q", want, told)
 		}
 	}
+
+	updates(t, site, folder)
+}
+
+func updates(t *testing.T, site *releasetest.Site, folder string) {
+	t.Helper()
+
+	root, err := os.OpenRoot(filepath.Dir(filepath.Dir(folder)))
+	must(t, err)
+	t.Cleanup(func() { must(t, root.Close()) })
+
+	record := filepath.Join("state", "last-run.json")
+	broken := site.Publish(t, bundle("another version"), false).Version
+
+	for _, data := range []string{"{", `{"release":"` + broken + `","failures":-1}`} {
+		must(t, root.WriteFile(record, []byte(data), 0o600))
+		run(t, site, 1, "it gives another version", "update")
+		run(t, site, 1, "tries again in", "update")
+	}
+
+	idle := site.Next()
+	files := bundle(idle)
+	files["afaktup"] = "#!/bin/sh\n"
+	site.Publish(t, files, false)
+	run(t, site, 1, "it didn't find and verify a release", "update")
+	run(t, site, 100, "afakt    "+idle+"\nafaktup  "+broken+"\n", "check", "--plain")
+
+	good := site.Publish(t, bundle(site.Next()), false).Version
+	run(t, site, 0, good+"\n", "update")
+	run(t, site, 0, "afaktup  "+good+"\n", "check", "--plain")
+
+	damaged := site.Publish(t, bundle(site.Next()), false).Version
+	must(t, root.Mkdir(filepath.Join("versions", damaged), 0o700))
+	run(t, site, 1, "afakt of "+damaged+": it's missing or can't run", "update")
+
+	var saved update.Record
+
+	data, err := root.ReadFile(record)
+	must(t, err, json.Unmarshal(data, &saved))
+	saved.RetryAt = saved.LastRun
+	data, err = json.Marshal(saved)
+	must(t, err, root.WriteFile(record, data, 0o600))
+	run(t, site, 0, damaged+"\n", "update")
+	run(t, site, 0, "afaktup  "+damaged+"\n", "check", "--plain")
 }
 
 // A release that can't be used leaves the afakt that works.

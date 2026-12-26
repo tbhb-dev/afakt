@@ -73,6 +73,9 @@ KNOWN_BUILDERS = {
         "./.github/actions/remote-cache",
         "bazel",
         "bazel-contrib/setup-bazel",
+        # Both helpers run bazel build --nobuild to fetch before builds.
+        "fetch-retry.ps1",
+        "fetch-retry.sh",
         "hang-watchdog.ps1",
         "keep-crash.sh",  # Builds nothing. It only saves logs of the runner.
     },
@@ -101,11 +104,11 @@ AGENT_JOB: dict[str, Any] = {
             "include": [
                 {
                     "runner": "ubuntu-26.04",
-                    "test": "//images/workload-alpine:version_amd64_test",
+                    "test": "//images/workload-agents:version_amd64_test",
                 },
                 {
                     "runner": "ubuntu-26.04-arm",
-                    "test": "//images/workload-alpine:version_arm64_v8_test",
+                    "test": "//images/workload-agents:version_arm64_v8_test",
                 },
             ]
         },
@@ -482,7 +485,7 @@ def check_agent_image(name: str, text: str) -> None:
             line = f"test: {entry['test']}\n"
             assert text.count(line) == 1
             text = text.replace(line, "")
-    assert "workload-alpine" not in text, name
+    assert "workload-agents" not in text, name
 
 
 def test_workflows_only_test_the_image_with_agents() -> None:
@@ -507,8 +510,8 @@ def test_workflows_only_test_the_image_with_agents() -> None:
         # Any other name of the image.
         ("version_amd64_test\n", "version_amd64_test_push\n"),
         ("version_amd64_test\n", "index\n"),
-        ("jobs:\n", "# ghcr.io/tbhb-dev/afakt-workload-alpine\njobs:\n"),
-        ("jobs:\n", "# //images/workload-alpine:version_amd64_test\njobs:\n"),
+        ("jobs:\n", "# ghcr.io/tbhb-dev/afakt-workload-agents\njobs:\n"),
+        ("jobs:\n", "# //images/workload-agents:version_amd64_test\njobs:\n"),
     ],
 )
 def test_more_than_the_two_tests_is_caught(old: str, new: str) -> None:
@@ -527,7 +530,7 @@ def test_another_workflow_cannot_name_the_image_with_agents() -> None:
     with pytest.raises(AssertionError):
         check_agent_image(
             "base-images.yml",
-            "run: bazel test //images/workload-alpine:version_amd64_test\n",
+            "run: bazel test //images/workload-agents:version_amd64_test\n",
         )
 
 

@@ -34,18 +34,27 @@ type Runner func(
 	context.Context, factory.LocalWorkloads, workload.LocalRun, io.Reader, io.Writer, io.Writer,
 ) error
 
-// NewCmdRun constructs the run command.
-func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
+// commandWithHelp returns a command that has the usage and help text of run.
+func commandWithHelp() *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]"
+	cmd.Use = "run [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... " +
+		"[--rm] [-i [-t]] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. " +
 		"With --image and without COMMAND, run the image's own command. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
+		"  afakt workload run --local --rm --image alpine/curl --allow-private 10.0.0.5:80 -- http://10.0.0.5\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version\n" +
 		"  afakt workload run --local --rm --image hello-world\n" +
 		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
 		"  afakt workload run --local -it --rm -- sh"
+
+	return cmd
+}
+
+// NewCmdRun constructs the run command.
+func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
+	cmd := commandWithHelp()
 	factory.RequireLocal(cmd)
 	profile := factory.AddLLMProfile(cmd)
 
@@ -55,6 +64,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	)
 
 	cmd.Flags().StringVar(&opts.Options.Image, "image", "", "Container image reference")
+	factory.AddAllowPrivate(cmd, &opts.Options.AllowPrivate)
 	cmd.Flags().BoolVar(&opts.Remove, "rm", false, "Delete the workload afterwards")
 	cmd.Flags().BoolVarP(
 		&opts.Streams.Input, "interactive", "i", false, "Pass standard input to the command",

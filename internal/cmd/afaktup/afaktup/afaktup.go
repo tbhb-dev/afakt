@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	_ "embed"
 
@@ -23,6 +24,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
+const commandLimit = 10 * time.Minute
+
 //go:embed 1.root.json
 var embeddedRoot []byte
 
@@ -33,10 +36,14 @@ func Root() []byte { return bytes.Clone(embeddedRoot) }
 type Options struct {
 	Version string
 	Source  afaktup.Source // The published releases, if it has no List.
+	Limit   time.Duration  // Ten minutes when zero.
 }
 
 // Main runs afaktup and returns its process status.
 func Main(ctx context.Context, options Options, args []string, stdout, stderr io.Writer) int {
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(options.Limit, commandLimit))
+	defer cancel()
+
 	var mode cmdutil.OutputMode
 
 	err := program.Hold(options.Version)
@@ -68,8 +75,22 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 
 			return updater.Install(ctx)
 		},
+		Update: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.Update(ctx)
+		},
 	})
 	cmd.SetArgs(append([]string{}, args...))
 
-	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, mode)
+	err = cmd.ExecuteContext(ctx)
+	// Only the limit ends ctx this way. After an interruption, it says canceled.
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
+	}
+
+	return cmdutil.Exit(err, stderr, mode)
 }
