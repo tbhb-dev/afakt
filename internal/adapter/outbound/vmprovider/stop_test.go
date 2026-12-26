@@ -34,11 +34,14 @@ func TestExitShutdownWait(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			tried, output := make(chan struct{}), make(chan struct{})
 			close(tried)
+
 			timer := time.AfterFunc(drain, func() { close(output) })
 			defer timer.Stop()
 
 			began, stopped := time.Now(), false
+
 			stopAfterExit(tried, nil, output, func() { stopped = true })
+
 			got, want := time.Since(began), min(drain, mainOutputLimit)
 			if !stopped || got != want {
 				t.Fatalf("stop called %t after %v, want %v", stopped, got, want)
