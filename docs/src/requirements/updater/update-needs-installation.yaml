@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01mar3f03gfz3bsj6r1wxq7z75
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: nobody has installed afakt for this account
+  system: updater
+  shall: end an update with an error that says how to install it
+x-afakt-reason: An update that installs programs by itself could do that for the wrong account.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  no-installation:
+    method: test
+    level: part
+    shows: An account without afakt runs `afaktup update`. The command fails before it asks for the list of releases, and the error has the command for an installation.

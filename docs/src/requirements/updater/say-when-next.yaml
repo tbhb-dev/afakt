@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01mar3f03ee4j9yvvcasx9339w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the updater waits after a failed update
+  when: a person or a service starts an update
+  system: updater
+  shall: say how long the wait still takes, when it ends, and how to update now
+x-afakt-reason: A time alone can be an hour off when clocks change. The remaining minutes are what a person at the computer looks for.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  during-the-wait:
+    method: test
+    level: part
+    shows: Five minutes after a failed update, a person runs `afaktup update`. It fails, and the error has the five minutes and the time with its zone. Beside them is the command that updates at once.
+  clocks-go-back:
+    method: test
+    level: part
+    shows: On the day when clocks go back, two waits end an hour apart. The errors have different times.

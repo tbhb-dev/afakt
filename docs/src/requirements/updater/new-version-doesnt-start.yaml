@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: One program of the new release ends with an error at its start. `afaktup install` fails and names it, and `afakt version` prints the old version.
+  wrong-version:
+    method: test
+    level: part
+    shows: The installation also fails if a program prints another version than its release has.
   missing-program:
     method: test
     level: part

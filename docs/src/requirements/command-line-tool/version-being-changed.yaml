@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01mar3f03qfpvtw92b8kjzxv28
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the updater is changing the version that a command belongs to
+  system: command-line tool
+  shall: fail before the command does anything, and say to run it again
+x-afakt-reason: A program with half of its files replaced could do anything.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  during-a-repair:
+    method: test
+    level: part
+    shows: While `afaktup install` repairs the installed version, a person runs `afakt workload list`. It fails with that message. After the repair, the same command works.
