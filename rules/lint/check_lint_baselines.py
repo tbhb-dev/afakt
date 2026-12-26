@@ -5,6 +5,7 @@
 """Reject growing lint allowances between the merge base and the PR head."""
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -12,7 +13,7 @@ import tokenize
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from lint.private.git_read import GitError, git_output
 from lint.private.instruction_budgets import check_instruction_budgets
@@ -26,7 +27,7 @@ GO_TOKEN = re.compile(
     r"""//[^\n]*|/\*[\s\S]*?\*/|`[^`]*`|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
 TOKEN = re.compile(
-    r"""//[^\n]*|/\*[\s\S]*?\*/|<!--[\s\S]*?-->|`(?:\\.|[^`\\])*`"""
+    r"""//([^\n]*)|/\*([\s\S]*?)\*/|<!--([\s\S]*?)-->|`(?:\\.|[^`\\])*`"""
     r"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
 )
 EXCLUDED_PATH = re.compile(
@@ -37,7 +38,8 @@ EXCLUDED_PATH = re.compile(
 MD_FENCE = re.compile(r"^[ \t]*(```|~~~)")
 MD_COMMENT = re.compile(r"<!--([\s\S]*?)-->|\{/\*([\s\S]*?)\*/\}")
 HASH_COMMENT = re.compile(
-    r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|((?:^|[ \t])#[^\n]*)"""
+    r"""(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(?:^|[ \t])#([^\n]*)""",
+    re.MULTILINE,
 )
 POINTER = re.compile(
     r"\b(?:(?:as|see|like)\s+(?:above|below)|same\s+(?:as|reason|here)|ditto|idem|likewise)\b",
@@ -45,51 +47,185 @@ POINTER = re.compile(
 )
 WORD = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
 C_EXT = re.compile(
-    r"\.(?:[jt]sx?|m[jt]s|c[jt]s|s?css|astro|c|cc|cpp|h|rs|java)$", re.IGNORECASE
+    r"\.(?:[jt]sx?|m[jt]s|c[jt]s|s?css|astro|jsonc|c|cc|cpp|h|rs|java)$", re.IGNORECASE
 )
 MD_EXT = re.compile(r"\.(?:mdx?|html?|xml)$", re.IGNORECASE)
 HASH_PATH = re.compile(
     r"(?:^|/)(?:BUILD(?:\.bazel)?|WORKSPACE|Makefile|Dockerfile)$"
-    r"|\.(?:sh|bash|zsh|bats|ya?ml|toml|bzl|ini|cfg|mk|bazelrc|env)$",
+    r"|\.(?:sh|bash|zsh|bats|ya?ml|toml|bzl|ini|cfg|mk|bazelrc|env)(?:\.tpl)?$",
     re.IGNORECASE,
 )
+
+
+# The same leading patterns drive the Git prefilter and the comment parser.
+# Keep them compatible with both Python regexes and POSIX ERE after conversion.
+class Directive(NamedTuple):
+    kind: str
+    start: str
+    rest: str = r"\b"
+    separator: str | None = r"\s*,\s*"
+    reason_above: bool = False
+
+
+RULE_ID = r"[\w@*][\w./@*-]*"
+COMMA_IDS = rf"{RULE_ID}(?:\s*,\s*{RULE_ID})*"
+BRACKETED = rf"(?!-)\b(?:\[\s*(?P<rules>{COMMA_IDS})?\s*\])?"
+AFTER_COLON = rf"\b(?::\s*(?P<rules>{COMMA_IDS}))?"
+AFTER_EQUALS = rf"\b(?:\s*=\s*(?P<rules>{COMMA_IDS}))?"
+AFTER_SPACE = rf"\b(?:\s+(?P<rules>{COMMA_IDS}))?"
+WORD_ID = r"[\w*][\w.*'-]*"
+RULE_WORDS = rf"\b(?:\s+(?P<rules>{WORD_ID}(?:[\s,]+{WORD_ID})*))?"
+YAML_RULES = r"\b(?:\s+(?P<rules>rule:[\w-]+(?:\s+rule:[\w-]+)*))?"
+WORD_IDS = r"[\s,]+"
+ALL_RULES = r"\b(?P<rules>)"
+CSPELL = r"(?:cspell|spell-?checker):\s*"
+SECURITY_ID = r"(?:[bg]\d{3}|[a-z]\w*_\w+|exec|trojansource)"
+COMMENT_START = r"(?:^[ \t]*\*?[ \t]*#?[ \t]*|(?:#|//)[ \t]*)"
+DIRECTIVES = (
+    Directive("nolint", "nolint", AFTER_COLON),
+    Directive("ast-grep-ignore", "ast-grep-ignore", AFTER_COLON),
+    Directive(
+        "noqa",
+        r"(?:(?:ruff|flake8):\s*)?noqa",
+        r"\b(?:\s*:\s*(?P<rules>(?:[a-z]+\d+|all)(?:\s*,\s*(?:[a-z]+\d+|all))*))?",
+    ),
+    Directive(
+        "nosec",
+        r"nosec|gosec:\s*disable",
+        rf"\b:?(?:\s*(?P<rules>{SECURITY_ID}(?:[\s,]+{SECURITY_ID})*))?",
+        WORD_IDS,
+    ),
+    Directive("type: ignore", r"type:\s*ignore", BRACKETED),
+    Directive("pyright: ignore", r"pyright:\s*ignore", BRACKETED),
+    Directive("pyrefly: ignore", r"pyrefly:\s*ignore", BRACKETED),
+    Directive(
+        "pyrefly: ignore-errors", r"(?:pyrefly|mypy):\s*ignore-errors", BRACKETED
+    ),
+    Directive("pyre-ignore", r"pyre-(?:ignore(?:-all-errors)?|fixme)", BRACKETED),
+    Directive("zizmor: ignore", r"zizmor:\s*ignore", BRACKETED),
+    Directive("ruff: ignore", r"ruff:\s*ignore", BRACKETED),
+    Directive("ruff: file-ignore", r"ruff:\s*file-ignore", BRACKETED),
+    Directive("ruff: disable", r"ruff:\s*disable", BRACKETED),
+    Directive("deptry: ignore", r"deptry:\s*ignore", BRACKETED),
+    Directive(
+        "pylint: disable", r"pylint:\s*(?:disable(?:-next)?|skip-file)", AFTER_EQUALS
+    ),
+    Directive("complexipy: ignore", r"complexipy:\s*ignore"),
+    Directive("ruff: fmt", r"fmt:\s*(?:off|skip)|yapf:\s*disable"),
+    Directive(
+        "shellcheck", r"shellcheck\s+", rf"[^#]*?\bdisable\s*=\s*(?P<rules>{COMMA_IDS})"
+    ),
+    Directive("eslint-disable", r"eslint-disable(?:-next-line|-line)?", AFTER_SPACE),
+    Directive(
+        "stylelint-disable", r"stylelint-disable(?:-next-line|-line)?", AFTER_SPACE
+    ),
+    Directive(
+        "biome-ignore",
+        r"biome-ignore(?:-all|-start)?",
+        r"(?!-)\b\s+(?P<rules>[^:]+):",
+        r"\s+",
+    ),
+    Directive("@ts-ignore", "@ts-ignore"),
+    Directive("@ts-expect-error", "@ts-expect-error"),
+    Directive("@ts-nocheck", "@ts-nocheck"),
+    Directive("knip annotation", r"@(?:public|beta|alias)"),
+    Directive("cspell:disable", CSPELL + r"disable(?:-next-line|-line)?"),
+    Directive(
+        "cspell:ignore",
+        CSPELL + "(?:ignore|words)",
+        RULE_WORDS,
+        WORD_IDS,
+        reason_above=True,
+    ),
+    Directive(
+        "cspell:ignoreRegExp",
+        CSPELL + "ignoreRegExp",
+        r"\b\s*(?P<rules>.+)",
+        None,
+        reason_above=True,
+    ),
+    Directive("cspell:enableCompoundWords", CSPELL + "enableCompoundWords"),
+    Directive("buildifier: disable", r"buildifier:\s*disable", AFTER_EQUALS),
+    Directive("vale off", r"vale\s+off", ALL_RULES, reason_above=True),
+    Directive(
+        "vale",
+        r"vale\s+",
+        r"(?P<rules>[\w.-]+(?:\[[^\]]+\])?)\s*=\s*no\b",
+        None,
+        reason_above=True,
+    ),
+    Directive("vale styles", r"vale\s+styles?\s*", r"=(?P<rules>)", reason_above=True),
+    Directive("token-check: allow", r"token-check:\s*allow"),
+    Directive("gitleaks: allow", r"gitleaks:\s*allow"),
+    Directive(
+        "rumdl-disable",
+        r"rumdl-disable(?:-next-line|-line|-file)?",
+        RULE_WORDS,
+        WORD_IDS,
+    ),
+    Directive(
+        "markdownlint-disable",
+        r"markdownlint-disable(?:-next-line|-line|-file)?",
+        RULE_WORDS,
+        WORD_IDS,
+    ),
+    Directive("prettier-ignore", "prettier-ignore", r"(?!-)\b"),
+    Directive(
+        "yamllint disable",
+        r"yamllint\s+disable(?:-line|-file)?",
+        YAML_RULES,
+        WORD_IDS,
+        reason_above=True,
+    ),
+    Directive(
+        "ryl disable",
+        r"ryl\s+disable(?:-line|-file)?",
+        YAML_RULES,
+        WORD_IDS,
+        reason_above=True,
+    ),
+    Directive("ryl format-disable", r"ryl\s+format-disable", reason_above=True),
+    Directive("ryl format-ignore", r"ryl\s+format-ignore", reason_above=True),
+    Directive(
+        "tombi",
+        r":?tombi:?\s+",
+        r"(?P<rules>(?:lint|format)(?:\.rules\.[\w-]+)?\.disabled)\s*=\s*true\b",
+        reason_above=True,
+    ),
+    Directive(
+        "tombi",
+        r":?tombi:?\s+",
+        r"(?P<rules>schema\.strict)\s*=\s*false\b",
+        reason_above=True,
+    ),
+    Directive(
+        "editorconfig-checker-disable",
+        r"editorconfig-checker-disable(?:-next-line|-line|-file)?",
+    ),
+)
+CONFIG_START = r"eslint\s+|(?:rumdl|markdownlint)-configure-file\s+"
+CONFIG_COMMENT = re.compile(rf"^\s*\*?\s*(?P<kind>{CONFIG_START})(?P<settings>[\s\S]+)")
+ESLINT_TOKEN = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|[\[\]{},]""")
+ESLINT_OFF = re.compile(
+    rf"""^\s*["']?({RULE_ID})["']?\s*:\s*(?:\[\s*)?(?:0\b|["']off["']|off\b)"""
+)
+DIRECTIVE_STARTS = "|".join(d.start for d in DIRECTIVES)
 GREP_PATTERN = (
-    r"nolint|ast-grep-ignore|noqa|type:[[:space:]]*ignore|pyright:[[:space:]]*ignore"
-    r"|shellcheck|eslint-disable|@ts-ignore|@ts-expect-error|stylelint-disable"
-    r"|vale[[:space:]]+off|vale[[:space:]]+[A-Za-z0-9._-]+[[:space:]]*=[[:space:]]*NO"
-    r"|token-check:[[:space:]]*allow|buildifier:[[:space:]]*disable"
-    r"|gitleaks:[[:space:]]*allow|rumdl-disable|markdownlint-disable"
-    r"|yamllint[[:space:]]+disable|ryl[[:space:]]+(format-)?(disable|ignore)"
-    r"|:?tombi|editorconfig-checker-disable"
+    (DIRECTIVE_STARTS + "|" + CONFIG_START)
+    .replace("(?:", "(")
+    .replace(r"\s", "[[:space:]]")
 )
-NO_RULE = re.compile(
-    r"(@ts-(?:ignore|expect-error)|token-check:\s*allow|gitleaks:\s*allow"
-    r"|ryl\s+format-(?:disable|ignore)|editorconfig-checker-disable(?:-next-line|-line|-file)?)\b(.*)",
-    re.IGNORECASE,
+DIRECTIVE_CANDIDATE = re.compile(DIRECTIVE_STARTS, re.IGNORECASE)
+DIRECTIVE_PATTERNS = tuple(
+    (d, re.compile(rf"{COMMENT_START}(?:{d.start}){d.rest}", re.IGNORECASE))
+    for d in DIRECTIVES
 )
-VALE_OFF = re.compile(r"vale\s+off\b(.*)", re.IGNORECASE)
-TOMBI = re.compile(
-    r":?tombi:?\s+(lint\.rules\.[\w-]+\.disabled|format\.disabled|schema\.strict)"
-    r"\s*=\s*(true|false)\b(.*)",
-    re.IGNORECASE,
-)
-_RULES = r"""
-,|(?P<k>nolint)(?=$|[\s:]|//)(?::\s*(?P<r>(?:\w|-(?!-))+(?:[\s,]+(?:\w|-(?!-))+)*))?(?P<t>.*)
-,|(?P<k>ast-grep-ignore)\b(?::\s*(?P<r>[\w.-]+(?:\s*,\s*[\w.-]+)*))?(?P<t>.*)
-,|(?P<k>(?:(?:ruff|flake8):\s*)?noqa)\b(?::\s*(?P<r>(?:[a-z]+\d+|all)(?:\s*,\s*(?:[a-z]+\d+|all))*))?(?P<t>.*)
-,|(?P<k>(?:type|pyright):\s*ignore)\b(?:\[\s*(?P<r>[^\]]*)\])?(?P<t>.*)
-,|(?P<k>shellcheck)\b[^\n]*?\bdisable=(?P<r>[\w,-]*)(?P<t>.*)
-,|(?P<k>(?:eslint|stylelint)-disable)(?:-next-line|-line)?\b(?:\s+(?P<r>[@\w][@\w/*-]*(?:\s*,\s*[@\w][@\w/*-]*)*))?(?P<t>.*)
-,|(?P<k>buildifier:\s*disable)\b(?:=\s*(?P<r>[\w-]+(?:\s*,\s*[\w-]+)*))?(?P<t>.*)
-,|(?P<k>vale)\s+(?P<r>[a-z0-9_.-]+)\s*=\s*no\b(?P<t>.*)
-ws|(?P<k>(?:rumdl|markdownlint)-disable)(?:-next-line|-line|-file)?\b(?:\s+(?P<r>(?:md\d+|[a-z][a-z0-9-]*)(?:[\s,]+(?:md\d+|[a-z][a-z0-9-]*))*))?(?P<t>.*)
-ws|(?P<k>(?:yamllint|ryl)\s+disable)(?:-line|-file)?\b(?:\s+(?P<r>(?:rule:)?[a-z][a-z0-9-]*(?:[\s,]+(?:rule:)?[a-z][a-z0-9-]*)*))?(?P<t>.*)
-"""
-DIRECTIVES = tuple(
-    (sep, re.compile(pat, re.IGNORECASE))
-    for ln in _RULES.strip().splitlines()
-    for sep, pat in (ln.split("|", 1),)
-)
+
+
+class Comment(NamedTuple):
+    line: int
+    body: str
+    standalone: bool = False
 
 
 class Suppression(NamedTuple):
@@ -106,22 +242,9 @@ def is_excluded(path: str) -> bool:
     return bool(EXCLUDED_PATH.search(path))
 
 
-def _sup(
-    where: tuple[str, int],
-    kind: str,
-    rules: tuple[str, ...],
-    tail: str,
-    *,
-    bare: bool = False,
-) -> Suppression:
-    first = re.sub(r"\s*(?:-->|\*/\}|\*/)\s*$", "", tail.split("\n", 1)[0]).strip()
-    reason = re.sub(r"^(?:--|//|#|:|-\s+)\s*", "", first).strip()
-    return Suppression(*where, kind, rules, bare, reason, len(rules) or 1)
-
-
-def classify_go_source(text: str) -> tuple[str, list[tuple[int, str]]] | None:
+def classify_go_source(text: str) -> tuple[str, list[Comment]] | None:
     code: list[str] = []
-    comments: list[tuple[int, str]] = []
+    comments: list[Comment] = []
     end = 0
     for token in GO_TOKEN.finditer(text):
         start, value = token.start(), token[0]
@@ -135,103 +258,210 @@ def classify_go_source(text: str) -> tuple[str, list[tuple[int, str]]] | None:
                 and not any(part.strip() for part in code)
             ):
                 return None
-            comments.append((line, value[2:]))
+            comments.append(Comment(line, value[2:], _own_line(text, start, end)))
         elif value.startswith("/*"):
             code.append("\n" * value.count("\n"))
-            comments.append((line, value[2:-2]))
+            comments.append(Comment(line, value[2:-2], _own_line(text, start, end)))
         else:
             code.append(value)
     code.append(text[end:])
     return "".join(code), comments
 
 
-def _extract_comments(path: str, content: bytes) -> list[tuple[int, str]]:
+def _own_line(text: str, start: int, end: int) -> bool:
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    after = text[end : None if line_end == -1 else line_end]
+    return not text[line_start:start].strip() and not after.strip()
+
+
+def _python_comments(content: bytes) -> list[Comment]:
+    data = BytesIO(content.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+    try:
+        return [
+            Comment(t.start[0], t.string[1:], not t.line[: t.start[1]].strip())
+            for t in tokenize.tokenize(data.readline)
+            if t.type == tokenize.COMMENT
+        ]
+    except tokenize.TokenError, IndentationError, UnicodeDecodeError:
+        return []
+
+
+def _without_fences(text: str) -> str:
+    kept: list[str] = []
+    fence: str | None = None
+    for line in text.split("\n"):
+        if match := MD_FENCE.match(line):
+            fence = None if fence == match[1] else (fence or match[1])
+            kept.append("")
+        else:
+            kept.append("" if fence else line)
+    return "\n".join(kept)
+
+
+def _matched_comments(text: str, pattern: re.Pattern[str]) -> list[Comment]:
+    return [
+        Comment(text.count("\n", 0, m.start()) + 1, body, _own_line(text, *m.span()))
+        for m in pattern.finditer(text)
+        if (body := next((part for part in m.groups() if part is not None), None))
+        is not None
+    ]
+
+
+def _extract_comments(path: str, content: bytes) -> list[Comment]:
     text = content.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
     lower = path.lower()
-    if not lower.endswith(".go") and any(
-        GENERATED_HEADER.search(ln)
-        for ln in text.split("\n", GEN_SCAN_LINES)[:GEN_SCAN_LINES]
+    if lower.endswith(".go"):
+        go = classify_go_source(text)
+        return [] if go is None else go[1]
+    if any(
+        GENERATED_HEADER.search(line)
+        for line in text.split("\n", GEN_SCAN_LINES)[:GEN_SCAN_LINES]
     ):
         return []
-    comments: list[tuple[int, str]] = []
-    if lower.endswith(".go"):
-        c = classify_go_source(text)
-        comments = [] if c is None else c[1]
-    elif lower.endswith(".py"):
-        try:
-            data = BytesIO(content.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
-            comments = [
-                (t.start[0], t.string[1:])
-                for t in tokenize.tokenize(data.readline)
-                if t.type == tokenize.COMMENT
-            ]
-        except tokenize.TokenError, IndentationError, UnicodeDecodeError:
-            comments = []
-    elif MD_EXT.search(path):
-        kept: list[str] = []
-        fence: str | None = None
-        for ln in text.split("\n"):
-            if lower.endswith((".md", ".mdx")) and (m := MD_FENCE.match(ln)):
-                fence = None if fence == m[1] else (fence or m[1])
-                kept.append("")
-            else:
-                kept.append("" if fence else ln)
-        joined = "\n".join(kept)
-        comments = [
-            (joined.count("\n", 0, m.start()) + 1, m[1] or m[2])
-            for m in MD_COMMENT.finditer(joined)
-        ]
-    elif C_EXT.search(path):
-        for m in TOKEN.finditer(text):
-            v = m[0]
-            if v.startswith(("//", "/*", "<!--")):
-                body = (
-                    v[2:]
-                    if v.startswith("//")
-                    else v[4:-3]
-                    if v.startswith("<!--")
-                    else v[2:-2]
-                )
-                comments.append((text.count("\n", 0, m.start()) + 1, body))
-    elif HASH_PATH.search(path) or text.startswith("#!"):
-        comments = [
-            (n, m[1].lstrip()[1:])
-            for n, ln in enumerate(text.split("\n"), 1)
-            for m in HASH_COMMENT.finditer(ln)
-            if m[1]
-        ]
-    return comments
-
-
-def _parse_comment(path: str, line: int, body: str) -> Suppression | None:
-    stripped, where = body.split("\n", 1)[0].strip(), (path, line)
-    if m := TOMBI.match(stripped):
-        key, val = m[1].lower(), m[2].lower()
-        disables = (key.endswith(".disabled") and val == "true") or (
-            key == "schema.strict" and val == "false"
+    if lower.endswith((".py", ".pyi")):
+        return _python_comments(content)
+    if MD_EXT.search(path):
+        return _matched_comments(
+            _without_fences(text) if lower.endswith((".md", ".mdx")) else text,
+            MD_COMMENT,
         )
-        return _sup(where, "tombi", (key,), m[3]) if disables else None
-    if m := VALE_OFF.match(stripped):
-        return _sup(where, "vale off", (), m[1], bare=True)
-    if m := NO_RULE.match(stripped):
-        return _sup(where, re.sub(r"\s+", " ", m[1].lower()), (), m[2])
-    for sep, pattern in DIRECTIVES:
-        if m := pattern.match(stripped):
-            kind = re.sub(r"\s+", " ", m["k"].lower())
-            kind = "noqa" if kind.endswith("noqa") else kind
-            raw = m["r"] or ""
-            parts = re.split(r"[\s,]+", raw.strip()) if sep == "ws" else raw.split(",")
-            rules = tuple(
-                sorted(
-                    {
-                        p.strip().lower().removeprefix("rule:")
-                        for p in parts
-                        if p.strip()
-                    }
-                )
+    if C_EXT.search(path):
+        return _matched_comments(text, TOKEN)
+    return (
+        _matched_comments(text, HASH_COMMENT)
+        if HASH_PATH.search(path) or text.startswith("#!")
+        else []
+    )
+
+
+def _directive_matches(line: str) -> list[tuple[re.Match[str], Directive]]:
+    if not DIRECTIVE_CANDIDATE.search(line):
+        return []
+    return sorted(
+        (
+            (match, d)
+            for d, pattern in DIRECTIVE_PATTERNS
+            for match in pattern.finditer(line)
+        ),
+        key=lambda pair: pair[0].start(),
+    )
+
+
+def _parse_line(path: str, number: int, line: str, above: str) -> list[Suppression]:
+    matches = _directive_matches(line)
+    boundaries = [match.start() for match, _ in matches] + [len(line)]
+    return [
+        _suppression((path, number), directive, match, line[match.end() : end], above)
+        for (match, directive), end in zip(matches, boundaries[1:], strict=True)
+    ]
+
+
+def _suppression(
+    where: tuple[str, int],
+    directive: Directive,
+    match: re.Match[str],
+    tail: str,
+    above: str,
+) -> Suppression:
+    raw = match.groupdict().get("rules") or ""
+    parts = re.split(directive.separator, raw) if directive.separator else [raw]
+    rules = tuple(
+        sorted(
+            {
+                part.strip().lower().removeprefix("rule:")
+                for part in parts
+                if part.strip()
+            }
+        )
+    )
+    reason = (
+        above
+        if directive.reason_above
+        else re.sub(r"^(?:--|//|#|:|;|-\s+)\s*", "", tail.strip())
+    )
+    return Suppression(
+        *where,
+        directive.kind,
+        rules,
+        "rules" in match.re.groupindex and not rules,
+        reason,
+        len(rules) or 1,
+    )
+
+
+def _eslint_sections(settings: str) -> list[str]:
+    sections: list[str] = []
+    start = depth = 0
+    for token in ESLINT_TOKEN.finditer(settings):
+        match token[0]:
+            case "[" | "{":
+                depth += 1
+            case "]" | "}":
+                depth -= 1
+            case "," if depth == 0:
+                sections.append(settings[start : token.start()])
+                start = token.end()
+    return [*sections, settings[start:]]
+
+
+def _disabled_rules(kind: str, settings: str) -> tuple[str, ...]:
+    if kind == "eslint":
+        return tuple(
+            sorted(
+                {
+                    match[1]
+                    for section in _eslint_sections(settings)
+                    if (match := ESLINT_OFF.match(section))
+                }
             )
-            return _sup(where, kind, rules, m["t"], bare=not rules)
-    return None
+        )
+    try:
+        value: object = json.loads(settings)
+    except ValueError:
+        return ()
+    if not isinstance(value, dict):
+        return ()
+    return tuple(
+        sorted(
+            key.lower()
+            for key, setting in cast("dict[str, object]", value).items()
+            if setting is False
+        )
+    )
+
+
+def _scan_file(path: str, content: bytes) -> list[Suppression]:
+    items: list[Suppression] = []
+    reasons: dict[int, str] = {}
+    for comment in _extract_comments(path, content):
+        if config := CONFIG_COMMENT.match(comment.body):
+            kind = config["kind"].strip()
+            if rules := _disabled_rules(kind, config["settings"]):
+                above = reasons.get(comment.line - 1, "")
+                number = comment.line + comment.body.count(
+                    "\n", 0, config.start("kind")
+                )
+                items.append(
+                    Suppression(
+                        path,
+                        number,
+                        kind,
+                        rules,
+                        bare=False,
+                        reason=above,
+                        count=len(rules),
+                    )
+                )
+            continue
+        lines = comment.body.split("\n")
+        for offset, body in enumerate(lines):
+            number = comment.line + offset
+            found = _parse_line(path, number, body, reasons.get(number - 1, ""))
+            items.extend(found)
+            if not found and comment.standalone and len(lines) == 1:
+                reasons[number] = body.strip()
+    return items
 
 
 def _batch_read(root: Path, revision: str, paths: list[str]) -> dict[str, bytes]:
@@ -283,8 +513,7 @@ def scan_suppressions(root: Path, revision: str) -> list[Suppression]:
     return [
         s
         for path, data in _batch_read(root, revision, paths).items()
-        for ln, body in _extract_comments(path, data)
-        if (s := _parse_comment(path, ln, body))
+        for s in _scan_file(path, data)
     ]
 
 

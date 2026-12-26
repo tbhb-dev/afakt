@@ -48,9 +48,25 @@ def assert_helpful(errors: list[str]) -> None:
     [
         ("a.go", f"//nolint:gosec,mnd // {GOOD_REASON}\n", 2, False),
         ("a.go", f"// ast-grep-ignore: r-1 -- {GOOD_REASON}\n", 1, False),
+        ("a.go", f"// #nosec G204 G304 -- {GOOD_REASON}\n", 2, False),
+        ("a.go", f"//gosec:disable G204 -- {GOOD_REASON}\n", 1, False),
         ("a.py", f"x = 1  # noqa: S603, S607  # {GOOD_REASON}\n", 2, False),
+        ("a.py", f"x = 1  #nosec B603, B607  # {GOOD_REASON}\n", 2, False),
+        ("a.py", f"x = 1  # nosec: assert_used  # {GOOD_REASON}\n", 1, False),
         ("a.py", f"x = 1  # type: ignore[arg-type]  # {GOOD_REASON}\n", 1, False),
         ("a.py", f"x = 1  # pyright: ignore[reportAny]  # {GOOD_REASON}\n", 1, False),
+        ("a.py", "# pyrefly: ignore[bad-call, bad-return]\n", 2, False),
+        ("a.py", "# pyrefly: ignore-errors[bad-return]\n", 1, False),
+        ("a.py", "# pyre-ignore[bad-return]\n", 1, False),
+        ("a.py", "# ruff: disable[S404, S603]\n", 2, False),
+        ("a.py", "# ruff: file-ignore[S404]\n", 1, False),
+        ("a.py", "# ruff: ignore[S404]\n", 1, False),
+        ("a.py", "import a  # deptry: ignore[DEP001,DEP003]\n", 2, False),
+        ("a.py", "# pylint: disable-next=no-member,unused-import\n", 2, False),
+        ("a.py", "# pylint: skip-file\n", 1, True),
+        ("a.py", "# complexipy: ignore\n", 1, False),
+        ("a.py", "# fmt: off\n", 1, False),
+        ("a.py", "# yapf: disable\n", 1, False),
         ("a.sh", f"# shellcheck disable=SC2016  # {GOOD_REASON}\n", 1, False),
         (
             "a.ts",
@@ -60,6 +76,26 @@ def assert_helpful(errors: list[str]) -> None:
         ),
         ("a.ts", f"// @ts-ignore {GOOD_REASON}\n", 1, False),
         ("a.ts", f"// @ts-expect-error {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"// @ts-nocheck {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"/** @alias {GOOD_REASON} */\n", 1, False),
+        ("a.ts", f"// biome-ignore lint/style/useConst: {GOOD_REASON}\n", 1, False),
+        (
+            "a.ts",
+            "// biome-ignore-all lint/style/useConst: owned elsewhere\n",
+            1,
+            False,
+        ),
+        (
+            "a.ts",
+            "// biome-ignore-start lint/style/useConst: owned elsewhere\n",
+            1,
+            False,
+        ),
+        ("a.ts", "// cSpell:disable-next-line\n", 1, False),
+        ("a.md", "<!-- spell-checker:disable -->\n", 1, False),
+        ("a.md", "<!-- cspell:ignore usefulword anotherword -->\n", 2, False),
+        ("a.py", "# cspell:ignoreRegExp /prefix_.*/\n", 1, False),
+        ("a.py", "# cspell:enableCompoundWords\n", 1, False),
         (
             "a.css",
             f"/* stylelint-disable-next-line color-hex -- {GOOD_REASON} */\n",
@@ -68,6 +104,8 @@ def assert_helpful(errors: list[str]) -> None:
         ),
         ("a.md", f"<!-- vale off -- {GOOD_REASON} -->\n", 1, True),
         ("a.md", f"<!-- vale Google.Quotes = NO -- {GOOD_REASON} -->\n", 1, False),
+        ("a.md", '<!-- vale Google.Quotes["test"] = NO -->\n', 1, False),
+        ("a.md", "<!-- vale styles = Google -->\n", 1, True),
         ("a.css", f"/* token-check: allow {GOOD_REASON} */\n", 1, False),
         (
             "BUILD.bazel",
@@ -83,14 +121,17 @@ def assert_helpful(errors: list[str]) -> None:
             False,
         ),
         ("a.md", f"<!-- markdownlint-disable MD013 -- {GOOD_REASON} -->\n", 1, False),
+        ("a.md", "<!-- prettier-ignore -->\n", 1, False),
         (
             "a.yml",
             f"# yamllint disable-line rule:line-length  # {GOOD_REASON}\n",
             1,
             False,
         ),
-        ("a.yml", f"# ryl disable-line line-length  # {GOOD_REASON}\n", 1, False),
-        ("a.yml", f"# ryl format-ignore  # {GOOD_REASON}\n", 1, False),
+        ("a.yml", "# ryl disable-line rule:line-length\n", 1, False),
+        ("a.yml", "# ryl format-ignore\n", 1, False),
+        ("a.yml", "# ryl format-disable\n", 1, False),
+        ("a.yml", "on: push  # zizmor: ignore[audit-one, audit-two]\n", 2, False),
         ("a.toml", f"#:tombi schema.strict = false  # {GOOD_REASON}\n", 1, False),
         (
             "a.toml",
@@ -99,6 +140,7 @@ def assert_helpful(errors: list[str]) -> None:
             False,
         ),
         ("a.toml", f"# tombi: format.disabled = true  # {GOOD_REASON}\n", 1, False),
+        ("a.toml", "#:tombi lint.disabled = true\n", 1, False),
         ("a.sh", f"# editorconfig-checker-disable-line  # {GOOD_REASON}\n", 1, False),
     ],
 )
@@ -140,6 +182,82 @@ def test_bare_directive_fails_even_with_one_out(
     errors = check(repo, base, commit(repo))
     assert_helpful(errors)
     assert "missing linter name" in "\n".join(errors)
+
+
+def test_all_directives_in_comments_count(repo: Path) -> None:
+    write(repo, "a.py", "import a  # nosec B404  # noqa: S404\n")
+    write(repo, "b.py", f"import b  # {GOOD_REASON}  # noqa: S404\n")
+    write(repo, "a.ts", f"/*\n * eslint-disable no-console -- {GOOD_REASON}\n */\n")
+    write(repo, "b.ts", "// biome-ignore-end lint/style/useConst: end of range\n")
+    items = scan_suppressions(repo, commit(repo))
+    assert [(s.path, s.line, s.kind, s.rules, s.reason) for s in items] == [
+        ("a.py", 1, "nosec", ("b404",), ""),
+        ("a.py", 1, "noqa", ("s404",), ""),
+        ("a.ts", 2, "eslint-disable", ("no-console",), GOOD_REASON),
+        ("b.py", 1, "noqa", ("s404",), ""),
+    ]
+
+
+def test_second_directive_grows_total(repo: Path) -> None:
+    original = f"import a  # nosec B404 -- {GOOD_REASON}"
+    write(repo, "a.py", f"{original}\n")
+    base = commit(repo)
+    write(
+        repo, "a.py", f"{original} # noqa: S404 # fixed command takes no user input\n"
+    )
+    errors = check(repo, base, commit(repo))
+    assert errors[:2] == [
+        "suppressions grew from 1 to 2 (one in, one out)",
+        "new: a.py:1 noqa",
+    ]
+
+
+def test_inline_rule_configuration(repo: Path) -> None:
+    write(
+        repo,
+        "a.ts",
+        f"// {GOOD_REASON}\n"
+        '/* eslint no-console: "off",\n'
+        "   eqeqeq: 0, max-lines: [2, {max: 200}] */\n",
+    )
+    write(
+        repo,
+        "a.md",
+        "<!-- rumdl-configure-file\n"
+        '{"MD007": false, "MD012": true, "MD013": {"code_blocks": false}}\n'
+        "-->\n",
+    )
+    items = scan_suppressions(repo, commit(repo))
+    assert [(s.path, s.line, s.rules, s.reason) for s in items] == [
+        ("a.md", 1, ("md007",), ""),
+        ("a.ts", 2, ("eqeqeq", "no-console"), GOOD_REASON),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "reason_comment", "directive"),
+    [
+        ("a.md", "<!-- {} -->", "<!-- vale Google.Quotes = NO -->"),
+        ("a.mdx", "{{/* {} */}}", "{/* vale Google.Quotes = NO */}"),
+        ("a.yml", "# {}", "key: value  # yamllint disable-line rule:line-length"),
+        ("a.yaml", "# {}", "# ryl disable-line rule:line-length"),
+        ("a.yaml", "# {}", "# ryl format-ignore"),
+        ("a.toml", "# {}", "#:tombi format.disabled = true"),
+        ("a.sh", "# {}", "# cspell:ignore validword"),
+    ],
+)
+def test_reason_on_previous_line(
+    repo: Path, path: str, reason_comment: str, directive: str
+) -> None:
+    write(repo, "old.go", "package p //nolint:errcheck // old\n")
+    base = commit(repo)
+    (repo / "old.go").unlink()
+    reason = reason_comment.format(GOOD_REASON)
+    for prefix in ("", f"{reason}\n\n", f"key: value  {reason}\n"):
+        write(repo, path, f"{prefix}{directive}\n")
+        assert "reason has 0 words" in "\n".join(check(repo, base, commit(repo)))
+    write(repo, path, f"{reason}\n{directive}\n")
+    assert check(repo, base, commit(repo)) == []
 
 
 def test_move_and_one_in_one_out_pass_without_factory(repo: Path) -> None:
