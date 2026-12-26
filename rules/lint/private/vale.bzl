@@ -41,8 +41,8 @@ def vale_test(
 
     Every alert at the config's `MinAlertLevel` or above fails, a warning too.
 
-    Vale reads up to four files at a time. Give a test for a large tree the
-    tag `cpu:4`, so that Bazel reserves the processors for it.
+    The runner limits Vale to two processors. Give a test for a large tree the
+    tag `cpu:2`, so that Bazel reserves the processors for it.
 
     The shared public vocabulary is added alongside the project vocabularies
     in the scratch tree. Accepted entries also accept a possessive suffix.
