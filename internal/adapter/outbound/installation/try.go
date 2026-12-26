@@ -54,8 +54,9 @@ func (i Installation) TryPrograms(ctx context.Context, version string) error {
 }
 
 // programs returns the file names of the programs of afakt in version, apart from
-// afaktup. A release of afakt names each of them afakt or afakt-something. It fails without the two that nobody can work without, so an empty version
-// doesn't pass.
+// afaktup. A release of afakt names each of them afakt or afakt-something. It
+// fails without the two that nobody can work without, so an empty version doesn't
+// pass.
 func (i Installation) programs(version string) ([]string, error) {
 	entries, err := os.ReadDir(i.Folder(version))
 	if err != nil {

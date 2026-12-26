@@ -76,61 +76,19 @@ func TestLocalRun(t *testing.T) {
 
 // unpackBundle packs the real programs and hypervisor as a release does, and
 // returns the folder that afaktup would install them in. What the test doesn't
-// run stands in for itself.
+// run stands in as an empty file.
 func unpackBundle(t *testing.T, dir string) string {
 	t.Helper()
 
-	binaries, license := filepath.Join(dir, "out"), filepath.Join(dir, "LICENSE")
-	files := map[string]string{license: ""}
+	stage(t, dir)
 
-	for _, platform := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
-		suffix := ""
-		if platform == "windows_amd64" {
-			suffix = ".exe"
-		}
-
-		for _, program := range []string{
-			"afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup",
-		} {
-			files[filepath.Join(binaries, program, program+"-"+platform+suffix)] = ""
-		}
+	code, stdout, stderr := execute(t, os.Getenv("BUNDLE_PACKER"), os.Environ(),
+		filepath.Join(dir, "out"), filepath.Join(dir, "LICENSE"), dir)
+	if code != 0 {
+		t.Fatalf("pack: status %d\n%s%s", code, stdout, stderr)
 	}
 
-	for _, text := range []string{"Apache-2.0", "BSD-3-Clause", "COPYRIGHT"} {
-		files[filepath.Join(binaries, "cloud-hypervisor", "cloud-hypervisor-LICENSE-"+text)] = ""
-	}
-
-	files[filepath.Join(binaries, "afakt", "afakt-linux_amd64")] = os.Getenv("AFAKT_TEST_CLI")
-	files[filepath.Join(binaries, "afakt-workload", "afakt-workload-linux_amd64")] =
-		os.Getenv("AFAKT_TEST_SUPERVISOR")
-	files[filepath.Join(binaries, "cloud-hypervisor", "cloud-hypervisor-linux_amd64")] =
-		os.Getenv("AFAKT_TEST_HYPERVISOR")
-
-	for path, source := range files {
-		var (
-			data []byte
-			err  error
-		)
-
-		if source != "" {
-			data, err = os.ReadFile(filepath.Clean(source))
-		}
-
-		err = errors.Join(err, os.MkdirAll(filepath.Dir(path), 0o700),
-			os.WriteFile(path, data, 0o600))
-		if err != nil {
-			t.Fatalf("stage %s: %v", path, err)
-		}
-	}
-
-	//nolint:gosec // The packer that Bazel built, on the test's own files.
-	out, err := exec.CommandContext(t.Context(), os.Getenv("BUNDLE_PACKER"),
-		binaries, license, dir).CombinedOutput()
-	if err != nil {
-		t.Fatalf("pack: %v\n%s", err, out)
-	}
-
-	archive, err := os.Open(filepath.Join(dir, "afakt-linux_amd64.tar.gz"))
+	archive, err := os.OpenInRoot(dir, "afakt-linux_amd64.tar.gz")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,24 +104,97 @@ func unpackBundle(t *testing.T, dir string) string {
 	return installed
 }
 
-func refused(t *testing.T, cli string, env []string, want string, args ...string) {
+// stage lays out what the packer takes: each platform's programs as the release
+// builds them, and the hypervisor with its texts.
+func stage(t *testing.T, dir string) {
+	t.Helper()
+
+	files := map[string]string{"LICENSE": ""}
+
+	for _, platform := range []string{"linux_amd64", "linux_arm64", "darwin_arm64"} {
+		for _, program := range programs() {
+			files["out/"+program+"/"+program+"-"+platform] = ""
+		}
+	}
+
+	for _, program := range programs() {
+		files["out/"+program+"/"+program+"-windows_amd64.exe"] = ""
+	}
+
+	const hypervisor = "out/cloud-hypervisor/cloud-hypervisor-"
+	for _, text := range []string{"Apache-2.0", "BSD-3-Clause", "COPYRIGHT"} {
+		files[hypervisor+"LICENSE-"+text] = ""
+	}
+
+	files["out/afakt/afakt-linux_amd64"] = os.Getenv("AFAKT_TEST_CLI")
+	files["out/afakt-workload/afakt-workload-linux_amd64"] = os.Getenv("AFAKT_TEST_SUPERVISOR")
+	files[hypervisor+"linux_amd64"] = os.Getenv("AFAKT_TEST_HYPERVISOR")
+
+	err := os.MkdirAll(dir, 0o700)
+
+	root, rootErr := os.OpenRoot(dir)
+
+	err = errors.Join(err, rootErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+
+	for name, source := range files {
+		var data []byte
+
+		if source != "" {
+			//nolint:gosec // Bazel passes a trusted runfile to the test.
+			data, err = os.ReadFile(source)
+		}
+
+		err = errors.Join(err, root.MkdirAll(filepath.Dir(name), 0o700),
+			root.WriteFile(name, data, 0o600))
+		if err != nil {
+			t.Fatalf("stage %s: %v", name, err)
+		}
+	}
+}
+
+func programs() []string {
+	return []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload", "afaktup"}
+}
+
+// execute runs a program that Bazel built, for two minutes at most.
+func execute(t *testing.T, path string, env []string, args ...string) (int, string, string) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 
 	//nolint:gosec // The test runs its staged Bazel binary.
-	cmd := exec.CommandContext(ctx, cli, append([]string{"workload"}, args...)...)
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = env
 	cmd.WaitDelay = time.Second
 
-	out, err := cmd.CombinedOutput()
-	if err == nil || ctx.Err() != nil || !strings.Contains(string(out), want) {
-		t.Fatalf("afakt workload %q: %v, context %v, want %q in\n%s",
-			args, err, ctx.Err(), want, out)
+	var stdout, stderr bytes.Buffer
+
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+
+	code := cmd.ProcessState.ExitCode()
+	if ctx.Err() != nil || (code == 0 && err != nil) {
+		t.Fatalf("%s %q: %v, context %v\n%s", path, args, err, ctx.Err(), &stderr)
 	}
 
-	t.Logf("afakt workload %q: %v\n%s", args, err, out)
+	return code, stdout.String(), stderr.String()
+}
+
+func refused(t *testing.T, cli string, env []string, want string, args ...string) {
+	t.Helper()
+
+	code, stdout, stderr := execute(t, cli, env, append([]string{"workload"}, args...)...)
+	if code == 0 || !strings.Contains(stderr, want) {
+		t.Fatalf("afakt workload %q: status %d, stdout %q, want %q in\n%s",
+			args, code, stdout, want, stderr)
+	}
+
+	t.Logf("afakt workload %q: status %d\n%s", args, code, stderr)
 }
 
 func logWorkloads(t *testing.T, dir string) {
@@ -206,22 +237,8 @@ func noEntries(t *testing.T, dir string) {
 func run(t *testing.T, cli string, env []string, status int, stdout string, args ...string) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	defer cancel()
-
-	//nolint:gosec // The test runs its staged Bazel binary.
-	cmd := exec.CommandContext(ctx, cli, append([]string{"workload"}, args...)...)
-	cmd.Env = env
-	cmd.WaitDelay = time.Second
-
-	var log bytes.Buffer
-
-	cmd.Stderr = &log
-	out, err := cmd.Output()
-
-	code := cmd.ProcessState.ExitCode()
-	if ctx.Err() != nil || code != status || (status == 0 && err != nil) || string(out) != stdout {
-		t.Fatalf("afakt workload %q: status %d, stdout %q, error %v, context %v\nstderr:\n%s",
-			args, code, out, err, ctx.Err(), &log)
+	code, out, log := execute(t, cli, env, append([]string{"workload"}, args...)...)
+	if code != status || out != stdout {
+		t.Fatalf("afakt workload %q: status %d, stdout %q\nstderr:\n%s", args, code, out, log)
 	}
 }

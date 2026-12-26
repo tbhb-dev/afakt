@@ -18,6 +18,9 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
+// answersV1 is the script of a program that gives its version.
+const answersV1 = "echo v1"
+
 // A script stands for a program, so that no test starts a copy of itself.
 type script struct {
 	body string
@@ -61,15 +64,15 @@ func TestTryPrograms(t *testing.T) {
 		t.Skip("a shell script is no program here")
 	}
 
-	works, missing := script{"echo v1", programMode}, script{"", 0}
+	works, missing := script{answersV1, programMode}, script{"", 0}
 	foreign := script{"echo cloud-hypervisor v55.0", programMode}
 
 	for name, test := range map[string]struct {
 		change map[string]script
 		want   string
 	}{
-		"complete": {nil, ""},
-		"one more": {map[string]script{more: {`[ "$*" = --version ] && echo v1`, programMode}}, ""},
+		"complete":      {nil, ""},
+		"one more":      {map[string]script{more: {`[ "$*" = --version ] && echo v1`, programMode}}, ""},
 		"a foreign one": {map[string]script{"cloud-hypervisor": foreign}, ""},
 		"one more with a wrong answer": {
 			map[string]script{more: {"echo v2", programMode}},
@@ -106,79 +109,109 @@ func TestTryPrograms(t *testing.T) {
 		}
 	}
 
-	t.Run("drawn sets", tryDrawnPrograms)
+	t.Run("drawn sets", func(t *testing.T) {
+		t.Parallel()
+		tryDrawnPrograms(t, []string{
+			afakt, workload, more, updater, "cloud-hypervisor", "not-" + afakt,
+		})
+	})
 }
 
+// The states of a program in a drawn version. Each but absent is also the name of
+// its script.
+const (
+	absent, fine, wrong = "absent", "works", "wrong"
+	broken, noExecute   = "broken", "no execute bit"
+)
+
 // Whatever a version holds, its trial fails exactly if a program of afakt is wrong
-// or a needed one is missing, and it never blames another program.
+// or a needed one is missing, and it never blames another program. The first two
+// names are the needed ones, and the first starts the name of each of afakt's.
 //
 // Run a failed case again with the seed from its output:
 //
 //	bazelisk test //internal/adapter/outbound/installation:installation_test \
 //	  --test_arg=-rapid.seed=SEED
-func tryDrawnPrograms(t *testing.T) {
+func tryDrawnPrograms(t *testing.T, names []string) {
 	t.Helper()
 
-	// The scripts are written once and then linked, because Linux can refuse to
-	// run a file that was just written.
-	const missing, works = "missing", "works"
-
-	written := t.TempDir()
-
-	syscall.ForkLock.RLock()
-
-	for state, script := range map[string]script{
-		works:              {"echo v1", programMode},
-		"wrong":            {"echo cloud-hypervisor v55.0", programMode},
-		"broken":           {"exit 3", programMode},
-		"can't be started": {"echo v1", fileMode},
-	} {
-		script.write(t, filepath.Join(written, state))
-	}
-
-	syscall.ForkLock.RUnlock()
-
-	states := rapid.SampledFrom([]string{works, works, works, missing, "wrong", "broken", "can't be started"})
+	written := scripts(t)
 	inst := install(t)
-	folder := inst.Folder("v1")
 
 	rapid.Check(t, func(run *rapid.T) {
-		err := errors.Join(os.RemoveAll(folder), os.MkdirAll(folder, folderMode))
-		culprits := []string{}
-
-		for _, name := range []string{
-			"afakt", "afakt-workload", "afakt-server", updater, "cloud-hypervisor", "not-afakt",
-		} {
-			state := states.Draw(run, name)
-			if state != missing {
-				err = errors.Join(err,
-					os.Link(filepath.Join(written, state), filepath.Join(folder, name)))
-			}
-
-			needed := name == "afakt" || name == "afakt-workload"
-			absent := state == missing || state == "can't be started"
-			ours := strings.HasPrefix(name, "afakt") && name != updater
-
-			if needed && absent || ours && !absent && state != works {
-				culprits = append(culprits, name)
-			}
-		}
-
-		if err != nil {
-			run.Fatal(err)
-		}
-
-		err = inst.TryPrograms(run.Context(), "v1")
+		culprits := draw(run, written, inst.Folder("v1"), names)
+		err := inst.TryPrograms(run.Context(), "v1")
 
 		blamed := ""
 		if err != nil {
 			blamed, _, _ = strings.Cut(err.Error(), " of v1: ")
 		}
 
-		if (err == nil) != (len(culprits) == 0) || err != nil && !slices.Contains(culprits, blamed) {
+		wrongly := err != nil && !slices.Contains(culprits, blamed)
+		if (err == nil) != (len(culprits) == 0) || wrongly {
 			run.Fatalf("culprits %v, but %v", culprits, err)
 		}
 	})
+}
+
+// draw fills folder with the scripts of drawn states, and returns the names whose
+// programs have to fail the trial.
+func draw(run *rapid.T, written, folder string, names []string) []string {
+	states := rapid.SampledFrom([]string{
+		fine, fine, fine, absent, wrong, broken, noExecute,
+	})
+	err := errors.Join(os.RemoveAll(folder), os.MkdirAll(folder, folderMode))
+	culprits := []string{}
+
+	for index, name := range names {
+		state := states.Draw(run, name)
+		if state != absent {
+			err = errors.Join(err,
+				os.Link(filepath.Join(written, state), filepath.Join(folder, name)))
+		}
+
+		ours := strings.HasPrefix(name, names[0]) && name != updater
+		if refuses(state, index < 2, ours) {
+			culprits = append(culprits, name)
+		}
+	}
+
+	if err != nil {
+		run.Fatal(err)
+	}
+
+	return culprits
+}
+
+// scripts writes the script of each state once, for hard links, because Linux can
+// refuse to run a file that was just written.
+func scripts(t *testing.T) string {
+	t.Helper()
+
+	folder := t.TempDir()
+
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
+	for state, script := range map[string]script{
+		fine:      {answersV1, programMode},
+		wrong:     {"echo cloud-hypervisor v55.0", programMode},
+		broken:    {"exit 3", programMode},
+		noExecute: {answersV1, fileMode},
+	} {
+		script.write(t, filepath.Join(folder, state))
+	}
+
+	return folder
+}
+
+// refuses reports whether this program alone has to fail the trial of its version.
+func refuses(state string, needed, ours bool) bool {
+	if state == absent || state == noExecute {
+		return needed
+	}
+
+	return ours && state != fine
 }
 
 func TestTryProgramsWithoutVersion(t *testing.T) {
