@@ -37,6 +37,7 @@ import (
 	if status == "retired" {
 		"x-afakt-rules"?:         error("a retired file has no rules in force")
 		"x-afakt-retired-rules"!: _
+		"x-afakt-exceptions"?:    error("a retired file has no exceptions")
 	}
 	if status != "retired" {
 		"x-afakt-rules"!: _

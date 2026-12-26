@@ -32,6 +32,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | `sigstore` | The project behind it | Publishes the keys for checking who signed an image |
 | Model provider | Anthropic or OpenAI | Answers model requests |
 | Servers on the internet | Anyone | Answer the programs in the guest |
+| Telemetry collector | Whoever the user chose | Only if the user sets an address for it: receives records of the calls to the registry |
 
 The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display. Its connections to the internet start in the supervisor.
 
@@ -43,7 +44,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | L2 Data operations | The workspace disk and the scratch disk |
 | L3 Agent frameworks | None from afakt. The user can start an agent in the guest |
 | L4 Deployment infrastructure | `afakt`, the supervisor, `afakt-server`, Apple's virtual machine process, the guest, and the images |
-| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones |
+| L5 Evaluation and observability | A supervisor log for each workload. It goes away with the workload, except for the logs of the last 5 failed starts. An LLM profile also adds a connection log and a line in the server log for each model request. `delete` keeps the connection log. When the logs of deleted workloads exceed 1 GB in total, the next launch with an LLM profile removes the oldest ones. `afakt` can also send records of its calls to the registry to a collector |
 | L6 Security and compliance | The control key, the key of each boot, the image digests, the signature on the private image, and the model credential and the packages token in the user's keychain |
 | L7 Agent ecosystem | The user |
 
@@ -61,6 +62,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | `afakt-server` to the registry | HTTPS to `ghcr.io`, with the packages token |
 | `afakt-server` to GitHub's API | HTTPS to `api.github.com`, with the packages token |
 | `afakt-server` to `sigstore` | HTTPS, without a sign-in |
+| `afakt` to the telemetry collector | gRPC to the user's address, encrypted with `https`. It doesn't exist without that address |
 
 ## Critical paths
 

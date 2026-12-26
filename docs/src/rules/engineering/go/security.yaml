@@ -127,14 +127,17 @@ x-afakt-rules:
         shows: Code that compares a presented secret with a stored one hashes both with `SHA-256` and compares the digests, or calls a constant-time function such as `subtle.ConstantTimeCompare`, and never uses `==`, `!=`, or `bytes.Equal` on the raw secret values.
   go-security-014:
     level: must
-    rule: "Set `Cache-Control: no-store` on each HTTP response that contains data a caller had to authenticate to read. See [`internal/adapter/inbound/httpapi/secrets.go`](../../../../../internal/adapter/inbound/httpapi/secrets.go)."
+    rule: "Set `Cache-Control: no-store` on HTTP responses afakt writes with data the caller had to authenticate to read. Relay the model provider's answer to the harness with its original headers except `Connection`, `Keep-Alive`, `Transfer-Encoding`, and `Upgrade`."
     reason: No shared cache keeps a protected response for another caller.
     verification:
       - method: test
         program: //internal/adapter/inbound/httpapi:httpapi_test
         shows: "`TestImagePullAnswers`, `TestLLMProfileAnswers`, `TestLLMProfileChanges`, and `TestNewSecretAnswers` confirm that responses from `secretRoutes` include `Cache-Control: no-store`."
       - method: inspection
-        shows: "Each handler that serves data requiring authentication sets `Cache-Control: no-store` before writing the response header."
+        shows: "Each handler that writes its own response with data the caller had to authenticate to read sets `Cache-Control: no-store` before sending the headers."
+      - method: test
+        program: //internal/bootstrap/server:server_test
+        shows: "`TestCompressedAnswers` confirms that the harness receives the provider's `Content-Encoding` header and compressed body."
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
 x-afakt-relations:

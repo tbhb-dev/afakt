@@ -26,8 +26,10 @@ design_project(
         "//design:node_modules/react",
         "//design:node_modules/remark-gfm",
         "//design:node_modules/storybook",
-        "//design:test_support",
         "//design/packages/tokens",
-        "//design/packages/ui",
+        "//design/packages/ui/Base:styles",
+        "//design/packages/ui/Controls:styles",
+        "//design/packages/ui/Designed:styles",
+        "//design/packages/ui/Disabled:styles",
     ],
 )

@@ -399,12 +399,13 @@ func TestCreateCommand(t *testing.T) {
 			code:       1,
 		},
 		{
-			args:       []string{"run", localFlag},
-			command:    nil,
-			id:         "",
-			output:     "",
-			diagnostic: "error: usage: give a command, and put -- before it\n",
-			code:       125,
+			args:    []string{"run", localFlag},
+			command: nil,
+			id:      "",
+			output:  "",
+			diagnostic: "error: usage: give a command after --, " +
+				"or name an image with --image to run its own command\n",
+			code: 125,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {

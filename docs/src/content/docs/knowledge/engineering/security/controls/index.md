@@ -80,6 +80,14 @@ These apply to `create --repo`.
 | [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-mac.md) | Yes |
 | [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
 
+## Telemetry
+
+This applies only if the user sets an address for a collector.
+
+| ID | Control | Satisfies | Mitigates | Tested |
+| --- | --- | --- | --- | --- |
+| [C19](telemetry-off-by-default.md) | Telemetry off by default | None | [R13](../threats/telemetry-read-by-others.md) | In part |
+
 ## Inside the guest
 
 These settings slow an attacker down. A guest's root can undo them, so no guarantee rests on them.

@@ -43,6 +43,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/domain/kblint",
         "go.tbhb.dev/afakt/internal/domain/kblint/rules",
         "go.tbhb.dev/afakt/internal/domain/kbquery",
+        "go.tbhb.dev/afakt/internal/domain/typeid",
         "go.yaml.in/yaml/v3",
         "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",

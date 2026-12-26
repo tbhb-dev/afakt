@@ -21,7 +21,9 @@ import (
 )
 
 var (
-	errCommand = errors.New("give a command, and put -- before it")
+	errCommand = errors.New(
+		"give a command after --, or name an image with --image to run its own command",
+	)
 	errImage   = errors.New("--image needs a value")
 	errNoInput = errors.New("-t needs -i too: give -it")
 	errNoTTY   = errors.New("-t needs a terminal on standard input: in a script, leave -t out")
@@ -36,12 +38,14 @@ type Runner func(
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "run [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... " +
-		"[--rm] [-i [-t]] -- COMMAND [ARG...]"
+		"[--rm] [-i [-t]] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
-	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
+	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. " +
+		"With --image and without COMMAND, run the image's own command. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
 		"  afakt workload run --local --rm --image alpine/curl --allow-private 10.0.0.5:80 -- http://10.0.0.5\n" +
 		"  afakt workload run --local --rm --image debian:stable -- apt --version\n" +
+		"  afakt workload run --local --rm --image hello-world\n" +
 		"  echo hi | afakt workload run --local -i --rm -- cat\n" +
 		"  afakt workload run --local -it --rm -- sh"
 	factory.RequireLocal(cmd)
@@ -109,7 +113,7 @@ func checkFlags(
 	case err == nil && command.Flags().Changed("image") &&
 		strings.TrimSpace(opts.Options.Image) == "":
 		err = cmdutil.FlagErrorFunc(command, errImage)
-	case len(args) == 0 || command.ArgsLenAtDash() != 0:
+	case err == nil && badCommand(command, args):
 		err = cmdutil.FlagErrorFunc(command, errCommand)
 	}
 
@@ -118,6 +122,16 @@ func checkFlags(
 	}
 
 	return errors.Join(err)
+}
+
+// badCommand reports words before --, or a missing command. Only an image can
+// bring a command of its own.
+func badCommand(command *cobra.Command, args []string) bool {
+	if len(args) == 0 {
+		return !command.Flags().Changed("image")
+	}
+
+	return command.ArgsLenAtDash() != 0
 }
 
 // checkTerminal refuses -t without the input and the terminal that it needs.

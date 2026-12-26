@@ -744,3 +744,77 @@ func TestCheckImageConfig(t *testing.T) {
 		}
 	}
 }
+
+// Safety: only run asks for the image's own command, and it never holds the
+// container open. Without a command to run, it's refused.
+func TestImageCommand(t *testing.T) {
+	t.Parallel()
+
+	entry, cmd, words := []string{"/entry"}, []string{"serve"}, []string{"word"}
+
+	for _, test := range []struct {
+		entrypoint, cmd, given []string
+		imageCommand           bool
+		want                   []string // Nil holds the container open.
+		err                    error
+	}{
+		{nil, cmd, nil, true, cmd, nil},
+		{entry, cmd, nil, true, slices.Concat(entry, cmd), nil},
+		{entry, nil, nil, true, entry, nil},
+		{nil, nil, nil, true, nil, errNoImageCommand},
+		{entry, cmd, nil, false, nil, nil},
+		{nil, cmd, nil, false, nil, nil},
+		{entry, cmd, words, false, slices.Concat(entry, words), nil},
+		{entry, cmd, words, true, slices.Concat(entry, words), nil},
+	} {
+		var (
+			img  imagedisk.Image
+			spec workload.WorkloadSpec
+			args []string
+		)
+
+		img.Entrypoint, img.Cmd = test.entrypoint, test.cmd
+		spec.Command, spec.ImageCommand = test.given, test.imageCommand
+
+		create, err := containerCreate(img, spec)
+		if create.Args != nil {
+			args = *create.Args
+		}
+
+		if !errors.Is(err, test.err) || !slices.Equal(args, test.want) ||
+			create.Hold != (test.want == nil && test.err == nil) {
+			t.Errorf("%+v: args %q, hold %t, %v", test, args, create.Hold, err)
+		}
+	}
+}
+
+// Safety: run without a command asks for the image's own, so it never waits for a
+// held container. create with the same spec holds it.
+func TestRunImageCommand(t *testing.T) {
+	t.Parallel()
+
+	started := filepath.Join(t.TempDir(), "started")
+	provider := standInProvider(t, newFixtureRegistry(t), "touch '"+started+"'")
+
+	var (
+		spec   workload.WorkloadSpec
+		client Client
+	)
+
+	spec.ImageRef, client.Remove = fixtureImage, true
+
+	attached, err := provider.Run(t.Context(), spec, client)
+	_, statErr := os.Stat(started)
+
+	if attached != nil || !errors.Is(err, errNoImageCommand) ||
+		!errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("run: %v, supervisor: %v", err, statErr)
+	}
+
+	_, err = provider.Launch(t.Context(), spec) // The stand-in ends at once.
+	_, statErr = os.Stat(started)
+
+	if !errors.Is(err, workload.ErrStopped) || statErr != nil {
+		t.Fatalf("create: %v, supervisor: %v", err, statErr)
+	}
+}

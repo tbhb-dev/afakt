@@ -40,6 +40,10 @@ const (
 	imageSettings = "image.json"
 )
 
+// DownloadLimit is how long the download of one part of an image may take. A
+// test holds the limit of a worker's create above it.
+const DownloadLimit = vmimage.DownloadLimit
+
 type boot struct {
 	Managed bool
 	Assets  string
