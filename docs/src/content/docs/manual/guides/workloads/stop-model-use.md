@@ -78,15 +78,15 @@ Run `codex logout` with the Codex home that you made [for afakt](../../reference
 CODEX_HOME=CODEX_FOLDER codex logout
 ```
 
-Be online for this. The command asks OpenAI to revoke the sign-in and then deletes the local copy, even if OpenAI never answered.
+The command asks OpenAI to revoke the sign-in and then deletes the local copy. **It says `Successfully logged out` even if OpenAI never answered,** so be online for this. OpenAI doesn't document whether an access token that somebody already copied stops working at once.
 
-Without that folder, or after a problem with the command, use ChatGPT's settings. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in.
+Without that folder, or if you want to be surer, use ChatGPT's settings too. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in.
 
 ### agy
 
 Open [your Google Account's connections](https://myaccount.google.com/connections) and select Antigravity. Click **See details**, then **Remove access**, and [confirm](https://support.google.com/accounts/answer/13533235).
 
-This also signs out your own `agy` and Antigravity. The refresh token stops working at once, but a leaked access token [works until it expires](https://discuss.ai.google.dev/t/unable-to-remotely-sign-out-all-antigravity-sessions/173063), about an hour after the sign-in.
+This also signs out your own `agy` and Antigravity. The refresh token stops working at once. A leaked access token [works until it expires](https://discuss.ai.google.dev/t/unable-to-remotely-sign-out-all-antigravity-sessions/173063), which can take about an hour from the moment when you remove the access.
 
 Do step 3 before you [give afakt a new token](#start-again).
 
@@ -117,7 +117,7 @@ Each line has the time, the workload, the LLM profile, the status, and the size 
    afakt server start 2>>afakt-server.log
    ```
 
-3. After revoking a Codex or `agy` sign-in, follow [afakt-llm-profile-create(1)](../../reference/commands/afakt/afakt-llm-profile-create.1.md) to make a new profile. For Claude, run `claude setup-token` in another terminal and copy the new one. This stores it and points the LLM profile to it. Put your profile's name in place of `claude-code:primary`, and a name that no secret has yet in place of `claude-2`:
+3. After revoking a Codex or `agy` sign-in, [save a new one](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Then [point the old profile to it](../../reference/commands/afakt/afakt-server-start.1.md#description), because your workloads keep that profile. For Claude, run `claude setup-token` in another terminal and copy the new one. This stores it and points the LLM profile to it. Put your profile's name in place of `claude-code:primary`, and a name that no secret has yet in place of `claude-2`:
 
    ```sh
    api() {
