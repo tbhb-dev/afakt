@@ -8,11 +8,15 @@ package folders
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 const (
@@ -102,4 +106,21 @@ func TestLocalNeedsAbsoluteHome(t *testing.T) {
 			t.Errorf("home %q: %v", home, err)
 		}
 	}
+}
+
+//go:embed testdata/matrix.txt
+var matrix string
+
+func TestFolderMatrix(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	temp, err := exec.CommandContext(t.Context(), "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").
+		Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	folderstest.Matrix(t, Resolver{}, matrix, "/", map[string]string{
+		filepath.Clean(strings.TrimSpace(string(temp))): "$TEMP",
+	})
 }

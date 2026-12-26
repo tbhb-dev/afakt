@@ -72,3 +72,47 @@ func TestOwnedDir(t *testing.T) {
 		t.Fatal("expected refusal of a shared directory", err)
 	}
 }
+
+// MakePrivate follows a link and closes the folder behind it. CheckOwnedDir refuses
+// the link, and it changes no mode.
+func TestLinkedPrivateModes(t *testing.T) {
+	t.Parallel()
+
+	var driver files.FS
+
+	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
+
+	err := errors.Join(
+		os.Mkdir(dir, 0o750),
+		os.Symlink(dir, link),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mode := func() os.FileMode {
+		t.Helper()
+
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return info.Mode().Perm()
+	}
+
+	linked, open := driver.CheckOwnedDir(link), driver.CheckOwnedDir(dir)
+	if linked == nil || !errors.Is(open, os.ErrPermission) || mode() != 0o750 {
+		t.Errorf("CheckOwnedDir: link %v, open folder %v, mode %v", linked, open, mode())
+	}
+
+	err = driver.MakePrivate(link)
+	if err != nil || mode() != 0o700 {
+		t.Errorf("MakePrivate through a link: %v, mode %v", err, mode())
+	}
+
+	err = driver.CheckOwnedDir(dir)
+	if err != nil {
+		t.Errorf("CheckOwnedDir of a private folder: %v", err)
+	}
+}

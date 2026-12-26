@@ -15,7 +15,10 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 func TestResolve(t *testing.T) {
@@ -148,4 +151,28 @@ func TestLockedServiceDirectory(t *testing.T) {
 	if err != nil || string(data) != "port=41" {
 		t.Fatalf("system file: %q, error %v", data, err)
 	}
+}
+
+//go:embed testdata/matrix.txt
+var matrix string
+
+func TestFolderMatrix(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	names := map[string]string{}
+
+	for id, name := range map[*windows.KNOWNFOLDERID]string{
+		windows.FOLDERID_ProgramData:    "$PROGRAMDATA",
+		windows.FOLDERID_RoamingAppData: "$ROAMING",
+		windows.FOLDERID_LocalAppData:   "$LOCAL",
+	} {
+		path, err := windows.KnownFolderPath(id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		names[path] = name
+	}
+
+	folderstest.Matrix(t, Resolver{}, matrix, `C:\`, names)
 }

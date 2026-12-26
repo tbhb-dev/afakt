@@ -165,6 +165,7 @@ components:
   drv_hypervisor_host: {in: internal/driver/hypervisor/host}
   drv_folders: {in: internal/driver/folders}
   drv_folders_host: {in: internal/driver/folders/host}
+  drv_folderstest: {in: internal/driver/folders/folderstest}
   drv_linux_files: {in: internal/driver/linux/files}
   drv_linux_folders: {in: internal/driver/linux/folders}
   drv_macos: {in: internal/driver/macos}
@@ -461,14 +462,15 @@ deps:
   drv_files: {mayDependOn: [drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use the host and rapid.
   drv_files_host: {mayDependOn: [drv_files, drv_linux_files, drv_macos_files, drv_windows_files]}
   drv_folders: {mayDependOn: [drv_folders]}
+  drv_folderstest: {mayDependOn: [drv_folders]}
   drv_folders_host: {mayDependOn: [drv_folders, drv_linux_folders, drv_macos_folders, drv_windows_folders]}
   drv_linux_files: {mayDependOn: [drv_files, drv_linux_files], canUse: [xsys]}
-  drv_linux_folders: {mayDependOn: [drv_folders], canUse: [rapid]}  # Only a test can use rapid.
+  drv_linux_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [rapid]}  # Only a test can use rapid.
   drv_macos: {mayDependOn: [drv_macos]}
   drv_macos_files: {mayDependOn: [drv_files, drv_macos_files], canUse: [xsys]}
-  drv_macos_folders: {mayDependOn: [drv_folders]}
+  drv_macos_folders: {mayDependOn: [drv_folders, drv_folderstest]}
   drv_windows_files: {mayDependOn: [drv_files, drv_windows_files], canUse: [xsys]}
-  drv_windows_folders: {mayDependOn: [drv_folders], canUse: [xsys]}
+  drv_windows_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [xsys]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}

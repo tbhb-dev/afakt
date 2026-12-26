@@ -14,7 +14,10 @@ import (
 
 	"pgregory.net/rapid"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 const (
@@ -164,4 +167,13 @@ func checkLocalLink(trial *rapid.T, link string, server folders.Folders, overrid
 			wantLink,
 		)
 	}
+}
+
+//go:embed testdata/matrix.txt
+var matrix string
+
+func TestFolderMatrix(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	folderstest.Matrix(t, Resolver{}, matrix, "/", nil)
 }
