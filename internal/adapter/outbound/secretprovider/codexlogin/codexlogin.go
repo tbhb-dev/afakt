@@ -7,6 +7,7 @@ package codexlogin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -69,11 +70,11 @@ func (p *Provider) Refresh(
 
 	tool, err := p.codex.Find(ctx, home)
 	if err != nil {
-		return port.SecretResult{}, err //nolint:wrapcheck // Already a final port.SecretError.
+		return port.SecretResult{}, fmt.Errorf("find codex: %w", err)
 	}
 
-	if writePrivate(filepath.Join(home, configDir), "auth.json", raw) != nil ||
-		writePrivate(filepath.Join(home, configDir), "config.toml", []byte(codexConfig)) != nil {
+	if !writePrivate(filepath.Join(home, configDir), "auth.json", raw) ||
+		!writePrivate(filepath.Join(home, configDir), "config.toml", []byte(codexConfig)) {
 		return port.SecretResult{}, fail(port.SecretToolFailed, "could not write Codex's sign-in")
 	}
 
@@ -85,27 +86,33 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	//nolint:dogsled // Only the files say what happened.
-	_, _, _ = tool.Output(run, home, []string{"RUST_LOG=off"}, "mcp", "list", "--json")
+	out, _, runErr := tool.Output(run, home, []string{"RUST_LOG=off"}, "mcp", "list", "--json")
+	clear(out)
+
+	_ = runErr
 
 	return renewed(home, signIn{access, account, expiry})
 }
 
-func writePrivate(dir, name string, value []byte) error {
-	err := os.MkdirAll(dir, folderPerm)
-	if err != nil {
-		return err //nolint:wrapcheck // Caller drops text.
+func writePrivate(dir, name string, value []byte) bool {
+	if os.MkdirAll(dir, folderPerm) != nil {
+		return false
 	}
 
-	//nolint:gosec // Path is inside this call's private home folder.
-	file, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm)
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return err //nolint:wrapcheck // Caller drops text.
+		return false
+	}
+	defer func() { _ = root.Close() }()
+
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, filePerm)
+	if err != nil {
+		return false
 	}
 
 	_, err = file.Write(value)
 
-	return errors.Join(err, file.Close())
+	return errors.Join(err, file.Close()) == nil
 }
 
 func renewed(home string, old signIn) (port.SecretResult, error) {

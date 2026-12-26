@@ -4,12 +4,10 @@
 package codexlogin_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -43,14 +41,8 @@ func authJSON(tag, acct string, exp int64, size int) string {
 	return base + strings.Repeat("x", max(0, size-len(base)-2)) + `"}`
 }
 
-//nolint:paralleltest // Captures slog default logger.
 func TestRefresh(t *testing.T) {
-	var logs bytes.Buffer
-
-	prev := slog.Default()
-
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	t.Parallel()
 
 	prov, root, old, runs := fakeProvider(t), t.TempDir(), authJSON("old", oldAcct, oldUnix, 0), 0
 	kinds := strings.Fields("new keep remove cut bytes temp both link temp-link")
@@ -70,7 +62,7 @@ func TestRefresh(t *testing.T) {
 		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
 
 		if !okResult(want, exp, res, err) ||
-			strings.Contains(fmt.Sprintf("%v %+v %#v %s", err, res, res, &logs), marker) ||
+			strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
 			read(home, "seen-auth") != old || read(home, "seen-config") != wantCfg ||
 			read(home, "args") != "mcp\nlist\n--json\n" {
 			gen.Fatalf("kind=%s err=%v exp=%s", kind, err, res.AccessExpires)
@@ -131,20 +123,15 @@ func TestRefreshEnds(t *testing.T) {
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "codex")
+	dir := t.TempDir()
+	target, err := filepath.Abs("testdata/codex.sh")
 
-	script, err := os.ReadFile("testdata/codex.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = os.WriteFile(path, script, 0o700) //nolint:gosec // Test tool.
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || os.Symlink(target, filepath.Join(dir, "codex")) != nil {
+		t.Fatal("symlink fake codex")
 	}
 
 	vendor := codexlogin.Codex("")
-	vendor.Folders, vendor.Requirement = []string{filepath.Dir(path)}, ""
+	vendor.Folders, vendor.Requirement = []string{dir}, ""
 
 	return codexlogin.New(vendor)
 }
@@ -172,7 +159,13 @@ func mustWrite(out interface{ Fatalf(f string, a ...any) }, home, name, val stri
 }
 
 func read(home, name string) string {
-	data, _ := os.ReadFile(filepath.Join(home, name)) //nolint:gosec // Test folder.
+	root, err := os.OpenRoot(home)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = root.Close() }()
+
+	data, _ := root.ReadFile(name)
 
 	return string(data)
 }

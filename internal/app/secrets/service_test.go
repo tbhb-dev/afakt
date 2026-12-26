@@ -804,18 +804,13 @@ func TestCodexRenewalInactive(t *testing.T) {
 	auth := `{"auth_mode":"chatgpt","tokens":{"access_token":"e30.` + exp +
 		`.s","account_id":"a","refresh_token":"r","id_token":"i"}}`
 	err := fix.values.Put(ctx, port.SecretKey("d1", rec.ID, 1), []byte(auth))
-	calls := 0
-	vendor := provider(func(context.Context) error {
-		calls++
-
-		return nil
-	})
-	//nolint:exhaustive // Only CodexLogin is under test.
-	providers := map[secret.Type]port.SecretProvider{secret.CodexLogin: vendor}
+	vendor := provider(func(context.Context) error { return context.Canceled })
+	providers := make(map[secret.Type]port.SecretProvider)
+	providers[secret.CodexLogin] = vendor
 	creator := secrets.NewCreator(fix.service, providers, homes, nil)
 	err = errors.Join(err, creator.Refresh(ctx, rec.ID, 1))
 
-	if err != nil || calls != 0 || homes.active.Load() != 0 {
-		t.Fatalf("err=%v calls=%d homes=%d", err, calls, homes.active.Load())
+	if err != nil || homes.active.Load() != 0 {
+		t.Fatalf("err=%v homes=%d", err, homes.active.Load())
 	}
 }
