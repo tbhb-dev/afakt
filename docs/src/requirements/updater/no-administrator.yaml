@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvth4f8xrntmaczt7kep6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person installs afakt
+  system: updater
+  shall: install it for that person's account without administrator rights
+x-afakt-reason: Someone may not have these rights on a computer, and a program that has them can do more harm.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  ordinary-account:
+    method: test
+    level: whole
+    shows: From an account without administrator rights, the installation ends well. It doesn't ask for a password, and changes only files in the home folder.

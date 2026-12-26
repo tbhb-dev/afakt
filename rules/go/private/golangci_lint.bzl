@@ -417,6 +417,9 @@ def write_report_manifest(ctx, reports):
     return manifest
 
 def _golangci_lint_test_impl(ctx):
+    part, parts = ctx.attr.report_part, ctx.attr.report_parts
+    if part < 0 or part >= parts:
+        fail("report_part is {}, and must be at least 0 and below report_parts, which is {}".format(part, parts))
     for t in ctx.attr.srcs:
         if not t[GolangciLintInfo].reports:
             fail("{} reaches no Go target of the main repository to lint".format(t.label))
@@ -426,6 +429,11 @@ def _golangci_lint_test_impl(ctx):
     # selected packages are read, so only their lint actions run.
     covers = [f for f in reports if f.extension == "covers"]
     reports = [f for f in reports if f.extension == "txt" and selected(f, ctx.attr.packages)]
+    if parts > 1:
+        # Dealt by package, so that all of a package's reports are in one part.
+        owners = sorted({f.owner.package: True for f in reports})
+        keep = {p: True for p in owners[part::parts]}
+        reports = [f for f in reports if f.owner.package in keep]
     manifest = write_report_manifest(ctx, depset(reports))
     all_covers = ctx.actions.declare_file(ctx.label.name + ".all-covers")
     ctx.actions.write(all_covers, "".join([f.short_path + "\n" for f in covers]))
@@ -536,6 +544,13 @@ def golangci_lint_test_factory(aspect):
             ),
             "platform": attr.label(
                 doc = "Platform to lint `srcs` for, without cgo. The default is the platform of the build.",
+            ),
+            "report_part": attr.int(
+                doc = "Which of the `report_parts` this test reads, from 0.",
+            ),
+            "report_parts": attr.int(
+                default = 1,
+                doc = "Into how many parts the selected packages are shared, so that as many tests can check them on as many machines. Each part checks `expect_linted` for every file.",
             ),
             "srcs": attr.label_list(
                 aspects = [aspect],

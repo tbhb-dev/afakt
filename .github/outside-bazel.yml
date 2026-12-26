@@ -23,6 +23,8 @@ cancel-closed.yml:
   Report cancellation of the older preview push run: Reports cancellation requested by the concurrency group.
 ci.yml:
   Turn on Go coverage: Prepares the machine.
+  Record the memory for a crash report: Watches the runner and checks nothing.
+  Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
   Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
   Run all tests: Runs bazel test on everything and passes it the packages with files for macOS alone.
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
@@ -40,6 +42,7 @@ ci.yml:
   Vet the systems that this runner isn't: "part 2 of #894"
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
+  Require all Go lint parts: Checks the results of the workflow's own jobs.
   Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.

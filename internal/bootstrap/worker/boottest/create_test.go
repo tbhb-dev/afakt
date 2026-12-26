@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package boottest_test runs workloads through the use cases and the workflow
+// that the worker will serve, with a fake provider and with real guests.
 package boottest_test
 
 import (
@@ -27,6 +29,14 @@ import (
 )
 
 var _ error = (*serviceerror.WorkflowExecutionAlreadyStarted)(nil)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func resource() workload.Resource {
 	var spec workload.WorkloadSpec
