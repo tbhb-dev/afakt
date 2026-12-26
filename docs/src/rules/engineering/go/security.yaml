@@ -108,13 +108,17 @@ x-afakt-rules:
         shows: The adapter that uses a credential receives a function, an interface, or a file's path to get it from, and no other package reads the value and hands it over.
   go-security-012:
     level: must
-    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. A client may keep Go's default for redirects or for the proxy if a comment explains where redirects can lead and which proxy applies. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands. The size of an answer, such as a model's, doesn't need a limit if the code passes it on as it arrives and never stores it whole. The client still needs that timeout for silence, a limit on the time until the answer starts, and a caller that can cancel.
+    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. The code sets both, also where the choice equals Go's default. A client follows a redirect only if the service needs it and the new address uses HTTPS. It connects directly or uses the proxy from the environment for HTTPS requests only. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands. The size of an answer, such as a model's, doesn't need a limit if the code passes it on as it arrives and never stores it whole. The client still needs that timeout for silence, a limit on the time until the answer starts, and a caller that can cancel.
     reason: A stalled call ends, and a redirected one can't reach a host that the caller didn't choose without that choice being explicit.
     verification:
       - method: inspection
         shows: Each outbound client has a `Timeout` or gets a context with a deadline, or, for a download, has a timeout for silence, a limit on the size, and a context that its caller can cancel, or, for an answer that the code passes on as it arrives and never stores whole, has a timeout for silence, a limit on the time until the answer starts, and a context that its caller can cancel.
       - method: inspection
-        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport, or has a comment explaining where redirects can lead and which proxy applies, and its host is a constant or a setting that the code checks.
+        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport in code, or calls a transport directly, which follows no redirect.
+      - method: inspection
+        shows: A client that follows redirects refuses one to a plain HTTP address.
+      - method: inspection
+        shows: Each client's host is a constant or a setting that the code checks.
   go-security-013:
     level: must
     rule: Compare a presented secret with a stored one by comparing their `SHA-256` digests or with a constant-time comparison such as `subtle.ConstantTimeCompare`, never with `==` or `bytes.Equal` on the raw values. See [`internal/adapter/control/control.go`](../../../../../internal/adapter/control/control.go).
@@ -127,7 +131,7 @@ x-afakt-rules:
         shows: Code that compares a presented secret with a stored one hashes both with `SHA-256` and compares the digests, or calls a constant-time function such as `subtle.ConstantTimeCompare`, and never uses `==`, `!=`, or `bytes.Equal` on the raw secret values.
   go-security-014:
     level: must
-    rule: "Set `Cache-Control: no-store` on HTTP responses afakt writes with data the caller had to authenticate to read. Relay the model provider's answer to the harness with its original headers except `Connection`, `Keep-Alive`, `Transfer-Encoding`, and `Upgrade`."
+    rule: "Set `Cache-Control: no-store` on HTTP responses afakt writes with data the caller had to authenticate to read. Leave a model provider's answer to the harness as it came, as [`security-013`](../security.yaml#security-013) requires."
     reason: No shared cache keeps a protected response for another caller.
     verification:
       - method: test
@@ -135,9 +139,26 @@ x-afakt-rules:
         shows: "`TestImagePullAnswers`, `TestLLMProfileAnswers`, `TestLLMProfileChanges`, and `TestNewSecretAnswers` confirm that responses from `secretRoutes` include `Cache-Control: no-store`."
       - method: inspection
         shows: "Each handler that writes its own response with data the caller had to authenticate to read sets `Cache-Control: no-store` before sending the headers."
+  go-security-015:
+    level: must
+    rule: Reject a credential that matches entries for two different owners or roles.
+    reason: A credential must identify who can act and with what authority.
+    verification:
+      - method: inspection
+        shows: The server either checks a credential against one owner and role or checks all matching entries and refuses any match that spans owners or roles.
+  go-security-016:
+    level: must
+    rule: Answer an unexpected failure with a status code and a fixed message that contains no error text, stack trace, or content from another server's answer. This applies to answers afakt writes itself. Leave a model provider's answer to the harness as it came, as `go-security-014` and `security-013` require.
+    reason: A caller learns nothing about internal state or a secret from an unexpected failure.
+    verification:
       - method: test
-        program: //internal/bootstrap/server:server_test
-        shows: "`TestCompressedAnswers` confirms that the harness receives the provider's `Content-Encoding` header and compressed body."
+        program: //internal/adapter/inbound/httpapi:httpapi_test
+        shows: "`TestLLMProfileAnswers` checks that an unexpected storage failure gives HTTP 500 with the fixed problem code `internal-error`."
+      - method: test
+        program: //internal/adapter/control:control_test
+        shows: "`TestRouterErrors` checks that an unexpected local error on the supervisor's control socket gives status `-32603` and the fixed message `internal error`."
+      - method: inspection
+        shows: Each response afakt writes for an unexpected failure uses a fixed message with no error text, stack trace, or content from another server's answer.
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
 x-afakt-relations:
