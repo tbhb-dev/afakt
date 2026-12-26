@@ -68,18 +68,9 @@ func TestImageCacheOnly(t *testing.T) {
 		harm := rapid.SampledFrom(slices.Sorted(maps.Keys(harms))).Draw(draw, "harm")
 		err = errors.Join(err, harms[harm].do(part))
 
-		want := harms[harm].want
-		if harm == "unreadable" && os.Geteuid() == 0 {
-			want = nil // Root can read it anyway.
-		}
-
-		if asked != byIndex && filepath.Base(part) == index.Encoded() {
-			want = nil // The manifest doesn't lead to the index.
-		}
-
-		if asked == byTag || harm == "verified" {
-			want = vmimage.ErrNotCached
-		}
+		// The manifest's digest doesn't lead to the index.
+		unused := asked != byIndex && filepath.Base(part) == index.Encoded()
+		want := cacheOnlyWant(asked == byTag, harm, unused, harms[harm].want)
 
 		// A tag never comes from the cache, so only a digest notices the end.
 		if rapid.Bool().Draw(draw, "canceled") && asked != byTag {
@@ -93,4 +84,17 @@ func TestImageCacheOnly(t *testing.T) {
 			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, part, got, want, err)
 		}
 	})
+}
+
+// cacheOnlyWant is what a cache-only fetch returns after harm, which by itself leads
+// to want. An unused part can't change the outcome, and root reads any file.
+func cacheOnlyWant(byTag bool, harm string, unused bool, want error) error {
+	switch {
+	case byTag || harm == "verified":
+		return vmimage.ErrNotCached
+	case unused || harm == "unreadable" && os.Geteuid() == 0:
+		return nil
+	}
+
+	return want
 }
