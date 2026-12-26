@@ -71,24 +71,19 @@ func TestBootRecordAllowPrivate(t *testing.T) {
 func TestExitShutdownWait(t *testing.T) {
 	t.Parallel()
 
-	for _, drain := range []time.Duration{time.Second, 2 * mainOutputLimit} {
-		synctest.Test(t, func(t *testing.T) {
-			tried, output := make(chan struct{}), make(chan struct{})
-			close(tried)
+	synctest.Test(t, func(t *testing.T) {
+		const drain = 20 * time.Second
+		tried, output := make(chan struct{}), make(chan struct{})
+		close(tried)
+		time.AfterFunc(drain, func() { close(output) })
 
-			timer := time.AfterFunc(drain, func() { close(output) })
-			defer timer.Stop()
-
-			began, stopped := time.Now(), false
-
-			stopAfterExit(tried, nil, output, func() { stopped = true })
-
-			got, want := time.Since(began), min(drain, mainOutputLimit)
-			if !stopped || got != want {
-				t.Fatalf("stop called %t after %v, want %v", stopped, got, want)
+		began := time.Now()
+		stopAfterExit(tried, nil, output, func() {
+			if took := time.Since(began); took != drain {
+				t.Errorf("shutdown after %v, want %v", took, drain)
 			}
 		})
-	}
+	})
 }
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.

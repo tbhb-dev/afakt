@@ -70,7 +70,7 @@ Some files stay for the next workload:
 - **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. For a new version, `afakt` downloads [only some parts again](../../reference/commands/afakt/afakt-workload-create.1.md#description).
 - **Image disks,** in the `images` folder there, one for each container image that you have used. Workloads share them. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
 
-`afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones, and for ended ones after a restart of the Mac.
+`afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes unused files in order of when they were last used, starting with the oldest. A local workload protects its images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those images unless another workload still uses them.
 
 If [`AFAKT_STORAGE_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
 

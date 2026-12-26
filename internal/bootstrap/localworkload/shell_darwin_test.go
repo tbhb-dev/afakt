@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -928,9 +929,19 @@ func checkRetainedRun(t *testing.T, terminal, command, output string) {
 		run.Streams.Input = true
 	}
 
-	var stdout, stderr bytes.Buffer
+	var stderr bytes.Buffer
 
-	code, err := (Workloads{}).Run(t.Context(), run, stdin, &stdout, &stderr)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+
+	began := sync.OnceValue(time.Now)
+	stdout := &writes{Buffer: bytes.Buffer{}}
+	stdout.seen = func() {
+		// go-testing-024: Pace the live VM's output at 150 kB per second.
+		time.Sleep(time.Until(began().Add(time.Duration(stdout.Len()) * time.Second / 150_000)))
+	}
+
+	code, err := (Workloads{}).Run(ctx, run, stdin, stdout, &stderr)
 
 	workloadID, _, _ := strings.Cut(stderr.String(), "\n")
 	if code != 7 || err != nil || stdout.String() != output {

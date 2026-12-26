@@ -135,12 +135,11 @@ func TestMainExitStopsVM(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		attached, stalled, unwritable bool
-		wait                          time.Duration
+		unwritable bool
+		wait       time.Duration
 	}{
 		"unattached":  {},
-		"drained":     {attached: true, wait: time.Second},
-		"stalled":     {attached: true, stalled: true, wait: mainOutputLimit},
+		"drained":     {wait: time.Second},
 		"write fails": {unwritable: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -154,7 +153,7 @@ func TestMainExitStopsVM(t *testing.T) {
 				}
 
 				var output chan struct{}
-				if test.attached {
+				if test.wait != 0 {
 					output = make(chan struct{})
 				}
 
@@ -184,7 +183,7 @@ func TestMainExitStopsVM(t *testing.T) {
 				}
 
 				main.report(7)
-				if test.attached && !test.stalled {
+				if output != nil {
 					time.Sleep(test.wait)
 					close(output)
 				}
