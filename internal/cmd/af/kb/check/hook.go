@@ -177,7 +177,7 @@ func (h hook) check(ctx context.Context, call hookCall) string {
 }
 
 func (h hook) text(ctx context.Context, root string, touched func(string) bool) string {
-	report, now, base, err := h.load(ctx, root, "", "", false, nil, touched)
+	report, now, err := h.load(ctx, root, "", false, nil, touched)
 	if err != nil {
 		return "af kb check failed, so nothing checked your change: " + excerpt(err.Error()) +
 			"\nRun `bazel test //docs:kb_check_test` instead.\n"
@@ -194,9 +194,9 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 		now = new(kb.Corpus) // nilaway doesn't know that only an error comes without pages.
 	}
 
-	report.Findings, report.Skipped = findings, nil
+	report.Findings = findings
 
-	return summarize(report, now, base, h.rules).fit(shown, root)
+	return summarize(report, now, h.rules).fit(shown, root)
 }
 
 // fit lists the first findings, at most shown, that keep the text under the
@@ -279,6 +279,6 @@ func notShown(findings []finding, limit int, root string) string {
 	return fmt.Sprintf("Not shown here: %d %s%s.\n"+
 		"The check can't tell whether your last change caused them. "+
 		"If the total is higher than in the answer before, something since then did.\n"+
-		"`af kb check --base \"\" --plain --all` in %s shows them.\n",
+		"`af kb check --plain --all` in %s shows them.\n",
 		len(findings), cmdutil.Plural(len(findings), "finding"), pages, root)
 }

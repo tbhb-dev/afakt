@@ -174,7 +174,7 @@ func (f *Forwarder) forward(
 	out.route, _, _ = strings.Cut(request.Target, "?")
 	out.route = out.route[:min(len(out.route), routeLimit)] // A target is ASCII.
 
-	deadline := out.started.Add(answerTimeout)
+	deadline := out.started.Add(answerTimeout + out.renewalTime)
 	left := time.Until(deadline)
 
 	reply := checkDispatch(out.binding.Profile, out.expiresAt, left)
@@ -264,6 +264,7 @@ type callerWriter struct {
 	over, closed bool
 
 	started, firstByte, expiresAt       time.Time
+	renewalTime                         time.Duration
 	status, requestBytes, responseBytes int
 	route, reason                       string
 	writeFailed                         bool

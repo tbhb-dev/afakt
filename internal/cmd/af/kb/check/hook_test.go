@@ -40,7 +40,7 @@ const (
 	silent = "{}\n"
 	hint   = "The check can't tell whether your last change caused them. " +
 		"If the total is higher than in the answer before, something since then did.\n" +
-		"`af kb check --base \"\" --plain --all` in /repo shows them.\n"
+		"`af kb check --plain --all` in /repo shows them.\n"
 )
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
@@ -84,18 +84,18 @@ func answerCall(
 	t.Helper()
 
 	load := func(
-		_ context.Context, dir, tree, base string, staged bool, pages []string,
+		_ context.Context, dir, tree string, staged bool, pages []string,
 		selected func(string) bool,
-	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
+	) (kblint.Report, *kb.Corpus, error) {
 		checkSelected(t, selected)
 
-		if dir != root || tree+base != "" || staged || len(pages) != 0 {
-			t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
+		if dir != root || tree != "" || staged || len(pages) != 0 {
+			t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
 		}
 
 		return kblint.Report{
-			Pages: 5, Findings: findings, Skipped: []kblint.Scope{kblint.BaseScope},
-		}, nil, nil, failure
+			Pages: 5, Findings: findings,
+		}, new(kb.Corpus), failure
 	}
 	changed := func(_ context.Context, dir, file string, since time.Time) (
 		string, func(string) bool,
@@ -317,9 +317,9 @@ func TestHookUsage(t *testing.T) {
 //nolint:exhaustruct_v5 // The hook uses only these fields.
 func FuzzHook(f *testing.F) {
 	load := func(
-		context.Context, string, string, string, bool, []string, func(string) bool,
-	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
-		return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
+		context.Context, string, string, bool, []string, func(string) bool,
+	) (kblint.Report, *kb.Corpus, error) {
+		return kblint.Report{Pages: 1}, new(kb.Corpus), nil
 	}
 	changed := func(context.Context, string, string, time.Time) (string, func(string) bool) {
 		return checkout, nil

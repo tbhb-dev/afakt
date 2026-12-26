@@ -1,7 +1,7 @@
 import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsDefinition as definition } from '@afakt/fixtures'
 import { Example } from '@afakt/fixtures'
-import { userEvent } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import React from 'react'
 import { TermHelp } from './TermHelp'
 
@@ -17,6 +17,9 @@ export const Default = () => (
     </p>
   </div>
 )
+Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  expect(within(canvasElement).getByRole('button', { name: 'Define launch eligibility' })).toBeInTheDocument()
+}
 
 export const Closed = () => (
   <Example page="Reading a document">

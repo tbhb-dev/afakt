@@ -202,17 +202,12 @@ func collectElements(page *kb.Page, root ast.Node, body []byte, offset int) {
 
 		switch node := element.(type) {
 		case *ast.Heading:
-			heading := kb.Heading{
-				Level: node.Level,
-				Title: strings.TrimSpace(title(node, body)),
-				At:    headingSpan(node, page.Source[offset:], offset),
-			}
-			page.Headings = append(page.Headings, heading)
-
 			if element.Parent() == root {
 				page.Outline.Headings = append(page.Outline.Headings, kb.OutlineHeading{
-					Heading: heading,
-					Blocks:  []string{},
+					Level:  node.Level,
+					Title:  strings.TrimSpace(title(node, body)),
+					At:     headingSpan(node, page.Source[offset:], offset),
+					Blocks: []string{},
 				})
 				blocks = &page.Outline.Headings[len(page.Outline.Headings)-1].Blocks
 			}

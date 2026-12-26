@@ -50,8 +50,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` doesn't find an `exec.Command`, and where `gosec` rule G204 finds a program or an argument from a variable, a `nolint` comment gives the reason."
-      - method: inspection
-        shows: In `rules/go`, where neither linter runs, each child process starts with `exec.CommandContext`, a fixed program, and a list of arguments, and none is a shell that gets input.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
   go-security-006:
     level: must
     rule: Build each outbound request with `http.NewRequestWithContext` and close each response body.
@@ -60,8 +61,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` finds a context on each outbound request, and `bodyclose` finds a call that closes each response body."
-      - method: inspection
-        shows: In `rules/go`, where neither linter runs, each outbound request comes from `http.NewRequestWithContext`, and the code closes each response body.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
   go-security-007:
     level: must
     rule: Give each outbound client Transport Layer Security (TLS) 1.2 or later.
@@ -70,8 +72,11 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gosec` rule G402 doesn't find a TLS configuration that allows a version below 1.2."
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: Where a variable sets the lowest version that a client accepts, the code raises anything older to 1.2, and no client in `rules/go` accepts a version below that.
+        shows: Where a variable sets the lowest version that a client accepts, the code raises anything older to 1.2.
   go-security-008:
     level: must
     rule: Create files with mode `0o600` and directories with `0o700`, unless the content is public and the code says so.
@@ -80,8 +85,11 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: Where a file mode is above `0o600` or a folder mode above `0o750`, `gosec` rules G301, G302, and G306 find a `nolint` comment with the reason.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, which is `0o600` in `rules/go` too, unless a comment says why the content is public.
+        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, unless a comment says why the content is public.
   go-security-009:
     level: must
     rule: Run `govulncheck_test` and `go_mod_scan_test` on every Go module.
@@ -96,9 +104,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:crypto_imports_test
-        shows: On every platform, no Go file of the root module outside tests imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
+        shows: On every platform, no Go file of either module outside tests and fixtures imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
       - method: inspection
-        shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`, and outside tests, `rules/go` doesn't import a package on the list.
+        shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`.
   go-security-011:
     level: must
     rule: Read a credential or key through an injected resolver at the adapter that uses it.
@@ -161,6 +169,8 @@ x-afakt-rules:
         shows: Each response afakt writes for an unexpected failure uses a fixed message with no error text, stack trace, or content from another server's answer.
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
+  - "`go-security-012`: the clients for image and bundle downloads don't set redirects or proxy in their code yet, and keep Go's defaults. Neither do the release trust and feed clients, or the server readiness probe. `afaktup` downloads with the release feed and bundle clients. tbhb-dev/afakt#1798 tracks explicit settings."
+  - "`go-security-016`: the guest sends the text of an unexpected error to the host (`encode` in `internal/guest/hostconn/calls.go`), and the control socket passes it on to the person who runs the workload. This exception ends with tbhb-dev/afakt#1821."
 x-afakt-relations:
   see-also:
     - ../standards.yaml
