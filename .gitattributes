@@ -35,6 +35,10 @@ third_party/** -pr-size
 *.golden -pr-size
 *.golden.* -pr-size
 *.snap -pr-size
+# Temporary: the DTCG token files arrive as one converted set, checked by equal_test.
+# Remove this when the DTCG files become the token source.
+/design/packages/tokens/*.tokens.json -pr-size
+/design/packages/tokens/tokens.resolver.json -pr-size
 
 # `af pr coverage` skips paths with -pr-coverage.
 # Test helpers, build tools, and rule modules that the tests here don't measure.
