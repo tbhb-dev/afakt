@@ -16,7 +16,7 @@ if "$tool" check --output-color=false >result 2>&1; then
   exit 1
 fi
 cat result
-grep -q "Component domain shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result
+grep -q "Component domain_workload shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result
 
 rm internal/domain/workload/violation.go
 echo "package cmdutil" >internal/cmdutil/violation.go
@@ -84,6 +84,25 @@ cat result
 grep -q "Component boot_server shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider" result
 grep -q "Component boot_server shouldn't depend on go.temporal.io/sdk/worker" result
 rm internal/bootstrap/server/violation.go
+
+# COMPONENT FOLDER IMPORT: adapters don't import each other, and an edge from or
+# to one package allows nothing for its neighbors.
+cases="out_nats internal/adapter/outbound/nats internal/adapter/outbound/egress
+app_update internal/app/update internal/adapter/outbound/secretstore/secretstoretest
+domain_typeid internal/domain/typeid internal/domain/workload
+control internal/adapter/control api/server/v1"
+while read -r _ folder import; do
+  printf 'package %s\nimport _ "go.tbhb.dev/afakt/%s"\n' "${folder##*/}" "$import" >"$folder/violation.go"
+done <<<"$cases"
+if "$tool" check --output-color=false >result 2>&1; then
+  echo "imports of siblings and neighbors gave no violation" >&2
+  exit 1
+fi
+cat result
+while read -r component folder import; do
+  grep -q "Component $component shouldn't depend on go.tbhb.dev/afakt/$import" result
+  rm "$folder/violation.go"
+done <<<"$cases"
 
 # The worker's code must not reach the Linux sandbox.
 echo "package worker" >internal/bootstrap/worker/violation.go

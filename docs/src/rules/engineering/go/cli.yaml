@@ -55,9 +55,9 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:go_arch_lint_test
-        shows: No domain package imports a `factory` package that the domain's `mayDependOn` list leaves out.
+        shows: The test fails if a domain package imports a `factory` package, unless `.go-arch-lint.yml` allows it.
       - method: inspection
-        shows: The `mayDependOn` list of the domain in `.go-arch-lint.yml` doesn't have a factory.
+        shows: No domain package has a factory on its `mayDependOn` list.
   go-cli-007:
     level: must
     rule: Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using the command vocabulary defined by the noun and verb lists in `internal/cmdutil/cmdutiltest/tree.go`.
