@@ -964,6 +964,13 @@ sh_test(
 )
 
 sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = [".github/keep-crash_test.sh"],
+    data = [".github/keep-crash.sh"],
+)
+
+sh_test(
     name = "go_fetch_test",
     size = "small",
     srcs = [".github/go_fetch_test.sh"],
