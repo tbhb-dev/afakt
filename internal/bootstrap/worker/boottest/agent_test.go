@@ -7,10 +7,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -31,6 +34,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -42,6 +47,8 @@ const (
 	cancelRun     = "cancel-run"
 	agentDeadline = "deadline"
 	agentLost     = "lost"
+	exitUnknown   = "exit-unknown"
+	slotCancel    = "slot-cancel"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
@@ -81,17 +88,26 @@ func absentWorkload(context.Context, string) (workload.LocalView, error) {
 	return workload.LocalView{}, os.ErrNotExist
 }
 
-func pollAgent(t *testing.T, conn client.Client, entry any, harness *activities.AgentHarness) {
+func pollAgent(
+	t *testing.T, conn client.Client, entry any, harness *activities.AgentHarness,
+	fatal chan<- error, cancel context.CancelFunc, wait func(context.Context) error,
+) func() {
 	t.Helper()
 
-	opts := bootworker.AgentWorkerOptions(nil, t.Fail)
+	opts, err := bootworker.AgentWorkerOptions(fatal, cancel, wait)
+	check(t, err)
+
 	opts.MaxHeartbeatThrottleInterval = 50 * time.Millisecond
 	registry := worker.New(conn, workflow.WorkerQueue(harness.Worker), opts)
 	registry.RegisterWorkflow(entry)
 	registry.RegisterActivity(harness)
 	check(t, registry.Start())
 	t.Cleanup(registry.Stop)
+
+	return registry.Stop
 }
+
+func noSlotWait(context.Context) error { return nil }
 
 //nolint:cyclop // Verify the received result fields and the placement in one fixture.
 func TestAgentWorker(t *testing.T) {
@@ -131,7 +147,7 @@ func TestAgentWorker(t *testing.T) {
 		var harness activities.AgentHarness
 
 		harness.Worker, harness.Run, harness.View = name, appRunner.Launch, absentWorkload
-		pollAgent(t, srv.GetDefaultClient(), workflow.AgentLauncher, &harness)
+		pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
 	}
 
 	// Submit to both queues in a mixed order before reading. The first launch came before polling.
@@ -262,7 +278,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:
-		want.Outcome, want.Reason = agentrun.Lost, "exit-unknown"
+		want.Outcome, want.Reason = agentrun.Lost, exitUnknown
 	case agentDeadline:
 		want.Outcome, want.Reason = agentrun.TimedOut, "time-limit"
 	}
@@ -338,7 +354,7 @@ func TestAgentTimeouts(t *testing.T) {
 			return workload.AgentResult{} //nolint:exhaustruct_v5 // The attempt has already expired.
 		}
 
-		pollAgent(t, conn, short, &harness)
+		pollAgent(t, conn, short, &harness, nil, t.Fail, noSlotWait)
 		t.Cleanup(func() { close(release) })
 
 		run := runAgent(ctx, conn, launchFor(scenario.name), short, 10*time.Second)
@@ -348,5 +364,267 @@ func TestAgentTimeouts(t *testing.T) {
 		if !ok || timeout.TimeoutType() != scenario.want || calls.Load() != 1 {
 			t.Fatalf("want %v, got %v with %d attempts", scenario.want, err, calls.Load())
 		}
+	}
+}
+
+func lockSlotFile(t *testing.T, path string) func() error {
+	t.Helper()
+
+	check(t, files.Create(path))
+
+	lock, err := host.New().TryLock(path, files.Exclusive)
+	if err != nil || lock == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	return lock.Unlock
+}
+
+func activityStarted(
+	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
+) bool {
+	t.Helper()
+
+	events := conn.GetWorkflowHistory(
+		ctx, run.GetID(), run.GetRunID(), false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT,
+	)
+	for events.HasNext() {
+		event, err := events.Next()
+		check(t, err)
+
+		if event.GetEventType() == enums.EVENT_TYPE_ACTIVITY_TASK_STARTED {
+			return true
+		}
+	}
+
+	return false
+}
+
+// V1 (#1906): with a real flock held after launch 1 finishes (across every end
+// outcome), launch 1's result is already recorded in Temporal and launch 2 starts
+// only after the lock is released. go-testing-023: real Temporal and OS flock
+// require real time outside synctest; ctx bounds the test.
+func TestAgentSlotWait(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(cancel)
+
+	srv := temporalserver.Start("agent-slot-wait")
+	t.Cleanup(srv.Stop)
+
+	conn := srv.GetDefaultClient()
+
+	for _, scenario := range []struct {
+		name    string
+		outcome agentrun.Outcome
+		reason  string
+	}{
+		{"slot-ok", agentrun.Succeeded, ""},
+		{"slot-failed", agentrun.Failed, "harness-failed"},
+		{"slot-timeout", agentrun.TimedOut, "time-limit"},
+		{"slot-lost", agentrun.Lost, exitUnknown},
+		{slotCancel, agentrun.Lost, exitUnknown},
+		{"slot-cleanup", agentrun.Failed, "workload-not-removed"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			checkSlotWaitCase(ctx, t, conn, scenario.name, scenario.outcome, scenario.reason)
+		})
+	}
+}
+
+func lockWaiter(
+	lockPath string, limit time.Duration, entered chan<- struct{},
+) func(context.Context) error {
+	var once sync.Once
+
+	return func(wctx context.Context) error {
+		if entered != nil {
+			once.Do(func() { close(entered) })
+		}
+
+		waitCtx := wctx
+
+		if limit > 0 {
+			var done context.CancelFunc
+
+			waitCtx, done = context.WithTimeout(wctx, limit)
+			defer done()
+		}
+
+		lock, err := host.New().WaitLock(waitCtx, lockPath, files.Exclusive)
+		if err != nil {
+			return fmt.Errorf("clear slot: %w", err)
+		}
+
+		return errors.Join(lock.Unlock())
+	}
+}
+
+func newSlotHarness(
+	t *testing.T, name, lockPath string, outcome agentrun.Outcome, reason string,
+	locked chan<- func() error, inFirst chan<- struct{}, hold <-chan struct{},
+) (*activities.AgentHarness, *atomic.Int32) {
+	t.Helper()
+
+	var (
+		calls   atomic.Int32
+		harness activities.AgentHarness
+	)
+
+	harness.Worker, harness.View = name, absentWorkload
+	harness.Run = func(work context.Context, launch workload.AgentLaunch) workload.AgentResult {
+		var res workload.AgentResult
+
+		res.LaunchID, res.Worker, res.Outcome = launch.LaunchID, name, agentrun.Succeeded
+		if calls.Add(1) != 1 {
+			return res
+		}
+
+		locked <- lockSlotFile(t, lockPath)
+
+		res.Outcome, res.Reason = outcome, reason
+
+		if inFirst != nil {
+			close(inFirst)
+			waitForHold(work, hold)
+		}
+
+		return res
+	}
+
+	return &harness, &calls
+}
+
+func waitForHold(work context.Context, hold <-chan struct{}) {
+	if hold != nil {
+		<-hold
+
+		return
+	}
+
+	<-work.Done()
+}
+
+func checkSlotWaitCase(
+	ctx context.Context, t *testing.T, conn client.Client,
+	name string, outcome agentrun.Outcome, reason string,
+) {
+	t.Helper()
+
+	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
+	waiting, inFirst := make(chan struct{}), make(chan struct{})
+	locked := make(chan func() error, 1)
+
+	var entered chan<- struct{}
+	if name == slotCancel {
+		entered = inFirst
+	}
+
+	harness, calls := newSlotHarness(t, name, lockPath, outcome, reason, locked, entered, nil)
+	pollAgent(t, conn, workflow.AgentLauncher, harness, nil, t.Fail,
+		lockWaiter(lockPath, 0, waiting))
+
+	run1 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+	if name == slotCancel {
+		<-inFirst
+		check(t, conn.CancelWorkflow(ctx, run1.GetID(), run1.GetRunID()))
+	}
+
+	var first workload.AgentResult
+
+	check(t, run1.Get(ctx, &first))
+
+	unlock := <-locked
+
+	t.Cleanup(func() { _ = unlock() })
+
+	run2 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+
+	select {
+	case <-waiting:
+	case <-ctx.Done():
+		t.Fatal("worker did not wait for slot lock")
+	}
+
+	assertSecondWaits(ctx, t, conn, run2, calls, first, outcome, reason)
+	check(t, unlock())
+
+	var second workload.AgentResult
+
+	check(t, run2.Get(ctx, &second))
+
+	if second.Outcome != agentrun.Succeeded || calls.Load() != 2 {
+		t.Fatalf("second=%+v calls=%d", second, calls.Load())
+	}
+}
+
+func assertSecondWaits(
+	ctx context.Context, t *testing.T, conn client.Client, run2 client.WorkflowRun,
+	calls *atomic.Int32, first workload.AgentResult, outcome agentrun.Outcome, reason string,
+) {
+	t.Helper()
+
+	if calls.Load() != 1 || activityStarted(ctx, t, conn, run2) ||
+		first.Outcome != outcome || first.Reason != reason {
+		t.Fatalf("first=%+v calls=%d", first, calls.Load())
+	}
+}
+
+// V2 (#1906): with a real flock that nobody releases, the worker ends with a slot
+// error and the queued second launch stays unstarted. go-testing-023: real
+// Temporal and OS flock require real time outside synctest; ctx bounds the test.
+func TestAgentSlotTimeout(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	srv := temporalserver.Start("agent-slot-timeout")
+	t.Cleanup(srv.Stop)
+
+	conn, name := srv.GetDefaultClient(), "slot-stuck"
+	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
+	fatal := make(chan error, 1)
+
+	stopCtx, stopWorker := context.WithCancel(ctx)
+	defer stopWorker()
+
+	inFirst, hold := make(chan struct{}), make(chan struct{})
+	locked := make(chan func() error, 1)
+	harness, _ := newSlotHarness(t, name, lockPath, agentrun.Succeeded, "", locked, inFirst, hold)
+	stop := pollAgent(t, conn, workflow.AgentLauncher, harness, fatal, stopWorker,
+		lockWaiter(lockPath, 200*time.Millisecond, nil))
+
+	run1 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+
+	<-inFirst
+
+	unlock := <-locked
+
+	t.Cleanup(func() { _ = unlock() })
+
+	run2 := runAgent(ctx, conn, launchFor(name), workflow.AgentLauncher, 8*time.Minute)
+
+	close(hold)
+
+	var first workload.AgentResult
+
+	check(t, run1.Get(ctx, &first))
+
+	select {
+	case err := <-fatal:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("fatal=%v, want DeadlineExceeded", err)
+		}
+	case <-stopCtx.Done():
+		t.Fatal("worker stopped without fatal error")
+	}
+
+	stop()
+
+	if activityStarted(ctx, t, conn, run2) {
+		t.Fatal("queued launch was started despite stuck slot")
 	}
 }

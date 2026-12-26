@@ -15,6 +15,21 @@ generated:
       at: "2026-12-23T05:27:23Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 24}
+x-afakt-paths:
+  - internal/adapter/outbound/cloudhypervisor/
+  - internal/driver/linux/cloudhypervisor/
+  - internal/driver/linux/vmsandbox/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../constraints/linux-kvm-access.yaml
+    - ../../../../../../constraints/linux-new-group.yaml
+    - ../../../../../../constraints/linux-parent-end-signal.yaml
+    - ../../../../../../constraints/linux-socket-path.yaml
+    - ../../../../../../constraints/systemd-stop-ends-children.yaml
+    - ../../../../../../constraints/ubuntu-user-namespaces.yaml
+    - ../../../../../../requirements/supervisor/confined-machine-process.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
