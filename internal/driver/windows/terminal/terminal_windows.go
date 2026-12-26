@@ -24,7 +24,6 @@ var (
 	errConsole       = errors.New("console input error")
 )
 
-//nolint:gochecknoglobals // kernel32.dll handle and per-handle pending UTF-16 lead.
 var (
 	kernel32         = windows.NewLazySystemDLL("kernel32.dll")
 	readConsoleInput = kernel32.NewProc("ReadConsoleInputW")
@@ -72,16 +71,14 @@ func Read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	n, err := console{
 		wait: func(d time.Duration) (bool, error) {
 			ev, err := windows.WaitForSingleObject(h, waitMillis(d))
-			return ev == windows.WAIT_OBJECT_0, err //nolint:wrapcheck // Caller returns console wait error.
+			return ev == windows.WAIT_OBJECT_0, err
 		},
 		events: func() (uint32, error) {
 			var n uint32
-			//nolint:wrapcheck // Caller returns console error.
 			return n, windows.GetNumberOfConsoleInputEvents(h, &n)
 		},
 		next: func() (inputRecord, error) {
 			rec, n := inputRecord{}, uint32(0)
-			//nolint:gosec // Windows expects INPUT_RECORD and count pointers.
 			r1, _, err := readConsoleInput.Call(
 				uintptr(h), uintptr(unsafe.Pointer(&rec)), 1, uintptr(unsafe.Pointer(&n)),
 			)

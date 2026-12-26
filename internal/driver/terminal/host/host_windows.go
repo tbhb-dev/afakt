@@ -17,12 +17,12 @@ var errNoDriver = fmt.Errorf("prompts on Windows aren't supported yet: %w", erro
 
 // Check returns an error if [Read] can't wait for fd.
 func Check(fd int) error {
-	return terminal.Check(fd) //nolint:wrapcheck // It names the console error.
+	return terminal.Check(fd)
 }
 
 // Read waits for input at fd for a limited time and reads console key events once.
 func Read(fd int, wait time.Duration, buf []byte) (int, error) {
-	return terminal.Read(fd, wait, buf) //nolint:wrapcheck // It says what failed.
+	return terminal.Read(fd, wait, buf)
 }
 
 // KeepLines does nothing, because raw input doesn't change the output on Windows.

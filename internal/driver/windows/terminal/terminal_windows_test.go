@@ -26,7 +26,6 @@ const (
 	focusEventType = 0x0010
 )
 
-//nolint:gochecknoglobals // Test sentinel and CONIN$ test writer.
 var (
 	errFakeRead       = errors.New("fake console failure")
 	writeConsoleInput = kernel32.NewProc("WriteConsoleInputW")
@@ -147,7 +146,6 @@ func TestConsoleLiveness(t *testing.T) {
 		defer cancel()
 		exe, err := os.Executable()
 		must(t, err)
-		//nolint:gosec // Re-runs this test binary in a new console.
 		cmd := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLiveness$")
 		cmd.Env = append(os.Environ(), childEnv+"=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE}
@@ -179,7 +177,6 @@ func TestConsoleLiveness(t *testing.T) {
 	} {
 		if len(tc.recs) > 0 {
 			var w uint32
-			//nolint:gosec // Windows expects INPUT_RECORD slice and count pointers.
 			r1, _, callErr := writeConsoleInput.Call(
 				uintptr(h), uintptr(unsafe.Pointer(&tc.recs[0])),
 				uintptr(len(tc.recs)), uintptr(unsafe.Pointer(&w)),
