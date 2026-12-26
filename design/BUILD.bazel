@@ -115,6 +115,9 @@ depcruise_rules_test(
         "testdata/boundaries/deep-import": "package-name-alone",
         "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
         "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/test-file": "no-test-import",
+        "testdata/boundaries/test-fixtures": "no-test-import",
+        "testdata/boundaries/testing-library": "no-test-import",
         "testdata/boundaries/tokens-imports-ui": "no-cycle",
     },
 )

@@ -1,5 +1,12 @@
 // What Bazel doesn't refuse: a cycle between files of one target, a relative
-// path into another package, and a path below a package's name.
+// path into another package, a path below a package's name, and code outside
+// a test that imports a test file or a test helper.
+
+// Stories are tests: they run in Chromium with play(). They, the other tests,
+// and the fixtures may import each other and the helpers of testing-library,
+// which storybook/test carries.
+const test = '\\.(stories|test)\\.(tsx?|mjs)$|\\.fixtures\\.mjs$|^packages/fixtures/'
+const testLibrary = '^storybook/test$|(^|/)@testing-library/'
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 module.exports = {
@@ -22,6 +29,12 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/.+\\.tsx?$' },
       to: { couldNotResolve: true, path: '^@afakt/' },
+    },
+    {
+      name: 'no-test-import',
+      severity: 'error',
+      from: { pathNot: test },
+      to: { path: `${test}|${testLibrary}` },
     },
   ],
   options: {

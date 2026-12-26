@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
+# gazelle:exclude testdata
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/page-dates.ts
@@ -14,11 +15,40 @@ load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
 load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
+load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
-repo_files()
+# testdata holds imports that //docs:boundaries_rules_test wants refused.
+repo_files(exclude = ["testdata/**"])
+
+depcruise_test(
+    name = "boundaries_test",
+    size = "small",
+    srcs = [":repo_files"],
+    dirs = [
+        "*.mjs",
+        "*.ts",
+        "src",
+    ],
+    node_modules = [":node_modules"],
+    strip_prefix = "docs",
+)
+
+# Each rule of .dependency-cruiser.cjs still refuses its planted imports.
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    size = "small",
+    srcs = ["tsconfig.json"],
+    cases = {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/test-file": "no-test-import",
+        "testdata/boundaries/test-helper": "no-test-import",
+        "testdata/boundaries/test-helper-records": "no-test-import",
+    },
+    node_modules = [":node_modules"],
+)
 
 tree_check_test(
     name = "kb_check_test",

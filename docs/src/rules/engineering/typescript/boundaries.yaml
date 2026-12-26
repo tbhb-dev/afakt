@@ -8,32 +8,44 @@ x-afakt-scope: This standard applies to any TypeScript or web project in this re
 x-afakt-rules:
   typescript-boundaries-001:
     level: must
-    rule: Resolve imports in the project's boundary check through its `tsconfig.json`, and stop at `node_modules`.
+    rule: Configure the project's `depcruise_test` to resolve imports through its `tsconfig.json` and to stop at `node_modules`.
     reason: The check reads the same module graph as the compiler and ignores third-party internals.
     verification:
       - method: inspection
-        shows: The boundary check's configuration for the project uses that project's own `tsconfig.json` to resolve imports and skips `node_modules`.
+        shows: The configuration of each `depcruise_test` that checks a project's source names that project's `tsconfig.json` in `tsConfig` and lists `node_modules` in `doNotFollow`.
   typescript-boundaries-002:
     level: must
-    rule: Forbid circular imports at error severity, using any boundary-checking tool.
+    rule: Forbid circular imports at error severity with `depcruise_test`.
     reason: A cycle ties two modules together, so neither can change or load alone.
     verification:
+      - method: test
+        program: //design:boundaries_test
+        shows: The imports of the `.ts`, `.tsx`, and `.mjs` files below `design/docs`, `design/packages`, and `design/storybook` don't form a cycle.
+      - method: test
+        program: //docs:boundaries_test
+        shows: The imports of the `.ts` and `.mjs` files in `docs` and below `docs/src` don't form a cycle, apart from a cycle through an `.astro` file, which the check doesn't read.
       - method: inspection
-        shows: A Bazel test runs a cycle check across all source of the project and fails on any circular import.
+        shows: A project that neither of those tests covers has a `depcruise_test` over all its source that fails on a cycle.
   typescript-boundaries-003:
     level: must
-    rule: Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, using any boundary-checking tool.
+    rule: Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, with `depcruise_test`.
     reason: Fakes and fixtures stay out of the production bundle.
     verification:
+      - method: test
+        program: //design:boundaries_test
+        shows: Below `design/docs`, `design/packages`, and `design/storybook`, no `.ts`, `.tsx`, or `.mjs` file other than a story, a test, or a fixture imports a story, a test, a fixture such as `@afakt/fixtures`, or the helpers of `storybook/test` and `testing-library`.
+      - method: test
+        program: //docs:boundaries_test
+        shows: No `.ts` or `.mjs` file in `docs` or below `docs/src`, other than a test or a test helper, imports a test or a test helper, though the check doesn't read the imports in `.astro` files.
       - method: inspection
-        shows: A Bazel test runs a test-import check across all source of the project and rejects imports of all test files and test helper modules.
+        shows: A project that neither of those tests covers has a `depcruise_test` over all its source that fails when other code imports a test file or a test helper.
   typescript-boundaries-004:
     level: must
     rule: Give each test helper module a filename that the test-import check and the coverage and mutation excludes match by path.
     reason: One path pattern keeps the helper out of the bundle, the coverage count, and the mutation run alike.
     verification:
       - method: inspection
-        shows: The path of a new test helper matches the pattern of the test-import check, the coverage `exclude` list, and the files that the mutation run leaves out.
+        shows: The path of a new test helper matches the `test` pattern in the project's `.dependency-cruiser.cjs`, and, in a project with a `vitest_test` or a `stryker_test`, their configurations leave that path out too.
   typescript-boundaries-005:
     level: must
     rule: Import another package by its package name through the `exports` map in its `package.json`, never by a relative path into its folder.
