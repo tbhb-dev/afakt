@@ -42,5 +42,6 @@ go_test(
         "//internal/driver/programs",
         "//internal/driver/programs/host",
         "//internal/support/program",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -27,9 +27,10 @@ var (
 	errAnswer  = errors.New("it gives another version")
 )
 
-// TryPrograms runs each program in the folder of version, and fails unless each
-// answers --version with exactly that. It leaves out afaktup, which has to show
-// more than its version before it replaces the running one.
+// TryPrograms runs each program of afakt in the folder of version, and fails
+// unless each answers --version with exactly that. It leaves out other programs,
+// which have versions of their own, and afaktup, which has to show more than its
+// version before it replaces the running one.
 func (i Installation) TryPrograms(ctx context.Context, version string) error {
 	names, err := i.programs(version)
 	if err != nil {
@@ -52,8 +53,8 @@ func (i Installation) TryPrograms(ctx context.Context, version string) error {
 	return nil
 }
 
-// programs returns the file names of the programs of version, apart from afaktup.
-// It fails without the two that nobody can work without, so an empty version
+// programs returns the file names of the programs of afakt in version, apart from
+// afaktup. A release of afakt names each of them afakt or afakt-something. It fails without the two that nobody can work without, so an empty version
 // doesn't pass.
 func (i Installation) programs(version string) ([]string, error) {
 	entries, err := os.ReadDir(i.Folder(version))
@@ -69,7 +70,8 @@ func (i Installation) programs(version string) ([]string, error) {
 			return nil, fmt.Errorf("%s of %s: %w", entry.Name(), version, err)
 		}
 
-		if runs(info) && entry.Name() != i.driver.Executable("afaktup") {
+		if runs(info) && strings.HasPrefix(entry.Name(), "afakt") &&
+			entry.Name() != i.driver.Executable("afaktup") {
 			names = append(names, entry.Name())
 		}
 	}
