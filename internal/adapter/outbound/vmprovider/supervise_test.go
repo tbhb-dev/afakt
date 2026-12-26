@@ -62,20 +62,18 @@ func hangs(ctx context.Context) error {
 	return errors.Join(ctx.Err())
 }
 
-// Supervision ends for each of its reasons, and only a save that the guest
-// confirmed counts. It returns the reason only if nobody asked for the end.
-func TestSuperviseEnds(t *testing.T) {
-	t.Parallel()
+type superviseCase struct {
+	save  func(context.Context) error
+	end   func(standIn, *endingVM, *halt)
+	saved bool
+	log   string
+	want  string
+}
 
+func superviseCases() map[string]superviseCase {
 	const forcing = "forcing the VM to stop\n"
 
-	for name, test := range map[string]struct {
-		save  func(context.Context) error
-		end   func(standIn, *endingVM, *halt)
-		saved bool
-		log   string
-		want  string
-	}{
+	return map[string]superviseCase{
 		"a save that works": {
 			saves, func(_ standIn, _ *endingVM, h *halt) { h.stop() }, true,
 			forcing, "",
@@ -107,31 +105,52 @@ func TestSuperviseEnds(t *testing.T) {
 			"ending the VM: the VM ended by itself\n",
 			"the workload ended: the VM ended by itself",
 		},
-	} {
+	}
+}
+
+// Supervision ends for each of its reasons, and only a save that the guest
+// confirmed counts. It returns the reason only if nobody asked for the end.
+func TestSuperviseEnds(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range superviseCases() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			guest := guestThat(test.save)
-			vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+			machine := newEndingVM()
 			stopping := newHalt()
 
 			var log strings.Builder
 
-			test.end(guest, vm, stopping)
+			test.end(guest, machine, stopping)
 
-			got := ""
-
-			err := supervise(vm, guest, stopping, pingEvery, &log)
-			if err != nil {
-				got = err.Error()
-			}
-
-			if got != test.want || !vm.destroyed.Load() || stopping.saved != test.saved ||
-				log.String() != test.log {
-				t.Fatalf("%v, saved %v: %s", err, stopping.saved, log.String())
-			}
+			err := supervise(machine, guest, stopping, pingEvery, &log)
+			checkSuperviseEnd(t, err, machine, stopping.saved, log.String(), test)
 		})
 	}
+}
+
+func checkSuperviseEnd(
+	t *testing.T, err error, machine *endingVM, saved bool, log string, test superviseCase,
+) {
+	t.Helper()
+
+	got := ""
+	if err != nil {
+		got = err.Error()
+	}
+
+	if got != test.want || !machine.destroyed.Load() || saved != test.saved || log != test.log {
+		t.Fatalf("%v, saved %v: %s", err, saved, log)
+	}
+}
+
+func newEndingVM() *endingVM {
+	machine := new(endingVM)
+	machine.exited = make(chan workload.VMExit, 1)
+
+	return machine
 }
 
 // A VM that fails takes its guest along. Whichever shows first, the VM is the reason.
@@ -140,12 +159,13 @@ func TestSuperviseNamesTheVM(t *testing.T) {
 
 	for range 20 {
 		guest := guestThat(saves)
-		vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+		machine := newEndingVM()
 
 		close(guest.ended)
-		vm.exited <- workload.VMExit{Status: -1, Reason: workload.VMFailed}
 
-		err := supervise(vm, guest, newHalt(), pingEvery, io.Discard)
+		machine.exited <- workload.VMExit{Status: -1, Reason: workload.VMFailed}
+
+		err := supervise(machine, guest, newHalt(), pingEvery, io.Discard)
 		if !errors.Is(err, errEnded) || !errors.Is(err, errVMFailed) {
 			t.Fatal(err)
 		}
@@ -167,20 +187,20 @@ func TestStopDuringBoot(t *testing.T) {
 		reply    string
 		took     time.Duration
 	}{
-		"before the sign-in": {ready: never, reply: "Ss"},
-		"stuck early":        {ready: never, stuck: true, reply: "Ss", took: abortLimit},
-		"unanswered start":   {signedIn: true, ready: never, reply: "Su", took: bootGrace},
+		"before the sign-in": {false, never, nil, false, "Ss", 0},
+		"stuck early":        {false, never, nil, true, "Ss", abortLimit},
+		"unanswered start":   {true, never, nil, false, "Su", bootGrace},
 		"stuck start": {
-			signedIn: true, ready: never, stuck: true, reply: "Su", took: bootGrace + abortLimit,
+			true, never, nil, true, "Su", bootGrace + abortLimit,
 		},
-		"started, saved":   {signedIn: true, ready: time.Second, save: saves, reply: "Ss", took: 2 * time.Second},
-		"started, unsaved": {signedIn: true, ready: time.Second, save: fails, reply: "Su", took: time.Second},
+		"started, saved":   {true, time.Second, saves, false, "Ss", 2 * time.Second},
+		"started, unsaved": {true, time.Second, fails, false, "Su", time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				room, stopping := newReception(), newHalt()
-				vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+				machine := newEndingVM()
 				local, remote := net.Pipe()
 				began := time.Now()
 
@@ -190,25 +210,10 @@ func TestStopDuringBoot(t *testing.T) {
 
 				ended := make(chan error, 1)
 
-				go func() {
-					ended <- stopping.see(room, func(ctx context.Context) error {
-						booted := time.After(test.ready)
-
-						if test.stuck {
-							<-booted
-						}
-
-						select {
-						case <-ctx.Done():
-							return errors.Join(ctx.Err())
-						case <-booted:
-						}
-
-						close(room.ready)
-
-						return supervise(vm, guestThat(test.save), stopping, pingEvery, io.Discard)
-					})
-				}()
+				run := testBoot(room, test.ready, test.stuck, func() error {
+					return supervise(machine, guestThat(test.save), stopping, pingEvery, io.Discard)
+				})
+				go func() { ended <- stopping.see(room, run) }()
 
 				reply, _ := io.ReadAll(remote)
 				err := <-ended
@@ -226,6 +231,31 @@ func TestStopDuringBoot(t *testing.T) {
 	}
 }
 
+func testBoot(
+	room *reception,
+	ready time.Duration,
+	stuck bool,
+	supervise func() error,
+) func(context.Context) error {
+	return func(ctx context.Context) error {
+		booted := time.After(ready)
+
+		if stuck {
+			<-booted
+		}
+
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err())
+		case <-booted:
+		}
+
+		close(room.ready)
+
+		return supervise()
+	}
+}
+
 // A boot that fails says why, also if a stop comes too late for it. A forced stop
 // doesn't wait for a start that hangs.
 func TestBootFails(t *testing.T) {
@@ -240,7 +270,11 @@ func TestBootFails(t *testing.T) {
 		room.signedIn.Store(true)
 		stopping.request(true, nil)
 
-		err = stopping.see(room, func(context.Context) error { time.Sleep(time.Hour); return nil })
+		err = stopping.see(room, func(context.Context) error {
+			time.Sleep(time.Hour)
+
+			return nil
+		})
 		if err != nil || stopping.saved || time.Since(began) != abortLimit {
 			t.Errorf("a forced stop took %v: %v", time.Since(began), err)
 		}
@@ -295,9 +329,9 @@ func TestKilledClient(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct{ boots, answers, writes bool }{
-		"boot":   {},
-		"answer": {boots: true},
-		"output": {boots: true, answers: true},
+		"boot":   {boots: false, answers: false, writes: false},
+		"answer": {boots: true, answers: false, writes: false},
+		"output": {boots: true, answers: true, writes: false},
 		"input":  {boots: true, answers: true, writes: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -308,25 +342,17 @@ func TestKilledClient(t *testing.T) {
 			given := make(chan struct{})
 			guest := stuckGuest{nil, test.answers, given, sync.OnceFunc(func() { close(given) })}
 			room, served := newReception(), make(chan struct{})
+
 			router, err := control.NewRouter(guest, slog.New(slog.DiscardHandler))
-
-			if socket, ok := local.(*net.UnixConn); ok && err == nil {
-				file, fileErr := socket.File()
-				held.ExtraFiles = []*os.File{file}
-				// Start makes the socket block, for both processes.
-				err = errors.Join(
-					fileErr,
-					held.Start(),
-					unix.SetNonblock(int(file.Fd()), true),
-					file.Close(),
-				)
-			}
-
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			if room.router = router; test.boots {
+			holdPeer(t, held, local)
+
+			room.router = router
+
+			if test.boots {
 				close(room.ready)
 			}
 
@@ -340,38 +366,77 @@ func TestKilledClient(t *testing.T) {
 			params.Id, params.Tunnel = randomID(), control.TunnelIDs()
 			params.Container, params.Command.Args = new(mainName), []string{"cat"}
 
-			err = control.Call(ctx, local, "exec", params, nil)
-			for range 4 {
-				if err == nil && test.writes {
-					_, err = control.NewStream(local).Write([]byte("input"))
-				}
-			}
-
-			if (err == nil) != test.answers {
-				t.Fatal(err)
-			}
+			checkExecOnHeldPeer(ctx, t, local, params, test.writes, test.answers)
 
 			_ = local.Close()
 
-			select {
-			case <-served:
-				t.Fatal("given up while the client lives")
-			case <-time.After(10 * hangupPoll):
-			}
-
-			_ = held.Process.Kill()
-			_ = held.Wait()
-
-			select {
-			case <-served:
-			case <-time.After(stopLimit):
-				t.Fatal("the request goes on")
-			}
+			checkHeldPeer(t, held, served)
 
 			if test.boots {
 				<-given
 			}
 		})
+	}
+}
+
+func holdPeer(t *testing.T, held *exec.Cmd, local net.Conn) {
+	t.Helper()
+
+	socket, ok := local.(*net.UnixConn)
+	if !ok {
+		t.Fatal("the peer is not a Unix socket")
+	}
+
+	file, err := socket.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held.ExtraFiles = []*os.File{file}
+	// Start makes the socket block, for both processes.
+	err = errors.Join(held.Start(), unix.SetNonblock(int(file.Fd()), true), file.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkExecOnHeldPeer(
+	ctx context.Context,
+	t *testing.T,
+	local net.Conn,
+	params guestv1.ExecParams,
+	writes, answers bool,
+) {
+	t.Helper()
+
+	err := control.Call(ctx, local, "exec", params, nil)
+	for range 4 {
+		if err == nil && writes {
+			_, err = control.NewStream(local).Write([]byte("input"))
+		}
+	}
+
+	if (err == nil) != answers {
+		t.Fatal(err)
+	}
+}
+
+func checkHeldPeer(t *testing.T, held *exec.Cmd, served <-chan struct{}) {
+	t.Helper()
+
+	select {
+	case <-served:
+		t.Fatal("given up while the client lives")
+	case <-time.After(10 * hangupPoll):
+	}
+
+	_ = held.Process.Kill()
+	_ = held.Wait()
+
+	select {
+	case <-served:
+	case <-time.After(stopLimit):
+		t.Fatal("the request goes on")
 	}
 }
 

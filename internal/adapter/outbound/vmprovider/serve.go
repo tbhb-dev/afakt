@@ -105,21 +105,24 @@ func (plan boot) machine() (workload.Machine, error) {
 func Serve(connect Connect, driver func(dir string) port.VMDriver) error {
 	stopping := newHalt()
 
-	err := serve(stopping, connect, driver)
-	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
-		return err
-	}
-
-	return unasked(err, workload.VMExit{})
-}
-
-func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDriver) error {
 	// A polite signal is a forced stop, so boot children don't outlive us.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGTERM)
 
 	go func() { <-signals; stopping.request(true, nil) }()
 
+	err := serve(stopping, connect, driver)
+	if err == nil || errors.Is(err, errEnded) || stopping.stopped.Err() != nil {
+		return err
+	}
+
+	var exit workload.VMExit
+
+	return unasked(err, exit)
+}
+
+//coverage:ignore The supervisor process reads stdin and inherits the client pipe.
+func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDriver) error {
 	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
@@ -133,6 +136,7 @@ func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDrive
 	if err != nil {
 		return errors.Join(err)
 	}
+
 	if len(plan.Key) != control.KeySize {
 		return os.ErrInvalid
 	}
@@ -144,38 +148,27 @@ func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDrive
 	if plan.Client != nil {
 		var discard *atomic.Bool
 
-		// The first file after the owner lock.
-		attached, discard = attachClient(os.NewFile(4, "life"), *plan.Client, stopping)
+		attached, discard = attachClient(os.NewFile(clientLifeFD, "life"), *plan.Client, stopping)
 
 		// The command may be gone, so the supervisor deletes the folder of a
 		// --rm workload, and of one whose main process never started.
-		if dir, err := os.Getwd(); err == nil {
-			log, socket := plan.Log, plan.Socket // The boot replaces plan.
-
-			// This runs after the socket is closed.
-			//coverage:ignore Only a supervisor process runs Serve.
-			defer func() {
-				if !discard.Load() {
-					return
-				}
-
-				// With the command gone, only the log can say that files stayed.
-				err := removeLocal(dir, log, socket)
-				if err != nil {
-					slog.Error("workload files not deleted", "folder", dir, "reason", err)
-				}
-			}()
+		dir, dirErr := os.Getwd()
+		if dirErr == nil {
+			defer discardLocal(discard, dir, plan.Log, plan.Socket)
 		}
 	}
 
 	room := newReception()
+
 	var fence *authority
+
 	if plan.Managed {
 		fence, err = newAuthority(plan.Spec.Labels["afakt.workload"])
 		if err != nil {
 			return err
 		}
 	}
+
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		// Only commands wait for boot. A stop is served at any step.
 		if opcode == control.CommandOp {
@@ -189,8 +182,10 @@ func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDrive
 	}
 	defer closeSocket()
 
+	finish := plan.finish(room, attached, stopping)
+
 	return stopping.see(room, func(ctx context.Context) error {
-		return plan.run(ctx, stopping, room, attached, connect, driver)
+		return plan.run(ctx, room, attached, connect, driver, finish)
 	})
 }
 
@@ -211,7 +206,7 @@ func newReception() *reception {
 // serve runs a client's one command, once the guest is ready. It ends as soon as
 // the client is gone, wherever it waits.
 func (r *reception) serve(stopped context.Context, conn net.Conn) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.WithoutCancel(stopped))
 	defer cancel()
 
 	go watchHangup(ctx, conn, cancel)
@@ -239,16 +234,7 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 	select {
 	case err = <-ended:
 	case <-h.stopped.Done():
-		if room.signedIn.Load() {
-			select {
-			case <-room.ready:
-			case err = <-ended:
-				ended <- err // For the select below.
-			case <-h.forced.Done():
-			case <-time.After(bootGrace):
-			}
-		}
-
+		h.waitForGuest(room, ended)
 		cancel() // It has no effect on a guest that's ready.
 
 		// Some boot steps can't be canceled. Exiting ends the VM whichever is running.
@@ -275,17 +261,28 @@ func (h *halt) see(room *reception, run func(context.Context) error) error {
 	return nil
 }
 
-// run boots the guest, opens room, and supervises the guest until a stop. ctx only
-// limits the boot.
+func (h *halt) waitForGuest(room *reception, ended chan error) {
+	if !room.signedIn.Load() {
+		return
+	}
+
+	select {
+	case <-room.ready:
+	case err := <-ended:
+		ended <- err // For the caller's select.
+	case <-h.forced.Done():
+	case <-time.After(bootGrace):
+	}
+}
+
+// run boots the guest and keeps the VM until the guest's work ends.
 //
 //coverage:ignore Only a real hypervisor runs a VM.
-func (plan *boot) run(
-	ctx context.Context, stopping *halt, room *reception, attached attachment, connect Connect,
-	driver func(dir string) port.VMDriver,
+func (plan boot) run(
+	ctx context.Context, room *reception, attached attachment, connect Connect,
+	driver func(dir string) port.VMDriver, finish finishGuest,
 ) error {
-	var err error
-
-	*plan, err = plan.stageImages()
+	plan, err := plan.stageImages()
 	if err != nil {
 		return err
 	}
@@ -303,15 +300,24 @@ func (plan *boot) run(
 		return err
 	}
 
-	vm, err := driver(bootDir).Start(ctx, spec)
+	machine, err := driver(bootDir).Start(ctx, spec)
 	if err != nil {
 		return errors.Join(err)
 	}
-	defer func() { _ = vm.Destroy(context.WithoutCancel(ctx)) }()
+	defer func() { _ = machine.Destroy(context.WithoutCancel(ctx)) }()
 
+	return plan.runGuest(ctx, machine, host, room, attached, connect, finish)
+}
+
+//coverage:ignore Only a signed supervisor opens a live guest session.
+func (plan boot) runGuest(
+	ctx context.Context, machine port.VM, host *guestconn.Host,
+	room *reception, attached attachment, connect Connect, finish finishGuest,
+) error {
 	exit, over, kept := newMainExit(), make(chan struct{}), make(chan struct{})
 
 	go func() { defer close(kept); exit.keep(over, ".") }()
+
 	defer func() { close(over); <-kept }() // After the guest's last report.
 
 	create, err := containerCreate(plan.Image, plan.Spec)
@@ -321,9 +327,8 @@ func (plan *boot) run(
 
 	var config supervisor.Config
 
-	config.Host, config.Create = host, create
+	config.Host, config.Create, config.Exited = host, create, exit.report
 	config.SignedIn = func() { room.signedIn.Store(true); discardSigned() }
-	config.Exited = exit.report
 
 	if plan.Client != nil {
 		config.OnAttach = attached.start
@@ -335,9 +340,9 @@ func (plan *boot) run(
 	}
 	defer end() // After the guest's session, and before the VM is destroyed.
 
-	guest, err := supervisor.Start(ctx, vm.Guest(), config)
+	guest, err := supervisor.Start(ctx, machine.Guest(), config)
 	if err != nil {
-		ended, _ := awaitEnd(vm.Exited(), powerLimit, ctx)
+		ended, _ := awaitEnd(ctx, machine.Exited(), powerLimit)
 		if ended.Reason != workload.VMFailed {
 			// A guest powers itself off after its session, so that's no reason.
 			ended.Reason = ""
@@ -347,27 +352,7 @@ func (plan *boot) run(
 	}
 	defer guest.Close()
 
-	if plan.Client != nil {
-		first := workload.Terminate
-		if plan.Spec.Streams.Terminal != "" {
-			first = workload.Hangup
-		}
-
-		go attached.abandon(first, sender(guest), exit.ended)
-	}
-
-	room.router, err = control.NewRouter(guest, slog.Default())
-	if err == nil {
-		err = ctx.Err()
-	}
-
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	close(room.ready)
-
-	return supervise(vm, guest, stopping, pingEvery, os.Stderr)
+	return finish(machine, guest, exit, ctx.Err)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and
@@ -416,7 +401,8 @@ type halt struct {
 }
 
 func newHalt() *halt {
-	h := &halt{settled: make(chan struct{})}
+	h := new(halt)
+	h.settled = make(chan struct{})
 	h.stopped, h.stop = context.WithCancel(context.Background())
 	h.forced, h.force = context.WithCancel(context.Background())
 
@@ -486,31 +472,22 @@ func (h *halt) settle(saved bool) {
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.
 func supervise(
-	vm port.VM, guest session, stopping *halt,
+	machine port.VM, guest session, stopping *halt,
 	every time.Duration, log io.Writer,
 ) error {
-	watching, unwatch := context.WithCancel(context.Background())
+	watching, unwatch := context.WithCancel(context.WithoutCancel(stopping.forced))
 	defer unwatch()
 
 	go guest.Watch(watching, every, log)
 
-	why, exit, ended := awaitReason(vm.Exited(), guest, stopping)
+	exit, ended, why := awaitReason(machine.Exited(), guest, stopping)
 	if why != nil {
 		_, _ = fmt.Fprintln(log, "ending the VM:", why)
+
 		stopping.force()
 	}
 
-	saved := false
-
-	if stopping.forced.Err() == nil {
-		err := guest.Save(stopping.forced)
-		saved = err == nil
-
-		// The log says why a save failed, unless a kill ended it.
-		if err != nil && !errors.Is(err, context.Canceled) {
-			_, _ = fmt.Fprintln(log, "save:", err)
-		}
-	}
+	saved := saveGuest(stopping.forced, guest, log)
 
 	// A guest that saved gets a moment to power off.
 	if !ended {
@@ -519,7 +496,7 @@ func supervise(
 			wait = powerLimit
 		}
 
-		exit, ended = awaitEnd(vm.Exited(), wait, stopping.forced)
+		exit, ended = awaitEnd(stopping.forced, machine.Exited(), wait)
 	}
 
 	if !ended {
@@ -527,9 +504,9 @@ func supervise(
 	}
 
 	// The hypervisor doesn't wait on the guest.
-	err := vm.Destroy(context.WithoutCancel(stopping.forced))
+	err := machine.Destroy(context.WithoutCancel(stopping.forced))
 	if !ended {
-		exit, _ = awaitEnd(vm.Exited(), 0, stopping.forced)
+		exit, _ = awaitEnd(stopping.forced, machine.Exited(), 0)
 	}
 
 	stopping.settle(saved)
@@ -545,24 +522,40 @@ func supervise(
 	return errors.Join(err)
 }
 
+func saveGuest(ctx context.Context, guest session, log io.Writer) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+
+	err := guest.Save(ctx)
+	// The log says why a save failed, unless a kill ended it.
+	if err != nil && !errors.Is(err, context.Canceled) {
+		_, _ = fmt.Fprintln(log, "save:", err)
+	}
+
+	return err == nil
+}
+
 // awaitReason waits for a reason to end the VM. It returns nil for a request,
 // and keeps the VM's exit value if the VM ended by itself.
 func awaitReason(
 	exited <-chan workload.VMExit, guest session, stopping *halt,
-) (error, workload.VMExit, bool) {
+) (workload.VMExit, bool, error) {
+	var none workload.VMExit
+
 	select {
 	case <-stopping.stopped.Done():
-		return nil, workload.VMExit{}, false
+		return none, false, nil
 	case <-guest.Ended():
-		return guest.Err(), workload.VMExit{}, false
+		return none, false, errors.Join(guest.Err())
 	case exit := <-exited:
-		return errVMEnded, exit, true
+		return exit, true, errVMEnded
 	}
 }
 
 // awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
 func awaitEnd(
-	exited <-chan workload.VMExit, limit time.Duration, forced context.Context,
+	forced context.Context, exited <-chan workload.VMExit, limit time.Duration,
 ) (workload.VMExit, bool) {
 	// An end that's already there counts, even once the wait is over.
 	select {
@@ -771,7 +764,10 @@ func newAuthority(workloadID string) (*authority, error) {
 		return nil, errors.Join(os.ErrInvalid, err)
 	}
 
-	return &authority{owner: owner, record: fenceRecord}, nil
+	fence := new(authority)
+	fence.owner, fence.record = owner, fenceRecord
+
+	return fence, nil
 }
 
 func (f *authority) command(conn net.Conn, stop stopFunc) {
@@ -810,25 +806,29 @@ func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) b
 
 	switch opcode[0] {
 	case 'B':
-		if owner.Generation < f.owner.Generation || (f.adopted && owner == f.owner) {
-			return false
-		}
-
-		if f.record != "" && writeFence(f.record, owner) != nil {
-			return false
-		}
-
-		f.owner, f.adopted = owner, true
-		_, _ = conn.Write(opcode[:])
+		f.adopt(conn, opcode, owner)
 	case 'S', 'K':
 		if f.owner != owner {
 			return false
 		}
 
 		f.stopping = true
-	default:
-		return false
+
+		return true
 	}
 
-	return f.stopping
+	return false
+}
+
+func (f *authority) adopt(conn net.Conn, opcode [1]byte, owner workload.Owner) {
+	if owner.Generation < f.owner.Generation || (f.adopted && owner == f.owner) {
+		return
+	}
+
+	if f.record != "" && writeFence(f.record, owner) != nil {
+		return
+	}
+
+	f.owner, f.adopted = owner, true
+	_, _ = conn.Write(opcode[:])
 }

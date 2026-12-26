@@ -30,6 +30,7 @@ go_test(
         ":query",
         "//internal/cmd/af/factory",
         "//internal/cmdutil",
+        "//internal/domain/kb",
         "//internal/domain/kbquery",
     ],
 )

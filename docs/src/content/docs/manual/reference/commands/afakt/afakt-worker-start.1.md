@@ -103,26 +103,25 @@ afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@D
 afakt worker start --name alpha --temporal-address 127.0.0.1:17233 --temporal-namespace NAMESPACE
 ```
 
-6. Start a run from the server's computer with the Temporal command-line tool, where `JSON` is a `workload.AgentLaunch`:
+6. Start a run on the server's Mac, as the server's user, with a request to the server's socket. `DIGEST` is the one from step 4, and the server needs a ready [LLM profile](afakt-llm-profile-create.1.md), such as `claude-code:primary`:
 
 ```sh
-temporal workflow execute --address ADDRESS --namespace NAMESPACE \
-  --task-queue agents/alpha --type AgentLauncher \
-  --workflow-id agent-launch/LAUNCH_ID --execution-timeout 14m \
-  --input JSON
+curl -i --unix-socket "$HOME/Library/Application Support/dev.afakt/run/server.sock" \
+  --json '{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary","image_digest":"DIGEST","prompt":"Reply with READY"}' \
+  http://localhost/api/v1/agent-launch-requests
 ```
 
-The launcher workflow doesn't set an execution timeout of its own, so pass one, or a launch to an absent worker waits forever.
+The response has the launch's ID, but the server doesn't return the run's result, so for now it's only in the history of the workflow `agent-launch/LAUNCH_ID`. See [the server's launch route](afakt-server-start.1.md#start-an-agent-launch) for the fields, their limits, and the answers. No `afakt` command starts a launch yet.
 
 ### How long a launch can wait
 
-The execution timeout also counts the time that a launch spends waiting for the worker. One run can occupy it for 6 minutes. Start from `8m`, and add `6m` for each launch that's ahead of yours, whether it's running or still in the queue. The `14m` above leaves room for one. What happens with only `8m`? If you start two runs together and they need more than 8 minutes in all, the second one fails.
+A launch that hasn't ended an hour after it entered the queue fails. The time that it waits for the worker counts, and one run can occupy the worker for 6 minutes. A launch whose hour passes while it waits never starts.
 
-A launch whose timeout passes while it waits never starts. A longer timeout doesn't lift the other limit: a launch that hasn't ended an hour after it entered the queue fails.
+The server gives each launch's workflow 61 minutes, so a launch to an absent worker doesn't wait forever either.
 
 ### Crashes and restarts during a run
 
-A worker crash ends its run. Whoever started the launch gets a failure or a timeout, and afakt makes one attempt per launch.
+A worker crash ends its run. The launch's workflow then ends in a failure or a timeout, and afakt makes one attempt per launch.
 
 Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40.
 
@@ -130,6 +129,7 @@ The supervisor keeps the slot locked until it exits. On restart, use the same wo
 
 ### Security notes
 
+- The worker's connection to Temporal isn't encrypted. Use an address on the same computer, or the SSH forward shown earlier.
 - The prompt and the answer stay in the workflow history of Temporal in readable form. With the built-in Temporal server, history stays in memory for 24 hours or until the server restarts, whichever comes first. With an external Temporal server, it follows that namespace's retention period. Never put a secret into a prompt.
 - Whoever can write to a worker's queue (`agents/NAME`) starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address. Temporal doesn't check the caller today, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
 

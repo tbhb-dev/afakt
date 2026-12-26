@@ -31,17 +31,15 @@ const schema = 2
 
 // Registry serves what a test puts in it, over TLS.
 type Registry struct {
-	// Intercept answers a request in place of the registry and returns true.
-	Intercept func(w http.ResponseWriter, r *http.Request, content []byte) bool
-
 	server *httptest.Server
 
-	mu       sync.Mutex
-	content  map[string][]byte               // By digest.
-	types    map[string]string               // By digest.
-	tags     map[string]string               // Repository and tag to digest.
-	refer    map[string][]ocispec.Descriptor // By the digest that they refer to.
-	requests []string
+	mu        sync.Mutex
+	intercept func(http.ResponseWriter, *http.Request, []byte) bool
+	content   map[string][]byte               // By digest.
+	types     map[string]string               // By digest.
+	tags      map[string]string               // Repository and tag to digest.
+	refer     map[string][]ocispec.Descriptor // By the digest that they refer to.
+	requests  []string
 }
 
 // New starts a registry that lives as long as the test.
@@ -66,6 +64,15 @@ func (r *Registry) Transport() http.RoundTripper { return r.server.Client().Tran
 
 // Close stops the registry, so that no one can reach it.
 func (r *Registry) Close() { r.server.Close() }
+
+// SetIntercept sets a callback that returns true when it answers a request.
+// A nil callback restores the usual response. In-flight requests may still use
+// the previous callback.
+func (r *Registry) SetIntercept(intercept func(http.ResponseWriter, *http.Request, []byte) bool) {
+	r.mu.Lock()
+	r.intercept = intercept
+	r.mu.Unlock()
+}
 
 // Downloads lists the digests whose content was asked for.
 func (r *Registry) Downloads() []string {
@@ -145,6 +152,7 @@ func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 
 	content, found := r.content[reference]
 	mediaType := r.types[reference]
+	intercept := r.intercept
 
 	if found && req.Method == http.MethodGet {
 		r.requests = append(r.requests, reference)
@@ -165,7 +173,7 @@ func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	writer.Header().Set("Content-Type", mediaType)
 	writer.Header().Set("Docker-Content-Digest", reference)
 
-	if r.Intercept != nil && r.Intercept(writer, req, content) {
+	if intercept != nil && intercept(writer, req, content) {
 		return
 	}
 

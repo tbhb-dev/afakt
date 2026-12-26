@@ -33,6 +33,7 @@ func NewCmdQuery(
 	cmd.Example = "  af kb query type:Policy"
 	all := cmd.Flags().Bool("all", false, "Show every result")
 	tree := cmd.Flags().String("root", "", "Search an unpacked source tree without Git")
+	text := cmd.Flags().Bool("text", false, "Show what each result says")
 	cmd.RunE = func(command *cobra.Command, filters []string) error {
 		output, err := mode()
 		if err != nil {
@@ -52,7 +53,7 @@ func NewCmdQuery(
 			return fmt.Errorf("query pages: %w", err)
 		}
 
-		err = newReport(answer).write(deps.Stdout, output.Format, *all)
+		err = newReport(answer, *text).write(deps.Stdout, output.Format, *all)
 		if err != nil {
 			return fmt.Errorf("write results: %w", err)
 		}

@@ -242,6 +242,7 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 		)
 
 		opts.AllowPrivate = allowed
+
 		_, err := start(
 			local,
 			opts,
@@ -252,12 +253,9 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 				return nil
 			},
 		)
-		data, marshalErr := json.Marshal(got)
 
-		if err != nil || marshalErr != nil || !slices.Equal(got.AllowPrivate, allowed) ||
-			strings.Contains(string(data), `"allow_private"`) != (len(allowed) > 0) {
-			t.Fatalf("allowed=%v: spec=%v json=%s err=%v %v",
-				allowed, got.AllowPrivate, data, err, marshalErr)
+		if err != nil || !slices.Equal(got.AllowPrivate, allowed) {
+			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.AllowPrivate, err)
 		}
 	}
 }
@@ -719,7 +717,9 @@ func TestLostWorkload(t *testing.T) {
 		"has ended with status 5",
 		"is lost: its supervisor is gone: the workload ended: the VM failed: run '",
 	} {
-		_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
+		command := []string{trueCommand}
+		_, err = workloads.Exec(t.Context(), "gone", command, nil, io.Discard, io.Discard)
+
 		if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("exec without %q: %v", want, err)
 		}

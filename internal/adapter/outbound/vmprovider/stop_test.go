@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,12 +20,52 @@ import (
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
+
+const (
+	killSignal     = "KILL"
+	testWorkloadID = "workload"
+)
+
+func isMainKill(params guestv1.SignalParams) bool {
+	return params.Signal == killSignal && params.Container != nil && *params.Container == mainName
+}
+
+func TestBootRecordAllowPrivate(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = root.Close() })
+
+	target := netip.MustParseAddrPort("10.0.0.5:5432")
+	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
+		var plan boot
+
+		plan.Spec.AllowPrivate = allowed
+
+		err := writeBoot(dir, plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := root.ReadFile("spec")
+		if err != nil || bytes.Contains(data, []byte(`"allow_private"`)) != (len(allowed) > 0) {
+			t.Fatalf("allowed=%v: boot record=%s err=%v", allowed, data, err)
+		}
+	}
+}
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
 func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
@@ -42,7 +83,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 
 	handle := new(guest)
 	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
-	handle.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
+	handle.owner = workload.Owner{WorkloadID: testWorkloadID, Generation: 1}
 
 	// The test's context ends before cleanup, which kills the process.
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "trap '' TERM; echo; exec sleep 60")
@@ -355,9 +396,11 @@ func TestManagedDisksStay(t *testing.T) {
 			owner := workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
 			action(t, provider, dir, owner)
 
+			const workspaceData = "data"
+
 			//nolint:gosec // The test's own folder.
 			data, err := os.ReadFile(filepath.Join(dir, workDisk))
-			if err != nil || string(data) != "data" {
+			if err != nil || string(data) != workspaceData {
 				t.Fatalf("work disk: %q, %v", data, err)
 			}
 		})

@@ -105,8 +105,9 @@ func TestAgentWorker(t *testing.T) {
 
 	conn := srv.GetDefaultClient()
 	early := launchFor(agentAlpha)
-	// Two hours, so that the execution timeout cuts no activity timeout.
-	run := runAgent(ctx, conn, early, workflow.AgentLauncher, 2*time.Hour)
+	// The server's execution timeout cuts no activity timeout.
+	check(t, (temporalserver.AgentStarter{Client: conn}).Start(ctx, early))
+	run := conn.GetWorkflow(ctx, "agent-launch/"+early.LaunchID, "")
 
 	for _, name := range []string{agentAlpha, agentBeta} {
 		var busy atomic.Int32

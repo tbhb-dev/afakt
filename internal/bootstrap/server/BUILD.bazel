@@ -110,6 +110,7 @@ go_test(
         "//internal/domain/secret",
         "//internal/driver/service",
         "//internal/support/faults",
+        "//vendor/go.temporal.io/sdk/client",
         "//vendor/pgregory.net/rapid",
     ],
 )

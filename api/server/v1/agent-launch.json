@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/agent-launch.json",
+  "title": "Agent launch admission",
+  "$defs": {
+    "AgentLaunchRequest": {
+      "description": "A request to run an agent on one named worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worker", "harness", "llm_profile", "image_digest", "prompt"],
+      "properties": {
+        "worker": {"description": "The name of the worker that should run the agent.", "type": "string", "maxLength": 63},
+        "harness": {"description": "The harness to run, Claude Code.", "type": "string", "maxLength": 6},
+        "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
+        "prompt": {"description": "The prompt for the harness.", "type": "string", "maxLength": 4096}
+      }
+    },
+    "AgentLaunchAccepted": {
+      "description": "The launch that Temporal acknowledged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["launch_id"],
+      "properties": {
+        "launch_id": {"description": "The ID of the acknowledged launch.", "type": "string", "maxLength": 39}
+      }
+    }
+  }
+}
