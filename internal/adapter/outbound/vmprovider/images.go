@@ -196,13 +196,8 @@ func (plan boot) finished(dir string) (boot, error) {
 }
 
 // checkScratch refuses a disk with data on it, because every workload starts
-// with a copy of it. The error names a linked disk's real place.
+// with a copy of it.
 func checkScratch(path string) error {
-	path, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	empty, err := blankDisk(path)
 	if err == nil && !empty {
 		err = errUsed
