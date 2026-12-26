@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -364,12 +365,13 @@ func TestManagedDisksStay(t *testing.T) {
 	}
 }
 
-// startLockHolder runs a shell that waits for stdin while holding lock via inherit.
+// startLockHolder starts a stand-in worker, whose supervisor kills it and holds
+// the locks until stdin closes.
 func startLockHolder(
-	ctx context.Context, lock files.Lock,
+	ctx context.Context, provider Provider, lock files.Lock,
 ) (io.WriteCloser, func() error, error) {
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", "echo; read line || true")
-	new(Provider).inherit(cmd, lock)
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c",
+		`exec 9<&0; sh -c 'kill -KILL "$1"; echo; read -r line || true' supervisor "$$" <&9 & wait`)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -381,7 +383,11 @@ func startLockHolder(
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
 
-	err = cmd.Start()
+	err = provider.WaitWorker(ctx, slog.Default())
+	if err == nil {
+		err = provider.startSupervisor(cmd, lock, "first")
+	}
+
 	if err != nil {
 		return nil, nil, errors.Join(err, stdin.Close(), lock.Unlock())
 	}
@@ -435,14 +441,17 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()
 
-	path := filepath.Join(t.TempDir(), ownerLock)
+	var p Provider
+
+	p.State, p.Worker = t.TempDir(), "alpha"
+	path := filepath.Join(p.State, ownerLock)
 
 	lock := createExclusiveLock(t, path)
 	if lock == nil {
 		return // Unreachable after createExclusiveLock.
 	}
 
-	stdin, wait, err := startLockHolder(ctx, lock)
+	stdin, wait, err := startLockHolder(ctx, p, lock)
 	if err != nil || stdin == nil || wait == nil {
 		t.Fatal(err)
 
@@ -458,17 +467,9 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	assertLockHeld(t, path)
 
-	err = errors.Join(stdin.Close(), wait())
-	if err != nil {
-		t.Fatal(err)
-	}
+	assertLockHeld(t, p.workerLock())
 
-	free := createExclusiveLock(t, path)
-	if free == nil {
-		return // Unreachable after createExclusiveLock.
-	}
-
-	err = free.Unlock()
+	err = errors.Join(stdin.Close(), p.WaitWorker(ctx, slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}

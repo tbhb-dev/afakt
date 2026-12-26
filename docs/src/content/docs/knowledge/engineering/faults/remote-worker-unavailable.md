@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestSupervisorHoldsTheLock"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
@@ -54,13 +56,15 @@ The embedded Temporal test reproduces empty queues, a stalled runner and a misse
 
 ## Prevention
 
-The activity rejects a launch addressed to a different worker. Temporal allows one activity attempt, so a failure or timeout can't cause a retry.
+The activity rejects a launch addressed to a different worker. Temporal allows one activity attempt, so a failure or timeout can't cause a retry. The supervisor keeps the slot locked until it exits. A replacement worker waits for that lock before polling.
 
 ## Detection
 
 Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
+
+On restart, the worker logs `checking the previous agent workload` with its ID. After two minutes with a busy slot, startup fails and names the workload.
 
 ## Handling
 
@@ -70,7 +74,7 @@ When the runner returns `timed-out` or `lost` with a workload ID, the activity c
 
 ### What to do
 
-Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
+Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a startup error or cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
 
 ### Not built yet
 

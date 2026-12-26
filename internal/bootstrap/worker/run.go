@@ -45,10 +45,10 @@ type workerDeps struct {
 
 // Run starts the worker with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	var local localworkload.Workloads
+	local := localworkload.Workloads{Worker: cfg.WorkerName}
 
 	return run(ctx, log, cfg, workerDeps{
-		supported: localworkload.CheckSupported,
+		supported: func() error { return local.WaitWorker(ctx, log.With("worker", cfg.WorkerName)) },
 		dial:      client.DialContext,
 		newWorker: func(conn client.Client, queue string, opts worker.Options) agentWorker {
 			return worker.New(conn, queue, opts)

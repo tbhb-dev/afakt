@@ -29,7 +29,6 @@ go_test(
         "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/workload",
-        "//internal/bootstrap/localworkload",
         "//internal/bootstrap/worker",
         "//internal/domain/agentrun",
         "//internal/domain/port",
