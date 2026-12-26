@@ -52,7 +52,7 @@ When a workload starts, `afakt` checks that the scratch disk is empty before it 
 
 The scratch disk can hold 64 GiB and the work disk 32 GiB, but your Mac stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
 
-Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
+Scratch and work begin as copies of empty disks in the shared assets folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
 
 ## After you delete a workload
 

@@ -514,7 +514,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	handle.socket = p.controlSocket(dir)
 	plan := boot{
-		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
 	plan.Client = p.client
@@ -831,24 +831,13 @@ func (l launchLog) Report(ctx context.Context, report faults.Report) {
 }
 
 func writeBoot(dir string, plan boot) error {
-	file, err := os.CreateTemp(dir, "spec-*")
-	if err != nil {
-		return errors.Join(err)
-	}
-	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
-
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	data, err := json.Marshal(plan)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	_, err = file.Write(data)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(os.Rename(file.Name(), filepath.Join(dir, "spec")))
+	return errors.Join(files.Replace(filepath.Join(dir, "spec"), data))
 }
 
 // A local supervisor outlives the invoking CLI and its output pipes.

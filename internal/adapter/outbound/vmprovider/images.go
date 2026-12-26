@@ -45,13 +45,14 @@ const (
 const DownloadLimit = vmimage.DownloadLimit
 
 type boot struct {
-	Managed bool
-	Assets  string
-	Cache   string `json:"-"`
-	Socket  string `json:"socket,omitempty"`
-	Log     string `json:"log,omitempty"`
-	Spec    workload.WorkloadSpec
-	Key     []byte
+	Managed   bool
+	Assets    string
+	Templates string `json:"-"`
+	Cache     string `json:"-"`
+	Socket    string `json:"socket,omitempty"`
+	Log       string `json:"log,omitempty"`
+	Spec      workload.WorkloadSpec
+	Key       []byte
 	//exhaustruct:optional
 	Client *Client `json:"client,omitempty"`
 	//exhaustruct:optional
@@ -148,6 +149,8 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 // finished returns the plan that boots from the workload directory dir. It
 // refuses an assets folder that lacks a file, or whose scratch disk holds data.
 func (plan boot) finished(dir string) (boot, error) {
+	plan.Templates = plan.Assets
+
 	if !plan.offline() {
 		assets, err := filepath.Abs(filepath.Join(dir, bootDir))
 		if err != nil {
@@ -168,14 +171,23 @@ func (plan boot) finished(dir string) (boot, error) {
 		return plan, err
 	}
 
-	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, work, "oci/blobs"} {
-		_, err = os.Stat(filepath.Join(plan.Assets, name))
+	for _, file := range []struct{ folder, name string }{
+		{plan.Assets, "kernel"},
+		{plan.Assets, "initrd"},
+		{plan.Assets, baseDisk},
+		{plan.Assets, "oci/blobs"},
+		{plan.Templates, scratchDisk},
+		{plan.Templates, work},
+	} {
+		_, err = os.Stat(filepath.Join(file.folder, file.name))
 		if err != nil {
-			return plan, fmt.Errorf("assets folder %s is missing %s: %w", plan.Assets, name, err)
+			return plan, fmt.Errorf(
+				"assets folder %s is missing %s: %w", file.folder, file.name, err,
+			)
 		}
 	}
 
-	err = checkScratch(filepath.Join(plan.Assets, scratchDisk))
+	err = checkScratch(filepath.Join(plan.Templates, scratchDisk))
 	if err != nil {
 		return plan, err
 	}
@@ -236,13 +248,6 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	from.fetcher.Cache = plan.Cache
 
 	defer from.fetcher.Progress.Finish()
-
-	for _, template := range []string{scratchDisk, workspaceDisk, "workspaces"} {
-		err := os.Symlink(filepath.Join(plan.Assets, template), filepath.Join(dir, template))
-		if err != nil {
-			return "", errors.Join(err)
-		}
-	}
 
 	var image string
 

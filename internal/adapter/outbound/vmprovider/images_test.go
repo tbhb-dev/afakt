@@ -554,8 +554,22 @@ func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
 func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	t.Helper()
 
-	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, "workspace.ext4"} {
-		path := filepath.Join(workload, bootDir, name)
+	assets := filepath.Join(workload, bootDir)
+	for _, name := range []string{scratchDisk, workspaceDisk, "workspaces"} {
+		_, err := os.Lstat(filepath.Join(assets, name))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("boot folder contains %s: %v", name, err)
+		}
+	}
+
+	for _, file := range []struct{ folder, name string }{
+		{assets, "kernel"},
+		{assets, "initrd"},
+		{assets, baseDisk},
+		{plan.Assets, scratchDisk},
+		{plan.Assets, workspaceDisk},
+	} {
+		path := filepath.Join(file.folder, file.name)
 
 		err := os.Rename(path, path+".gone")
 		if err != nil {
@@ -563,8 +577,8 @@ func checkMissingFiles(t *testing.T, plan boot, workload string) {
 		}
 
 		_, err = plan.finished(workload)
-		if err == nil || !strings.Contains(err.Error(), "is missing "+name) {
-			t.Fatalf("folder without %s: %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), "is missing "+file.name) {
+			t.Fatalf("folder without %s: %v", file.name, err)
 		}
 
 		err = os.Rename(path+".gone", path)

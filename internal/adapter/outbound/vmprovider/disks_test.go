@@ -148,10 +148,13 @@ func TestFirstBootGate(t *testing.T) {
 
 	var plan boot
 
-	plan.Assets = t.TempDir()
-	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
-	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
-		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
+	plan.Templates = t.TempDir()
+	path, moved := filepath.Join(plan.Templates, workspaceDisk), filepath.Join(t.TempDir(), "disk")
+	made := errors.Join(
+		PrepareDisks(plan.Templates), os.Rename(path, moved),
+		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path),
+		PrepareDisks(plan.Templates),
+	)
 	local, localErr := plan.firstBoot("panic=1", path)
 
 	used := filepath.Join(t.TempDir(), "used")

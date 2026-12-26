@@ -122,7 +122,7 @@ func (plan boot) formatsWork(disk string) (bool, error) {
 		return false, nil
 	}
 
-	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
+	err := statMark(filepath.Join(plan.Templates, workspaceDisk))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}

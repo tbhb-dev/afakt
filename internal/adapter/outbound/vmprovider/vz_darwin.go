@@ -733,6 +733,7 @@ func (plan boot) clone(serial string) (string, error) {
 
 	path := filepath.Join(plan.Assets, name)
 	if serial != baseDisk {
+		path = filepath.Join(plan.Templates, name)
 		err := unix.Clonefile(path, serial, 0)
 		if err != nil {
 			return "", fmt.Errorf("clone %s: %w", serial, err)

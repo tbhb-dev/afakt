@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestRunDiscardsAbandoned"
     shows: stand-in
+  - test: "internal/adapter/outbound/imagedisk/image_test.go#TestOpenRemovesOnlyStalePartialFolders"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
@@ -26,6 +28,8 @@ x-afakt-code:
     names: [inspect]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [discardAbandoned]
+  - file: internal/adapter/outbound/imagedisk/publish.go
+    names: [Open, Publish]
 ---
 
 # Something ends a create partway
@@ -57,6 +61,8 @@ None.
 ### What afakt does
 
 afakt can't clean up before a supervisor starts. The next `run` removes the folder that a `run --rm` left, if that run had already written the workload's record. The folder of a `create`, or of a `run` without `--rm`, stays.
+
+If the command ends during an image disk build, it can leave a `.partial` folder beside the finished disks. The next command that opens the disk cache while no build holds its lock removes the folder. A test leaves a folder behind while a build holds the lock, then checks that a later open removes it.
 
 ### What to do
 
