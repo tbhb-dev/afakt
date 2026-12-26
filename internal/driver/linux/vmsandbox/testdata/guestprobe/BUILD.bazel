@@ -9,17 +9,17 @@ repo_files()
 go_library(
     name = "guestprobe_lib",
     srcs = ["main.go"],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox/testdata/guestprobe",
+    importpath = "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox/testdata/guestprobe",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/adapter/outbound/vmsandbox",
+            "//internal/driver/linux/vmsandbox",
             "//vendor/github.com/mdlayher/vsock",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/adapter/outbound/vmsandbox",
+            "//internal/driver/linux/vmsandbox",
             "//vendor/github.com/mdlayher/vsock",
             "//vendor/golang.org/x/sys/unix",
         ],

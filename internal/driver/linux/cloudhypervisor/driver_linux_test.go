@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
 )
 
 // The driver looks for the children of the launcher's first thread, because
