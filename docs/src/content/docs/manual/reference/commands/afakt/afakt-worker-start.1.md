@@ -81,7 +81,7 @@ Each log entry is a JSON object on standard error.
 A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
 
 1. Read the server's log for `temporal` (the frontend address) and `namespace`. Both change at each start of a server with the built-in Temporal, so the forwards and workers have to restart after the server does.
-2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. On a worker without its own server, create it first with mode `0700`, and delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
+2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. If the worker's Mac doesn't have it yet, create it with mode `0700`. Delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
 3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
 
 ```sh
@@ -91,11 +91,19 @@ ssh -N -o ExitOnForwardFailure=yes \
   "$WORKER"
 ```
 
-4. Ensure the agents image is in the worker's cache under `$HOME/Library/Caches/dev.afakt/blobs`, named by the hexadecimal digest of each file's content. It takes the index, if there is one, and the manifest, configuration, and layers for `arm64`. Check it and download the VM image ahead of the run time limit with:
+4. Run an `afakt server` on the worker's Mac, as the worker's user and with the worker's `HOME`, and [store a GitHub packages token in it](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). Each launch asks the server on its own Mac to download the [agents image](afakt-workload-create.1.md#afakts-private-image) and to check who signed it, also when the cache has the whole image. Without that server or its token, the launch fails, and the worker's log has the reason after the image's name. A server on another Mac can't do this, because it downloads into its own cache.
 
-```sh
-afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@DIGEST -- claude --version
-```
+   On the server's own Mac, that server is the one that's already there. On another Mac, give it a folder of its own, so that its `link.sock` doesn't take the place of the forwarded one:
+
+   ```sh
+   AFAKT_STORAGE_ASSETS="$HOME/afakt-images" afakt server start
+   ```
+
+   Don't set `AFAKT_STORAGE_ASSETS` for the worker, which uses the forwarded socket. Then download the agents image and the VM image ahead of the run time limit:
+
+   ```sh
+   afakt workload run --local --rm --image ghcr.io/tbhb-dev/afakt-workload-agents@DIGEST -- claude --version
+   ```
 
 5. Start the worker with its unique name:
 
@@ -130,6 +138,7 @@ The supervisor keeps the slot locked until it exits. On restart, use the same wo
 ### Security notes
 
 - The worker's connection to Temporal isn't encrypted. Use an address on the same computer, or the SSH forward shown earlier.
+- The GitHub packages token is in the keychain of each Mac that runs a worker, because each one needs a server with it.
 - The prompt and the answer stay in the workflow history of Temporal in readable form. With the built-in Temporal server, history stays in memory for 24 hours or until the server restarts, whichever comes first. With an external Temporal server, it follows that namespace's retention period. Never put a secret into a prompt.
 - Whoever can write to a worker's queue (`agents/NAME`) starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address. Temporal doesn't check the caller today, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
 
