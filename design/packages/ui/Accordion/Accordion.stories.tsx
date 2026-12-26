@@ -1,5 +1,6 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Accordion } from './Accordion'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -51,4 +52,12 @@ export const Hover = {
 export const Focus = {
   render: () => <Default />,
   play: interaction('button', 'focus'),
+}
+export const HorizontalOrientation = {
+  tags: ['test-case'],
+  render: () => <Accordion type="single" orientation="horizontal">Details</Accordion>,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('Details').dataset.orientation).toBe('horizontal')
+  },
 }
