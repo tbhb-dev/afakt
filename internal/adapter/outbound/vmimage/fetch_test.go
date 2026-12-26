@@ -68,11 +68,11 @@ func TestFetchCore(t *testing.T) {
 
 	var asked string
 
-	registry.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	registry.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		asked += req.Header.Get("Range")
 
 		return false
-	}
+	})
 
 	err := errors.Join(os.MkdirAll(filepath.Dir(partial), privateDir),
 		os.WriteFile(partial, []byte("la"), privateFile),
@@ -96,7 +96,7 @@ func TestFetchHidesCredentials(t *testing.T) {
 	t.Parallel()
 
 	registry, fetcher, reference, _ := publish(t)
-	registry.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+	registry.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if req.URL.Query().Has("token") {
 			writer.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(writer, `{"errors":[{"code":"DENIED","message":"hunter2"}]}`)
@@ -106,7 +106,7 @@ func TestFetchHidesCredentials(t *testing.T) {
 		}
 
 		return true
-	}
+	})
 
 	for want, ref := range map[string]string{
 		"403 Forbidden":           reference,
