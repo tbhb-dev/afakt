@@ -6,7 +6,7 @@ sidebar:
 description: "A workload boots an image that someone else put in afakt's registry."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsnef5v1196za3y5h7b
 x-afakt-label: R4
 x-afakt-threat-severity: medium
@@ -29,7 +29,7 @@ x-afakt-relations:
 
 Someone gets write access to afakt's image repositories, or to the account behind them, and moves the `latest` tag of a container image to one of their own. Each `create` or `run` after that starts their container.
 
-The VM image is harder to replace. An installed `afakt` ignores its tag, so their kernel and system disk only get to a Mac if a new version of `afakt` pins them.
+The VM image is harder to replace. An installed `afakt` ignores its tag, so their kernel and system disk only get to a computer if a new version of `afakt` pins them.
 
 ## Controls
 
@@ -41,4 +41,4 @@ Before a change to the VM image's pins merges, CI checks the signature of both p
 
 ## Residual
 
-`create` and `run` get the container image's digest from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images. `create` and `run` ignore that. Their image controls the container. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.
+`create` and `run` get the container image's digest from the same registry. It shows that the download is complete, and doesn't show who published it. CI signs the images. `create` and `run` ignore that. Their image controls the container. To get from there to the computer, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights. That includes `oras-go` and the Go packages for JSON and `tar` files. It also includes the code that makes a disk from the container image.

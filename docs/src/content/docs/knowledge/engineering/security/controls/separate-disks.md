@@ -6,7 +6,7 @@ sidebar:
 description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
 x-afakt-label: C3
 x-afakt-tested: partial
@@ -21,12 +21,16 @@ x-afakt-code:
     names: [storage, clone]
   - file: internal/driver/macos/vz/configuration.go
     names: [storage]
+  - file: internal/driver/linux/cloudhypervisor/folder_linux.go
+    names: [hypervisorArgs, link]
 x-afakt-requirements:
   - id: read-only-system-disk
     text: A guest can't write to the system disk.
     evidence:
       - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
         shows: real-guest
+      - test: internal/driver/linux/cloudhypervisor/folder_linux_test.go#TestHypervisorArgs
+        shows: stand-in
   - id: read-only-image-disk
     text: A guest can't write to the image disk.
     evidence: []
@@ -58,13 +62,13 @@ x-afakt-requirements:
 - **The system disk and the image disk are read-only.** Each workload has its own copy of the system disk. Workloads with the same image share one image disk, and no guest can change it for another. The guest's own startup script stops the boot if the system disk is writable. It doesn't check the image disk.
 - **Changes to the image's files go to the scratch disk.** The guest puts a writable layer there, over the image disk.
 - **The scratch and workspace disks are copies.** The supervisor makes them for this workload, and they go away with it.
-- **The host never mounts them.** File system code on the Mac doesn't read what a guest wrote.
+- **The host never mounts them.** File system code on the computer doesn't read what a guest wrote.
 
 ## Requirements
 
 | What must be true | Tests |
 | --- | --- |
-| A guest can't write to the system disk. | `TestLocalControlKey` |
+| A guest can't write to the system disk. | `TestLocalControlKey`, `TestHypervisorArgs` |
 | A guest can't write to the image disk. | None |
 | Each workload gets its own scratch disk and workspace disk. | None |
 | Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload`, `TestDiscard` |
@@ -77,4 +81,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.
+`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk on a Mac. On Linux, `link` and `hypervisorArgs` in [`folder_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux.go) do that. They put the read-only disks into a folder that the sandbox mounts read-only. `TestHypervisorArgs` in [`folder_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux_test.go) checks the read-only option. `TestLocalControlKey` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.

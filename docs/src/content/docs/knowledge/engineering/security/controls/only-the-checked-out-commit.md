@@ -6,7 +6,7 @@ sidebar:
 description: "A copied repository contains the files of one commit, without its history or settings."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mapsahjqfqetnxwz7raf0seb
 x-afakt-label: C18
 x-afakt-tested: partial
@@ -72,7 +72,7 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 
 - Every file of the commit goes in. `afakt` doesn't search them for secrets ([A2](../assumptions/no-secrets-in-guests.md)).
 - A file of the commit can still have the author's name or address in it, such as `AUTHORS`.
-- Deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the Mac.
+- Deleting the workload after a failed copy can fail too. `create` then says so, and the workload or some of its files stay on the computer.
 - After a `kill -9` of `create`, the workload can keep running, with a part of the copy or the whole copy.
 
 ## Source files
