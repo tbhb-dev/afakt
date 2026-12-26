@@ -99,11 +99,25 @@ func (h *host) UseUpdater(_ context.Context, version string) error {
 }
 
 func (h *host) LinkCurrent() error {
-	return h.do("link afakt", h.current != "", func() { h.ready = true })
+	return h.link("link afakt", h.current != "", &h.ready)
 }
 
 func (h *host) LinkUpdater() error {
-	return h.do("link afaktup", h.updater != "", func() { h.updaterReady = true })
+	return h.link("link afaktup", h.updater != "", &h.updaterReady)
+}
+
+// added reports whether there's a command now.
+func (h *host) added() bool { return h.ready || h.updaterReady }
+
+// link adds a command. With something in the way of either one, it adds none.
+func (h *host) link(name string, allowed bool, made *bool) error {
+	if len(h.foreign) > 0 {
+		h.calls = append(h.calls, name)
+
+		return update.ErrForeign
+	}
+
+	return h.do(name, allowed, func() { *made = true })
 }
 
 func (h *host) has(version string) bool {

@@ -73,6 +73,9 @@ KNOWN_BUILDERS = {
         "./.github/actions/remote-cache",
         "bazel",
         "bazel-contrib/setup-bazel",
+        # Both helpers run bazel build --nobuild to fetch before builds.
+        "fetch-retry.ps1",
+        "fetch-retry.sh",
         "hang-watchdog.ps1",
         "keep-crash.sh",  # Builds nothing. It only saves logs of the runner.
     },

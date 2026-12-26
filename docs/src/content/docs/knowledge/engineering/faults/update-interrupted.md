@@ -68,7 +68,7 @@ x-afakt-code:
 
 ## Effect
 
-An interrupted update leaves each command on its old or new version. On a first install, `afakt` is available during the `afaktup` trial if its own trial passed. If the `afaktup` trial fails, the install reports the failure and leaves the `afaktup` command absent.
+An interrupted update leaves each command on its old or new version. On a first install, `afakt` is available during the `afaktup` trial if its own trial passed. If the `afaktup` trial fails, the install reports the failure and leaves the `afaktup` command absent. A first install that stops can leave one command or both missing, and `afaktup update` doesn't add them.
 
 After a crash, an unfinished version, or an old one that `afaktup` was removing, stays in the folder `staging`. Ctrl-C lets `afaktup` delete the unfinished version itself, up to about 270 MB. The limit has the same result. If `afaktup` can't write its record, the command fails, even if the versions already moved. Severity is 1.
 
@@ -100,7 +100,7 @@ The next run empties `staging` and starts again. If the new version was already 
 
 ### What to do
 
-Run `afaktup install` again. If the first install stopped during the `afaktup` trial, use the copy you downloaded for that install. After the limit, check the connection and whether another `afaktup` is still running. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
+Run `afaktup install` again. If a first install stopped before it added the `afaktup` command, use the copy you downloaded for that install. After the limit, check the connection and whether another `afaktup` is still running. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
 
 ### Not built yet
 

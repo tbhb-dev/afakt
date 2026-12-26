@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvr4ejnvb7e76kr3e2cc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server starts again after a stop, a crash, or an update
+  system: server
+  shall: have every record that it had confirmed before
+x-afakt-reason: People and agents build on what the server has told them.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  stop:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: A person creates an LLM profile and restarts the server. The profile is still there.
+  update:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: A person updates afakt and restarts the server. The server's status shows the newer version, and the profile is still there.
+  kill:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: With the database on a disk, something kills the server right after it has confirmed a new record, of a kind that it can create on that system. After the restart, the record is there.
