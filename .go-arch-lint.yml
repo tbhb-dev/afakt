@@ -394,9 +394,7 @@ deps:
   app_update: {mayDependOn: [app_update], canUse: [rapid]}
   app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
-  activities:
-    mayDependOn: [domain_agentrun, domain_port, domain_workload, activities, s_faults]
-    canUse: [temporal_sdk]
+  activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
@@ -697,6 +695,5 @@ deps:
     canUse: [temporal_sdk, rapid]
   boot_worker_boot:
     mayDependOn: [domain_agentrun, domain_port, domain_typeid, domain_workload, app_workload, workflow, activities,
-                  out_vmprovider, out_vmprovidertest, out_sqlite, out_temporalserver, s_faults, boot_worker, drv_files,
-                  drv_files_host]
+                  out_vmprovider, out_vmprovidertest, out_temporalserver, boot_worker, drv_files, drv_files_host]
     canUse: [temporal_sdk, rapid]
