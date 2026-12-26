@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Avatar } from './Avatar'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 
@@ -26,7 +27,13 @@ const Example = Avatar
 export const Default = () => (
   <Example name={issues[0].assignee} src={portrait} />
 )
-export const Fallback = () => <Example name={issues[1].assignee} />
+export const Fallback = {
+  render: () => <Example name={issues[1].assignee} />,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('img', { name: issues[1].assignee }).textContent).toBe('SP')
+  },
+}
 export const Loading = () => (
   <Example name={issues[0].assignee} delayMs={3000} />
 )
