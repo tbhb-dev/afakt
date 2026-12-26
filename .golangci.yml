@@ -60,6 +60,16 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    wrapcheck:
+      # Neither a cancellation nor a Temporal failure gets clearer with context.
+      extra-ignore-sigs:
+        - (context.Context).Err() error
+        - func context.Cause(
+        - temporal.NewNonRetryableApplicationError(
+        - (go.temporal.io/sdk/internal.Future).Get(
+      # An error from afakt got its context where it entered.
+      ignore-package-globs:
+        - go.tbhb.dev/afakt/*
     forbidigo:
       analyze-types: true
       forbid:

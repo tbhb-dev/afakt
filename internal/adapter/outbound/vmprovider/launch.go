@@ -170,7 +170,7 @@ func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) err
 		return err
 	}
 
-	return imagedisk.CheckCreate(create) //nolint:wrapcheck // imagedisk says what failed.
+	return imagedisk.CheckCreate(create)
 }
 
 // containerCreate builds the guest container.create request from image and spec.

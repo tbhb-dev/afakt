@@ -200,7 +200,6 @@ type installed struct {
 }
 
 func (i installed) Lock(ctx context.Context) (func(), error) {
-	//nolint:wrapcheck // The use case wraps it.
 	return i.Installation.Lock(ctx, func() { i.notice("waiting for another afaktup") })
 }
 

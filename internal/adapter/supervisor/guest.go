@@ -326,7 +326,6 @@ func (g *Guest) setClock(ctx context.Context, wall time.Time) error {
 	//nolint:exhaustruct_v5 // no _meta
 	params := guestv1.SyncClockParams{Now: wall.UTC().Format(time.RFC3339Nano)}
 
-	//nolint:wrapcheck // Watch checks the session error
 	return g.control.Call(ctx, "syncClock", params, nil)
 }
 
@@ -342,10 +341,10 @@ func late(err error) bool {
 func (g *Guest) call(ctx context.Context, name string, params any) error {
 	err := g.control.Call(ctx, name, params, nil)
 	if errors.Is(err, guestconn.ErrSessionEnded) {
-		return g.control.Err() //nolint:wrapcheck // the callers add context
+		return g.control.Err()
 	}
 
-	return err //nolint:wrapcheck // the callers add context
+	return err
 }
 
 // exited hears how the main process ended. Only a lost one has no code.

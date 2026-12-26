@@ -49,7 +49,7 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
 	}
 
-	return conn, err //nolint:wrapcheck // Has the address.
+	return conn, err
 }
 
 // newGateway returns what answers model requests with the secrets of profiles. Without
@@ -157,7 +157,7 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 
 	err = config.PrepareDirectory(filepath.Dir(path))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // Has the path.
+		return nil, err
 	}
 
 	return listenSocket(ctx, path)

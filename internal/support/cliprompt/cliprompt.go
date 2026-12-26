@@ -152,7 +152,7 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 	}
 
 	if ctx.Err() != nil {
-		return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
+		return context.Cause(ctx)
 	}
 
 	err = s.hide(terminal.fd)

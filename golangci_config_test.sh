@@ -56,19 +56,46 @@ file "$registryhttp/retry_test.go" <<<"import _ \"$retry\""
 client internal/support/vmimagetest
 client "$vmimagetest/other"
 client "internal/other/$vmimagetest"
+file internal/support/files/files.go <<'GO'
+import "os"
+
+func Open(name string) (*os.File, error) {
+  return os.Open(name)
+}
+GO
 
 # Accepted.
 file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remote"'
 client "$vmimagetest"
+file internal/app/files/files.go <<'GO'
+import (
+  "os"
+
+  "go.tbhb.dev/afakt/internal/support/files"
+)
+
+func Open(name string) (*os.File, error) {
+  return files.Open(name)
+}
+GO
+file internal/app/files/cancel.go <<'GO'
+import "context"
+
+func Check(ctx context.Context) error {
+  return ctx.Err()
+}
+GO
 
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_wrap="error returned from external package is unwrapped: sig: func os.Open(name string) (*os.File, error) (wrapcheck)"
 LC_ALL=C sort >"$tmp/expected" <<EXPECTED
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
 internal/support/vmimagetest/client.go:5: $no_client
 $vmimagetest/other/client.go:5: $no_client
 internal/other/$vmimagetest/client.go:5: $no_client
+internal/support/files/files.go:6: $no_wrap
 EXPECTED
 
 # golangci-lint keeps its lock in TMPDIR, where another run could hold it, and
@@ -77,7 +104,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,wrapcheck \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?

@@ -74,7 +74,7 @@ func Connect(ctx context.Context, config Config) (*Session, error) {
 // Receive returns the next message of the control stream. It has one caller at
 // a time. After an error, the session is lost.
 func (s *Session) Receive() ([]byte, error) {
-	return shared.ReadMessage(s.control) //nolint:wrapcheck // it says what failed
+	return shared.ReadMessage(s.control)
 }
 
 // Send sends one message on the control stream. It's safe for concurrent use.
@@ -83,7 +83,7 @@ func (s *Session) Send(message []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return shared.WriteMessage(s.sender, message) //nolint:wrapcheck // it says what failed
+	return shared.WriteMessage(s.sender, message)
 }
 
 // Close ends the session. It doesn't wait for the host.

@@ -74,7 +74,7 @@ func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	}
 
 	if err != nil {
-		return nil, err //nolint:wrapcheck // Callers wrap with server context.
+		return nil, err
 	}
 
 	return lock, nil

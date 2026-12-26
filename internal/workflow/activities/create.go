@@ -234,7 +234,6 @@ func (a ResourceWorkloads) endLate(
 
 // final marks a failure that another attempt can't fix.
 func final(cause error) error {
-	//nolint:wrapcheck // Preserve Temporal failure type.
 	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
 }
 

@@ -60,7 +60,7 @@ func (p *Provider) Check(
 
 	tool, err := p.claude.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
+		return none, err
 	}
 
 	config := filepath.Join(home, "config")

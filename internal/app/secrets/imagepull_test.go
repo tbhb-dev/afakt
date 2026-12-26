@@ -34,7 +34,7 @@ type imageValues struct {
 func (v imageValues) Get(ctx context.Context, key string) ([]byte, error) {
 	v.reads[key] = len(v.database.entries)
 
-	return v.Fake.Get(ctx, key) //nolint:wrapcheck // The service gets the fake's own error.
+	return v.Fake.Get(ctx, key)
 }
 
 // newImageFixture stores these records, each with a value that ends with its ID.

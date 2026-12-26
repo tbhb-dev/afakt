@@ -47,7 +47,7 @@ func (s *store) Put(ctx context.Context, key string, value []byte) error {
 			err = s.driver.Put(ctx, key, item)
 		}
 
-		return struct{}{}, err //nolint:wrapcheck // translate gives it its kind.
+		return struct{}{}, err
 	})
 
 	return err

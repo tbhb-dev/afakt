@@ -9,5 +9,5 @@ import "go.tbhb.dev/afakt/internal/driver/diskspace/host"
 
 // Free returns the bytes that the current user can still write to the disk of folder.
 func Free(folder string) (uint64, error) {
-	return host.Free(folder) //nolint:wrapcheck // It names the folder.
+	return host.Free(folder)
 }

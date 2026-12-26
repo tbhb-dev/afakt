@@ -149,7 +149,7 @@ func (c *Creator) Shutdown(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // Callers inspect context errors directly.
+		return ctx.Err()
 	}
 }
 

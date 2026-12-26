@@ -25,12 +25,10 @@ func NewWorkspaceID(now time.Time) string { return typeid.New(workspacePrefix, n
 
 // ParseID accepts a workload TypeID or its unprefixed suffix.
 func ParseID(value string) (string, error) {
-	//nolint:wrapcheck // Preserve the shared ErrID sentinel.
 	return typeid.Parse(workloadPrefix, value)
 }
 
 // ParseWorkspaceID accepts a workspace TypeID or its unprefixed suffix.
 func ParseWorkspaceID(value string) (string, error) {
-	//nolint:wrapcheck // Preserve the shared ErrID sentinel.
 	return typeid.Parse(workspacePrefix, value)
 }

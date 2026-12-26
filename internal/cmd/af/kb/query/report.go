@@ -55,8 +55,6 @@ func newReport(answer kbquery.Answer) report {
 
 // write counts the unreadable paths and then the results as items of the
 // output, so that neither can take it over the limit.
-//
-//nolint:wrapcheck // The command wraps write errors.
 func (r report) write(out io.Writer, format string, all bool) error {
 	limit := outputLimit
 	if all {

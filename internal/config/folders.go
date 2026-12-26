@@ -36,17 +36,16 @@ func (l Loader) Local(ctx context.Context, lookup func(string) (string, bool)) (
 		}
 	}
 
-	//nolint:wrapcheck // The driver says which folder is missing.
 	return l.Folders.Local(ctx, lookup, cfg.Folders.Assets)
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.
 func CheckSocket(path string) error {
-	return host.New().CheckSocket(path) //nolint:wrapcheck // The driver names the path.
+	return host.New().CheckSocket(path)
 }
 
 // PrepareDirectory creates a private directory. On Unix it also refuses a
 // symbolic link or another user's directory, and sets the mode to 0700.
 func PrepareDirectory(path string) error {
-	return host.New().PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
+	return host.New().PrepareDirectory(path)
 }

@@ -78,7 +78,7 @@ func (f *resolving) Get(ctx context.Context, key string) ([]byte, error) {
 	f.reads.Add(1)
 	<-f.gate
 
-	return f.Fake.Get(ctx, key) //nolint:wrapcheck // The fake's own error.
+	return f.Fake.Get(ctx, key)
 }
 
 // hold makes the next reads wait until the returned function runs.

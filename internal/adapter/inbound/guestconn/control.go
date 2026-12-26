@@ -331,7 +331,7 @@ func (c *Control) notified(data []byte) error {
 	}
 
 	if err != nil {
-		return err //nolint:wrapcheck // the caller adds context
+		return err
 	}
 
 	c.mu.Lock()

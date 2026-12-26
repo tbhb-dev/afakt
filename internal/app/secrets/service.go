@@ -349,7 +349,7 @@ func (s *Service) insertHeld(
 func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 	_, err := s.records.ReadSecret(ctx, secretID)
 	if !errors.Is(err, secret.ErrNotFound) {
-		return err //nolint:wrapcheck // Recover's caller gets the store's error.
+		return err
 	}
 
 	created, err := s.audit.HasSecretCreation(ctx, secretID)
@@ -366,10 +366,10 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 	// Re-check immediately before deleting, in case an earlier step stalled.
 	err = s.lock.Held(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // Recover's caller gets the lock's error.
+		return err
 	}
 
-	return s.values.Delete(ctx, key) //nolint:wrapcheck // As above.
+	return s.values.Delete(ctx, key)
 }
 
 // wait blocks until it's the caller's turn, and returns what ends the turn.
@@ -392,19 +392,19 @@ func (s *Service) wait(ctx context.Context) (func(), error) {
 func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return secret.Secret{}, err //nolint:wrapcheck // The caller wraps it.
+		return secret.Secret{}, err
 	}
 
-	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
+	return s.records.ReadSecret(ctx, secretID)
 }
 
 func (s *Service) storeStatus(ctx context.Context) (port.SecretValueStoreCapabilities, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return port.SecretValueStoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
+		return port.SecretValueStoreCapabilities{}, err
 	}
 
-	return s.values.Status(ctx) //nolint:wrapcheck // The caller adds the operation.
+	return s.values.Status(ctx)
 }
 
 func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {

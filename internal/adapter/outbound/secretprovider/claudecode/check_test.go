@@ -250,7 +250,7 @@ func check(ctx context.Context, provider *claudecode.Provider, home, token strin
 		return provider.Check(ctx, home, port.NewSecretValue([]byte(token)))
 	})
 
-	return err //nolint:wrapcheck // The test looks at the provider's own error.
+	return err
 }
 
 func write(t *testing.T, home, name, content string) {

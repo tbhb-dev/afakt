@@ -77,7 +77,7 @@ func (p *Provider) Refresh(
 	// Before the file exists, so that the run for the version has no sign-in.
 	tool, err := p.agy.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
+		return none, err
 	}
 
 	oldPath := filepath.Join(home, signInFile)

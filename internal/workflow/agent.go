@@ -45,5 +45,5 @@ func RunAgent(
 	err := workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, opts), "RunHarness", launch).
 		Get(ctx, &result)
 
-	return result, err //nolint:wrapcheck // Preserve Temporal failure type.
+	return result, err
 }

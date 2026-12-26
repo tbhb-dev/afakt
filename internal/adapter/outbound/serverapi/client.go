@@ -87,7 +87,7 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 	}
 
 	if limited.Err() != nil {
-		return context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
+		return context.Cause(limited)
 	}
 
 	return err

@@ -430,7 +430,7 @@ func decodeExec(checker *wirecheck.Checker, raw shared.Frame) (ExecFrame, bool, 
 	}
 
 	if err != nil {
-		return ExecFrame{}, false, err //nolint:wrapcheck // caller adds context
+		return ExecFrame{}, false, err
 	}
 
 	return ExecFrame{Channel: raw.Channel, Status: status}, //nolint:exhaustruct_v5 // status only

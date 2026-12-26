@@ -64,7 +64,7 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	// Without it, afaktup could remove this version during the check.
 	err := program.Hold(version)
 	if err != nil {
-		return err //nolint:wrapcheck // It says what to do.
+		return err
 	}
 
 	if len(args) == 1 && args[0] == "--version" {
@@ -73,5 +73,5 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return err //nolint:wrapcheck // Nothing to add.
 	}
 
-	return watchdog.Run(ctx, args, stderr, host.New()) //nolint:wrapcheck // It says what failed.
+	return watchdog.Run(ctx, args, stderr, host.New())
 }

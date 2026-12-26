@@ -828,7 +828,7 @@ func (s scripted) RoundTrip(req *http.Request) (*http.Response, error) {
 	case silent:
 		<-req.Context().Done()
 
-		return nil, req.Context().Err() //nolint:wrapcheck // As a transport does.
+		return nil, req.Context().Err()
 	case broken:
 		return nil, io.ErrUnexpectedEOF
 	case good, cut, short:

@@ -192,7 +192,7 @@ func (l Loader) loadFolders(
 
 	cfg.Folders, err = l.Folders.Resolve(lookup, cfg.Folders.Assets, false)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	if cfg.Server.Socket == "" && slices.Contains(cfg.Server.UnauthenticatedBinds, "unix") {
@@ -298,7 +298,7 @@ func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool
 func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
 	paths, err := l.Folders.HostConfigFiles(lookup)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	for _, path := range paths {

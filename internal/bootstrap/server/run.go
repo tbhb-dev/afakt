@@ -280,13 +280,13 @@ func serve(
 
 	err := httpapi.RegisterNewSecret(ctx, mux, log, creator, defaultProject, os.Geteuid())
 	if err != nil {
-		return err //nolint:wrapcheck // Has what failed.
+		return err
 	}
 
 	if profiles != nil {
 		err = httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid())
 		if err != nil {
-			return err //nolint:wrapcheck // As above.
+			return err
 		}
 	}
 
@@ -294,15 +294,11 @@ func serve(
 		err = httpapi.RegisterImagePulls(ctx, mux, log,
 			imagePullWithGrant(service, pull, cfg.Folders.Cache), os.Geteuid())
 		if err != nil {
-			return err //nolint:wrapcheck // As above.
+			return err
 		}
 	}
 
-	// The status route has its own mux, because its requests don't count.
-	status, routes := http.NewServeMux(), http.NewServeMux()
-	httpapi.RegisterStatus(status, log, cfg.Version, requests, os.Geteuid())
-	routes.Handle("/api/v1/server", status)
-	routes.Handle("/", requests.Count(mux))
+	routes := serverRoutes(log, cfg.Version, requests, mux)
 
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
@@ -320,13 +316,25 @@ func serve(
 	return serveAll(ctx, log, endpoints, checks, files)
 }
 
+// serverRoutes gives the status route its own mux, because its requests don't count.
+func serverRoutes(
+	log *slog.Logger, version string, requests *httpapi.Requests, mux *http.ServeMux,
+) *http.ServeMux {
+	status, routes := http.NewServeMux(), http.NewServeMux()
+	httpapi.RegisterStatus(status, log, version, requests, os.Geteuid())
+	routes.Handle("/api/v1/server", status)
+	routes.Handle("/", requests.Count(mux))
+
+	return routes
+}
+
 func imagePullWithGrant(
 	service *secrets.Service, pull port.ImagePuller, cache string,
 ) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, ref string) (string, error) {
 		grant, err := service.GrantImagePull(ctx, defaultProject)
 		if err != nil {
-			return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
+			return "", err
 		}
 
 		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)

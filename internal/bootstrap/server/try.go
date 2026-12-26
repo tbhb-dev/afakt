@@ -116,7 +116,7 @@ func tryServer(ctx context.Context, log *slog.Logger, cfg config.Config, folder 
 	return awaitReady(ctx, stop, ended, func(ctx context.Context) error {
 		_, err := client.ServerStatus(ctx)
 
-		return err //nolint:wrapcheck // Only its type counts.
+		return err
 	})
 }
 

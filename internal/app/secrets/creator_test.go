@@ -67,7 +67,7 @@ func (p *fakeProvider) Create(
 	}
 
 	if err != nil {
-		return port.SecretResult{}, err //nolint:wrapcheck // Forward error.
+		return port.SecretResult{}, err
 	}
 
 	return port.SecretResult{
@@ -404,7 +404,7 @@ func (b *blockingValues) Put(ctx context.Context, key string, value []byte) erro
 		return fmt.Errorf("put cancelled: %w", err)
 	}
 
-	return b.SecretValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
+	return b.SecretValueStore.Put(ctx, key, value)
 }
 
 func TestCreatorCancelAndShutdown(t *testing.T) {

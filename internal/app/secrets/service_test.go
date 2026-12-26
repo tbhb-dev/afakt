@@ -149,7 +149,6 @@ func (fix fixture) add(t *testing.T, kind secret.Type) (secret.Secret, error) {
 
 	record.Name, record.Type = secretName, kind
 
-	//nolint:wrapcheck // The tests look at the service's own error.
 	return fix.service.Create(t.Context(), "user", record, []byte(madeUpValue))
 }
 

@@ -45,7 +45,7 @@ func rewriteMessage(reader io.Reader, writer io.Writer) error {
 		return fmt.Errorf("read: %w", err)
 	}
 
-	return guestconn.WriteMessage(writer, message) //nolint:wrapcheck // Only its being nil matters.
+	return guestconn.WriteMessage(writer, message)
 }
 
 func FuzzReadMessage(f *testing.F) {

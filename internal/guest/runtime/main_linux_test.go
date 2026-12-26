@@ -61,11 +61,11 @@ func writePieces(process hostconn.Process, pieces []string, pauses []int) error 
 
 		_, err := process.Write([]byte(piece))
 		if err != nil {
-			return err //nolint:wrapcheck // Reported by the test.
+			return err
 		}
 	}
 
-	return process.CloseWrite() //nolint:wrapcheck // Reported by the test.
+	return process.CloseWrite()
 }
 
 func TestMainInput(t *testing.T) {

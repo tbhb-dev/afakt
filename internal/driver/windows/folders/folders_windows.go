@@ -21,7 +21,7 @@ var _ error = syscall.Errno(0)
 func (r Resolver) Local(
 	_ context.Context, lookup folders.Lookup, assets string,
 ) (folders.Folders, error) {
-	return folders.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
+	return folders.Local(r, lookup, assets)
 }
 
 // Resolve asks Windows for its folders if includeLocal is set. Windows has no

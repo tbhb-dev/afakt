@@ -96,7 +96,7 @@ func TestFlood(t *testing.T) {
 		func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
 			tunnel, err := session.Dial(ctx, name, port)
 			if err != nil {
-				return nil, err //nolint:wrapcheck // test dialer
+				return nil, err
 			}
 
 			return tunnel, nil

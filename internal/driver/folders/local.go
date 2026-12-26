@@ -43,7 +43,7 @@ func Own(lookup Lookup, assets string) Folders {
 func Local(resolver Resolver, lookup Lookup, assets string) (Folders, error) {
 	folders, err := resolver.Resolve(lookup, assets, true)
 	if err != nil {
-		return folders, err //nolint:wrapcheck // The driver says what it couldn't resolve.
+		return folders, err
 	}
 
 	own := Own(lookup, assets)

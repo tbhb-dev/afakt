@@ -109,6 +109,6 @@ func newServer(version string) *serverapi.Client {
 		// The port only matters to a server.
 		cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
 
-		return cfg.Server.Socket, err //nolint:wrapcheck // The client says what it's for.
+		return cfg.Server.Socket, err
 	}))
 }

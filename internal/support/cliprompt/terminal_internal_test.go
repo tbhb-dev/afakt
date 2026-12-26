@@ -70,7 +70,7 @@ func TestPipe(t *testing.T) {
 				next = ""
 			}
 
-			return count, err //nolint:wrapcheck // The reader gets what the host returns.
+			return count, err
 		}
 
 		err := terminal.answer(ctx, func(pressed key) (bool, error) {

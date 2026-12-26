@@ -42,10 +42,10 @@ func (Driver) Executable(name string) string { return name }
 
 // Point moves a symbolic link.
 func (Driver) Point(link, target string) error {
-	return programs.Point(link, target) //nolint:wrapcheck // It names the link.
+	return programs.Point(link, target)
 }
 
 // Sync flushes a folder.
 func (Driver) Sync(folder string) error {
-	return programs.Sync(folder) //nolint:wrapcheck // It names the folder.
+	return programs.Sync(folder)
 }

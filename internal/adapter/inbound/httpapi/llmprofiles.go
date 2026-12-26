@@ -158,7 +158,7 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
 		key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		// The answer gets ServeListener's usual time once the wait is over.
@@ -245,7 +245,7 @@ func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, e
 
 	key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 	if err != nil {
-		return key, seen, err //nolint:wrapcheck // No answer holds an error's text.
+		return key, seen, err
 	}
 
 	tags := request.Header.Values(tagField)

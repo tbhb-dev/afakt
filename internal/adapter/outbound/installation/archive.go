@@ -74,7 +74,6 @@ func Unpack(archive io.Reader, folder string) error {
 		return fmt.Errorf("unpack: %w", err)
 	}
 
-	//nolint:wrapcheck // It says what it does.
 	return files.Create(filepath.Join(folder, program.InUse))
 }
 

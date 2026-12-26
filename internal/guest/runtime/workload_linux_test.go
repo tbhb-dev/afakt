@@ -272,7 +272,7 @@ func (f *first) Resize(ctx context.Context, width, height uint32) error {
 
 	<-ctx.Done()
 
-	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
+	return ctx.Err()
 }
 
 // fail is containerd's error for a call.

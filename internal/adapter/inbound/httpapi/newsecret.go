@@ -79,7 +79,6 @@ func RegisterNewSecret(
 			//nolint:contextcheck // As below.
 			tool, err := creator.Prepare(use, asked.Record, asked.SkipCheck)
 
-			//nolint:wrapcheck // No answer holds an error's text.
 			return http.StatusOK, serverv1.NewSecretDryRun{Tool: tool}, err
 		}
 

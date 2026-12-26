@@ -75,7 +75,7 @@ func (h *host) Accept() (net.Conn, error) {
 }
 
 func (h *host) err() error {
-	return h.guard.Load().Err() //nolint:wrapcheck // the test looks at the guard's own error
+	return h.guard.Load().Err()
 }
 
 func h2c() *http.Protocols {

@@ -77,7 +77,6 @@ func compress(t *testing.T, content []byte) []byte {
 func add(t *testing.T, inst installation.Installation) error {
 	t.Helper()
 
-	//nolint:wrapcheck // The test looks at the error itself.
 	return inst.Add("v1", bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle()))))
 }
 

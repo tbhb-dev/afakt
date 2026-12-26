@@ -40,7 +40,6 @@ func (i Installation) Linked(link string) (string, error) {
 
 // Use makes link lead to version, which must be installed.
 func (i Installation) Use(link, version string) error {
-	//nolint:wrapcheck // It names the link.
 	return i.driver.Point(filepath.Join(i.Root, link), i.Folder(version))
 }
 

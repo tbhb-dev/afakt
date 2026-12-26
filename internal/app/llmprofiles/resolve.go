@@ -102,5 +102,5 @@ func (s *Service) readUsable(
 		s.memory.drop(record.Profile.SecretID)
 	}
 
-	return record, err //nolint:wrapcheck // The domain's error says what to do.
+	return record, err
 }

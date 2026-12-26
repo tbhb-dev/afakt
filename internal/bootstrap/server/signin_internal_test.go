@@ -59,7 +59,7 @@ func (fakeClaude) Create(
 	value, err := person.Ask(ctx, port.SecretQuestion{}) //nolint:exhaustruct_v5 // A fake.
 	result.Value = value
 
-	return result, err //nolint:wrapcheck // A fake.
+	return result, err
 }
 
 func (f fakeClaude) Check(
@@ -93,12 +93,12 @@ func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
 
 	select {
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // A fake.
+		return ctx.Err()
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
 
-	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+	return s.Fake.Put(ctx, key, value)
 }
 
 // endSave expects the server to still run after enough, ends the save, and returns what the

@@ -56,8 +56,6 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 //
 // With repair, it downloads a version that's there anew. Without, it downloads only
 // one that isn't.
-//
-//nolint:wrapcheck // The caller names the release.
 func (u Updater) apply(ctx context.Context, release Release, repair bool) (string, error) {
 	u.Folders.Clean(release.Version())
 

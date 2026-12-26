@@ -26,7 +26,7 @@ func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) erro
 
 	err := config.PrepareDirectory(path)
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	after, _ := os.Lstat(path)
@@ -41,7 +41,6 @@ func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) erro
 // connectStore opens the database in PostgreSQL, or else the server's own.
 func connectStore(ctx context.Context, cfg config.Config) (postgres.Store, error) {
 	if cfg.PostgresURL != "" {
-		//nolint:wrapcheck // Callers wrap with server context.
 		return postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
 	}
 

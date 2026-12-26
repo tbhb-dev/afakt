@@ -52,7 +52,7 @@ func TestProperties(t *testing.T) {
 
 //nolint:ireturn // The contract takes the port.
 func lockServer(_ context.Context, path string) (port.ServerLock, error) {
-	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.
+	return sqlite.LockServer(path)
 }
 
 func TestServerLockHolder(t *testing.T) {

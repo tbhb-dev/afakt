@@ -179,7 +179,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 		c.reportEdits(ctx)
 	}
 
-	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+	return ctx.Err()
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.

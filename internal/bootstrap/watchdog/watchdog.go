@@ -135,7 +135,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 
 	err = files.Create(path + ".lock")
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	lock, err := host.New().TryLock(path+".lock", files.Exclusive)
@@ -144,7 +144,7 @@ func Run(ctx context.Context, args []string, stderr io.Writer, services Services
 			return nil
 		}
 
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	defer func() { _ = lock.Unlock() }()

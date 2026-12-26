@@ -68,7 +68,7 @@ func (f FS) WaitLock(ctx context.Context, path string, mode files.Mode) (files.L
 		return err
 	})
 
-	return held, err //nolint:wrapcheck // Both functions say what they did.
+	return held, err
 }
 
 // Unlock closes this process's handle. A child that ShareWith named keeps its own.

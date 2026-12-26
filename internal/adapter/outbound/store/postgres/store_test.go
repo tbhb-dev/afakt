@@ -177,7 +177,7 @@ func TestMigrationLockTimeout(t *testing.T) {
 
 //nolint:ireturn // The contract takes the port.
 func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
-	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
+	return postgres.LockServer(ctx, path, "")
 }
 
 func TestServerLockHolder(t *testing.T) {
