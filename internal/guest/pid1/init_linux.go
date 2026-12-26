@@ -104,6 +104,24 @@ func loopbackUp() error {
 	return nil
 }
 
+func makeBootFolders() error {
+	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace"} {
+		err := os.MkdirAll(p, private)
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+	}
+
+	const resultMode = 0o750
+
+	err := os.MkdirAll("/work/result", resultMode) // #nosec G301 -- Group 0 users read /result.
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	return nil
+}
+
 func boot() error {
 	// Only a host that signs the guest in adds them to the initramfs.
 	_, err := os.Stat(filepath.Join(bootFileFolder, guestconn.BootFolder))
@@ -111,13 +129,9 @@ func boot() error {
 		return fmt.Errorf("no boot files from the host: %w", err)
 	}
 
-	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace", "/work/result"} {
-		const dirMode = 0o750
-
-		err := os.MkdirAll(p, dirMode)
-		if err != nil {
-			return fmt.Errorf("guest setup: %w", err)
-		}
+	err = makeBootFolders()
+	if err != nil {
+		return err
 	}
 
 	// The run user can write to a new disk's workspace. What's in it stays as it is.

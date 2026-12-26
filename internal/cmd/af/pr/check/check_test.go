@@ -113,7 +113,7 @@ func TestCheck(t *testing.T) {
 		"root/out-ST-1/p.cover": "m/internal/bootstrap/server/a.go:1.1,2.2 1 0\n" +
 			"m/internal/bootstrap/a.go:1.1,2.2 1 0\n",
 	} {
-		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o750),
+		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o700),
 			os.WriteFile(name, []byte(content), 0o600))
 		if err != nil {
 			t.Fatal(err)
@@ -172,7 +172,7 @@ func TestCheck(t *testing.T) {
 func TestTestsQuery(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	err := errors.Join(os.Mkdir("p", 0o700), os.WriteFile("p/BUILD.bazel", nil, 0o600))
 	if err != nil {
 		t.Fatal(err)
 	}

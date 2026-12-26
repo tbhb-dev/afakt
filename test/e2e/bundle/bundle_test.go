@@ -202,7 +202,7 @@ func read(t *testing.T, path string) []byte {
 func write(t *testing.T, path, content string) {
 	t.Helper()
 
-	err := os.MkdirAll(filepath.Dir(path), 0o750)
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
 	if err == nil {
 		err = os.WriteFile(path, []byte(content), 0o600)
 	}

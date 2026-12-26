@@ -56,14 +56,17 @@ file "$registryhttp/retry_test.go" <<<"import _ \"$retry\""
 client internal/support/vmimagetest
 client "$vmimagetest/other"
 client "internal/other/$vmimagetest"
+file internal/folders/shared.go <<<$'import "os"\n\nfunc Shared() error { return os.Mkdir("shared", 0o750) }'
 
 # Accepted.
 file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remote"'
 client "$vmimagetest"
+file internal/folders/private.go <<<$'import "os"\n\nfunc Private() error { return os.MkdirAll("private", 0o700) }'
 
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
 LC_ALL=C sort >"$tmp/expected" <<EXPECTED
+internal/folders/shared.go:5: G301: Expect directory permissions to be 0700 or less (gosec)
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
 internal/support/vmimagetest/client.go:5: $no_client
@@ -77,7 +80,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosec \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?
