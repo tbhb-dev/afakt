@@ -160,7 +160,8 @@ needs() {
         'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
         'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
         'internal/driver/programs/*' 'internal/driver/service/*' ||
-      touches 'internal/adapter/outbound/gitbundle/*' ||
+      touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
+        'internal/domain/network/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -170,6 +171,7 @@ needs() {
         //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
+        //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/driver/macos/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +

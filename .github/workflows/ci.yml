@@ -521,6 +521,7 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
           //test/e2e/bundle:bundle_test
@@ -538,6 +539,7 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
@@ -570,6 +572,7 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
