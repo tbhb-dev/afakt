@@ -33,7 +33,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestCheck"
     shows: stand-in
-  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestSaveRecordFailure"
+  - test: "internal/adapter/outbound/installation/record_test.go#TestSaveRecordFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
@@ -47,14 +47,16 @@ x-afakt-code:
   - file: internal/adapter/outbound/installation/archive.go
     names: [Unpack]
   - file: internal/adapter/outbound/installation/installation.go
-    names: [Staging, remove]
+    names: [Clean, remove]
+  - file: internal/adapter/outbound/installation/stage.go
+    names: [Stage]
   - file: internal/driver/programs/programs.go
     names: [Point]
   - file: internal/adapter/outbound/installation/try.go
-    names: [TryCheck]
+    names: [Try]
   - file: internal/cmd/afaktup/afaktup/afaktup.go
     names: [Main]
-  - file: internal/bootstrap/afaktup/afaktup.go
+  - file: internal/adapter/outbound/installation/record.go
     names: [Save]
 ---
 

@@ -19,9 +19,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasetest"
-	"go.tbhb.dev/afakt/internal/app/update"
 	source "go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // run checks a command of afaktup, with the releases of site and a home folder
@@ -40,7 +40,8 @@ func run(t *testing.T, site *releasetest.Site, code int, want string, args ...st
 
 	options.Version = "v1.2.3"
 	options.Source = source.Source{
-		List: site.List, Root: site.Root, Transport: site.Transport(), Verify: releasetest.Verify,
+		List: site.List, Root: site.Root, Transport: site.Transport(),
+		Verifier: releasetest.Verifier{},
 	}
 
 	got := afaktup.Main(t.Context(), options, args, &stdout, &stderr)
@@ -275,7 +276,7 @@ func updates(t *testing.T, site *releasetest.Site, folder string) {
 	must(t, root.Mkdir(filepath.Join("versions", damaged), 0o700))
 	run(t, site, 1, "afakt of "+damaged+": it's missing or can't run", "update")
 
-	var saved update.Record
+	var saved release.Record
 
 	data, err := root.ReadFile(record)
 	must(t, err, json.Unmarshal(data, &saved))

@@ -17,12 +17,12 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
     shows: stand-in
-  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestLoadRecord"
+  - test: "internal/adapter/outbound/installation/record_test.go#TestLoadRecord"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/afaktup/afaktup.go
+  - file: internal/adapter/outbound/installation/record.go
     names: [Load, Save]
 ---
 

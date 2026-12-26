@@ -29,7 +29,7 @@ x-afakt-code:
   - file: internal/support/program/program.go
     names: [Find]
   - file: internal/adapter/outbound/installation/try.go
-    names: [TryPrograms, TryCheck]
+    names: [Try]
   - file: internal/app/update/update.go
     names: [Update, try]
 ---
@@ -68,7 +68,7 @@ The error names `afakt-server` or `afakt-workload`, then says `is missing from` 
 
 It starts nothing. It doesn't look for the program elsewhere, because that one could be from another version.
 
-The rules for unattended updates are in place, but no command starts them yet. They try a release that failed again after 10, 20, 40, and then every 60 minutes, without downloading a version that's already there. A newer release doesn't wait.
+`afaktup update` tries a release that failed again after 10, 20, 40, and then every 60 minutes. Only its second try downloads a version that's already there. A newer release doesn't wait.
 
 ### What to do
 
