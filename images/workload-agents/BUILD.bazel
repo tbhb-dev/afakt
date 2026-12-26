@@ -25,7 +25,7 @@ ARCHES = [
     pkg_tar(
         name = "claude_" + arch,
         extension = "tar.gz",
-        files = {"@claude_musl_%s//file" % arch: "opt/claude/claude"},
+        files = {"@claude_glibc_%s//file" % arch: "opt/claude/claude"},
         mode = "0755",
         owner = "0.0",
         symlinks = {"usr/local/bin/claude": "/opt/claude/claude"},
@@ -72,6 +72,18 @@ ARCHES = [
     for arch in ARCHES
 ]
 
+[
+    pkg_tar(
+        name = "mise_" + arch,
+        extension = "tar.gz",
+        files = {"@mise_%s//:mise/bin/mise" % arch: "usr/local/bin/mise"},
+        mode = "0755",
+        owner = "0.0",
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+]
+
 # With these settings, Claude Code's first start asks nothing. It rewrites the
 # file, so the run user owns it. The layer has no parent folders, so that those
 # in the base image keep their owners.
@@ -79,7 +91,7 @@ pkg_tar(
     name = "claude_settings",
     create_parents = False,
     extension = "tar.gz",
-    files = {"claude.json": "home/agent/.claude.json"},
+    files = {"claude.json": "home/ubuntu/.claude.json"},
     mode = "0600",
     owner = "1000.1000",
     tags = PRIVATE,
@@ -90,36 +102,14 @@ pkg_tar(
 pkg_tar(
     name = "codex_auth",
     create_parents = False,
-    empty_dirs = ["home/agent/.codex"],
+    empty_dirs = ["home/ubuntu/.codex"],
     extension = "tar.gz",
-    files = {"codex-auth.json": "home/agent/.codex/auth.json"},
+    files = {"codex-auth.json": "home/ubuntu/.codex/auth.json"},
     mode = "0700",
-    modes = {"home/agent/.codex/auth.json": "0600"},
+    modes = {"home/ubuntu/.codex/auth.json": "0600"},
     owner = "1000.1000",
     tags = PRIVATE,
 )
-
-# agy needs glibc's loader and six core libraries beside Alpine's musl. Take
-# them from the pinned Ubuntu image without touching Alpine's /lib folder.
-[
-    genrule(
-        name = "glibc_" + arch,
-        srcs = [
-            "@ubuntu_linux_" + arch,
-        ],
-        outs = ["glibc_%s.tar.gz" % arch],
-        cmd = "$(location glibc.sh) $(JQ_BIN) $(location //images/base-alpine:rootfs.sh) $@ " +
-              arch + " $(location @ubuntu_linux_%s)" % arch,
-        tags = PRIVATE,
-        target_compatible_with = ["@platforms//os:linux"],
-        toolchains = ["@jq_toolchains//:resolved_toolchain"],
-        tools = [
-            "glibc.sh",
-            "//images/base-alpine:rootfs.sh",
-        ],
-    )
-    for arch in ARCHES
-]
 
 [
     pkg_tar(
@@ -136,49 +126,60 @@ pkg_tar(
 
 # With these settings, agy skips its first screens and holds only a placeholder
 # sign-in with a far-future expiry. It rewrites these files, so the run user
-# owns them and their folders. Leave /home/agent out so it keeps its owner and
+# owns them and their folders. Leave /home/ubuntu out so it keeps its owner and
 # mode from the base image.
 pkg_tar(
     name = "agy_settings",
     create_parents = False,
     empty_dirs = [
-        "home/agent/.gemini",
-        "home/agent/.gemini/antigravity-cli",
-        "home/agent/.gemini/antigravity-cli/cache",
+        "home/ubuntu/.gemini",
+        "home/ubuntu/.gemini/antigravity-cli",
+        "home/ubuntu/.gemini/antigravity-cli/cache",
     ],
     extension = "tar.gz",
     files = {
-        "agy-oauth-token.json": "home/agent/.gemini/antigravity-cli/antigravity-oauth-token",
-        "agy-onboarding.json": "home/agent/.gemini/antigravity-cli/cache/onboarding.json",
-        "agy-settings.json": "home/agent/.gemini/antigravity-cli/settings.json",
+        "agy-oauth-token.json": "home/ubuntu/.gemini/antigravity-cli/antigravity-oauth-token",
+        "agy-onboarding.json": "home/ubuntu/.gemini/antigravity-cli/cache/onboarding.json",
+        "agy-settings.json": "home/ubuntu/.gemini/antigravity-cli/settings.json",
     },
     mode = "0600",
     modes = {
-        "home/agent/.gemini": "0700",
-        "home/agent/.gemini/antigravity-cli": "0700",
-        "home/agent/.gemini/antigravity-cli/cache": "0700",
+        "home/ubuntu/.gemini": "0700",
+        "home/ubuntu/.gemini/antigravity-cli": "0700",
+        "home/ubuntu/.gemini/antigravity-cli/cache": "0700",
     },
     owner = "1000.1000",
+    tags = PRIVATE,
+)
+
+# No source label: it would link the private package to this public repository.
+genrule(
+    name = "revision",
+    outs = ["revision.txt"],
+    cmd = """awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >$@""",
+    stamp = 1,
     tags = PRIVATE,
 )
 
 [
     oci_image(
         name = arch,
-        base = "//images/base-alpine:unlinked_" + arch,
+        base = "@agents_base_linux_" + arch,
         env = {
             "AGY_CLI_DISABLE_AUTO_UPDATE": "true",
             "DISABLE_AUTOUPDATER": "1",
         },
+        labels = ":revision",
         tags = PRIVATE,
         tars = [
             ":claude_" + arch,
             ":claude_settings",
             ":codex_" + arch,
             ":codex_auth",
-            ":glibc_" + arch,
             ":agy_" + arch,
             ":agy_settings",
+            ":mise_" + arch,
+            "//cmd/af:layer_" + arch,
         ],
         workdir = "/workspace",
     )
