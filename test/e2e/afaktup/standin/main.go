@@ -162,7 +162,7 @@ func play(folder, list, version string) int {
 
 	options.Source = source.Source{
 		List: list, Root: root,
-		Verify: releasetest.Verify, Transport: &transport,
+		Verifier: releasetest.Verifier{}, Transport: &transport,
 	}
 
 	return afaktup.Main(context.Background(), options, os.Args[1:], os.Stdout, os.Stderr)

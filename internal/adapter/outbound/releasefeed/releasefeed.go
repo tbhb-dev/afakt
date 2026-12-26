@@ -22,7 +22,8 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // The four ways in which reading the list fails. Any other error is local, such
@@ -51,6 +52,36 @@ var _ error = (*metadata.ErrBadVersionNumber)(nil)
 var _ error = (*metadata.ErrDownloadLengthMismatch)(nil)
 
 var _ error = (*metadata.ErrExpiredMetadata)(nil)
+
+// Feed is a list of releases that nobody has opened yet.
+type Feed struct {
+	Folder    string            // Keeps the list's metadata between runs, and may be missing.
+	List      string            // The address of the signed list.
+	Root      []byte            // The list's first root file, or any later one.
+	Transport http.RoundTripper // Nil is the default one.
+}
+
+// Newest opens the list, and returns the newest release of the channel dev.
+func (f Feed) Newest(ctx context.Context) (release.Release, error) {
+	var (
+		none   release.Release
+		client http.Client //nolint:forbidigo // New gives this client a limit for each request.
+	)
+
+	client.Transport = f.Transport
+
+	err := host.New().MakePrivate(f.Folder)
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	reader, err := New(f.Folder, f.List, f.Root, &client)
+	if err != nil {
+		return none, err
+	}
+
+	return reader.Newest(ctx)
+}
 
 // Reader reads one list of releases.
 type Reader struct {
@@ -94,15 +125,15 @@ func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
 }
 
 // Newest refreshes the list and returns the newest release of the channel dev.
-func (r *Reader) Newest(ctx context.Context) (releaselist.Release, error) {
+func (r *Reader) Newest(ctx context.Context) (release.Release, error) {
 	return r.release(ctx, "")
 }
 
 // Find refreshes the list and returns the release with exactly this version. Of
 // several, it returns the newest.
-func (r *Reader) Find(ctx context.Context, version string) (releaselist.Release, error) {
+func (r *Reader) Find(ctx context.Context, version string) (release.Release, error) {
 	if version == "" {
-		return releaselist.Release{}, ErrNotFound
+		return release.Release{}, ErrNotFound
 	}
 
 	return r.release(ctx, version)
@@ -110,8 +141,8 @@ func (r *Reader) Find(ctx context.Context, version string) (releaselist.Release,
 
 // release returns the newest release, or the newest one with version. It takes
 // it from the signed dev role, which holds what each descriptor file says.
-func (r *Reader) release(ctx context.Context, version string) (releaselist.Release, error) {
-	var found releaselist.Release
+func (r *Reader) release(ctx context.Context, version string) (release.Release, error) {
+	var found release.Release
 
 	client, err := r.refresh(ctx)
 	if err != nil {
@@ -148,12 +179,12 @@ func (r *Reader) release(ctx context.Context, version string) (releaselist.Relea
 
 // newest returns the release with the highest sequence, of those with version,
 // or of all without one.
-func newest(files map[string]*metadata.TargetFiles, version string) releaselist.Release {
-	var found releaselist.Release
+func newest(files map[string]*metadata.TargetFiles, version string) release.Release {
+	var found release.Release
 
 	for _, file := range files {
 		var listed struct {
-			Release releaselist.Release `json:"release"`
+			Release release.Release `json:"release"`
 		}
 
 		if file.Custom != nil && json.Unmarshal(*file.Custom, &listed) == nil &&

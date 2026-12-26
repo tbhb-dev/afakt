@@ -15,7 +15,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/releaselist",
+        "//internal/domain/release",
+        "//internal/driver/files/host",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
@@ -37,6 +38,7 @@ go_test(
     deps = [
         ":releasefeed",
         "//internal/adapter/outbound/releaselist",
+        "//internal/domain/release",
         "//vendor/github.com/sigstore/sigstore/pkg/signature",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
         "//vendor/pgregory.net/rapid",

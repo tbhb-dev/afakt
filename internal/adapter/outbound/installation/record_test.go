@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package afaktup
+package installation_test
 
 import (
 	"errors"
@@ -10,7 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/update"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
@@ -19,13 +20,13 @@ func TestLoadRecord(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "last-run.json")
-	state := stateFile{path}
+	state := installation.RecordFile(path)
 
-	var empty update.Record
+	var empty release.Record
 
-	for _, unreadable := range []stateFile{state, {dir}} {
-		if got := unreadable.Load(); got != empty {
-			t.Fatalf("load %s: %+v", unreadable.path, got)
+	for _, unreadable := range []installation.RecordFile{state, installation.RecordFile(dir)} {
+		if got := unreadable.Load(t.Context()); got != empty {
+			t.Fatalf("load %s: %+v", unreadable, got)
 		}
 	}
 
@@ -39,11 +40,11 @@ func TestLoadRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var want update.Record
+		var want release.Record
 
 		want.Failures = failures
 
-		if got := state.Load(); got != want {
+		if got := state.Load(t.Context()); got != want {
 			t.Errorf("load %q: %+v, want %+v", input, got, want)
 		}
 	}
@@ -54,20 +55,20 @@ func TestSaveRecord(t *testing.T) {
 
 	dir := filepath.Join(t.TempDir(), "state")
 	path := filepath.Join(dir, "last-run.json")
-	state := stateFile{path}
+	state := installation.RecordFile(path)
 	now := time.Now().UTC().Round(0)
 
-	want := update.Record{
+	want := release.Record{
 		LastRun: now, Error: "failed trial", Release: "v1", Failures: 1,
 		RetryAt: now.Add(10 * time.Minute),
 	}
 
-	err := state.Save(want)
+	err := state.Save(t.Context(), want)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if got := state.Load(); got != want {
+	if got := state.Load(t.Context()); got != want {
 		t.Errorf("round trip: %+v, want %+v", got, want)
 	}
 
@@ -92,13 +93,13 @@ func TestSaveRecordFailure(t *testing.T) {
 
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "state")
-	state := stateFile{filepath.Join(dir, "last-run.json")}
+	state := installation.RecordFile(filepath.Join(dir, "last-run.json"))
 
-	var invalid, empty update.Record
+	var invalid, empty release.Record
 
 	invalid.LastRun = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	err := state.Save(invalid)
+	err := state.Save(t.Context(), invalid)
 	if err == nil {
 		t.Fatal("saved a time outside the JSON range")
 	}
@@ -108,20 +109,20 @@ func TestSaveRecordFailure(t *testing.T) {
 		t.Fatalf("state directory after failed encoding: %v", err)
 	}
 
-	err = state.Save(empty)
+	err = state.Save(t.Context(), empty)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{dir, filepath.Join(state.path, "child")} {
-		err = (stateFile{path}).Save(empty)
+	for _, path := range []string{dir, filepath.Join(string(state), "child")} {
+		err = installation.RecordFile(path).Save(t.Context(), empty)
 		if err == nil {
 			t.Errorf("saved a record to %s", path)
 		}
 	}
 
 	checkEntry(t, parent, "state")
-	checkEntry(t, dir, filepath.Base(state.path))
+	checkEntry(t, dir, filepath.Base(string(state)))
 }
 
 func checkEntry(t *testing.T, folder, only string) {

@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // fixture is one list over HTTPS, and one host that reads it.
@@ -79,12 +80,12 @@ func (f *fixture) read(path string) []byte {
 func (f *fixture) publish(sequence int64, now time.Time) {
 	f.t.Helper()
 
-	var release releaselist.Release
+	var next release.Release
 
-	check(f.t, json.Unmarshal(f.read("testdata/release.json"), &release))
-	release.Version, release.Sequence = fmt.Sprintf("v%d", sequence), sequence
+	check(f.t, json.Unmarshal(f.read("testdata/release.json"), &next))
+	next.Version, next.Sequence = fmt.Sprintf("v%d", sequence), sequence
 
-	_, _, err := releaselist.Publish(f.dir, f.read(f.rootFile), f.key, release, now)
+	_, _, err := releaselist.Publish(f.dir, f.read(f.rootFile), f.key, next, now)
 	check(f.t, err)
 }
 

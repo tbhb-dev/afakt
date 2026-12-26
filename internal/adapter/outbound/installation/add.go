@@ -5,6 +5,7 @@ package installation
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,7 +28,7 @@ var (
 // Add installs a verified bundle as version, complete or not at all. If version is
 // installed, it restores what's missing or changed, and leaves the other files
 // alone. After an error, call it again with the same bundle.
-func (i Installation) Add(version string, archive io.Reader) error {
+func (i Installation) Add(ctx context.Context, version string, archive io.Reader) error {
 	if !versionName.MatchString(version) {
 		return fmt.Errorf("%q: %w", version, errVersion)
 	}
@@ -45,7 +46,7 @@ func (i Installation) Add(version string, archive io.Reader) error {
 	}
 
 	if err == nil {
-		err = i.place(fresh, version)
+		err = i.place(ctx, fresh, version)
 	}
 
 	if err != nil {
@@ -56,10 +57,10 @@ func (i Installation) Add(version string, archive io.Reader) error {
 }
 
 // place moves the folder fresh to its version, or its files if the version is there.
-func (i Installation) place(fresh, version string) error {
+func (i Installation) place(ctx context.Context, fresh, version string) error {
 	folder := i.Folder(version)
 
-	installed, err := i.Has(version)
+	installed, err := i.Has(ctx, version)
 	if err != nil {
 		return err
 	}

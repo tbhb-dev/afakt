@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	driverprograms "go.tbhb.dev/afakt/internal/driver/programs"
 	programshost "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
@@ -47,7 +48,7 @@ func TestActivationOfLinuxArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = inst.TryPrograms(t.Context(), version)
+	err = inst.Try(t.Context(), release.Current, version)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ go_library(
     deps = [
         "//internal/adapter/outbound/releaselist",
         "//internal/adapter/outbound/vmimage/vmimagetest",
+        "//internal/domain/release",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],
 )

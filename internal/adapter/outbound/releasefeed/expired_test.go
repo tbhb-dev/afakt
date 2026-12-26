@@ -22,7 +22,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // The five files of a list, in the order in which go-tuf checks them, and the
@@ -121,11 +121,11 @@ func (f *fixture) cache(cached bool) {
 }
 
 // late reads version, or the newest release, at epoch.
-func (f *fixture) late(version string) (releaselist.Release, error) {
+func (f *fixture) late(version string) (release.Release, error) {
 	f.t.Helper()
 
 	var (
-		got releaselist.Release
+		got release.Release
 		err error
 	)
 

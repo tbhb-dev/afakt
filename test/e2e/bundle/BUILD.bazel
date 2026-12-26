@@ -50,6 +50,7 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/adapter/outbound/installation",
+        "//internal/domain/release",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/driver/programs",
