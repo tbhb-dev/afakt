@@ -29,7 +29,7 @@ af-kb-check - find mistakes in knowledge base pages
 ## Synopsis
 
 ```text
-af kb check [--base COMMIT] [--staged] [--all]
+af kb check [--staged] [--all]
             [--root DIR]
             [--json | --plain | --format FORMAT] [PAGE...]
 af kb check --format hook <INPUT
@@ -41,22 +41,19 @@ Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appe
 
 Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk. In `.mdx` pages, it skips comments.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path without a page in the current or base view is an error. With no paths, it reports findings on every page.
+Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. To find links and relations to a deleted page in a Git checkout, pass its old path. The page must have existed where your branch split from `origin/main`. A path that matches no page is an error. With no paths, it reports findings on every page.
 
-The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is. The base commit is an exception, because nobody can repair it: without usable schemas, its pages have no status.
+The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is.
 
 The report goes to standard output, with the number of errors, advice, and checked pages. In text, the findings are in groups by page. Output stops at 8,000 bytes, ends after a whole finding, and gives the total number of findings. Use `--all` to see them all. Error diagnostics go to standard error.
 
 ## Options
 
-`--base COMMIT`
-: Compare against the commit where the branch diverged from `COMMIT`. The default is `origin/main`. Use `--base ""` to skip base checks. If the clone lacks the commit needed for the comparison, the command fails with a diagnostic.
-
 `--staged`
 : Check the files staged for the next commit instead of the files on disk.
 
 `--root DIR`
-: Check an unpacked source tree without Git or base checks. This mode also reads files that Git ignores. In a Git checkout, omit this option. Don't combine it with `--base` or `--staged`.
+: Check an unpacked source tree without Git. This mode also reads files that Git ignores. In a Git checkout, omit this option. Don't combine it with `--staged`.
 
 `--all`
 : Show every finding, without the output limit.
@@ -126,7 +123,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 
 ## JSON output
 
-One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, `skipped_scopes`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. A field that's missing at the top level has line 1 and column 1. An unreadable page without a source position has the same place, with no end position.
+One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `findings_shown`, `findings_total`, and `findings`. When the output is cut short, the object also contains a `hint`. The error and advice counts include findings omitted by the output limit. Each finding has a `page`, a `rule`, a `level` (`error` or `advice`), a `key` for a frontmatter field if applicable, a `message`, a `fix`, a `value`, `allowed_values`, and `related` locations. When available, `line`, `column`, and `end` locate the problem, counting from 1. The end position is exclusive. A field that's missing at the top level has line 1 and column 1. An unreadable page without a source position has the same place, with no end position.
 
 ## Hook answers
 
@@ -147,7 +144,7 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-The command reads every page on disk in that checkout, and checks links, relations, IDs, and rule citations across the knowledge base. If an edit retires a cited rule, the answer can show the citation on an unchanged page. To answer fast, it compares only the changed pages with their schemas. It skips base checks. One JSON object goes to standard output, with a text for the agent:
+Output is one JSON object. To check links, relations, IDs, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.

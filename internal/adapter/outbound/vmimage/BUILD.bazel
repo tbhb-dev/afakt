@@ -8,7 +8,10 @@ repo_files()
 
 # The root package's go_fix_test loads the embed, and prune_bases_test checks the pins.
 exports_files(
-    ["images.txt"],
+    [
+        "hyperv/images.txt",
+        "images.txt",
+    ],
     visibility = ["//:__pkg__"],
 )
 
@@ -25,15 +28,19 @@ go_library(
     embedsrcs = select({
         "@rules_go//go/platform:android": [
             "images.txt",
+            "hyperv/images.txt",
         ],
         "@rules_go//go/platform:darwin": [
             "images.txt",
+            "hyperv/images.txt",
         ],
         "@rules_go//go/platform:ios": [
             "images.txt",
+            "hyperv/images.txt",
         ],
         "@rules_go//go/platform:linux": [
             "images.txt",
+            "hyperv/images.txt",
         ],
         "//conditions:default": [],
     }),

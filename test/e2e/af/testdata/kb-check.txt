@@ -2,10 +2,10 @@
 # Copyright Tony Burns
 
 af kb check --root . --plain
-stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.$'
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
 ! stderr .
 
-! af kb check --root . --base '' --plain
+! af kb check --root . --staged --plain
 stderr 'usage'
 ! stdout .
 
@@ -30,13 +30,13 @@ stderr 'findings'
 cp valid.txt docs/src/requirements/team/item.yaml
 cp clean.txt docs/src/content/docs/page.md
 af kb check --root . --plain
-stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages. Skipped base checks.$'
+stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
 ! stderr .
 
 # A wrong value and a missing section have the same place in both formats.
 cp fault.txt docs/src/content/docs/fault.md
 ! af kb check --root . --plain
-stdout '^2 errors and 0 advice on 1 page\. Checked 3 pages\. Skipped base checks\.$'
+stdout '^2 errors and 0 advice on 1 page\. Checked 3 pages\.$'
 stdout '^  5:11 error page\.bad-value: severity has to be .*, not 3\. Correct the value\.$'
 stdout '^  8:1 error section\.missing: The section "Cause" is missing\. Put it before "Handling"\. Add the section\.$'
 stderr 'findings'
@@ -89,14 +89,14 @@ cp docs/src/content/docs/broken.txt checkout/docs/src/content/docs/page.md
 mkdir checkout/docs/cue checkout/rules/docs/schemas
 cp docs/cue/schema.cue checkout/docs/cue
 cp rules/docs/schemas/docs.cue rules/docs/schemas/frontmatter.schema.json checkout/rules/docs/schemas
-! af kb check --plain --base ''
+! af kb check --plain
 stderr 'not a git repository'
 env BUILD_WORKSPACE_DIRECTORY=$WORK/checkout
 env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs/src
-! af kb check --plain --base ''
+! af kb check --plain
 stdout '^docs/src/content/docs/page.md$'
 stdout '  4:10 error link.broken:'
-! af kb check --plain --base '' content/docs/page.md
+! af kb check --plain content/docs/page.md
 stdout '  4:10 error link.broken:'
 ! af kb check --plain --root ../.. content/docs/page.md
 stdout '  4:10 error link.broken:'
@@ -109,7 +109,7 @@ exec git config user.email test@example.invalid
 exec git add .
 exec git commit -qm base
 
-af kb check --plain --base HEAD
+af kb check --plain
 stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
 ! stderr .
 
@@ -117,20 +117,20 @@ stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
 cp draft.txt docs/src/content/docs/fault.md
 exec git add docs/src/content/docs/fault.md
 rm docs/src/content/docs/fault.md
-af kb check --plain --base HEAD
-! af kb check --plain --base HEAD --staged
+af kb check --plain
+! af kb check --plain --staged
 stdout '^  8:1 error section\.missing: '
 exec git reset -q
 
 cd docs/src/content/docs
 cp broken.txt page.md
-! af kb check --plain --base HEAD page.md
+! af kb check --plain page.md
 stdout '^1 error and 0 advice on 1 page. Checked 1 page.$'
 stdout '^docs/src/content/docs/page.md$'
 stdout '  4:10 error link.broken:'
 cd ../..
 # Only the named page is reported.
-! af kb check --json --base HEAD content/docs/page.md
+! af kb check --json content/docs/page.md
 stdout '"errors":1'
 
 # Retired and unknown rule citations, including inside rule YAML text.
@@ -156,12 +156,27 @@ exec git commit -qm rules
 cp topic-retired.txt docs/src/rules/topic.yaml
 exec git add docs/src/rules/topic.yaml
 cp topic-active.txt docs/src/rules/topic.yaml
-af kb check --plain --base HEAD
-! af kb check --plain --base HEAD --staged
+af kb check --plain
+! af kb check --plain --staged
 stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
 cp citing-clean.txt docs/src/content/docs/citing.md
 exec git add docs/src/content/docs/citing.md
-af kb check --plain --base HEAD --staged
+af kb check --plain --staged
+
+# A named deletion still reports links to it from the chosen view.
+cp docs/src/content/docs/broken.txt docs/src/content/docs/page.md
+cp clean.txt docs/src/content/docs/missing.md
+exec git add docs/src/content/docs/page.md docs/src/content/docs/missing.md
+exec git commit -qm before-delete
+exec git branch origin/main
+exec git rm -q --cached docs/src/content/docs/missing.md
+af kb check --plain docs/src/content/docs/missing.md
+! af kb check --staged --plain docs/src/content/docs/missing.md
+stdout '4:10 error link.broken: Missing document docs/src/content/docs/missing.md.'
+exec git commit -qm delete
+! af kb check --staged --json docs/src/content/docs/missing.md
+stdout '"line":4,"column":10,"page":"docs/src/content/docs/page.md".*"rule":"link.broken"'
+stderr 'findings'
 
 -- docs/cue/schema.cue --
 package docs
