@@ -41,6 +41,7 @@ go_library(
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
+            "//internal/adapter/outbound/serverapi",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmprovider",
             "//internal/config",

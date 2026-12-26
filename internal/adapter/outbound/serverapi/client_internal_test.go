@@ -290,7 +290,8 @@ func TestLostAnswer(t *testing.T) {
 	}
 }
 
-// A server that never answers ends the request for a profile after 45 seconds.
+// A server that never answers ends the request for a profile after 45 seconds, and the
+// one for a download a minute after the server's own 30.
 func TestSilentProfile(t *testing.T) {
 	t.Parallel()
 
@@ -309,6 +310,14 @@ func TestSilentProfile(t *testing.T) {
 
 		if took := time.Since(begin); took != 45*time.Second {
 			t.Errorf("it took %s", took)
+		}
+
+		begin = time.Now()
+		_, err = client.PullImage(t.Context(), "latest")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 31*time.Minute {
+			t.Errorf("the download took %s", took)
 		}
 	})
 }

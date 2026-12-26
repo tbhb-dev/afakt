@@ -8,7 +8,6 @@ generated:
   by: antigravity/gemini-helium
   at: "2026-12-25T09:10:00Z"
 x-afakt-fault-step: fetch
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
@@ -24,9 +23,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSignatureUnavailable"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPrivateImageRefused"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
+  - file: internal/adapter/outbound/vmprovider/images.go
+    names: [fetchPrivate, naming]
   - file: internal/bootstrap/localworkload/local.go
     names: [PullImage, pullFailure]
   - file: internal/adapter/outbound/vmimage/image.go
@@ -54,7 +57,7 @@ No new workload starts from that image, even if it's already in the cache. Runni
 - The registry lists a signature and doesn't have it anymore.
 - Somebody added signatures until the image had more than 16. Past that limit, afakt reads none of them.
 
-The probability is a guess, because nobody has seen it in use. Reproduced on a Mac with the committed tests, whose registry is a stand-in. No command of afakt calls the function yet.
+The probability is a guess, because nobody has seen it in use. Reproduced on a Mac with the committed tests, whose registry is a stand-in.
 
 ## Prevention
 
@@ -79,4 +82,4 @@ Look at the last run of the workflow `afakt-workload-agents.yml`, and run it aga
 
 ### Not built yet
 
-The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-not-signed` with these steps. No workload command calls the route yet.
+Nothing.

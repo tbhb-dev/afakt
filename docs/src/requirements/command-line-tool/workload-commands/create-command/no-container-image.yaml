@@ -25,3 +25,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: Without `--offline` and without a connection, the error has the image's name, and says that `create` needs a connection to download it.
+  private-image-without-server:
+    method: test
+    level: part
+    shows: While no `afakt server` runs, `create` of a workload from `ghcr.io/tbhb-dev/afakt-workload-agents` fails before a virtual machine starts, also when the whole image is on the computer, with the image's name and `afakt server start` in the error.
+  private-image-refused-token:
+    method: test
+    level: part
+    shows: A server whose token GitHub refuses makes `create` fail for the private image before a virtual machine starts, with an error that has the image's name and says what to do.

@@ -67,6 +67,12 @@ type Provider struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
 
+	// PullImage has the server download afakt's private image into Cache, and
+	// returns the digest whose signature it checked. Without it, that image
+	// doesn't start.
+	//exhaustruct:optional
+	PullImage func(ctx context.Context, reference string) (digest string, err error)
+
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
 	//exhaustruct:optional
@@ -123,8 +129,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle := new(guest)
 	handle.dir = dir
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
-	handle.owner = spec.Owner
-	handle.done = make(chan struct{})
+	handle.owner, handle.done = spec.Owner, make(chan struct{})
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
@@ -758,7 +763,7 @@ func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
+	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage
 
 	return images
 }

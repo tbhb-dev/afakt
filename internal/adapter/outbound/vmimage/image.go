@@ -96,17 +96,22 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 
 // find returns what the reference names, after the check of who signed it.
 func (p *pull) find(ctx context.Context) (ocispec.Descriptor, error) {
-	desc, cached := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
-	if !cached {
-		var err error
-
-		desc, err = p.resolve(ctx)
-		if err != nil {
-			return desc, err
-		}
+	desc, err := p.describe(ctx)
+	if err != nil {
+		return desc, err
 	}
 
 	return desc, p.checkSigner(ctx, desc)
+}
+
+// describe returns what the reference names, from the cache or else from the registry.
+func (p *pull) describe(ctx context.Context) (ocispec.Descriptor, error) {
+	desc, err := p.cachedDescriptor(ctx, p.repo.Reference.Reference)
+	if err != nil && !p.CacheOnly {
+		return p.resolve(ctx)
+	}
+
+	return desc, err
 }
 
 // checkSigner hands the signatures of image to Verify. It asks the registry for
@@ -114,6 +119,10 @@ func (p *pull) find(ctx context.Context) (ocispec.Descriptor, error) {
 func (p *pull) checkSigner(ctx context.Context, image ocispec.Descriptor) error {
 	if p.Verify == nil {
 		return nil
+	}
+
+	if p.CacheOnly {
+		return ErrNotCached
 	}
 
 	var bundles [][]byte
@@ -223,29 +232,37 @@ func bundleLayer(data []byte, image digest.Digest) (ocispec.Descriptor, bool) {
 
 // cachedDescriptor returns the verified descriptor of a cached manifest or
 // index when ref names a sha256 digest, so a cached digest pull needs no network.
-func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descriptor, bool) {
-	var desc ocispec.Descriptor
+// Without one, it says why, as notCached does.
+func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descriptor, error) {
+	var desc, none ocispec.Descriptor
 
 	if !validDigest.MatchString(ref) {
-		return desc, false
+		return none, ErrNotCached
 	}
 
 	entry := Cache{Dir: p.Cache}.entry(ref)
 
 	info, err := os.Stat(entry)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > manifestLimit ||
-		verify(ctx, entry, Blob{Digest: ref, Size: info.Size()}) != nil {
-		return desc, false
+	if err == nil && (!info.Mode().IsRegular() || info.Size() > manifestLimit) {
+		err = ErrMismatch
+	}
+
+	if err == nil {
+		err = verify(ctx, entry, Blob{Digest: ref, Size: info.Size()})
+	}
+
+	if err != nil {
+		return none, notCached(ctx, entry, err)
 	}
 
 	desc.Digest, desc.Size = digest.Digest(ref), info.Size()
 	desc.MediaType = cachedMediaType(entry, desc)
 
 	if desc.MediaType == "" {
-		return ocispec.Descriptor{}, false //nolint:exhaustruct_v5 // Zero means uncached.
+		return none, ErrNotCached
 	}
 
-	return desc, true
+	return desc, nil
 }
 
 func cachedMediaType(entry string, desc ocispec.Descriptor) string {

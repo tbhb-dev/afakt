@@ -379,7 +379,7 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 		return "", err
 	}
 
-	return start(local, opts, command, launch)
+	return start(withServerPull(local), opts, command, launch)
 }
 
 // start gives the new workload an ID and launches it.
