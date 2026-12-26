@@ -18,6 +18,9 @@ import (
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -30,6 +33,35 @@ func WaitWorker(ctx context.Context, log func(string, ...any), name string) erro
 	}
 
 	return errors.Join(local.WaitWorker(ctx, log, name))
+}
+
+// withServerPull lets local start afakt's private image.
+func withServerPull(local vmprovider.Provider) vmprovider.Provider {
+	local.PullImage = serverPull(local.Progress)
+
+	return local
+}
+
+// serverPull has the afakt server download the private image. It first says so on
+// progress, if there is one. It reads the server's socket from the configuration only
+// when it's called, so that no other image needs it.
+func serverPull(progress io.Writer) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, reference string) (string, error) {
+		if progress != nil {
+			// A line that didn't arrive is no reason to stop.
+			_, _ = fmt.Fprintln(progress, "The afakt server is downloading the image.")
+		}
+
+		// The empty version is never compared with the server's.
+		client := serverapi.New("", func() (string, error) {
+			// The port only matters to a server.
+			cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
+
+			return cfg.Server.Socket, errors.Join(err)
+		})
+
+		return client.PullImage(ctx, reference)
+	}
 }
 
 // Shell opens a terminal in a live local workload.

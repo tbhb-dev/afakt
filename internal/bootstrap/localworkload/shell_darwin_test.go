@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -929,5 +932,43 @@ func TestStartImageDigest(t *testing.T) {
 
 	if err != nil || got != ref {
 		t.Fatalf("started %q (err %v), want %q", got, err, ref)
+	}
+}
+
+// The private image comes through the server at the socket in the configuration, after
+// a line that says so at a terminal.
+func TestServerPull(t *testing.T) {
+	// The path of a socket is too long in the test's own folder.
+	home := shortFolder(t)
+	t.Setenv("HOME", home)
+
+	folder := filepath.Join(home, "Library", "Application Support", "dev.afakt", "run")
+	err := os.MkdirAll(folder, 0o700)
+	listener, listenErr := new(net.ListenConfig).Listen(t.Context(), "unix", folder+"/server.sock")
+	local, providerErr := provider(t.Context())
+
+	err = errors.Join(err, listenErr, providerErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signed := "sha256:" + strings.Repeat("a", 64)
+	handler := func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(writer, `{"digest":%q}`, signed)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(handler))
+	server.Listener = listener
+	server.Start()
+
+	defer server.Close()
+
+	var progress strings.Builder
+
+	got, err := local.PullImage(t.Context(), latest)
+	said, saidErr := serverPull(&progress)(t.Context(), latest)
+
+	if errors.Join(err, saidErr) != nil || got != signed || said != signed ||
+		progress.String() != "The afakt server is downloading the image.\n" {
+		t.Errorf("got %q and %q, %v, %v, %q", got, said, err, saidErr, progress.String())
 	}
 }

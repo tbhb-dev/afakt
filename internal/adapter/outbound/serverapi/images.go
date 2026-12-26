@@ -6,6 +6,7 @@ package serverapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -28,11 +29,14 @@ var sha256Digest = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
 func (c *Client) PullImage(ctx context.Context, reference string) (string, error) {
 	var answer serverv1.ImagePull
 
-	//nolint:errchkjson // Text always encodes.
-	body, _ := json.Marshal(serverv1.NewImagePull{Reference: reference})
+	body, err := json.Marshal(serverv1.NewImagePull{Reference: reference})
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
 	ask := call{http.MethodPost, imagePullsPath, body, pullLimit, maxAnswer, false}
 
-	err := c.do(ctx, ask, &answer)
+	err = c.do(ctx, ask, &answer)
 	if err != nil {
 		return "", err
 	}

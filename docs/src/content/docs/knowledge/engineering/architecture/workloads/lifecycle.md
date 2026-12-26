@@ -505,7 +505,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## Tests that have to pass
 
-- `run --local --rm` boots a virtual machine and runs one command, without a worker or a database, and without a server unless it starts from afakt's private image. It returns the command's exit code.
+- `run --local --rm` boots a virtual machine and runs one command, and returns the command's exit code. It works alone, except that a start from afakt's private image needs the server.
 - `list`, `logs`, `exec`, `stop`, `start`, and `delete` work on a local workload with one container and on one with two.
 - When the command of a workload ends, afakt destroys its virtual machine within the time of a save, and `logs`, `diff`, and `wait` still work.
 - After an end and a `start`, the ID, the files, and Docker's images are the same. The boot ID isn't.

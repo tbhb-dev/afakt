@@ -26,7 +26,6 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -757,17 +756,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 	go handle.reap(cmd, dir, lock, output)
 
 	return nil
-}
-
-// imageSource is where a boot gets its images, with progress and telemetry for the caller.
-func (p Provider) imageSource() source {
-	images := p.images
-	images.fetcher.Progress = new(vmimage.Progress)
-	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
-	images.pull = p.PullImage
-
-	return images
 }
 
 // reset removes a previous boot's files and names a managed guest's first

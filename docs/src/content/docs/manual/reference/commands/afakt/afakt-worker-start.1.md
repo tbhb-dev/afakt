@@ -91,7 +91,7 @@ ssh -N -o ExitOnForwardFailure=yes \
   "$WORKER"
 ```
 
-4. Run an `afakt server` on the worker's Mac, as the worker's user and with the worker's `HOME`, and [store a GitHub packages token in it](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). Each launch asks the server on its own Mac to download the [agents image](afakt-workload-create.1.md#afakts-private-image) and to check who signed it, also when the cache has the whole image. Without that server or its token, the launch fails, and the worker's log has the reason after the image's name. A server on another Mac can't do this, because it downloads into its own cache.
+4. Run an `afakt server` on the worker's Mac, as the worker's user and with the worker's `HOME`, and [store a GitHub packages token in it](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). For each launch, the server on the worker's Mac downloads the [agents image](afakt-workload-create.1.md#afakts-private-image) and checks who signed it, also when the cache has the whole image. Without that server or its token, the launch fails, and the worker's log has the reason after the image's name. A server on another Mac can't do this, because it downloads into its own cache.
 
    On the server's own Mac, that server is the one that's already there. On another Mac, give it a folder of its own, so that its `link.sock` doesn't take the place of the forwarded one:
 
