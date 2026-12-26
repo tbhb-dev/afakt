@@ -140,6 +140,7 @@ func TestPlaceErrors(t *testing.T) {
 		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`, true},
 		{"folder:../../x", `folder: path outside the repository: "../../x"`, true},
 		{"folder:typo", "folder: no folder has the path orchard/typo", true},
+		{"code:../../x", `code: path outside the repository: "../../x"`, true},
 		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`, false},
 		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`, false},
 		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`, false},
@@ -147,7 +148,7 @@ func TestPlaceErrors(t *testing.T) {
 		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`, false},
 		{"without:" + unusedKey, `no file has the key "x-unused"`, false},
 		{"hidden-by:x", `unknown filter "hidden-by". ` +
-			`Filters: eaten-by, folder, grows-on, id, status, tag, type, without`, false},
+			`Filters: code, eaten-by, folder, grows-on, id, status, tag, type, without`, false},
 	} {
 		for _, corpus := range []*kb.Corpus{nil, garden()} {
 			_, err := search(corpus, []string{row.filter}, unused)

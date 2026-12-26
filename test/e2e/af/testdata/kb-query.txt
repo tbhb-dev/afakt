@@ -90,7 +90,7 @@ stderr '^error: usage: folder: path outside the repository: "\.\./x"$'
 cmp stderr unknown.txt
 ! af kb query --root . --json typ:Policy
 ! stdout .
-stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: folder, id, lasts-until, made-for, status, tag, type, without"'
+stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unknown filter \\"typ\\"\. Filters: code, folder, id, lasts-until, made-for, status, tag, type, without"'
 
 ! af kb query --root missing --plain
 ! stdout .
@@ -154,7 +154,7 @@ Guide
   Guide, approved, no ID
   docs/src/content/docs/guide.md
 -- unknown.txt --
-error: usage: unknown filter "typ". Filters: folder, id, lasts-until, made-for, status, tag, type, without
+error: usage: unknown filter "typ". Filters: code, folder, id, lasts-until, made-for, status, tag, type, without
 -- docs/cue/schema.cue --
 package docs
 

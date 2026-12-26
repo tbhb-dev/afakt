@@ -1,0 +1,29 @@
+---
+type: Rules
+title: Changes
+description: Replace the old way in the change that brings the new one.
+x-afakt-id: 01mark7anef14bwj2r1b3xj3er
+x-afakt-rules-status: draft
+x-afakt-scope: Every change in this repository, without fallbacks for old data, version checks, aliases, transition flags, or migrations of old files. An old way that's already there goes too. A person with an old workload or an old database deletes it and starts again.
+x-afakt-paths:
+  - .github/
+  - api/
+  - cmd/
+  - deploy/
+  - design/
+  - docs/
+  - images/
+  - internal/
+  - rules/
+  - test/
+  - third_party/
+x-afakt-rules:
+  changes-001:
+    level: must
+    rule: Take the old way out of the code, the tests, the docs, and the stand-ins in the change that brings the new one.
+    reason: The project changes fast and fixes what breaks, so the old way and the new one don't have to work side by side for a while.
+    verification:
+      - method: inspection
+        shows: The pull request says what it replaced, and a search for the old names finds nothing.
+x-afakt-exceptions:
+  - "`changes-001`: the database keeps its recorded forward migrations, because they build its schema and don't support an old one."

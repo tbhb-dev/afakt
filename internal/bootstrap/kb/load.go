@@ -93,6 +93,7 @@ func sourceRoot(ctx context.Context, dir, tree string) (string, error) {
 type rawCorpus struct {
 	snapshot   *gitsnapshot.Snapshot
 	sitePages  []string
+	files      []string
 	candidates []string
 	data       map[string][]byte
 	readErr    error
@@ -264,13 +265,13 @@ func candidate(name string) bool {
 }
 
 func readCorpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) *rawCorpus {
-	names, err := snapshot.List(ctx, "docs/src/")
+	names, err := snapshot.List(ctx, "")
 	if err != nil {
-		return failedRaw(fmt.Errorf("list knowledge base files: %w", err))
+		return failedRaw(fmt.Errorf("list the repository's files: %w", err))
 	}
 
 	raw := new(rawCorpus)
-	raw.snapshot = snapshot
+	raw.snapshot, raw.files = snapshot, names
 
 	for _, name := range names {
 		if strings.HasPrefix(name, "docs/src/pages/") && path.Ext(name) == ".astro" {
@@ -312,6 +313,7 @@ func buildCorpus(
 	result := new(kb.Corpus)
 	result.Pages = pages
 	result.SitePages = raw.sitePages
+	result.Files = raw.files
 
 	return result, errors.Join(ctx.Err())
 }

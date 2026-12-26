@@ -26,5 +26,8 @@ go_test(
         "//:__pkg__",
         "//internal/domain:__pkg__",
     ],
-    deps = [":kb"],
+    deps = [
+        ":kb",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

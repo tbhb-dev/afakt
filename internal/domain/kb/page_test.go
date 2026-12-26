@@ -6,7 +6,10 @@ package kb_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 )
@@ -172,6 +175,63 @@ func TestIsRecord(t *testing.T) {
 	} {
 		if kb.IsRecord(row.name) != row.want {
 			t.Errorf("record %q: want %v", row.name, row.want)
+		}
+	}
+}
+
+// A page is found for a name exactly if it names that file or a folder above it,
+// or a file that's directly in that folder.
+func TestCodeKey(t *testing.T) {
+	t.Parallel()
+
+	// Names that start like one another, so that a prefix of the text isn't enough.
+	parts := rapid.SliceOfN(rapid.SampledFrom([]string{"a", "ab", "a-b"}), 1, 3)
+
+	rapid.Check(t, func(run *rapid.T) {
+		entry := parts.Draw(run, "entry")
+		// Also the entry itself and its neighbors, which chance seldom draws.
+		name := rapid.OneOf(
+			parts, rapid.Just(entry), rapid.Just(entry[:max(1, len(entry)-1)]),
+			rapid.Just(append(slices.Clone(entry), "a")),
+		).Draw(run, "name")
+		listed, folder := strings.Join(entry, "/"), rapid.Bool().Draw(run, "folder")
+		key := "x-afakt-paths"
+		value := []any{listed}
+		covered := slices.Equal(name, entry) || slices.Equal(name, entry[:len(entry)-1])
+
+		switch {
+		case folder:
+			value = []any{listed + "/"}
+			covered = len(name) >= len(entry) && slices.Equal(name[:len(entry)], entry)
+		case rapid.Bool().Draw(run, "code"):
+			key = "x-afakt-code"
+			value = []any{map[string]any{"names": nil}, map[string]any{"file": listed}}
+		}
+
+		if !covered {
+			key = ""
+		}
+
+		asked := strings.Join(name, "/") + rapid.SampledFrom([]string{"", "/"}).Draw(run, "slash")
+		page := new(kb.Page)
+		page.Data = map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
+
+		if got := page.CodeKey(asked); got != key {
+			run.Fatalf("%q under %v: got %q, want %q", asked, value, got, key)
+		}
+	})
+}
+
+func TestHasFile(t *testing.T) {
+	t.Parallel()
+
+	corpus := kb.Corpus{Pages: nil, SitePages: nil, Files: []string{"a-b/c.go", "a/b.go"}}
+
+	for name, want := range map[string]bool{
+		"a/b.go": true, "a/": true, "a": false, "a/b/": false, "0/": false, "b/": false,
+	} {
+		if got := corpus.HasFile(name); got != want {
+			t.Errorf("%q: got %t", name, got)
 		}
 	}
 }
