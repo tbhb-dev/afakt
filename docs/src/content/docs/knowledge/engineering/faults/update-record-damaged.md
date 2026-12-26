@@ -8,14 +8,17 @@ generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T21:45:38Z"
 x-afakt-fault-step: read-record
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: recover
 x-afakt-fault-severity: 1
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
+    shows: stand-in
+  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestLoadRecord"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
@@ -27,13 +30,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 2 | 2 | Reproduced | No |
+| [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 2 | 2 | Reproduced | Stand in |
 
-`afaktup` keeps how its last update ended in the file `state/last-run.json`, below the folder of its versions. An unattended update reads it to decide whether to wait. No command starts such an update yet.
+`afaktup` keeps the result of its last update in the file `state/last-run.json`, beside its versions. `afaktup update` reads it to decide whether to wait.
 
 ## Effect
 
-`afaktup` forgets the failures. It can try a release that failed sooner than planned, and downloads it again only if it isn't there. Severity is 1.
+`afaktup` forgets the failures and can try the release sooner than planned. If the version is already present, that attempt uses the files on disk. Severity is 1.
 
 ## Cause
 

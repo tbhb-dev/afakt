@@ -60,6 +60,12 @@ local_path_override(
     path = "rules/go",
 )
 
+bazel_dep(name = "afakt_rules_design", version = "0.0.0")
+local_path_override(
+    module_name = "afakt_rules_design",
+    path = "rules/design",
+)
+
 bazel_dep(name = "afakt_rules_playwright", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_playwright",
