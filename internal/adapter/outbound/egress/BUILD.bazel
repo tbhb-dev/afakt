@@ -26,4 +26,5 @@ go_test(
     ],
     embed = [":egress"],
     visibility = ["//:__pkg__"],
+    deps = ["//vendor/pgregory.net/rapid"],
 )
