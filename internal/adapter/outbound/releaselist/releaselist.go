@@ -32,7 +32,7 @@ const (
 	day     = 24 * time.Hour
 	// Releases older than maxAge leave the list, except for the newest keep.
 	maxAge, keep      = 14 * day, 10
-	dirMode, fileMode = 0o750, 0o600
+	dirMode, fileMode = 0o700, 0o600
 	// The top-level targets role only delegates, and lasts as long as dev.
 	devLife, snapshotLife, timestampLife = 14 * day, 7 * day, day
 )

@@ -84,9 +84,10 @@ func mountImage(disk string) error {
 	base := filepath.Dir(runtime.Root)
 	lower, upper, work := "/run/image", filepath.Join(base, "upper"), filepath.Join(base, "work")
 
+	const overlayMode = 0o755 // The upper folder becomes the container's root.
+
 	for _, folder := range []string{lower, upper, work, runtime.Root} {
-		// The upper folder is the container's /, so every user can read it.
-		err = os.MkdirAll(folder, 0o755) //nolint:gosec,mnd // As above.
+		err = os.MkdirAll(folder, overlayMode) //nolint:gosec // Container users read the root.
 		if err != nil {
 			return fmt.Errorf("mount the image: %w", err)
 		}

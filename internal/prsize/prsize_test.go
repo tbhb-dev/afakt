@@ -54,7 +54,7 @@ func (r repo) commit(tree files) string {
 	for file, text := range tree {
 		path := filepath.Join(r.dir, filepath.FromSlash(file))
 
-		err := os.MkdirAll(filepath.Dir(path), 0o750)
+		err := os.MkdirAll(filepath.Dir(path), 0o700)
 		if err != nil {
 			r.t.Fatal(err)
 		}

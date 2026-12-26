@@ -57,6 +57,9 @@ linters:
         - go.opentelemetry.io/otel/exporters/prometheus
     gocognit:
       min-complexity: 15
+    gosec:
+      config:
+        G301: "0700"
     nolintlint:
       require-explanation: true
       require-specific: true

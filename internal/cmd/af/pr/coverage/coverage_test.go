@@ -24,7 +24,7 @@ func commit(t *testing.T, files map[string]string) {
 	t.Helper()
 
 	for name, content := range files {
-		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o750),
+		err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o700),
 			os.WriteFile(name, []byte(content), 0o600))
 		if err != nil {
 			t.Fatal(err)
