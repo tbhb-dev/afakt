@@ -158,6 +158,10 @@ linters:
       - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
+      # Reason: prints a failed update's retry time for a person (time-007).
+      - path: '^internal/app/update/update\.go$'
+        linters: [gosmopolitan]
+        text: '^usage of time\.Local$'
       # The tools in rules/go, which has a copy of this file. Each entry names its
       # files, so a new file there gets every linter.
       # Reason: only style, and a person would have to edit each finding.
@@ -231,7 +235,7 @@ linters:
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
-      - path: '(^|/)internal/adapter/outbound/vmsandbox/[^/]+\.go$'
+      - path: '(^|/)internal/driver/linux/vmsandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers

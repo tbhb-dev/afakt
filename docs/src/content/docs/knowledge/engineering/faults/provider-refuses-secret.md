@@ -19,8 +19,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
     shows: stand-in
-  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyExpiry"
-    shows: stand-in
   - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyRefusals"
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
@@ -58,7 +56,7 @@ A Claude Code token lasts for a year, and its owner can revoke it at any time. P
 
 A Codex access token lasts about ten days. afakt records its expiry at import and uses that time when it reads the profile. afakt doesn't renew the token. The SQLite server test exercises an expired profile with a synthetic sign-in. The gateway test covers a token that ChatGPT refuses before it expires.
 
-An `agy` sign-in expires in about an hour, and afakt can't renew it yet either. Before calling Google, the gateway refuses an expired access token (including one that expires while the request body arrives) with status 403 and the code `sign-in-expired`, because `agy` shows a 403 message at once instead of retrying a 503.
+For an expired `agy` access token, see [The server can't renew an agy sign-in](sign-in-not-renewed.md).
 
 ## Prevention
 

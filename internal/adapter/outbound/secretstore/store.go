@@ -36,6 +36,7 @@ func (s *store) Put(ctx context.Context, key string, value []byte) error {
 	// Both are taken here, because a late call runs on after the caller has its
 	// value back.
 	item, size := slices.Concat([]byte(key), []byte{0}, value), len(value)
+	settled := make(chan struct{})
 
 	_, err := bounded(ctx, s, func(ctx context.Context) (struct{}, error) {
 		can, err := s.driver.Status(ctx)
@@ -48,9 +49,14 @@ func (s *store) Put(ctx context.Context, key string, value []byte) error {
 		}
 
 		return struct{}{}, err //nolint:wrapcheck // translate gives it its kind.
-	})
+	}, settled)
 
-	return err
+	select {
+	case <-settled:
+		return err
+	default:
+		return &port.SecretPutPendingError{Done: settled, Err: err}
+	}
 }
 
 // Get returns the value.
@@ -114,6 +120,7 @@ func bounded[T any](
 	parent context.Context,
 	s *store,
 	use func(context.Context) (T, error),
+	settled ...chan struct{},
 ) (T, error) {
 	ctx, cancel := context.WithTimeout(parent, s.limit)
 	defer cancel()
@@ -125,6 +132,10 @@ func bounded[T any](
 
 	if ctx.Err() == nil {
 		got, err := safego.Run(ctx, func(ctx context.Context) (T, error) {
+			for _, done := range settled {
+				defer close(done)
+			}
+
 			value, err := use(ctx)
 			failed = err
 
@@ -137,6 +148,10 @@ func bounded[T any](
 		// A driver that heeds ctx returns its error, which is no answer either.
 		if err == nil && (ctx.Err() == nil || !errors.Is(failed, ctx.Err())) {
 			return got, translate(failed)
+		}
+	} else {
+		for _, done := range settled {
+			close(done)
 		}
 	}
 
