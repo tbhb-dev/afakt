@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: an installation or an update starts
   system: updater
-  shall: remove each version older than the current one that a running program doesn't need
+  shall: remove each version that neither a command nor a running program uses
 x-afakt-reason: A server or a workload can run for weeks on its version. Without a cleanup, each release would take up more of the disk.
 x-afakt-relations:
   derived-from:

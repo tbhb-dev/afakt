@@ -5,6 +5,7 @@ tags:
 x-afakt-id: 01maqrvth0e92ayep01xc1776w
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  where: a person hasn't locked a version
   when: a person installs afakt
   system: updater
   shall: install the newest release, and never replace a program with an older version
@@ -16,7 +17,7 @@ x-afakt-verification:
   clean-computer:
     method: test
     level: whole
-    shows: On a computer without afakt or developer tools, one command installs it. `afakt version` then prints the newest release.
+    shows: On a computer without afakt or developer tools, one command installs it. `afakt version` then prints the newest release, and each program of that release is there.
   newer-than-the-list:
     method: test
     level: part

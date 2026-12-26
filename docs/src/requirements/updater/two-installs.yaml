@@ -16,4 +16,4 @@ x-afakt-verification:
   both-end-well:
     method: test
     level: part
-    shows: Two `afaktup install` start at the same moment. Both end well, and each command has the new version.
+    shows: While something holds the first `afaktup install` halfway, a second one starts and waits. It changes files only after the first has ended, and both end well.

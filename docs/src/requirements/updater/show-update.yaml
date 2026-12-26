@@ -16,7 +16,7 @@ x-afakt-verification:
   update-there:
     method: test
     level: part
-    shows: With an older version installed, `afaktup check` shows both versions and ends with its status for an update. The installed version is the same as before.
+    shows: With an older version installed, `afaktup check` shows both versions and ends with status 100. With `--json`, it shows the same versions as JSON. The installed version is the same as before.
   up-to-date:
     method: test
     level: part

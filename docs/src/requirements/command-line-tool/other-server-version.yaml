@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maqrvtjkecqa2dmn0xvcsapn
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a command fails, and the running server has another version
+  if: a command fails because the running server has another version
   system: command-line tool
-  shall: show both versions, and say how to start the server that fits
+  shall: show both versions, and say whether to start the server again or to update afakt
 x-afakt-reason: An update replaces the commands and leaves the running server alone. The error of the command alone wouldn't tell anybody that.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: The server runs, and a person updates afakt. A command that the old server doesn't know fails, and the error has both versions and the command that starts the server again.
+  newer-server:
+    method: test
+    level: part
+    shows: A command can't read the answer of a newer server. The error has both versions and says to update afakt.
   same-version:
     method: test
     level: part
-    shows: A command fails with a server of the same version. The error doesn't mention versions.
+    shows: With a server of the same version, the error of a failed command doesn't mention versions.

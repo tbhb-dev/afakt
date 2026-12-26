@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maqrvtjge86rhf5e2g8g7n85
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person has locked a version
+  when: a person locks afakt to a version
   system: updater
-  shall: stay on that version until the person removes the lock
+  shall: run that version until the person removes the lock, also after another installation
 x-afakt-reason: Somebody who looks for a fault, or waits for a fix, needs a version that doesn't change.
 x-afakt-relations:
   derived-from:
@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: With a locked version and automatic updates, a new release appears. The locked version stays.
+  install-with-a-lock:
+    method: test
+    level: part
+    shows: With a locked version and a newer release, `afaktup install` repairs the locked version, and says that a lock keeps it there.
   lock-removed:
     method: test
     level: part
