@@ -9,8 +9,8 @@
 #          push leaves macOS out when the merge queue passed its job on this
 #          commit.
 #        merge-queue.sh wait
-#          Returns once every merge group's macOS job is over, or after half an
-#          hour. A failed read doesn't hold anyone up.
+#          Returns once every merge group's macOS job has a runner, or after
+#          half an hour. A failed read doesn't hold anyone up.
 #        merge-queue.sh due
 #          Writes due=true or due=false to GITHUB_OUTPUT: whether the Mac cache
 #          may build, which it does at most once an hour. A failed read says no.
@@ -39,7 +39,7 @@ passed() {
   return 1
 }
 
-# A run wants a runner until its macOS job is over, unless its matrix left macOS
+# A run wants a runner until its macOS job starts, unless its matrix left macOS
 # out. A skipped matrix job keeps the unexpanded name.
 pending() {
   local status ids id list
@@ -48,7 +48,7 @@ pending() {
     for id in $ids; do
       list=$(jobs "$id") || return 1
       # shellcheck disable=SC2016 # The name is GitHub's, not a variable.
-      grep -Eq '^completed [a-z_]+ afakt \((macos-latest|\$\{\{ matrix\.os \}\})\)$' <<<"$list" ||
+      grep -Eq '^(in_progress|completed) [a-z_]+ afakt \((macos-latest|\$\{\{ matrix\.os \}\})\)$' <<<"$list" ||
         { grep -Fq ' afakt (ubuntu' <<<"$list" && ! grep -Fq " $mac" <<<"$list"; } || return 0
     done
   done
