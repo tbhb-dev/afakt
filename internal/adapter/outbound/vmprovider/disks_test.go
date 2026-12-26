@@ -144,6 +144,7 @@ func TestPackArgument(t *testing.T) {
 		}
 
 		got := packArgument(resources)
+
 		want := " afakt.packs=none"
 		if resources.Docker {
 			want = " afakt.packs=docker"
@@ -151,6 +152,7 @@ func TestPackArgument(t *testing.T) {
 
 		value, ok := strings.CutPrefix(got, " afakt.packs=")
 		packs := strings.Split(value, ",")
+
 		if got != want || !ok || strings.Contains(got, "fuse") ||
 			slices.Contains(packs, "none") == resources.Docker {
 			draw.Fatalf("packArgument(%+v) = %q, want %q", resources, got, want)

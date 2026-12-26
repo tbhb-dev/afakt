@@ -690,6 +690,7 @@ func runConcurrentVM(t *testing.T, spec workload.Machine, config supervisor.Conf
 	running := boot(t, spec, new(bytes.Buffer))
 
 	config.Exited = func(int) {}
+
 	if !config.Create.Hold {
 		config.OnAttach = func() bool { return true }
 	}
