@@ -189,18 +189,18 @@ func TestLaunchSubmission(t *testing.T) {
 			trial.Fatalf("invalid submission or response: %v %d %s", headers, status, body)
 		}
 
-		expectLaunchReply(trial, checker, peer == 1, status, body, got, servers[peer])
+		expectLaunchReply(trial, checker, peer == 1, status, body, servers[peer].logs.String(), got)
 	})
 }
 
 func expectLaunchReply(
-	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body string,
-	launch workload.AgentLaunch, srv *server,
+	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body, logs string,
+	launch workload.AgentLaunch,
 ) {
 	// A lost start logs Temporal's own error with the launch ID, and never the prompt.
 	cause := "launch_id=" + launch.LaunchID + " worker=" + launch.Worker + ` error="` + errStorage.Error()
 	if lost && status == 503 && strings.Contains(body, "may have started") &&
-		strings.Contains(srv.logs.String(), cause) && !strings.Contains(srv.logs.String(), "quoted") {
+		strings.Contains(logs, cause) && !strings.Contains(logs, "quoted") {
 		return
 	}
 

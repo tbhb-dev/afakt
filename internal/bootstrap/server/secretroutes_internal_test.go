@@ -277,11 +277,9 @@ func TestLaunchHistory(t *testing.T) {
 	requireOK(t, err)
 
 	start := event.GetWorkflowExecutionStartedEventAttributes()
-	executionLimit := start.GetWorkflowExecutionTimeout().AsDuration()
-
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
-		start.GetWorkflowType().GetName() != "AgentLauncher" ||
-		executionLimit != time.Hour+time.Minute || start.GetRetryPolicy() != nil {
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
+		start.GetWorkflowExecutionTimeout().AsDuration() != time.Hour+time.Minute {
 		t.Fatal("Temporal recorded different start options")
 	}
 
