@@ -35,9 +35,9 @@ Each supervisor logs how long the boot steps took and why its virtual machine en
 The log also shows connections of the guest that failed:
 
 - **Refused by an address rule, or as an internal name:** the target with its port, and the rule. Each target gets one line, and each rule at most 1,000 targets. After that, the log says once that the rule's list is full. A guest that fills the list can hide which targets it tries next.
-- **Not opened for another reason,** such as a server that doesn't answer: the target with its port, and the reason. The log gets at most 100 lines of this kind in 10 minutes. Requests to the model go into [a log of their own](connection-log.md).
+- **Not opened for another reason,** such as a server that doesn't answer: the target with its port, and the reason. The log gets at most 100 lines of this kind in 10 minutes. Requests to the model go into [a log of their own](connection-log.md). With an LLM profile, that one has these failures too.
 
-The log doesn't show invalid connection requests, or those past the limit of open connections.
+The log doesn't show requests that the supervisor refuses before it looks at the target, because of their form or the limit of open connections.
 
 | Class | Crosses |
 | --- | --- |

@@ -81,9 +81,9 @@ A **target** is a kind of host. There's one kernel for each:
 
 ## Kernel
 
-afakt builds its own kernel from [kernel.org](https://www.kernel.org/), version 7.3.x, for two reasons:
+afakt builds its own kernel from [kernel.org](https://www.kernel.org/), version 7.3.11, for two reasons:
 
-- **afakt's own kernel needs version 10 or later of Landlock's interface, the ABI.** Tasks start from [version 6 on](container-hardening.md#kernel-versions), but with gaps. Older versions can't control UDP or sockets with a path, such as Docker's. Linux 7.3.9 has ABI 11 in tests. Debian's 6.12 has ABI 6, and 6.18 has ABI 7, so the ready-made kernels that were an option don't fit.
+- **afakt's own kernel needs version 10 or later of Landlock's interface, the ABI.** Tasks start from [version 6 on](container-hardening.md#kernel-versions), but with gaps. Older versions can't control UDP or sockets with a path, such as Docker's. Debian's 6.12 has ABI 6, and 6.18 has ABI 7, so the ready-made kernels that were an option don't fit.
 - **The networking and the process identity need options** that ready-made small kernels leave out, such as BPF Type Format (BTF), the BPF security module, and the `dummy` interface.
 
 The price is that afakt has to follow the security fixes of the stable series itself. See [Schedule](#schedule).
@@ -116,6 +116,7 @@ These options put the designs on other pages into effect. A change to one is a c
 | File systems | EROFS with LZ4, ext4, and overlay | [VM disks](vm-disks.md) |
 | Device mapper | `DM_VERITY` and `DM_INIT` built in | [Integrity while it runs](#integrity-while-it-runs) |
 | Modules | Only signed ones, and no unloading | [Modules](#modules) |
+| Kernel faults | `PANIC_ON_OOPS` on | Print the crash trace and end the boot with `panic=1` |
 | CPU bugs | All countermeasures on | `allnoconfig` would turn them off |
 | Large pages | `TRANSPARENT_HUGEPAGE` off | They raise the memory that an idle guest uses |
 
@@ -125,20 +126,19 @@ These options put the designs on other pages into effect. A change to one is a c
 
 ### Modules
 
-Most kernel features are part of the kernel binary. What only some workloads use is a module, in one of these packs:
+Every workload uses Filesystem in Userspace (FUSE), so afakt builds it into every guest kernel. Features that only some workloads use are modules in these packs:
 
 | Pack | Modules | Targets |
 | --- | --- | --- |
 | `docker` | Bridges, `veth`, NAT, connection tracking, and what `dockerd` loads for its rules | All |
-| `fuse` | File systems in user space | All |
-| `gpu-virtio` | `virtio_gpu` | `vz-arm64` |
-| `kvm-amd64` | KVM, for virtual machines in the guest | The amd64 ones |
+| `gpu` | `virtio_gpu` | `vz-arm64` |
+| `kvm` | KVM, for virtual machines in the guest | The amd64 ones |
 
 - **The `docker` pack isn't only for Docker.** Containers of a test suite need bridges too.
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
-- **Each boot loads the packs that the host names, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
-- **The guest always needs `fuse`.** Only a workload with Docker gets `docker`, and the guest loads every pack if the host doesn't specify any.
+- **Each boot verifies every pack and then loads the packs that the host names.** If the host omits the option, the guest loads every pack. An unknown pack or a list that mixes `none` with a pack stops the boot.
+- **The guest sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1 after processing the pack selection.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that FUSE is available and that the kernel denies a module insertion from `/dev/null` with `EPERM`.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has one certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
 ## Base
@@ -182,6 +182,7 @@ The command line gives `/init` the following information in advance:
 | `afakt.ID=BYTES` | The size of the disk with this ID |
 | `afakt.scratch.blank=1` | The host didn't find data on the scratch disk. Without this, the guest reads the whole disk before it formats it |
 | `afakt.packs=NAME,NAME` | The packs of kernel modules to load. Without this, the guest loads every pack |
+| `afakt.packs=none` | Verify all pack checksums and lock the kernel against module insertion without loading a pack. Use `none` on its own |
 | `afakt.luns=ID,ID` | Hyper-V only: the IDs in the order of their positions |
 | `afakt.ID.template=UUID` | The disk is a fresh copy of this template (proposed) |
 | `afakt.ID.verity=HASH,SALT,BLOCKS` | How to check this disk while it runs (proposed). See [Integrity while it runs](#integrity-while-it-runs) |
@@ -246,7 +247,7 @@ The configuration of a manifest tells the host what it needs to know before it b
   "target": "vz-arm64",
   "contract": 1,
   "kernel": {
-    "release": "7.3.9-afakt-vz-arm64",
+    "release": "7.3.11-afakt-vz-arm64",
     "format": "Image",
     "landlock_abi": 10
   },

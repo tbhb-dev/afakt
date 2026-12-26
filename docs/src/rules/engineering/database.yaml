@@ -201,14 +201,16 @@ x-afakt-rules:
         shows: The code deletes a row that nobody needs, no state or column marks one as deleted, and an end state that a row stays in has its own column, such as `revoked_at`.
   database-029:
     level: must
-    rule: For a new table, add an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. To change an existing table or constraint while nobody has data to keep, edit the migration that created it. Because the store compares only version numbers in `schema_migrations`, an old database stays at the same version and fails at a later query, so its owner has to delete it and start again.
+    rule: For a new table or a change to data alone, add an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. To change an existing table or constraint while nobody has data to keep, edit the migration that created it. Add a new index on an existing table to that table's migration. Because the store compares only version numbers in `schema_migrations`, an old database skips edits to applied files, so its owner has to delete it and start again.
     reason: The store applies the files in the order of their names and takes a file's place in that order as its version. A gap or a repeated number would give later files the wrong version. The server doesn't check the numbers or the contents, so nobody learns from it that an old database lacks an edit. It never runs a down file.
     verification:
       - method: test
         program: //internal/adapter/outbound/store/postgres:postgres_test
         shows: The first file has the number 1, and each later file has the next number.
       - method: inspection
-        shows: A change to an existing table or constraint edits the migration that created it while nobody has data to keep, and the name of a new migration is the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
+        shows: A change to an existing table or constraint edits the migration that created it while nobody has data to keep, and a new index goes in the migration that created its table.
+      - method: inspection
+        shows: A new table or a change to data alone gets a file named with the four-digit number after the last one on the main branch, then words in `snake_case`, then `.up.sql`, with no `.down.sql` file beside it.
   database-030:
     level: should
     rule: Keep each migration file to one change, such as one new table with its constraints and indexes.

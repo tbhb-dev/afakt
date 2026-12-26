@@ -154,13 +154,15 @@ x-afakt-rules:
         shows: "In `renovate.json5`, `vulnerabilityAlerts` has `enabled: true` and no `schedule`."
   dependencies-007:
     level: must
-    rule: Scan the locked packages of each ecosystem for known vulnerabilities on a schedule, even if no lock file changed.
+    rule: Include all locked packages in the daily scan that [`vulnerabilities-001`](vulnerabilities.yaml#vulnerabilities-001) requires, even if no lock file changed. Check each pull request that changes a lock file under [`vulnerabilities-006`](vulnerabilities.yaml#vulnerabilities-006).
     reason: An advisory can appear while the locked version stays the same, and a cached test would hide it.
     verification:
       - method: inspection
-        shows: Once a workflow runs `vulnscan`, that workflow has a `schedule`, and its last scheduled run finished with a line for each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` in the repository, unless `left-out.json` gives a reason to skip the file.
+        shows: The last successful scheduled scan ran less than 24 hours ago and lists each `go.mod`, `pnpm-lock.yaml`, `uv.lock`, and `package-lock.json` in the repository, unless `left-out.json` gives a reason to skip the file.
       - method: inspection
-        shows: Another scheduled scan covers the packages in `images/base-alpine/apk.lock.json`, which `vulnscan` doesn't read.
+        shows: The scheduled results also cover the packages in `images/base-alpine/apk.lock.json`.
+      - method: inspection
+        shows: The checks on a pull request that changes a lock file show the findings it introduces compared with its base.
   dependencies-008:
     level: must
     rule: Give each held update a comment that states the planned migration and when to lift the hold.
