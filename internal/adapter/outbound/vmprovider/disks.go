@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
@@ -85,7 +86,12 @@ func createDisk(path string, format bool) error {
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 
-	err = errors.Join(file.Truncate(diskSize), file.Close())
+	err = host.New().MarkSparse(file)
+	if err == nil {
+		err = file.Truncate(diskSize)
+	}
+
+	err = errors.Join(err, file.Close())
 	if err != nil {
 		return err
 	}
@@ -97,23 +103,6 @@ func createDisk(path string, format bool) error {
 
 	return errors.Join(err)
 }
-
-// firstBootScript runs as PID 1 before the image's init and formats the
-// workspace disk, which the host found blank. It looks for a disk for 5 seconds
-// at most. The kernel command line allows no double quote in it.
-const firstBootScript = `set -eu; b=/bin/busybox
-$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys
-disk() { for i in $($b seq 500); do
-d=$($b grep -lx afakt-$1 /sys/block/*/serial) && d=${d%/serial} && d=/dev/${d##*/} &&
-[ -b $d ] && echo $d && return
-$b sleep 0.01
-done; return 1; }
-work=$(disk work); base=$(disk base)
-$b mount -t erofs -o ro $base /base
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -qF -J size=64 $work
-$b umount /base
-$b umount /sys; $b umount /dev
-exec /init`
 
 // formatsWork reports whether the first boot formats disk, a local workload's
 // own copy of the workspace disk.
@@ -143,7 +132,7 @@ func (plan boot) firstBoot(args, disk string) (string, error) {
 		return args, err
 	}
 
-	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, nil
+	return args + supervisor.FirstBoot, nil
 }
 
 // statMark looks for the mark beside a linked disk's real place.

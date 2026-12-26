@@ -87,10 +87,10 @@ rm internal/bootstrap/server/violation.go
 
 # The worker's code must not reach the Linux sandbox.
 echo "package worker" >internal/bootstrap/worker/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"' >>internal/bootstrap/worker/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"' >>internal/bootstrap/worker/violation.go
 if "$tool" check --output-color=false >result 2>&1; then
   echo "the worker imported the sandbox without a violation" >&2
   exit 1
 fi
 cat result
-grep -q "Component boot_worker shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox" result
+grep -q "Component boot_worker shouldn't depend on go.tbhb.dev/afakt/internal/driver/linux/vmsandbox" result

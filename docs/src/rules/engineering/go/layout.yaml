@@ -54,7 +54,7 @@ x-afakt-rules:
         shows: "`revive` finds a package comment in each package with more than tests that the test reads from its `srcs`, which in a pull request are only the changed ones."
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
-        shows: "`revive` finds one in each package that `GO_TARGETS` in `rules/go/tests/self/BUILD.bazel` lists, if it has more than tests."
+        shows: "`revive` finds one in each package of the rules module outside the fixtures, if it has more than tests."
       - method: inspection
         shows: The package comment tells a reader something about the package that its name doesn't.
   go-layout-008:
@@ -65,8 +65,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: Each Go file of the root module, tests included, is in a Bazel target that the linter reads.
-      - method: inspection
-        shows: In `rules/go`, a `go_library` or `go_binary` names each production file outside the fixtures, and a `go_test` names each `_test.go` file.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, this test also fails on a Go file outside the fixtures that no Go target has.
   go-layout-009:
     level: must
     rule: Put a package test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test.
@@ -84,11 +85,14 @@ x-afakt-rules:
         shows: "`gomoddirectives` finds no `replace` line in `go.mod`, apart from the modules on the allow list in `.golangci.yml`."
       - method: test
         program: "@afakt_rules_go//tests/self:go_mod_tidy_test"
-        shows: The `go.mod` of the rules module has a `require` line for each module that the files in `GO_SRCS` import.
+        shows: The `go.mod` of the rules module has a `require` line for each module that the module's Go files import.
       - method: inspection
         shows: Each module that a change imports has a `require` line in the importing module's `go.mod`, and each one that the change adds to `replace-allow-list` in `.golangci.yml` is an outside module, with a version and a reason at its `replace` line.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: "`gomoddirectives` doesn't find a local replacement in `rules/go/go.mod`, or a replacement of a module outside the allow list."
       - method: inspection
-        shows: In `rules/go/go.mod`, where `go_mod_tidy_test` accepts any `replace` line, and in each other `go.mod` outside the root and the fixtures, such a line only pins the version of an outside module, and a comment gives the reason.
+        shows: In each `go.mod` outside the fixtures, a `replace` line only pins the version of an outside module, and a comment gives the reason.
   go-layout-011:
     level: must
     rule: Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.

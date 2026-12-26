@@ -18,7 +18,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [supervise]
-  - file: internal/adapter/outbound/vz/driver.go
+  - file: internal/driver/macos/vz/driver.go
     names: [stop]
   - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, signal]
@@ -78,4 +78,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
+`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.

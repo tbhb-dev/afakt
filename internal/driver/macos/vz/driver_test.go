@@ -10,8 +10,8 @@ import (
 	"os"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vz"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/macos/vz"
 )
 
 // A negative size would wrap around to a huge one.
