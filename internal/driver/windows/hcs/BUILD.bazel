@@ -22,7 +22,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
-            "//internal/adapter/outbound/cow",
             "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/driver/files",

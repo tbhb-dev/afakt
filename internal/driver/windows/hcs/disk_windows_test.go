@@ -227,7 +227,7 @@ func TestMakeDisksTaken(t *testing.T) {
 	}
 }
 
-// ending is a context that ends at its second check, which is during the copy.
+// ending is a context that ends at its third check, which is during the copy.
 type ending struct {
 	context.Context //nolint:containedctx // The type is a context that counts its checks.
 
@@ -235,7 +235,7 @@ type ending struct {
 }
 
 func (e ending) Err() error {
-	if e.checks.Add(1) > 1 {
+	if e.checks.Add(1) > 2 {
 		return context.Canceled
 	}
 
@@ -271,7 +271,7 @@ func TestCanceledStart(t *testing.T) {
 	})
 	canceled := errors.Is(err, context.Canceled)
 
-	if running != nil || !canceled || !strings.Contains(err.Error(), "clone ") {
+	if running != nil || !canceled || !strings.Contains(err.Error(), "copy ") {
 		t.Errorf("boot = %v, %v; want the copy to end", running, err)
 	}
 

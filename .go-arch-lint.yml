@@ -455,9 +455,8 @@ deps:
   out_vz_boot:
     mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, control, domain, s_guestconn, api]
     canUse: [xsys]
-  # The driver copies a read-only disk with cow, which keeps its holes.
   driver_windows_hcs:
-    mayDependOn: [driver_windows_hcs, out_cow, domain, drv_files]
+    mayDependOn: [driver_windows_hcs, domain, drv_files]
     canUse: [winio, xsys]
   out_hcs_boot:
     mayDependOn: [driver_windows_hcs, out_cow, out_imagedisk, supervisor, control, domain, s_guestconn, api]
