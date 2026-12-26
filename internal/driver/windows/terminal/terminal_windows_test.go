@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -123,11 +124,6 @@ func TestErrorsAndSurrogates(t *testing.T) {
 		strings.ContainsAny(err.Error(), "XYZ9Q!") {
 		t.Fatalf("read() = (%d, %v), buf=%q", n, err, buf)
 	}
-	api, _, waits := fakeAPI([]inputRecord{keyDown(0xD83D)}, nil, 0)
-	n, err = api.read(200*time.Millisecond, buf, &pend)
-	if err != nil || string(buf[:n]) != "\uFFFD" || len(*waits) < 2 || (*waits)[1] != pairWait {
-		t.Fatalf("lone high: %q (%v) waits=%v", buf[:n], err, *waits)
-	}
 	split := []inputRecord{keyDown(0xD83D), {eventType: focusEventType}, keyDown(0xDE00)}
 	api, _, _ = fakeAPI(split, []int{1, 1, 1}, 0)
 	if n, err = api.read(200*time.Millisecond, buf, &pend); err != nil || string(buf[:n]) != "😀" {
@@ -141,7 +137,29 @@ func TestErrorsAndSurrogates(t *testing.T) {
 
 func TestConsoleLiveness(t *testing.T) {
 	t.Parallel()
+	buf := make([]byte, 32)
+	focus := inputRecord{eventType: focusEventType}
+	up := inputRecord{eventType: windows.KEY_EVENT, char: 'z'}
+	cases := []struct {
+		name  string
+		waits []time.Duration
+		recs  []inputRecord
+		want  string
+	}{
+		{"focus only", []time.Duration{150 * time.Millisecond}, []inputRecord{focus}, ""},
+		{"no input", []time.Duration{100 * time.Millisecond}, nil, ""},
+		{"mixed input", []time.Duration{150 * time.Millisecond}, []inputRecord{focus, up, keyDown('a'), keyDown(0xD83D), keyDown(0xDE00)}, "a😀"},
+		{"lone high", []time.Duration{150 * time.Millisecond, pairWait}, []inputRecord{keyDown(0xD83D)}, "\uFFFD"},
+	}
 	if os.Getenv(childEnv) != "1" {
+		for _, tc := range cases {
+			api, _, waits := fakeAPI(tc.recs, nil, 0)
+			var saved uint16
+			n, err := api.read(tc.waits[0], buf, &saved)
+			if err != nil || string(buf[:n]) != tc.want || !slices.Equal(*waits, tc.waits) {
+				t.Fatalf("%s: read() = (%q, %v), waits = %v, want %q and %v", tc.name, buf[:n], err, *waits, tc.want, tc.waits)
+			}
+		}
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		exe, err := os.Executable()
@@ -162,19 +180,7 @@ func TestConsoleLiveness(t *testing.T) {
 	must(t, err)
 	defer func() { _ = windows.CloseHandle(h) }()
 	must(t, Check(int(h)))
-	buf := make([]byte, 32)
-	focus := inputRecord{eventType: focusEventType}
-	up := inputRecord{eventType: windows.KEY_EVENT, char: 'z'}
-	for _, tc := range []struct {
-		wait time.Duration
-		recs []inputRecord
-		want string
-	}{
-		{150 * time.Millisecond, []inputRecord{focus}, ""},
-		{100 * time.Millisecond, nil, ""},
-		{150 * time.Millisecond, []inputRecord{focus, up, keyDown('a'), keyDown(0xD83D), keyDown(0xDE00)}, "a😀"},
-		{150 * time.Millisecond, []inputRecord{keyDown(0xD83D)}, "\uFFFD"},
-	} {
+	for _, tc := range cases {
 		if len(tc.recs) > 0 {
 			var w uint32
 			r1, _, callErr := writeConsoleInput.Call(
@@ -185,11 +191,9 @@ func TestConsoleLiveness(t *testing.T) {
 				t.Fatalf("WriteConsoleInputW wrote %d/%d: %v", w, len(tc.recs), callErr)
 			}
 		}
-		start := time.Now()
-		n, readErr := Read(int(h), tc.wait, buf)
-		took := time.Since(start)
-		if readErr != nil || took > tc.wait+100*time.Millisecond || string(buf[:n]) != tc.want {
-			t.Fatalf("Read() = (%q, %v) in %v, want %q", buf[:n], readErr, took, tc.want)
+		n, readErr := Read(int(h), tc.waits[0], buf)
+		if readErr != nil || string(buf[:n]) != tc.want {
+			t.Fatalf("%s: Read() = (%q, %v), want %q", tc.name, buf[:n], readErr, tc.want)
 		}
 	}
 }
