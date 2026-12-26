@@ -145,28 +145,53 @@ func wantDialTarget(name string, port uint16, agy, public bool, busy error) (boo
 	}
 }
 
-// The public dialer passes on a connection, and a plain nil with each error.
+// onePeer is a Dialer that connects to one target only. Its errors come with a nil of
+// the connection's own type.
+type onePeer struct {
+	name string
+	port uint16
+	peer *net.TCPConn
+}
+
+//nolint:ireturn // It has to be a Dialer for the tests.
+func (o onePeer) Dial(_ context.Context, name string, port uint16) (Conn, error) {
+	if name == o.name && port == o.port {
+		return o.peer, nil
+	}
+
+	return (*net.TCPConn)(nil), net.ErrClosed
+}
+
+// With and without a model, the dialer passes on the very connection to a public
+// target, and a plain nil with each error.
 func TestDialPublic(t *testing.T) {
 	t.Parallel()
 
-	log, _ := logged()
-	dialer := NewPublicDialer(log, answer(func(name string, _ uint16) error {
-		if name == "public.example" {
-			return nil
+	rapid.Check(t, func(run *rapid.T) {
+		log, _ := logged()
+		outside := onePeer{
+			name: "public.example", port: rapid.Uint16Range(1, 65535).Draw(run, "port"),
+			peer: new(net.TCPConn),
+		}
+		refusal := net.ErrClosed
+
+		var dialer Dialer = NewPublicDialer(log, outside)
+
+		if rapid.Bool().Draw(run, "profile") {
+			dialer, refusal = NewModelDialer(log, always(nil), dialer), errRefused
 		}
 
-		return net.ErrClosed
-	}))
+		wantConn := map[string]Conn{outside.name: outside.peer}
+		wantErr := map[string]error{"missing.example": refusal}
 
-	conn, err := dialer.Dial(t.Context(), "public.example", 443)
-	if _, tcp := conn.(*net.TCPConn); !tcp || err != nil {
-		t.Errorf("got %T, %v", conn, err)
-	}
-
-	conn, err = dialer.Dial(t.Context(), "missing.example", 443)
-	if conn != nil || !errors.Is(err, net.ErrClosed) {
-		t.Errorf("got %v, %v", conn, err)
-	}
+		for _, name := range rapid.Permutation([]string{outside.name, "missing.example"}).
+			Draw(run, "dial order") {
+			conn, err := dialer.Dial(t.Context(), name, outside.port)
+			if conn != wantConn[name] || !errors.Is(err, wantErr[name]) {
+				run.Fatalf("dial %s: %v, %v", name, conn, err)
+			}
+		}
+	})
 }
 
 // checkLog wants a line with this text, or an empty log for an empty text.
