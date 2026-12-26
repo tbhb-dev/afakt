@@ -22,7 +22,7 @@ const service, address, here = "--service=afakt", "--address=127.0.0.1:1", "--fo
 func TestMain(t *testing.T) {
 	t.Parallel()
 
-	const usage = "error: it needs --service, --address and --folder, and nothing else\n"
+	const usage = "error: usage: it needs --service, --address and --folder\n"
 
 	for _, test := range []struct {
 		args           []string
@@ -33,16 +33,20 @@ func TestMain(t *testing.T) {
 		{[]string{service, address}, 1, "", usage},
 		{[]string{address, here}, 1, "", usage},
 		{[]string{service, here}, 1, "", usage},
-		{[]string{service, address, here, "more"}, 1, "", usage},
+		{
+			[]string{service, address, here, "more"},
+			1, "",
+			"error: usage: unknown command \"more\" for \"afakt-watchdog\"\n",
+		},
 		{
 			[]string{"--unknown"},
 			1, "",
-			"error: read the options: flag provided but not defined: -unknown\n",
+			"error: usage: unknown flag: --unknown\n",
 		},
 		{
 			[]string{"--address=localhost"},
 			1, "",
-			"error: read the options: invalid value \"localhost\" for flag -address: not an ip:port\n",
+			"error: usage: invalid argument \"localhost\" for \"--address\" flag: not an ip:port\n",
 		},
 	} {
 		var stdout, stderr strings.Builder
@@ -67,7 +71,7 @@ func TestTimeLimit(t *testing.T) {
 
 		status := afaktwatchdog.Main(t.Context(), "dev", []string{"--version"}, stdout, &stderr)
 		if took := time.Since(start); status != 1 || took != time.Minute ||
-			stderr.String() != "error: the check didn't end within 1m0s\n" {
+			stderr.String() != "error: failure: the check didn't end within 1m0s\n" {
 			t.Errorf("status %d after %v: %q", status, took, &stderr)
 		}
 
@@ -106,7 +110,7 @@ func TestLogAndErrorWithoutReader(t *testing.T) {
 		status := afaktwatchdog.Main(ctx, "dev", []string{
 			service, address, "--folder=" + folder,
 		}, io.Discard, stderr)
-		if took := time.Since(start); status != 1 || took != 2*time.Second {
+		if took := time.Since(start); status != 2 || took != 2*time.Second {
 			t.Errorf("status %d after %v", status, took)
 		}
 

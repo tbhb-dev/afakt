@@ -7,13 +7,16 @@ package afaktwatchdog
 import (
 	"context"
 	"errors"
-	"flag"
-	"fmt"
 	"io"
 	"log/slog"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root"
+	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/driver/service"
 	"go.tbhb.dev/afakt/internal/driver/service/host"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -27,10 +30,7 @@ const limit = time.Minute
 // take them, and then as long again to take the error.
 const mostLines, lastLines = 16, time.Second
 
-var (
-	errLimit = errors.New("the check didn't end within " + limit.String())
-	errUsage = errors.New("it needs --service, --address and --folder, and nothing else")
-)
+var errLimit = errors.New("the check didn't end within " + limit.String())
 
 // Main does one check and returns the process status. It returns after a minute, or a
 // second later, even if the check hangs, because launchd starts no second one while the
@@ -50,16 +50,12 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 		err = errLimit
 	}
 
-	if err != nil {
-		out, end := newWriter(stderr, 1, lastLines)
-		_, _ = fmt.Fprintln(out, "error:", err)
+	out, end := newWriter(stderr, 1, lastLines)
+	defer end()
 
-		end()
+	var plain cmdutil.OutputMode // The zero mode reports errors as plain text.
 
-		return 1
-	}
-
-	return 0
+	return cmdutil.Exit(err, out, plain)
 }
 
 func run(ctx context.Context, version string, args []string, stdout, stderr io.Writer) error {
@@ -69,18 +65,17 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return err //nolint:wrapcheck // It says what to do.
 	}
 
-	if len(args) == 1 && args[0] == "--version" {
-		_, err = fmt.Fprintln(stdout, version)
+	//nolint:contextcheck // The check gets ctx from the command, which has it from here.
+	cmd := command(factory.Factory{Stdout: stdout, Stderr: stderr, Version: version})
+	cmd.SetArgs(args)
 
-		return err //nolint:wrapcheck // Nothing to add.
-	}
+	return errors.Join(cmd.ExecuteContext(ctx))
+}
 
-	options, err := parse(args)
-	if err != nil {
-		return err
-	}
-
-	return check(ctx, options, stderr, host.New())
+func command(deps factory.Factory) *cobra.Command {
+	return root.NewCmdRoot(deps, func(ctx context.Context, options watchdog.Options) error {
+		return check(ctx, options, deps.Stderr, host.New())
+	})
 }
 
 // check runs one check. Its log goes to stderr, and nothing waits for somebody to read it,
@@ -93,28 +88,5 @@ func check(
 
 	log := slog.New(slog.NewJSONHandler(entries, nil)).With("service", "watchdog")
 
-	return watchdog.Run(ctx, options, log, services) //nolint:wrapcheck // It says what failed.
-}
-
-func parse(args []string) (watchdog.Options, error) {
-	var options watchdog.Options
-
-	flags := flag.NewFlagSet("afakt-watchdog", flag.ContinueOnError)
-	flags.SetOutput(io.Discard) // The caller reports the error.
-
-	flags.StringVar(&options.Service, "service", "", "the server's name in the service manager")
-	flags.StringVar(&options.Folder, "folder", "", "the folder of the record")
-	flags.TextVar(&options.Server, "address", options.Server, "the server's IP address and port")
-
-	err := flags.Parse(args)
-	if err != nil {
-		return options, fmt.Errorf("read the options: %w", err)
-	}
-
-	if options.Service == "" || options.Folder == "" || !options.Server.IsValid() ||
-		flags.NArg() > 0 {
-		return options, errUsage
-	}
-
-	return options, nil
+	return errors.Join(watchdog.Run(ctx, options, log, services))
 }

@@ -86,6 +86,8 @@ components:
   workload_entry: {in: internal/cmd/afakt-workload/afakt-workload}
   cmd_watchdog: {in: cmd/afakt-watchdog}
   watchdog_entry: {in: internal/cmd/afakt-watchdog/afakt-watchdog}
+  watchdog_root: {in: internal/cmd/afakt-watchdog/root}
+  watchdog_factory: {in: internal/cmd/afakt-watchdog/factory}
   watchdog_e2e: {in: test/e2e/afakt-watchdog}
   cmd_guest: {in: cmd/afakt-guest-init}
   cmd_launch: {in: cmd/afakt-launch}
@@ -590,7 +592,12 @@ deps:
   cmd_workload: {mayDependOn: [workload_entry]}
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
-  watchdog_entry: {mayDependOn: [boot_watchdog, driver_service, driver_service_host, s_program, watchdog_entry]}
+  watchdog_entry:
+    mayDependOn: [boot_watchdog, cmdutil, driver_service, driver_service_host, s_program, watchdog_entry,
+                  watchdog_factory, watchdog_root]
+    canUse: [cobra]
+  watchdog_root: {mayDependOn: [boot_watchdog, cmdutil, watchdog_factory, watchdog_root], canUse: [cobra]}
+  watchdog_factory: {mayDependOn: [watchdog_factory]}
   watchdog_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmd_guest: {mayDependOn: [guest_pid1]}
   cmd_launch: {mayDependOn: [guest_launch]}
