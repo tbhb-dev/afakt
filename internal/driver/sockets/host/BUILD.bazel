@@ -16,9 +16,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/sockets/host",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/driver/sockets",
-    ] + select({
+    deps = select({
         "@rules_go//go/platform:android": [
             "//internal/driver/linux/sockets",
         ],
