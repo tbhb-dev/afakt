@@ -10,8 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -20,19 +18,10 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const child = "AFAKT_TEST_CHILD"
-
-// write leaves a closed file at path, because Windows can't move an open one.
-func write(t *testing.T, path string) {
-	t.Helper()
-
-	err := os.WriteFile(path, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 // With the variable set, the test binary only waits for its input to close, so
 // that a test can hand it a lock.
@@ -99,7 +88,7 @@ func TestLock(t *testing.T) {
 func create(t *testing.T, path string) {
 	t.Helper()
 
-	err := files.Create(path)
+	err := atomicfile.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,18 +220,6 @@ func TestWaitLock(t *testing.T) {
 	})
 }
 
-func TestCreateReportsAFailure(t *testing.T) {
-	t.Parallel()
-
-	parent := filepath.Join(t.TempDir(), "file")
-	write(t, parent)
-
-	err := files.Create(filepath.Join(parent, "owner"))
-	if err == nil {
-		t.Error("made a lock inside a file")
-	}
-}
-
 // The child keeps the lock after the parent has closed its copy.
 func TestLockSharedWithChild(t *testing.T) {
 	t.Parallel()
@@ -305,144 +282,5 @@ func TestLockSharedWithChild(t *testing.T) {
 	err = unlock(after)
 	if err != nil {
 		t.Error(err)
-	}
-}
-
-func TestPlaceKeepsAnExistingFile(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	from, dest := filepath.Join(dir, "from"), filepath.Join(dir, "to")
-	write(t, from)
-
-	err := files.Place(from, dest)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = os.Stat(from)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the old name is still there: %v", err)
-	}
-
-	write(t, from)
-
-	err = files.Place(from, dest)
-	if !errors.Is(err, os.ErrExist) {
-		t.Errorf("place over a file: %v; want %v", err, os.ErrExist)
-	}
-}
-
-func TestLimit(t *testing.T) {
-	t.Parallel()
-
-	var kept strings.Builder
-
-	writer := files.Limit(&kept, 5)
-
-	for _, text := range []string{"abc", "def", "ghi"} {
-		n, err := io.WriteString(writer, text)
-		if n != len(text) || err != nil {
-			t.Errorf("wrote %d of %q: %v", n, text, err)
-		}
-	}
-
-	if kept.String() != "abcde" {
-		t.Errorf("kept %q", kept.String())
-	}
-}
-
-func TestReplace(t *testing.T) {
-	t.Parallel()
-
-	folder := t.TempDir()
-	path := filepath.Join(folder, "file")
-
-	for _, want := range []string{"old", "new"} {
-		before, _ := os.Stat(path)      // At first, there's none.
-		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
-
-		err := files.Replace(path, []byte(want))
-		after, _ := os.Stat(path)
-		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
-
-		// Whoever reads the old file must not see a part of the new data in it.
-		written := os.SameFile(before, after)
-		if errors.Join(err, readErr) != nil || string(got) != want || written {
-			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
-		}
-	}
-
-	taken := filepath.Join(folder, "taken")
-
-	err := os.Mkdir(taken, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// A file can't take the place of a folder, and there's no such folder as "no".
-	for _, path := range []string{taken, filepath.Join(folder, "no", "file")} {
-		if files.Replace(path, nil) == nil {
-			t.Errorf("Replace wrote %s", path)
-		}
-	}
-
-	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
-	if err != nil || len(left) > 0 {
-		t.Errorf("Replace left %v: %v", left, err)
-	}
-}
-
-// Two commands that fetch the same image replace the same record. On Windows, an
-// ordinary rename or an ordinary read lets some of these fail.
-func TestReplaceTogether(t *testing.T) {
-	t.Parallel()
-
-	const writers, readers = 8, 2
-
-	path := filepath.Join(t.TempDir(), "file")
-
-	err := files.Replace(path, []byte(sharedContent))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var group sync.WaitGroup
-
-	for range writers {
-		group.Go(func() { replaceOften(t, path) })
-	}
-
-	for range readers {
-		group.Go(func() { readOften(t, path) })
-	}
-
-	group.Wait()
-}
-
-const (
-	sharedContent = "0123456789"
-	sharedRounds  = 20
-)
-
-func replaceOften(t *testing.T, path string) {
-	t.Helper()
-
-	for range sharedRounds {
-		err := files.Replace(path, []byte(sharedContent))
-		if err != nil {
-			t.Error(err)
-		}
-	}
-}
-
-func readOften(t *testing.T, path string) {
-	t.Helper()
-
-	for range sharedRounds {
-		got, err := files.Read(path)
-		if err != nil || string(got) != sharedContent {
-			t.Errorf("read %q: %v", got, err)
-		}
 	}
 }

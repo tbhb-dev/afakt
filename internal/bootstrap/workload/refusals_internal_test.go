@@ -17,153 +17,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"pgregory.net/rapid"
-
-	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/network"
 )
-
-var errOther = errors.New("not denied")
-
-type refusalCase struct {
-	rule string
-	err  error
-}
-
-type ruleModel struct {
-	seen map[refusedTarget]bool
-	full bool
-}
-
-// TestRefusalsKeepTheRule checks that the first refusal of each target under a
-// rule logs that rule, repeats stay silent, target 1,001 logs once that the
-// rule's list is full, and a full rule never hides another rule's refusals.
-func TestRefusalsKeepTheRule(t *testing.T) {
-	t.Parallel()
-
-	policy := egress.NewPolicy(nil)
-	cases := []refusalCase{
-		{"private address", policy.Check(netip.MustParseAddrPort("10.0.0.1:443"))},
-		{"loopback address", policy.Check(netip.MustParseAddrPort("127.0.0.1:443"))},
-		{
-			internalRule,
-			fmt.Errorf("%w: api.afakt.internal port 443 is an internal name", network.ErrDenied),
-		},
-	}
-
-	rapid.Check(t, func(run *rapid.T) {
-		var buf bytes.Buffer
-
-		log := newRefusals(slog.New(slog.NewTextHandler(&buf, nil)))
-		model := make(map[string]*ruleModel, len(cases))
-
-		if log.record(t.Context(), "example.com", 443, errOther) || buf.Len() != 0 {
-			run.Fatalf("non-denied error logged %q", buf.String())
-		}
-
-		for range rapid.IntRange(1, 3).Draw(run, "bursts") {
-			pick := cases[rapid.IntRange(0, len(cases)-1).Draw(run, "rule")]
-			playBurst(t, run, log, &buf, model, pick)
-		}
-	})
-}
-
-func playBurst(
-	t *testing.T,
-	run *rapid.T,
-	log *refusals,
-	buf *bytes.Buffer,
-	model map[string]*ruleModel,
-	pick refusalCase,
-) {
-	t.Helper()
-
-	size := rapid.OneOf(
-		rapid.IntRange(1, 15),
-		rapid.IntRange(maxRefused-2, maxRefused+3),
-		rapid.IntRange(1, 1500),
-	).Draw(run, "size")
-	repeat := rapid.Bool().Draw(run, "repeat")
-
-	state := model[pick.rule]
-	if state == nil {
-		state = &ruleModel{seen: make(map[refusedTarget]bool), full: false}
-		model[pick.rule] = state
-	}
-
-	for i := range size {
-		name := fmt.Sprintf("h%d.example", i)
-		port := uint16(443)
-
-		if repeat && i > 0 {
-			name = fmt.Sprintf("h%d.example", i/2)
-		}
-
-		buf.Reset()
-
-		got := log.record(t.Context(), name, port, pick.err)
-		checkRefusalLine(run, state, pick, name, port, got, buf.String())
-	}
-}
-
-func checkRefusalLine(
-	run *rapid.T,
-	state *ruleModel,
-	pick refusalCase,
-	name string,
-	port uint16,
-	handled bool,
-	line string,
-) {
-	run.Helper()
-
-	if !handled {
-		run.Fatalf("%s: expected handled=true", pick.rule)
-	}
-
-	target := refusedTarget{name: name, port: port}
-
-	switch {
-	case state.full || state.seen[target]:
-		if line != "" {
-			run.Fatalf("%s %s: unexpected line %q", pick.rule, name, line)
-		}
-	case len(state.seen) >= maxRefused:
-		state.full = true
-		wantRule := fmt.Sprintf("rule=%q", pick.rule)
-
-		if !strings.Contains(line, fullMsg) || !strings.Contains(line, wantRule) {
-			run.Fatalf("%s %s: got %q, want full line with %s", pick.rule, name, line, wantRule)
-		}
-	default:
-		state.seen[target] = true
-
-		if missing := missingRefusalAttr(line, pick.rule, name, port); missing != "" {
-			run.Fatalf("%s:%d log %q missing %q", name, port, line, missing)
-		}
-	}
-}
-
-func missingRefusalAttr(line, rule, name string, port uint16) string {
-	want := []string{
-		refusedMsg,
-		"name=" + name,
-		fmt.Sprintf("port=%d", port),
-		"protocol=tcp",
-		fmt.Sprintf("rule=%q", rule),
-		"reason=",
-	}
-
-	for _, part := range want {
-		if !strings.Contains(line, part) {
-			return part
-		}
-	}
-
-	return ""
-}
 
 // TestRefusedAtOnce swaps slog.Default(), so it can't run in parallel with
 // TestLocalEgress.
@@ -190,7 +47,7 @@ func TestRefusedAtOnce(t *testing.T) {
 			rule string
 		}{
 			{"10.0.0.1", 22, "private address"},
-			{"api.afakt.internal", 443, internalRule},
+			{"api.afakt.internal", 443, "internal name"},
 		} {
 			buf.Reset()
 
@@ -260,17 +117,23 @@ func checkDialRefusal(
 		t.Errorf("profile=false %s:%d got %v, want ErrDenied", name, port, dialErr)
 	}
 
-	if missing := missingRefusalAttr(line, rule, name, port); missing != "" {
-		t.Errorf("profile=%t %s:%d log %q missing %q", withProfile, name, port, line, missing)
+	want := fmt.Sprintf(
+		"msg=\"refused a connection of the guest\" name=%s port=%d protocol=tcp rule=%q",
+		name,
+		port,
+		rule,
+	)
+	if !strings.Contains(line, want) {
+		t.Errorf("profile=%t: got the log %q, want %q", withProfile, line, want)
 	}
 }
 
 func checkProfileRefusal(t *testing.T, name string, port uint16, dialErr error, modelPath string) {
 	t.Helper()
 
-	if dialErr == nil || dialErr.Error() != errRefused.Error() ||
+	if dialErr == nil || dialErr.Error() != refusedDial ||
 		errors.Is(dialErr, network.ErrDenied) {
-		t.Errorf("profile=true %s:%d got %v, want errRefused", name, port, dialErr)
+		t.Errorf("profile=true %s:%d got %v, want the fixed refusal", name, port, dialErr)
 	}
 
 	data, err := os.ReadFile(modelPath) //nolint:gosec // Test temp file.

@@ -31,7 +31,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve]
   - file: internal/bootstrap/localworkload/local.go
-    names: [Run, wait]
+    names: [Run]
+  - file: internal/app/workload/wait.go
+    names: [wait]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]

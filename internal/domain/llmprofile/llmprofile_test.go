@@ -98,7 +98,7 @@ func TestParseLookup(t *testing.T) {
 
 	var zeroRef llmprofile.Ref
 
-	id := llmprofile.NewID(time.Unix(1_700_000_000, 0))
+	id := llmprofile.NewID(time.Unix(1_700_000_000, 0), [10]byte{1})
 	suffix := strings.TrimPrefix(id, "llm_profile_")
 
 	for _, input := range []string{id, suffix} {
@@ -121,7 +121,7 @@ func TestParseLookupInvalid(t *testing.T) {
 
 	var zeroLookup llmprofile.Lookup
 
-	id := llmprofile.NewID(time.Unix(1_700_000_000, 0))
+	id := llmprofile.NewID(time.Unix(1_700_000_000, 0), [10]byte{1})
 	suffix := strings.TrimPrefix(id, "llm_profile_")
 
 	for _, row := range []struct {

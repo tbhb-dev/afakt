@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,7 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
+	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
@@ -68,18 +70,20 @@ type resolver struct {
 func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
 func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
 
-func (resolver) Resolve(_ folders.Lookup, assets string, _ bool) (folders.Folders, error) {
+func (resolver) Resolve(
+	_ folders.Lookup, assets folders.Assets, _ bool,
+) (folders.Folders, error) {
 	var found folders.Folders
 
-	found.Assets, found.Socket = assets, defaultSocket
+	found.Assets, found.Socket = cmp.Or(assets.Env, assets.File), defaultSocket
 
 	return found, nil
 }
 
 func (resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets string,
+	_ context.Context, _ folders.Lookup, assets folders.Assets,
 ) (folders.Folders, error) {
-	return folders.Own(lookup, assets), nil
+	return folders.Own(assets), nil
 }
 
 func loader(files []string, err error, relative bool) config.Loader {
@@ -156,7 +160,7 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	env := map[string]string{
 		configEnv:                           path,
 		"AFAKT_SERVER_PORT":                 "4321",
-		"AFAKT_STORAGE_ASSETS":              assets,
+		assetsEnv:                           assets,
 		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
 		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
 	}
@@ -488,7 +492,7 @@ func TestLocal(t *testing.T) {
 		// The environment needs no file, so a broken one can't stop it.
 		{"broken", root + "environment", root + "environment"},
 	} {
-		env := map[string]string{configEnv: path, folders.AssetsEnv: test.override}
+		env := map[string]string{configEnv: path, assetsEnv: test.override}
 		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
 		written := os.WriteFile(path, []byte(test.file), 0o600)
 

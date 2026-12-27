@@ -5,7 +5,6 @@
 package typeid
 
 import (
-	"crypto/rand"
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/hex"
@@ -25,11 +24,14 @@ const (
 var ErrID = errors.New("invalid resource ID")
 
 // New returns Suffix with a prefix.
-func New(prefix string, now time.Time) string { return prefix + "_" + Suffix(now) }
+func New(prefix string, now time.Time, random [10]byte) string {
+	return prefix + "_" + Suffix(now, random)
+}
 
-// Suffix encodes UUIDv7 at the supplied time as 26 lowercase Crockford digits.
+// Suffix encodes a UUIDv7 of the supplied time and random bytes as 26 lowercase
+// Crockford digits. The UUID's version and variant replace six of the random bits.
 // Four leading zero bytes align the UUID with the base32 digit boundaries.
-func Suffix(now time.Time) string {
+func Suffix(now time.Time, random [10]byte) string {
 	const (
 		version7, variant        = 0x70, 0x80
 		versionMask, variantMask = 0x0f, 0x3f
@@ -38,7 +40,7 @@ func Suffix(now time.Time) string {
 	var data [20]byte
 	binary.BigEndian.PutUint64(data[2:10], uint64(now.UnixMilli()))
 
-	rand.Read(data[10:])
+	copy(data[10:], random[:])
 	data[10] = version7 | data[10]&versionMask
 	data[12] = variant | data[12]&variantMask
 

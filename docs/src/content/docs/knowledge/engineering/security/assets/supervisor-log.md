@@ -12,13 +12,13 @@ x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-values:
   - text: 1,000 targets
-    file: internal/bootstrap/workload/refusals.go
+    file: internal/app/supervisor/refusals.go
     code: "maxRefused = 1000"
   - text: 100 lines
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "maxLines   = 100"
   - text: 10 minutes
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "linePeriod = 10 * time.Minute"
   - text: 1 MiB
     file: internal/adapter/outbound/vmprovider/provider.go

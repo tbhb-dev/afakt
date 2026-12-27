@@ -13,6 +13,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // SecretReader reads secret metadata records without touching secret values.
@@ -54,7 +55,7 @@ func (s *Service) Create(
 
 	var profile llmprofile.Profile
 
-	profile.ID, profile.ProjectID = llmprofile.NewID(time.Now()), projectID
+	profile.ID, profile.ProjectID = llmprofile.NewID(time.Now(), idbytes.New()), projectID
 	profile.Ref = llmprofile.Ref{Provider: parsedProvider, Name: name}
 	profile.SecretID, profile.Revision = secretID, 1
 

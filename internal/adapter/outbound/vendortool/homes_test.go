@@ -13,7 +13,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -39,8 +40,8 @@ func startSleeper(t *testing.T) *exec.Cmd {
 	//nolint:gosec // Test child re-execs itself.
 	cmd := exec.CommandContext(t.Context(), os.Args[0])
 	cmd.Env = []string{modeEnv + "=" + sleepMode}
-	process.Detach(cmd)
-	process.Group(cmd)
+	host.Detach(cmd)
+	host.Group(cmd)
 
 	err := cmd.Start()
 	if err != nil {
@@ -48,7 +49,7 @@ func startSleeper(t *testing.T) *exec.Cmd {
 	}
 
 	t.Cleanup(func() {
-		_ = process.KillGroup(cmd.Process.Pid)
+		_ = host.KillGroup(t.Context(), cmd.Process.Pid)
 		_ = cmd.Wait()
 	})
 
@@ -77,7 +78,7 @@ func waitGone(t *testing.T, pid int) {
 	t.Helper()
 
 	for end := time.Now().Add(waitLimit); ; time.Sleep(pollPause) {
-		_, err := process.Identity(pid)
+		_, err := host.Identity(t.Context(), pid)
 		if errors.Is(err, process.ErrGone) {
 			return
 		}
@@ -115,7 +116,7 @@ func TestHomesSweep(t *testing.T) {
 
 	missing := vendortool.Homes{Root: filepath.Join(t.TempDir(), "absent")}
 
-	err := missing.Sweep()
+	err := missing.Sweep(t.Context())
 	if err != nil {
 		t.Fatalf("Sweep missing root: %v", err)
 	}
@@ -123,7 +124,7 @@ func TestHomesSweep(t *testing.T) {
 	homes := vendortool.Homes{Root: t.TempDir()}
 	killed := startSleeper(t)
 
-	killedID, err := process.Identity(killed.Process.Pid)
+	killedID, err := host.Identity(t.Context(), killed.Process.Pid)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,14 +138,14 @@ func TestHomesSweep(t *testing.T) {
 		makeHome(t, homes, "1 bad"),
 	}
 
-	err = homes.Sweep()
+	err = homes.Sweep(t.Context())
 	if err != nil {
 		t.Fatalf("Sweep: %v", err)
 	}
 
 	waitGone(t, killed.Process.Pid)
 
-	_, err = process.Identity(spared.Process.Pid)
+	_, err = host.Identity(t.Context(), spared.Process.Pid)
 	if err != nil {
 		t.Errorf("spared process ended: %v", err)
 	}

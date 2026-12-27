@@ -16,20 +16,16 @@ _LOCAL_SYSTEMS = [
 go_library(
     name = "localworkload",
     srcs = [
-        "attend.go",
         "doc.go",
-        "exec.go",
-        "killed.go",
-        "leave.go",
         "local.go",
         "local_other.go",
-        "shell.go",
         "space.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/localworkload",
     visibility = ["//:__subpackages__"],
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
+        "//internal/app/workload",
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
@@ -39,15 +35,14 @@ go_library(
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
+            "//internal/adapter/outbound/terminaltool",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmprovider",
-            "//internal/app/workload",
             "//internal/config",
             "//internal/driver/diskspace",
             "//internal/driver/files",
             "//internal/driver/files/host",
             "//internal/support/program",
-            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
             "//vendor/oras.land/oras-go/v2/errdef",
         ]
@@ -58,10 +53,7 @@ go_library(
 go_test(
     name = "localworkload_test",
     srcs = [
-        "attend_test.go",
         "exec_test.go",
-        "killed_test.go",
-        "leave_test.go",
         "local_other_test.go",
         "local_test.go",
         "repository_test.go",
@@ -83,6 +75,7 @@ go_test(
         "@rules_go//go/platform:" + system: [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
+            "//internal/adapter/outbound/terminaltool",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/adapter/outbound/vmprovider",

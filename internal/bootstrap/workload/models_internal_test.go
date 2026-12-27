@@ -33,7 +33,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -140,9 +142,9 @@ func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target 
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			dialer := newModelDialer(slog.New(slog.DiscardHandler), proxy)
+			dialer := app.NewModelDialer(slog.New(slog.DiscardHandler), proxy, nil)
 
-			return dialer.Dial(ctx, llmproxy.Name, 443)
+			return dialer.Dial(ctx, network.ModelName, 443)
 		},
 	}
 
@@ -150,7 +152,7 @@ func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target 
 		t.Helper()
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-			"https://"+llmproxy.Name+target, nil)
+			"https://"+network.ModelName+target, nil)
 		requireOK(t, err)
 
 		response, err := transport.RoundTrip(request)
@@ -461,7 +463,7 @@ func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
 
 	go func() {
 		_, _ = fmt.Fprintf(harness, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\n"+
-			"Content-Length: %d\r\n\r\n%s", llmproxy.Name, len(body), body)
+			"Content-Length: %d\r\n\r\n%s", network.ModelName, len(body), body)
 	}()
 
 	answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
@@ -547,8 +549,9 @@ func TestAgyTokenProxy(t *testing.T) {
 
 	claude := configure("claude-code:try")
 
-	_, err := claude.Dial(t.Context(), llmproxy.AgyTokenHost, 443)
-	if !errors.Is(err, errRefused) || outsideCalls.Load() != 1 || serverCalls.Load() != 0 {
+	_, err := claude.Dial(t.Context(), network.AgyOAuthHost, 443)
+	if err == nil || err.Error() != refusedDial || outsideCalls.Load() != 1 ||
+		serverCalls.Load() != 0 {
 		t.Fatalf(
 			"Claude token host dial: %v, public=%d, socket=%d",
 			err,
@@ -574,7 +577,7 @@ func checkAgyRequests(t *testing.T, cfg *supervisor.Config) {
 
 	transport.TLSClientConfig = &config
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return cfg.Dial(ctx, llmproxy.AgyTokenHost, 443)
+		return cfg.Dial(ctx, network.AgyOAuthHost, 443)
 	}
 
 	t.Cleanup(transport.CloseIdleConnections)
@@ -585,12 +588,12 @@ func checkAgyRequests(t *testing.T, cfg *supervisor.Config) {
 	}{
 		{http.MethodPost, "/token", "", "", `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`, 200},
 		{http.MethodGet, "/tokeninfo", "", "route-not-allowed", "", 404},
-		{http.MethodPost, "/token", llmproxy.Name, "ambiguous-authority", "", 400},
+		{http.MethodPost, "/token", network.ModelName, "ambiguous-authority", "", 400},
 	} {
 		req, err := http.NewRequestWithContext(
 			t.Context(),
 			test.method,
-			"https://"+llmproxy.AgyTokenHost+test.path,
+			"https://"+network.AgyOAuthHost+test.path,
 			strings.NewReader("grant_type=refresh_token"),
 		)
 		if err != nil || req == nil {

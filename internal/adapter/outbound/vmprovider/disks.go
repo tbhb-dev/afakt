@@ -17,8 +17,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -96,7 +96,7 @@ func createDisk(path string, format bool) error {
 		return err
 	}
 
-	err = files.Place(file.Name(), path)
+	err = atomicfile.Place(file.Name(), path)
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}

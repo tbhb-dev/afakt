@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package process_test
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/process"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
+)
+
+const (
+	roleKey = "AFAKT_TEST_CHILD"
+	sleeper = "sleep"  // Waits until something ends it.
+	parent  = "parent" // Starts a sleeper, and prints its ID.
+)
+
+// TestMain is also the child.
+func TestMain(m *testing.M) {
+	role := os.Getenv(roleKey)
+	if role == "" {
+		os.Exit(m.Run())
+	}
+
+	if role == parent {
+		startSleeper()
+	}
+
+	// An empty select would end at once: Go calls it a deadlock.
+	time.Sleep(time.Hour)
+}
+
+func startSleeper() {
+	child := itself(context.Background(), sleeper) // It has to outlive this one.
+
+	if child.Start() == nil {
+		fmt.Println(child.Process.Pid)
+	}
+}
+
+// itself returns this test's own program, as a child with a role.
+func itself(ctx context.Context, role string) *exec.Cmd {
+	//nolint:gosec // The path is this test, started as its child.
+	child := exec.CommandContext(ctx, os.Args[0])
+	child.Env = []string{roleKey + "=" + role}
+
+	return child
+}
+
+func command(t *testing.T, role string) *exec.Cmd {
+	t.Helper()
+
+	child := itself(t.Context(), role)
+
+	// The test's context ends first, which kills the process.
+	t.Cleanup(func() { _ = child.Wait() })
+
+	return child
+}
+
+// ended returns a context that's over, as callers often have it when they end a process.
+func ended(t *testing.T) context.Context {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	return ctx
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// waitGone fails the test unless the process is soon gone.
+func waitGone(t *testing.T, pid int) {
+	t.Helper()
+
+	var err error
+
+	for end := time.Now().Add(10 * time.Second); !errors.Is(err, process.ErrGone); {
+		if time.Now().After(end) {
+			t.Fatalf("process %d isn't gone: %v", pid, err)
+		}
+
+		time.Sleep(10 * time.Millisecond)
+
+		_, err = host.Identity(ended(t), pid)
+	}
+}
+
+func TestIdentityAndTerminate(t *testing.T) {
+	t.Parallel()
+
+	child := command(t, sleeper)
+	check(t, child.Start())
+
+	first, err := host.Identity(ended(t), child.Process.Pid)
+	check(t, err)
+
+	again, _ := host.Identity(ended(t), child.Process.Pid)
+
+	other, _ := host.Identity(ended(t), os.Getpid())
+	if again != first || other == "" || other == first {
+		t.Errorf("identities %q, then %q; this process has %q", first, again, other)
+	}
+
+	// An ID that can't be looked up is a failure, and not a process that's gone.
+	for _, pid := range []int{0, -1} {
+		_, err = host.Identity(ended(t), pid)
+		if !errors.Is(err, os.ErrInvalid) || errors.Is(err, process.ErrGone) {
+			t.Errorf("process %d gave %v; want os.ErrInvalid", pid, err)
+		}
+	}
+
+	check(t, host.Terminate(ended(t), child.Process))
+	// Gone before this process, its parent, collects it, and after.
+	waitGone(t, child.Process.Pid)
+
+	_ = child.Wait()
+
+	waitGone(t, child.Process.Pid)
+}
+
+func TestKillGroupInvalidPID(t *testing.T) {
+	t.Parallel()
+
+	pids := []int{-100, -1, 0, 1}
+	if int64(math.MaxInt) > math.MaxInt32 {
+		pids = append(pids, int(int64(math.MaxInt32)+1))
+	}
+
+	for _, pid := range pids {
+		err := host.KillGroup(ended(t), pid)
+		if !errors.Is(err, os.ErrInvalid) {
+			t.Errorf("KillGroup(%d) = %v; want os.ErrInvalid", pid, err)
+		}
+	}
+}
+
+func TestDetach(t *testing.T) {
+	t.Parallel()
+
+	if !host.Groups() {
+		t.Skip("this system has no process groups")
+	}
+
+	for _, prepare := range [][]func(*exec.Cmd){
+		{host.Detach},
+		{host.Detach, host.Group},
+		{host.Group, host.Detach},
+	} {
+		child := command(t, sleeper)
+		for _, apply := range prepare {
+			apply(child)
+		}
+
+		check(t, child.Start())
+		// This ends the child only if it leads its own group.
+		check(t, host.KillGroup(ended(t), child.Process.Pid))
+		waitGone(t, child.Process.Pid)
+	}
+}
+
+func TestGroup(t *testing.T) {
+	t.Parallel()
+
+	if !host.Groups() {
+		child := command(t, sleeper)
+		host.Group(child)
+		check(t, child.Start())
+		check(t, child.Cancel()) // Still Go's own, which ends the child alone.
+		waitGone(t, child.Process.Pid)
+
+		return
+	}
+
+	child := command(t, parent)
+	host.Group(child)
+
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, child.Start())
+
+	answer, _ := bufio.NewReader(output).ReadString('\n')
+	grandchild, err := strconv.Atoi(strings.TrimSpace(answer))
+	check(t, err)
+	check(t, child.Cancel())
+	waitGone(t, grandchild)
+
+	_ = child.Wait()
+	check(t, host.KillGroup(ended(t), child.Process.Pid))
+}

@@ -9,31 +9,39 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
-	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/service"
 )
 
-const service = "--service=server"
+const serverName = "server"
 
 // manager is a service manager with one process for the server.
 type manager struct {
+	service.Unsupported
+
 	pid                        int
-	broken, refuses            error // What Process, and then Restart and Signal, fail with.
+	broken, refuses            error // What Process, and then Restart and RequestDump, fail with.
 	processes, restarts, dumps int
+}
+
+// managing returns a service manager with this process, and with the failures.
+func managing(pid int, broken, refuses error) manager {
+	return manager{service.Unsupported{}, pid, broken, refuses, 0, 0, 0}
 }
 
 func (m *manager) Process(context.Context, string) (int, error) {
@@ -43,18 +51,17 @@ func (m *manager) Process(context.Context, string) (int, error) {
 }
 
 func (m *manager) Restart(_ context.Context, name string) error {
-	if name == "server" {
+	if name == serverName {
 		m.restarts++
 	}
 
 	return m.refuses
 }
 
-func (m *manager) Signal(ctx context.Context, name string, pid int, signal os.Signal) error {
+func (m *manager) RequestDump(ctx context.Context, name string, pid int) error {
 	// A later end would make the gap to the next check too long for a third miss.
 	limit, ok := ctx.Deadline()
-	if ok && time.Until(limit) <= 10*time.Second &&
-		name == "server" && pid == m.pid && signal == syscall.SIGQUIT {
+	if ok && time.Until(limit) <= 10*time.Second && name == serverName && pid == m.pid {
 		m.dumps++
 	}
 
@@ -83,15 +90,20 @@ func serve(t *testing.T, status int, body string) *httptest.Server {
 	return server
 }
 
+func options(server *httptest.Server, folder string) watchdog.Options {
+	address := netip.MustParseAddrPort(server.Listener.Addr().String())
+
+	return watchdog.Options{Service: serverName, Server: address, Folder: folder}
+}
+
 // check runs the watchdog once, and returns its log.
 func check(
 	ctx context.Context, server *httptest.Server, folder string, services *manager,
 ) (string, error) {
 	var log strings.Builder
 
-	err := watchdog.Run(ctx, []string{
-		service, "--folder", folder, "--address", server.Listener.Addr().String(),
-	}, &log, services)
+	err := watchdog.Run(ctx, options(server, folder),
+		slog.New(slog.NewJSONHandler(&log, nil)), services)
 
 	return log.String(), err
 }
@@ -235,10 +247,10 @@ func TestRestartFails(t *testing.T) {
 	server, folder, services := hang(t)
 
 	for _, wrong := range []manager{
-		{1, nil, nil, 0, 0, 0}, // It has started another process.
-		{0, nil, nil, 0, 0, 0},
-		{services.pid, errors.ErrUnsupported, nil, 0, 0, 0},
-		{services.pid, nil, errors.ErrUnsupported, 0, 0, 0},
+		managing(1, nil, nil), // It has started another process.
+		managing(0, nil, nil),
+		managing(services.pid, errors.ErrUnsupported, nil),
+		managing(services.pid, nil, errors.ErrUnsupported),
 	} {
 		log, err := check(t.Context(), server, folder, &wrong)
 		if err == nil || (wrong.restarts > 0) != (wrong.refuses != nil) ||
@@ -248,58 +260,6 @@ func TestRestartFails(t *testing.T) {
 	}
 
 	services.expect(t, server, folder, "restarted", "silent", "silent", "hangs")
-}
-
-// A full pipe that nobody reads holds up neither the request for a dump nor the restart.
-func TestNobodyReadsTheLog(t *testing.T) {
-	t.Parallel()
-
-	folder, services := t.TempDir(), new(manager)
-	services.pid = os.Getpid()
-	services.expect(t, serve(t, http.StatusOK, health(services.pid)), folder, "", "answers")
-
-	reader, log, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = errors.Join(reader.Close(), log.Close()) })
-
-	// No system's pipe holds this much, so this goes on until the test closes the reader.
-	go func() { _, _ = log.Write(make([]byte, 1<<20)) }()
-
-	_, err = reader.Read(make([]byte, 1)) // Once it has begun, nothing else gets in.
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	args := []string{
-		service, "--folder", folder,
-		"--address", serve(t, http.StatusInternalServerError, "").Listener.Addr().String(),
-	}
-	ended := make(chan error, 1)
-
-	go func() {
-		var err error
-		for range 3 {
-			err = errors.Join(err, watchdog.Run(t.Context(), args, log, services))
-		}
-
-		ended <- err
-	}()
-
-	select {
-	case err := <-ended:
-		if err != nil || services.dumps != 1 || services.restarts != 1 {
-			t.Errorf("%v, now %+v", err, services)
-		}
-	case <-time.After(time.Minute): // The limit of one check.
-		t.Error("the check waits for its log")
-
-		_ = reader.Close()
-
-		<-ended //nolint:errcheck // Too late, whatever it says.
-	}
 }
 
 // The second miss asks only the process that hangs for a dump, and the third one restarts
@@ -313,12 +273,12 @@ func TestDump(t *testing.T) {
 		services    manager
 		age         time.Duration // Of the dump, at the third miss.
 		event, dump string
-		calls       int // Of Signal, and of Restart.
+		calls       int // Of RequestDump, and of Restart.
 	}{
-		{manager{self, nil, nil, 0, 0, 0}, 0, "dump-requested", name, 1},
-		{manager{self, nil, nil, 0, 0, 0}, time.Hour, "dump-requested", "missing", 1},
-		{manager{self, nil, io.EOF, 0, 0, 0}, 0, "dump-request-failed", name, 1},
-		{manager{1, nil, nil, 0, 0, 0}, 0, "dump-request-failed", name, 0}, // Another process.
+		{managing(self, nil, nil), 0, "dump-requested", name, 1},
+		{managing(self, nil, nil), time.Hour, "dump-requested", "missing", 1},
+		{managing(self, nil, io.EOF), 0, "dump-request-failed", name, 1},
+		{managing(1, nil, nil), 0, "dump-request-failed", name, 0}, // Another process.
 	} {
 		folder, services := t.TempDir(), test.services
 		services.expect(t, serve(t, http.StatusOK, health(self)), folder, "", "answers")
@@ -395,12 +355,12 @@ func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, 
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // A folder.
 
 	err := os.Chmod(folder, 0o500) //nolint:gosec // As above.
-	if err != nil || files.Create(filepath.Join(folder, "probe")) == nil {
+	if err != nil || os.WriteFile(filepath.Join(folder, "probe"), nil, 0o600) == nil {
 		t.Skipf("this user or system can still write to the folder: %v", err)
 	}
 
 	want := map[string]any{
-		"level": "WARN", "event": "record-not-saved", "service": "watchdog",
+		"level": "WARN", "event": "record-not-saved",
 		"msg": "couldn't save the record", "afakt.server.state": state,
 		"process.pid": float64(os.Getpid()), "error": syscall.EACCES.Error(),
 	}
@@ -433,57 +393,36 @@ func expectUnsaved(t *testing.T, server *httptest.Server, folder, state string, 
 	}
 }
 
-// While another check runs, a check does nothing, and leaves the new record of the
-// other one. A later check removes that if the other one ended halfway.
+// While another check runs, a check does nothing.
 func TestOtherCheck(t *testing.T) {
 	t.Parallel()
 
 	server, folder, services := hang(t)
-	old, young := filepath.Join(folder, ".new-1"), filepath.Join(folder, ".new-2")
-	past := time.Now().Add(-2 * time.Hour)
+	other := watchdogrecord.New(folder)
 
-	err := errors.Join(files.Create(old), files.Create(young), os.Chtimes(old, past, past))
+	err := other.Lock(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Any lock of another check is enough, also one that others can share.
-	lock, err := host.New().TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
-	if err != nil {
-		t.Fatal(err)
+	log, err := check(t.Context(), server, folder, services)
 
-		return
-	}
+	other.Unlock(t.Context())
 
-	log, checkErr := check(t.Context(), server, folder, services)
-	_, statErr := os.Stat(old)
-
-	err = errors.Join(checkErr, statErr, lock.Unlock())
 	if err != nil || log != "" || services.restarts > 0 {
 		t.Errorf("%v, %d restarts\n%s", err, services.restarts, log)
 	}
 
 	services.expect(t, server, folder, "silent", "restarted")
-
-	left, _ := filepath.Glob(filepath.Join(folder, ".new-*"))
-	if !slices.Equal(left, []string{young}) {
-		t.Errorf("left %q, want the young one", left)
-	}
 }
 
-func TestFailures(t *testing.T) {
+func TestMissingFolder(t *testing.T) {
 	t.Parallel()
 
-	folder := t.TempDir()
+	server := serve(t, http.StatusOK, health(os.Getpid()))
 
-	for _, args := range [][]string{
-		{"--unknown"},
-		{service, "--address=127.0.0.1:1"},
-		{service, "--address=localhost", "--folder=" + folder},
-		{service, "--address=127.0.0.1:1", "--folder=" + folder + "/missing"},
-	} {
-		if watchdog.Run(t.Context(), args, io.Discard, new(manager)) == nil {
-			t.Errorf("Run accepted %q", args)
-		}
+	_, err := check(t.Context(), server, filepath.Join(t.TempDir(), "missing"), new(manager))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a check without its folder: %v", err)
 	}
 }

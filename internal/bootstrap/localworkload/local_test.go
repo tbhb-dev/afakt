@@ -38,6 +38,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -468,7 +469,7 @@ func TestRunMainNotStarted(t *testing.T) {
 
 	_, code, err := (Workloads{}).
 		RunMain(t.Context(), opts, []string{"\xff"}, io.Discard, io.Discard)
-	if code != unknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+	if code != app.UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
 		!errors.Is(err, os.ErrInvalid) {
 		t.Fatal(code, err)
 	}
@@ -508,14 +509,14 @@ func TestRunMain(t *testing.T) {
 
 	for script, want := range map[string]int{
 		"env; echo err >&2; exit 7":        7,
-		"echo err >&2; echo up; sleep 300": unknownStatus, // Canceled at its first output.
+		"echo err >&2; echo up; sleep 300": app.UnknownStatus, // Canceled at its first output.
 	} {
 		run, stop := context.WithCancel(ctx)
 		defer stop()
 
 		var stderr bytes.Buffer
 
-		canceled := want == unknownStatus
+		canceled := want == app.UnknownStatus
 		stdout := &writes{Buffer: bytes.Buffer{}, seen: func() {
 			if canceled {
 				stop()
@@ -693,10 +694,7 @@ func TestLostWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	why := explainKilled(t.Context(), "gone", killedStatus, errMemory)
-	if !strings.Contains(fmt.Sprint(why), "status 5") {
-		t.Fatal(why)
-	}
+	checkExited(t, "gone", 5)
 
 	var workloads Workloads
 
@@ -721,6 +719,15 @@ func TestLostWorkload(t *testing.T) {
 
 	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatal(err, statErr)
+	}
+}
+
+func checkExited(t *testing.T, workloadID string, want int) {
+	t.Helper()
+
+	status, ended, err := entrance{limit: 0}.Exited(t.Context(), workloadID)
+	if status != want || !ended || err != nil {
+		t.Fatal(status, ended, err)
 	}
 }
 
@@ -799,31 +806,30 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
 }
 
-func TestRunCleanupAfterKilled(t *testing.T) {
-	t.Parallel()
+// started is a main process on this computer. The test plays the start in the guest.
+type started struct {
+	port.Process
 
-	for _, removeErr := range []error{nil, workload.ErrFilesLeft, os.ErrPermission} {
-		called := false
-		code, err := finishRun(137, nil, true, false, func() error {
-			called = true
+	start func() error
+}
 
-			return app.DeletionAdvice("demo", removeErr)
-		})
+func (s started) Follow(context.Context, *workload.TerminalSize, io.Writer, io.Writer) error {
+	return s.start()
+}
 
-		wantCode, wantErr := 137, errMemory
-		if removeErr != nil {
-			wantCode, wantErr = 0, removeErr
-		}
+func (started) Remove(context.Context) error { return nil }
+func (started) Close() error                 { return nil }
 
-		if !called || code != wantCode || !errors.Is(err, wantErr) {
-			t.Errorf("cleanup %v: called %t, status %d, err %v", removeErr, called, code, err)
-		}
-	}
+// wait sees a main process without a terminal to its end.
+func wait(
+	proc port.Process, start func() error, stdin io.Reader, signals <-chan os.Signal,
+) (int, error) {
+	var opts workload.LocalRun
 
-	code, err := finishRun(137, nil, false, true, nil)
-	if code != 137 || err != nil {
-		t.Errorf("killed after SIGTERM: status %d, error %v", code, err)
-	}
+	code, err := app.Attend(context.Background(), started{Process: proc, start: start},
+		terminaltool.Terminal{}, "", opts, stdin, io.Discard, io.Discard, signals)
+
+	return code, errors.Join(err)
 }
 
 // Safety: an interrupt that arrives as the guest answers the start is neither
@@ -831,7 +837,7 @@ func TestRunCleanupAfterKilled(t *testing.T) {
 func TestWaitAsGuestAnswers(t *testing.T) {
 	t.Parallel()
 
-	guest, _ := newExecGuest(t)
+	guest := newExecGuest(t)
 	reader, writer := io.Pipe()
 	signals := make(chan os.Signal, 1)
 
@@ -843,13 +849,13 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	code, _, err := wait(proc, func() error {
+	code, err := wait(proc, func() error {
 		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
 
 		signals <- os.Interrupt
 
 		return nil
-	}, nil, signals, termGrace)
+	}, nil, signals)
 	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
 		t.Fatal(code, err)
 	}
@@ -860,7 +866,7 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 func TestWait(t *testing.T) {
 	t.Parallel()
 
-	guest, _ := newExecGuest(t)
+	guest := newExecGuest(t)
 	reader, writer := io.Pipe()
 	signals := make(chan os.Signal, 2)
 
@@ -883,30 +889,13 @@ func TestWait(t *testing.T) {
 
 	defer func() { _ = proc.Signal(workload.Kill) }()
 
-	_, _, err := wait(proc, func() error {
+	_, err := wait(proc, func() error {
 		<-t.Context().Done()
 
 		return nil
-	}, nil, signals, termGrace)
+	}, nil, signals)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
-	}
-
-	guest, _ = newExecGuest(t)
-	reader, writer = io.Pipe()
-	command.Args = shellArgs(`trap "" TERM; echo; exec sleep 60`)
-
-	proc = mustProc(guest.Start(t.Context(), command, writer, io.Discard))
-
-	termSignals := make(chan os.Signal, 1)
-
-	go func() { _, _ = bufio.NewReader(reader).ReadString('\n'); termSignals <- syscall.SIGTERM }()
-
-	code, killed, err := wait(proc, func() error { return nil },
-		nil, termSignals, 100*time.Millisecond)
-	if err != nil || !killed || code != -1 || <-guest.sent != workload.Terminate ||
-		<-guest.sent != workload.Kill {
-		t.Fatalf("status %d, killed %t, error %v", code, killed, err)
 	}
 }
 
@@ -944,20 +933,19 @@ func TestRunInput(t *testing.T) {
 		return workload.Exit{Code: 0}, nil
 	}}
 
-	code, _, err := wait(proc, func() error { return nil }, pipeR, nil, termGrace)
+	code, err := wait(proc, func() error { return nil }, pipeR, nil)
 	if err != nil || code != 0 {
 		t.Fatalf("code %d, err %v", code, err)
 	}
 
-	guest, _ := newExecGuest(t)
+	guest := newExecGuest(t)
 	//nolint:exhaustruct_v5 // Only Args is needed.
-	started := mustProc(guest.Start(
+	sleeping := mustProc(guest.Start(
 		t.Context(), workload.Command{Args: []string{"sleep", "30"}}, io.Discard, io.Discard,
 	))
 
-	_, _, err = wait(
-		started, func() error { return nil },
-		iotest.ErrReader(io.ErrUnexpectedEOF), nil, termGrace,
+	_, err = wait(
+		sleeping, func() error { return nil }, iotest.ErrReader(io.ErrUnexpectedEOF), nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "read standard input") ||
 		<-guest.sent != workload.Kill {
@@ -1386,6 +1374,9 @@ func (p standIn) Follow(_ context.Context, size *workload.TerminalSize, out, _ i
 	return p.follow(size, out)
 }
 
+func (standIn) Remove(context.Context) error { return nil }
+func (standIn) Close() error                 { return nil }
+
 func (p standIn) Signal(sig workload.Signal) error {
 	p.signals <- sig
 
@@ -1457,7 +1448,7 @@ func TestRunTerminal(t *testing.T) {
 		return workload.Exit{Code: 3}, nil
 	}
 
-	code, _, err := attend(t.Context(), proc, true, slave, &out, io.Discard, nil)
+	code, err := attend(t.Context(), proc, slave, &out, io.Discard, nil)
 	if code != 3 || err != nil || out.String() != "hi\r\n" {
 		t.Fatalf("status %d, error %v, output %q", code, err, out.String())
 	}
@@ -1550,7 +1541,7 @@ func TestRunRestoresTerminal(t *testing.T) {
 			func() {
 				defer func() { recovered = recover() }()
 
-				_, _, err = attend(t.Context(), proc, true, slave, io.Discard, io.Discard, signals)
+				_, err = attend(t.Context(), proc, slave, io.Discard, io.Discard, signals)
 			}()
 
 			panics := scenario == "panic"
@@ -1616,7 +1607,7 @@ func TestRunSizes(t *testing.T) {
 			return workload.Exit{Code: 0}, nil
 		}
 
-		_, _, err := attend(t.Context(), proc, true, slave, io.Discard, io.Discard, nil)
+		_, err := attend(t.Context(), proc, slave, io.Discard, io.Discard, nil)
 		if err != nil {
 			run.Fatal(err)
 		}

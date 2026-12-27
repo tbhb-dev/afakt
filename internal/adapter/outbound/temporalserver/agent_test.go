@@ -24,7 +24,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
+
+var _ error = (*serviceerror.DeadlineExceeded)(nil) // errors.AsType matches the pointer.
 
 const readWait = 2 * time.Second
 
@@ -92,7 +95,7 @@ func (r fakeRun) Get(ctx context.Context, out any) error {
 func (f fakeTemporal) launched(after time.Duration, hung bool) (string, workload.AgentResult) {
 	var result workload.AgentResult
 
-	result.LaunchID = typeid.New("agent_launch", time.Now())
+	result.LaunchID = typeid.New("agent_launch", time.Now(), idbytes.New())
 	result.Stdout, result.Outcome, result.ExitCode = result.LaunchID, agentrun.Succeeded, new(int)
 	f.runs["agent-launch/"+result.LaunchID] = fakeRun{
 		WorkflowRun: nil, ends: time.Now().Add(after), hung: hung, result: result,
@@ -172,6 +175,28 @@ func TestAgentResultWait(t *testing.T) {
 			}
 		})
 	})
+}
+
+// A failed read says that Temporal didn't answer, and why. Callers also find the
+// domain's error, the cause, and whether the caller left.
+func TestLaunchFailureText(t *testing.T) {
+	t.Parallel()
+
+	fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
+	launchID, _ := fake.launched(0, true)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := temporalserver.AgentStarter{Client: fake}.Result(ctx, launchID)
+	if err == nil || err.Error() != "Temporal didn't answer: no answer\ncontext canceled" {
+		t.Errorf("got the text %q", err)
+	}
+
+	_, caused := errors.AsType[*serviceerror.DeadlineExceeded](err)
+	if !errors.Is(err, workload.ErrLaunchUnavailable) || !errors.Is(err, context.Canceled) ||
+		!caused {
+		t.Errorf("%v doesn't wrap the domain's error, the cause, and the caller's end", err)
+	}
 }
 
 // rightRead judges the first read of a launch that ends after the given time.
