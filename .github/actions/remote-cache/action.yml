@@ -72,9 +72,12 @@ runs:
     # A job that can't join goes on without the remote cache. It accepts no
     # connections and keeps its own DNS. The action itself passes
     # --accept-routes, and Tailscale refuses that option twice.
+    #
+    # Only Linux joins. The macOS and Windows jobs need gigabytes of results,
+    # and the cache's line is slow, so they build faster than they'd download.
     - name: Join the private network
       id: join
-      if: inputs.cache-url != '' && inputs.tailnet-key != ''
+      if: runner.os == 'Linux' && inputs.cache-url != '' && inputs.tailnet-key != ''
       continue-on-error: true
       uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
       with:
@@ -85,15 +88,6 @@ runs:
         timeout: 30s
         retry: "2"
         log-mode: quiet
-
-    # On macOS, the Tailscale action always sets its own DNS server, and it
-    # leaves Tailscale's source in the checkout.
-    - name: Clean up after joining
-      if: runner.os == 'macOS' && steps.join.outcome != 'skipped'
-      shell: bash
-      run: |
-        networksetup -setdnsservers Ethernet Empty
-        rm -rf tailscale
 
     - name: Use the remote cache
       shell: bash
@@ -125,7 +119,7 @@ runs:
           exit 0
         fi
         if [[ "${JOINED}" == "skipped" ]]; then
-          echo "::notice::no address or key for the remote cache; building without it"
+          echo "::notice::this job doesn't use the remote cache"
           exit 0
         fi
         # Bazel prints its options, and these logs are public. GitHub masks the
@@ -141,56 +135,19 @@ runs:
         dir="${RUNNER_TEMP}/bazel-cache"
         mkdir -p "${dir}"
         chmod 700 "${dir}"
-        if [[ "${RUNNER_OS}" == "Windows" ]]; then
-          # Bazel on Windows starts a credential helper as an executable, so
-          # neither a shell script nor a batch file works. A small Go program
-          # prints the stored reply that sits next to it.
-          if ! command -v go >/dev/null; then
-            echo "::warning::no Go on this runner to build the credential helper; building without the remote cache"
-            exit 0
-          fi
-          (umask 077 && printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "${TOKEN}" > "${dir}/reply.json")
-          cat > "${dir}/helper.go" <<'HELPER'
-        package main
-
-        import (
-            "io"
-            "os"
-            "path/filepath"
-        )
-
-        func main() {
-            _, _ = io.Copy(io.Discard, os.Stdin)
-            exe, err := os.Executable()
-            if err != nil {
-                os.Exit(1)
-            }
-            reply, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "reply.json"))
-            if err != nil {
-                os.Exit(1)
-            }
-            _, _ = os.Stdout.Write(reply)
-        }
-        HELPER
-          (cd "${dir}" && GOTOOLCHAIN=local GOFLAGS= go build -o credential-helper.exe helper.go)
-          # A .bazelrc line reads a backslash as an escape, so use forward slashes.
-          helper="$(cygpath -m "${dir}")/credential-helper.exe"
-        else
-          (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
-          cat > "${dir}/credential-helper" <<'HELPER'
+        (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
+        cat > "${dir}/credential-helper" <<'HELPER'
         #!/bin/sh
         cat >/dev/null
         printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "$(cat "$(dirname "$0")/token")"
         HELPER
-          chmod 700 "${dir}/credential-helper"
-          helper="${dir}/credential-helper"
-        fi
+        chmod 700 "${dir}/credential-helper"
         {
           # An existing ~/.bazelrc may end without a newline; start a new line
           # so the first flag does not fuse onto its last one.
           echo
           echo "common --remote_cache=${CACHE_URL}"
-          echo "common --credential_helper=${host}=${helper}"
+          echo "common --credential_helper=${host}=${dir}/credential-helper"
           # If the cache goes away during a build, don't wait long for it.
           echo "common --remote_timeout=15"
           echo "common --remote_retries=1"

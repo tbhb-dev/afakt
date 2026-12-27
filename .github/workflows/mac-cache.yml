@@ -69,9 +69,9 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # No --action_env and no pure mode: either one would change the keys.
-      # It takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
+      # Without a cache it takes more than 15 minutes.
       - name: Build the Go packages and tests
-        timeout-minutes: 15
+        timeout-minutes: 45
         run: |
           bazel query --config=ci --output=label \
             'kind("go_(library|binary|test) rule", //...) except attr(tags, manual, //...)' \

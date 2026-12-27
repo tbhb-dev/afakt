@@ -78,11 +78,10 @@ jobs:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-      # macOS takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
-      # Linux takes about 11, and builds the image too.
+      # Each takes about 11 minutes, and Linux builds the image too.
       - id: build
         name: Build release binaries
-        timeout-minutes: ${{ runner.os == 'macOS' && 15 || 30 }}
+        timeout-minutes: 30
         run: |
           trap 'echo "$RUNNER_OS build time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
           ci/release/build.sh "$VERSION"
