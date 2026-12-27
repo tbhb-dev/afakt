@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -194,7 +195,7 @@ func TestWorkerStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if Run(ctx, slog.New(slog.DiscardHandler), cfg) == nil {
+	if Run(os.LookupEnv)(ctx, slog.New(slog.DiscardHandler), cfg) == nil {
 		t.Fatal("canceled Run returned nil")
 	}
 }

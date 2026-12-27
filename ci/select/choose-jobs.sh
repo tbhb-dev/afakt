@@ -167,7 +167,8 @@ needs() {
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
-        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' ||
+        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
+        'internal/bootstrap/localworkload/*' ||
       rules_build || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -186,6 +187,7 @@ needs() {
         //internal/adapter/outbound/vmprovider/local:local_test +
         //internal/adapter/outbound/terminaltool:terminaltool_test +
         //internal/app/workload:workload_test +
+        //internal/bootstrap/localworkload:localworkload_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/app/watchdog:watchdog_test +

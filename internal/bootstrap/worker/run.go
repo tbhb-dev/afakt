@@ -40,28 +40,33 @@ type workerDeps struct {
 	wait      func(context.Context, func(string, ...any), string) error
 }
 
-// Run starts the worker with its resolved configuration.
-func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	var local localworkload.Workloads
+// Run returns what starts the worker with its resolved configuration. lookup finds the
+// settings for local workloads in the environment.
+func Run(
+	lookup func(string) (string, bool),
+) func(context.Context, *slog.Logger, config.Config) error {
+	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+		workloads, here := localworkload.New(lookup, nil)
 
-	if cfg.WorkerName != "" {
-		err := localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
-		if err != nil {
-			return fmt.Errorf("worker: %w", err)
+		if cfg.WorkerName != "" {
+			err := here.Wait(ctx, log.Info, cfg.WorkerName)
+			if err != nil {
+				return fmt.Errorf("worker: %w", err)
+			}
 		}
-	}
 
-	return run(ctx, log, cfg, workerDeps{
-		dial: client.DialContext,
-		newWorker: func(conn client.Client, queue string, opts worker.Options) agentWorker {
-			return worker.New(conn, queue, opts)
-		},
-		checksum: worker.SetBinaryChecksum,
-		serve:    httpapi.Serve,
-		runner:   local.RunMain,
-		view:     local.View,
-		wait:     localworkload.WaitWorker,
-	})
+		return run(ctx, log, cfg, workerDeps{
+			dial: client.DialContext,
+			newWorker: func(conn client.Client, queue string, opts worker.Options) agentWorker {
+				return worker.New(conn, queue, opts)
+			},
+			checksum: worker.SetBinaryChecksum,
+			serve:    httpapi.Serve,
+			runner:   workloads.RunMain,
+			view:     workloads.View,
+			wait:     here.Wait,
+		})
+	}
 }
 
 func run(ctx context.Context, log *slog.Logger, cfg config.Config, deps workerDeps) error {
