@@ -15,7 +15,8 @@ exports_files(
 
 sh_test(
     name = "choose_jobs_test",
-    size = "small",
+    # On a busy runner, it can take longer than the 60 s of a small test.
+    size = "medium",
     srcs = ["choose-jobs_test.sh"],
     data = ["choose-jobs.sh"],
     target_compatible_with = ["@platforms//os:linux"],

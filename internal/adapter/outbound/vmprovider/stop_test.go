@@ -351,63 +351,39 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)
 }
 
-// A managed workload that ended by itself keeps its disks when discarded or killed.
+// A managed workload that ended by itself keeps its disks when killed.
 func TestManagedDisksStay(t *testing.T) {
 	t.Parallel()
 
-	for name, action := range map[string]func(*testing.T, Provider, string, workload.Owner){
-		"discard": func(t *testing.T, provider Provider, _ string, owner workload.Owner) {
-			t.Helper()
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
 
-			var spec workload.WorkloadSpec
+	end()
 
-			spec.Owner = owner
+	record, err := readBoot(dir)
+	record.Managed = true
 
-			err := provider.Discard(t.Context(), spec)
-			if err != nil {
-				t.Fatalf("discard: %v", err)
-			}
-		},
-		"kill": func(t *testing.T, _ Provider, dir string, owner workload.Owner) {
-			t.Helper()
+	err = errors.Join(err, writeBoot(dir, record))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			handle := new(guest)
-			handle.dir, handle.owner, handle.done = dir, owner, make(chan struct{})
-			close(handle.done)
+	handle := new(guest)
+	handle.dir, handle.done = dir, make(chan struct{})
+	handle.owner = workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
+	close(handle.done)
 
-			err := handle.Kill(t.Context())
-			if !errors.Is(err, workload.ErrFilesLeft) {
-				t.Fatalf("kill: %v, want %v", err, workload.ErrFilesLeft)
-			}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	err = handle.Kill(t.Context())
+	if !errors.Is(err, workload.ErrFilesLeft) {
+		t.Fatalf("kill: %v, want %v", err, workload.ErrFilesLeft)
+	}
 
-			provider, end := localFolder(t)
-			dir := provider.Folder("one")
+	const workspaceData = "data"
 
-			end()
-
-			record, err := readBoot(dir)
-			record.Managed = true
-
-			err = errors.Join(err, writeBoot(dir, record))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			owner := workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
-			action(t, provider, dir, owner)
-
-			const workspaceData = "data"
-
-			//nolint:gosec // The test's own folder.
-			data, err := os.ReadFile(filepath.Join(dir, workDisk))
-			if err != nil || string(data) != workspaceData {
-				t.Fatalf("work disk: %q, %v", data, err)
-			}
-		})
+	//nolint:gosec // The test's own folder.
+	data, err := os.ReadFile(filepath.Join(dir, workDisk))
+	if err != nil || string(data) != workspaceData {
+		t.Fatalf("work disk: %q, %v", data, err)
 	}
 }
 

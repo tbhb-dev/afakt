@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -27,7 +27,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [stop, connect]
   - file: internal/adapter/outbound/vmprovider/stop.go
-    names: [end, Discard]
+    names: [end]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
   - file: internal/app/workload/shell.go

@@ -26,15 +26,21 @@ go_library(
 go_test(
     name = "terminaltool_test",
     srcs = [
+        "attend_test.go",
         "console_test.go",
+        "login_test.go",
         "observe_internal_test.go",
+        "resize_test.go",
         "run_test.go",
+        "shell_test.go",
     ],
     embed = [":terminaltool"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/app/workload",
+        "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/driver/terminal/host",
         "//vendor/github.com/creack/pty",
         "//vendor/golang.org/x/term",
         "//vendor/pgregory.net/rapid",

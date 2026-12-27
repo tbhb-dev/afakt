@@ -17,7 +17,6 @@ go_library(
         "secretstore.go",
         "serverlock.go",
         "serverstatus.go",
-        "vmdriver.go",
         "vmprovider.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",

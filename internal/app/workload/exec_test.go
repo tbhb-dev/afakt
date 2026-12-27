@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload //nolint:testpackage // Drive the signals of an exec with a fake guest.
+package workload_test
 
 import (
 	"bufio"
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"syscall"
@@ -16,23 +17,95 @@ import (
 	"testing/iotest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const trueCommand = "true"
+var _ error = (*exec.ExitError)(nil)
 
 // What an interrupted command says, written out again here.
 const (
-	notStarted     = "no command was started in the workload"
-	maybeStarted   = "stopped waiting: the command may have run in the workload"
-	commandEnded   = "the command in the workload ended"
-	commandKill    = "killed the command in the workload"
-	stillRunning   = "the command may still be running in the workload"
-	stoppedWaiting = "stopped waiting, so the workload stops its command"
+	commandEnded = "the command in the workload ended"
+	commandKill  = "killed the command in the workload"
 )
+
+// hostGuest runs its commands on this computer, and records the signals sent to them.
+type hostGuest struct {
+	port.Guest
+
+	sent    chan workload.Signal
+	waiting chan struct{} // Closed once the caller waits for its command.
+}
+
+func newHostGuest() *hostGuest {
+	return &hostGuest{
+		Guest: nil, sent: make(chan workload.Signal, 4), waiting: make(chan struct{}),
+	}
+}
+
+//nolint:ireturn // Guest.Start returns the process port.
+func (g *hostGuest) Start(
+	ctx context.Context, cmd workload.Command, stdout, stderr io.Writer,
+) (port.Process, error) {
+	//nolint:gosec // The tests' own commands.
+	command := exec.CommandContext(ctx, cmd.Args[0], cmd.Args[1:]...)
+	command.Stdout, command.Stderr = stdout, stderr
+
+	stdin, err := command.StdinPipe()
+
+	return hostProcess{command: command, stdin: stdin, guest: g}, errors.Join(err, command.Start())
+}
+
+// started starts a command that the test then waits for.
+//
+//nolint:ireturn // Guest.Start returns the process port.
+func (g *hostGuest) started(t *testing.T, stdout io.Writer, args ...string) port.Process {
+	t.Helper()
+
+	var command workload.Command
+
+	command.Args = args
+
+	proc, err := g.Start(t.Context(), command, stdout, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return proc
+}
+
+type hostProcess struct {
+	command *exec.Cmd
+	stdin   io.WriteCloser
+	guest   *hostGuest
+}
+
+func (p hostProcess) Stdin() io.WriteCloser { return p.stdin }
+
+func (hostProcess) Resize(workload.TerminalSize) error { return workload.ErrUnsupported }
+
+func (p hostProcess) Wait() (workload.Exit, error) {
+	close(p.guest.waiting)
+
+	err := p.command.Wait()
+	if _, ended := errors.AsType[*exec.ExitError](err); ended {
+		err = nil
+	}
+
+	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
+}
+
+func (p hostProcess) Signal(sig workload.Signal) error {
+	p.guest.sent <- sig
+
+	signals := map[workload.Signal]os.Signal{
+		workload.Interrupt: os.Interrupt, workload.Terminate: syscall.SIGTERM,
+		workload.Hangup: syscall.SIGHUP, workload.Kill: os.Kill,
+	}
+
+	return errors.Join(p.command.Process.Signal(signals[sig]))
+}
 
 // inside is an app.Local with one guest, whose main process goes on.
 type inside struct{ port.Guest }
@@ -43,61 +116,6 @@ func (i inside) Enter(context.Context, string, time.Duration) (port.Guest, error
 }
 
 func (inside) Exited(context.Context, string) (int, bool, error) { return 0, false, nil }
-
-// recordingGuest runs host processes and records the signals sent to them.
-type recordingGuest struct {
-	port.Guest
-
-	sent    chan workload.Signal
-	waiting chan struct{} // Closed once the caller waits for its command.
-}
-
-type recordingProcess struct {
-	port.Process
-
-	guest *recordingGuest
-}
-
-//nolint:ireturn // Guest.Start returns the process port.
-func (g *recordingGuest) Start(
-	ctx context.Context, cmd workload.Command, stdout, stderr io.Writer,
-) (port.Process, error) {
-	cmd.Dir = "" // The host has no /workspace.
-	proc, err := g.Guest.Start(ctx, cmd, stdout, stderr)
-
-	return recordingProcess{Process: proc, guest: g}, errors.Join(err)
-}
-
-func (p recordingProcess) Wait() (workload.Exit, error) {
-	close(p.guest.waiting)
-
-	exit, err := p.Process.Wait()
-
-	return exit, errors.Join(err)
-}
-
-func (p recordingProcess) Signal(sig workload.Signal) error {
-	p.guest.sent <- sig
-
-	return errors.Join(p.Process.Signal(sig))
-}
-
-func newExecGuest(t *testing.T) *recordingGuest {
-	t.Helper()
-
-	var spec workload.WorkloadSpec
-
-	guest, err := vmprovidertest.NewProcessVMProvider().Launch(t.Context(), spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	recording := new(recordingGuest)
-	recording.Guest, recording.sent = guest, make(chan workload.Signal, 4)
-	recording.waiting = make(chan struct{})
-
-	return recording
-}
 
 func shellArgs(script string) []string { return []string{"/bin/sh", "-c", script} }
 
@@ -125,7 +143,7 @@ func TestExecInput(t *testing.T) {
 		t.Run(test.script, func(t *testing.T) {
 			t.Parallel()
 
-			guest := newExecGuest(t)
+			guest := newHostGuest()
 
 			var stdout strings.Builder
 
@@ -181,7 +199,7 @@ func TestExecInterrupt(t *testing.T) {
 func (test interruptCase) check(t *testing.T) {
 	t.Helper()
 
-	guest := newExecGuest(t)
+	guest := newHostGuest()
 	signals := make(chan os.Signal, 2)
 	reader, writer := io.Pipe()
 	output := make(chan string, 1)

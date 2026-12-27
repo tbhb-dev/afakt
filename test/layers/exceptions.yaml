@@ -4,42 +4,31 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: These tests are about app/kb and its adapters, and move beside them.
-  files:
-    internal/bootstrap/kb/assemble_test.go: [is one file too many]
-    internal/bootstrap/kb/bench_test.go: [is one file too many]
-    internal/bootstrap/kb/changed_test.go: [is one file too many]
-    internal/bootstrap/kb/examples_test.go: [is one file too many]
-    internal/bootstrap/kb/load_test.go: [is one file too many]
-    internal/bootstrap/kb/query_test.go: [is one file too many]
-    internal/bootstrap/kb/schema_test.go: [is one file too many]
 - reason: Its use cases and adapters still have to move out.
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
-    internal/bootstrap/localworkload/exec_test.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
-      has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
-      has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.Shell, has the method Workloads.View, has the method Workloads.createWithRepository,
-      has the method entrance.Enter, has the method entrance.Exited, has the method imagePull.fetch,
-      has the method imagePull.pull, has the method repositoryTarget.Launch, is one file too many,
-      uses crypto/rand.Text, uses golang.org/x/term.IsTerminal, uses internal/support/faults.ErrSilent,
-      uses internal/support/faults.ModelSocketMissing, uses internal/support/faults.Wrap, uses io/fs.PathError,
-      uses net.Dialer, uses oras.land/oras-go/v2/errdef.ErrNotFound, uses os.ErrInvalid, uses os.ErrNotExist,
-      uses os.File, uses os.Geteuid, uses os.Interrupt, uses os.LookupEnv, uses os.MkdirTemp, uses os.ReadFile,
-      uses os.RemoveAll, uses os.Signal, uses os.Stderr, uses os/signal.Ignored, uses os/signal.Notify,
-      uses os/signal.NotifyContext, uses os/signal.Stop, uses syscall.ECONNREFUSED, uses syscall.ENOSPC,
-      uses syscall.Errno, uses syscall.SIGHUP, uses syscall.SIGTERM]
+      uses golang.org/x/term.IsTerminal, uses os.Stderr, uses os.ErrInvalid,
+      uses internal/support/faults.ModelSocketMissing, uses internal/support/faults.Wrap, uses os.Geteuid,
+      uses net.Dialer, uses syscall.ECONNREFUSED, has the method Workloads.Create, has the method Workloads.Run,
+      has the method Workloads.RunMain, uses os.Signal, uses os.Interrupt, uses os/signal.Notify,
+      uses syscall.SIGTERM, uses os/signal.Stop, uses os/signal.Ignored, uses syscall.SIGHUP,
+      uses os/signal.NotifyContext, uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist,
+      has the method entrance.Enter, has the method entrance.Exited, has the method Workloads.View,
+      has the method Workloads.List, has the method Workloads.Exec, has the method Workloads.Shell, uses os.File,
+      has the method Workloads.Delete, is one file too many, has the method Workloads.createWithRepository,
+      has the method repositoryTarget.Launch, has the method imagePull.pull, has the method imagePull.fetch,
+      uses os.MkdirTemp, uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError,
+      uses oras.land/oras-go/v2/errdef.ErrNotFound, uses internal/support/faults.ErrSilent, uses syscall.ENOSPC,
+      uses os.LookupEnv]
     internal/bootstrap/localworkload/local_other.go: [
-      has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
-      has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.Shell, has the method Workloads.View, is one file too many, uses os.File]
+      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
+      has the method Workloads.Exec, is one file too many, has the method Workloads.List,
+      has the method Workloads.View, has the method Workloads.Delete, has the method Workloads.Shell, uses os.File]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/repository_test.go: [is one file too many]
-    internal/bootstrap/localworkload/shell_test.go: [is one file too many]
     internal/bootstrap/localworkload/space.go: [
-      is one file too many, uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap]
+      uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap, is one file too many]
     internal/bootstrap/localworkload/space_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
   files:
@@ -48,54 +37,54 @@
     internal/bootstrap/server/codex_internal_test.go: [is one file too many]
     internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/folders.go: [
-      is one file too many, uses io/fs.FileMode, uses io/fs.ModeSticky, uses io/fs.ModeSymlink, uses os.ErrInvalid,
-      uses os.Geteuid, uses os.Lstat, uses os.Readlink]
+      uses os.Lstat, is one file too many, uses io/fs.ModeSymlink, uses os.ErrInvalid, uses os.Readlink,
+      uses io/fs.FileMode, uses os.Geteuid, uses io/fs.ModeSticky]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/listeners.go: [
-      has the method endpoint.listen, is one file too many, uses net.ListenConfig, uses net.Listener,
-      uses net/http.Handler]
+      uses net/http.Handler, has the method endpoint.listen, uses net.Listener, is one file too many,
+      uses net.ListenConfig]
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
-      has the method countedGateway.Serve, is one file too many, uses crypto/x509.CertPool,
-      uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Report,
-      uses internal/support/faults.Reporter, uses internal/support/faults.Unresolved, uses net.Conn,
-      uses net.Listener, uses net.SplitHostPort, uses net/http.HandlerFunc, uses net/http.Request,
-      uses net/http.ResponseWriter, uses os.Geteuid]
+      uses net.Listener, uses os.Geteuid, uses net.Conn, is one file too many, uses net.SplitHostPort,
+      uses crypto/x509.CertPool, uses internal/support/faults.Reporter, uses internal/support/faults.Report,
+      uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Unresolved,
+      has the method countedGateway.Serve, uses net/http.ResponseWriter, uses net/http.HandlerFunc,
+      uses net/http.Request]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
-      is one file too many, uses crypto/x509.CertPool, uses net.JoinHostPort, uses net/http.NewServeMux,
-      uses net/http.ServeMux, uses os.File, uses os.Geteuid, uses os.ReadFile, uses os.Signal,
-      uses os/signal.Ignored, uses os/signal.Notify, uses os/signal.NotifyContext, uses os/signal.Stop,
-      uses syscall.SIGHUP, uses syscall.SIGQUIT]
+      uses os.Signal, uses os/signal.Notify, uses syscall.SIGQUIT, uses os.File, uses os/signal.Stop,
+      uses os.ReadFile, uses os/signal.Ignored, uses syscall.SIGHUP, uses os/signal.NotifyContext,
+      uses net/http.NewServeMux, uses os.Geteuid, uses net.JoinHostPort, uses net/http.ServeMux,
+      is one file too many, uses crypto/x509.CertPool]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
-      has the method memoryLock.Held, has the method memoryLock.Release, has the method noLock.Held,
-      is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
+      uses os.UserHomeDir, uses os.ReadDir, is one file too many, has the method memoryLock.Held,
+      has the method memoryLock.Release, has the method noLock.Held, uses os.ErrInvalid]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
     internal/bootstrap/server/socket_unix.go: [
-      is one file too many, uses io/fs.ErrNotExist, uses io/fs.FileInfo, uses io/fs.ModeSocket, uses net.Dialer,
-      uses net.ListenConfig, uses net.Listener, uses os.Chmod, uses os.Geteuid, uses os.Lstat, uses os.Remove,
-      uses os.SameFile, uses syscall.ECONNREFUSED, uses syscall.Errno, uses syscall.Stat_t]
+      uses os.SameFile, uses os.Remove, uses syscall.Stat_t, uses os.Geteuid, uses syscall.Errno, uses net.Listener,
+      uses net.ListenConfig, uses os.Chmod, uses os.Lstat, uses io/fs.ErrNotExist, is one file too many,
+      uses io/fs.ModeSocket, uses net.Dialer, uses syscall.ECONNREFUSED, uses io/fs.FileInfo]
     internal/bootstrap/server/socket_unix_internal_test.go: [is one file too many]
-    internal/bootstrap/server/socket_windows.go: [is one file too many, uses net.ListenConfig, uses net.Listener]
-    internal/bootstrap/server/store.go: [is one file too many, uses os.ErrInvalid, uses os.Lstat]
+    internal/bootstrap/server/socket_windows.go: [uses net.Listener, uses net.ListenConfig, is one file too many]
+    internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
     internal/bootstrap/server/temporal.go: [
-      is one file too many, uses go.temporal.io/sdk/client.Client, uses go.temporal.io/sdk/client.DialContext,
-      uses go.temporal.io/sdk/client.Options, uses os.Getenv]
+      uses go.temporal.io/sdk/client.Client, uses os.Getenv, is one file too many,
+      uses go.temporal.io/sdk/client.Options, uses go.temporal.io/sdk/client.DialContext]
     internal/bootstrap/server/temporal_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.
   files:
     internal/bootstrap/worker/doc.go: [is one file too many]
     internal/bootstrap/worker/run.go: [
-      declares an interface in agentWorker, is one file too many, uses go.temporal.io/sdk/client.Client,
-      uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/client.Options,
-      uses go.temporal.io/sdk/worker.New, uses go.temporal.io/sdk/worker.Options,
+      declares an interface in agentWorker, uses go.temporal.io/sdk/client.Client,
+      uses go.temporal.io/sdk/client.Options, uses go.temporal.io/sdk/worker.Options, is one file too many,
+      uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
       uses go.temporal.io/sdk/worker.SetBinaryChecksum]
     internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: The way to the model proxy still has to move to its adapter.
@@ -104,11 +93,11 @@
     internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
     internal/bootstrap/workload/doc.go: [is one file too many]
     internal/bootstrap/workload/models.go: [
-      has the method serverSocket.connect, has the method serverSocket.dial, has the method serverSocket.proxy,
-      is one file too many, uses internal/support/faults.Report, uses internal/support/faults.Reporter,
+      uses internal/support/process.PeerUID, uses os.Geteuid, has the method serverSocket.proxy,
+      uses internal/support/faults.Reporter, uses internal/support/faults.Report,
       uses internal/support/faults.ServerHangs, uses internal/support/faults.Unresolved,
-      uses internal/support/process.CheckPeer, uses internal/support/process.PeerUID, uses net.Conn, uses net.Dialer,
-      uses net.UnixAddr, uses os.ErrNotExist, uses os.Geteuid]
+      has the method serverSocket.dial, uses net.Conn, has the method serverSocket.connect, uses os.ErrNotExist,
+      uses net.UnixAddr, uses net.Dialer, uses internal/support/process.CheckPeer, is one file too many]
     internal/bootstrap/workload/models_internal_test.go: [is one file too many]
     internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
 - reason: The tests of the guest session borrow the supervisor's wiring.
@@ -116,21 +105,17 @@
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
-    internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]
     internal/cmd/afakt-watchdog/afakt-watchdog/afaktwatchdog.go: [
       imports internal/driver/service, imports internal/driver/service/host]
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
-    internal/cmd/release-list/release-list/releaselist.go: [imports internal/adapter/outbound/releaselist]
-    internal/cmd/release-root/release-root/releaseroot.go: [imports internal/adapter/outbound/releaselist]
     internal/cmdutil/service/service.go: [imports internal/driver/service/host]
 - reason: The package goes away. Each interface moves beside its caller.
   files:
     internal/domain/port/secretaudit.go: [declares an interface in SecretAuditLog]
     internal/domain/port/secretprovider.go: [
-      declares an interface in SecretPerson, declares an interface in SecretPreparer,
-      declares an interface in SecretProvider, declares an interface in SecretRefresher]
+      declares an interface in SecretProvider, declares an interface in SecretPreparer,
+      declares an interface in SecretRefresher, declares an interface in SecretPerson]
     internal/domain/port/secrets.go: [declares an interface in SecretStore]
     internal/domain/port/secretstore.go: [declares an interface in SecretValueStore]
     internal/domain/port/serverlock.go: [declares an interface in ServerLock]
-    internal/domain/port/vmdriver.go: [declares an interface in VM, declares an interface in VMDriver]
     internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

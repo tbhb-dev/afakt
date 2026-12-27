@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
@@ -19,8 +20,10 @@ type memoryView struct {
 	locked string
 }
 
-func (v memoryView) List(context.Context, string) ([]string, error) {
-	return slices.Sorted(maps.Keys(v.files)), nil
+func (v memoryView) List(_ context.Context, prefix string) ([]string, error) {
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(v.files)), func(name string) bool {
+		return !strings.HasPrefix(name, prefix)
+	}), nil
 }
 
 func (v memoryView) Has(_ context.Context, name string) (bool, error) {
@@ -34,7 +37,18 @@ func (v memoryView) Read(_ context.Context, names []string) (kb.Files, error) {
 		return kb.Files{Data: nil}, fs.ErrPermission
 	}
 
-	return kb.Files{Data: v.files}, nil
+	files := make(map[string][]byte, len(names))
+
+	for _, name := range names {
+		data, ok := v.files[name]
+		if !ok {
+			return kb.Files{Data: nil}, fs.ErrNotExist
+		}
+
+		files[name] = data
+	}
+
+	return kb.Files{Data: files}, nil
 }
 
 type plainParsers struct{}
@@ -62,7 +76,7 @@ func TestBulkReadOneBadPage(t *testing.T) {
 		folder + "empty.md": {},
 
 		"docs/src/pages/x/[id].astro": nil,
-		"README.md":                   nil,
+		readme:                        nil,
 	}}
 
 	raw := readCorpus(t.Context(), view)
