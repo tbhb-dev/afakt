@@ -18,7 +18,7 @@ sidebar: {order: 18}
 x-afakt-paths:
   - internal/adapter/outbound/egress/
   - internal/app/supervisor/
-  - internal/bootstrap/workload/dial.go
+  - internal/bootstrap/workload/workload.go
   - internal/domain/network/
   - internal/guest/capture/
   - internal/guest/dns/

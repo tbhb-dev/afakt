@@ -13,6 +13,7 @@ go_library(
         "commands.go",
         "firstboot.go",
         "guest.go",
+        "launch.go",
         "modelaccess.go",
         "modellog.go",
         "port.go",
@@ -28,6 +29,7 @@ go_library(
         "//internal/domain/llmprofile",
         "//internal/domain/network",
         "//internal/support/guestconn",
+        "//internal/support/program",
         "//internal/support/wire",
     ],
 )
@@ -36,6 +38,7 @@ go_test(
     name = "supervisor_test",
     srcs = [
         "firstboot_test.go",
+        "launch_test.go",
         "modelaccess_test.go",
         "modellog_internal_test.go",
     ],
