@@ -447,7 +447,12 @@ func beyondValues(in ast.Node, packages map[string]string) string {
 
 	ast.Inspect(in, func(node ast.Node) bool {
 		if selector, ok := node.(*ast.SelectorExpr); ok && named == "" {
-			from, _ := selector.X.(*ast.Ident)
+			// The length of an array can also be a field, as in Header{}.Magic.
+			from, ok := selector.X.(*ast.Ident)
+			if !ok {
+				return true
+			}
+
 			if use := packages[from.Name] + "." + selector.Sel.Name; !values.MatchString(use) {
 				named = from.Name + "." + selector.Sel.Name
 			}
@@ -552,6 +557,8 @@ func TestOtherLayers(t *testing.T) {
 		{inner, "import \"io/fs\"\ntype i interface{ Open() fs.File }", declares},
 		{inner, "import \"io/fs\"\ntype i interface{ Allows(fs.FileMode) bool }", ""},
 		{inner, "import \"example.com/other\"\ntype i interface{ Read(another.Name) }", declares},
+		{inner, "type i interface{ Magic() [len(header{}.magic)]byte }", ""},
+		{inner, "import \"os\"\ntype i interface{ Magic() [len(os.File{}.magic)]byte }", declares},
 		{inner, "import io \"time\"\ntype i interface{ At() io.Time }", ""},
 		{"internal/app/p/p.go", "import \"io\"\ntype i interface{ Read(io.Reader) }", ""},
 	} {
