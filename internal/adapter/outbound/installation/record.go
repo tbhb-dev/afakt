@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // RecordFile is the path of the file that keeps the record of the last run.
@@ -44,7 +44,7 @@ func (f RecordFile) Save(_ context.Context, record release.Record) error {
 	}
 
 	if err == nil {
-		err = files.Replace(string(f), data)
+		err = atomicfile.Replace(string(f), data)
 	}
 
 	return errors.Join(err)

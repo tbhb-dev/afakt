@@ -7,6 +7,7 @@
 package stackdump
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -98,10 +99,13 @@ func Write(file *os.File, now time.Time) error {
 	return errors.Join(truncated, moved, written)
 }
 
-// Newest returns the name of the dump that was written last, if that was after since. The
-// time in a dump's name is only when its server started.
-func Newest(folder string, since time.Time) string {
-	for _, dump := range list(folder) {
+// Folder has the dumps of a server.
+type Folder string
+
+// Newest returns the name of the dump that was written last, if that was after since, or "".
+// The time in a dump's name is only when its server started.
+func (f Folder) Newest(_ context.Context, since time.Time) string {
+	for _, dump := range list(string(f)) {
 		if dump.Size() > 0 && dump.ModTime().After(since) {
 			return dump.Name()
 		}

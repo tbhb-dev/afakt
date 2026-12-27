@@ -163,7 +163,11 @@ chosen mac gazelle
 # The Mac's drivers and what every system's drivers share, but not Linux's own.
 change internal/driver/macos/files/files_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
+change internal/support/atomicfile/atomicfile.go mac gazelle
 change internal/driver/service/service.go mac gazelle
+change internal/adapter/outbound/serverprocess/serverprocess.go mac gazelle
+change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac gazelle
+change internal/bootstrap/watchdog/watchdog.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
@@ -214,7 +218,7 @@ done
 for path in rules/go/.golangci-root.yml rules/go/tests/golangci/fixture/.golangci.yml \
   rules/go/private/driver/main_test.go rules/go/defs.bzl internal/app/app.go \
   internal/app/app_test.go internal/app/testdata/input.txt .github/workflows/ci.yml \
-  ci/select/choose-jobs.sh ci/select/lint-packages.sh files.bzl; do
+  ci/select/choose-jobs.sh internal/lintpackages/lintpackages.go files.bzl; do
   change "$path"
 done
 # pin NAME VERSION: a tool's archive in tools.bzl, a blank line after it.

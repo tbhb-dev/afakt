@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // PropertyStore has the calls that Properties compares with its models.
@@ -38,7 +39,7 @@ func Properties(t *testing.T, store, writer PropertyStore, database *sql.DB, pos
 	t.Helper()
 
 	shared := world{stores: []PropertyStore{store, writer}, database: database, postgres: postgres}
-	workspace := workload.NewWorkspaceID(time.Now())
+	workspace := workload.NewWorkspaceID(time.Now(), idbytes.New())
 	key, err := typeid.UUID("workspace", workspace)
 	must(t, err)
 
@@ -146,7 +147,7 @@ func (m *secretModel) live() []secret.Secret {
 func (m *secretModel) insert(run *rapid.T) {
 	var record secret.Secret
 
-	record.ID, record.ProjectID = secret.NewID(time.Now()), defaultProject
+	record.ID, record.ProjectID = secret.NewID(time.Now(), idbytes.New()), defaultProject
 	record.Name = rapid.SampledFrom([]string{"a", "a-b", "ab", "a0"}).Draw(run, "name")
 	record.Type, record.Revision = secret.CodexLogin, 1
 	record.Value = secretValue(run, 1, secret.Unchecked, secret.Ready)
@@ -322,8 +323,15 @@ func newResource(workspace string) workload.Resource {
 	spec.ImageRef, spec.Labels = "image", map[string]string{"b": "<é>", "a": ""}
 
 	return workload.Resource{
-		Workload:  workload.NewWorkload(workload.NewID(time.Now()), workspace, spec, 1),
-		ProjectID: defaultProject, Type: "agent", Revision: 1,
+		Workload: workload.NewWorkload(
+			workload.NewID(time.Now(), idbytes.New()),
+			workspace,
+			spec,
+			1,
+		),
+		ProjectID: defaultProject,
+		Type:      "agent",
+		Revision:  1,
 	}
 }
 
@@ -362,7 +370,7 @@ func (m *outboxModel) write(run *rapid.T) {
 	var message modelMessage
 
 	record := newResource("")
-	message.ID, message.touched = typeid.New("outbox_message", time.Now()), m.clock
+	message.ID, message.touched = typeid.New("outbox_message", time.Now(), idbytes.New()), m.clock
 	message.Subject = "afakt.events.project.workload." + record.Workload.ID
 	message.EventDocument = `{"text":"<é>", "revision":1}`
 

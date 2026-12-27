@@ -16,10 +16,13 @@ import (
 	afaktwatchdog "go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/afakt-watchdog"
 )
 
+// Options that a check accepts.
+const service, address, here = "--service=afakt", "--address=127.0.0.1:1", "--folder=here"
+
 func TestMain(t *testing.T) {
 	t.Parallel()
 
-	const usage = "error: it needs --service, --address and --folder, and nothing else\n"
+	const usage = "error: usage: it needs --service, --address and --folder\n"
 
 	for _, test := range []struct {
 		args           []string
@@ -27,7 +30,24 @@ func TestMain(t *testing.T) {
 		stdout, stderr string
 	}{
 		{[]string{"--version"}, 0, "v1.2.3\n", ""},
-		{[]string{"--service=afakt"}, 1, "", usage},
+		{[]string{service, address}, 1, "", usage},
+		{[]string{address, here}, 1, "", usage},
+		{[]string{service, here}, 1, "", usage},
+		{
+			[]string{service, address, here, "more"},
+			1, "",
+			"error: usage: unknown command \"more\" for \"afakt-watchdog\"\n",
+		},
+		{
+			[]string{"--unknown"},
+			1, "",
+			"error: usage: unknown flag: --unknown\n",
+		},
+		{
+			[]string{"--address=localhost"},
+			1, "",
+			"error: usage: invalid argument \"localhost\" for \"--address\" flag: not an ip:port\n",
+		},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -51,7 +71,7 @@ func TestTimeLimit(t *testing.T) {
 
 		status := afaktwatchdog.Main(t.Context(), "dev", []string{"--version"}, stdout, &stderr)
 		if took := time.Since(start); status != 1 || took != time.Minute ||
-			stderr.String() != "error: the check didn't end within 1m0s\n" {
+			stderr.String() != "error: failure: the check didn't end within 1m0s\n" {
 			t.Errorf("status %d after %v: %q", status, took, &stderr)
 		}
 
@@ -71,7 +91,7 @@ func (s stuck) Write([]byte) (int, error) {
 
 // The log and the error each wait a second for a reader. The record is damaged, so the
 // check has something to log. A signal ended it, so it asks no server.
-func TestNobodyReadsTheLog(t *testing.T) {
+func TestLogAndErrorWithoutReader(t *testing.T) {
 	t.Parallel()
 
 	folder := t.TempDir()
@@ -88,9 +108,9 @@ func TestNobodyReadsTheLog(t *testing.T) {
 		start, stderr := time.Now(), make(stuck)
 
 		status := afaktwatchdog.Main(ctx, "dev", []string{
-			"--service=afakt", "--address=127.0.0.1:1", "--folder=" + folder,
+			service, address, "--folder=" + folder,
 		}, io.Discard, stderr)
-		if took := time.Since(start); status != 1 || took != 2*time.Second {
+		if took := time.Since(start); status != 2 || took != 2*time.Second {
 			t.Errorf("status %d after %v", status, took)
 		}
 

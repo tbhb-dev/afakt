@@ -31,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
@@ -504,7 +505,7 @@ func (handle *guest) await(asked error) error {
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
 
-	err := files.Create(filepath.Join(dir, ownerLock))
+	err := atomicfile.Create(filepath.Join(dir, ownerLock))
 	if err != nil {
 		// Without the lock, only an empty folder is sure to be nobody's.
 		_ = os.Remove(dir)
@@ -817,16 +818,6 @@ func (l launchLog) Report(ctx context.Context, report faults.Report) {
 	}
 
 	faults.LogReporter{Log: log}.Report(ctx, report)
-}
-
-func writeBoot(dir string, plan boot) error {
-	//nolint:musttag // Private supervisor schema uses shared workload types.
-	data, err := json.Marshal(plan)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(files.Replace(filepath.Join(dir, "spec"), data))
 }
 
 // A local supervisor outlives the invoking CLI and its output pipes.

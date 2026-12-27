@@ -90,7 +90,7 @@ jobs:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
-          lint=$(bash ci/select/lint-packages.sh "$BASE_SHA")
+          lint=$(bazel run --config=ci "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
           # The four lint jobs take the lint test when its shared inputs change.
           if [[ ${lint%%:*} == all ]]; then
             split=$(bash ci/select/choose-jobs.sh split_lint)
@@ -113,7 +113,8 @@ jobs:
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
           if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            "internal/domain/port/*store.go" internal/bootstrap/server .github/workflows/ci.yml .github/actions &&
+            "internal/domain/port/*store.go" internal/bootstrap/server internal/adapter/outbound/serverfiles \
+            .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
             exit 0
           fi
@@ -534,11 +535,13 @@ jobs:
           bazel test --config=ci
           //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test
+          //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/bootstrap/localworkload:localworkload_test
           //internal/support/process:process_test //internal/support/program:program_test
+          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //test/e2e/bundle:bundle_test
       - name: Load and analyze the tests
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -555,8 +558,10 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
@@ -566,6 +571,9 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/serverprocess:serverprocess_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/bootstrap/watchdog:watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
@@ -588,8 +596,10 @@ jobs:
           //internal/adapter/control:control_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
+          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
@@ -599,6 +609,9 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/programs:programs_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/driver/macos/service:service_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/serverprocess:serverprocess_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/bootstrap/watchdog:watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test

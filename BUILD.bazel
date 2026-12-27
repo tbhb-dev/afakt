@@ -193,7 +193,7 @@ filegroup(
 )
 
 # Both tests check every package. CI passes pull requests' changed packages in
-# AFAKT_LINT_PACKAGES; see ci/select/lint-packages.sh.
+# AFAKT_LINT_PACKAGES; see internal/lintpackages.
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",

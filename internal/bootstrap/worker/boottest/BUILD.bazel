@@ -30,6 +30,8 @@ go_test(
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/support/atomicfile",
+        "//internal/support/idbytes",
         "//internal/workflow",
         "//internal/workflow/activities",
         "//vendor/go.temporal.io/api/enums/v1:enums",

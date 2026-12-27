@@ -12,10 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -295,7 +295,14 @@ func TestStopWaitsForSave(t *testing.T) {
 	requireOK(t, err)
 
 	folder := t.TempDir()
-	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
+	options := watchdog.Options{
+		Service: "server", Server: netip.MustParseAddrPort(string(address)), Folder: folder,
+	}
+
+	check := func() {
+		log := slog.New(slog.DiscardHandler)
+		requireOK(t, watchdog.Run(t.Context(), options, log, service.Unsupported{}))
+	}
 
 	created := make(chan int, 1)
 
@@ -306,7 +313,7 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
-	requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	check()
 
 	stopped := make(chan error, 1)
 
@@ -319,7 +326,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	<-time.After(time.Second) // The port closes at once, and the save goes on.
 
 	for range 4 { // Three misses are a hang, and then the restart fails.
-		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+		check()
 	}
 
 	// #nosec G304 -- As above.

@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -505,9 +506,15 @@ func TestRecover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	crashed, unexplained := secret.NewID(kept.CreatedAt), secret.NewID(kept.CreatedAt)
+	crashed, unexplained := secret.NewID(
+		kept.CreatedAt,
+		idbytes.New(),
+	), secret.NewID(
+		kept.CreatedAt,
+		idbytes.New(),
+	)
 	fix.database.entries = append(fix.database.entries,
-		created(crashed), created(secret.NewID(kept.CreatedAt)))
+		created(crashed), created(secret.NewID(kept.CreatedAt, idbytes.New())))
 
 	for _, key := range []string{
 		port.SecretKey("d1", crashed, 1), port.SecretKey("d1", unexplained, 1),
@@ -537,7 +544,7 @@ func TestLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	crashed := secret.NewID(record.CreatedAt)
+	crashed := secret.NewID(record.CreatedAt, idbytes.New())
 	fix.database.entries = append(fix.database.entries, created(crashed))
 
 	err = fix.values.Put(t.Context(), port.SecretKey("d1", crashed, 1), []byte(madeUpValue))

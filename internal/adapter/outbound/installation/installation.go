@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -54,7 +55,7 @@ func (l lock) Unlock(context.Context) { _ = l.held.Unlock() }
 func (i Installation) Lock(ctx context.Context, notices update.Notices) (update.Lock, error) {
 	path := filepath.Join(i.Root, "lock")
 
-	err := errors.Join(host.New().MakePrivate(i.Root), files.Create(path))
+	err := errors.Join(host.New().MakePrivate(i.Root), atomicfile.Create(path))
 	if err != nil {
 		return nil, fmt.Errorf("prepare %q: %w", i.Root, err)
 	}

@@ -39,6 +39,7 @@ go_test(
         "//internal/domain/agentrun",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//internal/support/idbytes",
         "//vendor/go.temporal.io/api/enums/v1:enums",
         "//vendor/go.temporal.io/api/serviceerror",
         "//vendor/go.temporal.io/api/workflow/v1:workflow",
