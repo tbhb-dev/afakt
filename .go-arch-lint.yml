@@ -610,7 +610,7 @@ deps:
     canUse: [rapid]  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
-  out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
+  out_stackdump: {mayDependOn: [out_stackdump, driver_signals_host], canUse: [rapid]}  # Only a test uses the driver.
   out_watchdogrecord:
     mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
@@ -792,7 +792,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults,
-                  out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
+                  out_serverfiles, out_records, driver_signals_host, driver_sockets, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:

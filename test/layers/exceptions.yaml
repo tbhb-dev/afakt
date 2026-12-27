@@ -39,7 +39,7 @@
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/listeners.go: [
       uses net/http.Handler, has the method endpoint.listen, uses net.Listener, is one file too many,
-      uses net.ListenConfig]
+      uses net.ListenConfig, uses os.Lstat]
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
@@ -48,14 +48,11 @@
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
       is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
-      uses net/http.ServeMux, uses os.File, uses os.Geteuid]
-    internal/bootstrap/server/run_internal_test.go: [is one file too many]
+      uses net/http.ServeMux, uses os.Geteuid]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, uses os.ReadDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
-    internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
-    internal/bootstrap/server/store_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.
   files:
     internal/bootstrap/worker/doc.go: [is one file too many]

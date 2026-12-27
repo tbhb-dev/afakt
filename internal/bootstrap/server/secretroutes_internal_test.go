@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -95,7 +96,7 @@ func taggedCaller(
 func TestSecretRoutes(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Keeps the socket path short.
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 

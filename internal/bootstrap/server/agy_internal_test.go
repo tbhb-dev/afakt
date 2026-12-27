@@ -28,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/network"
@@ -49,7 +50,7 @@ const (
 func createAgyProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
-	store, err := openStore(t.Context(), folder)
+	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	svc := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deploymentOf(t, store))
@@ -204,7 +205,7 @@ func createUnifiedAgy(
 ) (string, string) {
 	t.Helper()
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	deployment := deploymentOf(t, store)
@@ -440,7 +441,7 @@ func checkAgyRenewalState(
 		t.Errorf("saved version 2 = %q, %v", saved, err)
 	}
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	rec, readErr := store.ReadSecret(t.Context(), secretID)

@@ -281,7 +281,7 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 
 	const value = "made-up-value-7c31"
 
-	store, err := openStore(t.Context(), t.TempDir())
+	store, _, err := sqlite.Folder{State: t.TempDir(), Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -346,7 +346,7 @@ func restart(t *testing.T, state string) {
 
 		defer func() { requireOK(t, lock.Release()) }()
 
-		store, err := openStore(t.Context(), state)
+		store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 		requireOK(t, err)
 
 		defer func() { requireOK(t, store.Close()) }()
@@ -402,7 +402,7 @@ func TestServersShareStore(t *testing.T) {
 	start := func(folder string) (*secrets.Service, string) {
 		t.Helper()
 
-		store, err := openStore(t.Context(), folder)
+		store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
 		requireOK(t, err)
 		t.Cleanup(func() { _ = store.Close() })
 
@@ -441,7 +441,7 @@ func TestServersShareStore(t *testing.T) {
 func TestNoDeploymentID(t *testing.T) {
 	t.Parallel()
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	requireOK(t, store.Close()) // So that the server can't read the ID.
 
@@ -528,13 +528,15 @@ func saveRenewal(
 	addresses, done := make(chan string, 1), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
 	ctx, stop := context.WithCancel(t.Context())
-	lockFile := filepath.Join(state, databaseFile+".lock")
+	lockFile := filepath.Join(state, "server.db.lock")
 	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
 
 	hold := app.Hold{Lock: lock, Path: lockFile, Sole: true}
 
+	open := sqlite.Folder{State: state, Log: nil}.Open
+
 	go func() {
-		done <- runLocked(ctx, log, cfg, hold, values, providers, provider(), nil)
+		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), nil)
 	}()
 
 	select {

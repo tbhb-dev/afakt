@@ -15,8 +15,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
@@ -206,6 +208,93 @@ func TestPermissionWarning(t *testing.T) {
 	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
 		t.Errorf("log: %s", got)
 	}
+}
+
+var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
+
+func requireNoError(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The folder has the database file, and a server without a folder has one in memory,
+// which has no path. A folder that can't be a folder fails before any database opens.
+func TestFolderOpen(t *testing.T) {
+	t.Parallel()
+
+	state := filepath.Join(t.TempDir(), "new", "state")
+	folder := sqlite.Folder{State: state, Log: slog.New(slog.DiscardHandler)}
+
+	lock, _, err := folder.Acquire(t.Context())
+	if err != nil || lock == nil {
+		t.Fatalf("lock %v, %v", lock, err)
+
+		return
+	}
+
+	defer func() { requireNoError(t, lock.Release()) }()
+
+	store, path, err := folder.Open(t.Context())
+	requireNoError(t, err)
+
+	want := filepath.Join(state, "server.db")
+	if path != want {
+		t.Errorf("path %q, want %q", path, want)
+	}
+
+	_, err = os.Stat(want)
+	requireNoError(t, errors.Join(err, store.Close()))
+
+	store, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
+	if err != nil || path != "" {
+		t.Errorf("in memory: path %q, %v", path, err)
+	}
+
+	requireNoError(t, store.Close())
+
+	file := filepath.Join(t.TempDir(), "file")
+	requireNoError(t, os.WriteFile(file, nil, 0o600))
+
+	_, _, err = sqlite.Folder{State: file, Log: nil}.Acquire(t.Context())
+	if !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("a file as the folder: %v, want %v", err, syscall.ENOTDIR)
+	}
+}
+
+// A stop while the database opens is a clean one. A failure with a live context isn't.
+func TestConnectCanceled(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	folder := sqlite.Folder{State: state, Log: nil}
+
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+
+	store, path, err := records.Connect(ctx, folder.Open)
+	if store != nil || path != "" || err != nil {
+		t.Errorf("after the stop: %v, %q, %v", store, path, err)
+	}
+
+	file := filepath.Join(state, "file")
+	requireNoError(t, os.WriteFile(file, nil, 0o600))
+
+	store, _, err = records.Connect(t.Context(), sqlite.Folder{State: file, Log: nil}.Open)
+	if store != nil || err == nil {
+		t.Errorf("a failure while running: %v, %v", store, err)
+	}
+
+	store, path, err = records.Connect(t.Context(), folder.Open)
+	if err != nil || store == nil || path != filepath.Join(state, "server.db") {
+		t.Fatalf("a start: %v, %q, %v", store, path, err)
+
+		return
+	}
+
+	requireNoError(t, store.Close())
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

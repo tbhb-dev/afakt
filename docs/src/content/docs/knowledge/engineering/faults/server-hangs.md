@@ -53,8 +53,8 @@ x-afakt-code:
     names: [Run, requestDump, restart, look]
   - file: internal/adapter/outbound/serverprocess/serverprocess.go
     names: [Ask]
-  - file: internal/bootstrap/server/run.go
-    names: [catchDumps]
+  - file: internal/adapter/outbound/stackdump/catch.go
+    names: [Catch]
   - file: internal/adapter/outbound/stackdump/stackdump.go
     names: [Open, Write, Newest]
   - file: internal/domain/watchdog/watchdog.go

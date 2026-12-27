@@ -11,9 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -24,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
@@ -56,16 +55,23 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
+	direct := postgres.Direct{
+		DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
+		PasswordFile: cfg.PostgresPasswordFile, Log: log,
+	}
+
 	var database ownership.Acquire // The built-in one has the lock of the folder.
 
 	if cfg.PostgresURL != "" {
-		database = postgres.Direct{
-			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
-			PasswordFile: cfg.PostgresPasswordFile, Log: log,
-		}.Acquire
+		database = direct.Acquire
 	}
 
 	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
+	open := folder.Open
+
+	if cfg.PostgresURL != "" {
+		open = direct.Open
+	}
 
 	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
 	if err != nil {
@@ -73,15 +79,15 @@ func run(
 	}
 
 	defer release()
-	defer catchDumps(ctx, log, cfg.Folders.Store)()
+	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.New().Quit)()
 
-	return runLocked(ctx, log, cfg, hold, values, providers, upstream, pull)
+	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, pull)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, hold ownership.Hold,
-	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
+	open func(context.Context) (records.Store, string, error), values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
 	upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
@@ -89,19 +95,21 @@ func runLocked(
 		return err //nolint:wrapcheck // ReadSecret already names the setting.
 	}
 
-	store, err := connectStore(ctx, cfg)
+	connected, path, err := records.Connect(ctx, open)
 	if err != nil {
-		// A stop while waiting for the database is a clean one.
-		if ctx.Err() != nil {
-			return nil
-		}
-
 		return fmt.Errorf("server: %w", err)
 	}
 
+	// A stop while waiting for the database is a clean one.
+	if connected == nil {
+		return nil
+	}
+
+	store := *connected
+
 	defer func() { _ = store.Close() }()
 
-	files, err := databaseFiles(log, cfg, hold.Path)
+	files, err := serverfiles.ForDatabase(log, path, hold.Path)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -132,61 +140,6 @@ func runLocked(
 	)
 
 	return errors.Join(err, unwatch())
-}
-
-// catchDumps opens the file for stack dumps in the folder, and writes one at each SIGQUIT
-// until the caller calls what it returns. If it can't open the file, it still catches the
-// signal, because that would end the server. Without a folder, it does nothing.
-func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
-	if folder == "" {
-		return func() {}
-	}
-
-	// Logs don't contain paths.
-	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
-
-	quits, stop := signals.New().Quit() // First, because the watchdog may already ask.
-	ended := make(chan struct{})
-
-	var file *os.File
-
-	opened := prepareFolder(ctx, log, "stack dumps", folder)
-	if opened == nil {
-		file, opened = stackdump.Open(folder, time.Now())
-	}
-
-	if opened != nil {
-		log.WarnContext(ctx, "the server can't write stack dumps", "error", reason(opened))
-	}
-
-	go func() {
-		defer close(ended)
-
-		for range quits {
-			err := opened
-			if err == nil { // Without a file, it would collect the stacks for nothing.
-				err = stackdump.Write(file, time.Now())
-			}
-
-			// ast-grep-ignore: fault-handling-002 -- The server works without the dump, which only helps to find a cause.
-			if err != nil {
-				log.WarnContext(ctx, "no stack dump",
-					"event", "stack-dump-failed", "error", reason(err))
-
-				continue
-			}
-
-			log.InfoContext(ctx, "wrote a stack dump",
-				"event", "stack-dump", "file.name", filepath.Base(file.Name()))
-		}
-	}()
-
-	return func() {
-		stop()
-		<-ended
-
-		_ = file.Close()
-	}
 }
 
 // runServer takes no gateway from a server without a usable lock on its database.
@@ -343,6 +296,9 @@ func imagePullWithGrant(
 		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
 	}
 }
+
+// onDisk says whether the server has its own database in a file.
+func onDisk(cfg config.Config) bool { return cfg.PostgresURL == "" && cfg.Folders.Store != "" }
 
 // addFileChecks adds the checks of the server's own files. They use the context of the
 // service, because a server that stops deletes its socket, and that's no loss.

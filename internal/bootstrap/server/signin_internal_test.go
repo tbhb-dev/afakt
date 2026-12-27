@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
@@ -126,14 +127,19 @@ func (s slowStore) endSave(t *testing.T, enough <-chan time.Time, stopped <-chan
 	}
 }
 
-// stateFolder returns a folder for a server, by a path without links.
+// stateFolder returns a folder for a server, by a path without links. A server makes its
+// folder private when it takes the lock, and a test that opens the database first
+// needs it to be there.
 func stateFolder(t *testing.T) string {
 	t.Helper()
 
 	folder, err := filepath.EvalSymlinks(socketFolder(t)) // On a Mac, /tmp is a link.
 	requireOK(t, err)
 
-	return filepath.Join(folder, "state")
+	state := filepath.Join(folder, "state")
+	requireOK(t, os.Mkdir(state, 0o700))
+
+	return state
 }
 
 // noProvider is for a server that gets no model requests.
@@ -285,7 +291,7 @@ func TestDryRunStoresNothing(t *testing.T) {
 	requireOK(t, stop())
 	checkNoValue(t, state, logs.String(), answer, refusal)
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	defer func() { _ = store.Close() }()
@@ -490,7 +496,7 @@ func checkSavedCodex(
 	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
 	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
 
-	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
+	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, database.Close()) })
 
