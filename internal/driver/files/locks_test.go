@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -390,4 +391,45 @@ func TestReplace(t *testing.T) {
 	if err != nil || len(left) > 0 {
 		t.Errorf("Replace left %v: %v", left, err)
 	}
+}
+
+// Two commands that fetch the same image replace the same record. On Windows, an
+// ordinary rename or an ordinary read lets some of these fail.
+func TestReplaceTogether(t *testing.T) {
+	t.Parallel()
+
+	const writers, readers, rounds, content = 8, 2, 20, "0123456789"
+
+	path := filepath.Join(t.TempDir(), "file")
+
+	err := files.Replace(path, []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var group sync.WaitGroup
+
+	for range writers {
+		group.Go(func() {
+			for range rounds {
+				err := files.Replace(path, []byte(content))
+				if err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+
+	for range readers {
+		group.Go(func() {
+			for range rounds {
+				got, err := files.Read(path)
+				if err != nil || string(got) != content {
+					t.Errorf("read %q: %v", got, err)
+				}
+			}
+		})
+	}
+
+	group.Wait()
 }
