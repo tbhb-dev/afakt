@@ -360,16 +360,20 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       # Go leaves testdata out of ./..., so name the probe. It exists only for Linux.
-      - name: Vet the systems that this runner isn't
+      # nogo runs `go vet` on every Go target of the build, so the build does the vet.
+      - name: Vet the arm64 build
+        run: >-
+          bazel build --config=ci "$GO_ACTION_ENV" --platforms=@rules_go//go/toolchain:linux_arm64
+          //:go_targets
+      # Bazel can't analyze the tests for Windows from Linux: they need a Windows launcher toolchain.
+      - name: Vet the Windows build
         env:
           CGO_ENABLED: "0"
         run: |
-          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
           # go vet reads the source tree, which lacks the generated files.
           bazel run --config=ci "$GO_ACTION_ENV" //api:generate
           bazel run --config=ci "$GO_ACTION_ENV" //internal/support/faults:generate
-          vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
-          vet windows amd64 ./...
+          GOOS=windows GOARCH=amd64 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet ./...
 
   # A change to what every lint report reads lints on four runners, each a
   # quarter of the packages. A job's ID names its part, and its check's name.
