@@ -132,7 +132,7 @@ func (missingResolver) LookupNetIP(context.Context, string, string) ([]netip.Add
 	return nil, errMissingAddress
 }
 
-func publicStandIn(t *testing.T) guestconn.Dial {
+func publicStandIn(t *testing.T) dialFunc {
 	t.Helper()
 
 	near, far := net.Pipe()
@@ -209,7 +209,7 @@ func TestModelOnly(t *testing.T) {
 		<-ended
 	}
 
-	late, _ := machine.config.Dial(t.Context(), "llm.afakt.internal", 443)
+	late, _ := machine.config.Dial.Dial(t.Context(), "llm.afakt.internal", 443)
 
 	// Without a log of its own, the workload doesn't start.
 	_, taken := workload.ConnectModel("workload-2", model, &machine.config)

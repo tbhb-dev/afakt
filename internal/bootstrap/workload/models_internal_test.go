@@ -28,7 +28,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -503,6 +502,19 @@ func TestConnectModelInvalidProfile(t *testing.T) {
 	}
 }
 
+// countingDialer counts its dials, and refuses each.
+type countingDialer struct{ dials *atomic.Int32 }
+
+func (d countingDialer) Dial(context.Context, string, uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	d.dials.Add(1)
+
+	return nil, net.ErrClosed
+}
+
 func TestAgyTokenProxy(t *testing.T) {
 	t.Parallel()
 
@@ -521,11 +533,7 @@ func TestAgyTokenProxy(t *testing.T) {
 	configure := func(profile string) *supervisor.Config {
 		var cfg supervisor.Config
 
-		cfg.Dial = func(context.Context, string, uint16) (guestconn.Conn, error) {
-			outsideCalls.Add(1)
-
-			return nil, net.ErrClosed
-		}
+		cfg.Dial = countingDialer{&outsideCalls}
 
 		model := vmprovider.Model{
 			Profile: profile,
@@ -549,7 +557,7 @@ func TestAgyTokenProxy(t *testing.T) {
 
 	claude := configure("claude-code:try")
 
-	_, err := claude.Dial(t.Context(), network.AgyOAuthHost, 443)
+	_, err := claude.Dial.Dial(t.Context(), network.AgyOAuthHost, 443)
 	if err == nil || err.Error() != refusedDial || outsideCalls.Load() != 1 ||
 		serverCalls.Load() != 0 {
 		t.Fatalf(
@@ -577,7 +585,7 @@ func checkAgyRequests(t *testing.T, cfg *supervisor.Config) {
 
 	transport.TLSClientConfig = &config
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return cfg.Dial(ctx, network.AgyOAuthHost, 443)
+		return cfg.Dial.Dial(ctx, network.AgyOAuthHost, 443)
 	}
 
 	t.Cleanup(transport.CloseIdleConnections)

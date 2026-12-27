@@ -20,7 +20,7 @@ x-afakt-code:
     names: [Dial, resolve, control]
   - file: internal/adapter/outbound/egress/policy.go
     names: [Check, denied, interfaceNetworks]
-  - file: internal/bootstrap/workload/dial.go
+  - file: internal/bootstrap/workload/workload.go
     names: [ConnectPublic]
   - file: internal/domain/workload/local.go
     names: [ParsePrivateTarget]
@@ -130,4 +130,4 @@ These checks also apply to a guest that somebody took over, because the supervis
 
 ## Source files
 
-`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) gives each local workload this dialer. `ParsePrivateTarget` in [`local.go`](../../../../../../../../internal/domain/workload/local.go) reads an exception.
+`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`workload.go`](../../../../../../../../internal/bootstrap/workload/workload.go) gives each local workload this dialer. `ParsePrivateTarget` in [`local.go`](../../../../../../../../internal/domain/workload/local.go) reads an exception.

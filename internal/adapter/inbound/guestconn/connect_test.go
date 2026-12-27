@@ -60,8 +60,11 @@ func (u *upstream) Close() error {
 	return u.Conn.Close() //nolint:wrapcheck // fake
 }
 
-//nolint:ireturn // a Dial returns the interface
-func (w *workload) connectTo(_ context.Context, name string, port uint16) (guestconn.Conn, error) {
+func (w *workload) Dial(_ context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	if name == "down.test" {
 		return nil, errors.New("down") //nolint:err113 // only its being there matters
 	}

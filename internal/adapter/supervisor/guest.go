@@ -66,11 +66,22 @@ type Config struct {
 	// reason would tell a program which internal names exist. Nothing logs it here
 	// yet, so Dial has to. The Kind of a network.DeniedError belongs in the host's
 	// log alone.
-	Dial guestconn.Dial
+	Dial guestconn.Dialer
 	// WallClock returns the host's wall time. Nil uses time.Now.
 	//
 	//exhaustruct:optional
 	WallClock func() time.Time
+}
+
+// noDialer refuses every tunnel.
+type noDialer struct{}
+
+func (noDialer) Dial(context.Context, string, uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	return nil, errNoTunnel
 }
 
 // Guest is a guest that has signed in.
@@ -103,9 +114,7 @@ type Guest struct {
 // nothing stays, and listener is closed.
 func Start(ctx context.Context, listener net.Listener, config Config) (*Guest, error) {
 	if config.Dial == nil {
-		config.Dial = func(context.Context, string, uint16) (guestconn.Conn, error) {
-			return nil, errNoTunnel
-		}
+		config.Dial = noDialer{}
 	}
 
 	guest := &Guest{ //nolint:exhaustruct_v5 // the rest starts at zero
