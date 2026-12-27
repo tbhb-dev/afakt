@@ -8,8 +8,7 @@ version=${1:?release version}
 build_targets() {
   local platform=$1
   shift
-  # No other build can use a program with this version in it, so upload nothing.
-  local flags=(--config=ci --noremote_upload_local_results --remote_download_outputs=toplevel --stamp --embed_label="$version")
+  local flags=(--config=ci --remote_download_outputs=toplevel --stamp --embed_label="$version")
   if [[ $platform != darwin_arm64 ]]; then
     flags+=(--platforms="@rules_go//go/toolchain:$platform")
   fi
