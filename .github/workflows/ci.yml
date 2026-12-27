@@ -119,7 +119,7 @@ jobs:
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
           if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            internal/app/secrets/interfaces.go internal/domain/ownership \
+            internal/app/secrets/interfaces.go internal/app/ownership internal/domain/ownership \
             internal/bootstrap/server internal/adapter/outbound/serverfiles \
             .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then

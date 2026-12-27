@@ -53,7 +53,7 @@
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
       uses os.UserHomeDir, uses os.ReadDir, is one file too many, has the method memoryLock.Held,
-      has the method memoryLock.Release, has the method noLock.Held, uses os.ErrInvalid]
+      has the method memoryLock.Release, uses os.ErrInvalid]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
@@ -86,5 +86,4 @@
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
 - reason: The package goes away. Each interface moves beside its caller.
   files:
-    internal/domain/port/serverlock.go: [declares an interface in ServerLock]
     internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]
