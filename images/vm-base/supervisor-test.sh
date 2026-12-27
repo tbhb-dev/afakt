@@ -250,12 +250,15 @@ panicked() {
 # program runs, at each boot. Late, the guest program ends once a command asks.
 # The kernel then restarts, but the boot files are gone by then, so macOS reports
 # that the VM failed. If the connection breaks first, the error names a crash.
+# The process that waits for the command has to run from /new before switch_root
+# deletes its programs, so the init waits for that.
 panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
   true 'exec /bin/false'
 panicked late 30 panicking \
   'ended: (the VM failed:.*kernel.*may have crashed|guest connection lost:.*kernel or its own program may have crashed)' \
   'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
-  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
+  "chroot /new /bin/busybox sh -c ': >/tmp/waiting; until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &
+until [ -f /new/tmp/waiting ]; do sleep 0.1; done"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {

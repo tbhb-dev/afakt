@@ -270,6 +270,26 @@ type readyChild struct {
 	err      error
 }
 
+// waitGone fails the test unless the child is soon gone. A killed process closes its
+// files, which ends the copy, a moment before the system reports it as gone.
+func (c readyChild) waitGone(t *testing.T) {
+	t.Helper()
+
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		after, err := host.Identity(context.Background(), c.pid)
+		if errors.Is(err, process.ErrGone) || err == nil && after != c.identity {
+			return
+		}
+
+		if time.Now().After(end) {
+			t.Errorf("child %d still running (before %q, after %q): %v",
+				c.pid, c.identity, after, err)
+
+			return
+		}
+	}
+}
+
 // readReadyChild reads the child PID written to ready and captures its identity.
 func readReadyChild(ctx context.Context, ready string) readyChild {
 	//nolint:gosec // Test FIFO.
@@ -334,16 +354,7 @@ func cancelAtPack(t *testing.T) context.Context {
 			return
 		}
 
-		after, err := host.Identity(context.Background(), child.pid)
-		if !errors.Is(err, process.ErrGone) && (err != nil || after == child.identity) {
-			t.Errorf(
-				"child %d still running (before %q, after %q): %v",
-				child.pid,
-				child.identity,
-				after,
-				err,
-			)
-		}
+		child.waitGone(t)
 	})
 
 	return ctx
