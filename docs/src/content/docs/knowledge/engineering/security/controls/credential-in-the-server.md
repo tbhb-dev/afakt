@@ -38,7 +38,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/app/llmgateway/request_test.go#TestRebuildKeepsTheHarnessLines
         shows: stand-in
-      - test: internal/app/llmgateway/recorded_test.go#TestRebuildRecordedRequests
+      - test: internal/app/llmgateway/request_test.go#TestRebuildRecordedRequests
         shows: stand-in
       - test: internal/adapter/outbound/llmupstream/wire_test.go#TestRequestShapes
         shows: stand-in
