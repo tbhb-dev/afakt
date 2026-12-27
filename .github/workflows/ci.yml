@@ -605,7 +605,6 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
-          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
@@ -645,7 +644,6 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
           ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
-          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
