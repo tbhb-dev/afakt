@@ -6,6 +6,7 @@ package llmgateway_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -64,12 +66,12 @@ func TestRebuildAccount(t *testing.T) {
 
 // wantHeader is what goes on for a request with these lines, and whether it needs the
 // credential.
-func wantHeader(lines []string, accountID string) ([]port.HeaderField, bool) {
+func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
 	swapped := slices.ContainsFunc(lines, func(line string) bool {
 		return strings.HasSuffix(line, ": Bearer placeholder")
 	})
 	added := swapped && accountID != ""
-	want := []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
+	want := []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
@@ -81,11 +83,11 @@ func wantHeader(lines []string, accountID string) ([]port.HeaderField, bool) {
 			value, added = accountID, false
 		}
 
-		want = append(want, port.HeaderField{Name: name, Value: value})
+		want = append(want, llm.HeaderField{Name: name, Value: value})
 	}
 
 	if added {
-		want = append(want, port.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
+		want = append(want, llm.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
 	}
 
 	return want, swapped
@@ -115,13 +117,13 @@ func TestGatewayCodex(t *testing.T) {
 
 	back, sent := codexBacking(t, authFile), ""
 	upstream := scoped(func(
-		ctx context.Context, scope port.ModelScope, request port.ModelRequest,
-	) (port.ModelResponse, error) {
+		ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
 		sent = scope.Host + " " + request.Header[1].Value + " " + request.Header[2].Value
-		got, err := full(ctx, request)
+		got, body, err := full(ctx, request)
 		got.Status = http.StatusUnauthorized
 
-		return got, err
+		return got, body, err
 	})
 	_, _, line := back.ask(t, upstream, codexName, post(credential, ""), "401|||")
 

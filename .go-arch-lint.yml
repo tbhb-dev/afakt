@@ -108,6 +108,7 @@ components:
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
   domain_kbquery: {in: internal/domain/kbquery}
+  domain_llm: {in: internal/domain/llm}
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_port: {in: internal/domain/port}
@@ -400,6 +401,7 @@ deps:
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
+  domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
   domain_port: {mayDependOn: [domain_port, domain_secret, domain_workload]}
@@ -409,8 +411,8 @@ deps:
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
-    mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
-                  s_httphead, out_secretstoretest]
+    mayDependOn: [domain_llm, domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
+                  app_secrets, s_httphead, out_secretstoretest]
     canUse: [rapid]
   app_llmprofiles:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_secrets, s_idbytes, s_safego, out_secretstoretest]
@@ -431,7 +433,7 @@ deps:
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor:
-    mayDependOn: [supervisor, control, in_guestconn, domain_llmprofile, domain_network, domain_port, s_guestconn,
+    mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
                   s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
@@ -442,7 +444,7 @@ deps:
     mayDependOn: [in_httpapi, s_idbytes, s_process, s_wirecheck, domain_agentrun, domain_llmprofile, domain_port,
                   domain_secret, domain_typeid, domain_workload, app_secrets, api_server]
     canUse: [rapid]
-  in_llmproxy: {mayDependOn: [in_llmproxy, domain_network, domain_port, s_httphead], canUse: [rapid]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
   in_temporalworker: {mayDependOn: [in_temporalworker], canUse: [temporal_sdk, rapid]}  # Only a test can use rapid.
   in_temporalworker_server:
@@ -563,8 +565,8 @@ deps:
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
-  out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
-  out_llmlink: {mayDependOn: [out_llmlink, domain_port], canUse: [rapid]}  # Only tests can use rapid.
+  out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm]}
+  out_llmlink: {mayDependOn: [out_llmlink, domain_llm], canUse: [rapid]}  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
@@ -741,8 +743,9 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [boot_watchdog, driver_service,  # Only a test runs the watchdog.
-                  domain_llmprofile, domain_network, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
-                  app_secrets, config, s_idbytes, in_httpapi, in_webhook, out_temporalserver, out_sqlite, out_postgres,
+                  domain_llm, domain_llmprofile, domain_network, domain_port, domain_secret, app_llmgateway,
+                  app_llmprofiles, app_secrets, config, s_idbytes, in_httpapi, in_webhook, out_temporalserver,
+                  out_sqlite, out_postgres,
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
