@@ -10,17 +10,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 func repository(t *testing.T) string {
 	t.Helper()
-
-	err := os.WriteFile(filepath.Join(t.TempDir(), "two\nlines"), nil, 0o600)
-	if err != nil {
-		t.Skipf("the fixture needs file names with newlines: %v", err)
-	}
 
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -79,6 +75,11 @@ func write(t *testing.T, root, name, content string) {
 
 //nolint:paralleltest // The fixture isolates Git configuration through the environment.
 func TestSources(t *testing.T) {
+	err := os.WriteFile(filepath.Join(t.TempDir(), "two\nlines"), nil, 0o600)
+	if err != nil {
+		t.Skipf("the test needs file names with newlines: %v", err)
+	}
+
 	root := repository(t)
 
 	const (
@@ -97,7 +98,7 @@ func TestSources(t *testing.T) {
 	write(t, root, "untracked", "untracked")
 	write(t, root, "ignored", "ignored")
 
-	err := os.Remove(filepath.Join(root, goneFile))
+	err = os.Remove(filepath.Join(root, goneFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +264,8 @@ func TestRootMergeBaseAndErrors(t *testing.T) {
 
 	for _, rev := range []string{strings.Repeat("f", 40), "--help"} {
 		_, err := mergeBase(ctx, root, rev)
-		if err == nil || !strings.Contains(err.Error(), "missing from this clone") {
+		if err == nil || !strings.Contains(err.Error(), "missing from this clone") ||
+			!strings.Contains(err.Error(), strconv.Quote(rev)) {
 			t.Fatalf("merge-base error for %q = %v", rev, err)
 		}
 	}

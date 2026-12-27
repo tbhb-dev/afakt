@@ -34,11 +34,13 @@ func pageAt(t *testing.T, corpus *kb.Corpus, name string) *kb.Page {
 func TestLoad(t *testing.T) {
 	t.Parallel()
 
+	const oneMiB = 1024 * 1024 // A number of its own, so that it notices another limit.
+
 	padded := func(size int) string { return "{}" + strings.Repeat(" ", size-len("{}")) }
 	sources := onDisk(withSchemas(map[string]string{
 		source:                         linkToGone,
-		docs + "full.md":               padded(maxPageSize),
-		docs + "large.md":              padded(maxPageSize + 1),
+		docs + "full.md":               padded(oneMiB),
+		docs + "large.md":              padded(oneMiB + 1),
 		"docs/src/records/config.yaml": "Not a page",
 	}))
 
@@ -50,6 +52,11 @@ func TestLoad(t *testing.T) {
 	checkPagesByRule(t, report, map[kblint.Name]string{
 		brokenLink: source, unreadable: docs + "large.md",
 	})
+
+	// A named page can come through a symbolic link.
+	if len(sources.asked) != 1 || !sources.asked[0].ResolveLinks {
+		t.Errorf("asked for %+v", sources.asked)
+	}
 
 	large := pageAt(t, now, docs+"large.md")
 	if large.Unreadable != "Page exceeds 1 MiB." || large.Source != nil {
@@ -140,8 +147,14 @@ func TestAbsentPage(t *testing.T) {
 		report, now, err := reader(sources).Load(t.Context(), "", row.tree, []string{row.page}, nil)
 		if !errors.Is(err, row.want) {
 			t.Errorf("%+v: got %v", row, err)
-		} else if err == nil && (now == nil || now.At(gone) != nil || len(report.Findings) != 1) {
-			t.Errorf("%+v: got %+v, want the link to the deleted page", row, report)
+		}
+
+		if err == nil {
+			checkPagesByRule(t, report, map[kblint.Name]string{brokenLink: source})
+
+			if now == nil || now.At(gone) != nil {
+				t.Errorf("%+v: the deleted page is still there", row)
+			}
 		}
 	}
 }

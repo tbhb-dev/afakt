@@ -15,6 +15,13 @@ stdout '^- docs/src/content/docs/bad\.md could not be read\.$'
 stdout '^Index\n- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
 ! stderr .
 
+# The answer names the commit that Git calls HEAD.
+cp stdout answer.txt
+exec git log -1 '--format=Commit %H'
+cp stdout head.txt
+exec git grep --no-index -F -f head.txt -- answer.txt
+rm answer.txt head.txt
+
 af kb assemble --plain --id absent
 stdout '^Binding\nnone\nNot covered\n- docs/src/content/docs/bad\.md could not be read\.\n- absent has no matching page or record\.$'
 stdout '^Index\nnone$'

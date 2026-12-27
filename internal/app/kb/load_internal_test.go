@@ -37,9 +37,16 @@ func (v memoryView) Read(_ context.Context, names []string) (kb.Files, error) {
 		return kb.Files{Data: nil}, fs.ErrPermission
 	}
 
-	named := func(name string, _ []byte) bool { return !slices.Contains(names, name) }
-	files := maps.Clone(v.files)
-	maps.DeleteFunc(files, named)
+	files := make(map[string][]byte, len(names))
+
+	for _, name := range names {
+		data, ok := v.files[name]
+		if !ok {
+			return kb.Files{Data: nil}, fs.ErrNotExist
+		}
+
+		files[name] = data
+	}
 
 	return kb.Files{Data: files}, nil
 }

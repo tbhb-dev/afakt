@@ -253,6 +253,23 @@ func TestRecordHasToBeMapping(t *testing.T) {
 	}
 }
 
+// Everything in a record is data, with or without the line that starts it.
+func TestRecordFields(t *testing.T) {
+	t.Parallel()
+
+	for _, start := range []string{"", "---\n"} {
+		src := start + "type: System\nitems:\n  - file: path.go\n"
+
+		page := new(kbmarkdown.Parser).Parse("docs/src/systems/example.yaml", []byte(src))
+		if page.Unreadable != "" || page.Type() != "System" || string(page.Source) != src {
+			t.Fatalf("%q: %+v", src, page)
+		}
+
+		checkSpan(t, page, page.Place("type"), "System")
+		checkSpan(t, page, page.Place("items[0].file"), "path.go")
+	}
+}
+
 func TestQuoted(t *testing.T) {
 	t.Parallel()
 
