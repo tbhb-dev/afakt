@@ -496,6 +496,8 @@ sh_test(
 
 vale_test(
     name = "vale_test",
+    # It reads every page, and //:go_fix_test can run beside it.
+    timeout = "long",
     srcs = [":all_files"],
     include = [
         "*.md",
