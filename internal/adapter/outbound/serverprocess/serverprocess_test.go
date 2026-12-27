@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,4 +116,36 @@ func TestProcess(t *testing.T) {
 	if err == nil {
 		t.Errorf("no process has the identity %q", none)
 	}
+}
+
+func TestPaused(t *testing.T) {
+	t.Parallel()
+
+	child := exec.CommandContext(t.Context(), "sleep", "60")
+
+	err := child.Start()
+	if err != nil {
+		t.Skip(err) // Windows doesn't have these programs.
+	}
+
+	// The test's context ends first, which kills the process.
+	t.Cleanup(func() { _ = child.Wait() })
+
+	//nolint:gosec // The number belongs to this test's own child.
+	err = exec.CommandContext(t.Context(), "kill", "-STOP", strconv.Itoa(child.Process.Pid)).Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var server serverprocess.Server
+
+	for range 100 { // The system may stop it a moment after the signal.
+		if server.Paused(t.Context(), child.Process.Pid) {
+			return
+		}
+
+		<-time.After(10 * time.Millisecond)
+	}
+
+	t.Error("a process that a signal stopped doesn't count as paused")
 }

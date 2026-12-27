@@ -3,7 +3,7 @@
     "^rules/e2e/smoke/testdata/proofs/editorconfig_bad/bad[.]txt$",
     "^images/kernel/production[.]der$",
     "^internal/bootstrap/server/testdata/claude-code[.]http$",
-    "^internal/cmd/afaktup/afaktup/1\\.root\\.json$",
+    "^internal/adapter/outbound/releasefeed/1\\.root\\.json$",
     "^\\.bazel-",
     "^bazel-",
     "^\\.mise/",

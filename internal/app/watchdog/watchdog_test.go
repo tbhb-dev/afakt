@@ -55,6 +55,7 @@ type world struct {
 	unknown  error     // What Process fails with.
 	refuses  error     // What RequestDump and Restart fail with.
 	dumped   time.Time // When the server wrote its newest dump.
+	lookups  int       // How often the check asked for the service's process.
 	stuck    bool      // Whether the service manager answers only once the time is up.
 	steps    []string
 	saved    domain.Record
@@ -88,6 +89,8 @@ func (w *world) Paused(context.Context, int) bool {
 }
 
 func (w *world) Process(ctx context.Context, _ string) (int, error) {
+	w.lookups++
+
 	if w.stuck {
 		<-ctx.Done()
 
@@ -218,23 +221,45 @@ func TestReasons(t *testing.T) {
 
 	const reason = "no room"
 
-	failure := &domain.RecordError{Reason: reason, Damaged: true, Err: errPath}
-
-	unread, unsaved, unknown := missed(2), missed(0), missed(0)
-	unread.unread, unsaved.full, unknown.full = failure, failure, errPath
-
-	log, err := unread.check(t.Context())
-	if err != nil || !strings.Contains(log, `"event":"record-damaged","error":"`+reason+`"`) ||
-		unread.saved.State != domain.Down ||
-		time.Since(unread.saved.RestartedAt) > time.Minute {
-		t.Errorf("a damaged record: %v, saved %+v\n%s", err, unread.saved, log)
-	}
+	unsaved, unknown := missed(0), missed(0)
+	unsaved.full = &domain.RecordError{Reason: reason, Damaged: false, Err: errPath}
+	unknown.full = errPath
 
 	for want, around := range map[string]*world{reason: unsaved, "unknown": unknown} {
-		log, err = around.check(t.Context())
+		log, err := around.check(t.Context())
 		if err == nil || !strings.Contains(log, `"error":"`+want+`"`) ||
 			strings.Contains(log, folder) {
 			t.Errorf("an unsaved record: %v, want the reason %q\n%s", err, want, log)
+		}
+	}
+}
+
+// After a damaged record, nobody knows when the last restart was. So the next hour has none,
+// even if the server answers in between.
+func TestDamagedRecord(t *testing.T) {
+	t.Parallel()
+
+	around := missed(2)
+	around.unread = &domain.RecordError{Reason: "no state", Damaged: true, Err: errPath}
+
+	log, err := around.check(t.Context())
+	if err != nil || !strings.Contains(log, `"event":"record-damaged","error":"no state"}`) ||
+		around.saved.State != domain.Down ||
+		time.Since(around.saved.RestartedAt) > time.Minute {
+		t.Errorf("a damaged record: %v, saved %+v\n%s", err, around.saved, log)
+	}
+
+	around.unread = nil
+
+	for _, next := range []struct {
+		answers int
+		state   domain.State
+	}{{pid, domain.Answers}, {0, domain.Silent}, {0, domain.Silent}, {0, domain.Hangs}} {
+		around.answers = next.answers
+
+		steps, _, err := around.again(t)
+		if err != nil || around.saved.State != next.state || slices.Contains(steps, restart) {
+			t.Errorf("after it: %q, saved %+v, want %q: %v", steps, around.saved, next.state, err)
 		}
 	}
 }
@@ -423,6 +448,13 @@ func TestDown(t *testing.T) {
 		if err != nil || !slices.Equal(around.steps, want) || around.saved.Misses != 0 {
 			t.Errorf("%s: %q, want %q, saved %+v: %v", name, around.steps, want, around.saved, err)
 		}
+
+		for range 3 { // It stays that way, without a word.
+			steps, log, err := around.again(t)
+			if err != nil || log != "" || !slices.Equal(steps, want) {
+				t.Errorf("%s, again: %q, want %q: %v\n%s", name, steps, want, err, log)
+			}
+		}
 	}
 }
 
@@ -468,10 +500,15 @@ func TestRestartFails(t *testing.T) {
 
 	around.refuses = nil
 
-	for _, state := range []domain.State{domain.Silent, domain.Silent, domain.Hangs, domain.Hangs} {
+	for _, want := range [][]string{
+		{ask, paused, saveSilent, unlock},
+		{ask, paused, saveSilent, requestDump, unlock},
+		{ask, paused, saveHangs, unlock},
+		{ask, paused, saveHangs, unlock},
+	} {
 		steps, _, err := around.again(t)
-		if err != nil || around.saved.State != state || slices.Contains(steps, restart) {
-			t.Errorf("after it: %q, saved %+v, want %q: %v", steps, around.saved, state, err)
+		if err != nil || !slices.Equal(steps, want) {
+			t.Errorf("after it: %q, want %q: %v", steps, want, err)
 		}
 	}
 }
@@ -512,7 +549,8 @@ func TestDump(t *testing.T) {
 		steps, log, err := around.again(t)
 		if err != nil ||
 			!slices.Equal(steps, []string{ask, paused, saveRestarted, restart, unlock}) ||
-			!strings.Contains(log, `"afakt.server.dump":"`+test.dump+`"`) {
+			!strings.Contains(log, `"afakt.server.dump":"`+test.dump+
+				`","afakt.server.dump_folder":"the one in --folder"`) {
 			t.Errorf("%s, the third miss: %q, %v\n%s", name, steps, err, log)
 		}
 	}
@@ -532,7 +570,7 @@ func TestUnsaved(t *testing.T) {
 		want := `"WARN","msg":"couldn't save the record","event":"record-not-saved",` +
 			`"afakt.server.state":"` + string(state) + `","process.pid":7,"error":"no room"}` + "\n"
 
-		if !errors.Is(err, errPath) || entry != want ||
+		if !errors.Is(err, errPath) || entry != want || around.lookups > 0 ||
 			slices.Contains(around.steps, requestDump) || slices.Contains(around.steps, restart) {
 			t.Errorf("after %d misses: %q, %v\n%s", misses, around.steps, err, log)
 		}

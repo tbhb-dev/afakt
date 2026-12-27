@@ -12,6 +12,7 @@ go_library(
         "releasefeed.go",
         "state.go",
     ],
+    embedsrcs = ["1.root.json"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releasefeed",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -29,6 +30,7 @@ go_test(
     name = "releasefeed_test",
     srcs = [
         "expired_test.go",
+        "published_test.go",
         "releasefeed_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

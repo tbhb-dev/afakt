@@ -55,6 +55,14 @@ func (m *manager) RequestDump(_ context.Context, name string, pid int) error {
 	return nil
 }
 
+// writeDump leaves a stack dump that's this much later than now.
+func writeDump(folder, name string, later time.Duration) error {
+	path, written := filepath.Join(folder, name), time.Now().Add(later)
+
+	return errors.Join(os.WriteFile(path, []byte("stacks"), 0o600),
+		os.Chtimes(path, written, written))
+}
+
 // Each part gets what it needs: the service its name, the probe the server's address, and
 // the record and the dumps their folder.
 func TestCheck(t *testing.T) {
@@ -88,11 +96,9 @@ func TestCheck(t *testing.T) {
 
 	hangs.Store(true)
 
-	// The older one has the later name.
-	path, old := filepath.Join(options.Folder, dump), time.Now().Add(-time.Hour)
-	older := filepath.Join(options.Folder, "server-dump-20261225T050000Z.txt")
-	err = errors.Join(err, os.WriteFile(path, []byte("stacks"), 0o600),
-		os.WriteFile(older, []byte("stacks"), 0o600), os.Chtimes(older, old, old))
+	// The older one has the later name. A file system can date a new file a moment too early.
+	err = errors.Join(err, writeDump(options.Folder, dump, time.Minute),
+		writeDump(options.Folder, "server-dump-20261225T050000Z.txt", -time.Hour))
 
 	for range 3 {
 		err = errors.Join(err, watchdog.WithService(t.Context(), options, log, &services))

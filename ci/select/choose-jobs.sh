@@ -93,6 +93,12 @@ mac_code() {
   return 1
 }
 
+# A driver changed that macOS builds: any but those of Linux and Windows.
+mac_driver() {
+  grep '^internal/driver/' "$work/changed" |
+    grep -vE '^internal/driver/(linux|windows)/' >/dev/null
+}
+
 # signature_rule REV: how ci/release/BUILD.bazel signs afakt. Most changes to that
 # file leave this alone, so the whole file doesn't count.
 signature_rule() {
@@ -157,36 +163,31 @@ needs() {
       touches '.github/workflows/*' '.github/actions/*' \
         'ci/release/macos-sign*' ci/run/fetch-retry.{ps1,sh} \
         ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh '*.bzl' go.mod go.sum \
-        'internal/driver/macos/*' 'internal/driver/folders/*' 'internal/driver/files/*' \
-        'internal/driver/process/*' 'internal/driver/hypervisor/*' 'internal/driver/secret/*' \
-        'internal/driver/programs/*' 'internal/driver/service/*' \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
-        'internal/bootstrap/watchdog/*' 'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' \
-        'internal/domain/network/*' ||
-      rules_build || mac_code || mac_signing
+        'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
+        'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' ||
+      rules_build || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'ci/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
+      feeds '//internal/driver/... - //internal/driver/linux/... +
+        //cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
         //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
+        //internal/adapter/outbound/vendortool:vendortool_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/driver/macos/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
-        //internal/app/watchdog:watchdog_test + //internal/driver/service:service_test +
+        //internal/app/watchdog:watchdog_test +
         //internal/bootstrap/watchdog:watchdog_test +
         //internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test +
-        //test/e2e/afakt-watchdog:afakt-watchdog_test +
-        //internal/driver/macos/programs:programs_test +
-        //internal/driver/windows/programs:programs_test +
-        //internal/driver/macos/... + //internal/driver/windows/...'
+        //test/e2e/afakt-watchdog:afakt-watchdog_test'
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
