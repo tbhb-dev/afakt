@@ -7,7 +7,6 @@
 - reason: Its use cases and adapters still have to move out.
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
-    internal/bootstrap/localworkload/exec_test.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
       has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
@@ -27,8 +26,6 @@
       has the method Workloads.Shell, has the method Workloads.View, is one file too many, uses os.File]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/repository_test.go: [is one file too many]
-    internal/bootstrap/localworkload/shell_test.go: [is one file too many]
     internal/bootstrap/localworkload/space.go: [
       is one file too many, uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap]
     internal/bootstrap/localworkload/space_test.go: [is one file too many]

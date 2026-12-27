@@ -26,6 +26,7 @@ go_test(
     name = "gitbundle_test",
     srcs = [
         "bundle_internal_test.go",
+        "copy_test.go",
         "git_internal_test.go",
         "head_internal_test.go",
         "outcomes_internal_test.go",
@@ -35,6 +36,9 @@ go_test(
     embed = [":gitbundle"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/app/workload",
+        "//internal/domain/port",
+        "//internal/domain/workload",
         "//internal/driver/process",
         "//internal/driver/process/host",
         "//vendor/pgregory.net/rapid",

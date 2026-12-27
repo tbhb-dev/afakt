@@ -53,29 +53,24 @@ go_library(
 go_test(
     name = "localworkload_test",
     srcs = [
-        "exec_test.go",
         "local_other_test.go",
         "local_test.go",
-        "repository_test.go",
-        "shell_test.go",
+        "localworkload_test.go",
         "space_test.go",
     ],
     embed = [":localworkload"],
     visibility = ["//:__pkg__"],
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
-        "//internal/adapter/outbound/gitbundle",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/workload",
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
-        "//vendor/pgregory.net/rapid",
     ] + select({
         "@rules_go//go/platform:" + system: [
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
-            "//internal/adapter/outbound/terminaltool",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/adapter/outbound/vmprovider",

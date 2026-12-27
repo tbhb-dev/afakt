@@ -483,7 +483,8 @@ deps:
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_gitbundle:
-    mayDependOn: [domain_workload, driver_process, driver_process_host, out_gitbundle, s_capture]
+    mayDependOn: [app_workload, domain_port, domain_workload, driver_process, driver_process_host,
+                  out_gitbundle, s_capture]
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [domain_port, out_secretstoretest]}
@@ -504,7 +505,8 @@ deps:
     mayDependOn: [out_serverapi, api_server, domain_port, drv_files, drv_files_host, s_errs, s_process]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
-    mayDependOn: [out_terminaltool, app_workload, domain_workload, driver_process_host, driver_terminal_host]
+    mayDependOn: [out_terminaltool, app_workload, domain_port, domain_workload,
+                  driver_process_host, driver_terminal_host]
     canUse: [term, pty, rapid]
   out_vendortool:
     mayDependOn: [domain_port, out_vendortool, driver_process, driver_process_host, s_capture]
@@ -766,7 +768,7 @@ deps:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, drv_files_host, out_imagecache,
                   out_registryhttp, out_gitbundle, out_releasebundle, out_terminaltool, out_vmimage, out_vmimagetest,
                   out_vmprovider, s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
-    canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
+    canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
                   boot_localworkload]
