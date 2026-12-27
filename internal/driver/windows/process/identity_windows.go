@@ -16,7 +16,8 @@ import (
 func (System) Identity(pid int) (string, error) {
 	//nolint:gosec // A process ID fits in 32 bits.
 	handle, err := windows.OpenProcess(
-		windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid))
+		windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid),
+	)
 	if err != nil {
 		// Windows has no process with this ID.
 		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
