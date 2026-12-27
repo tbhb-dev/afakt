@@ -4,24 +4,55 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // lockTimeout bounds each exchange on the lock's connection.
 const lockTimeout = 5 * time.Second
 
-// LockServer takes the session advisory lock that keeps a second server off the
-// database. The address must reach PostgreSQL directly: a pooler would hand the
-// session, and the lock with it, to other clients.
-func LockServer(ctx context.Context, address, passwordFile string) (*ServerLock, error) {
+var errPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
+
+// Direct takes the server's lock over DirectURL, or else over URL, the address for all
+// other work. PasswordFile can hold the password for both.
+type Direct struct {
+	DirectURL, URL, PasswordFile string
+	Log                          *slog.Logger
+}
+
+// Acquire takes the lock that keeps a second server off the database. It returns none if
+// the operator named only a URL, and that one reaches a pooler. It's an [app.Acquire].
+//
+//nolint:ireturn // The lock of a session, or none behind a pooler.
+func (d Direct) Acquire(ctx context.Context) (app.Lock, string, error) {
+	lock, err := lockServer(ctx, cmp.Or(d.DirectURL, d.URL), d.PasswordFile)
+	if d.DirectURL == "" && errors.Is(err, errPooled) {
+		d.Log.WarnContext(ctx,
+			"secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
+
+		return nil, "", nil
+	}
+
+	if err != nil {
+		return nil, "", fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+	}
+
+	return lock, "", nil
+}
+
+// lockServer takes a session advisory lock. The address must reach PostgreSQL directly:
+// a pooler would hand the session, and the lock with it, to other clients.
+func lockServer(ctx context.Context, address, passwordFile string) (*serverLock, error) {
 	address, err := withPassword(address, passwordFile)
 	if err != nil {
 		return nil, err
@@ -42,7 +73,7 @@ func LockServer(ctx context.Context, address, passwordFile string) (*ServerLock,
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	return &ServerLock{mutex: sync.Mutex{}, connection: connection}, nil
+	return &serverLock{mutex: sync.Mutex{}, connection: connection}, nil
 }
 
 func takeLock(ctx context.Context, connection *pgx.Conn) error {
@@ -58,7 +89,7 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 
 	// A pooler gives its clients process IDs of its own.
 	if backend != connection.PgConn().PID() {
-		return ownership.ErrPooled
+		return errPooled
 	}
 
 	// The lock lasts as long as the session. The role's timeout mustn't end an
@@ -89,15 +120,14 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 	return nil
 }
 
-// ServerLock keeps a second server off the database.
-type ServerLock struct {
+type serverLock struct {
 	mutex      sync.Mutex // A connection takes one query at a time.
 	connection *pgx.Conn
 }
 
 // Held asks the session that took the lock to answer, which proves that it had
 // the lock until then. A connection that fails stays closed.
-func (l *ServerLock) Held(ctx context.Context) error {
+func (l *serverLock) Held(ctx context.Context) error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
@@ -116,7 +146,7 @@ func (l *ServerLock) Held(ctx context.Context) error {
 }
 
 // Release unlocks before it closes, so that the lock is free when it returns.
-func (l *ServerLock) Release() error {
+func (l *serverLock) Release() error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 

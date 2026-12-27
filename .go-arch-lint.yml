@@ -486,7 +486,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, domain_ownership, domain_secret, out_records, out_sqlite, out_storetest, drv_files,
-                  drv_files_host, s_atomicfile, s_idbytes]
+                  drv_files_host, drv_folders_host, s_atomicfile, s_idbytes]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]

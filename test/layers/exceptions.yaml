@@ -50,9 +50,7 @@
       uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
-    internal/bootstrap/server/secrets.go: [
-      uses os.UserHomeDir, uses os.ReadDir, is one file too many, has the method memoryLock.Held,
-      has the method memoryLock.Release, uses os.ErrInvalid]
+    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, uses os.ReadDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
