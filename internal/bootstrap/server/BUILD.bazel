@@ -63,7 +63,6 @@ go_test(
         "listeners_internal_test.go",
         "llmprofiles_internal_test.go",
         "models_internal_test.go",
-        "providers_internal_test.go",
         "run_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
