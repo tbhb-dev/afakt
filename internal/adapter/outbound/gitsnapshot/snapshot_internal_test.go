@@ -264,8 +264,8 @@ func TestRootMergeBaseAndErrors(t *testing.T) {
 
 	for _, rev := range []string{strings.Repeat("f", 40), "--help"} {
 		_, err := mergeBase(ctx, root, rev)
-		if err == nil || !strings.Contains(err.Error(), "missing from this clone") ||
-			!strings.Contains(err.Error(), strconv.Quote(rev)) {
+		if err == nil || !strings.Contains(err.Error(),
+			strconv.Quote(rev)+" (it may be missing from this clone") {
 			t.Fatalf("merge-base error for %q = %v", rev, err)
 		}
 	}

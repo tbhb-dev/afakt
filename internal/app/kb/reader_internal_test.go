@@ -53,11 +53,6 @@ func TestLoad(t *testing.T) {
 		brokenLink: source, unreadable: docs + "large.md",
 	})
 
-	// A named page can come through a symbolic link.
-	if len(sources.asked) != 1 || !sources.asked[0].ResolveLinks {
-		t.Errorf("asked for %+v", sources.asked)
-	}
-
 	large := pageAt(t, now, docs+"large.md")
 	if large.Unreadable != "Page exceeds 1 MiB." || large.Source != nil {
 		t.Errorf("large page: %q with %d bytes", large.Unreadable, len(large.Source))
@@ -98,6 +93,11 @@ func TestCancelled(t *testing.T) {
 func TestWithoutPages(t *testing.T) {
 	t.Parallel()
 
+	_, now, err := reader(new(repository)).Load(t.Context(), "", "", nil, nil)
+	if now != nil || !errors.Is(err, errNoView) {
+		t.Errorf("no view: %v", err)
+	}
+
 	files := map[string]string{readme: ""}
 	sources := onDisk(files)
 	sources.views[kb.ViewSpec{Root: "/", Commit: "", Kind: kb.DirectoryView}] = files
@@ -108,7 +108,7 @@ func TestWithoutPages(t *testing.T) {
 		t.Errorf("checkout: %d pages, %v", report.Pages, err)
 	}
 
-	_, now, err := reader(sources).Load(t.Context(), "", "/", nil, nil)
+	_, now, err = reader(sources).Load(t.Context(), "", "/", nil, nil)
 	if now != nil || !errors.Is(err, errEmptyTree) || !strings.Contains(err.Error(), `"/"`) {
 		t.Errorf("folder: %v", err)
 	}
@@ -212,8 +212,6 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 		t.Errorf("disk: status %q, %v", status, err)
 	}
 
-	sources.asked = nil
-
 	got, err := reader(sources).Assemble(
 		t.Context(), "", "HEAD", []string{"code/new.go"}, []string{"none"},
 	)
@@ -226,10 +224,61 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 		items[0].Status != "old" {
 		t.Errorf("commit: %+v", got)
 	}
+}
 
-	// The commit can have other links than the disk, so nobody follows those.
-	if len(sources.asked) != 1 || sources.asked[0].ResolveLinks {
-		t.Errorf("asked for %+v", sources.asked)
+// Names start at the folder of the command, and none may leave the repository.
+func TestNamesStartAtFolder(t *testing.T) {
+	t.Parallel()
+
+	files := withSchemas(map[string]string{source: "{}"})
+
+	for name, row := range map[string]struct {
+		inside string
+		links  bool
+		run    func(r *Reader, name string) error
+	}{
+		"load": {source, true, func(r *Reader, name string) error {
+			_, _, err := r.Load(t.Context(), "/docs", "", []string{name}, nil)
+
+			return err
+		}},
+		"query": {"docs", true, func(r *Reader, name string) error {
+			_, err := r.Query(t.Context(), "/docs", "", []string{"folder:" + name})
+
+			return err
+		}},
+		// The commit can have other links than the disk, so nobody follows those.
+		"assemble": {source, false, func(r *Reader, name string) error {
+			_, err := r.Assemble(t.Context(), "/docs", "HEAD", []string{name}, nil)
+
+			return err
+		}},
+	} {
+		sources := onDisk(files)
+		sources.views[commitView(headCommit)] = files
+
+		err := row.run(reader(sources), row.inside)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		want := kb.Paths{
+			Root: "/", Dir: "/docs", Names: []string{row.inside}, ResolveLinks: row.links,
+		}
+		if len(sources.asked) == 0 {
+			t.Errorf("%s: asked for no path", name)
+		}
+
+		for _, got := range sources.asked {
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: asked for %+v, want %+v", name, got, want)
+			}
+		}
+
+		err = row.run(reader(sources), above)
+		if err == nil || !strings.Contains(err.Error(), "outside") {
+			t.Errorf("%s: outside the repository: got %v", name, err)
+		}
 	}
 }
 

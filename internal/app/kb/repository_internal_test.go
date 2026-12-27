@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
@@ -33,7 +35,8 @@ var (
 	errNoView     = errors.New("no such view")
 )
 
-// repository has one view of each kind and commit. Its paths are relative already.
+// repository has one view of each kind and commit. It takes every name as a path
+// from its root, and records what it was asked.
 type repository struct {
 	Sources
 
@@ -52,12 +55,37 @@ func commitView(id string) kb.ViewSpec {
 	return kb.ViewSpec{Root: "/", Commit: id, Kind: kb.CommitView}
 }
 
-func (*repository) Root(context.Context, string, string) (string, error) { return "/", nil }
+func (*repository) Root(_ context.Context, dir, tree string) (string, error) {
+	switch {
+	case tree == "":
+		return "/", nil
+	case path.IsAbs(tree):
+		return tree, nil
+	default:
+		return path.Join(dir, tree), nil
+	}
+}
 
 func (r *repository) Relative(_ context.Context, paths kb.Paths) ([]string, error) {
 	r.asked = append(r.asked, paths)
 
+	for _, name := range paths.Names {
+		if strings.HasPrefix(name, "../") {
+			return nil, errOutside
+		}
+	}
+
 	return paths.Names, nil
+}
+
+func (r *repository) HasFolder(_ context.Context, _, name string) bool {
+	for file := range r.views[kb.ViewSpec{Root: "/", Commit: "", Kind: kb.WorktreeView}] {
+		if strings.HasPrefix(file, name+"/") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (*repository) ResolveCommit(context.Context, string, string) (string, error) {
