@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package cow makes private copies of disk images. A copy takes little room: it
-// either uses the same storage as its source until one of them changes, or gets
-// only the parts of the source that hold data.
+// Package cow makes private copies of disk images, and tells whether one is empty.
+// A copy takes little room: it either uses the same storage as its source until one
+// of them changes, or gets only the parts of the source that hold data.
 package cow
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -59,12 +60,7 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 		return errors.Join(err)
 	}
 
-	defer func() {
-		err = errors.Join(err, target.Close())
-		if err != nil {
-			_ = os.Remove(dest)
-		}
-	}()
+	defer func() { err = finish(target, err) }()
 
 	info, err := source.Stat()
 	if err != nil {
@@ -82,6 +78,16 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 	}
 
 	return copyData(ctx, source, target)
+}
+
+// finish closes target, and removes it if it's incomplete or didn't close.
+func finish(target *os.File, err error) error {
+	err = errors.Join(err, target.Close())
+	if err != nil {
+		_ = os.Remove(target.Name())
+	}
+
+	return err
 }
 
 func copyData(ctx context.Context, source, target *os.File) error {
@@ -116,5 +122,37 @@ func copyData(ctx context.Context, source, target *os.File) error {
 		if ctx.Err() != nil {
 			return errors.Join(ctx.Err())
 		}
+	}
+}
+
+// Blank reports whether file reads as zeros. It doesn't read what lies before the
+// first data.
+func Blank(file *os.File) (bool, error) {
+	offset, err := host.New().NextData(file, 0)
+	if errors.Is(err, io.EOF) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	buffer, zeros := make([]byte, block), make([]byte, block)
+
+	for {
+		count, err := file.ReadAt(buffer, offset)
+		if !bytes.Equal(buffer[:count], zeros[:count]) {
+			return false, nil
+		}
+
+		if errors.Is(err, io.EOF) {
+			return true, nil
+		}
+
+		if err != nil {
+			return false, errors.Join(err)
+		}
+
+		offset += int64(count)
 	}
 }
