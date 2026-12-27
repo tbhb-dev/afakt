@@ -378,43 +378,55 @@ def test_draft_and_instruction_budget_kept(
     assert main() == 1
 
 
-LINTERS = "linters:\n  disable:\n    - wsl\n  deny:\n    - pkg: io\n"
-LOOSE = LINTERS.replace("wsl", "wsl\n    - mnd")
-ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [a]}\n"
-RUFF = '[tool.ruff.lint]\nignore = [\n  "E501",\n]\n'
-MORE = RUFF.replace('"E501",', '"E501",\n  "S101",')
-SETTING_CASES = [
-    (".golangci.yml", LINTERS, LOOSE, True),
-    (".golangci.yml", LINTERS, LINTERS.replace("    - pkg: io\n", ""), True),
-    (".golangci.yml", LINTERS, LINTERS.replace("    - wsl\n", ""), False),
-    (".golangci.yml", LINTERS, LINTERS + "    - pkg: os\n", False),
-    (".golangci.yml", LINTERS, "# why\n" + LINTERS, False),
-    (".go-arch-lint.yml", ARCH, "commonComponents:\n  - a\n" + ARCH, True),
-    (".go-arch-lint.yml", ARCH, ARCH.replace("[a]", "[a], anyVendorDeps: true"), True),
-    ("nogo_config.json", "{\n}", '{\n  "exclude_files": {"b": "c"}\n}', True),
-    (".vale.ini", "a.B = error\n", "a.B = NO\n", True),
-    (".vale/alerts.txt", "3 docs/a.md\n", "4 docs/a.md\n", True),
-    (".rumdl.toml", "[global]\n", '[global]\ndisable = ["MD013"]\n', True),
-    ("pyproject.toml", RUFF, MORE, True),
-    ("pyproject.toml", RUFF, RUFF + '[project]\nversion = "2"\n', False),
+SETTING_FILES = [
+    ".golangci.yml",
+    "rules/go/.golangci.yml",
+    ".go-arch-lint.yml",
+    "nogo_config.json",
+    ".vale.ini",
+    ".vale/afakt/Acronyms.yml",
+    ".rumdl.toml",
+    "pyproject.toml",
+    "rules/lint/gitleaks/base.toml",
+    "rules/check_lint_baselines.py",
+    "rules/lint/check_lint_baselines.py",
+]
+OTHER_FILES = [
+    "main.go",
+    "rules/lint/cspell_advisory.py",
+    ".vale/accept.txt",
+    "rules/python/e2e/single/pyproject.toml",
+    "rules/lint/tests/test_other.py",
 ]
 
 
-@pytest.mark.parametrize("case", SETTING_CASES)
-def test_settings_beside_code(repo: Path, case: tuple[str, str, str, bool]) -> None:
-    path, before, after, refused = case
-    write(repo, path, before)
+@pytest.mark.parametrize("setting", SETTING_FILES)
+@pytest.mark.parametrize("other", OTHER_FILES)
+def test_settings_go_alone(repo: Path, setting: str, other: str) -> None:
+    """Any change of a setting, however small, refuses other files beside it."""
+    write(repo, setting, "a: 1\n")
+    write(repo, other, "x = 1\n")
     base = commit(repo)
-    write(repo, path, after)
-    write(repo, "main.go", "package main\n")
+    write(repo, setting, "a: 2\n")
+    write(repo, other, "x = 2\n")
     errors = check(repo, base, commit(repo))
-    assert (f"a looser setting goes alone: {path}" in errors) == refused
+    assert errors[0].startswith(f"settings go alone: {setting}")
     assert len(errors) <= MAX_LINES
 
 
-def test_loosened_setting_alone(repo: Path) -> None:
-    write(repo, ".golangci.yml", LINTERS)
+def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
+    for name in (
+        ".golangci.yml",
+        ".vale.ini",
+        "rules/lint/tests/test_check_lint_baselines.py",
+    ):
+        write(repo, name, "a: 1\n")
+    write(repo, "main.go", "package main\n")
     base = commit(repo)
-    write(repo, ".golangci.yml", LOOSE)
-    write(repo, "rules/go/.golangci-root.yml", "newword\n")
+    write(repo, ".golangci.yml", "a: 2\n")
+    write(repo, ".vale.ini", "a: 2\n")
+    write(repo, "rules/lint/tests/test_check_lint_baselines.py", "a: 2\n")
+    assert check(repo, base, commit(repo)) == []
+    base = commit(repo)
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, base, commit(repo)) == []

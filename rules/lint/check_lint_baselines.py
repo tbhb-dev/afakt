@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Reject growing lint allowances, and loosened settings that don't go alone."""
+"""Reject growing lint allowances, and settings that change beside other files."""
 
 import argparse
 import json
@@ -655,102 +655,36 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
+# The files that set what a linter or this check judges.
 SETTINGS = re.compile(
     r"(?:^|/)(?:\.golangci[\w.-]*\.ya?ml|\.go-arch-lint\.yml|nogo_config\.json|\.vale\.ini"
     r"|\.?ruff\.toml|\.?rumdl\.toml|\.ryl\.toml|tombi\.toml|pyproject\.toml|\.cspell\.jsonc"
     r"|\.gitleaks\.toml|\.editorconfig-checker\.json|zizmor\.yml|actionlint\.yaml"
-    r"|agent-instruction-budgets\.toml)$|(?:^|/)\.vale/|^rules/lint/"
+    r"|agent-instruction-budgets\.toml)$|(?:^|/)\.vale/.+\.ya?ml$|^rules/lint/gitleaks/[^/]+\.toml$"
 )
-CONFIG_EXT = (".yml", ".yaml", ".toml", ".json", ".jsonc", ".ini", ".txt")
-KEY = re.compile(r"""(?:- )?["']?([\w.-]+)["']?\s*[:=]""")
-SWITCH_OFF_KEY = re.compile(
-    r"exclu|ignore(?!case)|disable|allow-?list|skip|^common[CV]", re.IGNORECASE
+CHECK_FILES = re.compile(
+    r"^rules/(?:lint/)?check_lint_baselines\.py$|^rules/lint/tests/test_check_lint_baselines\.py$"
 )
-SWITCH_ON_KEY = re.compile(
-    r"^(?:enable|deny|forbid|select|extend-select|only_files|BasedOnStyles)$|banned-api"
-)
-QUOTED_OR_COMMENT = re.compile(r""""[^"]*"|'[^']*'|\s+#.*""")
-ANY_DEPENDENCY = re.compile(r"\b(?:any\w*Deps|depOnAny\w+)\s*:\s*(true|false)")
 
 
-def _entries(path: str, content: bytes) -> list[tuple[tuple[str, ...], str]]:
-    """Return each line of a settings file with its section and parent keys."""
-    section = ""
-    parents: list[tuple[int, str]] = []
-    found: list[tuple[tuple[str, ...], str]] = []
-    for line in content.decode("utf-8", errors="replace").splitlines():
-        body = line.strip()
-        if not body or body.startswith(("#", ";", "//")):
-            continue
-        if line.startswith("["):
-            section = body.strip("[]")
-            parents.clear()
-            continue
-        indent = len(line) - len(line.lstrip()) + body.startswith("-")
-        while parents and parents[-1][0] >= indent:
-            parents.pop()
-        key = KEY.match(body)
-        parents.append((indent, key[1] if key else ""))
-        found.append(((section, *(name for _, name in parents)), body))
-    # Only a pyproject.toml's tool tables are settings, and uv's aren't.
-    if path.endswith("pyproject.toml"):
-        return [e for e in found if re.match(r"tool\.(?!uv\b)", e[0][0])]
-    return found
-
-
-def _switches(path: str, entries: list[tuple[tuple[str, ...], str]]) -> list[int]:
-    """Count what a settings file switches off and on."""
-    off = on = 0
-    for keys, body in entries:
-        code = QUOTED_OR_COMMENT.sub(lambda m: "" if "#" in m[0][:2] else "_", body)
-        value = re.sub(r"^[^=:\[{]*[=:]", "", code)
-        items = sum(1 for item in value.split(",") if item.strip(" []{}"))
-        if path.endswith("/alerts.txt"):
-            off += int(body.split()[0])
-        elif switch := ANY_DEPENDENCY.search(body):
-            off += switch[1] == "true"
-        elif re.search(r"""[=:]\s*"error\"""", body):
-            on += items
-        elif any(map(SWITCH_OFF_KEY.search, keys)) or re.search(
-            r"""[=:]\s*(?:NO\b|false\b|"ignore")""", body
-        ):
-            off += items
-        elif any(map(SWITCH_ON_KEY.search, keys)) or path.endswith("/reject.txt"):
-            on += items
-    return [off, on]
-
-
-def _looser(path: str, before: bytes | None, after: bytes) -> bool:
-    """Say whether a settings file switches off more, or switches on less."""
-    if before is None or not path.endswith(CONFIG_EXT):
-        return False
-    old, new = _entries(path, before), _entries(path, after)
-    if Counter(old) == Counter(new):
-        return False
-    (off, on), (now_off, now_on) = _switches(path, old), _switches(path, new)
-    # A new rule with its exceptions can't be told apart this way.
-    return now_on < on or (now_off > off and now_on <= on)
+def _fixture(path: str) -> bool:
+    return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
 
 
 def check_settings(root: Path, base: str, head: str) -> list[str]:
-    """Refuse a loosened setting that comes with files that aren't settings."""
+    """Refuse a change of linter settings that comes with any other file."""
     diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
     paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
     settings = [
         path
         for path in paths
-        if SETTINGS.search(path)
-        and not (is_excluded(path) or re.search(r"(?:^|/)(?:tests|e2e)/", path))
+        if CHECK_FILES.search(path) or (SETTINGS.search(path) and not _fixture(path))
     ]
-    if len(settings) == len(paths):
-        return []
-    before, after = _batch_read(root, base, settings), _batch_read(root, head, settings)
-    loosened = [p for p in settings if _looser(p, before.get(p), after.get(p, b""))]
-    if not loosened:
+    if not settings or len(settings) == len(paths):
         return []
     return [
-        f"a looser setting goes alone: {', '.join(loosened)}",
-        "move it into its own pull request, and merge that one first",
+        f"settings go alone: {', '.join(settings)}",
+        "move them into their own pull request, and merge that one first",
     ]
 
 

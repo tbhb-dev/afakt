@@ -96,3 +96,16 @@ sh_test(
         "no-sandbox",
     ],
 )
+
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "lint_baselines_test",
+    srcs = ["lint_baselines.sh"],
+    args = ["$(rootpath @afakt_rules//lint:lint_baselines_python)"],
+    data = ["@afakt_rules//lint:lint_baselines_python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
