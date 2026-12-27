@@ -35,6 +35,8 @@ jobs:
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # Each target after the `-` is left out, and comes back once it's fixed:
       # guesttest_test: save in save_test.go reads the sum of the grace periods

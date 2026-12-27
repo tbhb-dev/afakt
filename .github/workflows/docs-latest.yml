@@ -39,6 +39,8 @@ jobs:
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       - name: Build the docs
         env:
