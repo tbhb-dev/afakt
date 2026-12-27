@@ -739,7 +739,7 @@ deps:
     mayDependOn: [app_update, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
-    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
+    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
                   supervisor, s_faults, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
