@@ -28,6 +28,18 @@ func TestCommit(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 }
 
+// readHead finds Git and reads the commit of folder.
+func readHead(t *testing.T, folder string) (Head, error) {
+	t.Helper()
+
+	found, err := find(t.Context())
+	if err != nil {
+		return Head{}, err
+	}
+
+	return found.head(t.Context(), folder)
+}
+
 // checkCommit reads the folder called name in a repository after the commands.
 func checkCommit(t *testing.T, format, name string, commands []string) {
 	t.Helper()
@@ -41,7 +53,7 @@ func checkCommit(t *testing.T, format, name string, commands []string) {
 	made := os.MkdirAll(folder, 0o700)
 	want := do(t, folder, "rev-parse", "HEAD") // A warning can come before it.
 
-	head, read := ReadHead(t.Context(), folder)
+	head, read := readHead(t, folder)
 	objects, resolved := filepath.EvalSymlinks(filepath.Join(root, ".git", "objects"))
 
 	err := errors.Join(made, read, resolved)
@@ -66,7 +78,7 @@ func TestCommitRefusals(t *testing.T) { //nolint:paralleltest // repository sets
 		t.TempDir(): "not a git repository",
 		broken:      errAnswer.Error(),
 	} {
-		head, err := ReadHead(t.Context(), folder)
+		head, err := readHead(t, folder)
 		if head.Commit != "" || err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q: %+v, %v", want, head, err)
 		}
@@ -118,7 +130,7 @@ func hostile(t *testing.T, keys []string) (string, string, func(named []string))
 	}
 }
 
-// ReadHead starts no program that the repository's settings name, also when there
+// A copy starts no program that the repository's settings name, also when there
 // is no commit to read.
 func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	keys := strings.Fields(
@@ -177,16 +189,13 @@ func TestNothingRuns(t *testing.T) { //nolint:paralleltest // repository sets HO
 func checkNothingRuns(t *testing.T, root, ran string, unborn bool) {
 	t.Helper()
 
-	_, headErr := ReadHead(t.Context(), root)
-	bundle, bundleErr := makeBundle(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root)
 
 	if bundle != nil {
 		_ = bundle.file.Close()
 	}
 
-	for _, err := range []error{headErr, bundleErr} {
-		if errors.Is(err, errNoCommit) != unborn || !unborn && err != nil || read(ran) != "" {
-			t.Fatalf("unborn %v, error: %v; ran: %q", unborn, err, read(ran))
-		}
+	if errors.Is(err, errNoCommit) != unborn || !unborn && err != nil || read(ran) != "" {
+		t.Fatalf("unborn %v, error: %v; ran: %q", unborn, err, read(ran))
 	}
 }
