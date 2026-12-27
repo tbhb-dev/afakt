@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -63,28 +64,31 @@ func createAgyProfile(t *testing.T, folder string, values port.SecretValueStore)
 	requireOK(t, errors.Join(err, store.Close()))
 }
 
-func recordAgy(t *testing.T, seen, replies chan string) (llmupstream.Dial, *x509.CertPool) {
+func recordAgy(t *testing.T, seen, replies chan string) llmupstream.Options {
 	t.Helper()
 
-	cfg, roots := certify(t, agyAPIHost, agyInfoHost)
+	cfg, roots := llmupstreamtest.Certify(t, agyAPIHost, agyInfoHost)
 
-	return func(_ context.Context, _, addr string) (net.Conn, error) {
-		host, _, _ := net.SplitHostPort(addr)
-		near, far := net.Pipe()
+	return llmupstream.Options{
+		Roots: roots,
+		Dial: func(_ context.Context, _, addr string) (net.Conn, error) {
+			host, _, _ := net.SplitHostPort(addr)
+			near, far := net.Pipe()
 
-		go func() {
-			conn := tls.Server(far, cfg)
-			for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
-				seen <- host + "\n" + raw
+			go func() {
+				conn := tls.Server(far, cfg)
+				for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
+					seen <- host + "\n" + raw
 
-				_, _ = io.WriteString(conn, <-replies)
-			}
+					_, _ = io.WriteString(conn, <-replies)
+				}
 
-			_ = far.Close()
-		}()
+				_ = far.Close()
+			}()
 
-		return near, nil
-	}, roots
+			return near, nil
+		},
+	}
 }
 
 func TestAgyReachesGoogle(t *testing.T) {
@@ -96,8 +100,8 @@ func TestAgyReachesGoogle(t *testing.T) {
 	request := strings.ReplaceAll(strings.TrimSuffix(string(recorded), "\n"), "\n", "\r\n")
 
 	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordAgy(t, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "agy:try")
+	upstream := recordAgy(t, seen, replies)
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "agy:try")
 	infoReply := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
 		"Content-Length: 19\r\n\r\n{\"email\":\"u@e.dev\"}"
 
@@ -124,8 +128,8 @@ func TestAgyStream(t *testing.T) {
 	t.Parallel()
 
 	next := make(chan bool)
-	dial, roots := serveTLS(t, agyAPIHost, events(next))
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "agy:try")
+	upstream := llmupstreamtest.ServeTLS(t, agyAPIHost, events(next))
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "agy:try")
 	req := "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
 		"Content-Length: 2\r\n\r\n{}"
 	ans := ask(req)
@@ -221,7 +225,7 @@ func createUnifiedAgy(
 
 func startAgyServer(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
-	agy port.SecretProvider, dial llmupstream.Dial, roots *x509.CertPool,
+	agy port.SecretProvider, upstream llmupstream.Options,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -234,7 +238,7 @@ func startAgyServer(
 	providers := secretProviders()
 	providers[secret.AgyLogin] = agy
 
-	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
 
 	for range 2 {
 		select {
@@ -344,17 +348,21 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		next: newFile, calls: atomic.Int64{}, started: make(chan struct{}),
 		once: sync.Once{}, release: make(chan struct{}),
 	}
-	dial, roots := serveTLS(t, agyAPIHost, func(writer http.ResponseWriter, req *http.Request) {
-		upstreamCalls.Add(1)
+	upstream := llmupstreamtest.ServeTLS(
+		t,
+		agyAPIHost,
+		func(writer http.ResponseWriter, req *http.Request) {
+			upstreamCalls.Add(1)
 
-		if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
-			t.Errorf("upstream Authorization = %q, want renewed token", got)
-		}
+			if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
+				t.Errorf("upstream Authorization = %q, want renewed token", got)
+			}
 
-		_, _ = io.WriteString(writer, "ok")
-	})
+			_, _ = io.WriteString(writer, "ok")
+		},
+	)
 
-	send, stop := startAgyServer(t, &logs, state, values, refresher, dial, roots)
+	send, stop := startAgyServer(t, &logs, state, values, refresher, upstream)
 	ask := agyProxy(t, filepath.Join(state, "link.sock"))
 
 	tok := ask(network.AgyOAuthHost, tokenReq)

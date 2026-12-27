@@ -32,8 +32,10 @@ x-afakt-code:
     names: [Send, pieceTimeout]
   - file: internal/app/llmgateway/stream.go
     names: [forward, answerTimeout, unreachable, record]
-  - file: internal/bootstrap/server/models.go
-    names: [dialPublic, providerTimeout]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
+  - file: internal/app/llmgateway/timeout.go
+    names: [Timeout]
 ---
 
 # The model provider is down or doesn't answer

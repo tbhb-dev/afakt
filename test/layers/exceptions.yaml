@@ -45,14 +45,11 @@
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
-      has the method countedGateway.Serve, is one file too many, uses crypto/x509.CertPool,
-      uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Report,
-      uses internal/support/faults.Reporter, uses internal/support/faults.Unresolved, uses net.Conn,
-      uses net.Listener, uses net.SplitHostPort, uses net/http.HandlerFunc, uses net/http.Request,
-      uses net/http.ResponseWriter]
+      has the method countedGateway.Serve, is one file too many, uses net.Listener,
+      uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
-      is one file too many, uses crypto/x509.CertPool, uses net.JoinHostPort, uses net/http.NewServeMux,
+      is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
       uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]

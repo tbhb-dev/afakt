@@ -7,9 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
@@ -34,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
@@ -90,7 +88,7 @@ func waitGone(t *testing.T, socket string, values port.SecretValueStore, count i
 
 // standIn is a model provider. Between the two pieces of an answer, it waits for the
 // channel that it returns.
-func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
+func standIn(t *testing.T) (chan<- struct{}, llmupstream.Options) {
 	t.Helper()
 
 	next := make(chan struct{})
@@ -108,64 +106,9 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Dial, *x509.CertPool) {
 		case <-request.Context().Done():
 		}
 	}
-	dial, roots := serveTLS(t, providerName, answer)
+	upstream := llmupstreamtest.ServeTLS(t, providerName, answer)
 
-	return next, dial, roots
-}
-
-// certify returns the settings of a server with a certificate for name and more, and
-// a pool that trusts it.
-func certify(test rapid.TB, name string, more ...string) (*tls.Config, *x509.CertPool) {
-	test.Helper()
-
-	var template x509.Certificate
-
-	template.DNSNames = append([]string{name}, more...)
-	template.NotAfter = time.Now().Add(time.Hour)
-	template.Subject.CommonName = name
-
-	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	der, err := x509.CreateCertificate(rand.Reader, &template, &template, key.Public(), key)
-
-	err = errors.Join(keyErr, err)
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	certificate, err := x509.ParseCertificate(der)
-	if err != nil {
-		test.Fatal(err)
-	}
-
-	config, roots := new(tls.Config), x509.NewCertPool()
-	config.Certificates = make([]tls.Certificate, 1)
-	pair := &config.Certificates[0]
-	pair.Certificate, pair.PrivateKey = [][]byte{der}, key
-
-	roots.AddCert(certificate)
-
-	return config, roots
-}
-
-// serveTLS runs a server with a certificate for name. It returns what connects to it
-// in place of any address, and a pool that trusts the certificate.
-func serveTLS(
-	t *testing.T,
-	name string,
-	answer http.HandlerFunc,
-) (llmupstream.Dial, *x509.CertPool) {
-	t.Helper()
-
-	config, roots := certify(t, name)
-	server := httptest.NewUnstartedServer(answer)
-	server.TLS = config
-
-	server.StartTLS()
-	t.Cleanup(server.Close)
-
-	return func(ctx context.Context, family, _ string) (net.Conn, error) {
-		return new(net.Dialer).DialContext(ctx, family, server.Listener.Addr().String())
-	}, roots
+	return next, upstream
 }
 
 // supervisor returns what sends a workload's request over the socket and returns the
@@ -236,9 +179,9 @@ func TestModelRequests(t *testing.T) {
 	link, kept := filepath.Join(state, "link.sock"), filepath.Join(state, "kept")
 	createProfile(t, state, values.Fake)
 
-	next, dial, roots := standIn(t)
+	next, upstream := standIn(t)
 	ask := supervisor(t, link)
-	send, stop := startSignIns(t, &logs, state, values, func(string) {}, dial, roots)
+	send, stop := startSignIns(t, &logs, state, values, func(string) {}, upstream)
 
 	var together [16]io.Reader
 	for index := range together {
@@ -274,7 +217,7 @@ func TestModelRequests(t *testing.T) {
 	requireOK(t, os.Rename(kept, link))
 
 	slow := newSlowStore(values.Fake)
-	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, dial, roots)
+	send, stop = startSignIns(t, &logs, state, slow, func(string) {}, upstream)
 
 	saveBesideLoad(send, slow)
 
@@ -304,9 +247,9 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 
-	next, dial, roots := standIn(t)
+	next, upstream := standIn(t)
 	ask := supervisor(t, filepath.Join(state, "link.sock"))
-	_, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
 	requireOK(t, err)
@@ -334,7 +277,7 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 // serveModels answers model requests with the secrets of claude-code:try and
 // codex:try until the test ends, and returns the path of the socket.
 func serveModels(
-	t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, requests *httpapi.Requests,
+	t *testing.T, upstream llmupstream.Options, requests *httpapi.Requests,
 ) string {
 	t.Helper()
 
@@ -351,7 +294,7 @@ func serveModels(
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
-	gateway := newGateway(log, llmprofiles.New(store, store, service), dial, roots, nil)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
 	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
 		serverfiles.New(log), httpapi.Checks{}))
 
@@ -474,8 +417,8 @@ func TestCompressedAnswers(t *testing.T) {
 		case <-ctx.Done():
 		}
 	}
-	dial, roots := serveTLS(t, providerName, answer)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")
+	upstream := llmupstreamtest.ServeTLS(t, providerName, answer)
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "claude-code:try")
 
 	for coding, parts := range encoded() {
 		message := modelMessage
@@ -518,8 +461,8 @@ func TestModelRequestsCount(t *testing.T) {
 
 	var requests httpapi.Requests
 
-	next, dial, roots := standIn(t)
-	ask := supervisor(t, serveModels(t, dial, roots, &requests))
+	next, upstream := standIn(t)
+	ask := supervisor(t, serveModels(t, upstream, &requests))
 	answer := ask(http.StatusOK, "one ")
 	during := requests.Running()
 
@@ -562,7 +505,7 @@ func TestFailureDuringSave(t *testing.T) {
 	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, refusal := signInHomes(ctx, log, cfg)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
-	gateway := newGateway(log, llmprofiles.New(store, store, service), dialPublic, nil, nil)
+	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
@@ -603,9 +546,9 @@ func TestModelSocketReadiness(t *testing.T) {
 	link, away := filepath.Join(state, "link.sock"), filepath.Join(state, "link.away")
 	createProfile(t, state, values)
 
-	next, dial, roots := standIn(t)
+	next, upstream := standIn(t)
 	ask := supervisor(t, link)
-	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	finish(t, next, ask(http.StatusOK, "one "))
 	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
@@ -631,7 +574,7 @@ func TestModelSocketReadiness(t *testing.T) {
 	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
 	requireOK(t, stop())
 
-	send, stop = startSignIns(t, &logs, state, values, nil, dial, roots)
+	send, stop = startSignIns(t, &logs, state, values, nil, upstream)
 	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
 	expectFreshAnswer(t, next, fresh)
 	requireOK(t, stop())
@@ -698,7 +641,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway, checks := newGateway(log, nil, dialPublic, nil, nil), httpapi.Checks{}
+		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
 		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
 			serverfiles.New(log), checks)
 
@@ -746,14 +689,14 @@ func claudeBinding(profile string) llmgateway.Binding {
 
 // checkRefusal sends a request through the gateway, and expects exactly this text for
 // the agent and this error in the log.
-func checkRefusal(t *testing.T, dial llmupstream.Dial, roots *x509.CertPool, told, logged string) {
+func checkRefusal(t *testing.T, upstream llmupstream.Options, told, logged string) {
 	t.Helper()
 
 	var logs bytes.Buffer
 
 	answer, log := httptest.NewRecorder(), slog.New(slog.NewTextHandler(&logs, nil))
-	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
-		providerTimeout(faults.LogReporter{Log: log}))
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
 	forwarder.Forward(
 		t.Context(), answer, strings.NewReader(modelMessage), routeValue, claudeBinding("try"),
 	)
@@ -800,25 +743,27 @@ func TestHostileProvider(t *testing.T) {
 				_ = conn.Close()
 			}
 		}
-		dial, roots := serveTLS(t, test.certified, answer)
+		upstream := llmupstreamtest.ServeTLS(t, test.certified, answer)
 
-		checkRefusal(t, dial, roots, test.told, test.logged)
+		checkRefusal(t, upstream, test.told, test.logged)
 		// Without roots, no certificate is accepted.
-		checkRefusal(t, dial, x509.NewCertPool(), certificate, untrusted)
+		upstream.Roots = x509.NewCertPool()
+		checkRefusal(t, upstream, certificate, untrusted)
 	}
 }
 
+// The server's own policy refuses a private address, and the agent is told so in words
+// of afakt's own. Run connects through the same provider.
 func TestRefusedAddress(t *testing.T) {
 	t.Parallel()
 
-	checkRefusal(t, func(ctx context.Context, family, _ string) (net.Conn, error) {
-		return dialPublic(ctx, family, "10.0.0.1:443")
-	}, nil, "upstream-unreachable: afakt refused the model provider's address",
+	upstream := provider()
+	strict := upstream.Dial
+	upstream.Dial = func(ctx context.Context, family, _ string) (net.Conn, error) {
+		return strict(ctx, family, "10.0.0.1:443")
+	}
+	checkRefusal(t, upstream, "upstream-unreachable: afakt refused the model provider's address",
 		` error="refused the address of 10.0.0.1: private address"`)
-}
-
-func TestDialPublic(t *testing.T) {
-	t.Parallel()
 
 	// The last one is refused, but not for its address.
 	for address, want := range map[string]string{
@@ -826,7 +771,7 @@ func TestDialPublic(t *testing.T) {
 		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
 		"afakt.internal:443": network.ErrDenied.Error(),
 	} {
-		conn, err := dialPublic(t.Context(), "tcp", address)
+		conn, err := provider().Dial(t.Context(), "tcp", address)
 		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", address, err, want)
 		}
@@ -863,11 +808,11 @@ func (m *modelTrial) Report(_ context.Context, report faults.Report) {
 	m.reports = append(m.reports, report)
 }
 
-func newModelTrial(dial llmupstream.Dial, roots *x509.CertPool) *modelTrial {
+func newModelTrial(upstream llmupstream.Options) *modelTrial {
 	trial := new(modelTrial)
 	log := slog.New(slog.NewTextHandler(&trial.logs, nil))
-	client := llmupstream.New(dial, roots)
-	trial.gateway = llmgateway.NewForwarder(client, log, providerTimeout(trial))
+	client := llmupstream.New(upstream)
+	trial.gateway = llmgateway.NewForwarder(client, log, llmgateway.Timeout(trial, time.Now))
 
 	return trial
 }
@@ -995,7 +940,7 @@ func checkSilentProvider(test modelTest, prepare, leave time.Duration, state str
 
 	const recovery = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
 
-	config, roots := certify(test, providerName)
+	config, roots := llmupstreamtest.Certify(test, providerName)
 
 	dials, closed := 0, make(chan struct{})
 	peerCtx := test.Context()
@@ -1014,7 +959,7 @@ func checkSilentProvider(test modelTest, prepare, leave time.Duration, state str
 			}
 		}), nil
 	}
-	trial := newModelTrial(dial, roots)
+	trial := newModelTrial(llmupstream.Options{Dial: dial, Roots: roots})
 
 	ctx, cancel := context.WithTimeout(test.Context(), leave)
 	defer cancel()
@@ -1098,7 +1043,7 @@ func slowModel(peer *tls.Conn, delay int, gaps []int) {
 func checkSlowAnswer(test modelTest, prepare, head int, gaps []int) {
 	test.Helper()
 
-	config, roots := certify(test, providerName)
+	config, roots := llmupstreamtest.Certify(test, providerName)
 	dial := func(context.Context, string, string) (net.Conn, error) {
 		return providerPipe(
 			config,
@@ -1106,7 +1051,7 @@ func checkSlowAnswer(test modelTest, prepare, head int, gaps []int) {
 		), nil
 	}
 
-	trial := newModelTrial(dial, roots)
+	trial := newModelTrial(llmupstream.Options{Dial: dial, Roots: roots})
 	answer, start := httptest.NewRecorder(), time.Now()
 	cut := trial.ask(test.Context(), answer, time.Duration(prepare)*time.Second)
 
@@ -1154,7 +1099,7 @@ func checkEarlyReply(t *testing.T, prepare, elapsed time.Duration, dials, status
 
 			return nil, os.ErrDeadlineExceeded
 		}
-		trial := newModelTrial(dial, nil)
+		trial := newModelTrial(llmupstream.Options{Dial: dial, Roots: nil})
 
 		for attempt := 1; attempt <= 2; attempt++ {
 			answer, start := httptest.NewRecorder(), time.Now()
