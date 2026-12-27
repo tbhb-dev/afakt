@@ -17,6 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -93,7 +94,7 @@ func TestServerLockSymlink(t *testing.T) {
 
 	for _, alias := range []string{fileLink, filepath.Join(dirLink, "store.db")} {
 		_, err = sqlite.LockServer(alias)
-		if !errors.Is(err, port.ErrServerRunning) {
+		if !errors.Is(err, ownership.ErrServerRunning) {
 			t.Errorf("LockServer(%s) = %v, want ErrServerRunning", alias, err)
 		}
 	}
@@ -104,7 +105,7 @@ func TestServerLockSymlink(t *testing.T) {
 	}
 
 	_, err = sqlite.LockServer(fileLink)
-	if !errors.Is(err, port.ErrServerRunning) {
+	if !errors.Is(err, ownership.ErrServerRunning) {
 		t.Errorf("LockServer(existing symlink) = %v, want ErrServerRunning", err)
 	}
 }

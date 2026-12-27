@@ -92,11 +92,5 @@
     internal/cmdutil/service/service.go: [imports internal/driver/service/host]
 - reason: The package goes away. Each interface moves beside its caller.
   files:
-    internal/domain/port/secretaudit.go: [declares an interface in SecretAuditLog]
-    internal/domain/port/secretprovider.go: [
-      declares an interface in SecretProvider, declares an interface in SecretPreparer,
-      declares an interface in SecretRefresher, declares an interface in SecretPerson]
-    internal/domain/port/secrets.go: [declares an interface in SecretStore]
-    internal/domain/port/secretstore.go: [declares an interface in SecretValueStore]
     internal/domain/port/serverlock.go: [declares an interface in ServerLock]
     internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

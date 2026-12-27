@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -257,11 +258,11 @@ func TestGrantImagePullFails(t *testing.T) {
 		},
 		"no records": {func(fix fixture) { fix.database.listErr = errDown }, errDown, 0, 0},
 		"no lock": {
-			func(fix fixture) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost, 0, 0,
+			func(fix fixture) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 0, 0,
 		},
 		"late lock": { // The lock goes while a person answers the prompt.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost, 1, 1,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost, 1, 1,
 		},
 	} {
 		fix, values := newImageFixture(older, newer)

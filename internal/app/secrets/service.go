@@ -40,10 +40,10 @@ var (
 // Service is the only part of the server that reaches secret values. It makes one
 // call at a time, because a call to the store can wait for a person at a prompt.
 type Service struct {
-	records    port.SecretStore
-	values     port.SecretValueStore
-	audit      port.SecretAuditLog
-	lock       port.ServerLock
+	records    Records
+	values     ValueStore
+	audit      AuditLog
+	lock       Authority
 	log        *slog.Logger
 	deployment string
 	turn       chan struct{}
@@ -52,8 +52,8 @@ type Service struct {
 // New returns the service of the deployment with this ID. The lock is the
 // server's hold on the database, without which the service hands out no value.
 func New(
-	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
-	lock port.ServerLock, log *slog.Logger, deployment string,
+	records Records, values ValueStore, audit AuditLog,
+	lock Authority, log *slog.Logger, deployment string,
 ) *Service {
 	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }

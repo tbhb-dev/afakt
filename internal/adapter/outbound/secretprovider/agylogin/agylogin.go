@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -50,8 +51,8 @@ func Agy(personHome string) vendortool.Vendor {
 type Provider struct{ agy vendortool.Vendor }
 
 var (
-	_ port.SecretProvider  = (*Provider)(nil)
-	_ port.SecretRefresher = (*Provider)(nil)
+	_ secrets.Provider  = (*Provider)(nil)
+	_ secrets.Refresher = (*Provider)(nil)
 )
 
 // New returns a provider for agy-login secrets.
@@ -170,7 +171,7 @@ func failure(code port.SecretCode, detail string) error {
 
 // Create asks for the whole file and keeps its bytes, without space at either end.
 func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 

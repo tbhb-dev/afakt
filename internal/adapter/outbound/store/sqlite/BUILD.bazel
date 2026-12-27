@@ -38,7 +38,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "//internal/domain/port",
+        "//internal/domain/ownership",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/support/atomicfile",
@@ -63,6 +63,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
+        "//internal/domain/ownership",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/support/idbytes",

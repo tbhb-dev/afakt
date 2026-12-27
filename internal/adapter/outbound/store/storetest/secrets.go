@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // Secrets checks records, names and competing writers.
-func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
+func Secrets(t *testing.T, store, writer secrets.Records, database *sql.DB) {
 	t.Helper()
 
 	ctx := t.Context()
@@ -82,7 +82,7 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 	}
 }
 
-func checkSecret(t *testing.T, store port.SecretStore, want secret.Secret) secret.Secret {
+func checkSecret(t *testing.T, store secrets.Records, want secret.Secret) secret.Secret {
 	t.Helper()
 
 	got, err := store.ReadSecret(t.Context(), want.ID)

@@ -34,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
@@ -55,7 +56,7 @@ func signIn() string {
 type fakeClaude func(home string)
 
 func (fakeClaude) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 
@@ -138,7 +139,7 @@ func stateFolder(t *testing.T) string {
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
 func startSignIns(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore, claude fakeClaude,
 	dial llmupstream.Dial, roots *x509.CertPool,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
@@ -177,7 +178,7 @@ func startSignIns(
 }
 
 // checkKept returns the stored keys after checking the count and the sign-in folder.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) []string {
+func checkKept(t *testing.T, state string, values secrets.ValueStore, count int) []string {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
@@ -216,7 +217,7 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 // checkRestart starts a server on what an earlier one left in state and values, and
 // expects one whole sign-in there. It returns the answers.
 func checkRestart(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
 ) string {
 	t.Helper()
 
@@ -452,7 +453,7 @@ func TestCodexSignIn(t *testing.T) {
 }
 
 func checkSavedCodex(
-	t *testing.T, state, secretID, raw string, values port.SecretValueStore,
+	t *testing.T, state, secretID, raw string, values secrets.ValueStore,
 	expect func(string, string, int, ...string) string,
 ) {
 	t.Helper()
@@ -583,7 +584,7 @@ func TestServersShareFolder(t *testing.T) {
 	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil, nil)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
-	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
 		refused.Len() != 0 {
 		t.Errorf("the second server: %v, log %s", err, &refused)
 	}

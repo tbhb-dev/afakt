@@ -101,7 +101,7 @@ import (
 	"path/filepath"
 	"unsafe"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/driver/secret"
 )
 
@@ -112,7 +112,7 @@ type keychainRef = C.SecKeychainRef
 type Keychain struct{ path string }
 
 // New returns a store in the user's login keychain.
-func New() port.SecretValueStore { //nolint:ireturn // The type differs between systems.
+func New() secrets.ValueStore { //nolint:ireturn // The type differs between systems.
 	// Without a home folder the path doesn't exist, so calls report unavailable.
 	home, _ := os.UserHomeDir()
 
@@ -120,7 +120,7 @@ func New() port.SecretValueStore { //nolint:ireturn // The type differs between 
 }
 
 // NewKeychain returns a store in the keychain file at path.
-func NewKeychain(path string) port.SecretValueStore { //nolint:ireturn // As New does.
+func NewKeychain(path string) secrets.ValueStore { //nolint:ireturn // As New does.
 	return newStore(&Keychain{path: path})
 }
 
