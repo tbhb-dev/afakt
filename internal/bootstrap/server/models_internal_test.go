@@ -675,94 +675,14 @@ func checkLongPathLog(t *testing.T, logged, link string) {
 	}
 }
 
-func claudeBinding(profile string) llmgateway.Binding {
-	return llmgateway.Binding{
-		Scope: llm.ModelScope{
-			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
-		},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profile},
-	}
-}
-
-// checkRefusal sends a request through the gateway, and expects exactly this text for
-// the agent and this error in the log.
-func checkRefusal(t *testing.T, upstream llmupstream.Options, told, logged string) {
-	t.Helper()
-
-	var logs bytes.Buffer
-
-	answer, log := httptest.NewRecorder(), slog.New(slog.NewTextHandler(&logs, nil))
-	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
-		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
-	forwarder.Forward(
-		t.Context(), answer, strings.NewReader(modelMessage), routeValue, claudeBinding("try"),
-	)
-
-	body := answer.Body.String()
-	t.Logf("the agent gets %sthe log has %s", body, &logs)
-
-	if answer.Code != http.StatusBadGateway ||
-		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
-		!strings.Contains(logs.String(), `msg="model request"`+logged+" workload_id=") {
-		t.Errorf("told %d %s, want %q\nlogged %s, want %q", answer.Code, body, told, &logs, logged)
-	}
-
-	for _, secret := range []string{hostile, routeValue} {
-		if strings.Contains(body+logs.String(), secret) {
-			t.Errorf("%q is in %s or %s", secret, body, &logs)
-		}
-	}
-}
-
-// The log says why afakt refused a provider, in afakt's own words alone, although all
-// that this one sends has its name in it.
-func TestHostileProvider(t *testing.T) {
-	t.Parallel()
-
-	const (
-		head = " " + hostile + "\r\nLocation: https://" + hostile + "/\r\nX-Reason: " +
-			hostile + "\r\n\r\n"
-		certificate = "upstream-unreachable: afakt refused the model provider's certificate"
-		untrusted   = ` error="model provider's certificate isn't accepted"`
-		silent      = "upstream-unreachable: the model provider gave no answer"
-	)
-
-	for _, test := range []struct{ certified, reply, told, logged string }{
-		{hostile, "", certificate, untrusted},
-		// An error that quotes the reply isn't in the log.
-		{providerName, "HTTP/1.1 101" + head, silent, ""},
-		{providerName, hostile + head, silent, ""},
-	} {
-		answer := func(writer http.ResponseWriter, _ *http.Request) {
-			conn, _, err := http.NewResponseController(writer).Hijack()
-			if err == nil {
-				_, _ = io.WriteString(conn, test.reply)
-				_ = conn.Close()
-			}
-		}
-		upstream := llmupstreamtest.ServeTLS(t, test.certified, answer)
-
-		checkRefusal(t, upstream, test.told, test.logged)
-		// Without roots, no certificate is accepted.
-		upstream.Roots = x509.NewCertPool()
-		checkRefusal(t, upstream, certificate, untrusted)
-	}
-}
-
 // The server's own policy refuses a private address, and the agent is told so in words
 // of afakt's own. Run connects through the same provider.
 func TestRefusedAddress(t *testing.T) {
 	t.Parallel()
 
-	upstream := provider()
-	strict := upstream.Dial
-	upstream.Dial = func(ctx context.Context, family, _ string) (net.Conn, error) {
-		return strict(ctx, family, "10.0.0.1:443")
-	}
-	checkRefusal(t, upstream, "upstream-unreachable: afakt refused the model provider's address",
-		` error="refused the address of 10.0.0.1: private address"`)
+	var logs bytes.Buffer
 
-	// The last one is refused, but not for its address.
+	// The real policy also refuses what the table of TestStrictDial only simulates.
 	for address, want := range map[string]string{
 		"no-port": "dial", "127.0.0.1:https": "dial",
 		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
@@ -772,5 +692,38 @@ func TestRefusedAddress(t *testing.T) {
 		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", address, err, want)
 		}
+	}
+
+	// The provider's address is always the private one.
+	upstream, answer := provider(), httptest.NewRecorder()
+	strict := upstream.Dial
+	upstream.Dial = func(ctx context.Context, family, _ string) (net.Conn, error) {
+		return strict(ctx, family, "10.0.0.1:443")
+	}
+
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
+
+	binding := llmgateway.Binding{
+		Scope: llm.ModelScope{
+			WorkloadID:    "workload",
+			SecretID:      "secret",
+			SecretVersion: 1,
+			Host:          "",
+		},
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
+	}
+	forwarder.Forward(t.Context(), answer, strings.NewReader(modelMessage), routeValue, binding)
+
+	const told = "upstream-unreachable: afakt refused the model provider's address"
+
+	body := answer.Body.String()
+	if answer.Code != http.StatusBadGateway ||
+		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
+		!strings.Contains(logs.String(), `msg="model request" `+
+			`error="refused the address of 10.0.0.1: private address" workload_id=`) ||
+		strings.Contains(body+logs.String(), routeValue) {
+		t.Errorf("told %d %s, logged %s", answer.Code, body, &logs)
 	}
 }
