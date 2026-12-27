@@ -54,6 +54,26 @@ func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (Outpu
 	return OutputMode{Format: format, Agent: agent}, err
 }
 
+// UsageMode returns the output format for a usage error of the command ran. Cobra stops
+// at the first wrong flag, so UsageMode reads args again without the flags that it
+// doesn't know. A command without output flags reports its errors as text.
+func UsageMode(ran *cobra.Command, args []string, getenv func(string) string) OutputMode {
+	if ran.Flag(ModeJSON) == nil {
+		return OutputMode{Format: "", Agent: false}
+	}
+
+	again := new(cobra.Command)
+	again.FParseErrWhitelist.UnknownFlags = true
+	flags := RegisterOutputFlags(again)
+	_ = again.ParseFlags(args)
+
+	// A terminal makes no difference, because human and plain errors are the same. Flags
+	// that contradict each other choose no format, so their error is text.
+	mode, _ := flags.Mode(getenv, false)
+
+	return mode
+}
+
 // IsAgent reports whether the environment has a variable that agents set.
 func IsAgent(getenv func(string) string) bool {
 	return getenv("AI_AGENT")+getenv("CLAUDECODE")+getenv("CODEX_THREAD_ID") != ""

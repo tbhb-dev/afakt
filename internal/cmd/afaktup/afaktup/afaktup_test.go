@@ -10,6 +10,11 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/afaktup"
 )
 
+func usageObject(message string) string {
+	return `{"code":"usage","exit_code":1,"hint":"afaktup check --help","message":"` + message +
+		`","schema_version":"v1"}` + "\n"
+}
+
 func TestMain(t *testing.T) {
 	t.Parallel()
 
@@ -23,6 +28,12 @@ func TestMain(t *testing.T) {
 		{[]string{"--version"}, "v1.2.3\n", "", 0},
 		{nil, "", "", 0},
 		{[]string{"unknown"}, "", "error: usage: unknown command \"unknown\" for \"afaktup\"\n", 1},
+		{strings.Fields("check --jsn"), "", "error: usage: unknown flag: --jsn\n", 1},
+		{strings.Fields("check --jsn --json"), "", usageObject("unknown flag: --jsn"), 1},
+		{
+			strings.Fields("check --json now"), "",
+			usageObject(`unknown command \"now\" for \"afaktup check\"`), 1,
+		},
 	} {
 		var stdout, stderr strings.Builder
 

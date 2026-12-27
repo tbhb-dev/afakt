@@ -80,7 +80,7 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. Whe
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. `list` also reports a failure to list the workloads as JSON, on standard error. A usage error is plain text.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. `list` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 `llm_profile` holds the saved provider and name. The object omits it for a workload started without a profile.
 

@@ -23,6 +23,7 @@ const (
 	hidden      = "invalid flag or value"
 	cleanURL    = "https://host/x"
 	hiddenURL   = "https://[hidden]"
+	agentEnv    = "AI_AGENT=1"
 )
 
 var (
@@ -46,7 +47,7 @@ func report(t *testing.T, args string, err error, stdout io.Writer) (int, string
 	deps.StartServer = func(*cobra.Command, map[string]string) error { return err }
 	deps.StartWorker = deps.StartServer
 
-	status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+	status := root.Execute(t.Context(), deps, strings.Fields(args))
 
 	return status, stderr.String()
 }
@@ -80,6 +81,47 @@ func TestWorkloadErrors(t *testing.T) {
 		status, got := report(t, test.args, test.err, io.Discard)
 		if status != test.status || got != test.want {
 			t.Errorf("%s: exit %d, %q, want %d, %q", test.args, status, got, test.status, test.want)
+		}
+	}
+}
+
+// A wrong argument ends a command before it reads its output flags.
+func TestUsageErrorsAsJSON(t *testing.T) {
+	t.Parallel()
+
+	const limit = "--limit must be at least 1"
+
+	for _, test := range []struct{ env, args, message string }{
+		{"", "list --local --limit=0 --json", limit},
+		{"", "list --local --limit 0 --format json", limit},
+		{"AFAKT_OUTPUT=json", "list --local --limit=0", limit},
+		{agentEnv, "list --local --limit=0", limit},
+		{agentEnv, "list --local --limit=0 --plain", ""},
+		{"", "list --json --locl", "unknown flag: --locl"},
+		{"", "list --locl --json", "unknown flag: --locl"},
+		{"", "list --locl -- --json", ""},
+		{"", "list --local --limit=postgres://u:pw@db --json", hidden},
+		{"", "list --local --json --plain", ""},
+		{"", "view --local --json", "accepts 1 arg(s), received 0"},
+		{"", "view my-id --json", "--local is required; server workloads are not available yet"},
+		{agentEnv, "delete --local", ""},
+	} {
+		var stderr strings.Builder
+
+		var deps factory.Factory
+
+		name, value, _ := strings.Cut(test.env, "=")
+		deps.LocalWorkloads, deps.Stdout, deps.Stderr = new(localWorkloads), io.Discard, &stderr
+		deps.LookupEnv = lookup(map[string]string{name: value})
+
+		args := append([]string{workloadCommand}, strings.Fields(test.args)...)
+		status, got := root.Execute(t.Context(), deps, args), stderr.String()
+
+		want := `{"code":"usage","exit_code":1,"hint":"afakt workload ` + args[1] + ` --help","message":"` +
+			test.message + `","schema_version":"v1"}` + "\n"
+		if status != 1 || (test.message != "" && got != want) ||
+			(test.message == "" && !strings.HasPrefix(got, "error: usage: ")) {
+			t.Errorf("%s %s: exit %d, %q, want %q", test.env, test.args, status, got, test.message)
 		}
 	}
 }
