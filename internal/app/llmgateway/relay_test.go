@@ -243,6 +243,7 @@ func TestRelayAnswers(t *testing.T) {
 			"HEAD", "", http.StatusNotFound,
 			http.Header{lengthName: {"9"}, "X-Two": {"2"}, "X-One": {"1"}},
 		},
+		"no length": {"HEAD", "", http.StatusNotFound, http.Header{"X-Two": {"2"}}},
 		"redirect": {
 			"GET", "", http.StatusTemporaryRedirect,
 			http.Header{lengthName: {"0"}, "Location": {"https://elsewhere.test/"}},
