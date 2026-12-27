@@ -433,7 +433,7 @@ def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
     write(repo, ".golangci.yml", "a: 2\n")
     write(repo, ".vale.ini", "a: 2\n")
     write(repo, "rules/lint/tests/test_check_lint_baselines.py", "a: 2\n")
-    assert check(repo, base, commit(repo)) == []
-    base = commit(repo)
+    settings_only = commit(repo)
+    assert check(repo, base, settings_only) == []
     write(repo, "main.go", "package main\n\nfunc a() {}\n")
-    assert check(repo, base, commit(repo)) == []
+    assert check(repo, settings_only, commit(repo)) == []
