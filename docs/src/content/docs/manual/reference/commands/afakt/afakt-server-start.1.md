@@ -109,7 +109,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `prompt`
 : At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain, and after 35 seconds the profile counts as unready. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 

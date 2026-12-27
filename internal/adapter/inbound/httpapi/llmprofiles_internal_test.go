@@ -49,6 +49,10 @@ func (start launchable) Start(_ context.Context, asked workload.AgentLaunch) err
 	return nil
 }
 
+func (launchable) Result(context.Context, string) (workload.AgentResult, error) {
+	return workload.AgentResult{}, workload.ErrLaunchNotFound
+}
+
 // No request brings an invalid launch to Temporal.
 func FuzzLaunchRequest(f *testing.F) {
 	checker, err := wirecheck.New(serverv1.Schemas)
@@ -67,7 +71,7 @@ func FuzzLaunchRequest(f *testing.F) {
 				t.Error("an invalid launch started")
 			}
 		})
-		launches := launch.Service{ProjectID: "project_1", Profiles: outside, Starter: outside}
+		launches := launch.Service{ProjectID: "project_1", Profiles: outside, Launches: outside}
 
 		_, err = launches.Submit(t.Context(), asked)
 		if err != nil && !errors.Is(err, workload.ErrInvalidLaunch) {

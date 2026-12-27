@@ -27,6 +27,16 @@ const (
 	ErrLaunchNotFound Error = "no such agent launch"
 	// ErrLaunchUnavailable means that a read of a launch got no answer.
 	ErrLaunchUnavailable Error = "the agent launch can't be read now"
+	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.
+	ErrLaunchNotTaken Error = "no worker took the launch"
+	// ErrLaunchOverran means that a launch reached its time limit.
+	ErrLaunchOverran Error = "the launch took too long"
+	// ErrLaunchSilent means that the worker of a launch stopped reporting.
+	ErrLaunchSilent Error = "the launch's worker went silent"
+	// ErrLaunchFailed means that a launch ended without a result for another reason.
+	ErrLaunchFailed Error = "the launch failed"
+	// ErrLaunchUnreadable means that a launch ended with something other than a result.
+	ErrLaunchUnreadable Error = "the launch's result isn't one"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.
