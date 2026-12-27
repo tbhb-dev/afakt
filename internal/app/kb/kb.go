@@ -35,21 +35,17 @@ type Sources interface {
 	Open(ctx context.Context, spec kb.ViewSpec) (View, error)
 	// ResolveCommit returns the full object ID of a commit.
 	ResolveCommit(ctx context.Context, root, rev string) (string, error)
-	// MergeBase returns the common ancestor of HEAD and rev.
-	MergeBase(ctx context.Context, root, rev string) (string, error)
-	HasFolder(ctx context.Context, root, name string) bool
+	HasFolder(root, name string) bool
 	// Recent lists what changed below a folder after since, and the folder itself.
 	Recent(ctx context.Context, root, folder string, since time.Time) (kb.Changes, error)
 	// Exists reports whether a file or folder is on disk now.
-	Exists(ctx context.Context, root, name string) bool
+	Exists(root, name string) bool
 }
 
 // View shows the files that a repository had when somebody opened the view.
 type View interface {
 	// List returns the names that start with a prefix, in order.
 	List(ctx context.Context, prefix string) ([]string, error)
-	// Has reports whether the view has a file with exactly this name.
-	Has(ctx context.Context, name string) (bool, error)
 	// Read returns the contents of every named file, or an error.
 	Read(ctx context.Context, names []string) (kb.Files, error)
 }

@@ -54,15 +54,21 @@ lint_selection = repository_rule(implementation = _lint_selection)
 def _stage(ctx):
     outputs = []
     workspace_configs = []
+    docs_schemas = []
     for target, path in ctx.attr.srcs.items():
         out = ctx.actions.declare_file(path)
         ctx.actions.symlink(output = out, target_file = target.files.to_list()[0])
         outputs.append(out)
         if path.endswith(("/MODULE.bazel", "/.bazelrc")):
             workspace_configs.append(out)
+        if path in ["rules/docs/schemas/docs.cue", "rules/docs/schemas/frontmatter.schema.json"]:
+            docs_schemas.append(out)
     return [
         DefaultInfo(files = depset(outputs)),
-        OutputGroupInfo(workspace_configs = depset(workspace_configs)),
+        OutputGroupInfo(
+            docs_schemas = depset(docs_schemas),
+            workspace_configs = depset(workspace_configs),
+        ),
     ]
 
 stage_rules = rule(

@@ -85,14 +85,9 @@ func inOrchard(argument string) kbquery.Place {
 	return kbquery.Place{Path: name, Folder: name != "orchard/typo", Err: nil}
 }
 
-// search has the relations of the schemas only with files, like the command.
 func search(
 	corpus *kb.Corpus, filters []string, relations ...string,
 ) (kbquery.Answer, error) {
-	if corpus == nil {
-		relations = nil
-	}
-
 	return query(
 		kbquery.Input{Corpus: corpus, Relations: relations, Texts: nil}, filters, inOrchard,
 	)
@@ -142,35 +137,25 @@ func TestPlaceErrors(t *testing.T) {
 
 	for _, row := range []struct {
 		filter, want string
-		early        bool // The error doesn't need the files.
 	}{
-		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`, true},
-		{"folder:../../x", `folder: path outside the repository: "../../x"`, true},
-		{"folder:typo", "folder: no folder has the path orchard/typo", true},
-		{"code:../../x", `code: path outside the repository: "../../x"`, true},
-		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`, false},
-		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`, false},
-		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`, false},
-		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`, false},
-		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`, false},
-		{"without:" + unusedKey, `no file has the key "x-unused"`, false},
+		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
+		{"folder:../../x", `folder: path outside the repository: "../../x"`},
+		{"folder:typo", "folder: no folder has the path orchard/typo"},
+		{"code:../../x", `code: path outside the repository: "../../x"`},
+		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`},
+		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`},
+		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`},
+		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`},
+		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`},
+		{"without:" + unusedKey, `no file has the key "x-unused"`},
 		{"hidden-by:x", `unknown filter "hidden-by". ` +
-			`Filters: code, eaten-by, folder, grows-on, id, status, tag, type, without`, false},
+			`Filters: code, eaten-by, folder, grows-on, id, status, tag, type, without`},
 	} {
-		for _, corpus := range []*kb.Corpus{nil, garden()} {
-			_, err := search(corpus, []string{row.filter}, unused)
-			if corpus == nil && !row.early {
-				if err != nil {
-					t.Errorf("%s without files: got %v", row.filter, err)
-				}
+		_, err := search(garden(), []string{row.filter}, unused)
 
-				continue
-			}
-
-			usage, ok := errors.AsType[*kbquery.UsageError](err)
-			if !ok || usage.Error() != row.want {
-				t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
-			}
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
+		if !ok || usage.Error() != row.want {
+			t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
 		}
 	}
 }

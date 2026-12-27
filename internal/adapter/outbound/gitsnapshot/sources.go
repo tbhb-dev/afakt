@@ -83,7 +83,7 @@ func (Sources) Relative(_ context.Context, paths kb.Paths) ([]string, error) {
 	return names, nil
 }
 
-// Resolve existing ancestors even when the named page was deleted.
+// Resolve existing ancestors even when nothing has the name yet, such as new code.
 func resolvePage(name string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(name)
 	if !errors.Is(err, os.ErrNotExist) || filepath.Dir(name) == name {
@@ -128,13 +128,8 @@ func (Sources) ResolveCommit(ctx context.Context, root, rev string) (string, err
 	return resolveCommit(ctx, root, rev)
 }
 
-// MergeBase returns the common ancestor of HEAD and rev.
-func (Sources) MergeBase(ctx context.Context, root, rev string) (string, error) {
-	return mergeBase(ctx, root, rev)
-}
-
 // HasFolder reports whether a folder is on disk now, also through a symbolic link.
-func (Sources) HasFolder(_ context.Context, root, name string) bool {
+func (Sources) HasFolder(root, name string) bool {
 	info, err := os.Stat(filepath.Join(root, name))
 
 	return err == nil && info != nil && info.IsDir()
@@ -162,7 +157,7 @@ func (Sources) Recent(
 
 // Exists reports whether a file or folder is on disk now. A symbolic link counts
 // even if its target is gone.
-func (Sources) Exists(_ context.Context, root, name string) bool {
+func (Sources) Exists(root, name string) bool {
 	_, err := fs.Lstat(os.DirFS(root), name)
 
 	return err == nil
