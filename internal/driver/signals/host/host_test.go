@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 	"testing"
@@ -147,6 +148,10 @@ func TestHangupIgnored(t *testing.T) {
 	defer end()
 
 	ctx, cancel, heard := host.New().Hangup(parent)
+	// A subscription would take the signal from here on, and could still be slow to cancel.
+	if !signal.Ignored(syscall.SIGHUP) {
+		t.Error("the program doesn't ignore SIGHUP anymore")
+	}
 
 	raise(t, syscall.SIGHUP)
 

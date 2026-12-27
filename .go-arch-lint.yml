@@ -787,9 +787,10 @@ deps:
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, out_serverprocess, out_stackdump, out_watchdogrecord]
   boot_localworkload:
-    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, drv_files_host, out_imagecache,
-                  out_registryhttp, out_gitbundle, out_releasebundle, out_terminaltool, out_vmimage, out_vmimagetest,
-                  out_vmprovider, s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
+    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
+                  drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_releasebundle,
+                  out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, drv_files,
+                  s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,

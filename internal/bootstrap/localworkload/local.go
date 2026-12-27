@@ -17,7 +17,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -42,6 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -185,7 +185,7 @@ func (w Workloads) Create(
 func (w Workloads) Run(
 	ctx context.Context, opts workload.LocalRun, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
-	signals, ignore := interrupts()
+	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
 	var (
@@ -195,7 +195,7 @@ func (w Workloads) Run(
 
 	// The same signals cancel ctx, and so does a closed terminal until the
 	// command has started. A canceled launch leaves no workload.
-	launching, stop := hangup(ctx)
+	launching, stop, _ := signals.New().Hangup(ctx)
 	defer stop()
 
 	_, err := create(launching, opts.Options, opts.Command,
@@ -218,7 +218,7 @@ func (w Workloads) Run(
 			return errors.Join(err)
 		})
 
-	interrupted := launching.Err() != nil
+	interrupted := context.Cause(launching) != nil
 	// From here on a hangup ends afakt, and the supervisor sees it go.
 	stop()
 
@@ -235,7 +235,7 @@ func (w Workloads) Run(
 	}
 
 	code, err := app.Attend(ctx, attached, terminaltool.Terminal{}, workloadID, opts,
-		stdin, stdout, stderr, signals)
+		stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
 }
@@ -271,26 +271,6 @@ func (w Workloads) RunMain(
 	code, err := app.AttendHeadless(ctx, attached, stdout, stderr)
 
 	return workloadID, code, errors.Join(err)
-}
-
-// interrupts gets each Ctrl-C and SIGTERM until ignore is called.
-func interrupts() (<-chan os.Signal, func()) {
-	const firstAndSecond = 2
-
-	signals := make(chan os.Signal, firstAndSecond)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-
-	return signals, func() { signal.Stop(signals) }
-}
-
-// hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
-// as under nohup.
-func hangup(ctx context.Context) (context.Context, context.CancelFunc) {
-	if signal.Ignored(syscall.SIGHUP) {
-		return context.WithCancel(ctx)
-	}
-
-	return signal.NotifyContext(ctx, syscall.SIGHUP)
 }
 
 // create prepares a new workload that runs command, and launch boots it.
@@ -557,11 +537,11 @@ func (w Workloads) Exec(
 	stdin io.Reader,
 	stdout, stderr io.Writer,
 ) (int, error) {
-	signals, ignore := interrupts()
+	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
 	code, err := app.Exec(ctx, entrance{limit: w.answerWait}, workloadID, args,
-		stdin, stdout, stderr, signals)
+		stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
 }
@@ -570,11 +550,11 @@ func (w Workloads) Exec(
 func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
-	signals, ignore := interrupts()
+	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
 	code, err := app.Shell(ctx, entrance{limit: w.answerWait}, terminaltool.Terminal{},
-		workloadID, terminalType, stdin, stdout, stderr, signals)
+		workloadID, terminalType, stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
 }
@@ -613,7 +593,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 func (w Workloads) createWithRepository(
 	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
-	copying, stop := hangup(ctx)
+	copying, stop, _ := signals.New().Hangup(ctx)
 	defer stop()
 
 	workloadID, err := app.CreateWithRepository(copying, opts.Repository, stderr,

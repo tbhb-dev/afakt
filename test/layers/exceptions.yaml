@@ -16,10 +16,8 @@
       uses crypto/rand.Text, uses golang.org/x/term.IsTerminal, uses internal/support/faults.ErrSilent,
       uses internal/support/faults.ModelSocketMissing, uses internal/support/faults.Wrap, uses io/fs.PathError,
       uses net.Dialer, uses oras.land/oras-go/v2/errdef.ErrNotFound, uses os.ErrNotExist, uses os.File,
-      uses os.Geteuid, uses os.Interrupt, uses os.LookupEnv, uses os.MkdirTemp, uses os.ReadFile, uses os.RemoveAll,
-      uses os.Signal, uses os.Stderr, uses os/signal.Ignored, uses os/signal.Notify, uses os/signal.NotifyContext,
-      uses os/signal.Stop, uses syscall.ECONNREFUSED, uses syscall.ENOSPC, uses syscall.Errno, uses syscall.SIGHUP,
-      uses syscall.SIGTERM]
+      uses os.Geteuid, uses os.LookupEnv, uses os.MkdirTemp, uses os.ReadFile, uses os.RemoveAll, uses os.Stderr,
+      uses syscall.ECONNREFUSED, uses syscall.ENOSPC, uses syscall.Errno]
     internal/bootstrap/localworkload/local_other.go: [
       has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
       has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
