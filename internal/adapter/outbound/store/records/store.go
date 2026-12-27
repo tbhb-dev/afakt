@@ -14,7 +14,6 @@ import (
 // Store owns a migrated database.
 type Store struct {
 	db       *sql.DB
-	tx       *sql.Tx
 	postgres bool
 }
 
@@ -39,7 +38,7 @@ func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error)
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	return Store{db: database, tx: nil, postgres: driver == "pgx"}, nil
+	return Store{db: database, postgres: driver == "pgx"}, nil
 }
 
 // Close releases the database connection.

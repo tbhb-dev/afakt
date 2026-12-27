@@ -10,20 +10,25 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -40,11 +45,12 @@ func (*fakeLock) Release() error { return nil }
 
 // folderLock takes the lock of the folder as the server does.
 //
-//nolint:ireturn // As lockFolder.
+//nolint:ireturn // As Acquire, which gives an app.Lock.
 func folderLock(ctx context.Context, cfg config.Config) (app.Lock, error) {
-	lock, _, err := lockFolder(ctx, slog.New(slog.DiscardHandler), cfg)
+	folder := sqlite.Folder{State: cfg.Folders.Store, Log: slog.New(slog.DiscardHandler)}
+	lock, _, err := folder.Acquire(ctx)
 
-	return lock, err
+	return lock, err //nolint:wrapcheck // The tests look at the error.
 }
 
 func TestSecondServerRefused(t *testing.T) {
@@ -457,5 +463,131 @@ func TestNoDeploymentID(t *testing.T) {
 	if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
 		!strings.Contains(logs.String(), "read deployment ID") {
 		t.Errorf("without an ID: %v, log %s", err, &logs)
+	}
+}
+
+// losableLock is a server's lock until the test sets lost.
+type losableLock struct{ lost atomic.Bool }
+
+func (l *losableLock) Held(context.Context) error {
+	if l.lost.Load() {
+		return ownership.ErrServerLockLost
+	}
+
+	return nil
+}
+
+func (*losableLock) Release() error { return nil }
+
+// cancelledStore saves its one value until the server gives the save up. That takes a
+// moment, and gaveUp says that it's over.
+type cancelledStore struct {
+	*secretstoretest.Fake
+
+	started chan struct{}
+	gaveUp  *atomic.Bool
+}
+
+func (s cancelledStore) Put(
+	ctx context.Context, _ string, _ []byte,
+) (<-chan struct{}, error) {
+	close(s.started)
+
+	select {
+	case <-ctx.Done():
+		<-time.After(saveMargin)
+		s.gaveUp.Store(true)
+	case <-time.After(3 * lockCheckInterval): // Only a test that fails waits for this.
+	}
+
+	return nil, secret.ErrSecretStoreUnavailable
+}
+
+// saveRenewal starts a server that holds lock, and returns once the server saves the
+// renewal of a sign-in. The function that it returns stops the server.
+func saveRenewal(
+	t *testing.T, lock app.Lock, fake *secretstoretest.Fake, values cancelledStore,
+) (func(), <-chan error) {
+	t.Helper()
+
+	state := stateFolder(t)
+	soon, later := time.Now().Add(2*time.Minute), time.Now().Add(time.Hour)
+	createUnifiedAgy(t, state, fake, unifiedAgyJSON("old", "old", soon))
+
+	released := make(chan struct{})
+	close(released)
+
+	providers := secretProviders()
+	providers[secret.AgyLogin] = &fakeAgyRefresher{
+		next:  unifiedAgyJSON("new", "new", later),
+		calls: atomic.Int64{}, started: make(chan struct{}), once: sync.Once{}, release: released,
+	}
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
+	ctx, stop := context.WithCancel(t.Context())
+	lockFile := filepath.Join(state, databaseFile+".lock")
+	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
+
+	hold := app.Hold{Lock: lock, Path: lockFile, Sole: true}
+
+	go func() {
+		done <- runLocked(ctx, log, cfg, hold, values, providers, provider(), nil)
+	}()
+
+	select {
+	case <-addresses:
+	case err := <-done:
+		t.Fatal(err)
+	}
+
+	link := llmlink.New(func(ctx context.Context) (net.Conn, error) {
+		return new(net.Dialer).DialContext(ctx, unixNetwork, cfg.Folders.Link)
+	}, "workload", "agy:try", func(context.Context) {})
+
+	// The server ends before this request gets an answer.
+	go func() { _, _, _ = link.Send(ctx, network.ModelName, strings.NewReader(agyRequest)) }()
+
+	<-values.started
+
+	return stop, done
+}
+
+// A server that loses its lock gives up the save of a renewal and waits for its end,
+// because another server may already have the database. So does one that's about to stop.
+func TestLossDuringSave(t *testing.T) {
+	t.Parallel()
+
+	for name, stops := range map[string]bool{"serving": false, "stopping": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var lock losableLock
+
+			fake := secretstoretest.NewFake(0)
+			values := cancelledStore{fake, make(chan struct{}), new(atomic.Bool)}
+
+			stop, done := saveRenewal(t, &lock, fake, values)
+			defer stop()
+
+			if stops {
+				stop()
+			}
+
+			select {
+			case err := <-done:
+				t.Fatalf("the server stopped during the save: %v", err)
+			case <-time.After(saveMargin):
+			}
+
+			lock.lost.Store(true)
+
+			err := <-done
+			if !errors.Is(err, ownership.ErrServerLockLost) || !values.gaveUp.Load() {
+				t.Errorf("runLocked() = %v, gave up the save: %t", err, values.gaveUp.Load())
+			}
+		})
 	}
 }

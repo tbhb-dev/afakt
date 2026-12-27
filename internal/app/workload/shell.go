@@ -209,10 +209,15 @@ func followSize(
 	}
 }
 
-// killUnreachable kills a shell that nobody can get back to. If the user left it,
-// or the caller ended the wait for it, such as after a SIGTERM, that's an
-// interruption. Otherwise, err stays.
+// killUnreachable kills a shell that nobody can get back to, unless its terminal is
+// gone. If the user left it, or the caller ended the wait for it, such as after a
+// SIGTERM, that's an interruption. Otherwise, err stays.
 func killUnreachable(caller, shell context.Context, proc port.Process, err error) error {
+	// The shell goes on then, as it does if the hangup ends afakt first.
+	if errors.Is(context.Cause(shell), errTerminalRead) {
+		return interruption(stillRunning)
+	}
+
 	// A workload that doesn't answer must not keep the user waiting.
 	select {
 	case sent := <-async(func() (struct{}, error) {

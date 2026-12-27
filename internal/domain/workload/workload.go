@@ -7,34 +7,6 @@ package workload
 
 import "net/netip"
 
-// Workload is a guest resource with its own lifecycle and lease generation.
-type Workload struct {
-	ID, WorkspaceID string
-	Spec            WorkloadSpec
-	State           State
-	Generation      uint64
-}
-
-// Resource holds a workload and its persistent resource identity.
-type Resource struct {
-	Workload        Workload
-	ProjectID, Type string
-	Revision        int64
-}
-
-// NewWorkload constructs a workload in its initial provisioning state.
-func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
-	return Workload{
-		ID: id, WorkspaceID: workspaceID, Spec: spec,
-		State: WorkloadProvisioning, Generation: generation,
-	}
-}
-
-// Owner returns the fence for this workload's current lease generation.
-func (w Workload) Owner() Owner {
-	return Owner{WorkloadID: w.ID, Generation: w.Generation}
-}
-
 // Owner identifies the worker authority on the private supervisor socket.
 type Owner struct {
 	WorkloadID string `json:"workload"`

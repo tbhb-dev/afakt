@@ -22,6 +22,10 @@ cmp stdout empty.json
 exec ls -A d/afakt/local
 ! stdout .
 
+# A shell goes on after its terminal has closed.
+exec sh lost
+cmp stdout runs
+
 # The default image also returns a nonzero command status when the CLI must
 # create the fallback socket directory.
 env XDG_STATE_HOME=
@@ -38,6 +42,16 @@ exec ls -A .local/state/afakt/run
 
 -- hello --
 hi
+-- runs --
+the shell runs
+-- lost --
+workload=$(timeout -k 5s 2m ./afakt workload create --local --image alpine:3.23) || exit
+status=0
+timeout -k 5s 1m lose-terminal ./afakt workload shell --local "$workload" || status=$?
+timeout -k 5s 1m ./afakt workload exec --local "$workload" -- \
+    sh -c 'kill -0 "$(cat shell)" && echo the shell runs' || status=$?
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
+exit "$status"
 -- empty.json --
 {"schema_version":"v1","workloads":[]}
 -- run --

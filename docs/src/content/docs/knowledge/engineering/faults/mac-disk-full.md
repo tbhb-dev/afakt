@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorageRefuses"
+    shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepExit"
@@ -33,6 +35,8 @@ x-afakt-code:
     names: [checkSpace]
   - file: internal/bootstrap/localworkload/local.go
     names: [pullFailure]
+  - file: internal/adapter/outbound/vmprovider/local/boot.go
+    names: [storage]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, scratchSize, workspaceSize]
   - file: internal/adapter/outbound/vmprovider/serve.go
