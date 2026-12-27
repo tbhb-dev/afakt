@@ -4,7 +4,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -13,11 +12,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -35,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 )
 
 // Run returns what starts the server with its resolved configuration. With a pull
@@ -75,9 +73,9 @@ func runLocked(
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
 	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
 ) error {
-	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // ReadSecret already names the setting.
 	}
 
 	store, err := connectStore(ctx, cfg)
@@ -138,8 +136,8 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	// Logs don't contain paths.
 	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
 
-	signals, ended := make(chan os.Signal, 1), make(chan struct{})
-	signal.Notify(signals, syscall.SIGQUIT) // First, because the watchdog may already ask.
+	quits, stop := signals.New().Quit() // First, because the watchdog may already ask.
+	ended := make(chan struct{})
 
 	var file *os.File
 
@@ -155,7 +153,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	go func() {
 		defer close(ended)
 
-		for range signals {
+		for range quits {
 			err := opened
 			if err == nil { // Without a file, it would collect the stacks for nothing.
 				err = stackdump.Write(file, time.Now())
@@ -175,30 +173,11 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	}()
 
 	return func() {
-		signal.Stop(signals)
-		close(signals)
+		stop()
 		<-ended
 
 		_ = file.Close()
 	}
-}
-
-func readWebhookSecret(path string) ([]byte, error) {
-	if path == "" {
-		return nil, nil
-	}
-
-	// #nosec G304 -- Operator-provided secret path.
-	secret, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
-	}
-
-	if trimmed, ok := bytes.CutSuffix(secret, []byte("\r\n")); ok {
-		return trimmed, nil
-	}
-
-	return bytes.TrimSuffix(secret, []byte("\n")), nil
 }
 
 // runServer takes no gateway from a server without a usable lock on its database.
@@ -215,11 +194,13 @@ func runServer(
 	files *serverfiles.Files,
 	pull port.ImagePuller,
 ) error {
-	srv, err := startTemporal(ctx, cfg.Addresses, cfg.Version)
+	srv, err := temporalserver.Open(
+		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
+	)
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // Open already names what failed in its message.
 	}
-	defer srv.stop()
+	defer srv.Stop()
 
 	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
 	if err != nil {
@@ -229,13 +210,16 @@ func runServer(
 	defer bus.Stop()
 
 	log = log.With("service", "server", "source", cfg.Source)
-	log = log.With("temporal", srv.address, "namespace", srv.namespace)
+	log = log.With("temporal", srv.Address(), "namespace", srv.Namespace())
 
-	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
+	checks := httpapi.Checks{}
+	checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
+	checks.Enable("postgresql", cfg.PostgresURL != "", sql.Connected)
+	checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
 	requests := new(httpapi.Requests)
 	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
-	starter := temporalserver.AgentStarter{Client: srv.conn}
+	starter := srv.AgentStarter()
 	err = serve(
 		ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull, starter,
 	)
@@ -266,21 +250,19 @@ func serve(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// Started with nohup, the server outlives its terminal.
-	if !signal.Ignored(syscall.SIGHUP) {
-		// Until stop, more such signals do nothing.
-		hangup, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
-		defer stop()
+	// Until stop, more such signals do nothing.
+	hangup, stop, heard := signals.New().Hangup(ctx)
+	defer stop()
 
+	// Started with nohup, the server outlives its terminal.
+	if heard {
 		// Once ctx has ended by itself, this changes nothing.
 		context.AfterFunc(hangup, func() { requests.Drain(cancel) })
 	}
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
-		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
-	}))
+	mux.HandleFunc("POST /webhooks/github", webhook.Handler(ctx, log, secret))
 
 	addFileChecks(ctx, checks, cfg, files)
 	httpapi.RegisterAPI(ctx, mux, checks)
@@ -365,30 +347,4 @@ func addFileChecks(
 			checks[name] = func(context.Context) bool { return files.Present(service, name) }
 		}
 	}
-}
-
-func serviceChecks(
-	cfg config.Addresses,
-	srv temporalService,
-	database postgres.Store,
-	bus nats.Bus,
-) httpapi.Checks {
-	checks := httpapi.Checks{}
-	if cfg.TemporalAddress != "" {
-		checks["temporal"] = func(ctx context.Context) bool {
-			_, err := srv.conn.CheckHealth(ctx, nil)
-
-			return err == nil
-		}
-	}
-
-	if cfg.PostgresURL != "" {
-		checks["postgresql"] = database.Connected
-	}
-
-	if cfg.NATSURL != "" {
-		checks["nats"] = bus.Connected
-	}
-
-	return checks
 }

@@ -19,8 +19,6 @@ go_library(
         "//internal/cmd/afakt-watchdog/factory",
         "//internal/cmd/afakt-watchdog/root",
         "//internal/cmdutil",
-        "//internal/driver/service",
-        "//internal/driver/service/host",
         "//internal/support/program",
         "//vendor/github.com/spf13/cobra",
     ],

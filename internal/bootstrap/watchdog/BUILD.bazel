@@ -17,6 +17,7 @@ go_library(
         "//internal/adapter/outbound/watchdogrecord",
         "//internal/app/watchdog",
         "//internal/driver/service",
+        "//internal/driver/service/host",
     ],
 )
 
@@ -25,7 +26,6 @@ go_test(
     srcs = ["watchdog_test.go"],
     deps = [
         ":watchdog",
-        "//internal/adapter/outbound/watchdogrecord",
         "//internal/driver/service",
     ],
 )
