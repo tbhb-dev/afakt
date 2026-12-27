@@ -34,7 +34,7 @@ step() { printf '==> %s\n' "$*"; }
 ref=$1
 cd /workspace
 export USER=builder HOME=/workspace/h PATH=/workspace:$PATH
-mkdir -p "$HOME" sb
+mkdir -p "$HOME"
 
 step "clone afakt ($ref)"
 mkdir afakt
@@ -69,15 +69,6 @@ step "download and verify bazelisk"
 curl -sSfL -o bazelisk "$url"
 echo "$sum  bazelisk" | sha256sum -c --quiet
 chmod +x bazelisk
-
-step "configure bazel"
-# Spread Bazel's files over both 2 GiB disks (/tmp on scratch, /workspace on
-# work), because one is too small. Bigger disks are planned in RFC-0001
-# (workload storage); remove these lines once workloads get them.
-cat >"$HOME/.bazelrc" <<'RC'
-startup --output_base=/tmp/out
-common --sandbox_base=/workspace/sb --jobs=1 --repository_cache= --repo_contents_cache=/workspace/contents
-RC
 
 step "build //cmd/afakt"
 cd afakt
