@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -103,6 +104,67 @@ func TestConsoleRestoresAfterEnd(t *testing.T) {
 		err = errors.Join(restore(), restore())
 		if err != nil || len(terminal.restored) != 1 || terminal.restored[0] != nil {
 			t.Errorf("restored with %v: %v", terminal.restored, err)
+		}
+	})
+}
+
+// lateKeys is a terminal whose only keys come once typed has a value.
+type lateKeys struct {
+	idle
+
+	typed chan struct{}
+}
+
+//nolint:ireturn // Terminal.Raw returns the console.
+func (l *lateKeys) Raw(context.Context, int) (Console, error) { return l, nil }
+
+func (l *lateKeys) Read(ctx context.Context, buffer []byte) (int, error) {
+	select {
+	case <-l.typed:
+		return copy(buffer, "late\n"), nil
+	default:
+		return l.idle.Read(ctx, buffer)
+	}
+}
+
+// deafShell is a shell that takes no input and no signal. It ends by itself with
+// status 3, but only after the failed input has canceled its context.
+type deafShell struct {
+	port.Process
+
+	canceled <-chan struct{}
+	typed    chan<- struct{}
+}
+
+func (deafShell) Stdin() io.WriteCloser              { return shut{} }
+func (deafShell) Signal(workload.Signal) error       { return io.ErrClosedPipe }
+func (deafShell) Resize(workload.TerminalSize) error { return nil }
+
+func (d deafShell) Wait() (workload.Exit, error) {
+	d.typed <- struct{}{}
+
+	<-d.canceled
+
+	return workload.Exit{Code: 3}, nil
+}
+
+// A write that fails because the shell has just ended doesn't hide the shell's status.
+func TestShellKeepsStatusAfterInputError(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		terminal := &lateKeys{restored: nil, typed: make(chan struct{}, 1)}
+		guest := copyTestGuest{Guest: nil, start: func(
+			ctx context.Context, _ workload.Command, _, _ io.Writer,
+		) (port.Process, error) {
+			return deafShell{Process: nil, canceled: ctx.Done(), typed: terminal.typed}, nil
+		}}
+		local := entering(func(context.Context) (port.Guest, error) { return guest, nil })
+
+		code, err := Shell(t.Context(), local, terminal, "", "xterm",
+			os.Stdin, io.Discard, io.Discard, nil)
+		if code != 3 || err != nil || len(terminal.restored) != 1 {
+			t.Errorf("status %d, error %v, restored %d times", code, err, len(terminal.restored))
 		}
 	})
 }

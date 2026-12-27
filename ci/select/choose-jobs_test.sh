@@ -20,7 +20,8 @@ case "$*" in
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
 *gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
-  //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go ;;
+  //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go \
+  //internal/app/workload:exec_test.go ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
@@ -79,6 +80,8 @@ change internal/adapter/outbound/gitbundle/git.go binary mac gazelle
 # Each system reports a refused connection in its own way.
 change internal/adapter/outbound/egress/dialer.go binary mac gazelle
 change internal/domain/network/network.go binary mac gazelle
+# These tests run real commands and signals, as the tests of localworkload did.
+change internal/app/workload/exec_test.go binary mac gazelle
 # One page.
 change docs/src/content/docs/page.md
 change go.mod binary mac vendor gazelle

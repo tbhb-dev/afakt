@@ -163,7 +163,8 @@ needs() {
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
-        'internal/bootstrap/watchdog/*' 'internal/domain/network/*' ||
+        'internal/bootstrap/watchdog/*' 'internal/domain/network/*' \
+        'internal/app/workload/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -175,6 +176,8 @@ needs() {
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
+        //internal/adapter/outbound/terminaltool:terminaltool_test +
+        //internal/app/workload:workload_test +
         //internal/driver/macos/vz:vz_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +

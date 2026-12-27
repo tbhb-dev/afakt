@@ -39,7 +39,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/control/control_test.go#TestControlAuthentication
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
   - id: limited-waiting
     text: The supervisor limits the number of connections that wait without a key, and the time that each one waits.

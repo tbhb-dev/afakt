@@ -6,12 +6,10 @@
 package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -28,17 +26,15 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"testing/iotest"
 	"testing/synctest"
 	"time"
 
+	"github.com/creack/pty"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -50,7 +46,11 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+const (
+	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
+	trueCommand   = "true"
+	notStarted    = "no command was started in the workload" // Written out again here.
+)
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
@@ -406,61 +406,6 @@ func TestCreateRefusesBadImage(t *testing.T) {
 	}
 }
 
-// TestLocalControlKey boots a real guest. Exec and Delete each find the live
-// supervisor again and must recover its control key from the boot record.
-func TestLocalControlKey(t *testing.T) {
-	assets := os.Getenv("AFAKT_VZ_TEST")
-	if assets == "" {
-		t.Skip("requires prepared VM assets")
-	}
-
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-	installSupervisor(t, assets)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
-
-	var (
-		workloads Workloads
-		opts      workload.LocalOptions
-	)
-
-	workloadID, err := workloads.Create(ctx, opts, nil, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	deleted := false
-
-	defer func() {
-		if !deleted {
-			_ = workloads.Delete(context.Background(), workloadID)
-		}
-	}()
-
-	key := bootKey(t, assets)
-
-	requireExec(ctx, t, workloadID)
-
-	if !bytes.Equal(key, bootKey(t, assets)) {
-		t.Fatal("finding the workload changed its control key")
-	}
-
-	err = workloads.Delete(ctx, workloadID)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	deleted = true
-
-	left, err := os.ReadDir(filepath.Join(assets, "local"))
-	if err != nil || len(left) != 0 {
-		t.Fatalf("leftover state: %v, %v", left, err)
-	}
-
-	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
-}
-
 // A command that can't be launched never started, and nobody knows a status.
 func TestRunMainNotStarted(t *testing.T) {
 	t.Parallel()
@@ -473,201 +418,6 @@ func TestRunMainNotStarted(t *testing.T) {
 		!errors.Is(err, os.ErrInvalid) {
 		t.Fatal(code, err)
 	}
-}
-
-// writes calls a function at each write, and keeps what was written.
-type writes struct {
-	bytes.Buffer
-
-	seen func()
-}
-
-func (w *writes) Write(data []byte) (int, error) {
-	defer w.seen()
-
-	return w.Buffer.Write(data) //nolint:wrapcheck // A buffer doesn't fail.
-}
-
-// TestRunMain runs main processes in real guests. The guest gets nothing from the
-// caller's environment, and a canceled run stops and removes its workload.
-func TestRunMain(t *testing.T) {
-	assets := os.Getenv("AFAKT_VZ_TEST")
-	if assets == "" {
-		t.Skip("requires prepared VM assets")
-	}
-
-	const sentinel = "synthetic-credential-sentinel"
-
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", sentinel)
-	installSupervisor(t, assets)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
-	defer cancel()
-
-	var opts workload.LocalOptions
-
-	for script, want := range map[string]int{
-		"env; echo err >&2; exit 7":        7,
-		"echo err >&2; echo up; sleep 300": app.UnknownStatus, // Canceled at its first output.
-	} {
-		run, stop := context.WithCancel(ctx)
-		defer stop()
-
-		var stderr bytes.Buffer
-
-		canceled := want == app.UnknownStatus
-		stdout := &writes{Buffer: bytes.Buffer{}, seen: func() {
-			if canceled {
-				stop()
-			}
-		}}
-		began := time.Now()
-		workloadID, code, err := (Workloads{}).RunMain(
-			run, opts, []string{"sh", "-c", script}, stdout, &stderr,
-		)
-		_, gone := (Workloads{}).View(ctx, workloadID)
-
-		if code != want || errors.Is(err, context.Canceled) != canceled ||
-			(err == nil) == canceled || !errors.Is(gone, os.ErrNotExist) ||
-			strings.Contains(stdout.String(), sentinel) || stderr.String() != "err\n" {
-			t.Fatalf("%q: %d, %v, %v, %q, %q",
-				script, code, err, gone, stdout.String(), stderr.String())
-		}
-
-		t.Log(script, workloadID, code, time.Since(began).Round(time.Millisecond))
-	}
-}
-
-// TestPinnedImage boots the VM image that this build is pinned to, from an empty
-// home folder like that of a new user.
-func TestPinnedImage(t *testing.T) {
-	assets := os.Getenv("AFAKT_VZ_TEST")
-	if assets == "" {
-		t.Skip("requires a signed supervisor and the network")
-	}
-
-	installSupervisor(t, assets)
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("AFAKT_STORAGE_ASSETS", "")
-
-	file := filepath.Join(t.TempDir(), "config.toml")
-	t.Setenv("AFAKT_CONFIG", file)
-
-	err := os.WriteFile(file, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
-	defer cancel()
-
-	var (
-		workloads      Workloads
-		run            workload.LocalRun
-		stdout, stderr bytes.Buffer
-	)
-
-	defer func() {
-		// Run names the workload first, also when it fails later.
-		workloadID, _, _ := strings.Cut(stderr.String(), "\n")
-
-		err := workloads.Delete(context.Background(), workloadID)
-		if err != nil {
-			t.Errorf("delete %q: %v", workloadID, err)
-		}
-	}()
-
-	run.Command = strings.Fields("echo booted")
-
-	code, err := workloads.Run(ctx, run, nil, &stdout, &stderr)
-	if err != nil || code != 0 || stdout.String() != "booted\n" {
-		t.Fatalf("run: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
-	}
-
-	view, err := workloads.View(ctx, strings.TrimSpace(stderr.String()))
-	if err != nil ||
-		!strings.HasPrefix(view.VMImage, "ghcr.io/tbhb-dev/afakt-vm-base-arm64@sha256:") {
-		t.Fatalf("view: %+v, %v", view, err)
-	}
-
-	t.Log("booted", view.VMImage)
-}
-
-func requireExec(ctx context.Context, t *testing.T, workloadID string) {
-	t.Helper()
-
-	var stdout, stderr bytes.Buffer
-
-	// The workspace belongs to the user that runs commands.
-	command := []string{"sh", "-c", "touch /workspace/mine && echo found"}
-
-	code, err := (Workloads{}).Exec(ctx, workloadID, command, nil, &stdout, &stderr)
-	if err != nil || code != 0 || stdout.String() != "found\n" {
-		t.Fatalf("exec: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())
-	}
-}
-
-// The lifecycle runs the supervisor that sits beside the current executable.
-func installSupervisor(t *testing.T, assets string) {
-	t.Helper()
-
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	//nolint:gosec // Signed supervisor from the operator's test assets.
-	binary, err := os.ReadFile(filepath.Join(assets, "afakt-workload"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	path := filepath.Join(filepath.Dir(exe), "afakt-workload")
-
-	//nolint:gosec // The supervisor must be executable.
-	err = os.WriteFile(path, binary, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = os.Remove(path) })
-}
-
-func bootKey(t *testing.T, assets string) []byte {
-	t.Helper()
-
-	records, err := filepath.Glob(filepath.Join(assets, "local", "*", "spec"))
-	if err != nil || records == nil || len(records) != 1 {
-		t.Errorf("expected one boot record: %v, %v", records, err)
-
-		return nil
-	}
-
-	//nolint:gosec // The record is inside the test asset directory.
-	info, err := os.Stat(records[0])
-	if err != nil || info == nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("boot record is not private: %v, %v", info, err)
-
-		return nil
-	}
-
-	//nolint:gosec // The record is inside the test asset directory.
-	data, err := os.ReadFile(records[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var record struct {
-		Key []byte `json:"key"`
-	}
-
-	err = json.Unmarshal(data, &record)
-	if err != nil || len(record.Key) != 32 {
-		t.Fatalf("boot record has no control key: %d, %v", len(record.Key), err)
-	}
-
-	return record.Key
 }
 
 // A folder without a lock is a lost workload, unless it has an exit record: then
@@ -804,153 +554,6 @@ func heldFolder(t *testing.T, mode int) (string, func()) {
 	}
 
 	return dir, func() { _ = unix.Flock(int(lock.Fd()), unix.LOCK_UN) }
-}
-
-// started is a main process on this computer. The test plays the start in the guest.
-type started struct {
-	port.Process
-
-	start func() error
-}
-
-func (s started) Follow(context.Context, *workload.TerminalSize, io.Writer, io.Writer) error {
-	return s.start()
-}
-
-func (started) Remove(context.Context) error { return nil }
-func (started) Close() error                 { return nil }
-
-// wait sees a main process without a terminal to its end.
-func wait(
-	proc port.Process, start func() error, stdin io.Reader, signals <-chan os.Signal,
-) (int, error) {
-	var opts workload.LocalRun
-
-	code, err := app.Attend(context.Background(), started{Process: proc, start: start},
-		terminaltool.Terminal{}, "", opts, stdin, io.Discard, io.Discard, signals)
-
-	return code, errors.Join(err)
-}
-
-// Safety: an interrupt that arrives as the guest answers the start is neither
-// lost nor passed on twice.
-func TestWaitAsGuestAnswers(t *testing.T) {
-	t.Parallel()
-
-	guest := newExecGuest(t)
-	reader, writer := io.Pipe()
-	signals := make(chan os.Signal, 1)
-
-	var command workload.Command
-
-	command.Args = shellArgs(`trap "exit 3" INT; echo; while :; do sleep 0.05; done`)
-
-	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
-
-	defer func() { _ = proc.Signal(workload.Kill) }()
-
-	code, err := wait(proc, func() error {
-		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
-
-		signals <- os.Interrupt
-
-		return nil
-	}, nil, signals)
-	if err != nil || code != 3 || <-guest.sent != workload.Interrupt || len(guest.sent) != 0 {
-		t.Fatal(code, err)
-	}
-}
-
-// The first signal reaches a main process, and the second stops the wait, also if
-// the guest never answers the start.
-func TestWait(t *testing.T) {
-	t.Parallel()
-
-	guest := newExecGuest(t)
-	reader, writer := io.Pipe()
-	signals := make(chan os.Signal, 2)
-
-	go func() {
-		lines := bufio.NewReader(reader)
-		for range 2 {
-			_, _ = lines.ReadString('\n')
-
-			signals <- os.Interrupt
-		}
-
-		_, _ = io.Copy(io.Discard, lines)
-	}()
-
-	var command workload.Command
-
-	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
-
-	proc := mustProc(guest.Start(t.Context(), command, writer, io.Discard))
-
-	defer func() { _ = proc.Signal(workload.Kill) }()
-
-	_, err := wait(proc, func() error {
-		<-t.Context().Done()
-
-		return nil
-	}, nil, signals)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-}
-
-//nolint:ireturn // Guest.Start returns port.Process.
-func mustProc(proc port.Process, err error) port.Process {
-	if err != nil || proc == nil {
-		panic(err)
-	}
-
-	return proc
-}
-
-// TestRunInput checks -i alone when a pipe closes before start, and on read error.
-func TestRunInput(t *testing.T) {
-	t.Parallel()
-
-	pipeR, pipeW, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = pipeR.Close() })
-
-	_, _ = io.WriteString(pipeW, "hello\n")
-	_ = pipeW.Close()
-
-	inR, inW := io.Pipe()
-	//nolint:exhaustruct_v5 // Test double sets only used fields.
-	proc := shellProcess{stdin: inW, wait: func() (workload.Exit, error) {
-		data, readErr := io.ReadAll(inR)
-		if readErr != nil || string(data) != "hello\n" {
-			return workload.Exit{Code: 0}, fmt.Errorf("got %q: %w", data, readErr)
-		}
-
-		return workload.Exit{Code: 0}, nil
-	}}
-
-	code, err := wait(proc, func() error { return nil }, pipeR, nil)
-	if err != nil || code != 0 {
-		t.Fatalf("code %d, err %v", code, err)
-	}
-
-	guest := newExecGuest(t)
-	//nolint:exhaustruct_v5 // Only Args is needed.
-	sleeping := mustProc(guest.Start(
-		t.Context(), workload.Command{Args: []string{"sleep", "30"}}, io.Discard, io.Discard,
-	))
-
-	_, err = wait(
-		sleeping, func() error { return nil }, iotest.ErrReader(io.ErrUnexpectedEOF), nil,
-	)
-	if err == nil || !strings.Contains(err.Error(), "read standard input") ||
-		<-guest.sent != workload.Kill {
-		t.Fatalf("read error: %v", err)
-	}
 }
 
 // shortFolder is for a socket: t.TempDir is too long for its address under Bazel.
@@ -1326,7 +929,12 @@ func TestRunInterruptedBoot(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("AFAKT_CONFIG", config)
 
-	_, terminal := openShellPTY(t)
+	master, terminal, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _, _ = master.Close(), terminal.Close() }()
 
 	before, err := term.GetState(int(terminal.Fd()))
 	if errors.Join(err, unix.Mkfifo(config, 0o600)) != nil {
@@ -1335,7 +943,7 @@ func TestRunInterruptedBoot(t *testing.T) {
 
 	var opts workload.LocalRun
 
-	opts.Command, opts.Streams = []string{"sh"}, workload.Streams{Input: true, Terminal: xterm}
+	opts.Command, opts.Streams = []string{"sh"}, workload.Streams{Input: true, Terminal: "xterm"}
 	ctx, cancel := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
 
@@ -1362,254 +970,45 @@ func TestRunInterruptedBoot(t *testing.T) {
 	}
 }
 
-// standIn is a main process that a test plays.
-type standIn struct {
-	shellProcess
-
-	follow  func(*workload.TerminalSize, io.Writer) error
-	signals chan workload.Signal
-}
-
-func (p standIn) Follow(_ context.Context, size *workload.TerminalSize, out, _ io.Writer) error {
-	return p.follow(size, out)
-}
-
-func (standIn) Remove(context.Context) error { return nil }
-func (standIn) Close() error                 { return nil }
-
-func (p standIn) Signal(sig workload.Signal) error {
-	p.signals <- sig
-
-	return nil
-}
-
-// newStandIn is a main process that starts at once. raw gets a value once the
-// terminal is in raw mode, because only then does a size follow.
-func newStandIn() (standIn, chan struct{}, *io.PipeReader) {
-	reader, writer := io.Pipe()
-	raw := make(chan struct{}, 1)
-	proc := standIn{
-		Process: nil, stdin: writer, wait: nil, killable: false,
-		resize: func(workload.TerminalSize) error {
-			select {
-			case raw <- struct{}{}:
-			default:
-			}
-
-			return nil
-		},
-		follow:  func(*workload.TerminalSize, io.Writer) error { return nil },
-		signals: make(chan workload.Signal, 8),
-	}
-
-	return proc, raw, reader
-}
-
-// Keys, the leave keys of shell among them, output, the first size and the exit
-// status pass between the terminal and the program.
-func TestRunTerminal(t *testing.T) {
+func TestStartImageDigest(t *testing.T) {
 	t.Parallel()
 
-	master, slave := openShellPTY(t)
-	proc, raw, input := newStandIn()
+	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
 
-	before, err := term.GetState(int(slave.Fd()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	var prov vmprovider.Provider
 
-	proc.follow = func(size *workload.TerminalSize, _ io.Writer) error {
-		if size == nil || *size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
-			t.Errorf("the program starts with the size %v", size)
-		}
+	prov.Assets = t.TempDir()
+	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
+		got = spec.ImageRef
 
 		return nil
 	}
+	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{trueCommand}, capture)
 
-	var out strings.Builder
-
-	proc.wait = func() (workload.Exit, error) {
-		<-raw
-		checkRaw(t, int(slave.Fd()), before)
-
-		const keys = plainP + plainQ + "\x03\x04\x1aexit 3\r"
-
-		typeKeys(t, master, keys)
-
-		got := make([]byte, len(keys))
-		_, err := io.ReadFull(input, got)
-
-		if err != nil || string(got) != keys {
-			t.Errorf("the program got %q: %v", got, err)
-		}
-
-		_, _ = io.WriteString(&out, "hi\r\n")
-
-		return workload.Exit{Code: 3}, nil
-	}
-
-	code, err := attend(t.Context(), proc, slave, &out, io.Discard, nil)
-	if code != 3 || err != nil || out.String() != "hi\r\n" {
-		t.Fatalf("status %d, error %v, output %q", code, err, out.String())
+	if err != nil || got != ref {
+		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }
 
-// checkMode fails the test if the terminal's mode isn't the one from before.
-func checkMode(t *testing.T, terminal *os.File, before *term.State) {
-	t.Helper()
+// A command that can't get to the guest ends a create with a repository before it
+// makes a folder or reads the repository.
+func TestCreateWithRepositoryRefusesCommand(t *testing.T) {
+	assets := filepath.Join(t.TempDir(), "assets")
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
-	now, err := term.GetState(int(terminal.Fd()))
-	if err != nil || !reflect.DeepEqual(before, now) {
-		t.Errorf("the terminal's mode changed: %v", err)
+	var (
+		opts   workload.LocalOptions
+		stderr bytes.Buffer
+	)
+
+	opts.Repository = filepath.Join(assets, "missing")
+
+	workloadID, err := (Workloads{}).
+		Create(t.Context(), opts, []string{"\xff"}, &stderr)
+	_, statErr := os.Stat(assets)
+
+	if workloadID != "" || !errors.Is(err, os.ErrInvalid) || stderr.Len() != 0 ||
+		!errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("got %q, %v, %q, and the folder: %v", workloadID, err, &stderr, statErr)
 	}
-}
-
-// However run returns, the terminal has its old mode again.
-//
-//nolint:cyclop,funlen,gocognit,goconst // Each way that run ends.
-func TestRunRestoresTerminal(t *testing.T) {
-	t.Parallel()
-
-	for _, scenario := range []string{
-		"failed start", "lost workload", "slow start", "second signal", "panic", "terminal gone",
-	} {
-		t.Run(scenario, func(t *testing.T) {
-			t.Parallel()
-
-			master, slave := openShellPTY(t)
-
-			before, err := term.GetState(int(slave.Fd()))
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			proc, raw, _ := newStandIn()
-			signals := make(chan os.Signal, 2)
-			stuck := make(chan struct{})
-
-			defer close(stuck)
-
-			proc.wait = func() (workload.Exit, error) {
-				<-raw
-				checkRaw(t, int(slave.Fd()), before)
-
-				switch scenario {
-				case "lost workload":
-					return workload.Exit{Code: 0}, io.ErrUnexpectedEOF
-				case "panic":
-					panic(scenario)
-				case "second signal":
-					signals <- syscall.SIGTERM
-
-					signals <- syscall.SIGTERM
-				case "terminal gone":
-					_ = master.Close()
-				}
-
-				<-stuck
-
-				return workload.Exit{Code: 0}, nil
-			}
-
-			switch scenario {
-			case "second signal": // A size that waits for the program must not hold up run.
-				proc.resize = func(workload.TerminalSize) error {
-					raw <- struct{}{}
-
-					<-stuck
-
-					return nil
-				}
-			case "failed start":
-				proc.follow = func(*workload.TerminalSize, io.Writer) error { return io.ErrUnexpectedEOF }
-			case "slow start": // Ctrl-C twice while the guest starts the program.
-				proc.follow = func(*workload.TerminalSize, io.Writer) error {
-					checkMode(t, slave, before)
-
-					signals <- os.Interrupt
-
-					signals <- os.Interrupt
-
-					<-stuck
-
-					return nil
-				}
-			}
-
-			var recovered any
-
-			func() {
-				defer func() { recovered = recover() }()
-
-				_, err = attend(t.Context(), proc, slave, io.Discard, io.Discard, signals)
-			}()
-
-			panics := scenario == "panic"
-			if panics != (recovered != nil) || !panics && err == nil {
-				t.Fatalf("error %v, panic %v", err, recovered)
-			}
-
-			// The supervisor hangs up a program whose terminal is gone. run doesn't kill it.
-			if scenario != "terminal gone" {
-				checkMode(t, slave, before)
-			} else if !strings.HasPrefix(err.Error(), stoppedWaiting) || len(proc.signals) != 0 {
-				t.Fatalf("error %v, %d signals", err, len(proc.signals))
-			}
-		})
-	}
-}
-
-// The program ends up with the window's last size, however many changes come
-// before and after it runs. The real terminal and signals rule out a synctest bubble.
-func TestRunSizes(t *testing.T) {
-	t.Parallel()
-
-	_, slave := openShellPTY(t)
-	window := new(resizing)
-	window.slave = slave
-
-	rapid.Check(t, func(run *rapid.T) {
-		changes := rapid.SliceOfN(rapid.Make[workload.TerminalSize]().Filter(
-			func(size workload.TerminalSize) bool { return size.Rows > 0 && size.Columns > 0 },
-		), 1, 5)
-		early, late := changes.Draw(run, "during the start"), changes.Draw(run, "while it runs")
-		sent := make(chan workload.TerminalSize, 64)
-		proc, _, _ := newStandIn()
-		last := late[len(late)-1]
-		change := func(sizes []workload.TerminalSize) {
-			for _, next := range sizes {
-				_ = window.change(next) // A size that isn't set never arrives.
-			}
-		}
-		proc.resize = func(got workload.TerminalSize) error {
-			sent <- got
-
-			return nil
-		}
-		proc.follow = func(*workload.TerminalSize, io.Writer) error {
-			change(early)
-
-			return nil
-		}
-		proc.wait = func() (workload.Exit, error) {
-			change(late)
-
-			var got workload.TerminalSize
-
-			for limit := time.After(time.Second); got != last; {
-				select {
-				case got = <-sent:
-				case <-limit:
-					return workload.Exit{Code: 0}, fmt.Errorf("%w: got %v", errSize, got)
-				}
-			}
-
-			return workload.Exit{Code: 0}, nil
-		}
-
-		_, err := attend(t.Context(), proc, slave, io.Discard, io.Discard, nil)
-		if err != nil {
-			run.Fatal(err)
-		}
-	})
 }

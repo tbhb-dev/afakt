@@ -55,7 +55,6 @@ internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linu
 internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
-internal/bootstrap/localworkload/shell_test.go: local workloads run on macOS and Linux
 internal/bootstrap/server/socket_unix.go: opens the server's private socket
 internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
 internal/bootstrap/server/socket_windows.go: opens the server's private socket

@@ -78,8 +78,10 @@ jobs:
             //internal/adapter/outbound/imagedisk:imagedisk_test \
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
+            //internal/adapter/outbound/terminaltool:terminaltool_test \
             //internal/adapter/outbound/vmimage:vmimage_test \
             //internal/adapter/outbound/vmprovider:vmprovider_test \
+            //internal/app/workload:workload_test \
             //internal/bootstrap/localworkload:localworkload_test \
             //internal/support/cliprompt:cliprompt_test \
             //internal/support/process:process_test //internal/support/program:program_test \
