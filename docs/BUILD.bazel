@@ -147,10 +147,10 @@ SITE = glob(
 astro_build(
     name = "dist",
     srcs = SITE,
-    # The site has 180 MB, which takes CI minutes to send to the remote cache.
-    # Meanwhile, every test that ends waits, because Bazel sends a test's result
-    # before the test counts as done. The disk cache still keeps the site. As a
-    # tag, this would reach the steps that copy the sources, and conflict there.
+    # Bazel would send all files of the site, about 3,500, to the remote cache after
+    # each build, also those that the cache has. Tests that end meanwhile wait to
+    # send their results. The disk cache still keeps the site. As a tag, this would
+    # also mark the steps that copy the sources, and conflict there.
     execution_requirements = {"no-remote-cache-upload": ""},
     node_modules = ":node_modules",
     visibility = ["//design/agent-use:__pkg__"],
