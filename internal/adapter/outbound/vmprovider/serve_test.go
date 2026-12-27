@@ -49,7 +49,7 @@ func TestMachineChecksScratch(t *testing.T) {
 	}
 
 	for _, argument := range []string{
-		" afakt.scratch.blank=1 ", " afakt.packs=fuse ",
+		" afakt.scratch.blank=1 ", " afakt.packs=none ",
 		fmt.Sprintf(" afakt.scratch=%d ", scratchSize), fmt.Sprintf(" afakt.work=%d ", workspaceSize),
 	} {
 		if !strings.Contains(spec.CommandLine, argument) {
