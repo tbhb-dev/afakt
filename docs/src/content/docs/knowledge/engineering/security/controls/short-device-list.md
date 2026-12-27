@@ -6,10 +6,10 @@ sidebar:
 description: "The virtual machine has four disks and two other devices for sockets and random numbers. Linux adds a serial port for output only."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsjfmsavzp2ssb61qrj
 x-afakt-label: C2
-x-afakt-tested: none
+x-afakt-tested: partial
 x-afakt-relations:
   satisfies:
     - ../guarantees/no-private-networks.md
@@ -30,7 +30,12 @@ x-afakt-values:
     code: "consoleLimit = 1 << 20"
 x-afakt-requirements:
   - id: no-other-device
-    text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. On Linux the only extra device is a serial port for output.
+    text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers.
+    evidence:
+      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestTrial
+        shows: real-guest
+  - id: serial-port-only
+    text: On Linux the only extra device is a serial port for output.
     evidence: []
 ---
 
@@ -38,7 +43,7 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | No |
+| [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
 
 ## How it works
 
@@ -52,11 +57,12 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 | What must be true | Tests |
 | --- | --- |
-| On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. On Linux the only extra device is a serial port for output. | None |
+| On macOS the virtual machine has only four disks plus a socket device and a source of random numbers. | `TestTrial` |
+| On Linux the only extra device is a serial port for output. | None |
 
 ## Limits
 
-- CI doesn't check the device list. `TestTrial` reads it from a real guest, but expects three disks. CI doesn't run that test.
+- The guest can still interact with all six attached devices. `TestTrial` checks the devices listed in `/sys/bus/virtio/devices`. Platform devices outside that bus are beyond the test's scope.
 
 ## Source files
 

@@ -16,6 +16,7 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -338,9 +339,9 @@ func newResource(workspace string) workload.Resource {
 // modelMessage is a message with its claims, and the second in which it was
 // written or last claimed.
 type modelMessage struct {
-	port.OutboxMessage
+	workload.OutboxMessage
 
-	claims    []port.OutboxClaim
+	claims    []workload.OutboxClaim
 	touched   int
 	published bool
 }
@@ -379,7 +380,7 @@ func (m *outboxModel) write(run *rapid.T) {
 		message.Subject = "*"
 	}
 
-	change := func(writes port.OutboxTx) error {
+	change := func(writes records.OutboxTx) error {
 		expect(run, "insert the change", writes.InsertWorkload(run.Context(), record), nil)
 
 		if fault == "change" {
@@ -432,7 +433,7 @@ func (m *outboxModel) claim(run *rapid.T) {
 
 func (m *outboxModel) finish(run *rapid.T) {
 	message := *pick(run, "message", m.messages)
-	claim, want := *pickRead(run, message.claims), port.ErrOutboxClaimLost
+	claim, want := *pickRead(run, message.claims), workload.ErrOutboxClaimLost
 
 	if !message.published && message.held(m.clock) && claim == *last(message.claims) {
 		want, message.published = nil, true

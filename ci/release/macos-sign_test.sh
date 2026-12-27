@@ -126,6 +126,34 @@ refused "${unsigned[@]}"
 selfmade AAAAAAAAAA
 refused "${unsigned[@]}" team
 
+# Stand-ins for codesign, whose first MISSING calls fail with SAID, and for sleep.
+mkdir "$dir/away"
+cat >"$dir/away/codesign" <<'EOF2'
+#!/bin/sh
+echo call >>"$HOME/calls"
+if [ "$(wc -l <"$HOME/calls")" -le "$MISSING" ]; then echo "$SAID" >&2; exit 1; fi
+EOF2
+printf '#!/bin/sh\n' >"$dir/away/sleep"
+chmod +x "$dir/away/codesign" "$dir/away/sleep"
+# attempts MISSING SAID CALLS: sign calls codesign CALLS times. Sets out and code.
+attempts() {
+  rm -f "$HOME/calls"
+  code=0
+  out=$(PATH=$dir/away:$PATH MISSING=$1 SAID=$2 APPLE_CERTIFICATE=$p12 APPLE_CERTIFICATE_PASSWORD=test \
+    bash "$script" sign "$dir" 2>&1) || code=$?
+  calls=$(wc -l <"$HOME/calls")
+  [[ $calls -eq $3 ]] || fail "expected $3 calls of codesign" "$out"
+}
+away="Apple's timestamp server didn't answer"
+for said in 'afakt: A timestamp was expected but was not found.' 'afakt: The timestamp service is not available.'; do
+  attempts 1 "$said" $((${#programs[@]} + 1))
+  [[ $code -eq 0 ]] || fail 'one missing timestamp ended the script' "$out"
+  attempts 99 "$said" 4
+  [[ $code -ne 0 && $out == *"$away"* ]] || fail 'no timestamp at all' "$out"
+done
+attempts 1 'afakt: resource fork, Finder information, or similar detritus not allowed' 1
+[[ $code -ne 0 && $out != *"$away"* ]] || fail 'another error' "$out"
+
 # A whole release, with a stand-in for notarytool that answers STATUS and exits
 # with CODE. Only an accepted submission gets as far as the checks.
 mkdir "$dir/bin"

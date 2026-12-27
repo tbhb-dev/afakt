@@ -11,6 +11,8 @@ cli=${5:?afakt command-line tool}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
 # helper from a path below that one, with the `go` on PATH.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=images/vm-base/run-tests.sh disable=SC1091
+source "$root/images/vm-base/run-tests.sh"
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
 volume=$dir/volume
@@ -318,27 +320,14 @@ cleaned
 detach
 rm -f "$dir/full.sparseimage"
 
-# Run the named tests of one binary from its package directory, with $assets.
-run() {
-  local package=$1 binary=$2 pattern
-  shift 2
-  names+=("$@")
-  pattern=$(
-    IFS='|'
-    echo "$*"
-  )
-  (cd "$root/$package" && AFAKT_VZ_TEST=$assets exec "$binary" -test.v \
-    -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
-  wait "$!" || status=$?
-}
-
-names=()
 assets=$dir
 df -k "$dir"
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage TestRunMain
+# TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
+# TestTerminateFence can't fetch its image: #1933.
+run internal/bootstrap/worker/boottest "$dir/worker_test" except TestShutdownWhileWriting \
+  TestEmptyInput TestTerminateFence
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except
+
 # Both tests need the guest program of this commit, which confirms a save and the
 # end of an input, so they boot its image. The two runs are for the first test:
 # one workload ends on TERM, and the other one ignores it.
@@ -347,20 +336,5 @@ mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
-# Show the log ahead of the verdicts below, and keep cleanup from repeating it.
-cat "$dir/test.log"
-mv "$dir/test.log" "$dir/done.log"
-
-# `go test` exits 0 after a skip, or when a name matches no test.
-if grep -q -e '--- SKIP:' "$dir/done.log"; then
-  echo 'a supervisor test was skipped' >&2
-  status=1
-fi
-for name in "${names[@]}"; do
-  if ! grep -q -e "^--- PASS: $name " "$dir/done.log"; then
-    echo "$name did not pass" >&2
-    status=1
-  fi
-done
+run internal/bootstrap/worker/boottest "$dir/worker_test" only TestShutdownWhileWriting TestEmptyInput
 ((status == 0))

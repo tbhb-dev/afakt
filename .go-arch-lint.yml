@@ -42,6 +42,7 @@ components:
   workload_e2e: {in: test/e2e/workload}
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
+  layers_test: {in: test/layers}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
@@ -383,6 +384,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [driver_process_host, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   bundle_e2e:
     mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]
@@ -397,7 +399,7 @@ deps:
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
-  domain_port: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_workload]}
+  domain_port: {mayDependOn: [domain_port, domain_secret, domain_workload]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -463,7 +465,8 @@ deps:
   out_postgres: {mayDependOn: [domain_port, out_records, out_postgres, out_storetest], canUse: [pgx]}
   out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
   out_storetest:
-    mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload, s_idbytes]
+    mayDependOn: [app_llmprofiles, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
+                  out_records, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -18,12 +19,12 @@ import (
 )
 
 type profileStore interface {
-	port.LLMProfileStore
+	llmprofiles.Store
 	port.SecretStore
 }
 
 // LLMProfiles checks profiles, their secrets and competing writers.
-func LLMProfiles(t *testing.T, store profileStore, writer port.LLMProfileStore) {
+func LLMProfiles(t *testing.T, store profileStore, writer llmprofiles.Store) {
 	t.Helper()
 
 	ctx, now := t.Context(), time.Now()
@@ -115,7 +116,7 @@ func profileSecret(t *testing.T, store port.SecretStore, name string) secret.Sec
 
 // checkProfile reads by Ref and by ID, and returns what both found.
 func checkProfile(
-	t *testing.T, store port.LLMProfileStore, want llmprofile.Profile, held secret.Secret,
+	t *testing.T, store llmprofiles.Store, want llmprofile.Profile, held secret.Secret,
 ) llmprofile.Profile {
 	t.Helper()
 
@@ -143,7 +144,7 @@ func checkProfile(
 }
 
 // checkNoProfile expects nothing for an unknown Ref or ID, or in another project.
-func checkNoProfile(t *testing.T, store port.LLMProfileStore, known llmprofile.Profile) {
+func checkNoProfile(t *testing.T, store llmprofiles.Store, known llmprofile.Profile) {
 	t.Helper()
 
 	var unknownRef, unknownID, ref, identifier llmprofile.Lookup
@@ -171,7 +172,7 @@ func checkNoProfile(t *testing.T, store port.LLMProfileStore, known llmprofile.P
 	}
 }
 
-func checkProfileList(t *testing.T, store port.LLMProfileStore, secretID string, want ...string) {
+func checkProfileList(t *testing.T, store llmprofiles.Store, secretID string, want ...string) {
 	t.Helper()
 
 	records, err := store.ListLLMProfiles(t.Context(), defaultProject, secretID)
@@ -191,7 +192,7 @@ func checkProfileList(t *testing.T, store port.LLMProfileStore, secretID string,
 // checkProfileProviders expects the schema to allow exactly the domain's providers,
 // and a read by Ref to return the profile of the provider that it names.
 func checkProfileProviders(
-	t *testing.T, store port.LLMProfileStore, profile llmprofile.Profile, held secret.Secret,
+	t *testing.T, store llmprofiles.Store, profile llmprofile.Profile, held secret.Secret,
 ) {
 	t.Helper()
 
@@ -216,7 +217,7 @@ func checkProfileProviders(
 }
 
 // checkProfileIDs expects each method to refuse text that isn't an ID.
-func checkProfileIDs(t *testing.T, store port.LLMProfileStore, known llmprofile.Profile) {
+func checkProfileIDs(t *testing.T, store llmprofiles.Store, known llmprofile.Profile) {
 	t.Helper()
 
 	const text = "bad"
