@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
-    names: [LockServer]
+    names: [Acquire, lockServer]
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect]
   - file: internal/adapter/outbound/temporalserver/running.go
