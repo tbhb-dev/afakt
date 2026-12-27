@@ -489,10 +489,10 @@ deps:
   out_postgres:
     mayDependOn: [domain_ownership, domain_port, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
+  out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid]}
   out_storetest:
     mayDependOn: [app_llmprofiles, app_secrets, domain_llmprofile, domain_ownership, domain_port, domain_secret,
-                  domain_typeid, domain_workload, out_records, s_idbytes]
+                  domain_typeid, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}

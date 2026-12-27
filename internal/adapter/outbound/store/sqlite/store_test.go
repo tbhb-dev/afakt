@@ -28,8 +28,6 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
-	storetest.Workloads(t, store, openStore(t, path), database, false)
-	storetest.Outbox(t, store, openStore(t, path), database, false)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
@@ -47,7 +45,7 @@ func TestProperties(t *testing.T) {
 		"store.db",
 	) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	database := storetest.OpenSQL(t, "sqlite", path)
-	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database)
 }
 
 //nolint:ireturn // The contract takes the port.

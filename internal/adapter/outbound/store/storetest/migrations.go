@@ -15,6 +15,8 @@ import (
 
 const latestMigration = 18
 
+const defaultProject = "project_01kc000000e008000000000001"
+
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(
 	`^[a-z: ]+: migrate database: 0006_create_workload_execs\.up\.sql: [A-Za-z: ]+` +
@@ -91,10 +93,22 @@ func Connected(t *testing.T, store connection) {
 	}
 }
 
-func execute(t *testing.T, database *sql.DB, statement string, values ...any) {
+// OpenSQL opens a test fixture connection and registers its cleanup.
+func OpenSQL(t *testing.T, driver, path string) *sql.DB {
 	t.Helper()
 
-	_, err := database.ExecContext(t.Context(), statement, values...)
+	database, err := sql.Open(driver, path)
+	must(t, err)
+
+	t.Cleanup(func() { must(t, database.Close()) })
+
+	return database
+}
+
+func execute(t *testing.T, database *sql.DB, statement string) {
+	t.Helper()
+
+	_, err := database.ExecContext(t.Context(), statement)
 	must(t, err)
 }
 
