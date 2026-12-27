@@ -18,6 +18,13 @@ go_deadcode_test(
     ],
 )
 
+# A known dead function may stay.
+go_deadcode_test(
+    name = "known_test",
+    srcs = [FIXTURE + "/deadapp"],
+    known = "known.txt",
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 
@@ -35,8 +42,41 @@ go_deadcode_test(
     tags = PROOF_TAGS,
 )
 
+# No program imports the package dead, and a test alone doesn't keep OnlyTests.
+go_deadcode_test(
+    name = "proof_unused_package",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/dead",
+        FIXTURE + "/lib:lib_test",
+    ],
+    tags = PROOF_TAGS,
+    test = False,
+)
+
+# Nothing in this program is dead, so the entry is out of date.
+go_deadcode_test(
+    name = "proof_stale_entry",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/lib:lib_test",
+    ],
+    known = "known.txt",
+    tags = PROOF_TAGS,
+)
+
+go_deadcode_test(
+    name = "proof_no_reason",
+    srcs = [FIXTURE + "/deadapp"],
+    known = "known_without_reason.txt",
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
     "proof_dead_function": "tests/deadcode/fixture/dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
+    "proof_no_reason": "dead.go Dead: give a reason above it in the list",
+    "proof_stale_entry": "dead.go Dead: take it off the list",
+    "proof_unused_package": "dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
     "proof_without_tests": "unreachable func: OnlyTests",
 }
 
