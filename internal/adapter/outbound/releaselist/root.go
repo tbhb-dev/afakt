@@ -27,7 +27,7 @@ const rootLife = 400 * day
 var errRoles = errors.New("the online roles need one key, and the root role another")
 
 // ParseKey reads one Ed25519 private key in a PKCS #8 PEM block.
-func ParseKey(text string) (ed25519.PrivateKey, bool) {
+func (Signer) ParseKey(text string) (ed25519.PrivateKey, bool) {
 	block, rest := pem.Decode([]byte(text))
 	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
 		return nil, false
@@ -40,7 +40,7 @@ func ParseKey(text string) (ed25519.PrivateKey, bool) {
 }
 
 // CreateRoot writes the first root file of a list to path.
-func CreateRoot(path string, rootKey, online ed25519.PrivateKey, now time.Time) error {
+func (s Signer) CreateRoot(path string, rootKey, online ed25519.PrivateKey) error {
 	root := metadata.Root()
 
 	var failed error
@@ -57,14 +57,14 @@ func CreateRoot(path string, rootKey, online ed25519.PrivateKey, now time.Time) 
 		return fmt.Errorf("make root: %w", failed)
 	}
 
-	return seal(path, root, rootKey, nil, now)
+	return seal(path, root, rootKey, nil, s.Now())
 }
 
 // RenewRoot reads the current root file, which may have expired, writes the
 // next version beside it, and returns that file's path. The next version has
 // the same keys, unless online isn't nil: then that is its only online key.
-func RenewRoot(
-	current string, rootKey, online ed25519.PrivateKey, now time.Time,
+func (s Signer) RenewRoot(
+	current string, rootKey, online ed25519.PrivateKey,
 ) (string, error) {
 	data, readErr := os.ReadFile(filepath.Clean(current))
 	previous, previousErr := trustedmetadata.New(data)
@@ -87,7 +87,7 @@ func RenewRoot(
 	next.Signed.Version++
 	path := filepath.Join(filepath.Dir(current), fmt.Sprintf("%d.root.json", next.Signed.Version))
 
-	return path, seal(path, next, rootKey, previous, now)
+	return path, seal(path, next, rootKey, previous, s.Now())
 }
 
 // replaceOnline makes key the one key of every online role of root.

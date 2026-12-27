@@ -230,7 +230,6 @@ filegroup(
     ],
     visibility = [
         "//internal/adapter/outbound/kbcue:__pkg__",
-        "//internal/bootstrap/kb:__pkg__",
         "//internal/cmd/af/kb/generate-id:__pkg__",
     ],
 )

@@ -185,12 +185,12 @@ func TestUnreadable(t *testing.T) {
 			}), nil
 		}
 		set := ruleSet(t, map[kblint.Name]kblint.Check{
-			"page.unreadable": kblint.SchemaCheck{},
-			pageCheck:         kblint.PageCheck(emitProblem),
+			unreadable: kblint.SchemaCheck{},
+			pageCheck:  kblint.PageCheck(emitProblem),
 		})
 
 		report := run(t, set, request)
-		if len(report.Findings) != 2 || report.Findings[0].Rule != "page.unreadable" ||
+		if len(report.Findings) != 2 || report.Findings[0].Rule != unreadable ||
 			report.Findings[0].Page != "bad.md" || report.Findings[0].Message != message ||
 			report.Findings[1].Page != "good.md" {
 			t.Fatalf("report = %+v", report)

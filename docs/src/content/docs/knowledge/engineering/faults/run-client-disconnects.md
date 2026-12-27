@@ -21,9 +21,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestClientLeavesStart"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestWait"
+  - test: "internal/app/workload/wait_test.go#TestWait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestRunRestoresTerminal"
+  - test: "internal/adapter/outbound/terminaltool/attend_test.go#TestRunRestoresTerminal"
     shows: stand-in
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/main.go
