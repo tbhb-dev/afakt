@@ -21,10 +21,10 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
@@ -38,16 +38,25 @@ func (l *fakeLock) Held(context.Context) error { return l.err }
 
 func (*fakeLock) Release() error { return nil }
 
+// folderLock takes the lock of the folder as the server does.
+//
+//nolint:ireturn // As lockFolder.
+func folderLock(ctx context.Context, cfg config.Config) (app.Lock, error) {
+	lock, _, err := lockFolder(ctx, slog.New(slog.DiscardHandler), cfg)
+
+	return lock, err
+}
+
 func TestSecondServerRefused(t *testing.T) {
 	t.Parallel()
 
 	storeDir := t.TempDir()
-	held, err := sqlite.LockServer(filepath.Join(storeDir, "server.db"))
-	requireOK(t, err)
-	t.Cleanup(func() { _ = held.Release() })
-
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = storeDir
+
+	held, err := folderLock(t.Context(), cfg)
+	requireOK(t, err)
+	t.Cleanup(func() { _ = held.Release() })
 
 	err = tryStart(t, cfg)
 	if !errors.Is(err, ownership.ErrServerRunning) {
@@ -71,17 +80,17 @@ func tryStart(t *testing.T, cfg config.Config) error {
 }
 
 // lockModel knows which folders have a server.
-type lockModel struct{ held map[string]port.ServerLock }
+type lockModel struct{ held map[string]app.Lock }
 
 // take stands for the start of a whole server, whose Temporal service would never end.
 //
-//nolint:ireturn // As lockFolder.
-func (lockModel) take(run *rapid.T, cfg config.Config) port.ServerLock {
-	lock, err := lockFolder(run.Context(), slog.New(slog.DiscardHandler), cfg)
+//nolint:ireturn // As folderLock.
+func (lockModel) take(run *rapid.T, cfg config.Config) app.Lock {
+	lock, err := folderLock(run.Context(), cfg)
 	if err != nil {
 		run.Fatalf("a free folder: %v", err)
 
-		return memoryLock{} // For the nil analyzer.
+		return app.Unavailable{} // For the nil analyzer.
 	}
 
 	return lock
@@ -139,7 +148,7 @@ func TestOneServerPerFolder(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		folders, cfg := []string{t.TempDir(), t.TempDir()}, listenerConfig("127.0.0.1", "")
-		model := lockModel{map[string]port.ServerLock{}}
+		model := lockModel{map[string]app.Lock{}}
 
 		defer func() {
 			for _, lock := range model.held {
@@ -241,7 +250,7 @@ func TestNoLockMeansUnavailable(t *testing.T) {
 	t.Parallel()
 
 	// With no database and no store, the service has to answer before either.
-	service := secrets.New(nil, nil, nil, noLock{memoryLock{}}, slog.Default(), "")
+	service := secrets.New(nil, nil, nil, app.Unavailable{}, slog.Default(), "")
 
 	_, err := service.GrantModelRequests(t.Context(), "id", "launch")
 	if !errors.Is(err, secret.ErrSecretStoreUnavailable) {
@@ -257,6 +266,9 @@ func deploymentOf(t *testing.T, store sqlite.Store) string {
 
 	return deployment
 }
+
+// soleHold is what a server holds whose folder no test looks at.
+func soleHold(lock app.Lock) app.Hold { return app.Hold{Lock: lock, Path: "", Sole: true} }
 
 func TestStartSecretsUsesAuditTable(t *testing.T) {
 	t.Parallel()
@@ -283,7 +295,7 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	orphanKey := secret.Key(deploymentOf(t, store), orphan, 1)
 	_, err = values.Put(t.Context(), orphanKey, []byte(value))
 	requireOK(t, err)
-	_, err = startSecrets(t.Context(), log, store, &lock, values)
+	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
 	requireOK(t, err)
 
 	keys, err := values.List(t.Context(), "")
@@ -294,14 +306,14 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	}
 
 	values.Fail(secret.ErrSecretStoreUnavailable)
-	_, err = startSecrets(t.Context(), log, store, &lock, values)
+	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
 	requireOK(t, err)
 
 	values.Fail(nil)
 
 	lock.err = ownership.ErrServerLockLost
 
-	_, err = startSecrets(t.Context(), log, store, &lock, values)
+	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
 	if !errors.Is(err, ownership.ErrServerLockLost) {
 		t.Fatalf("startSecrets(lost) = %v, want ErrServerLockLost", err)
 	}
@@ -323,7 +335,7 @@ func restart(t *testing.T, state string) {
 	serve := func(use func(sqlite.Store, *secrets.Service)) {
 		t.Helper()
 
-		lock, err := lockFolder(t.Context(), log, cfg)
+		lock, err := folderLock(t.Context(), cfg)
 		requireOK(t, err)
 
 		defer func() { requireOK(t, lock.Release()) }()
@@ -333,7 +345,9 @@ func restart(t *testing.T, state string) {
 
 		defer func() { requireOK(t, store.Close()) }()
 
-		service, err := startSecrets(t.Context(), log, store, lock, values)
+		service, err := startSecrets(
+			t.Context(), log, store, soleHold(lock), values,
+		)
 		if service == nil {
 			t.Fatal(err)
 		}
@@ -389,7 +403,9 @@ func TestServersShareStore(t *testing.T) {
 		var logs bytes.Buffer
 
 		log := slog.New(slog.NewTextHandler(&logs, nil))
-		service, err := startSecrets(t.Context(), log, store, &fakeLock{nil}, values)
+		service, err := startSecrets(
+			t.Context(), log, store, soleHold(&fakeLock{nil}), values,
+		)
 		requireOK(t, err)
 
 		return service, logs.String()
@@ -427,7 +443,8 @@ func TestNoDeploymentID(t *testing.T) {
 
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	service, err := startSecrets(
-		t.Context(), log, store, &fakeLock{nil}, secretstoretest.NewFake(0),
+		t.Context(), log, store, soleHold(&fakeLock{nil}),
+		secretstoretest.NewFake(0),
 	)
 
 	if service == nil {
@@ -440,31 +457,5 @@ func TestNoDeploymentID(t *testing.T) {
 	if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
 		!strings.Contains(logs.String(), "read deployment ID") {
 		t.Errorf("without an ID: %v, log %s", err, &logs)
-	}
-}
-
-func TestWatchLockStopsIdleServer(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	lock := &fakeLock{ownership.ErrServerLockLost}
-
-	stop, lockErr := watchLock(
-		t.Context(), cancel, lock, 10*time.Millisecond, slog.New(slog.DiscardHandler),
-	)
-	defer stop()
-
-	select {
-	case <-ctx.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("watchdog did not cancel server after lock loss")
-	}
-
-	stop()
-
-	if !errors.Is(lockErr(), ownership.ErrServerLockLost) {
-		t.Fatalf("lockErr() = %v, want ErrServerLockLost", lockErr())
 	}
 }

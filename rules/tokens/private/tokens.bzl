@@ -379,9 +379,10 @@ def tokens_css(
 def tokens_values(name, resolver, srcs, json = "values.json", mjs = "values.mjs", mode_modifier = "mode", **kwargs):
     """Exports resolved CSS values by token ID, in light and dark.
 
-    Colors use sRGB hex. Typography values are objects with CSS strings
-    as fields. Other modifiers use their default contexts. Without a
-    mode modifier, both exports have the same values.
+    The tokens keep the order of the source files. Colors use sRGB hex.
+    Typography values are objects with CSS strings as fields. Other
+    modifiers use their default contexts. Without a mode modifier, both
+    exports have the same values.
 
     Args:
         name: Target name.

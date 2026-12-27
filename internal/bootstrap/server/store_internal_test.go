@@ -11,8 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
 
 var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
@@ -34,7 +32,7 @@ func TestStoreFolder(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = "relative"
 
-	_, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	_, _, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
 	if !errors.Is(err, os.ErrInvalid) {
 		t.Errorf("lock of a relative folder: %v", err)
 	}
@@ -65,7 +63,7 @@ func TestPermissionWarning(t *testing.T) {
 
 	// The second start has nothing to change.
 	for range 2 {
-		lock, err := lockFolder(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
+		lock, _, err := lockFolder(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
 		requireOK(t, err)
 
 		if lock != nil {
@@ -81,36 +79,37 @@ func TestPermissionWarning(t *testing.T) {
 	}
 }
 
-// A server checks its database file, and the file of its lock only if it has one.
-func TestDatabaseFilesWithoutLock(t *testing.T) {
+func TestDatabaseFiles(t *testing.T) {
 	t.Parallel()
 
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = stateFolder(t)
+	for _, lost := range []string{"server.db", "server.db.lock"} {
+		cfg := listenerConfig("127.0.0.1", "")
+		cfg.Folders.Store = stateFolder(t)
 
-	store, err := openStore(t.Context(), cfg.Folders.Store)
-	requireOK(t, err)
+		held, lockFile, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
+		if err != nil || held == nil {
+			t.Fatalf("lock %v, %v", held, err)
 
-	defer func() { requireOK(t, store.Close()) }()
-
-	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
-	requireOK(t, err)
-
-	defer func() { requireOK(t, held.Release()) }()
-
-	withLock, err := databaseFiles(nil, cfg, held)
-	requireOK(t, err)
-
-	without, err := databaseFiles(nil, cfg, noLock{memoryLock{}})
-	requireOK(t, err)
-
-	check := func(place string, wantWith bool) {
-		if withLock.Present(t.Context()) != wantWith || !without.Present(t.Context()) {
-			t.Errorf("%s: want %t with a lock, and true without", place, wantWith)
+			return
 		}
-	}
 
-	check("all files there", true)
-	requireOK(t, os.Remove(filepath.Join(cfg.Folders.Store, "server.db.lock")))
-	check("no lock file", false)
+		store, err := openStore(t.Context(), cfg.Folders.Store)
+		requireOK(t, err)
+
+		files, err := databaseFiles(nil, cfg, lockFile)
+		if err != nil || files == nil {
+			t.Fatalf("files %v, %v", files, err)
+
+			return
+		}
+
+		before := files.Present(t.Context())
+		requireOK(t, os.Remove(filepath.Join(cfg.Folders.Store, lost)))
+
+		if after := files.Present(t.Context()); !before || after {
+			t.Errorf("with all files %t, without %s %t: want true and false", before, lost, after)
+		}
+
+		requireOK(t, errors.Join(store.Close(), held.Release()))
+	}
 }

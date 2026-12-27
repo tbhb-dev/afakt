@@ -141,7 +141,7 @@ func TestPackArgument(t *testing.T) {
 	resources.Docker = true
 
 	docker := packArgument(resources)
-	if plain != " afakt.packs=fuse" || docker != " afakt.packs=fuse,docker" {
+	if plain != " afakt.packs=none" || docker != " afakt.packs=docker" {
 		t.Fatalf("%q, with Docker %q", plain, docker)
 	}
 }
