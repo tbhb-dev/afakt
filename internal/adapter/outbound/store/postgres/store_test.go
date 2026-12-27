@@ -94,8 +94,6 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
-	storetest.Workloads(t, store, store, database, true)
-	storetest.Outbox(t, store, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
@@ -108,7 +106,7 @@ func TestProperties(t *testing.T) {
 
 	path := emptySchema(t) + " synchronous_commit=off"
 	database := storetest.OpenSQL(t, "pgx", path)
-	storetest.Properties(t, openStore(t, path), openStore(t, path), database, true)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database)
 }
 
 func TestMigrations(t *testing.T) {

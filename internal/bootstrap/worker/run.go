@@ -46,7 +46,8 @@ type workerDeps struct {
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	var workloads localworkload.Workloads
 
-	here := local.Host{Folders: config.LocalFolders}
+	// The worker only waits with it, so it needs nothing for a start.
+	here := local.Host{Folders: config.LocalFolders, Progress: nil, Free: nil}
 
 	err := app.ReadyWorker(ctx, host.Driver{}.Platform(), log.Info, cfg.WorkerName, here.Wait)
 	if err != nil {

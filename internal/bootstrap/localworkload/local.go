@@ -29,17 +29,14 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 const (
@@ -53,30 +50,12 @@ type Workloads struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional
 }
 
-// prepare makes the folders and the disks that a new workload needs.
-func prepare(local vmprovider.Provider) error {
-	err := local.CheckControlPath()
-	if err != nil {
-		return errors.Join(err)
+func newHost(telemetry *faults.Telemetry) local.Host {
+	return local.Host{
+		Folders:  config.LocalFolders,
+		Progress: terminaltool.Progress, Free: diskspace.Free, Telemetry: telemetry,
 	}
-
-	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
-		// An assets folder of the operator's own has no log folder beside it.
-		if folder == "" {
-			continue
-		}
-
-		// A folder that was already there may be open to others.
-		err = host.New().MakePrivate(folder)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
-
-func newHost() local.Host { return local.Host{Folders: config.LocalFolders} }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process. Repository copy messages go to stderr.
@@ -91,9 +70,9 @@ func (w Workloads) Create(
 		ctx,
 		opts,
 		command,
-		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
-			local.Telemetry = w.Telemetry
-			_, err := local.Launch(ctx, spec)
+		w.Telemetry,
+		func(boot app.Boot, start app.Start) error {
+			_, err := boot.Launch(ctx, start)
 
 			return errors.Join(err)
 		},
@@ -111,7 +90,7 @@ func (w Workloads) Run(
 	defer ignore()
 
 	var (
-		attached   *vmprovider.Attached
+		attached   app.Attached
 		workloadID string
 	)
 
@@ -120,21 +99,20 @@ func (w Workloads) Run(
 	launching, stop, _ := signals.New().Hangup(ctx)
 	defer stop()
 
-	_, err := create(launching, opts.Options, opts.Command,
-		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
-			workloadID = spec.Labels[workloadLabel]
-			spec.Streams = opts.Streams
+	_, err := create(launching, opts.Options, opts.Command, w.Telemetry,
+		func(boot app.Boot, start app.Start) error {
+			workloadID = start.Spec.Labels[workloadLabel]
+			start.Spec.Streams, start.Remove = opts.Streams, opts.Remove
 
 			// The ID must be out before anything can take the terminal away.
 			if !opts.Remove {
-				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
+				_, err := fmt.Fprintln(stderr, workloadID)
 				if err != nil {
 					return errors.Join(err)
 				}
 			}
 
-			local.Telemetry = w.Telemetry
-			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: opts.Remove})
+			launched, err := boot.Run(launching, start)
 			attached = launched
 
 			return errors.Join(err)
@@ -172,16 +150,16 @@ func (w Workloads) RunMain(
 	ctx context.Context, opts workload.LocalOptions, command []string, stdout, stderr io.Writer,
 ) (string, int, error) {
 	var (
-		attached   *vmprovider.Attached
+		attached   app.Attached
 		workloadID string
 	)
 
-	_, err := create(ctx, opts, command,
+	_, err := create(ctx, opts, command, w.Telemetry,
 		//coverage:ignore Only a real hypervisor runs a VM, as TestRunMain does.
-		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
-			workloadID = spec.Labels[workloadLabel]
-			local.Telemetry = w.Telemetry
-			launched, err := local.Run(ctx, spec, vmprovider.AgentClient(opts.Worker))
+		func(boot app.Boot, start app.Start) error {
+			workloadID = start.Spec.Labels[workloadLabel]
+			start.Remove, start.Worker = true, opts.Worker
+			launched, err := boot.Run(ctx, start)
 			attached = launched
 
 			return errors.Join(err)
@@ -197,71 +175,63 @@ func (w Workloads) RunMain(
 
 // create prepares a new workload that runs command, and launch boots it.
 func create(ctx context.Context, opts workload.LocalOptions, command []string,
-	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+	telemetry *faults.Telemetry, launch func(app.Boot, app.Start) error,
 ) (string, error) {
 	err := app.CheckCommand(command)
 	if err != nil {
 		return "", errors.Join(err)
 	}
 
-	local, err := newHost().Open(ctx)
+	boot, link, err := newHost(telemetry).Open(ctx)
 	if err != nil {
 		return "", errors.Join(err)
 	}
 
-	local.Progress = terminaltool.Progress()
-
 	if opts.LLMProfile != "" {
-		err = llmlink.Probe{Validate: config.CheckModelSocket}.Check(ctx, local.Link)
+		err = llmlink.Probe{Validate: config.CheckModelSocket}.Check(ctx, link)
 		if err != nil {
 			return "", errors.Join(err)
 		}
-
-		local.Profile = opts.LLMProfile
 	}
 
-	local.Binary, err = program.Find("afakt-workload")
+	disk, err := boot.Prepare(ctx)
 	if err != nil {
 		return "", errors.Join(err)
 	}
 
-	err = prepare(local)
+	err = checkSpace(disk.Free)
 	if err != nil {
 		return "", err
 	}
 
-	err = checkSpace(local.State, diskspace.Free)
-	if err != nil {
-		return "", err
-	}
-
-	return start(local, opts, command, launch)
+	return start(ctx, boot, disk.Template, opts, command, launch)
 }
 
-// start gives the new workload an ID and launches it.
-func start(local vmprovider.Provider, opts workload.LocalOptions, command []string,
-	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+// start gives the new workload an ID and launches it. Its workspace is a copy of
+// template.
+func start(ctx context.Context, boot app.Boot, template string, opts workload.LocalOptions,
+	command []string, launch func(app.Boot, app.Start) error,
 ) (string, error) {
-	ref, err := resolveImage(opts.Image, local.Assets)
+	ref, err := boot.Resolve(ctx, opts.Image)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	workloadID := rand.Text()
 
-	var spec workload.WorkloadSpec
+	var start app.Start
 
-	spec.Labels = map[string]string{workloadLabel: workloadID}
-	spec.ImageRef = ref
-	spec.Command = command
-	spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
+	start.Profile = opts.LLMProfile
+	start.Spec.Labels = map[string]string{workloadLabel: workloadID}
+	start.Spec.ImageRef = ref
+	start.Spec.Command = command
+	start.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
 
-	err = app.DeletionAdvice(workloadID, launch(local, spec))
+	err = app.DeletionAdvice(workloadID, launch(boot, start))
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: if the log doesn't say why, "+
-			"the image may lack a tool, or check %s: %w",
-			filepath.Join(local.Assets, "workspace.ext4"), err)
+			"the image may lack a tool, or check %s: %w", template, err)
 	}
 
 	if err != nil {
@@ -271,36 +241,16 @@ func start(local vmprovider.Provider, opts workload.LocalOptions, command []stri
 	return workloadID, nil
 }
 
-func resolveImage(image, assets string) (string, error) {
-	if image != "" {
-		ref, err := vmprovider.NormalizeImage(image)
-
-		return ref, errors.Join(err)
-	}
-
-	// A prepared offline fixture contains the digest of its Alpine image.
-	data, err := os.ReadFile(filepath.Join(assets, "digest")) //nolint:gosec // Operator assets dir.
-	if err == nil {
-		return "alpine@" + strings.TrimSpace(string(data)), nil
-	}
-
-	if errors.Is(err, os.ErrNotExist) {
-		return "alpine", nil
-	}
-
-	return "", errors.Join(err)
-}
-
 // View describes one local workload.
 func (Workloads) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
-	view, err := newHost().View(ctx, workloadID)
+	view, err := newHost(nil).View(ctx, workloadID)
 
 	return view, errors.Join(err)
 }
 
 // List describes the local workloads, newest first.
 func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
-	found, err := newHost().List(ctx)
+	found, err := newHost(nil).List(ctx)
 
 	return found, errors.Join(err)
 }
@@ -316,7 +266,7 @@ func (Workloads) Exec(
 	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
-	code, err := app.Exec(ctx, newHost(), workloadID, args,
+	code, err := app.Exec(ctx, newHost(nil), workloadID, args,
 		stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
@@ -329,7 +279,7 @@ func (Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
-	code, err := app.Shell(ctx, newHost(), terminaltool.Terminal{},
+	code, err := app.Shell(ctx, newHost(nil), terminaltool.Terminal{},
 		workloadID, terminalType, stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
@@ -338,7 +288,7 @@ func (Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	return errors.Join(newHost().Delete(ctx, workloadID))
+	return errors.Join(newHost(nil).Delete(ctx, workloadID))
 }
 
 func (w Workloads) createWithRepository(
@@ -366,15 +316,14 @@ func (t repositoryTarget) Launch(
 ) (string, port.Guest, error) {
 	var guest port.Guest
 
-	workloadID, err := create(ctx, t.opts, t.command,
-		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+	workloadID, err := create(ctx, t.opts, t.command, t.workloads.Telemetry,
+		func(boot app.Boot, start app.Start) error {
 			err := before()
 			if err != nil {
 				return err
 			}
 
-			local.Telemetry = t.workloads.Telemetry
-			guest, err = local.Launch(ctx, spec)
+			guest, err = boot.Launch(ctx, start)
 
 			return errors.Join(err)
 		})

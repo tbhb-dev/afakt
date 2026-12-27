@@ -524,13 +524,13 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **The transition table in `internal/domain/workload/state.go`** has the states of this page, except `quarantined`. It still lets a launch claim an `idle` workload and return it to `idle`, and has no way from `exited` to `provisioning`.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The `workloads` table already allows the states of this page, except `quarantined`, but no code writes to it.
 - **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.
 
 ## Open questions
 
 - **Does an ended workload start again under the same ID, on all its disks?** Recommendation: yes, as described. `exec` after the end then only takes a `start`, and `/tmp` and installed packages are still there. The other choice is to end the workload for good and continue the workspace in a new one. That's one way less to continue, but it loses those files, and a local workload has no workspace resource to continue with.
-- **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes, together with the change to the code. `exec` still needs `--allow-busy` during a launch.
+- **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes. `exec` still needs `--allow-busy` during a launch.
 - **When does an agent's program end that waits for the next message?** The workload keeps its memory until then. Recommendation: after 5 minutes, as with the auto-suspend delay. The price is a boot before the next answer. Nobody has measured how often people come back later than that.
 - **Which way does the next launch of an agent take?** Recommendation: start the same workload again while it's there. After that, create a new workload, as in [Launches](#launches). A new workload each time would be simpler, and would pack and unpack the disks for each message that comes a little late.
 - **Which command deletes a workspace?** Recommendation: `afakt workspace delete`, which refuses while a launch runs. For a workload that still exists, `delete --discard` does both.

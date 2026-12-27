@@ -453,6 +453,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/egress:repo_files",
     "//internal/adapter/outbound/gitbundle:repo_files",
     "//internal/adapter/outbound/imagecache:repo_files",
+    "//internal/adapter/outbound/llmlink:repo_files",
     "//internal/adapter/outbound/llmupstream:repo_files",
     "//internal/adapter/outbound/registryhttp:repo_files",
     "//internal/adapter/outbound/releasebundle:repo_files",

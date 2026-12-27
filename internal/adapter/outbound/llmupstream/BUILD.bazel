@@ -27,6 +27,7 @@ go_test(
         "client_test.go",
         "forward_test.go",
         "provider_test.go",
+        "wire_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [

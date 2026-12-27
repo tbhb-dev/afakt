@@ -14,19 +14,15 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
@@ -43,8 +39,6 @@ const (
 	socketName = "link.sock"
 	unixSocket = "unix"
 )
-
-var errUnknown = errors.New("the system can't say")
 
 type connKey struct{}
 
@@ -69,16 +63,6 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 	t.Cleanup(func() { _ = errors.Join(listener.Close(), os.RemoveAll(dir)) })
 
 	return listener, path
-}
-
-// leaveSocket makes a socket at path that nobody listens on.
-func leaveSocket(t *testing.T, path string) {
-	t.Helper()
-
-	left, err := net.ListenUnix(unixSocket, &net.UnixAddr{Name: path, Net: unixSocket})
-	requireOK(t, err)
-	left.SetUnlinkOnClose(false)
-	requireOK(t, left.Close())
 }
 
 // serve runs a fake server that answers with the workload, the profile and the
@@ -180,8 +164,10 @@ func TestModelProxy(t *testing.T) {
 
 	path := serve(t)
 	folder := filepath.Dir(path)
-	proxy, certificate, err := newModelProxy(slog.New(slog.NewTextHandler(&logs, nil)),
-		"workload-1", "claude-code:try", path)
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	proxy, certificate, err := llmproxy.Open(
+		llmlink.NewLocal(log, path, "workload-1", "claude-code:try"),
+	)
 	requireOK(t, err)
 
 	ask := agent(t, proxy, certificate)
@@ -203,203 +189,11 @@ func TestModelProxy(t *testing.T) {
 	requireOK(t, os.Chmod(folder, 0o700)) //nolint:gosec // A folder needs the search bit.
 	check("/two", answer+"/two HTTP/1.1")
 
-	if strings.Count(logs.String(), errFolder.Error()+"\"\n") != 1 ||
+	const reason = "the folder of link.sock isn't this user's own with mode 0700"
+	if strings.Count(logs.String(), reason+"\"\n") != 1 ||
 		strings.Count(logs.String(), "\n") != 1 {
-		t.Errorf("got the log %q, want one line with %q", &logs, errFolder)
+		t.Errorf("got the log %q, want one line with %q", &logs, reason)
 	}
-}
-
-// The proxy refuses each of these before it sends a byte, and changes nothing.
-func TestRefusedSockets(t *testing.T) {
-	t.Parallel()
-
-	if errNoSocket.Error() != "link.sock or its folder is missing" {
-		t.Fatalf("errNoSocket = %q", errNoSocket)
-	}
-
-	for name, test := range map[string]struct {
-		path   string
-		change func(socket *serverSocket)
-		reason error
-	}{
-		"no folder":          {"none/link.sock", nil, errNoSocket},
-		"link to the folder": {"folder/link.sock", nil, errFolder},
-		"open folder": {socketName, func(socket *serverSocket) {
-			_ = os.Chmod(filepath.Dir(socket.path), 0o755) //nolint:gosec // The proxy has to refuse it.
-		}, errFolder},
-		"no socket":          {"none", nil, errNoSocket},
-		"file":               {"file", nil, errSocket},
-		"link to the socket": {"link", nil, errSocket},
-		"another owner":      {socketName, func(socket *serverSocket) { socket.uid++ }, errSocket},
-		"no server":          {"left", nil, errNoAnswer},
-		"another user's server": {socketName, func(socket *serverSocket) {
-			socket.peerUID = func(uintptr) (int, error) { return socket.uid + 1, nil }
-		}, errPeer},
-		"unknown user's server": {socketName, func(socket *serverSocket) {
-			socket.peerUID = func(uintptr) (int, error) { return socket.uid, errUnknown }
-		}, errPeer},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			listener, link := listen(t)
-			folder := filepath.Dir(link)
-
-			leaveSocket(t, folder+"/left")
-			requireOK(t, errors.Join(os.Symlink(folder, folder+"/folder"),
-				os.Symlink(link, folder+"/link"), os.WriteFile(folder+"/file", nil, 0o600)))
-
-			var logs bytes.Buffer
-
-			log := slog.New(slog.NewTextHandler(&logs, nil))
-			socket := newServerSocket(log, filepath.Join(folder, test.path))
-
-			if test.change != nil {
-				test.change(socket)
-			}
-
-			requireRefusal(t, socket, listener)
-
-			if !strings.Contains(logs.String(), test.reason.Error()) ||
-				strings.Contains(logs.String(), folder) {
-				t.Errorf("got the log %q, want %q without the path", &logs, test.reason)
-			}
-		})
-	}
-}
-
-// A dial that the guest cancels says nothing about the server. The log then still
-// has each new reason of the other dials, and none twice in a row.
-func TestCanceledDials(t *testing.T) {
-	t.Parallel()
-
-	path := serve(t)
-	leaveSocket(t, path+".left")
-
-	reasons := map[string]error{path: nil, path + ".none": errNoSocket, path + ".left": errNoAnswer}
-
-	rapid.Check(t, func(run *rapid.T) {
-		var (
-			logs bytes.Buffer
-			last error
-		)
-
-		socket := newServerSocket(slog.New(slog.NewTextHandler(&logs, nil)), path)
-
-		for range rapid.IntRange(1, 8).Draw(run, "dials") {
-			socket.path = rapid.SampledFrom(slices.Sorted(maps.Keys(reasons))).Draw(run, "path")
-			canceled := rapid.Bool().Draw(run, "canceled")
-			want, line := reasons[socket.path], ""
-
-			switch {
-			case canceled:
-				want = context.Canceled
-			case want != nil && !errors.Is(want, last):
-				line = want.Error()
-
-				fallthrough
-			default:
-				last = want
-			}
-
-			logs.Reset()
-
-			err := dialOnce(t.Context(), socket, canceled)
-			if !errors.Is(err, want) || !strings.Contains(logs.String(), line) ||
-				(line == "") != (logs.Len() == 0) {
-				run.Fatalf("got %v and the log %q, want %v and %q", err, &logs, want, line)
-			}
-		}
-	})
-}
-
-// dialOnce dials with a context that may have ended, and returns the error. If it
-// connects, it waits until the server has taken the connection. Otherwise a slow
-// server's queue fills up, and the system refuses the next dial.
-func dialOnce(ctx context.Context, socket *serverSocket, canceled bool) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	if canceled {
-		cancel()
-	}
-
-	conn, err := socket.dial(ctx)
-	if err != nil {
-		return err
-	}
-
-	// The server closes its end after this one, and only once it has accepted it.
-	if half, ok := conn.(*net.UnixConn); ok {
-		_ = half.CloseWrite() // Fails only if the server has closed already.
-	}
-
-	_, err = io.Copy(io.Discard, conn)
-
-	return errors.Join(err, conn.Close())
-}
-
-// requireRefusal wants the proxy to refuse a request without a byte to the server
-// behind listener.
-func requireRefusal(t *testing.T, socket *serverSocket, listener net.Listener) {
-	t.Helper()
-
-	received := make(chan int, 1)
-
-	go func() {
-		defer close(received)
-
-		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
-			// A proxy that sends something would wait for an answer.
-			_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-			sent, _ := io.ReadAll(conn)
-			_ = conn.Close()
-
-			received <- len(sent)
-		}
-	}()
-
-	before := mode(filepath.Dir(socket.path))
-	proxy, certificate, err := socket.proxy("workload-1", "claude-code:try")
-	requireOK(t, err)
-
-	if got := agent(t, proxy, certificate)("/"); got != refused {
-		t.Errorf("got %q, want %q", got, refused)
-	}
-
-	if after := mode(filepath.Dir(socket.path)); after != before {
-		t.Errorf("the folder was %q and is %q", before, after)
-	}
-
-	// This connection comes after any that the proxy made, and sends one byte.
-	conn, err := new(net.Dialer).DialContext(t.Context(), unixSocket, listener.Addr().String())
-	if conn == nil {
-		t.Fatal(err)
-
-		return // For the nil analyzer.
-	}
-
-	_, err = conn.Write([]byte{0})
-	requireOK(t, errors.Join(err, conn.Close()))
-
-	total := <-received
-	for total == 0 {
-		total += <-received
-	}
-
-	if total != 1 {
-		t.Errorf("the server got %d bytes of the request", total)
-	}
-}
-
-// mode returns the mode of the file at path, or "" if there's none.
-func mode(path string) string {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return ""
-	}
-
-	return info.Mode().String()
 }
 
 // TestFrozenUpload uses a real clock because a writer holding the HTTP/2
@@ -416,7 +210,7 @@ func TestFrozenUpload(t *testing.T) {
 		return
 	}
 
-	link := modelLink(func(context.Context) (net.Conn, error) {
+	link := llmlink.New(func(context.Context) (net.Conn, error) {
 		client, peer := net.Pipe()
 
 		t.Cleanup(func() { _ = peer.Close() })
@@ -425,7 +219,7 @@ func TestFrozenUpload(t *testing.T) {
 		go func() { _, _ = io.CopyN(io.Discard, peer, 8<<10) }()
 
 		return client, nil
-	}, "workload", "claude-code:one", faults.LogReporter{Log: log})
+	}, "workload", "claude-code:one", llmlink.Timeout(faults.LogReporter{Log: log}))
 
 	const streams = 16
 

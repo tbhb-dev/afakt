@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "workload",
-    srcs = [
-        "models.go",
-        "workload.go",
-    ],
+    srcs = ["workload.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/workload",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -21,15 +18,8 @@ go_library(
         "//internal/adapter/outbound/vmprovider",
         "//internal/adapter/supervisor",
         "//internal/app/supervisor",
-        "//internal/domain/llmprofile",
-        "//internal/domain/network",
-        "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/hypervisor",
         "//internal/driver/hypervisor/host",
-        "//internal/driver/sockets",
-        "//internal/driver/sockets/host",
-        "//internal/support/faults",
     ],
 )
 

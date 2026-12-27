@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
@@ -26,26 +28,32 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 type Host struct {
 	// Folders resolves the folders for local workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
+	// Progress returns where a person sees the progress of a start, or nil if nobody does.
+	Progress func() io.Writer
+	// Free returns the free bytes of the disk that holds folder.
+	Free func(folder string) (uint64, error)
+	// Telemetry records the calls of image fetches. Nil records nothing.
+	Telemetry *faults.Telemetry //exhaustruct:optional
 }
 
-// Open returns the provider of the workloads in the folders of this moment.
-func (h Host) Open(ctx context.Context) (vmprovider.Provider, error) {
-	var provider vmprovider.Provider
-
-	paths, err := h.Folders(ctx)
+// Open returns what boots a new workload, and the path of the server's socket for
+// model requests.
+//
+//nolint:ireturn // Its caller wants the interface.
+func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
+	provider, err := h.open(ctx)
 	if err != nil {
-		return provider, errors.Join(err)
+		return nil, "", err
 	}
 
-	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.State, paths.Logs
-	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
+	provider.Progress, provider.Telemetry = h.Progress(), h.Telemetry
 
-	return provider, nil
+	return &boot{provider: provider, free: h.Free}, provider.Link, nil
 }
 
 // Wait waits for the last supervisor of this named worker.
 func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) error {
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return err
 	}
@@ -60,7 +68,7 @@ func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) e
 func (h Host) Enter(
 	ctx context.Context, workloadID string, wait time.Duration,
 ) (port.Guest, error) {
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +101,7 @@ func (h Host) Enter(
 
 // Exited returns the status of the workload's main process, if that has ended.
 func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) {
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return 0, false, err
 	}
@@ -107,7 +115,7 @@ func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) 
 func (h Host) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
 	var view workload.LocalView
 
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return view, err
 	}
@@ -122,7 +130,7 @@ func (h Host) View(ctx context.Context, workloadID string) (workload.LocalView, 
 
 // List describes the local workloads, newest first.
 func (h Host) List(ctx context.Context) ([]workload.Local, error) {
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +146,7 @@ func (h Host) List(ctx context.Context) ([]workload.Local, error) {
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (h Host) Delete(ctx context.Context, workloadID string) error {
-	provider, err := h.Open(ctx)
+	provider, err := h.open(ctx)
 	if err != nil {
 		return err
 	}
@@ -169,6 +177,21 @@ func (h Host) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	return errors.Join(app.DeletionAdvice(workloadID, err))
+}
+
+// open returns the provider of the workloads in the folders of this moment.
+func (h Host) open(ctx context.Context) (vmprovider.Provider, error) {
+	var provider vmprovider.Provider
+
+	paths, err := h.Folders(ctx)
+	if err != nil {
+		return provider, errors.Join(err)
+	}
+
+	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.State, paths.Logs
+	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
+
+	return provider, nil
 }
 
 // find returns the guest of a workload whose supervisor runs.

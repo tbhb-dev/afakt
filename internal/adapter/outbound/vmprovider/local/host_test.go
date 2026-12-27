@@ -43,14 +43,15 @@ func newHost(t *testing.T, workloadID string) (local.Host, string) {
 	t.Cleanup(func() { _ = os.RemoveAll(state) })
 
 	var (
+		here     local.Host
 		paths    folders.Folders
 		provider vmprovider.Provider
 	)
 
 	paths.State, provider.State = state, state
-	find := func(context.Context) (folders.Folders, error) { return paths, nil }
+	here.Folders = func(context.Context) (folders.Folders, error) { return paths, nil }
 
-	return local.Host{Folders: find}, provider.Folder(workloadID)
+	return here, provider.Folder(workloadID)
 }
 
 // A command for a workload that isn't there names it, and leaves nothing behind.
