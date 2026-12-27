@@ -24,19 +24,20 @@ go_library(
 # The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
 go_test(
     name = "worker_test",
-    srcs = ["worker_test.go"],
+    srcs = [
+        "export_test.go",
+        "worker_test.go",
+    ],
+    embed = [":worker"],
     tags = ["no-remote-cache-upload"],
     deps = [
-        ":worker",
         "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vmprovider",
-        "//internal/adapter/outbound/vmprovider/local",
+        "//internal/bootstrap/localworkload",
         "//internal/config",
         "//internal/domain/agentrun",
         "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/files/host",
-        "//internal/driver/folders",
-        "//internal/workflow/activities",
     ],
 )

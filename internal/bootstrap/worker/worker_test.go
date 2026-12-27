@@ -20,15 +20,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 const source, name = "test", "alpha"
@@ -246,8 +244,8 @@ func newLaunch(launchID string) workload.AgentLaunch {
 	}
 }
 
-// refused waits for the result of a launch. No supervisor is beside this test, so the
-// worker refuses each launch before it makes a file.
+// refused waits for the result of a launch. No server has made the socket for the models
+// here, so the worker refuses each launch before it makes a file.
 func refused(
 	ctx context.Context, t *testing.T, starter temporalserver.AgentStarter, launchID string,
 ) {
@@ -332,15 +330,17 @@ func TestRunSecondSlot(t *testing.T) {
 func TestRemoval(t *testing.T) {
 	t.Parallel()
 
-	var (
-		paths    folders.Folders
-		provider vmprovider.Provider
-		here     local.Host
-	)
+	assets := t.TempDir()
 
-	paths.State = t.TempDir()
-	provider.State = paths.State
-	here.Folders = func(context.Context) (folders.Folders, error) { return paths, nil }
+	workloads, _ := localworkload.New(settings(assets), nil)
+	if workloads.Unavailable != nil {
+		t.Skip(workloads.Unavailable)
+	}
+
+	var provider vmprovider.Provider
+
+	provider.State = filepath.Join(assets, "local")
+	harness := worker.Harness(workloads, name, slog.New(slog.DiscardHandler))
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",
@@ -359,10 +359,7 @@ func TestRemoval(t *testing.T) {
 		var lost workload.AgentResult
 
 		lost.WorkloadID, lost.Outcome, lost.Reason = workloadID, agentrun.Lost, "exit-unknown"
-		harness := activities.AgentHarness{
-			Worker: name, View: here.View, Log: slog.New(slog.DiscardHandler), Beat: 0,
-			Run: func(context.Context, workload.AgentLaunch) workload.AgentResult { return lost },
-		}
+		harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult { return lost }
 
 		result, err := harness.RunHarness(
 			t.Context(),

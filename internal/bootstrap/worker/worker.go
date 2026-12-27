@@ -36,15 +36,20 @@ func Run(
 
 		own = own.With("worker", cfg.WorkerName)
 		workloads, here := localworkload.New(lookup, nil)
-		agent := app.Agent{Run: workloads.RunMain, Log: own}
 
 		return temporalworker.Run(ctx, log, temporalworker.Options{
 			Name: cfg.WorkerName, Version: cfg.Version,
 			Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
-			Slot: here, Log: own,
-			Harness: &activities.AgentHarness{
-				Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: own, Beat: 0,
-			},
+			Slot: here, Log: own, Harness: harness(workloads, cfg.WorkerName, own),
 		}, func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
+	}
+}
+
+// harness runs the launches of the worker with this name as local workloads.
+func harness(workloads app.Service, name string, log *slog.Logger) *activities.AgentHarness {
+	agent := app.Agent{Run: workloads.RunMain, Log: log}
+
+	return &activities.AgentHarness{
+		Worker: name, Run: agent.Launch, View: workloads.View, Log: log, Beat: 0,
 	}
 }
