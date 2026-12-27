@@ -23,8 +23,6 @@ import (
 )
 
 const (
-	// A person has 30 seconds to answer a prompt for a secret.
-	maxView       = 35 * time.Second
 	secretIDField = "secret_id"
 	tagField      = "If-Match"
 )
@@ -162,12 +160,13 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 		}
 
 		// The answer gets ServeListener's usual time once the wait is over.
-		err = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(maxView + timeout))
+		err = http.NewResponseController(writer).
+			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the view of an LLM profile", "", err}
 		}
 
-		use, cancel := context.WithTimeout(request.Context(), maxView)
+		use, cancel := context.WithTimeout(request.Context(), llmprofile.LoadLimit)
 		defer cancel()
 		defer context.AfterFunc(ctx, cancel)()
 

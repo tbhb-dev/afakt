@@ -58,7 +58,7 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/adapter/inbound/llmproxy/token_test.go#TestTokenPlaces
         shows: stand-in
-      - test: internal/bootstrap/workload/models_internal_test.go#TestAgyTokenProxy
+      - test: internal/bootstrap/workload/workload_test.go#TestAgyTokenProxy
         shows: stand-in
   - id: fixed-profile
     text: The guest can't choose the workload or the LLM profile of its requests.
@@ -70,7 +70,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/app/supervisor/dial_internal_test.go#TestDialLimits
         shows: stand-in
-      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialPlaces
+      - test: internal/bootstrap/workload/workload_test.go#TestDialPlaces
         shows: stand-in
   - id: no-other-message
     text: Any other request ends the session.

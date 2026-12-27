@@ -65,9 +65,6 @@ type Client struct {
 	Worker string `json:"-"`
 }
 
-// AgentClient removes the workload when the worker stops waiting for its main process.
-func AgentClient(name string) Client { return Client{Remove: true, Worker: name} }
-
 func writeBoot(dir string, plan boot) error {
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	data, err := json.Marshal(plan)

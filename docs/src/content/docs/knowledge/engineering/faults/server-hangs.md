@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
-  - test: "internal/bootstrap/workload/models_internal_test.go#TestFrozenUpload"
+  - test: "internal/bootstrap/workload/workload_test.go#TestFrozenUpload"
     shows: stand-in
   - test: "internal/app/watchdog/watchdog_test.go#TestHang"
     shows: stand-in

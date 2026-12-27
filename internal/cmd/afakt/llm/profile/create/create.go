@@ -278,7 +278,7 @@ func load(ctx context.Context, server factory.Server, profileID string, opts Opt
 		return whole("the "+text+": %w", opts.Ref, err)
 	}
 
-	if llmprofile.State(profile.State) != llmprofile.StateReady {
+	if !llmprofile.State(profile.State).Ready() {
 		return notReady(opts.Ref, profile)
 	}
 
