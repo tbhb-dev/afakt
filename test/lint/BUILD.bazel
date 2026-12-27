@@ -19,6 +19,20 @@ pytest_test(
     coverage = ["test_crypto_imports"],
 )
 
+# go_arch_lint_test finds a missing permission, and this one a permission that
+# nothing needs anymore.
+pytest_test(
+    name = "arch_permissions_test",
+    srcs = [
+        "//:.go-arch-lint.yml",
+        "//:go.mod",
+        "//:repo_files",
+    ],
+    args = ["test/lint/test_arch_permissions.py"],
+    coverage = ["test_arch_permissions"],
+    path_tools = ["@afakt_rules_go_arch_lint//:go-arch-lint"],
+)
+
 # After a change to .golangci.yml, run
 # `cp .golangci.yml rules/go/.golangci.yml`.
 diff_test(
