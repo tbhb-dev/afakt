@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
 // newHost returns a host with folders of its own, and the folder of the workload with
@@ -29,7 +30,7 @@ import (
 func newHost(t *testing.T, workloadID string) (local.Host, string) {
 	t.Helper()
 
-	err := local.Unavailable()
+	err := programs.Driver{}.CheckWorkloads()
 	if err != nil {
 		t.Skip(err)
 	}

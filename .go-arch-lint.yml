@@ -807,12 +807,13 @@ deps:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
                   out_watchdogrecord]
   boot_localworkload:
-    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
+    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_programs_host,
+                  driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
-                  driver_programs_host, boot_localworkload]
+                  driver_programs_host, out_vmprovider_local, boot_localworkload]
     canUse: [temporal_sdk, rapid]

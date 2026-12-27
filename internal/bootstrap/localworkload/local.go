@@ -37,7 +37,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -77,16 +76,7 @@ func prepare(local vmprovider.Provider) error {
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func newHost() local.Host {
-	return local.Host{Folders: func(ctx context.Context) (folders.Folders, error) {
-		return config.LocalFolders(ctx, os.LookupEnv)
-	}}
-}
-
-// WaitWorker waits for the last supervisor of this named worker.
-func WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
-	return errors.Join(newHost().Wait(ctx, log, name))
-}
+func newHost() local.Host { return local.Host{Folders: config.LocalFolders} }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process. Repository copy messages go to stderr.

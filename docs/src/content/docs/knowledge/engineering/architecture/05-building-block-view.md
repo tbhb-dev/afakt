@@ -32,7 +32,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | `afakt` calls the API over a local socket or through the ingress gateway. `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
+| Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
 | Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
 | Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
 | Worker | `afakt-worker` runs launcher activities on each host of managed workloads. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
@@ -44,7 +44,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
 | Inference server | (Proposed) Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
 | Temporal | Workflow histories and task queues. |
-| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server only connects to NATS and checks the connection. |
+| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server only starts an embedded NATS, or connects to one outside, and checks the connection. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
 | Secret store | The system keychain or, on Linux servers, encrypted files (proposed). See [Secret stores](secrets/stores.md). |
 
@@ -74,7 +74,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | --- | --- |
 | API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar and write an audit entry (proposed). |
 | Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
-| LLM gateway | Binds each request to its launch and records it. An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
+| LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
 | MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
 | Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). |
 | Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
@@ -128,7 +128,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code alone. |
 | `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).

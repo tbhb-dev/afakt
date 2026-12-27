@@ -12,14 +12,14 @@ import (
 	"io"
 	"os"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-var errUnsupported = errors.Join(local.Unavailable())
+var errUnsupported = errors.Join(host.Driver{}.CheckWorkloads())
 
 // Workloads reports unsupported operations outside macOS and Linux.
 type Workloads struct {
@@ -84,9 +84,6 @@ func (Workloads) Shell(
 ) (int, error) {
 	return 0, errUnsupported
 }
-
-// WaitWorker reports that named workers are unavailable.
-func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
 
 // ServerPuller returns nil outside macOS and Linux, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }

@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
@@ -38,22 +39,18 @@ type workerDeps struct {
 	serve     func(context.Context, *slog.Logger, uint16) error
 	runner    app.RunMain
 	view      func(context.Context, string) (workload.LocalView, error)
-	wait      func(context.Context, func(string, ...any), string) error
+	wait      app.WaitWorker
 }
 
 // Run starts the worker with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	var local localworkload.Workloads
+	var workloads localworkload.Workloads
 
-	if cfg.WorkerName != "" {
-		err := workload.CheckWorkerPlatform(host.Driver{}.Platform())
-		if err == nil {
-			err = localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
-		}
+	here := local.Host{Folders: config.LocalFolders}
 
-		if err != nil {
-			return fmt.Errorf("worker: %w", err)
-		}
+	err := app.ReadyWorker(ctx, host.Driver{}.Platform(), log.Info, cfg.WorkerName, here.Wait)
+	if err != nil {
+		return fmt.Errorf("worker: %w", err)
 	}
 
 	return run(ctx, log, cfg, workerDeps{
@@ -63,9 +60,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		},
 		checksum: worker.SetBinaryChecksum,
 		serve:    httpapi.Serve,
-		runner:   local.RunMain,
-		view:     local.View,
-		wait:     localworkload.WaitWorker,
+		runner:   workloads.RunMain,
+		view:     workloads.View,
+		wait:     here.Wait,
 	})
 }
 

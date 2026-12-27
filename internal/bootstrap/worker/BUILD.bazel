@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/vmprovider/local",
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
