@@ -5,6 +5,7 @@ package lintpackages_test
 
 import (
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,8 +29,12 @@ type files map[string]string
 // base is the repository before each change.
 func base() files {
 	tree := files{
-		aFile:               "package a // old\n",
-		"vendor/dep/dep.go": "package dep\n",
+		aFile:       "package a\n\nimport (\n\t\"example.com/dep/sub\"\n)\n",
+		"b/b.go":    "package b\n\n// \"example.com/dep\"\nimport d2 \"example.com/dep2\"\n",
+		goMod:       module,
+		moduleBazel: statements,
+
+		"vendor/dep/dep.go": "package dep\n\nimport \"example.com/ind\"\n",
 	}
 
 	for _, name := range []string{
@@ -117,8 +122,6 @@ func pathCases() map[string]selection {
 		"a name with an umlaut": {files{"a/ü.go": ""}, onlyA},
 		"nothing":               {files{}, all},
 
-		"go.mod":               {files{"go.mod": "1"}, all},
-		"MODULE.bazel":         {files{"MODULE.bazel": "1"}, all},
 		".bazelrc":             {files{".bazelrc": "1"}, all},
 		".bazelversion":        {files{".bazelversion": "1"}, all},
 		"Bazel's preset":       {files{"rules/preset.bazelrc": "1"}, all},
@@ -135,7 +138,11 @@ func pathCases() map[string]selection {
 func TestSelect(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range pathCases() {
+	cases := pathCases()
+	maps.Copy(cases, moduleCases())
+	maps.Copy(cases, bazelCases())
+
+	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
