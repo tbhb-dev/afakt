@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // Options say which server to check.
@@ -24,8 +25,13 @@ type Options struct {
 	Folder  string         // Has the record, and the server's stack dumps.
 }
 
-// Run does one check, and has services restart a server that hangs.
-func Run(
+// Run does one check with this system's service manager.
+func Run(ctx context.Context, options Options, log *slog.Logger) error {
+	return WithService(ctx, options, log, host.New())
+}
+
+// WithService does one check, and has services restart a server that hangs.
+func WithService(
 	ctx context.Context, options Options, log *slog.Logger, services service.Driver,
 ) error {
 	return errors.Join(watchdog.Check{

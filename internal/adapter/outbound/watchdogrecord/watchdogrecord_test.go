@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -116,6 +117,56 @@ func TestFailures(t *testing.T) {
 	err = watchdogrecord.New(filepath.Join(folder, "missing")).Lock(t.Context())
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("without the folder: %v", err)
+	}
+}
+
+// readOnly takes away the right to write to the folder, until the test ends.
+func readOnly(t *testing.T, folder string) {
+	t.Helper()
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) }) //nolint:gosec // Only its owner opens it.
+
+	err := os.Chmod(folder, 0o500) //nolint:gosec // The test needs a folder without write access.
+	if err != nil || os.WriteFile(filepath.Join(folder, "probe"), nil, 0o600) == nil {
+		t.Skipf("this user or system can still write to the folder: %v", err)
+	}
+}
+
+// The earlier record stays, and the reason is the system's.
+func TestUnwritableFolder(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	record := watchdogrecord.New(folder)
+
+	var first, next watchdog.Record
+
+	first.State, next.State = watchdog.Answers, watchdog.Silent
+
+	err := errors.Join(record.Lock(t.Context()), record.Save(t.Context(), first))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	record.Unlock(t.Context())
+	readOnly(t, folder)
+
+	err = record.Lock(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer record.Unlock(t.Context())
+
+	err = record.Save(t.Context(), next)
+
+	failure, ok := errors.AsType[*watchdog.RecordError](err)
+	if !ok || failure.Damaged || failure.Reason != syscall.EACCES.Error() ||
+		!errors.Is(err, os.ErrPermission) {
+		t.Errorf("a folder that nobody can write to: %+v", err)
+	}
+
+	kept, err := record.Load(t.Context())
+	if left := leftovers(folder); err != nil || kept != first || len(left) > 0 {
+		t.Errorf("the record is %+v, want %+v: %v, and left %q", kept, first, err, left)
 	}
 }
 

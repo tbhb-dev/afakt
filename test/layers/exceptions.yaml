@@ -76,7 +76,7 @@
       has the method memoryLock.Held, has the method memoryLock.Release, has the method noLock.Held,
       is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
-    internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
+    internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/socket_unix.go: [
       is one file too many, uses io/fs.ErrNotExist, uses io/fs.FileInfo, uses io/fs.ModeSocket, uses net.Dialer,
       uses net.ListenConfig, uses net.Listener, uses os.Chmod, uses os.Geteuid, uses os.Lstat, uses os.Remove,

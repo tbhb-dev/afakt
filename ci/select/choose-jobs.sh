@@ -163,7 +163,8 @@ needs() {
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
-        'internal/bootstrap/watchdog/*' 'internal/domain/network/*' ||
+        'internal/bootstrap/watchdog/*' 'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' \
+        'internal/domain/network/*' ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -181,6 +182,8 @@ needs() {
         //internal/support/cliprompt:cliprompt_test +
         //internal/app/watchdog:watchdog_test + //internal/driver/service:service_test +
         //internal/bootstrap/watchdog:watchdog_test +
+        //internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test +
+        //test/e2e/afakt-watchdog:afakt-watchdog_test +
         //internal/driver/macos/programs:programs_test +
         //internal/driver/windows/programs:programs_test +
         //internal/driver/macos/... + //internal/driver/windows/...'

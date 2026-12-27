@@ -168,6 +168,9 @@ change internal/driver/service/service.go mac gazelle
 change internal/adapter/outbound/serverprocess/serverprocess.go mac gazelle
 change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac gazelle
 change internal/bootstrap/watchdog/watchdog.go mac gazelle
+change internal/cmd/afakt-watchdog/afakt-watchdog/writer.go mac gazelle
+change test/e2e/afakt-watchdog/testdata/check.txt mac
+change internal/app/watchdog/watchdog.go gazelle
 change internal/driver/linux/files/files_linux.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
