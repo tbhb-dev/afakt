@@ -40,7 +40,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/supervisor/guesttest/guest_test.go#TestTunnelsRefused
         shows: stand-in
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
         shows: stand-in
   - id: open-connections
     text: The guest can't have more than 64 connections open.
@@ -54,7 +54,7 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/app/supervisor/dial_internal_test.go#TestDialTargets
         shows: stand-in
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
         shows: stand-in
       - test: internal/adapter/inbound/llmproxy/token_test.go#TestTokenPlaces
         shows: stand-in
@@ -63,7 +63,7 @@ x-afakt-requirements:
   - id: fixed-profile
     text: The guest can't choose the workload or the LLM profile of its requests.
     evidence:
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
         shows: stand-in
   - id: limited-connections
     text: The guest can't go over the limits on connections to the model.
