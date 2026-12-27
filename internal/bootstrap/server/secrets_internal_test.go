@@ -5,6 +5,7 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -28,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // nothingListens is the address of a database that refuses every connection.
@@ -383,5 +385,40 @@ func TestLossDuringSave(t *testing.T) {
 				t.Errorf("runLocked() = %v, gave up the save: %t", err, values.gaveUp.Load())
 			}
 		})
+	}
+}
+
+// A server that holds the lock deletes the value that a crash left after its audit entry
+// and before its record, before it serves.
+func TestStartDeletesWhatACrashLeft(t *testing.T) {
+	t.Setenv("TMPDIR", socketFolder(t))
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+
+	var logs bytes.Buffer
+
+	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
+	requireOK(t, stop()) // It made the database.
+
+	store, err := openStore(t.Context(), state)
+	requireOK(t, err)
+
+	orphan := secret.NewID(time.Now(), idbytes.New())
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, orphan, 1, "uid:1000"
+	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
+
+	key := secret.Key(deploymentOf(t, store), orphan, 1)
+	_, err = values.Put(t.Context(), key, []byte("made-up-7c31"))
+	requireOK(t, errors.Join(err, store.Close()))
+
+	_, stop = startSignIns(t, &logs, state, values, nil, noProvider())
+	keys, err := values.List(t.Context(), "")
+	requireOK(t, errors.Join(err, stop()))
+
+	if len(keys) != 0 {
+		t.Errorf("the server left %v of a crash", keys)
 	}
 }
