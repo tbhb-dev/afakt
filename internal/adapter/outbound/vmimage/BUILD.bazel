@@ -36,11 +36,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/cow",
         "//internal/adapter/outbound/registryhttp",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/support/atomicfile",
+        "//internal/support/cow",
         "//internal/support/faults",
         "//vendor/github.com/opencontainers/go-digest",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",

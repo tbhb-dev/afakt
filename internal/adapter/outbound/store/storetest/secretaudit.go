@@ -4,6 +4,7 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -17,9 +18,15 @@ import (
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
+// AuditReader reads the audit log of secrets.
+type AuditReader interface {
+	// ReadSecretAudit returns the entries in the order in which they were written.
+	ReadSecretAudit(ctx context.Context, query secret.AuditQuery) ([]secret.AuditRecord, error)
+}
+
 type auditLog interface {
 	port.SecretAuditLog
-	port.SecretAuditReader
+	AuditReader
 }
 
 // SecretAudit checks that entries only get added, hold no value, and come back
@@ -105,7 +112,7 @@ func sharedTime(t *testing.T, records []secret.AuditRecord) time.Time {
 
 // checkQueries expects one secret's entries, which start at start.
 func checkQueries(
-	t *testing.T, log port.SecretAuditReader, secretID string, start time.Time,
+	t *testing.T, log AuditReader, secretID string, start time.Time,
 	want ...secret.AuditEntry,
 ) {
 	t.Helper()
@@ -248,7 +255,7 @@ func checkCreation(t *testing.T, log port.SecretAuditLog, secretID string, want 
 }
 
 func checkEntries(
-	t *testing.T, log port.SecretAuditReader, query secret.AuditQuery, want ...secret.AuditEntry,
+	t *testing.T, log AuditReader, query secret.AuditQuery, want ...secret.AuditEntry,
 ) []secret.AuditRecord {
 	t.Helper()
 

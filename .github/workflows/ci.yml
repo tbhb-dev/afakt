@@ -75,7 +75,11 @@ jobs:
       - name: Build with Go module downloads disabled
         if: github.event_name == 'push'
         # Overlap remote cache lookups while Bazel limits local work by CPU and memory.
-        run: bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //... --jobs=32
+        # Download every output: this job saves the disk cache for all others, and a
+        # result without its files sends them to the slow remote cache after all.
+        run: >-
+          bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //...
+          --jobs=32 --remote_download_outputs=all
       - name: Select affected targets
         if: github.event_name != 'push'
         id: affected
@@ -548,7 +552,7 @@ jobs:
           //cmd/afakt:deps_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
-          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/support/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/bootstrap/localworkload:localworkload_test
@@ -569,7 +573,7 @@ jobs:
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
-          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/support/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/support/cliprompt:cliprompt_test
@@ -608,7 +612,7 @@ jobs:
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
-          //internal/adapter/outbound/cow:cow_test //internal/driver/files:files_test
+          //internal/support/cow:cow_test //internal/driver/files:files_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test //internal/driver/service:service_test
           //internal/support/cliprompt:cliprompt_test

@@ -9,17 +9,25 @@ import (
 	"errors"
 	"fmt"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const outboxLease = "60 seconds" // How long a claim lasts.
 
 var errClaimLimit = errors.New("outbox claim limit must be positive")
 
+// OutboxTx lists the writes that can commit with a message.
+type OutboxTx interface {
+	InsertWorkload(ctx context.Context, record workload.Resource) error
+	UpdateWorkloadState(
+		ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64,
+	) error
+}
+
 // WithOutbox commits a change and the message that reports it together. An
 // error from either leaves neither.
 func (s Store) WithOutbox(
-	ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error,
+	ctx context.Context, message workload.OutboxMessage, change func(OutboxTx) error,
 ) error {
 	key, err := s.databaseID("outbox_message", message.ID)
 	if err != nil {
@@ -50,7 +58,7 @@ func (s Store) WithOutbox(
 }
 
 // ClaimOutbox favors the longest-waiting, so a failing message can't block others.
-func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, error) {
+func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]workload.OutboxClaim, error) {
 	if limit <= 0 {
 		return nil, errClaimLimit
 	}
@@ -73,11 +81,11 @@ func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, 
 	}
 	defer func() { _ = rows.Close() }()
 
-	var claims []port.OutboxClaim
+	var claims []workload.OutboxClaim
 
 	for rows.Next() {
 		var (
-			claim port.OutboxClaim
+			claim workload.OutboxClaim
 			key   string
 		)
 
@@ -98,7 +106,7 @@ func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, 
 }
 
 // FinishOutbox marks a message published while the caller's claim is live.
-func (s Store) FinishOutbox(ctx context.Context, claim port.OutboxClaim) error {
+func (s Store) FinishOutbox(ctx context.Context, claim workload.OutboxClaim) error {
 	key, err := s.databaseID("outbox_message", claim.ID)
 	if err != nil {
 		return err
@@ -112,7 +120,7 @@ func (s Store) FinishOutbox(ctx context.Context, claim port.OutboxClaim) error {
 
 	err = s.db.QueryRowContext(ctx, query, key, claim.Token).Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
-		return port.ErrOutboxClaimLost
+		return workload.ErrOutboxClaimLost
 	}
 
 	return errors.Join(err)

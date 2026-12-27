@@ -42,6 +42,7 @@ components:
   workload_e2e: {in: test/e2e/workload}
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
+  layers_test: {in: test/layers}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
@@ -155,7 +156,6 @@ components:
   out_imagedisktest: {in: internal/adapter/outbound/imagedisk/imagedisktest}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage}
-  out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
@@ -233,6 +233,7 @@ components:
   s_atomicfile: {in: internal/support/atomicfile}
   s_capture: {in: internal/support/capture}
   s_cliprompt: {in: internal/support/cliprompt}
+  s_cow: {in: internal/support/cow}
   s_errs: {in: internal/support/errs}
   s_faults: {in: internal/support/faults}
   s_faultstest: {in: internal/support/faults/faultstest}
@@ -316,6 +317,7 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
@@ -371,7 +373,7 @@ deps:
   af_kb_generate_id:
     mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain_typeid, s_testkit]
     canUse: [cobra, rapid]
-  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kb, domain_kbquery], canUse: [cobra]}
+  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kbquery], canUse: [cobra]}
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
@@ -383,6 +385,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [driver_process_host, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   bundle_e2e:
     mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]
@@ -397,7 +400,7 @@ deps:
   domain_kbquery: {mayDependOn: [domain_kb, domain_kbquery], canUse: [rapid]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
-  domain_port: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_workload]}
+  domain_port: {mayDependOn: [domain_port, domain_secret, domain_workload]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -421,7 +424,7 @@ deps:
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
-  lintpackages: {mayDependOn: [lintpackages]}
+  lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
@@ -463,7 +466,8 @@ deps:
   out_postgres: {mayDependOn: [domain_port, out_records, out_postgres, out_storetest], canUse: [pgx]}
   out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
   out_storetest:
-    mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload, s_idbytes]
+    mayDependOn: [app_llmprofiles, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
+                  out_records, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -561,12 +565,11 @@ deps:
     mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, out_cow, drv_files, drv_files_host, out_registryhttp, s_faults,
+    mayDependOn: [out_vmimage, out_vmimagetest, s_cow, drv_files, drv_files_host, out_registryhttp, s_faults,
                   s_atomicfile]
     canUse: [oci_registry, rapid]
-  out_cow: {mayDependOn: [out_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
+    mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_faults, s_faultstest, domain_port, domain_workload, drv_files, drv_files_host,
                   s_guestconn, api_guest, driver_process_host, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
@@ -591,10 +594,11 @@ deps:
     canUse: [xsys]
   out_hcs: {mayDependOn: [domain_port, domain_workload, out_hcs], canUse: [winio, xsys]}
   out_hcs_boot:
-    mayDependOn: [out_hcs, out_cow, out_imagedisk, supervisor, control, domain_port, domain_workload, s_guestconn,
+    mayDependOn: [out_hcs, s_cow, out_imagedisk, supervisor, control, domain_port, domain_workload, s_guestconn,
                   api_guest]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
+  s_cow: {mayDependOn: [s_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_faultstest: {mayDependOn: [s_faults], canUse: [otel]}
