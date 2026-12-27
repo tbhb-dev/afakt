@@ -4,6 +4,10 @@
 package kb
 
 import (
+	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -65,5 +69,50 @@ func TestNextGivesEachCallerItsOwnSchema(t *testing.T) {
 	if len(callers) != len(got) || !callers[first] {
 		t.Errorf("%d schemas for %d callers; reused the first one: %v",
 			len(callers), len(got), callers[first])
+	}
+}
+
+// A Bazel test tree has copies of the shared files in other places.
+func TestSchemaPlaces(t *testing.T) {
+	t.Parallel()
+
+	const copiedJSON = "docs/frontmatter.schema.json"
+
+	for _, row := range []struct {
+		names []string // Beside schemaFile.
+		want  string   // A part of the error.
+	}{
+		{[]string{sharedCUE, sharedJSON, "docs/cue/nested/ignored.cue", "docs/cue/README.md"}, ""},
+		{[]string{copiedSchema, copiedJSON}, ""},
+		{[]string{sharedCUE}, "missing " + sharedJSON},
+		{[]string{copiedSchema, sharedJSON}, "missing " + sharedCUE},
+		{[]string{copiedJSON}, "missing " + copiedSchema},
+		{
+			[]string{sharedCUE, sharedJSON, copiedSchema, copiedJSON},
+			`["` + strings.Join([]string{sharedCUE, sharedJSON, copiedSchema, copiedJSON}, `" "`) + `"]`,
+		},
+	} {
+		view := memoryView{files: map[string][]byte{schemaFile: nil}, locked: ""}
+		for _, name := range row.names {
+			view.files[name] = []byte(name)
+		}
+
+		files, err := readSchemas(t.Context(), view)
+		if row.want != "" {
+			if !errors.Is(err, kb.ErrSchema) || !strings.Contains(err.Error(), row.want) {
+				t.Errorf("%q: got %v, want %s", row.names, err, row.want)
+			}
+
+			continue
+		}
+
+		// Both have their names in a checkout.
+		names := slices.Sorted(maps.Keys(files.Data))
+		if err != nil || !slices.Equal(names, []string{schemaFile, sharedCUE, sharedJSON}) ||
+			string(
+				files.Data[sharedCUE],
+			) != row.names[0] || string(files.Data[sharedJSON]) != row.names[1] {
+			t.Errorf("%q: got %q, %v", row.names, names, err)
+		}
 	}
 }

@@ -4,15 +4,6 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: These tests are about app/kb and its adapters, and move beside them.
-  files:
-    internal/bootstrap/kb/assemble_test.go: [is one file too many]
-    internal/bootstrap/kb/bench_test.go: [is one file too many]
-    internal/bootstrap/kb/changed_test.go: [is one file too many]
-    internal/bootstrap/kb/examples_test.go: [is one file too many]
-    internal/bootstrap/kb/load_test.go: [is one file too many]
-    internal/bootstrap/kb/query_test.go: [is one file too many]
-    internal/bootstrap/kb/schema_test.go: [is one file too many]
 - reason: Its use cases and adapters still have to move out.
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
@@ -125,6 +116,3 @@
 - reason: The tests of the guest session borrow the supervisor's wiring.
   files:
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
-- reason: The command tree still builds its reader itself.
-  files:
-    internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]
