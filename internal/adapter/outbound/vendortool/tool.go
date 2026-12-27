@@ -134,5 +134,5 @@ func failure(ctx context.Context, code port.SecretCode, detail string) *port.Sec
 		code, detail = port.SecretCancelled, ""
 	}
 
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+	return &port.SecretError{Code: code, Detail: detail}
 }

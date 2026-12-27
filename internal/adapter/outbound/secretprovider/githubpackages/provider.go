@@ -79,18 +79,9 @@ func New(client *http.Client, now func() time.Time) *Provider {
 // tokenFormat matches the classic token format used by the github-pat scan.
 var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 
-// Create reads a hidden classic token and checks its format locally.
-func (*Provider) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean refuses anything but a classic token, by its format.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
-
-	value, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "GitHub packages token", Hidden: true, File: false, Choices: nil,
-	})
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
 
 	raw := value.Reveal()
 	defer clear(raw)
@@ -149,7 +140,7 @@ func invalidToken() error {
 }
 
 func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+	return &port.SecretError{Code: code, Detail: detail}
 }
 
 func callFailure(ctx context.Context, code port.SecretCode) error {

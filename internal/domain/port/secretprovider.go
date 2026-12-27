@@ -10,22 +10,6 @@ import (
 	"time"
 )
 
-// SecretQuestion asks a person for one answer.
-type SecretQuestion struct {
-	Prompt string
-	Hidden bool
-	// File asks for the whole content of a file, as from standard input.
-	File bool
-	// Choices are the only answers to pick from, if there are any.
-	Choices []string
-}
-
-// SecretOptions are what a person chose for a new secret.
-type SecretOptions struct {
-	// Browser says that the server's machine can open a browser.
-	Browser bool
-}
-
 // SecretResult is a new value and what the provider knows about it.
 type SecretResult struct {
 	Value   SecretValue
@@ -101,9 +85,6 @@ type SecretError struct {
 	// Detail is in afakt's own words. It never holds a value, or text from a
 	// vendor or its tool.
 	Detail string
-	// Granted says that the vendor had already granted access, so it may still
-	// list a sign-in that afakt didn't keep.
-	Granted bool
 }
 
 func (e *SecretError) Error() string {
