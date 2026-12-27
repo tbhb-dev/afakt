@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,6 +28,37 @@ func field(line string) llm.HeaderField {
 	name, value, _ := strings.Cut(line, ": ")
 
 	return llm.HeaderField{Name: name, Value: value}
+}
+
+// readRaw returns the next request with all its bytes. It reads the head to its empty line,
+// and a body as long as the head says, so a request that lacks a line ends the read.
+func readRaw(reader *bufio.Reader) string {
+	var raw strings.Builder
+
+	length := 0
+
+	for {
+		line, err := reader.ReadString('\n')
+		raw.WriteString(line)
+
+		if err != nil {
+			return raw.String()
+		}
+
+		if line == "\r\n" {
+			break
+		}
+
+		if name, value, found := strings.Cut(line, ":"); found && strings.EqualFold(name, "Content-Length") {
+			length, _ = strconv.Atoi(strings.TrimSpace(value))
+		}
+	}
+
+	body := make([]byte, length)
+	read, _ := io.ReadFull(reader, body)
+	raw.Write(body[:read])
+
+	return raw.String()
 }
 
 // What the provider reads is what the harness wrote, byte for byte: the order and case of
@@ -74,10 +107,8 @@ func TestRequestShapes(t *testing.T) {
 
 		want := sent.String() + "\r\n" + test.body
 		client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
-			got := make([]byte, len(want))
-
-			_, _ = io.ReadFull(reader, got)
-			if string(got) != want {
+			got := readRaw(reader)
+			if got != want {
 				t.Errorf("%s: the provider got\n%q\nwant\n%q", name, got, want)
 			}
 
@@ -125,7 +156,7 @@ func TestAnswerShapes(t *testing.T) {
 			map[string][]string{"Set-Cookie": {"c=d", cookie}, "Afakt-Any": {"1"}},
 		},
 	} {
-		client := provider(t, answer("HTTP/1.1 "+test.reply))
+		client, dials := countedProvider(t, answer("HTTP/1.1 "+test.reply))
 		request := model()
 		request.Method = test.method
 
@@ -134,15 +165,13 @@ func TestAnswerShapes(t *testing.T) {
 			t.Errorf("%s: %d %q, %v", name, response.Status, body, err)
 		}
 
+		// A client that followed the redirect would open a second connection.
+		if got := dials.Load(); got != 1 {
+			t.Errorf("%s: %d connections, want 1", name, got)
+		}
+
 		for key, values := range test.header {
-			if got := http.Header(response.Header).
-				Values(key); strings.Join(
-				got,
-				"|",
-			) != strings.Join(
-				values,
-				"|",
-			) {
+			if got := http.Header(response.Header).Values(key); !slices.Equal(got, values) {
 				t.Errorf("%s: %s is %q, want %q", name, key, got, values)
 			}
 		}
