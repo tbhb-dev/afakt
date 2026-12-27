@@ -46,9 +46,11 @@ type Authority interface {
 // ValueStore keeps the values of secrets. An item never changes: a new value
 // gets a new key. A locked or unavailable store never reports an item as missing.
 type ValueStore interface {
-	// Put writes a new item. It fails with port.ErrSecretExists if the key has one.
-	// If the call can still write after returning, it returns a *port.SecretPutPendingError.
-	Put(ctx context.Context, key string, value []byte) error
+	// Put writes a new item. It fails with secret.ErrSecretExists if the key has one.
+	// If the call can still write after returning, it returns a *secret.PutPendingError,
+	// and settled closes once that write can no longer change the store. Otherwise settled
+	// is nil.
+	Put(ctx context.Context, key string, value []byte) (settled <-chan struct{}, err error)
 	// Get returns the value.
 	Get(ctx context.Context, key string) ([]byte, error)
 	// Delete deletes the item. Deleting a missing item succeeds.
@@ -58,7 +60,7 @@ type ValueStore interface {
 	List(ctx context.Context, prefix string) ([]string, error)
 	// Status reports what the store can do, and as its error why it doesn't
 	// work right now.
-	Status(ctx context.Context) (port.SecretValueStoreCapabilities, error)
+	Status(ctx context.Context) (secret.StoreCapabilities, error)
 }
 
 // Provider creates and checks secrets of one type. It stores nothing.

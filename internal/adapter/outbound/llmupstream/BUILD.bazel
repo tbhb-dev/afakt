@@ -26,11 +26,17 @@ go_test(
     srcs = [
         "client_test.go",
         "forward_test.go",
+        "provider_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":llmupstream",
+        "//internal/adapter/outbound/llmupstream/llmupstreamtest",
+        "//internal/app/llmgateway",
         "//internal/domain/llm",
+        "//internal/domain/llmprofile",
         "//internal/domain/network",
+        "//internal/support/faults",
+        "//vendor/pgregory.net/rapid",
     ],
 )

@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestSilentProvider"
+  - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]

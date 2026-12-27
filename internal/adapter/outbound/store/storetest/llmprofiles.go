@@ -13,7 +13,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -92,10 +91,10 @@ func checkUnavailable(t *testing.T, store profileStore, known llmprofile.Profile
 
 	key.Ref = known.Ref
 	_, err := store.ReadLLMProfile(ctx, known.ProjectID, key)
-	wantError(t, err, port.ErrDatabaseUnavailable)
+	wantError(t, err, secret.ErrDatabaseUnavailable)
 
 	_, err = store.ReadSecret(ctx, known.SecretID)
-	wantError(t, err, port.ErrDatabaseUnavailable)
+	wantError(t, err, secret.ErrDatabaseUnavailable)
 }
 
 func profileSecret(t *testing.T, store secrets.Records, name string) secret.Secret {

@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -127,7 +128,7 @@ func TestLLMProfileRoutes(t *testing.T) {
 	routes := startProfileRoutes(t, &fakeLock{nil})
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 
-	routes.values.Fail(port.ErrSecretStoreLocked)
+	routes.values.Fail(secret.ErrSecretStoreLocked)
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 	routes.expect(t, secondRoute, "", http.StatusOK, noStore+`locked"`)
 

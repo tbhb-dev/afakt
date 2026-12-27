@@ -288,16 +288,27 @@ type upstream struct{ net.Conn }
 
 func (u upstream) CloseWrite() error { return u.Close() } //nolint:wrapcheck // as it is
 
+// dialFunc is a function that connects a tunnel, as a [guestconn.Dialer].
+type dialFunc func(ctx context.Context, name string, port uint16) (guestconn.Conn, error)
+
+func (d dialFunc) Dial(ctx context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	return d(ctx, name, port)
+}
+
 // Without a Dial, and with one that refuses, the guest gets the same status and
 // no reason, however often it asks. The session goes on.
 func TestTunnelsRefused(t *testing.T) {
 	t.Parallel()
 
-	for name, dial := range map[string]guestconn.Dial{
+	for name, dial := range map[string]guestconn.Dialer{
 		"no Dial": nil,
-		"denied": func(context.Context, string, uint16) (guestconn.Conn, error) {
+		"denied": dialFunc(func(context.Context, string, uint16) (guestconn.Conn, error) {
 			return nil, new(egress.Policy).Check(netip.MustParseAddrPort("10.0.0.1:443"))
-		},
+		}),
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			machine := newMachine(t)
@@ -320,13 +331,13 @@ func TestTunnel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		near, far := net.Pipe()
 		machine, asked := newMachine(t), make(chan string, 1)
-		machine.config.Dial = func(
+		machine.config.Dial = dialFunc(func(
 			_ context.Context, name string, port uint16,
 		) (guestconn.Conn, error) {
 			asked <- fmt.Sprint(name, " ", port)
 
 			return upstream{near}, nil
-		}
+		})
 		guest, session := machine.connect(t)
 
 		tunnel, err := session.Dial(t.Context(), "LLM.Test.", 8443)

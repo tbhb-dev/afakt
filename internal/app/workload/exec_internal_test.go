@@ -541,3 +541,23 @@ func TestSilentWorkload(t *testing.T) {
 		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
 	}
 }
+
+// The first signal ends the wait of a shell, which no signal reaches yet.
+func TestShellInterruptedBeforeStart(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	connect := entering(func(connecting context.Context) (port.Guest, error) {
+		cancel()
+		<-connecting.Done()
+
+		return nil, connecting.Err()
+	})
+
+	var terminal struct{ Terminal } // Nothing may ask it.
+
+	_, err := Shell(ctx, connect, terminal, "", "", nil, io.Discard, io.Discard, nil)
+	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
+		t.Fatalf("error %v", err)
+	}
+}

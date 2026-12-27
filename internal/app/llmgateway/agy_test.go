@@ -6,7 +6,6 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,7 +19,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -41,12 +39,14 @@ func agyJSON(access, refresh string, expiry time.Time) string {
 func agyBack(t *testing.T, value string) *backing {
 	t.Helper()
 
-	back, key := newBacking(t), port.SecretKey("d1", secretID, 1)
+	back, key := newBacking(t), secret.Key("d1", secretID, 1)
 	back.kind = secret.AgyLogin
 
-	err := errors.Join(back.Delete(t.Context(), key), back.Put(t.Context(), key, []byte(value)))
-	if err != nil {
-		t.Fatal(err)
+	gone := back.Delete(t.Context(), key)
+
+	_, err := back.Put(t.Context(), key, []byte(value))
+	if gone != nil || err != nil {
+		t.Fatal(gone, err)
 	}
 
 	return back

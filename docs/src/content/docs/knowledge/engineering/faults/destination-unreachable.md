@@ -66,7 +66,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
-  - file: internal/bootstrap/workload/dial.go
+  - file: internal/bootstrap/workload/workload.go
     names: [ConnectPublic]
   - file: internal/app/supervisor/dial.go
     names: [PublicDialer]

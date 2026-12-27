@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
@@ -94,7 +93,7 @@ func (f *resolving) set(secretID string, version uint64, state secret.State) {
 	f.store.secrets[secretID] = record
 
 	value := fmt.Sprint(valuePrefix, secretID, version)
-	_ = f.Put(context.Background(), port.SecretKey("d1", secretID, version), []byte(value))
+	_, _ = f.Put(context.Background(), secret.Key("d1", secretID, version), []byte(value))
 }
 
 func (f *resolving) update(t *testing.T, revision uint64, secretID string, want llmprofile.State) {
@@ -192,7 +191,7 @@ func TestChangesCountFromTheNextRequest(t *testing.T) {
 	fix.update(t, 3, fix.first, llmprofile.StateNotLoaded)
 	fix.want(t, fix.resolve(ctx), fix.first, 2, 3)
 
-	fix.Fail(port.ErrSecretStoreLocked)
+	fix.Fail(secret.ErrSecretStoreLocked)
 	fix.want(t, fix.resolve(ctx), fix.first, 2, 3)
 	fix.want(t, before, fix.first, 1, 3)
 
@@ -201,7 +200,7 @@ func TestChangesCountFromTheNextRequest(t *testing.T) {
 	}
 
 	fix.set(fix.first, 3, secret.Ready)
-	wantErr(t, "Resolve(locked)", fix.resolve(ctx).err, port.ErrSecretStoreLocked)
+	wantErr(t, "Resolve(locked)", fix.resolve(ctx).err, secret.ErrSecretStoreLocked)
 
 	if fix.svc.memory.has(loadKey{fix.first, 1}) {
 		t.Error("an outdated version stays in memory")
@@ -250,7 +249,7 @@ func TestDropDuringLoad(t *testing.T) {
 // records in all, and one failure in memory.
 func (f *resolving) wantFailure(t *testing.T, tries int64) {
 	t.Helper()
-	wantErr(t, "Resolve(locked)", f.resolve(t.Context()).err, port.ErrSecretStoreLocked)
+	wantErr(t, "Resolve(locked)", f.resolve(t.Context()).err, secret.ErrSecretStoreLocked)
 
 	if f.reads.Load() != tries || f.audits.Load() != tries || len(f.svc.memory.loads) != 1 {
 		t.Fatalf("%d reads, %d audit records, and %d failures, want %d, %d, and 1",
@@ -262,7 +261,7 @@ func TestFailedLoadPauses(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		fix := newResolving(t)
-		fix.Fail(port.ErrSecretStoreLocked)
+		fix.Fail(secret.ErrSecretStoreLocked)
 		fix.wantFailure(t, 1)
 		time.Sleep(failurePause - time.Nanosecond)
 		fix.wantFailure(t, 1)
@@ -312,12 +311,12 @@ func TestPausedErrorsAreMarked(t *testing.T) {
 
 		cancel()
 		check((<-left).err, context.Canceled, false)
-		fix.Fail(port.ErrSecretStoreLocked)
+		fix.Fail(secret.ErrSecretStoreLocked)
 		fix.svc.EvictSecret(fix.first)
 		open()
-		check((<-dropped).err, port.ErrSecretStoreLocked, false)
+		check((<-dropped).err, secret.ErrSecretStoreLocked, false)
 
-		fix.Fail(port.ErrSecretNotFound)
+		fix.Fail(secret.ErrSecretNotFound)
 
 		for range 2 { // From the load, and from memory.
 			check(fix.resolve(t.Context()).err, llmprofile.ErrSecretMissing, true)
@@ -331,8 +330,8 @@ func TestDatabaseFailuresDontPause(t *testing.T) {
 
 	fix := newResolving(t)
 	for want, failing := range map[error]*error{
-		port.ErrDatabaseUnavailable: &fix.store.secretErr,
-		secrets.ErrAuditUnavailable: &fix.auditErr,
+		secret.ErrDatabaseUnavailable: &fix.store.secretErr,
+		secrets.ErrAuditUnavailable:   &fix.auditErr,
 	} {
 		*failing = errDatabase
 		err := fix.resolve(t.Context()).err
@@ -359,13 +358,13 @@ func TestResolveErrors(t *testing.T) {
 		llmprofile.ErrSecretNeedsRotation: func(f *resolving) {
 			f.set(f.first, 1, secret.NeedsRotation)
 		},
-		port.ErrSecretStoreUnavailable: func(f *resolving) { time.AfterFunc(2*loadLimit, f.hold()) },
+		secret.ErrSecretStoreUnavailable: func(f *resolving) { time.AfterFunc(2*loadLimit, f.hold()) },
 		secret.ErrNotFound: func(f *resolving) { // The profile has another secret by now.
 			f.set(f.first, 1, secret.Deleted)
 			_ = f.store.UpdateLLMProfileSecret(context.Background(), f.profile.ID, 1, f.second)
 		},
-		llmprofile.ErrSecretMissing: func(f *resolving) { f.Fail(port.ErrSecretNotFound) },
-		port.ErrSecretStoreLocked:   func(f *resolving) { f.Fail(port.ErrSecretStoreLocked) },
+		llmprofile.ErrSecretMissing: func(f *resolving) { f.Fail(secret.ErrSecretNotFound) },
+		secret.ErrSecretStoreLocked: func(f *resolving) { f.Fail(secret.ErrSecretStoreLocked) },
 		safego.ErrPanic:             func(*resolving) { panic(valuePrefix) },
 	} {
 		t.Run(want.Error(), func(t *testing.T) {
