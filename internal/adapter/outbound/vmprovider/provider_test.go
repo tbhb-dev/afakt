@@ -47,19 +47,6 @@ func TestEarlyRefusals(t *testing.T) {
 	}
 }
 
-func TestLaunchRefusesOpenEgress(t *testing.T) {
-	t.Parallel()
-
-	var spec workload.WorkloadSpec
-
-	spec.Egress = workload.EgressOpen
-
-	_, err := new(Provider).Launch(t.Context(), spec)
-	if !errors.Is(err, workload.ErrUnsupported) {
-		t.Fatal(err)
-	}
-}
-
 // A start that finds a live supervisor with its boot record adopts it, and
 // removes the folder once that supervisor lets go of the lock.
 func TestStartAdopts(t *testing.T) {

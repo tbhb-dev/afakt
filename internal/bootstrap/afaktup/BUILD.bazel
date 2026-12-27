@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -12,6 +12,21 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/afaktup",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/adapter/outbound/bundlefetch",
+        "//internal/adapter/outbound/installation",
+        "//internal/adapter/outbound/releasebundle",
+        "//internal/adapter/outbound/releasefeed",
+        "//internal/app/update",
+        "//internal/driver/programs",
+        "//internal/driver/programs/host",
+    ],
+)
+
+go_test(
+    name = "afaktup_test",
+    srcs = ["afaktup_test.go"],
+    deps = [
+        ":afaktup",
         "//internal/adapter/outbound/bundlefetch",
         "//internal/adapter/outbound/installation",
         "//internal/adapter/outbound/releasebundle",
