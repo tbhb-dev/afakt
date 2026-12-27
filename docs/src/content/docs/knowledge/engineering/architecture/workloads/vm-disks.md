@@ -16,7 +16,7 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
 x-afakt-paths:
-  - internal/adapter/outbound/cow/
+  - internal/support/cow/
   - internal/driver/linux/files/
   - internal/driver/windows/files/
 x-afakt-relations:

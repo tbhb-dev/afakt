@@ -6,11 +6,9 @@
 package vmprovider
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/cow"
 )
 
 const (
@@ -29,7 +28,6 @@ const (
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
-	scanSize      = 1 << 20
 )
 
 var (
@@ -152,9 +150,9 @@ func checkDisk(path string) error {
 	defer func() { _ = file.Close() }()
 
 	if statMark(path) == nil {
-		empty, err := blank(file)
+		empty, err := cow.Blank(file)
 		if err != nil || empty {
-			return err
+			return errors.Join(err)
 		}
 	}
 
@@ -205,35 +203,7 @@ func blankDisk(path string) (bool, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	return blank(file)
-}
+	empty, err := cow.Blank(file)
 
-// blank reports whether file reads as zeros. It skips the holes.
-func blank(file *os.File) (bool, error) {
-	// This also moves the offset that Read starts from.
-	_, err := host.New().NextData(file, 0)
-	if errors.Is(err, io.EOF) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, errors.Join(err)
-	}
-
-	buf, zero := make([]byte, scanSize), make([]byte, scanSize)
-
-	for {
-		count, err := file.Read(buf)
-		if !bytes.Equal(buf[:count], zero[:count]) {
-			return false, nil
-		}
-
-		if errors.Is(err, io.EOF) {
-			return true, nil
-		}
-
-		if err != nil {
-			return false, errors.Join(err)
-		}
-	}
+	return empty, errors.Join(err)
 }

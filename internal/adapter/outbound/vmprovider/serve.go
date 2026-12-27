@@ -25,10 +25,10 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/support/cow"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 

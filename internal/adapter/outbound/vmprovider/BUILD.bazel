@@ -52,22 +52,22 @@ go_library(
         "//vendor/oras.land/oras-go/v2/errdef",
     ] + select({
         "@rules_go//go/platform:android": [
-            "//internal/adapter/outbound/cow",
+            "//internal/support/cow",
             "//vendor/github.com/distribution/reference",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/cow",
+            "//internal/support/cow",
             "//vendor/github.com/distribution/reference",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/cow",
+            "//internal/support/cow",
             "//vendor/github.com/distribution/reference",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/adapter/outbound/cow",
+            "//internal/support/cow",
             "//vendor/github.com/distribution/reference",
             "//vendor/golang.org/x/sys/unix",
         ],
