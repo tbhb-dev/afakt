@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -61,20 +62,23 @@ func start(t *testing.T, server link, localTokenHosts ...string) workload {
 func (w workload) connect(t *testing.T) *llmproxy.Tunnel {
 	t.Helper()
 
-	return w.connectHost(t, llmproxy.Name)
+	return w.connectHost(t, network.ModelName)
 }
 
 func (w workload) connectHost(t *testing.T, name string) *llmproxy.Tunnel {
 	t.Helper()
 
-	conn, err := w.proxy.Connect(t.Context(), name, 443)
-	if err != nil {
-		t.Fatal(err)
+	conn, err := w.proxy.Dial(t.Context(), name, 443)
+
+	// The guest connection finds a longer write limit on a Tunnel.
+	tunnel, ok := conn.(*llmproxy.Tunnel)
+	if err != nil || !ok {
+		t.Fatalf("got %T, %v", conn, err)
 	}
 
-	t.Cleanup(func() { _ = conn.Close() })
+	t.Cleanup(func() { _ = tunnel.Close() })
 
-	return conn
+	return tunnel
 }
 
 // dial opens a connection and does the harness's side of TLS.
@@ -85,7 +89,7 @@ func (w workload) dial(t *testing.T) agent {
 
 	config.MinVersion = tls.VersionTLS13
 	config.RootCAs = w.roots
-	config.ServerName = llmproxy.Name
+	config.ServerName = network.ModelName
 	config.NextProtos = []string{"h2", "http/1.1"}
 
 	conn := tls.Client(w.connect(t), &config)
@@ -170,7 +174,7 @@ func TestSixteenAtOnce(t *testing.T) {
 			agents[index].send(plain)
 		}
 
-		_, err := proxy.proxy.Connect(t.Context(), llmproxy.Name, 443)
+		_, err := proxy.proxy.Dial(t.Context(), network.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrBusy) {
 			t.Errorf("the 17th: %v", err)
 		}
@@ -223,7 +227,7 @@ func TestWorkloadEnd(t *testing.T) {
 			t.Error("the answer looks whole")
 		}
 
-		_, err = proxy.proxy.Connect(t.Context(), llmproxy.Name, 443)
+		_, err = proxy.proxy.Dial(t.Context(), network.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrEnded) {
 			t.Errorf("after the end: %v", err)
 		}
@@ -243,8 +247,8 @@ func TestConnectRefusals(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		proxy := start(t, echo)
 
-		for name, number := range map[string]uint16{llmproxy.Name: 80, "example.com": 443} {
-			_, err := proxy.proxy.Connect(t.Context(), name, number)
+		for name, number := range map[string]uint16{network.ModelName: 80, "example.com": 443} {
+			_, err := proxy.proxy.Dial(t.Context(), name, number)
 			if !errors.Is(err, llmproxy.ErrTarget) {
 				t.Errorf("%s:%d: %v", name, number, err)
 			}

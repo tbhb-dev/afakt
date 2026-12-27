@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -140,7 +141,10 @@ func (m *memoryStore) record(profile llmprofile.Profile) llmprofile.Record {
 func (m *memoryStore) addSecret(project, name string, typ secret.Type, state secret.State) string {
 	var rec secret.Secret
 
-	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(time.Now()), project, name, typ
+	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(
+		time.Now(),
+		idbytes.New(),
+	), project, name, typ
 	rec.Version, rec.State = 1, state
 	m.secrets[rec.ID] = rec
 

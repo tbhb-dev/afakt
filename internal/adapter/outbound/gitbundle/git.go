@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
 const (
@@ -100,7 +100,7 @@ func (g git) run(ctx context.Context, folder, name string, args ...string) (stri
 
 	// The repository has a say in what Git prints. The one byte more shows that
 	// an answer is too long.
-	text, err := g.runTo(ctx, files.Limit(&stdout, outputBytes+1), folder, name, args...)
+	text, err := g.runTo(ctx, capture.Limit(&stdout, outputBytes+1), folder, name, args...)
 	if err != nil {
 		return "", text, err
 	}
@@ -138,12 +138,12 @@ func (g git) runTo(
 	)
 	command.Env = append(command.Env, g.env...)
 	command.WaitDelay = pipeDelay
-	process.Group(command)
+	host.Group(command)
 
 	var stderr bytes.Buffer
 
 	command.Stdout = stdout
-	command.Stderr = files.Limit(&stderr, errorBytes)
+	command.Stderr = capture.Limit(&stderr, errorBytes)
 	err := command.Run()
 
 	if ctx.Err() != nil {

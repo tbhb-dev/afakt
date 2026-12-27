@@ -39,8 +39,10 @@ x-afakt-code:
     names: [clone]
   - file: internal/adapter/outbound/vmprovider/main.go
     names: [keepExit, recordExit]
-  - file: internal/bootstrap/watchdog/watchdog.go
-    names: [check]
+  - file: internal/app/watchdog/watchdog.go
+    names: [Run]
+  - file: internal/adapter/outbound/watchdogrecord/watchdogrecord.go
+    names: [Save]
   - file: internal/adapter/outbound/stackdump/stackdump.go
     names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go

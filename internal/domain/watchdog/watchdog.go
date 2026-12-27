@@ -4,7 +4,10 @@
 // Package watchdog decides from one check to the next whether the server hangs.
 package watchdog
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // State is what the last check found.
 type State string
@@ -31,6 +34,20 @@ const (
 
 	restartGap = time.Hour // From one restart to the next, at least.
 )
+
+// ErrBusy means that another check has the record.
+var ErrBusy = errors.New("another check has the record")
+
+// RecordError says why a record can't be read or saved.
+type RecordError struct {
+	Reason  string // Names no file, so a log can have it.
+	Damaged bool   // There is a record, but it makes no sense.
+	Err     error
+}
+
+func (e *RecordError) Error() string { return e.Err.Error() }
+
+func (e *RecordError) Unwrap() error { return e.Err }
 
 // Record is what one check leaves for the next one.
 //

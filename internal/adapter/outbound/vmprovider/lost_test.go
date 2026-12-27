@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const originalWork = "data"
@@ -51,7 +52,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(os.Mkdir(dir, privateDir))
 
 	path := filepath.Join(dir, ownerLock)
-	check(files.Create(path))
+	check(atomicfile.Create(path))
 	lock, err := host.New().TryLock(path, files.Exclusive)
 	check(err)
 

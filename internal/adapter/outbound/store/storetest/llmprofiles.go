@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 type profileStore interface {
@@ -31,15 +32,18 @@ func LLMProfiles(t *testing.T, store profileStore, writer port.LLMProfileStore) 
 
 	var older llmprofile.Profile
 
-	older.ID, older.ProjectID, older.SecretID = llmprofile.NewID(now), defaultProject, first.ID
+	older.ID, older.ProjectID, older.SecretID = llmprofile.NewID(
+		now,
+		idbytes.New(),
+	), defaultProject, first.ID
 	older.Ref, older.Revision = llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"}, 1
 
 	newer := older
-	newer.ID, newer.Ref.Name = llmprofile.NewID(now.Add(time.Second)), "other"
+	newer.ID, newer.Ref.Name = llmprofile.NewID(now.Add(time.Second), idbytes.New()), "other"
 	newer.SecretID = second.ID
 
 	duplicate := older
-	duplicate.ID = llmprofile.NewID(now)
+	duplicate.ID = llmprofile.NewID(now, idbytes.New())
 
 	must(t, store.InsertLLMProfile(ctx, older))
 	wantError(t, writer.InsertLLMProfile(ctx, duplicate), llmprofile.ErrExists)
@@ -97,7 +101,10 @@ func profileSecret(t *testing.T, store port.SecretStore, name string) secret.Sec
 
 	var record secret.Secret
 
-	record.ID, record.ProjectID, record.Name = secret.NewID(time.Now()), defaultProject, name
+	record.ID, record.ProjectID, record.Name = secret.NewID(
+		time.Now(),
+		idbytes.New(),
+	), defaultProject, name
 	record.Type, record.Version, record.Revision = secret.ClaudeCodeOAuthToken, 3, 1
 	record.State, record.Expiry = secret.Unchecked, secret.ExpiryUnknown
 
@@ -141,7 +148,7 @@ func checkNoProfile(t *testing.T, store port.LLMProfileStore, known llmprofile.P
 
 	var unknownRef, unknownID, ref, identifier llmprofile.Lookup
 
-	unknownRef.Ref, unknownID.ID = known.Ref, llmprofile.NewID(time.Now())
+	unknownRef.Ref, unknownID.ID = known.Ref, llmprofile.NewID(time.Now(), idbytes.New())
 	unknownRef.Ref.Name, ref.Ref, identifier.ID = "unknown", known.Ref, known.ID
 
 	for _, key := range []llmprofile.Lookup{unknownRef, unknownID} {
@@ -149,7 +156,7 @@ func checkNoProfile(t *testing.T, store port.LLMProfileStore, known llmprofile.P
 		wantError(t, err, llmprofile.ErrNotFound)
 	}
 
-	other := typeid.New("project", time.Now())
+	other := typeid.New("project", time.Now(), idbytes.New())
 
 	for _, key := range []llmprofile.Lookup{ref, identifier} {
 		_, err := store.ReadLLMProfile(t.Context(), other, key)
@@ -194,7 +201,7 @@ func checkProfileProviders(
 	profiles := make([]llmprofile.Profile, 0, len(providers))
 
 	for _, provider := range providers {
-		profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now()), provider
+		profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now(), idbytes.New()), provider
 		must(t, store.InsertLLMProfile(t.Context(), profile))
 
 		profiles = append(profiles, profile)
@@ -204,7 +211,7 @@ func checkProfileProviders(
 		checkProfile(t, store, want, held)
 	}
 
-	profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now()), "other"
+	profile.ID, profile.Ref.Provider = llmprofile.NewID(time.Now(), idbytes.New()), "other"
 	checkRefusal(t, store.InsertLLMProfile(t.Context(), profile), "llm_profiles_provider_check")
 }
 

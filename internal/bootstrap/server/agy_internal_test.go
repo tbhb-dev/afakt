@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -39,7 +40,7 @@ const (
 	agyRefresh  = "made-up-refresh-token"
 	agySignIn   = `{"token":{"access_token":"` + routeValue +
 		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"},"unified":true}`
-	agyHead = " HTTP/1.1\r\nHost: " + llmproxy.Name + "\r\nAuthorization: Bearer placeholder\r\n"
+	agyHead = " HTTP/1.1\r\nHost: " + network.ModelName + "\r\nAuthorization: Bearer placeholder\r\n"
 )
 
 func createAgyProfile(t *testing.T, folder string, values port.SecretValueStore) {
@@ -109,7 +110,7 @@ func TestAgyReachesGoogle(t *testing.T) {
 		got := text(t, ask(item.req)) //nolint:bodyclose // text closes it.
 		want := item.host + "\n" + strings.NewReplacer(
 			"Bearer placeholder", "Bearer "+routeValue,
-			"Host: "+llmproxy.Name, "Host: "+item.host,
+			"Host: "+network.ModelName, "Host: "+item.host,
 		).Replace(item.req)
 
 		if sent := <-seen; sent != want || strings.Contains(got, agyRefresh) ||
@@ -258,7 +259,7 @@ type agyReply struct {
 func agyProxy(t *testing.T, socket string) func(host, message string) agyReply {
 	t.Helper()
 
-	authority, err := llmproxy.NewCA(llmproxy.AgyTokenHost)
+	authority, err := llmproxy.NewCA(network.AgyOAuthHost)
 	if authority == nil {
 		t.Fatal(err)
 
@@ -267,7 +268,7 @@ func agyProxy(t *testing.T, socket string) func(host, message string) agyReply {
 
 	proxy, err := llmproxy.New(authority, llmlink.New(func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, unixNetwork, socket)
-	}, "workload", "agy:try", func(context.Context) {}), llmproxy.AgyTokenHost)
+	}, "workload", "agy:try", func(context.Context) {}), network.AgyOAuthHost)
 	requireOK(t, err)
 
 	done := make(chan struct{})
@@ -290,7 +291,7 @@ func agyProxy(t *testing.T, socket string) func(host, message string) agyReply {
 
 		cfg.ServerName, cfg.RootCAs = host, roots
 
-		tunnel, err := proxy.Connect(t.Context(), host, 443)
+		tunnel, err := proxy.Dial(t.Context(), host, 443)
 		requireOK(t, err)
 
 		conn := tls.Client(tunnel, &cfg)
@@ -323,7 +324,7 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		newAccess  = "marker-agy-access-v2"
 		newRefresh = "marker-agy-refresh-v2"
 		wantToken  = `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`
-		tokenReq   = "POST /token HTTP/1.1\r\nHost: " + llmproxy.AgyTokenHost + "\r\n" +
+		tokenReq   = "POST /token HTTP/1.1\r\nHost: " + network.AgyOAuthHost + "\r\n" +
 			"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 43\r\n\r\n" +
 			"grant_type=refresh_token&refresh_token=fake"
 		modelReq = "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
@@ -356,7 +357,7 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 	send, stop := startAgyServer(t, &logs, state, values, refresher, dial, roots)
 	ask := agyProxy(t, filepath.Join(state, "link.sock"))
 
-	tok := ask(llmproxy.AgyTokenHost, tokenReq)
+	tok := ask(network.AgyOAuthHost, tokenReq)
 	if tok.status != http.StatusOK || tok.body != wantToken || upstreamCalls.Load() != 0 {
 		t.Fatalf("token: %d %q upstream=%d", tok.status, tok.body, upstreamCalls.Load())
 	}
@@ -381,7 +382,7 @@ func sendTwoModelRequests(
 	)
 
 	for i := range answers {
-		wait.Go(func() { answers[i] = ask(llmproxy.Name, modelReq) })
+		wait.Go(func() { answers[i] = ask(network.ModelName, modelReq) })
 	}
 
 	<-refresher.started

@@ -20,7 +20,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/creack/pty"
@@ -28,7 +27,9 @@ import (
 	"golang.org/x/term"
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -83,6 +84,35 @@ const (
 	canceled   = "canceled"
 	killed     = "killed"
 )
+
+// The keys that leave a shell, as usual terminals send them.
+const plainP, plainQ = "\x10", "\x11"
+
+// interact runs a shell in the guest on a real terminal.
+func interact(
+	ctx context.Context, guest port.Guest, stdin *os.File, stdout, stderr io.Writer,
+	signals <-chan os.Signal,
+) (int, error) {
+	code, err := app.Shell(ctx, inside{guest}, terminaltool.Terminal{}, "", xterm,
+		stdin, stdout, stderr, signals)
+
+	return code, errors.Join(err)
+}
+
+// attend runs a main process on a real terminal.
+func attend(
+	ctx context.Context, attached app.Attached, stdin io.Reader, stdout, stderr io.Writer,
+	signals <-chan os.Signal,
+) (int, error) {
+	var opts workload.LocalRun
+
+	opts.Streams.Terminal = xterm
+
+	code, err := app.Attend(ctx, attached, terminaltool.Terminal{}, "", opts,
+		stdin, stdout, stderr, signals)
+
+	return code, errors.Join(err)
+}
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
@@ -153,7 +183,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	var stdout strings.Builder
 
-	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard, nil)
+	code, err := interact(ctx, guest, slave, &stdout, io.Discard, nil)
 	checkShellResult(t, scenario, code, err, stdout.String())
 
 	after, stateErr := term.GetState(terminalFD)
@@ -242,20 +272,26 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guest, signals := newWaitingGuest(), make(chan os.Signal)
+	signals, ended := make(chan os.Signal), make(chan struct{})
+	guest := shellGuest{
+		Guest: nil,
+		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+			defer close(ended)
 
-	go func() {
-		<-guest.starting
+			signals <- os.Interrupt
 
-		signals <- os.Interrupt
-	}()
+			<-ctx.Done()
 
-	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, signals)
+			return nil, errors.Join(ctx.Err())
+		},
+	}
+
+	_, err = interact(t.Context(), guest, slave, io.Discard, io.Discard, signals)
 	if !errors.Is(err, context.Canceled) || err.Error() != maybeStarted {
 		t.Fatalf("error %v", err)
 	}
 
-	<-guest.ended
+	<-ended
 
 	after, err := term.GetState(int(slave.Fd()))
 	if err != nil || !reflect.DeepEqual(before, after) {
@@ -268,7 +304,7 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 	t.Parallel()
 
 	_, slave := openShellPTY(t)
-	recording, _ := newExecGuest(t)
+	recording := newExecGuest(t)
 
 	null, err := os.Open(os.DevNull)
 	if err != nil {
@@ -293,7 +329,7 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 		},
 	}
 
-	_, err = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
+	_, err = interact(t.Context(), guest, slave, io.Discard, io.Discard, nil)
 	if err == nil || <-recording.sent != workload.Kill {
 		t.Fatalf("error %v", err)
 	}
@@ -353,7 +389,7 @@ func TestRunTerminalOutput(t *testing.T) {
 
 	var stdout, stderr strings.Builder
 
-	code, _, err := attend(t.Context(), proc, true, slave, &stdout, &stderr, nil)
+	code, err := attend(t.Context(), proc, slave, &stdout, &stderr, nil)
 	if code != 3 || err != nil || stdout.String() != output || stderr.Len() != 0 {
 		t.Fatalf("status %d, error %v, stdout %q, stderr %q",
 			code, err, stdout.String(), stderr.String())
@@ -393,7 +429,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil || ctx.Err() != nil {
 		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
 	}
@@ -434,7 +470,7 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	func() {
 		defer func() { recovered = recover() }()
 
-		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard, nil)
+		_, _ = interact(t.Context(), guest, slave, io.Discard, io.Discard, nil)
 	}()
 
 	after, err := term.GetState(terminalFD)
@@ -509,7 +545,7 @@ func leaveShell(
 	defer cancel()
 
 	guest := shellGuest{Guest: nil, start: start}
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
 
 	after, stateErr := term.GetState(terminalFD)
 	if stateErr != nil || !reflect.DeepEqual(before, after) || ctx.Err() != nil {
@@ -691,44 +727,9 @@ func TestShellInput(t *testing.T) {
 
 	guest := shellGuest{Guest: nil, start: start}
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil {
 		t.Fatalf("shell status %d, error %v", code, err)
-	}
-}
-
-// The wait for the kill ends after killWait.
-func TestKillUnreachableWait(t *testing.T) {
-	t.Parallel()
-
-	for _, delay := range []time.Duration{0, killWait - 1, killWait + 1, time.Second} {
-		synctest.Test(t, func(t *testing.T) {
-			started := time.Now()
-			proc := killedShell{
-				Process: nil, stdin: nil, wait: nil, killable: false,
-				signal: func() error {
-					time.Sleep(delay)
-
-					return nil
-				},
-			}
-
-			ctx, cancel := context.WithCancelCause(t.Context())
-			cancel(errLeft)
-
-			err := killUnreachable(t.Context(), ctx, proc, io.ErrClosedPipe)
-			took, want := time.Since(started), commandKill
-
-			if delay > killWait {
-				want = stillRunning
-			}
-
-			if err == nil || err.Error() != want || took != min(delay, killWait) {
-				t.Errorf("kill answers after %v: error %v after %v", delay, err, took)
-			}
-
-			time.Sleep(time.Second) // The late signal ends inside the bubble.
-		})
 	}
 }
 
@@ -851,7 +852,7 @@ func TestShellResize(t *testing.T) {
 
 	guest := shellGuest{Guest: nil, start: start}
 
-	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard, nil)
+	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
 	if calls := shell.running.Load(); code != 3 || err != nil || ctx.Err() != nil || calls != 0 {
 		t.Fatalf("status %d, error %v, %d calls still run", code, err, calls)
 	}
@@ -883,10 +884,37 @@ func TestLoginShell(t *testing.T) {
 	}
 }
 
+// loginScript returns the script that a shell's guest starts.
+func loginScript(t *testing.T) string {
+	t.Helper()
+
+	_, slave := openShellPTY(t)
+
+	var script string
+
+	guest := shellGuest{
+		Guest: nil,
+		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
+			script = cmd.Args[2]
+
+			return nil, io.ErrClosedPipe
+		},
+	}
+
+	_, err := interact(t.Context(), guest, slave, io.Discard, io.Discard, nil)
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal(err)
+	}
+
+	return script
+}
+
 func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 	t.Helper()
 
 	const passwdPath = "/etc/passwd"
+
+	loginShell := loginScript(t)
 
 	if strings.Count(loginShell, passwdPath) != 1 {
 		t.Fatalf("login shell script: %s", loginShell)

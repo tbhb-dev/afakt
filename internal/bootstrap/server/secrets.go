@@ -226,7 +226,7 @@ func signInHomes(
 		return none, port.ErrSecretStoreUnavailable
 	}
 
-	err = homes.Sweep()
+	err = homes.Sweep(ctx)
 	if err != nil {
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}

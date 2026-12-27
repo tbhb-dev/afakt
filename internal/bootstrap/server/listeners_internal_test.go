@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -73,13 +74,11 @@ func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
 }
 
 func listenerConfig(host, socket string) config.Config {
-	var addresses config.Addresses
-
-	var folders config.Folders
+	var unset config.Config
 
 	return config.Config{
-		Addresses:            addresses,
-		Folders:              folders,
+		Addresses:            unset.Addresses,
+		Folders:              unset.Folders,
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 		Version: "test",
 
@@ -152,7 +151,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	done := make(chan error, 1)
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil)
+			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), nil, nil)
 	}()
 
 	defer func() {

@@ -111,7 +111,7 @@ func awaitDump(t *testing.T, self *os.Process, state string) string {
 	for name == "" && time.Since(start) < time.Minute {
 		<-time.After(10 * time.Millisecond) // Only the file says that it's there.
 
-		name = stackdump.Newest(state, start)
+		name = stackdump.Folder(state).Newest(t.Context(), start)
 	}
 
 	dump, err := os.ReadFile(filepath.Join(state, name)) // #nosec G304 -- The test's own.

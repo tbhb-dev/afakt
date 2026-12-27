@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -91,7 +91,7 @@ func repair(fresh, folder string) error {
 	}
 
 	if err == nil {
-		err = files.Create(filepath.Join(folder, program.InUse))
+		err = atomicfile.Create(filepath.Join(folder, program.InUse))
 	}
 
 	return errors.Join(err)

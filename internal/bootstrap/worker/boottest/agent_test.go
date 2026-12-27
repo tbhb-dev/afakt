@@ -38,6 +38,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -67,7 +69,7 @@ func check(t *testing.T, err error) {
 
 func launchFor(target string) workload.AgentLaunch {
 	return workload.AgentLaunch{
-		LaunchID:    typeid.New("agent_launch", time.Now()),
+		LaunchID:    typeid.New("agent_launch", time.Now(), idbytes.New()),
 		Worker:      target,
 		Harness:     "claude",
 		LLMProfile:  "claude-code:primary",
@@ -433,7 +435,7 @@ const slotTestLimit = 2 * time.Minute
 func lockSlotFile(t *testing.T, path string) func() error {
 	t.Helper()
 
-	check(t, files.Create(path))
+	check(t, atomicfile.Create(path))
 
 	lock, err := host.New().TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {

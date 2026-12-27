@@ -17,13 +17,19 @@ const PrivateMode os.FileMode = 0o700
 // Lookup returns the value of an environment variable, and if it's set.
 type Lookup func(string) (string, bool)
 
+// Assets are the operator's own folders for the assets, or empty. Env wins over File.
+type Assets struct {
+	File string // From a config file.
+	Env  string // From the environment.
+}
+
 // Resolver is what each system's driver offers.
 type Resolver interface {
-	// Resolve returns the host's folders. AssetsEnv wins over assets, which a
-	// config file set. Windows leaves its own folders out unless local is set.
-	Resolve(lookup Lookup, assets string, local bool) (Folders, error)
+	// Resolve returns the host's folders. Windows leaves its own folders out
+	// unless local is set.
+	Resolve(lookup Lookup, assets Assets, local bool) (Folders, error)
 	// Local returns the folders for local workloads.
-	Local(ctx context.Context, lookup Lookup, assets string) (Folders, error)
+	Local(ctx context.Context, lookup Lookup, assets Assets) (Folders, error)
 	// HostConfigFiles lists where the host keeps config files, with the least
 	// important one first. A file may be missing.
 	HostConfigFiles(lookup Lookup) ([]string, error)

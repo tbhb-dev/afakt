@@ -15,10 +15,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -79,7 +80,7 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 	}
 
 	if err == nil {
-		err = files.Replace(path, []byte(d.render(job)))
+		err = atomicfile.Replace(path, []byte(d.render(job)))
 	}
 
 	if err == nil {
@@ -150,21 +151,21 @@ func (d Driver) Restart(ctx context.Context, name string) error {
 	return err
 }
 
-// Signal implements [service.Driver]. "launchctl kill" would take the job's name, and could
+// RequestDump implements [service.Driver] with SIGQUIT. "launchctl kill" would take the job's name, and could
 // reach a process that launchd has only just started.
-func (d Driver) Signal(ctx context.Context, name string, pid int, signal os.Signal) error {
+func (d Driver) RequestDump(ctx context.Context, name string, pid int) error {
 	current, err := d.Process(ctx, name)
 	if err != nil {
 		return err
 	}
 
 	if current == 0 || current != pid {
-		return fmt.Errorf("signal process %d: %w", pid, errOther)
+		return fmt.Errorf("ask process %d for a dump: %w", pid, errOther)
 	}
 
 	process, err := os.FindProcess(pid)
 
-	return errors.Join(err, process.Signal(signal))
+	return errors.Join(err, process.Signal(syscall.SIGQUIT))
 }
 
 // about returns what launchctl prints about the job.

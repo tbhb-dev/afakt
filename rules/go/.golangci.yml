@@ -90,17 +90,14 @@ linters:
             - pkg: os$
             - pkg: os/exec
             - pkg: flag$
-        # These two leave out the code that still needs the import. Whoever moves
+            - pkg: crypto/rand$
+        # This leaves out the code that still needs the import. Whoever moves
         # that code deletes its line here.
         "domain i/o":
           files: ["**/internal/domain/**/*.go", "!**/internal/domain/port/*.go"]
           deny:
             - pkg: context$
             - pkg: net$
-        "domain randomness":
-          files: ["**/internal/domain/**/*.go", "!**/internal/domain/typeid/id.go"]
-          deny:
-            - pkg: crypto/rand$
         "application":
           list-mode: lax
           files: ["**/internal/app/**/*.go"]

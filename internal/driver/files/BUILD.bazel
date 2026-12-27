@@ -28,6 +28,7 @@ go_test(
     deps = [
         ":files",
         "//internal/driver/files/host",
+        "//internal/support/atomicfile",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -15,6 +15,7 @@ go_library(
         "//internal/cmd/af/factory",
         "//internal/cmd/af/root",
         "//internal/cmdutil",
+        "//internal/support/idbytes",
     ],
 )
 

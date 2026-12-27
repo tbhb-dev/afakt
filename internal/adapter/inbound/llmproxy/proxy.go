@@ -8,10 +8,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"sync"
 
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -22,7 +24,7 @@ const (
 	httpsPort      = 443
 )
 
-// The reasons why [Proxy.Connect] refuses a tunnel.
+// The reasons why [Proxy.Dial] refuses a tunnel.
 var (
 	ErrTarget = errors.New("the model proxy answers for configured names on port 443 only")
 	ErrBusy   = errors.New("the workload has too many connections to the model proxy")
@@ -53,16 +55,16 @@ type Proxy struct {
 	ended    chan struct{}
 }
 
-// New returns a proxy that sends requests for [Name] over link and answers
+// New returns a proxy that sends requests for [network.ModelName] over link and answers
 // requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
 func New(authority *CA, link port.ModelLink, localTokenHosts ...string) (*Proxy, error) {
-	if slices.Contains(localTokenHosts, Name) {
+	if slices.Contains(localTokenHosts, network.ModelName) {
 		return nil, errModelName
 	}
 
 	hosts := make(map[string]proxyHost, 1+len(localTokenHosts))
 
-	for _, name := range append([]string{Name}, localTokenHosts...) {
+	for _, name := range append([]string{network.ModelName}, localTokenHosts...) {
 		if _, configured := hosts[name]; configured {
 			continue
 		}
@@ -125,9 +127,13 @@ func (p *Proxy) Run(ctx context.Context) {
 	}
 }
 
-// Connect opens a connection to the proxy and returns the guest's end, for a
-// tunnel to a configured name on port 443. It waits for Run or until ctx ends.
-func (p *Proxy) Connect(ctx context.Context, name string, number uint16) (*Tunnel, error) {
+// Dial opens a connection to the proxy and returns the guest's end, a [Tunnel] to
+// a configured name on port 443. It waits for Run or until ctx ends.
+func (p *Proxy) Dial(ctx context.Context, name string, number uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
 	host, ok := p.hosts[name]
 	if !ok || number != httpsPort {
 		return nil, ErrTarget
@@ -174,7 +180,7 @@ func (p *Proxy) serve(ctx context.Context, item accepted) {
 		return
 	}
 
-	if item.host.name == Name {
+	if item.host.name == network.ModelName {
 		Serve(ctx, secured, p.link)
 
 		return

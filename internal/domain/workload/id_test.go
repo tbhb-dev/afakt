@@ -21,13 +21,13 @@ func TestIDs(t *testing.T) {
 	for _, row := range []struct {
 		prefix string
 		other  string
-		create func(time.Time) string
+		create func(time.Time, [10]byte) string
 		parse  func(string) (string, error)
 	}{
 		{"workload_", "workspace_", workload.NewID, workload.ParseID},
 		{"workspace_", "workload_", workload.NewWorkspaceID, workload.ParseWorkspaceID},
 	} {
-		identifier := row.create(now)
+		identifier := row.create(now, [10]byte{1})
 		checkID(t, identifier, row.prefix, row.other, row.parse, now)
 	}
 }

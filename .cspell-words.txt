@@ -24,6 +24,7 @@ ascm
 askpass
 asname
 astrojs
+atomicfile
 attisdropped
 attname
 attnum

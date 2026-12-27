@@ -15,7 +15,10 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 func TestResolve(t *testing.T) {
@@ -41,9 +44,10 @@ func TestResolve(t *testing.T) {
 	}
 
 	t.Setenv("APPDATA", "")
-	t.Setenv(folders.AssetsEnv, "")
 
-	got, err := Resolver{}.Resolve(os.LookupEnv, "", true)
+	var none folders.Assets
+
+	got, err := Resolver{}.Resolve(os.LookupEnv, none, true)
 	want := folders.Folders{
 		SystemConfig: filepath.Join(system, "config.toml"),
 		UserConfig:   filepath.Join(user, "config.toml"),
@@ -60,7 +64,7 @@ func TestResolve(t *testing.T) {
 	}
 
 	// A service gets no folder of a user.
-	got, err = Resolver{}.Resolve(os.LookupEnv, "", false)
+	got, err = Resolver{}.Resolve(os.LookupEnv, none, false)
 	if err != nil || got != (folders.Folders{}) {
 		t.Errorf("service: got %+v, %v", got, err)
 	}
@@ -86,9 +90,9 @@ func TestLocal(t *testing.T) {
 		{own, "", own, filepath.Join(own, "local"), ""},
 		{"file", "own", own, filepath.Join(own, "local"), ""},
 	} {
-		lookup := func(name string) (string, bool) { return test.override, name == folders.AssetsEnv }
+		assets := folders.Assets{File: test.file, Env: test.override}
 
-		got, err := Resolver{}.Local(t.Context(), lookup, test.file)
+		got, err := Resolver{}.Local(t.Context(), os.LookupEnv, assets)
 		if err != nil || got.Assets != test.assets || got.State != test.state ||
 			got.Logs != test.logs || got.Cache != filepath.Join(root, "cache") {
 			t.Errorf("%+v: got %+v, %v", test, got, err)
@@ -148,4 +152,28 @@ func TestLockedServiceDirectory(t *testing.T) {
 	if err != nil || string(data) != "port=41" {
 		t.Fatalf("system file: %q, error %v", data, err)
 	}
+}
+
+//go:embed testdata/matrix.txt
+var matrix string
+
+func TestFolderMatrix(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	names := map[string]string{}
+
+	for id, name := range map[*windows.KNOWNFOLDERID]string{
+		windows.FOLDERID_ProgramData:    "$PROGRAMDATA",
+		windows.FOLDERID_RoamingAppData: "$ROAMING",
+		windows.FOLDERID_LocalAppData:   "$LOCAL",
+	} {
+		path, err := windows.KnownFolderPath(id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		names[path] = name
+	}
+
+	folderstest.Matrix(t, Resolver{}, matrix, `C:\`, names)
 }
