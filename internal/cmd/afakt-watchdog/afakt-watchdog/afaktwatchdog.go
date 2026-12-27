@@ -73,8 +73,8 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 }
 
 func command(deps factory.Factory) *cobra.Command {
-	return root.NewCmdRoot(deps, func(ctx context.Context, options watchdog.Options) error {
-		return check(ctx, options, deps.Stderr, host.New())
+	return root.NewCmdRoot(deps, func(ctx context.Context, options factory.Options) error {
+		return check(ctx, watchdog.Options(options), deps.Stderr, host.New())
 	})
 }
 

@@ -8,9 +8,9 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root"
 )
@@ -20,9 +20,9 @@ var errRun = errors.New("from the runner")
 func TestRunnerGetsOptions(t *testing.T) {
 	t.Parallel()
 
-	var got []watchdog.Options
+	var got []factory.Options
 
-	run := func(_ context.Context, options watchdog.Options) error {
+	run := func(_ context.Context, options factory.Options) error {
 		got = append(got, options)
 
 		return errRun
@@ -44,9 +44,16 @@ func TestRunnerGetsOptions(t *testing.T) {
 		t.Errorf("a check ran without its options: %+v", got)
 	}
 
+	for _, option := range []string{"--service=name", "--folder=here", "--address=127.0.0.1:41"} {
+		err := execute("--version", option)
+		if err == nil || !strings.Contains(err.Error(), "none of the others can be") {
+			t.Errorf("--version with %s: %v", option, err)
+		}
+	}
+
 	err := execute("--service=name", "--folder=here", "--address=127.0.0.1:41")
 
-	want := watchdog.Options{
+	want := factory.Options{
 		Service: "name", Folder: "here", Server: netip.MustParseAddrPort("127.0.0.1:41"),
 	}
 	if !errors.Is(err, errRun) || len(got) != 1 || got[0] != want {

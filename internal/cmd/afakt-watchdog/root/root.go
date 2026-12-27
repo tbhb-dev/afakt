@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
@@ -21,10 +20,10 @@ var errOptions = errors.New("it needs --service, --address and --folder")
 // NewCmdRoot builds afakt-watchdog, which has no other command. It calls run with the
 // options of one check.
 func NewCmdRoot(
-	deps factory.Factory, run func(context.Context, watchdog.Options) error,
+	deps factory.Factory, run func(context.Context, factory.Options) error,
 ) *cobra.Command {
 	var (
-		options watchdog.Options
+		options factory.Options
 		version bool
 	)
 
@@ -42,6 +41,9 @@ func NewCmdRoot(
 	cmd.Flags().
 		TextVar(&options.Server, "address", options.Server, "the server's IP address and port")
 	cmd.Flags().BoolVar(&version, "version", false, "print the version")
+	cmd.MarkFlagsMutuallyExclusive("version", "service")
+	cmd.MarkFlagsMutuallyExclusive("version", "folder")
+	cmd.MarkFlagsMutuallyExclusive("version", "address")
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		if version {

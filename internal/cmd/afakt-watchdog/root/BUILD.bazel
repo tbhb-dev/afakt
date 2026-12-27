@@ -12,7 +12,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/bootstrap/watchdog",
         "//internal/cmd/afakt-watchdog/factory",
         "//internal/cmdutil",
         "//vendor/github.com/spf13/cobra",
@@ -24,7 +23,6 @@ go_test(
     srcs = ["root_test.go"],
     deps = [
         ":root",
-        "//internal/bootstrap/watchdog",
         "//internal/cmd/afakt-watchdog/factory",
     ],
 )
