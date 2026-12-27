@@ -14,7 +14,7 @@ x-afakt-relations:
   mitigates:
     - ../threats/model-credential-misuse.md
 x-afakt-code:
-  - file: internal/bootstrap/workload/models.go
+  - file: internal/adapter/outbound/llmlink/local.go
     names: [connect]
   - file: internal/driver/sockets/sockets.go
     names: [SameUser]
@@ -24,7 +24,7 @@ x-afakt-requirements:
   - id: supervisor-checks
     text: The supervisor sends nothing to a socket or server of another user, or through a folder that others can open.
     evidence:
-      - test: internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets
+      - test: internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets
         shows: stand-in
       - test: internal/bootstrap/workload/models_internal_test.go#TestModelProxy
         shows: stand-in
@@ -60,4 +60,4 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 
 ## Source files
 
-`connect` in [`models.go`](../../../../../../../../internal/bootstrap/workload/models.go) has the supervisor's checks. `SameUser` in [`sockets.go`](../../../../../../../../internal/driver/sockets/sockets.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.
+`connect` in [`local.go`](../../../../../../../../internal/adapter/outbound/llmlink/local.go) has the supervisor's checks. `SameUser` in [`sockets.go`](../../../../../../../../internal/driver/sockets/sockets.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.

@@ -10,11 +10,15 @@ go_library(
     name = "supervisor",
     srcs = [
         "dial.go",
+        "model.go",
         "refusals.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/supervisor",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/network"],
+    deps = [
+        "//internal/domain/llmprofile",
+        "//internal/domain/network",
+    ],
 )
 
 go_test(
