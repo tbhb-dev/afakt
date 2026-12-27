@@ -66,12 +66,17 @@ func (r *Reader) load(
 		return none, fmt.Errorf("list the repository's files: %w", err)
 	}
 
-	corpus := new(kb.Corpus)
-	corpus.Files = names
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil {
+		return none, fmt.Errorf("initialize rules: %w", err)
+	}
+
+	result := loaded{corpus: new(kb.Corpus), rules: set, relations: nil, failures: nil}
+	result.corpus.Files = names
 
 	for _, name := range names {
 		if page, ok := kb.SitePage(name); ok {
-			corpus.SitePages = append(corpus.SitePages, page)
+			result.corpus.SitePages = append(result.corpus.SitePages, page)
 		}
 	}
 
@@ -79,24 +84,23 @@ func (r *Reader) load(
 		return !kb.IsCandidate(name)
 	})
 	if len(names) == 0 {
-		return loaded{corpus: corpus, rules: nil, relations: nil, failures: nil}, errNoPages
+		return result, errNoPages
 	}
 
 	files, unread := readPages(ctx, view, names)
-
-	set, err := kblint.NewSet(rules.All()...)
-	if err != nil {
-		return none, fmt.Errorf("initialize rules: %w", err)
-	}
 
 	schemas, err := readSchemas(ctx, view)
 	if err != nil {
 		return none, err
 	}
 
-	result := loaded{corpus: corpus, rules: set, relations: nil, failures: nil}
-
+	// Parsing takes no context, so report an interruption during it here.
 	err = r.parse(&result, names, files, schemas, needsSchema)
+
+	err = errors.Join(err, ctx.Err())
+	if err != nil {
+		return none, err
+	}
 
 	for index, name := range names {
 		if unread[name] != nil {
@@ -104,8 +108,7 @@ func (r *Reader) load(
 		}
 	}
 
-	// Parsing takes no context, so report an interruption during it here.
-	return result, errors.Join(err, ctx.Err())
+	return result, nil
 }
 
 // readPages reads all pages in one call, because each call for a commit starts
