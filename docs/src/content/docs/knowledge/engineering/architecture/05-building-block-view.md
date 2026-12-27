@@ -167,13 +167,13 @@ If the code only connects such parts, it's composition.
 
 ### Composition roots
 
-Only a composition root says which adapter each interface gets. First it builds the parts and connects them. Then it starts them, waits, and stops them in order. The code between the parts always has another home, even if it's one line. For example, a check whether a socket belongs to the right user is a driver's work, and the choice to retry is a use case's.
+Only a composition root says which adapter each interface gets, and that holds for small programs too.
 
-That holds for small programs too. The entry package only passes on values, and doesn't pick an adapter or a driver. When programs run the same parts, they can share a composition root, as `afakt` and the worker do with `bootstrap/localworkload`.
+First it builds the parts and connects them. Then it starts them, waits, and stops them in order. The code between the parts always has another home, even if it's one line. For example, a check whether a socket belongs to the right user is a driver's work, and the choice to retry is a use case's. Entry packages only pass on values, and leave the choice of adapters and drivers to the composition root. When programs run the same parts, they can share a composition root, as `afakt` and the worker do with `bootstrap/localworkload`.
 
-A composition root is one file and one test, and the test only shows that the program starts, answers, refuses a wrong start, and stops. It doesn't declare interfaces or methods, because either would be behavior of its own. To replace a part, a test passes in another value, such as an address, a folder, or its own version of the use case's interface.
+A composition root is one file and at most one test. Its test only shows that the program starts, answers, refuses a wrong start, and stops. With an interface or a method, the root would have behavior of its own. To replace a part, a test passes in another value, such as an address, a folder, or its own version of the use case's interface.
 
-`main` isn't there yet. `test/layers/exceptions.yaml` lists what still has to move, and the list only gets shorter.
+`main` isn't there yet. `test/layers/exceptions.yaml` lists what still has to move, and the list only gets shorter. For example, `afakt`, `afakt-watchdog`, `release-list`, and `release-root` still pick an adapter or a driver in their entry packages, and so does `internal/cmdutil/service`.
 
 ### What CI checks
 

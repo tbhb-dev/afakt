@@ -43,10 +43,17 @@ var (
 	)
 	root = regexp.MustCompile(`^internal/bootstrap(/|$)`)
 
-	// notWiring are the imports that only an adapter, a driver or an entry package needs.
+	// notWiring are the imports that only an adapter, a driver or an entry package uses.
 	notWiring = regexp.MustCompile(`^(net|net/http|os|os/.*|io/fs|syscall|database/sql|` +
 		`crypto/.*|golang\.org/x/(sys|term)(/.*)?|go\.temporal\.io/.*|oras\.land/.*|` +
 		module + `internal/support/(faults|process))$`)
+
+	// passed are the types of those imports that a root may name, to pass a value on.
+	passed = regexp.MustCompile(`^(net/http\.RoundTripper|` +
+		`internal/support/faults\.(Telemetry|LogReporter))$`)
+
+	// version is the last part of a module's path that isn't its package's name.
+	version = regexp.MustCompile(`/v[0-9]+$`)
 )
 
 // exception is a group of files that broke a rule before this test, and how.
@@ -211,6 +218,13 @@ func checkRoot(found map[string]string, names []string, name string) {
 		found[name+" is one file too many"] = "A composition root is one file and one test, " +
 			"both with the package's name. Put the rest into the layer that owns it"
 	}
+
+	if !slices.ContainsFunc(names, func(other string) bool {
+		return path.Dir(other) == path.Dir(name) && !strings.HasSuffix(other, "_test.go")
+	}) {
+		found[own+".go is missing"] = "A package of internal/bootstrap builds a program. Put " +
+			"a test without one beside the code that it's about"
+	}
 }
 
 func checkImports(found map[string]string, name string, file *ast.File, test bool) {
@@ -230,9 +244,46 @@ func checkImports(found map[string]string, name string, file *ast.File, test boo
 				"that you need as arguments"
 		case test: // It may use what it needs.
 		case root.MatchString(name) && notWiring.MatchString(what):
-			found[breach] = "A composition root only connects parts. What talks to the outside " +
-				"belongs in internal/adapter, and code for one system in internal/driver"
+			checkUses(found, name, file, imported, local)
 		}
+	}
+}
+
+// checkUses names each thing that a composition root takes from an import, so that
+// an exception for one doesn't cover the next.
+func checkUses(
+	found map[string]string, name string, file *ast.File, imported *ast.ImportSpec, what string,
+) {
+	const advice = "A composition root only connects parts. What talks to the outside " +
+		"belongs in internal/adapter, and code for one system in internal/driver"
+
+	called := path.Base(version.ReplaceAllString(what, ""))
+	if imported.Name != nil {
+		called = imported.Name.Name
+	}
+
+	var used bool
+
+	ast.Inspect(file, func(node ast.Node) bool {
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			from, ok := selector.X.(*ast.Ident)
+			use := what + "." + selector.Sel.Name
+
+			if ok && from.Name == called {
+				used = true
+
+				if !passed.MatchString(use) {
+					found[name+" uses "+use] = advice
+				}
+			}
+		}
+
+		return true
+	})
+
+	// The package has another name than its path, or the file imports it with a dot.
+	if !used {
+		found[name+" imports "+what] = advice
 	}
 }
 
@@ -251,22 +302,49 @@ func mayCompose(name, imported string, test bool) bool {
 
 // checkBehavior looks for a method or an interface in a composition root.
 func checkBehavior(found map[string]string, name string, file *ast.File) {
-	ast.Inspect(file, func(node ast.Node) bool {
-		switch node := node.(type) {
-		case *ast.FuncDecl:
-			if node.Recv != nil {
-				found[name+" has the method "+node.Name.Name] = "A method is behavior. Put it " +
-					"into the use case in internal/app, or into the adapter that it completes"
-			}
-		case *ast.TypeSpec:
-			if _, ok := node.Type.(*ast.InterfaceType); ok {
-				found[name+" declares the interface "+node.Name.Name] = "An interface belongs to " +
-					"the package that calls it, in internal/app or beside an adapter"
+	for _, declared := range file.Decls {
+		where := "a declaration"
+
+		if function, ok := declared.(*ast.FuncDecl); ok {
+			where = function.Name.Name
+
+			if function.Recv != nil {
+				where = receiver(function) + "." + where
+				found[name+" has the method "+where] = "A method is behavior. Put it into the " +
+					"use case in internal/app, or into the adapter that it completes"
 			}
 		}
 
-		return true
+		ast.Inspect(declared, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.TypeSpec:
+				where = node.Name.Name
+			case *ast.InterfaceType:
+				// Every value has the type interface{}, so it asks for nothing.
+				if node.Methods.NumFields() > 0 {
+					found[name+" declares an interface in "+where] = "An interface belongs to " +
+						"the package that calls it, in internal/app or beside an adapter"
+				}
+			}
+
+			return true
+		})
+	}
+}
+
+// receiver names the type of a method, without its pointer or type parameters.
+func receiver(function *ast.FuncDecl) string {
+	var name string
+
+	ast.Inspect(function.Recv.List[0].Type, func(node ast.Node) bool {
+		if identifier, ok := node.(*ast.Ident); ok && name == "" {
+			name = identifier.Name
+		}
+
+		return name == ""
 	})
+
+	return name
 }
 
 func planted(text string) *fstest.MapFile {
@@ -278,61 +356,56 @@ func TestPlanted(t *testing.T) {
 	t.Parallel()
 
 	const (
-		wiring = "internal/bootstrap/p/p.go"
-		first  = "internal/cmd/p/p/p.go"
+		wiring   = "internal/bootstrap/q/q.go"
+		itsTest  = "internal/bootstrap/q/q_test.go"
+		first    = "internal/cmd/p/p/p.go"
+		faults   = `import "` + module + "internal/support/faults\"\n"
+		http     = "import h \"net/http\"\n"
+		tooMany  = "is one file too many"
+		anothers = `import "` + module + `internal/bootstrap/p"`
+		borrows  = "imports internal/bootstrap/p"
 	)
 
 	for _, test := range []struct{ name, text, want string }{
-		{wiring, `import "net/http"`, wiring + " imports net/http"},
-		{wiring, `import "os/signal"`, wiring + " imports os/signal"},
 		{wiring, `import "` + module + `internal/adapter/outbound/a"`, ""},
-		{
-			wiring, `import "` + module + `internal/support/faults"`,
-			wiring + " imports internal/support/faults",
-		},
-		{wiring, "type t struct{}\nfunc (t) Run() {}", wiring + " has the method Run"},
-		{wiring, "type i interface{ Run() }", wiring + " declares the interface i"},
-		{"internal/bootstrap/p/p_test.go", `import "os"`, ""},
-		{wiring, `import "` + module + `internal/bootstrap/q"`, ""},
-		{
-			"internal/bootstrap/p/p_test.go", `import "` + module + `internal/bootstrap/q"`,
-			"internal/bootstrap/p/p_test.go imports internal/bootstrap/q",
-		},
-		{
-			"internal/adapter/p/p_test.go", `import "` + module + `internal/bootstrap/q"`,
-			"internal/adapter/p/p_test.go imports internal/bootstrap/q",
-		},
-		{"internal/bootstrap/p/p_internal_test.go", "type i interface{ Run() }", ""},
-		{
-			"internal/bootstrap/p/p_internal.go", "",
-			"internal/bootstrap/p/p_internal.go is one file too many",
-		},
-		{
-			"internal/bootstrap/q/q_internal_test.go", "",
-			"internal/bootstrap/q/q_internal_test.go is one file too many",
-		},
-		{
-			"internal/bootstrap/p/q_test.go", "",
-			"internal/bootstrap/p/q_test.go is one file too many",
-		},
-		{first, `import "` + module + `internal/bootstrap/p"`, ""},
-		{
-			"internal/cmd/p/root/root.go", `import "` + module + `internal/bootstrap/p"`,
-			"internal/cmd/p/root/root.go imports internal/bootstrap/p",
-		},
+		{wiring, http + "type source struct{ transport h.RoundTripper }", ""},
+		{wiring, http + "var get = h.Get", "uses net/http.Get"},
+		{wiring, faults + "func f(*faults.Telemetry, faults.LogReporter) {}", ""},
+		{wiring, faults + "var f faults.Fault", "uses internal/support/faults.Fault"},
+		{wiring, `import . "os"`, "imports os"},
+		{wiring, "import \"oras.land/oras-go/v2\"\nvar c = oras.Copy", "imports oras.land/oras-go/v2"},
+		{wiring, "type t[V any] struct{}\nfunc (*t[V]) Run() {}", "has the method t.Run"},
+		{wiring, "type i interface{ Run() }", "declares an interface in i"},
+		{wiring, "func f(interface{ Run() }) {}", "declares an interface in f"},
+		{wiring, "func f(interface{}) {}", ""},
+		{wiring, anothers, ""},
+		{itsTest, "import \"os\"\ntype i interface{ Run() }", ""},
+		{itsTest, anothers, borrows},
+		{"internal/adapter/p/p_test.go", anothers, borrows},
+		{"internal/bootstrap/q/q_internal.go", "", tooMany},
+		{"internal/bootstrap/q/q_internal_test.go", "", tooMany},
+		{"internal/bootstrap/q/p_test.go", "", tooMany},
+		{"internal/bootstrap/p/p_test.go", "", "internal/bootstrap/p/p.go is missing"},
+		{first, anothers, ""},
+		{"internal/cmd/p/root/root.go", anothers, borrows},
 	} {
 		found, err := check(fstest.MapFS{
-			"internal/bootstrap/q/q.go":      planted("package q\n"),
-			"internal/bootstrap/q/q_test.go": planted("package q\n"),
-			test.name:                        planted("package p\n" + test.text + "\n"),
+			wiring:    planted("package q\n"),
+			itsTest:   planted("package q\n"),
+			test.name: planted("package q\n" + test.text + "\n"),
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 
+		want := test.want
+		if want != "" && !strings.HasPrefix(want, "internal/") {
+			want = test.name + " " + want
+		}
+
 		got := strings.Join(slices.Collect(maps.Keys(found)), ", ")
-		if got != test.want {
-			t.Errorf("%s with %q: got %q, want %q", test.name, test.text, got, test.want)
+		if got != want {
+			t.Errorf("%s with %q: got %q, want %q", test.name, test.text, got, want)
 		}
 	}
 }

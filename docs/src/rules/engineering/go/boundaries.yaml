@@ -102,7 +102,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //test/layers:layers_test
-        shows: No composition root declares a method or an interface, or imports a package for files, sockets, HTTP, processes, signals, cryptography, or fault reports.
+        shows: No composition root declares a method or an interface, or uses a package for files, sockets, HTTP, processes, signals, cryptography, or fault reports, apart from the types `http.RoundTripper`, `faults.Telemetry`, and `faults.LogReporter` to pass a value on.
       - method: inspection
         shows: Each branch in a composition root only picks a part or passes on an error, and none judges a record or a request.
   go-boundaries-012:
