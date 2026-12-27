@@ -597,7 +597,11 @@ deps:
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
-  out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm, domain_network]}
+  out_llmupstream:
+    # Its tests send requests through the forwarder, and use rapid.
+    mayDependOn: [out_llmupstream, out_llmupstreamtest, domain_llm, domain_llmprofile, domain_network,
+                  app_llmgateway, s_faults]
+    canUse: [rapid]
   out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink:
     mayDependOn: [out_llmlink, domain_llm, drv_files, drv_files_host, s_faults]
