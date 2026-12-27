@@ -74,20 +74,6 @@ func resolveCommit(ctx context.Context, root, rev string) (string, error) {
 	return strings.TrimSuffix(string(data), "\n"), nil
 }
 
-func mergeBase(ctx context.Context, root, rev string) (string, error) {
-	id, err := resolveCommit(ctx, root, rev)
-	if err != nil {
-		return "", err
-	}
-
-	data, err := git(ctx, root, "", "merge-base", "HEAD", id)
-	if err != nil {
-		return "", fmt.Errorf("find merge base with %q: %w", rev, err)
-	}
-
-	return strings.TrimSuffix(string(data), "\n"), nil
-}
-
 // openDir lists regular files in a directory without consulting Git.
 func openDir(ctx context.Context, root string) (*Snapshot, error) {
 	dir, err := os.OpenRoot(root)
@@ -217,13 +203,6 @@ func worktreeFile(root, name string) bool {
 	}
 
 	return info.Mode().IsRegular()
-}
-
-// Has reports whether name was present when the view was opened.
-func (s *Snapshot) Has(ctx context.Context, name string) (bool, error) {
-	_, ok := s.files[name]
-
-	return ok && (!s.lazy || worktreeFile(s.root, name)), errors.Join(ctx.Err())
 }
 
 // List returns repository-relative names with the given literal prefix in order.

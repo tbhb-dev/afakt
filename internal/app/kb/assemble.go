@@ -42,13 +42,18 @@ func (r *Reader) Assemble(
 		return kbquery.Context{}, fmt.Errorf("open repository commit: %w", err)
 	}
 
-	loaded, err := r.loadView(ctx, readCorpus(ctx, view, ""), true)
+	then, err := r.load(ctx, view, "", noSchema)
 	if err != nil {
 		return kbquery.Context{}, err
 	}
 
-	answer := kbquery.Assemble(loaded.now, loaded.texts, append(code, ids...))
+	texts, err := readTexts(ctx, view, then.corpus)
+	if err != nil {
+		return kbquery.Context{}, err
+	}
+
+	answer := kbquery.Assemble(then.corpus, texts, append(code, ids...))
 	answer.Commit = commit
 
-	return answer, errors.Join(ctx.Err())
+	return answer, nil
 }

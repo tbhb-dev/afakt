@@ -34,59 +34,50 @@ func pageAt(t *testing.T, corpus *kb.Corpus, name string) *kb.Page {
 func TestLoad(t *testing.T) {
 	t.Parallel()
 
-	const oneMiB = 1024 * 1024 // A number of its own, so that it notices another limit.
-
-	padded := func(size int) string { return "{}" + strings.Repeat(" ", size-len("{}")) }
 	sources := onDisk(withSchemas(map[string]string{
 		source:                         linkToGone,
-		docs + "full.md":               padded(oneMiB),
-		docs + "large.md":              padded(oneMiB + 1),
+		docs + "bad.md":                "invalid",
 		"docs/src/records/config.yaml": "Not a page",
 	}))
 
-	report, now, err := reader(sources).Load(t.Context(), "", "", nil, nil)
-	if err != nil || report.Pages != 3 {
+	schemas := textSchemas{func(page *kb.Page) []kblint.Failure {
+		if page.Unreadable != "" {
+			t.Error("checked an unreadable page against the schemas")
+		}
+
+		return nil
+	}}
+
+	report, now, err := NewReader(sources, jsonParsers{}, schemas).
+		Load(t.Context(), "", "", nil, nil)
+	if err != nil || report.Pages != 2 {
 		t.Fatalf("%d pages, %v", report.Pages, err)
 	}
 
 	checkPagesByRule(t, report, map[kblint.Name]string{
-		brokenLink: source, unreadable: docs + "large.md",
+		brokenLink: source, unreadable: docs + "bad.md",
 	})
 
-	large := pageAt(t, now, docs+"large.md")
-	if large.Unreadable != "Page exceeds 1 MiB." || large.Source != nil {
-		t.Errorf("large page: %q with %d bytes", large.Unreadable, len(large.Source))
+	if pageAt(t, now, docs+"bad.md").Unreadable == "" {
+		t.Error("the page counts as readable")
 	}
 }
 
-func TestCancelled(t *testing.T) {
+// The rules take no context, so nobody else notices an interruption while they run.
+func TestCancelledDuringCheck(t *testing.T) {
 	t.Parallel()
 
-	sources := onDisk(withSchemas(map[string]string{source: "{}"}))
-
-	early, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	_, now, err := reader(sources).Load(early, "", "", nil, nil)
-	if now != nil || !errors.Is(err, context.Canceled) {
-		t.Errorf("load after a cancellation: %v", err)
-	}
-
-	_, err = reader(sources).Query(early, "", "", nil)
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("query after a cancellation: %v", err)
-	}
-
-	late, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithCancel(t.Context())
 	schemas := textSchemas{func(*kb.Page) []kblint.Failure {
 		cancel()
 
 		return nil
 	}}
+	sources := onDisk(withSchemas(map[string]string{source: "{}"}))
 
-	_, _, err = NewReader(sources, jsonParsers{}, schemas).Load(late, "", "", nil, nil)
+	_, _, err := NewReader(sources, jsonParsers{}, schemas).Load(ctx, "", "", nil, nil)
 	if !errors.Is(err, context.Canceled) {
-		t.Errorf("cancelled during the check: %v", err)
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -102,59 +93,28 @@ func TestWithoutPages(t *testing.T) {
 	sources := onDisk(files)
 	sources.views[kb.ViewSpec{Root: "/", Commit: "", Kind: kb.DirectoryView}] = files
 
-	// Nothing to check needs no schemas.
-	report, _, err := NewReader(sources, nil, nil).Load(t.Context(), "", "", nil, nil)
-	if err != nil || report.Pages != 0 {
-		t.Errorf("checkout: %d pages, %v", report.Pages, err)
-	}
+	for _, tree := range []string{"", "/"} {
+		_, now, err = reader(sources).Load(t.Context(), "", tree, nil, nil)
+		if now != nil || !errors.Is(err, errNoPages) {
+			t.Errorf("load %q: %v", tree, err)
+		}
 
-	_, now, err = reader(sources).Load(t.Context(), "", "/", nil, nil)
-	if now != nil || !errors.Is(err, errEmptyTree) || !strings.Contains(err.Error(), `"/"`) {
-		t.Errorf("folder: %v", err)
-	}
-
-	// The unknown filter would be a usage error, but only the files can tell.
-	_, err = reader(sources).Query(t.Context(), "", "/", []string{"typ:Fruit"})
-	if !errors.Is(err, errEmptyTree) {
-		t.Errorf("query: %v", err)
+		_, err = reader(sources).Query(t.Context(), "", tree, nil)
+		if !errors.Is(err, errNoPages) {
+			t.Errorf("query %q: %v", tree, err)
+		}
 	}
 }
 
 func TestAbsentPage(t *testing.T) {
 	t.Parallel()
 
-	const gone = docs + "gone.md"
+	sources := onDisk(withSchemas(map[string]string{source: "{}", readme: ""}))
 
-	for _, row := range []struct {
-		page, tree string
-		base       map[string]string
-		want       error
-	}{
-		{gone, "", map[string]string{gone: ""}, nil},
-		{gone, "", map[string]string{}, errMissingPage},
-		{gone, "", nil, errNoAncestor},
-		{gone, "/", nil, errMissingPage},
-		{readme, "", nil, errMissingPage},
-	} {
-		files := withSchemas(map[string]string{source: linkToGone})
-		sources := onDisk(files)
-		sources.views[kb.ViewSpec{Root: "/", Commit: "", Kind: kb.DirectoryView}] = files
-
-		if row.base != nil {
-			sources.views[commitView(baseCommit)] = row.base
-		}
-
-		report, now, err := reader(sources).Load(t.Context(), "", row.tree, []string{row.page}, nil)
-		if !errors.Is(err, row.want) {
-			t.Errorf("%+v: got %v", row, err)
-		}
-
-		if err == nil {
-			checkPagesByRule(t, report, map[kblint.Name]string{brokenLink: source})
-
-			if now == nil || now.At(gone) != nil {
-				t.Errorf("%+v: the deleted page is still there", row)
-			}
+	for _, name := range []string{docs + "gone.md", readme} {
+		_, now, err := reader(sources).Load(t.Context(), "", "", []string{name}, nil)
+		if now != nil || !errors.Is(err, errMissingPage) {
+			t.Errorf("%s: got %v", name, err)
 		}
 	}
 }
@@ -192,6 +152,11 @@ func TestSelectedPages(t *testing.T) {
 		if !slices.Equal(found[badValue], row.schema) ||
 			!slices.Equal(found[brokenLink], row.links) || report.Pages != len(all) {
 			t.Errorf("%s: %d pages, %v", name, report.Pages, found)
+		}
+
+		// The mistake for the schema comes first on each page.
+		if name == "all pages" && report.Findings[0].Rule != badValue {
+			t.Errorf("starts with %s", report.Findings[0].Rule)
 		}
 	}
 }

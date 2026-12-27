@@ -7,6 +7,7 @@ package af_test
 import (
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -44,8 +45,37 @@ func TestAF(t *testing.T) {
 	}
 
 	params.Cmds["age"] = age
+	locks := locksFiles(t)
+	params.Condition = func(name string) (bool, error) {
+		if name != "locks" {
+			return false, fmt.Errorf("%w: %s", errCondition, name)
+		}
+
+		return locks, nil
+	}
 
 	testscript.Run(t, params)
+}
+
+var errCondition = errors.New("unknown condition")
+
+// locksFiles reports whether a file without permissions is unreadable. It isn't
+// for root, or on Windows.
+func locksFiles(t *testing.T) bool {
+	t.Helper()
+
+	const name = "locked"
+
+	folder := t.TempDir()
+
+	err := os.WriteFile(filepath.Join(folder, name), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fs.ReadFile(os.DirFS(folder), name)
+
+	return errors.Is(err, fs.ErrPermission)
 }
 
 // age makes everything in a folder an hour old. Unpacked files are new.
