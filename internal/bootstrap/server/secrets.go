@@ -136,7 +136,7 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 // deployment ID, because no other name keeps its values apart from another server's.
 func startSecrets(
 	ctx context.Context, log *slog.Logger, sql postgres.Store,
-	lock port.ServerLock, values port.SecretValueStore,
+	lock port.ServerLock, values secrets.ValueStore,
 ) (*secrets.Service, error) {
 	deployment, err := sql.DeploymentID(ctx)
 	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
@@ -165,11 +165,11 @@ func startSecrets(
 }
 
 // secretProviders returns the providers of the types that this server can create.
-func secretProviders() map[secret.Type]port.SecretProvider {
+func secretProviders() map[secret.Type]secrets.Provider {
 	home, _ := os.UserHomeDir() // Without one, a vendor's tool can only be in the system's folders.
 
 	//nolint:exhaustive // The other types have no provider here yet.
-	return map[secret.Type]port.SecretProvider{
+	return map[secret.Type]secrets.Provider{
 		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
 		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
@@ -179,7 +179,7 @@ func secretProviders() map[secret.Type]port.SecretProvider {
 
 func newCreator(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
-	service *secrets.Service, providers map[secret.Type]port.SecretProvider,
+	service *secrets.Service, providers map[secret.Type]secrets.Provider,
 ) *secrets.Creator {
 	homes, refusal := signInHomes(ctx, log, cfg)
 

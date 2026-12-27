@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-// Fake is a port.SecretValueStore in memory.
+// Fake is a secrets.ValueStore in memory.
 type Fake struct {
 	mu       sync.Mutex
 	items    map[string][]byte

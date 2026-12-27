@@ -53,7 +53,7 @@ type NewSecret struct {
 // Creator validates a new secret value through a provider and stores it.
 type Creator struct {
 	service   *Service
-	providers map[secret.Type]port.SecretProvider
+	providers map[secret.Type]Provider
 	homes     Homes
 	refusal   error
 	mu        sync.Mutex
@@ -66,7 +66,7 @@ type Creator struct {
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
 // refusal is the reason why this server can create no secrets.
 func NewCreator(
-	svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes, refusal error,
+	svc *Service, provs map[secret.Type]Provider, homes Homes, refusal error,
 ) *Creator {
 	var creator Creator
 
@@ -92,7 +92,7 @@ func (c *Creator) Prepare(
 		return "", err
 	}
 
-	preparer, ok := provider.(port.SecretPreparer)
+	preparer, ok := provider.(Preparer)
 	if skipCheck || !ok {
 		return "", nil
 	}
@@ -235,7 +235,7 @@ func (c *Creator) removeHome(ctx context.Context, home string) {
 }
 
 //nolint:ireturn // Returns the configured provider interface for Create and Prepare.
-func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretProvider, error) {
+func (c *Creator) target(ctx context.Context, rec secret.Secret) (Provider, error) {
 	err := c.service.CheckNew(ctx, rec)
 	if c.refusal != nil && !passesRefusal(err) {
 		return nil, c.refusal
@@ -265,7 +265,7 @@ func passesRefusal(err error) bool {
 }
 
 func validateNew(
-	ctx context.Context, prov port.SecretProvider, home string, val port.SecretValue, skip bool,
+	ctx context.Context, prov Provider, home string, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
 	person := &givenPerson{sync.Mutex{}, val, false}
 	opts := port.SecretOptions{Browser: false}
@@ -337,9 +337,7 @@ type givenPerson struct {
 	asked bool
 }
 
-func (*givenPerson) Show(context.Context, string) error         { return nil }
-func (*givenPerson) Open(context.Context, string, string) error { return nil }
-
+func (*givenPerson) Show(context.Context, string) error { return nil }
 func (p *givenPerson) Ask(context.Context, port.SecretQuestion) (port.SecretValue, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -389,7 +387,7 @@ func (c *Creator) renew(ctx context.Context, secretID string, version uint64, ru
 }
 
 func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) error {
-	provider, ok := c.providers[secret.AgyLogin].(port.SecretRefresher)
+	provider, ok := c.providers[secret.AgyLogin].(Refresher)
 	if !ok || c.homes == nil || c.refusal != nil {
 		return errors.Join(ErrTypeUnavailable, c.refusal)
 	}

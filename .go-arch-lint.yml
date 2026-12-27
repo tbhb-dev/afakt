@@ -415,7 +415,7 @@ deps:
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
-  domain_port: {mayDependOn: [domain_port, domain_secret, domain_workload]}
+  domain_port: {mayDependOn: [domain_port, domain_workload]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -489,8 +489,8 @@ deps:
     canUse: [pgx]
   out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
   out_storetest:
-    mayDependOn: [app_llmprofiles, domain_llmprofile, domain_ownership, domain_port, domain_secret, domain_typeid,
-                  domain_workload, out_records, s_idbytes]
+    mayDependOn: [app_llmprofiles, app_secrets, domain_llmprofile, domain_ownership, domain_port, domain_secret,
+                  domain_typeid, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -500,19 +500,19 @@ deps:
                   out_gitbundle, s_capture]
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
-  out_secretstoretest: {mayDependOn: [domain_port, out_secretstoretest]}
+  out_secretstoretest: {mayDependOn: [app_secrets, domain_port, out_secretstoretest]}
   out_secretstore:
-    mayDependOn: [domain_port, driver_secret, out_secretstore, out_secretstoretest, s_safego]
+    mayDependOn: [app_secrets, domain_port, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
-    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin:
-    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
     canUse: [rapid]  # Only a test can use it.
-  out_secretprovider_githubpackages: {mayDependOn: [domain_port, out_secretprovider_githubpackages]}
+  out_secretprovider_githubpackages: {mayDependOn: [app_secrets, domain_port, out_secretprovider_githubpackages]}
   out_secretprovider_claudecode:
-    mayDependOn: [domain_port, out_vendortool, out_secretprovider_claudecode, s_safego]
+    mayDependOn: [app_secrets, domain_port, out_vendortool, out_secretprovider_claudecode, s_safego]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, drv_files_host, driver_sockets,

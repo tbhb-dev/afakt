@@ -33,7 +33,7 @@ var errDown = errors.New("database down")
 
 // database is the records and the audit log in memory.
 type database struct {
-	port.SecretStore
+	secrets.Records
 
 	records           map[string]secret.Secret
 	entries           []secret.AuditEntry
@@ -130,8 +130,6 @@ func (l *lock) Held(context.Context) error {
 
 	return l.err
 }
-
-func (*lock) Release() error { return nil }
 
 type fixture struct {
 	database *database
@@ -813,7 +811,7 @@ func TestCodexRenewalInactive(t *testing.T) {
 		`.s","account_id":"a","refresh_token":"r","id_token":"i"}}`
 	err := fix.values.Put(ctx, port.SecretKey("d1", rec.ID, 1), []byte(auth))
 	vendor := provider(func(context.Context) error { return context.Canceled })
-	providers := make(map[secret.Type]port.SecretProvider)
+	providers := make(map[secret.Type]secrets.Provider)
 	providers[secret.CodexLogin] = vendor
 	creator := secrets.NewCreator(fix.service, providers, homes, nil)
 	err = errors.Join(err, creator.Refresh(ctx, rec.ID, 1))

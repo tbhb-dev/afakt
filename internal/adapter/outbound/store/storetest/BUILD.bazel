@@ -26,6 +26,7 @@ go_library(
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/app/llmprofiles",
+        "//internal/app/secrets",
         "//internal/domain/llmprofile",
         "//internal/domain/ownership",
         "//internal/domain/port",

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -20,7 +21,7 @@ import (
 
 type profileStore interface {
 	llmprofiles.Store
-	port.SecretStore
+	secrets.Records
 }
 
 // LLMProfiles checks profiles, their secrets and competing writers.
@@ -97,7 +98,7 @@ func checkUnavailable(t *testing.T, store profileStore, known llmprofile.Profile
 	wantError(t, err, port.ErrDatabaseUnavailable)
 }
 
-func profileSecret(t *testing.T, store port.SecretStore, name string) secret.Secret {
+func profileSecret(t *testing.T, store secrets.Records, name string) secret.Secret {
 	t.Helper()
 
 	var record secret.Secret

@@ -17,7 +17,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -28,7 +28,7 @@ import (
 type PropertyStore interface {
 	WorkloadStore
 	OutboxStore
-	port.SecretStore
+	secrets.Records
 }
 
 type actions = map[string]func(*rapid.T)

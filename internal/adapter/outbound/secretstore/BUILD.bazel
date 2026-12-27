@@ -28,6 +28,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     # Every build imports these, and no rule needs one list for each system.
     deps = [
+        "//internal/app/secrets",
         "//internal/domain/port",
         "//internal/driver/secret",
         "//internal/support/safego",
