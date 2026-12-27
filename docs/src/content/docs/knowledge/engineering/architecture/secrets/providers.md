@@ -38,31 +38,32 @@ A secret provider is the Go code in `afakt server` that creates, checks, and ref
 
 ## The interface
 
-Each provider is a Go package with the methods of `SecretProvider`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `SecretRefresher`, as only `agy`'s provider does so far.
+Each provider is a Go package with the methods of `Provider` in `internal/app/secrets`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `Refresher`, as only `agy`'s provider does so far.
 
 ```go
-// SecretProvider creates and checks secrets of one type.
-type SecretProvider interface {
-	Create(ctx context.Context, home string, person Person, options Options) (Result, error)
-	Check(ctx context.Context, home string, value Value) (Account, error)
+// Provider creates and checks secrets of one type.
+type Provider interface {
+	Create(
+		ctx context.Context, home string, person Person, options port.SecretOptions,
+	) (port.SecretResult, error)
+	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)
 }
 
-// SecretRefresher is a SecretProvider whose values change in use.
-type SecretRefresher interface {
-	Refresh(ctx context.Context, home string, value Value) (Result, error)
+// Refresher is a Provider whose values change in use.
+type Refresher interface {
+	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
 }
 
 type Person interface {
 	Show(ctx context.Context, line string) error
-	Open(ctx context.Context, url, code string) error
-	Ask(ctx context.Context, question Question) (Value, error)
+	Ask(ctx context.Context, question port.SecretQuestion) (port.SecretValue, error)
 }
 ```
 
-- **`Person`** stands for whoever runs the command. `Show` gives them a line, `Open` a link with an optional code, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
+- **`Person`** stands for whoever runs the command. `Show` gives them a line, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
-- **`Options`** says whether there's a browser on the server's machine.
-- **`Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
+- **`port.SecretOptions`** says whether there's a browser on the server's machine.
+- **`port.SecretResult`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. It returns an error if the tool didn't replace it.
 - **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
 
@@ -73,7 +74,7 @@ type Person interface {
 **A provider that needs a vendor's tool also has `Prepare`,** which says before the sign-in whether a check can work afterward. Otherwise a person could sign in for nothing. Only Claude's provider has it.
 
 ```go
-type SecretPreparer interface {
+type Preparer interface {
 	Prepare(ctx context.Context, home string) (tool string, err error)
 }
 ```

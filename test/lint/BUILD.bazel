@@ -67,3 +67,9 @@ sh_test(
         "@afakt_rules_go_arch_lint//:go-arch-lint",
     ],
 )
+
+# The functions that //:deadcode_test knows about.
+exports_files(
+    ["unused.txt"],
+    visibility = ["//:__pkg__"],
+)

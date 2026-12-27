@@ -49,7 +49,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve, see, sign]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [launchLimit, removeFiles, unasked, endReason]
+    names: [launchLimit, removeFiles, endReason]
+  - file: internal/adapter/outbound/vmprovider/main.go
+    names: [unasked]
   - file: internal/adapter/supervisor/guest.go
     names: [signInLimit, containerLimit, clockCallLimit, attempted]
   - file: internal/adapter/outbound/vmprovider/launch.go

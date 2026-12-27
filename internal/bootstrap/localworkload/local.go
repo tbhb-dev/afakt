@@ -6,15 +6,12 @@
 package localworkload
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,25 +19,25 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
-	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -51,19 +48,8 @@ const (
 	imageAccount  = "tbhb-agent" // Whose token reads the private image.
 )
 
-var (
-	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
-	errModelSocket = errors.New(
-		"the server's socket for model requests is missing, or not private to you. " +
-			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
-			"If that doesn't help, the server's log has the reason",
-	)
-)
-
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
-	//exhaustruct:optional
-	answerWait time.Duration // Set only by tests.
 	// Telemetry records the calls of Create and Run. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
 }
@@ -91,69 +77,15 @@ func prepare(local vmprovider.Provider) error {
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func provider(ctx context.Context) (vmprovider.Provider, error) {
-	var local vmprovider.Provider
-
-	paths, err := config.LocalFolders(ctx, os.LookupEnv)
-	if err != nil {
-		return local, errors.Join(err)
-	}
-
-	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
-	local.Cache, local.Sockets, local.Link = paths.Cache, paths.Runtime, paths.Link
-
-	// Only a person at a terminal sees progress: scripts see nothing new.
-	if term.IsTerminal(int(os.Stderr.Fd())) {
-		local.Progress = os.Stderr
-	}
-
-	return local, nil
-}
-
-// checkLink refuses a link.sock that no server can have, before anything boots. The
-// supervisor could only log it.
-//
-//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
-func checkLink(ctx context.Context, path string) error {
-	err := config.CheckModelSocket(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = host.New().CheckOwnedDir(filepath.Dir(path))
-	if err != nil {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	owner, err := files.SocketOwner(path, host.Owner)
-	if err != nil || owner != os.Geteuid() {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
-
-	conn, err := dialer.DialContext(ctx, "unix", path)
-	if err == nil {
-		_ = conn.Close()
-
-		return nil
-	}
-
-	if errors.Is(err, syscall.ECONNREFUSED) {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	return nil
+func newHost() local.Host {
+	return local.Host{Folders: func(ctx context.Context) (folders.Folders, error) {
+		return config.LocalFolders(ctx, os.LookupEnv)
+	}}
 }
 
 // WaitWorker waits for the last supervisor of this named worker.
 func WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
-	local, err := provider(ctx)
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(local.WaitWorker(ctx, log, name))
+	return errors.Join(newHost().Wait(ctx, log, name))
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
@@ -282,15 +214,17 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 		return "", errors.Join(err)
 	}
 
-	local, err := provider(ctx)
+	local, err := newHost().Open(ctx)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
+	local.Progress = terminaltool.Progress()
+
 	if opts.LLMProfile != "" {
-		err = checkLink(ctx, local.Link)
+		err = llmlink.Probe{Validate: config.CheckModelSocket}.Check(ctx, local.Link)
 		if err != nil {
-			return "", err
+			return "", errors.Join(err)
 		}
 
 		local.Profile = opts.LLMProfile
@@ -367,170 +301,22 @@ func resolveImage(image, assets string) (string, error) {
 	return "", errors.Join(err)
 }
 
-// entrance reaches the workloads on this computer for the use cases.
-type entrance struct {
-	limit time.Duration // Replaces the use case's own limit in tests.
-}
-
-// Enter finds a live workload whose main process hasn't ended. It gives a silent
-// one until wait to answer.
-//
-//nolint:ireturn // The provider returns the Guest port.
-func (e entrance) Enter(
-	ctx context.Context, workloadID string, wait time.Duration,
-) (port.Guest, error) {
-	guest, err := live(ctx, workloadID, cmp.Or(e.limit, wait))
-	if err != nil {
-		return nil, err
-	}
-
-	status, ended, err := e.Exited(ctx, workloadID)
-	if err != nil {
-		return nil, err
-	}
-
-	if ended {
-		return nil, hasEnded(workloadID, status)
-	}
-
-	return guest, nil
-}
-
-// Exited returns the status of the workload's main process, if that has ended.
-func (entrance) Exited(ctx context.Context, workloadID string) (int, bool, error) {
-	local, err := provider(ctx)
-	if err != nil {
-		return 0, false, err
-	}
-
-	status, ended, err := local.Exited(workloadID)
-
-	return status, ended, errors.Join(err)
-}
-
-func hasEnded(workloadID string, status int) error {
-	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
-		workloadID, status, workload.ErrStopped)
-}
-
-//nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, workloadID string) (port.Guest, error) {
-	local, lost, err := lookup(ctx, workloadID)
-	if err != nil {
-		return nil, err
-	}
-
-	if lost {
-		status, ended, _ := local.Exited(workloadID)
-		if ended {
-			return nil, hasEnded(workloadID, status)
-		}
-
-		cause := "its supervisor is gone"
-
-		reason := local.EndReason(workloadID)
-		if reason != nil {
-			cause += ": " + reason.Error()
-		}
-
-		return nil, fmt.Errorf("workload %q is lost: %s: run "+
-			"'afakt workload delete --local %s' to delete it and its data: %w",
-			workloadID, cause, workloadID, workload.ErrStopped)
-	}
-
-	guest, err := local.Adopt(workloadID) //nolint:contextcheck // Its watch outlives the caller.
-	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-	}
-
-	return guest, nil
-}
-
-// live finds a workload that can take a command, and gives a silent one until
-// limit to answer.
-//
-//nolint:ireturn // The provider returns the Guest port.
-func live(ctx context.Context, workloadID string, limit time.Duration) (port.Guest, error) {
-	guest, err := find(ctx, workloadID)
-	if err != nil {
-		return nil, err
-	}
-
-	local, err := provider(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if local.Booting(workloadID) {
-		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
-	}
-
-	err = vmprovider.Await(ctx, guest, limit)
-	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-	}
-
-	return guest, nil
-}
-
-// lookup says whether the supervisor of the workload with this ID is gone.
-func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
-	local, err := provider(ctx)
-	if err != nil {
-		return local, false, err
-	}
-
-	lost, err := local.Lost(workloadID)
-	if err != nil {
-		return local, false, refusal(workloadID, err)
-	}
-
-	return local, lost, nil
-}
-
-// refusal says why a command can't use the workload with this ID.
-func refusal(workloadID string, err error) error {
-	if errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
-	}
-
-	return fmt.Errorf("workload %q: %w", workloadID, err)
-}
-
 // View describes one local workload.
 func (Workloads) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
-	var view workload.LocalView
+	view, err := newHost().View(ctx, workloadID)
 
-	local, err := provider(ctx)
-	if err != nil {
-		return view, err
-	}
-
-	view, err = local.View(workloadID)
-	if err != nil {
-		return view, refusal(workloadID, err)
-	}
-
-	return view, nil
+	return view, errors.Join(err)
 }
 
 // List describes the local workloads, newest first.
 func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
-	local, err := provider(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	found, skipped, err := local.List()
-	for _, left := range skipped {
-		slog.Warn("local workload folder not listed", "folder", left.Dir, "reason", left.Reason)
-	}
+	found, err := newHost().List(ctx)
 
 	return found, errors.Join(err)
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
-func (w Workloads) Exec(
+func (Workloads) Exec(
 	ctx context.Context,
 	workloadID string,
 	args []string,
@@ -540,20 +326,20 @@ func (w Workloads) Exec(
 	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
-	code, err := app.Exec(ctx, entrance{limit: w.answerWait}, workloadID, args,
+	code, err := app.Exec(ctx, newHost(), workloadID, args,
 		stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
 }
 
 // Shell opens a terminal in a live local workload.
-func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
+func (Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
 	interrupts, ignore := signals.New().Interrupts()
 	defer ignore()
 
-	code, err := app.Shell(ctx, entrance{limit: w.answerWait}, terminaltool.Terminal{},
+	code, err := app.Shell(ctx, newHost(), terminaltool.Terminal{},
 		workloadID, terminalType, stdin, stdout, stderr, interrupts)
 
 	return code, errors.Join(err)
@@ -562,32 +348,7 @@ func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	local, lost, err := lookup(ctx, workloadID)
-	if err != nil {
-		return err
-	}
-
-	if lost {
-		err = local.DiscardLost(workloadID)
-		if err != nil {
-			return fmt.Errorf("delete workload %q: %w", workloadID, err)
-		}
-
-		return nil
-	}
-
-	guest, err := find(ctx, workloadID)
-	if err != nil {
-		return err
-	}
-
-	err = guest.Kill(ctx)
-	if err != nil && !errors.Is(err, workload.ErrFilesLeft) {
-		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
-			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
-	}
-
-	return errors.Join(app.DeletionAdvice(workloadID, err))
+	return errors.Join(newHost().Delete(ctx, workloadID))
 }
 
 func (w Workloads) createWithRepository(

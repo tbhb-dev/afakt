@@ -46,6 +46,9 @@ export GOPROXY=off
 export GOTOOLCHAIN=local
 export GOWORK=off
 export GOTELEMETRY=off
+# A whole program in SSA form takes gigabytes. Collecting more often saves a
+# third of that and costs little time.
+export GOGC=25
 
 status=0
 "$root/$deadcode" "$@" ./... >"$tmp/out" 2>"$tmp/err" || status=$?

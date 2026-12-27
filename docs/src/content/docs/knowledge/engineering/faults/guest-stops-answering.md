@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
+  - test: "internal/app/workload/exec_internal_test.go#TestSilentWorkload"
+    shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
@@ -45,8 +47,8 @@ x-afakt-code:
     names: [Watch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Await]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [live]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Enter]
   - file: internal/app/workload/exec.go
     names: [answerWait]
   - file: internal/app/workload/shell.go
