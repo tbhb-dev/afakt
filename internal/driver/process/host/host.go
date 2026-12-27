@@ -13,8 +13,6 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
-var _ process.System = system{}
-
 // Identity tells a process apart from a later one with the same ID. The error wraps
 // [process.ErrGone] if no process with the ID is running. It works after its context
 // has ended too, because a caller often needs it then.
