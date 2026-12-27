@@ -86,7 +86,7 @@ const WIP = "wip"
 type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
-	Files     []string // Every file of the view, in order.
+	Files     []string // The files that the reader listed, in order.
 }
 
 // HasFile reports whether the view has the file or, for a name that ends in a

@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -221,7 +222,7 @@ func TestServerLockLost(t *testing.T) {
 	}
 
 	err = first.Held(t.Context())
-	if !errors.Is(err, port.ErrServerLockLost) {
+	if !errors.Is(err, ownership.ErrServerLockLost) {
 		t.Errorf("the first server: %v", err)
 	}
 

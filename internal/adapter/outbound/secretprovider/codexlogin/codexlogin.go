@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -201,7 +202,7 @@ func fail(code port.SecretCode, detail string) error {
 
 // Create asks for the whole file and preserves its bytes.
 func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 

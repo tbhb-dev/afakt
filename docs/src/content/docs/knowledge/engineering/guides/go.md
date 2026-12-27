@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: How to check Go code
-description: Which checks read which Go code, how to lint only your changed packages, and how to count the lines of a package.
+description: Which checks read which Go code, how to lint only the packages your change affects, and how to count the lines of a package.
 x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
@@ -45,7 +45,7 @@ After a change to the imports or files of a package, run Gazelle on the rules mo
 bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules/go"
 ```
 
-## Lint only your changed packages
+## Lint only the packages your change affects
 
 On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
 

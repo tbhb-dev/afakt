@@ -26,7 +26,7 @@ The secret store keeps the values of [secrets](types.md) and of the server's own
 
 ## Interface
 
-Its port is in `internal/domain/port`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
+It's `ValueStore` in `internal/app/secrets`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
 
 | Method | Does |
 | --- | --- |

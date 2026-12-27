@@ -154,6 +154,8 @@ astro_build(
 astro_check_test(
     name = "check_test",
     size = "medium",
+    # It checks every page, and other long tests can run beside it.
+    timeout = "long",
     srcs = SITE,
     node_modules = ":node_modules",
     strip_prefix = "docs",

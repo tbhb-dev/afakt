@@ -22,8 +22,8 @@ const (
 // Create asks the provider for a new value. A limit of zero means 15 minutes.
 // Every error is a *port.SecretError.
 func Create(
-	ctx context.Context, provider port.SecretProvider, limit time.Duration,
-	home string, person port.SecretPerson, options port.SecretOptions,
+	ctx context.Context, provider Provider, limit time.Duration,
+	home string, person Person, options port.SecretOptions,
 ) (port.SecretResult, error) {
 	if limit == 0 {
 		limit = createLimit
@@ -37,7 +37,7 @@ func Create(
 // Check gives the provider at most 2 minutes to validate the value. Every error
 // is a *port.SecretError.
 func Check(
-	ctx context.Context, provider port.SecretProvider, home string, value port.SecretValue,
+	ctx context.Context, provider Provider, home string, value port.SecretValue,
 ) (port.SecretAccount, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (port.SecretAccount, error) {
 		return provider.Check(ctx, home, value)
@@ -47,7 +47,7 @@ func Check(
 // Refresh asks the provider to stop after 45 seconds and waits for its result.
 // A replacement returned at the deadline must still be saved.
 func Refresh(
-	ctx context.Context, refresher port.SecretRefresher, home string, value port.SecretValue,
+	ctx context.Context, refresher Refresher, home string, value port.SecretValue,
 ) (port.SecretResult, error) {
 	wait := context.WithoutCancel(ctx)
 
@@ -62,7 +62,7 @@ func Refresh(
 
 // Prepare asks the provider for the path of the program for a person's sign-in, for at
 // most 2 minutes. Every error is a *port.SecretError.
-func Prepare(ctx context.Context, preparer port.SecretPreparer, home string) (string, error) {
+func Prepare(ctx context.Context, preparer Preparer, home string) (string, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (string, error) {
 		return preparer.Prepare(ctx, home)
 	})

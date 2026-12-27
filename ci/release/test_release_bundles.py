@@ -26,11 +26,13 @@ IDENTITY = (
 STEP = "Publish and verify the signed platform bundles"
 PACKAGES_STEP = "Publish command bundles and server"
 FIRST_PUBLISHING_STEP = "Sign worker binaries before publication"
+DIGEST = "sha256:" + "a" * 64
 
 # The registry is a directory, and a signature covers only the bytes signed.
 STUBS = {
     "go": 'echo "$STUB/gopath"',
     "docker": "cat >/dev/null",
+    "sleep": 'echo "sleep $*" >>"$STUB/calls"',
     "cosign": """
 echo "cosign $*" >>"$STUB/calls"
 for file; do :; done
@@ -45,6 +47,10 @@ if [[ $1 == push ]]; then
     if [[ -f $file ]]; then cp "$file" "$STUB/registry/"; fi
   done
   if [[ -n ${TAMPER:-} ]]; then echo >>"$STUB/registry/$TAMPER"; fi
+  if [[ $* == *{{.digest}}* ]]; then echo "$DIGEST"; fi
+elif (($(grep -c "^oras pull" "$STUB/calls") <= ${REFUSALS:-0})); then
+  echo "Error response from registry: $4: ${REFUSAL:-not found}" >&2
+  exit 1
 else
   mkdir -p "$3"
   cp "$STUB"/registry/* "$3/"
@@ -140,6 +146,7 @@ def publish(tmp_path: Path, step_name: str = STEP, **env: str) -> tuple[int, lis
             "RUNNER_TEMP": str(tmp_path / "runner"),
             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
             "IMAGE": "v0.1.0-dev.1_abcdef0",
+            "DIGEST": DIGEST,
             **env,
         },
     )
@@ -192,7 +199,8 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
         for file in files
     )
     assert push == (
-        "oras push --artifact-type application/vnd.tbhb.afakt.bundle.v1 "
+        "oras push --format go-template={{.digest}} "
+        "--artifact-type application/vnd.tbhb.afakt.bundle.v1 "
         "--annotation "
         "org.opencontainers.image.source=https://github.com/tbhb-dev/afakt "
         f"ghcr.io/tbhb-dev/afakt-bundle:v0.1.0-dev.1_abcdef0 {layers}"
@@ -209,6 +217,29 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
             f"https://token.actions.githubusercontent.com pulled/{file}"
         ) in verified
     assert publish(tmp_path / "bad", TAMPER="afakt-linux_amd64.tar.gz")[0] != 0
+
+
+@pytest.mark.parametrize(
+    ("refusals", "refusal", "waits", "passes"),
+    [
+        (0, "", [], True),
+        (2, "not found", ["5", "15"], True),
+        (9, "not found", ["5", "15", "30"], False),
+        (1, "denied", [], False),
+    ],
+)
+def test_the_check_waits_until_the_registry_serves_the_bundle(
+    tmp_path: Path, refusals: int, refusal: str, waits: list[str], passes: bool
+) -> None:
+    code, calls = publish(tmp_path, REFUSALS=str(refusals), REFUSAL=refusal)
+    assert (code == 0) is passes
+    pulls = [call for call in calls if call.startswith("oras pull")]
+    pull = f"oras pull -o pulled ghcr.io/tbhb-dev/afakt-bundle@{DIGEST}"
+    assert pulls == [pull] * (len(waits) + 1)
+    assert [call for call in calls if call.startswith("sleep")] == [
+        f"sleep {wait}" for wait in waits
+    ]
+    assert any(call.startswith("cosign verify-blob") for call in calls) is passes
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)

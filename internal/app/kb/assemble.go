@@ -42,7 +42,7 @@ func (r *Reader) Assemble(
 		return kbquery.Context{}, fmt.Errorf("open repository commit: %w", err)
 	}
 
-	loaded, err := r.loadView(ctx, readCorpus(ctx, view), true)
+	loaded, err := r.loadView(ctx, readCorpus(ctx, view, ""), true)
 	if err != nil {
 		return kbquery.Context{}, err
 	}

@@ -79,7 +79,7 @@ func TestBulkReadOneBadPage(t *testing.T) {
 		readme:                        nil,
 	}}
 
-	raw := readCorpus(t.Context(), view)
+	raw := readCorpus(t.Context(), view, "")
 	if raw.err != nil || raw.readErr == nil {
 		t.Fatalf("got %v and %v, want only the bulk read to fail", raw.err, raw.readErr)
 	}

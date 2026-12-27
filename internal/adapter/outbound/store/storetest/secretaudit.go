@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -25,7 +25,7 @@ type AuditReader interface {
 }
 
 type auditLog interface {
-	port.SecretAuditLog
+	secrets.AuditLog
 	AuditReader
 }
 
@@ -136,7 +136,7 @@ const madeUp = "sk-made-up-value-7f3a9c51d2e84b60a1c5"
 
 // refuseValues puts a made-up value into each string of an entry. The log takes
 // none of them.
-func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.AuditEntry) {
+func refuseValues(t *testing.T, log secrets.AuditLog, entries ...secret.AuditEntry) {
 	t.Helper()
 
 	for _, entry := range entries {
@@ -162,7 +162,7 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 // refuseLaunches expects the database to take a launch only from, and always
 // from, a grant for model requests.
 func refuseLaunches(
-	t *testing.T, log port.SecretAuditLog, granted secret.AuditEntry, others ...secret.AuditEntry,
+	t *testing.T, log secrets.AuditLog, granted secret.AuditEntry, others ...secret.AuditEntry,
 ) {
 	t.Helper()
 
@@ -180,7 +180,7 @@ func refuseLaunches(
 
 // refuseMismatchedParts expects image-registry and image-pull to appear only together.
 func refuseMismatchedParts(
-	t *testing.T, log port.SecretAuditLog, loaded, pulled secret.AuditEntry,
+	t *testing.T, log secrets.AuditLog, loaded, pulled secret.AuditEntry,
 ) {
 	t.Helper()
 
@@ -243,7 +243,7 @@ func refuseChanges(t *testing.T, database *sql.DB) {
 	}
 }
 
-func checkCreation(t *testing.T, log port.SecretAuditLog, secretID string, want bool) {
+func checkCreation(t *testing.T, log secrets.AuditLog, secretID string, want bool) {
 	t.Helper()
 
 	got, err := log.HasSecretCreation(t.Context(), secretID)

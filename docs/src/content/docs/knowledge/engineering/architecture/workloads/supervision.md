@@ -202,7 +202,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 ## Virtual machine drivers
 
-A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go), so the rest of the supervisor is the same on each system.
+A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/9a30ab0752cc8ea4f06ae0767517f1fcc9aa4410/internal/driver/hypervisor/hypervisor.go), so the rest of the supervisor is the same on each system.
 
 | Part | What it does |
 | --- | --- |

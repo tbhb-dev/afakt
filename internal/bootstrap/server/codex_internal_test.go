@@ -11,7 +11,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -27,7 +26,7 @@ const (
 )
 
 // createCodexProfile makes codex:try in the database that the server opens later.
-func createCodexProfile(t *testing.T, folder string, values port.SecretValueStore) {
+func createCodexProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
 	store, err := openStore(t.Context(), folder)

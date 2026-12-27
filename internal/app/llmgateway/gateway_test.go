@@ -49,9 +49,9 @@ var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
 // backing has one LLM profile and its secret. It stands in for the database, the
 // audit log, and the server's lock.
 type backing struct {
-	port.SecretStore
+	secrets.Records
 	llmprofiles.Store
-	port.SecretAuditLog
+	secrets.AuditLog
 	*secretstoretest.Fake
 
 	profiles                        *llmprofiles.Service
@@ -121,8 +121,6 @@ func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
 }
 
 func (*backing) Held(context.Context) error { return nil }
-
-func (*backing) Release() error { return nil }
 
 // ask sends message through a gateway, and expects the verdict. It returns the
 // answer's header, its body, and the log line.

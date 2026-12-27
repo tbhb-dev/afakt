@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -24,14 +25,14 @@ const (
 
 // Fixture is one empty store under test.
 type Fixture struct {
-	Store port.SecretValueStore
+	Store secrets.ValueStore
 	// Lock locks the store, so that a person would have to open it.
 	Lock func(t *testing.T)
 	// Unlock opens it again, so that the case can delete its items.
 	Unlock func(t *testing.T)
 }
 
-// Run checks the contract of port.SecretValueStore. Each call of open returns a
+// Run checks the contract of secrets.ValueStore. Each call of open returns a
 // fixture without items. All cases use the same keys, so each one deletes its
 // items when it ends. All values are made up.
 func Run(t *testing.T, open func(t *testing.T) Fixture) {
@@ -136,7 +137,7 @@ func locked(t *testing.T, fix Fixture) {
 }
 
 // deleteAfter deletes the case's items when it ends, also after a failure.
-func deleteAfter(t *testing.T, store port.SecretValueStore, keys ...string) {
+func deleteAfter(t *testing.T, store secrets.ValueStore, keys ...string) {
 	t.Helper()
 
 	t.Cleanup(func() {
@@ -161,7 +162,7 @@ func want(t *testing.T, call string, err, target error) {
 }
 
 // holds fails without printing a value, which callers may search output for.
-func holds(t *testing.T, store port.SecretValueStore, key string, value []byte) {
+func holds(t *testing.T, store secrets.ValueStore, key string, value []byte) {
 	t.Helper()
 
 	got, err := store.Get(t.Context(), key)
@@ -172,7 +173,7 @@ func holds(t *testing.T, store port.SecretValueStore, key string, value []byte) 
 	}
 }
 
-func lists(t *testing.T, store port.SecretValueStore, prefix string, keys ...string) {
+func lists(t *testing.T, store secrets.ValueStore, prefix string, keys ...string) {
 	t.Helper()
 
 	got, err := store.List(t.Context(), prefix)

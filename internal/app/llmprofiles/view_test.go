@@ -15,6 +15,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
@@ -128,7 +129,7 @@ func TestStatesOfFailedLoads(t *testing.T) {
 			llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing, 1,
 		},
 		{
-			func(f *resolving) { f.lockErr = port.ErrServerLockLost },
+			func(f *resolving) { f.lockErr = ownership.ErrServerLockLost },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreUnavailable, 0,
 		},
 		{

@@ -112,12 +112,16 @@ func TestHostileProvider(t *testing.T) {
 }
 
 // refuse stands in for a policy. It refuses loopback with a kind, an internal name
-// without one, and fails any other connection.
-func refuse(_ context.Context, host string, _ uint16) (interface {
+// without one, and fails any other connection. It also fails for a port that isn't 443.
+func refuse(_ context.Context, host string, number uint16) (interface {
 	net.Conn
 	CloseWrite() error
 }, error,
 ) {
+	if number != 443 {
+		return nil, fmt.Errorf("%w: %d", errPort, number)
+	}
+
 	switch host {
 	case "127.0.0.1":
 		return nil, &network.DeniedError{
@@ -130,7 +134,10 @@ func refuse(_ context.Context, host string, _ uint16) (interface {
 	return nil, errFake
 }
 
-var errFake = errors.New("the connection failed")
+var (
+	errFake = errors.New("the connection failed")
+	errPort = errors.New("the port is wrong, want 443")
+)
 
 // The client dials the host of the credential, on the port for HTTPS, and nothing else.
 func TestDialedAddress(t *testing.T) {
