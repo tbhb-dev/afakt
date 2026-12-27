@@ -5,6 +5,7 @@ package temporalserver_test
 
 import (
 	"net"
+	"os"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
@@ -18,8 +19,13 @@ func TestStopTemporal(t *testing.T) {
 
 	for exporter, full := range map[string]bool{"": false, "none": false, "otlp": true} {
 		t.Run("exporter="+exporter, func(t *testing.T) {
-			if exporter != "" {
-				t.Setenv("OTEL_TRACES_EXPORTER", exporter)
+			t.Setenv("OTEL_TRACES_EXPORTER", exporter)
+
+			if exporter == "" { // Temporal refuses an empty one.
+				err := os.Unsetenv("OTEL_TRACES_EXPORTER")
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			run, err := temporalserver.Open(t.Context(), "", "", "test")
