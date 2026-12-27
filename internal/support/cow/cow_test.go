@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +19,7 @@ import (
 
 // Run a failed case again with the seed from its output:
 //
-//	bazelisk test //internal/adapter/outbound/cow:cow_test --test_arg=-rapid.seed=SEED
+//	bazelisk test //internal/support/cow:cow_test --test_arg=-rapid.seed=SEED
 
 const size = 8 << 20
 
@@ -191,4 +192,70 @@ func TestDuplicate(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a canceled copy left a file: %v", err)
 	}
+}
+
+// A copy whose last bytes may not be on the disk doesn't stay.
+func TestCloneCloseFailureRemovesTarget(t *testing.T) {
+	t.Parallel()
+
+	target, err := os.Create(filepath.Join(t.TempDir(), "to"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = target.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = finish(target, nil)
+	if !errors.Is(err, os.ErrClosed) {
+		t.Errorf("a copy that can't close: %v; want %v", err, os.ErrClosed)
+	}
+
+	_, err = os.Stat(target.Name())
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the copy stayed: %v", err)
+	}
+}
+
+// Blank finds one byte wherever it lies, and wherever file stands.
+func TestBlank(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+
+	rapid.Check(t, func(run *rapid.T) {
+		//nolint:gosec // Inside the test directory.
+		file, err := os.Create(filepath.Join(folder, "disk"))
+		if err != nil {
+			run.Fatal(err)
+		}
+
+		defer func() { _ = file.Close() }()
+
+		length := rapid.Int64Range(1, 3*block).Draw(run, "length")
+		zeros := rapid.Int64Range(0, length-1).Draw(run, "zeros")
+		_, writeErr := file.WriteAt(make([]byte, min(length-zeros, block/8)), zeros)
+		err = errors.Join(file.Truncate(length), writeErr)
+
+		_, seekErr := file.Seek(rapid.Int64Range(0, length).Draw(run, "from"), io.SeekStart)
+		empty, blankErr := Blank(file)
+
+		err = errors.Join(err, seekErr, blankErr)
+		if err != nil || !empty {
+			run.Fatalf("a disk of zeros: %t and %v", empty, err)
+		}
+
+		position := rapid.Int64Range(0, length-1).Draw(run, "position")
+		_, err = file.WriteAt([]byte{1}, position)
+
+		_, seekErr = file.Seek(length, io.SeekStart)
+		empty, blankErr = Blank(file)
+
+		err = errors.Join(err, seekErr, blankErr)
+		if err != nil || empty {
+			run.Fatalf("a disk with data at %d: %t and %v", position, empty, err)
+		}
+	})
 }

@@ -170,8 +170,7 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 	}
 
 	failure := classify(ctx, err)
-	//nolint:gosec // A record in the private cache.
-	old, readErr := os.ReadFile(path)
+	old, readErr := atomicfile.Read(path)
 
 	switch {
 	case !registryhttp.Unreachable(ctx, err):

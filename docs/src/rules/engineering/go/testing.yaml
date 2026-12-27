@@ -207,6 +207,13 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each pair of separate interfaces that a consumer receives together gets different values in at least one case in production wiring or test setup, and the pull request gives a reason beyond lowering the method count for each new split.
+  go-testing-030:
+    level: must
+    rule: In the test of a composition root, show only what no other test can. The program starts, answers, refuses a wrong start, and stops its parts in order. Put every other test beside the code it tests.
+    reason: A test through the whole program is slow, and its failure doesn't say which part is wrong.
+    verification:
+      - method: inspection
+        shows: Each test in `internal/bootstrap` starts or stops the program that the package builds, and none checks a rule that a smaller package has.
 x-afakt-retired-rules:
   - go-testing-016
 x-afakt-exceptions:

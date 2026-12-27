@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -97,5 +98,59 @@ func TestReplace(t *testing.T) {
 	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
 	if err != nil || len(left) > 0 {
 		t.Errorf("Replace left %v: %v", left, err)
+	}
+}
+
+// Two commands that fetch the same image replace the same record. On Windows, an
+// ordinary rename or an ordinary read lets some of these fail.
+func TestReplaceTogether(t *testing.T) {
+	t.Parallel()
+
+	const writers, readers = 8, 2
+
+	path := filepath.Join(t.TempDir(), "file")
+
+	err := atomicfile.Replace(path, []byte(sharedContent))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var group sync.WaitGroup
+
+	for range writers {
+		group.Go(func() { replaceOften(t, path) })
+	}
+
+	for range readers {
+		group.Go(func() { readOften(t, path) })
+	}
+
+	group.Wait()
+}
+
+const (
+	sharedContent = "0123456789"
+	sharedRounds  = 20
+)
+
+func replaceOften(t *testing.T, path string) {
+	t.Helper()
+
+	for range sharedRounds {
+		err := atomicfile.Replace(path, []byte(sharedContent))
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func readOften(t *testing.T, path string) {
+	t.Helper()
+
+	for range sharedRounds {
+		got, err := atomicfile.Read(path)
+		if err != nil || string(got) != sharedContent {
+			t.Errorf("read %q: %v", got, err)
+		}
 	}
 }

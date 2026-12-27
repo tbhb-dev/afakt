@@ -4,7 +4,7 @@ title: Go layout
 description: Module and package layout of every Go program, including the thin entry point of a command.
 x-afakt-id: 01makvv557fwgsm6t95rtrfs80
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. New module paths apply to new modules, and existing modules keep their published paths.
+x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. To find the layer for new code, read [the building block view](../../../content/docs/knowledge/engineering/architecture/05-building-block-view.md#a-place-for-new-code). New module paths apply to new modules, and existing modules keep their published paths.
 x-afakt-rules:
   go-layout-002:
     level: must
@@ -36,7 +36,7 @@ x-afakt-rules:
         shows: "`main.go` has the comment `// Command <name>` and a `main` that makes a context which a signal ends, calls `Main` in `internal/cmd/<name>/<name>` with the arguments, streams, and environment, and exits with the result."
   go-layout-006:
     level: must
-    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the test of the driver layer in `test/systems`, code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
+    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the tests of the layers in `test/systems` and `test/layers`, code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
     reason: "`internal/` stops other modules from importing a package that has no stable API."
     verification:
       - method: test

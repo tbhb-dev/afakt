@@ -6,7 +6,7 @@ sidebar:
 description: "The supervisor gets two environment variables and none of the user's tokens."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsmen5bmc6mg091bftp
 x-afakt-label: C8
 x-afakt-tested: partial
@@ -34,7 +34,12 @@ x-afakt-requirements:
     text: The supervisor gets the home folder and the temporary folder, and no other variable.
     evidence: []
   - id: no-programs
-    text: On macOS the supervisor doesn't start other programs. On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment.
+    text: On macOS the supervisor doesn't start other programs.
+    evidence:
+      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSandboxedSupervisor
+        shows: real-guest
+  - id: linux-programs
+    text: On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment.
     evidence: []
 ---
 
@@ -58,12 +63,12 @@ On Linux it starts two programs. Before each boot, `host.check` calls `vmsandbox
 | --- | --- |
 | A registry token in the user's environment doesn't get to the supervisor. | `TestSupervisorEnvironment` |
 | The supervisor gets the home folder and the temporary folder, and no other variable. | None |
-| On macOS the supervisor doesn't start other programs. On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment. | None |
+| On macOS the supervisor doesn't start other programs. | `TestSandboxedSupervisor` |
+| On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment. | None |
 
 ## Limits
 
 - The supervisor runs with the user's rights, so it can still read the user's files.
-- `TestSandboxedSupervisor` runs a supervisor that can't start other programs. CI doesn't run that test.
 
 ## Source files
 
