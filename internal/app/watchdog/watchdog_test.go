@@ -61,13 +61,13 @@ type world struct {
 	saved    domain.Record
 }
 
-func (w *world) Lock(context.Context) error { return w.busy }
+func (w *world) Lock() error { return w.busy }
 
-func (w *world) Unlock(context.Context) { w.step(unlock) }
+func (w *world) Unlock() { w.step(unlock) }
 
-func (w *world) Load(context.Context) (domain.Record, error) { return w.last, w.unread }
+func (w *world) Load() (domain.Record, error) { return w.last, w.unread }
 
-func (w *world) Save(_ context.Context, record domain.Record) error {
+func (w *world) Save(record domain.Record) error {
 	w.step("save " + string(record.State))
 	w.saved = record
 
@@ -108,6 +108,10 @@ func (w *world) RequestDump(ctx context.Context, name string, process int) error
 
 	w.step(requestDump)
 
+	if process != w.service {
+		return io.EOF
+	}
+
 	return w.refuses
 }
 
@@ -127,7 +131,7 @@ func within(ctx context.Context, limit time.Duration) bool {
 	return ok && time.Until(end) <= limit
 }
 
-func (w *world) Newest(_ context.Context, since time.Time) string {
+func (w *world) Newest(since time.Time) string {
 	if w.dumped.After(since) {
 		return dump
 	}
@@ -222,7 +226,7 @@ func TestReasons(t *testing.T) {
 	const reason = "no room"
 
 	unsaved, unknown := missed(0), missed(0)
-	unsaved.full = &domain.RecordError{Reason: reason, Damaged: false, Err: errPath}
+	unsaved.full = &domain.RecordError{Reason: reason, Err: errPath}
 	unknown.full = errPath
 
 	for want, around := range map[string]*world{reason: unsaved, "unknown": unknown} {
@@ -240,7 +244,7 @@ func TestDamagedRecord(t *testing.T) {
 	t.Parallel()
 
 	around := missed(2)
-	around.unread = &domain.RecordError{Reason: "no state", Damaged: true, Err: errPath}
+	around.unread = &domain.RecordError{Reason: "no state", Err: errPath}
 
 	log, err := around.check(t.Context())
 	if err != nil || !strings.Contains(log, `"event":"record-damaged","error":"no state"}`) ||
@@ -520,17 +524,16 @@ func TestDump(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		change      func(*world)
-		calls       bool
 		event, dump string
 	}{
-		"written": {func(*world) {}, true, "dump-requested", dump},
+		"written": {func(*world) {}, "dump-requested", dump},
 		"from before": {
 			func(w *world) { w.dumped = w.last.AnsweredAt.Add(-time.Hour) },
-			true, "dump-requested", "missing",
+			"dump-requested", "missing",
 		},
-		"refused": {func(w *world) { w.refuses = io.EOF }, true, "dump-request-failed", dump},
+		"refused": {func(w *world) { w.refuses = io.EOF }, "dump-request-failed", dump},
 		"another process": {
-			func(w *world) { w.service = pid + 1 }, false, "dump-request-failed", dump,
+			func(w *world) { w.service = pid + 1 }, "dump-request-failed", dump,
 		},
 	} {
 		around := missed(1)
@@ -538,7 +541,7 @@ func TestDump(t *testing.T) {
 		test.change(around)
 
 		log, err := around.check(t.Context())
-		if err != nil || slices.Contains(around.steps, requestDump) != test.calls ||
+		if err != nil || !slices.Contains(around.steps, requestDump) ||
 			slices.Contains(around.steps, "wrong") ||
 			!strings.Contains(log, `"event":"`+test.event+`","process.pid":7`) {
 			t.Errorf("%s: %q, %v\n%s", name, around.steps, err, log)
@@ -563,7 +566,7 @@ func TestUnsaved(t *testing.T) {
 
 	for misses, state := range []domain.State{domain.Silent, domain.Silent, domain.Hangs} {
 		around := missed(misses)
-		around.full = &domain.RecordError{Reason: "no room", Damaged: false, Err: errPath}
+		around.full = &domain.RecordError{Reason: "no room", Err: errPath}
 
 		log, err := around.check(t.Context())
 		_, entry, _ := strings.Cut(log, `,"level":`)
