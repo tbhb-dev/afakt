@@ -47,7 +47,7 @@ bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules
 
 ## Lint only your changed packages
 
-On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it imports a module whose entry in `go.mod` changed. They skip vendored packages.
+On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
 
 A change to one of these checks every package again:
 
@@ -65,7 +65,7 @@ On a pull request or in the merge queue, CI shares the whole lint among four job
 
 Each job lints a quarter of the packages, and `conclusion` needs all four. `Build and test` then leaves out `//:golangci_lint_test` and still runs `//:go_fix_test`. After any other change that checks every package, such as a new Go version, `Build and test` runs both. The command on your machine stays the same.
 
-To check only your changed packages, run this command:
+To check only your changed packages and the packages that import them, run this command:
 
 ```sh
 bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"

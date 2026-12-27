@@ -201,3 +201,40 @@ func TestSelectUnreadable(t *testing.T) {
 		}
 	}
 }
+
+// The linters look at a type where it's used, too.
+func TestSelectUsers(t *testing.T) {
+	t.Parallel()
+
+	const dep, depTest, sub = "dep/dep.go", "dep/dep_test.go", "dep/sub/sub.go"
+
+	tree := base()
+	maps.Copy(tree, files{
+		dep:              "package dep\n\ntype T struct{ A int }\n",
+		depTest:          "package dep\n",
+		sub:              "package sub\n",
+		"far/far.go":     "package far\n\nimport \"example.com/repo/user\"\n",
+		"user/user.go":   "package user\n",
+		"user/x_test.go": "package user\n\nimport d \"example.com/repo/dep\"\n\nvar x = d.T{A: 1}\n",
+	})
+
+	for _, name := range []string{"dep", "dep/sub", "far", "user"} {
+		tree[name+"/BUILD.bazel"] = ""
+	}
+
+	for name, test := range map[string]selection{
+		"a struct with a new field": {
+			files{dep: "package dep\n\ntype T struct{ A, B int }\n"}, "only:dep,user",
+		},
+		"only a test":     {files{depTest: "package dep_test\n"}, "only:dep"},
+		"a package below": {files{sub: "package sub\n\nvar X int\n"}, "only:dep/sub"},
+	} {
+		changed := newRepo(t, tree)
+		changed.write(test.change)
+
+		got := lintpackages.Select(t.Context(), changed.dir, head, io.Discard)
+		if got != test.want {
+			t.Errorf("%s: got %q, want %q", name, got, test.want)
+		}
+	}
+}

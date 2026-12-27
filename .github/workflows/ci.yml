@@ -95,7 +95,7 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
-          # golangci-lint and go fix check the packages that the diff changes.
+          # golangci-lint and go fix check the packages that the diff changes, and their importers.
           lint=$(bazel run --config=ci "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
           # The four lint jobs take the lint test when its shared inputs change.
           if [[ ${lint%%:*} == all ]]; then
