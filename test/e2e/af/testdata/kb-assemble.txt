@@ -15,6 +15,13 @@ stdout '^- docs/src/content/docs/bad\.md could not be read\.$'
 stdout '^Index\n- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
 ! stderr .
 
+# The answer names the commit that Git calls HEAD.
+cp stdout answer.txt
+exec git log -1 '--format=Commit %H'
+cp stdout head.txt
+exec git grep --no-index -F -f head.txt -- answer.txt
+rm answer.txt head.txt
+
 af kb assemble --plain --id absent
 stdout '^Binding\nnone\nNot covered\n- docs/src/content/docs/bad\.md could not be read\.\n- absent has no matching page or record\.$'
 stdout '^Index\nnone$'
@@ -38,11 +45,19 @@ af kb assemble --format human --file code/new.go --file other --id guide-id --id
 ! stdout '\x1b|\r'
 ! stderr .
 
-# The original commit still yields the same bytes after edits to the checkout.
+# The original commit still yields the same bytes, whatever the index and the disk have.
+cp staged.txt docs/src/content/docs/guide.md
+exec git add docs/src/content/docs/guide.md
+rm docs/src/content/docs/guide.md
+af kb assemble --file code/new.go --file other --id guide-id --id absent
+cmp stdout original.json
+exec git restore --staged --worktree docs/src/content/docs/guide.md
 rm docs/src/rules/changes.yaml docs/src/content/docs/bad.md
 af kb assemble --file code/new.go --file other --id guide-id --id absent
 cmp stdout original.json
 exec git add -u
+af kb assemble --file code/new.go --file other --id guide-id --id absent
+cmp stdout original.json
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm different
 af kb assemble --plain --id guide-id
 stdout '^Binding\nnone\nNot covered\nnone\nIndex\n- Guide '
@@ -120,6 +135,15 @@ x-afakt-paths: [other/]
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
+
+-- staged.txt --
+---
+type: Guide
+title: Another title
+status: draft
+x-afakt-id: guide-id
+x-afakt-paths: [other/]
+---
 
 -- docs/src/content/docs/bad.md --
 ---

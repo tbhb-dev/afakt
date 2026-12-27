@@ -4,7 +4,9 @@
 package rules_test
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -500,5 +502,56 @@ func TestReplacementLoop(t *testing.T) {
 		if !reflect.DeepEqual(looping, row.looping) {
 			t.Errorf("%s: got %q", name, looping)
 		}
+	}
+}
+
+// Each rule reports a page that breaks it, and not the page without that mistake.
+// kbcue has the examples of the schema rules, and app/kb those of page.unreadable.
+//
+//nolint:exhaustruct_v5 // The examples have only what their rule reads.
+func TestEveryRuleHasExample(t *testing.T) {
+	t.Parallel()
+
+	relation := func(name, target string) func(*kb.Page) {
+		return func(page *kb.Page) {
+			page.Data["x-afakt-relations"] = map[string]any{name: []any{target}}
+		}
+	}
+	examples := map[kblint.Name]func(page *kb.Page){
+		"id.duplicate":          func(page *kb.Page) { page.Data[idKey] = permanentID },
+		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
+		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
+		"relation.broken":       relation("part-of", missingMarkdown),
+		"relation.loop":         relation("superseded-by", "page.md"),
+		"rule.invalid-citation": func(page *kb.Page) { page.Citations = []kb.Citation{{ID: "topic-001"}} },
+	}
+
+	for _, rule := range rules.All() {
+		if rule.Scope() == kblint.SchemaScope || rule.Name == "page.unreadable" {
+			continue
+		}
+
+		change, ok := examples[rule.Name]
+		if !ok {
+			t.Errorf("%s has no example", rule.Name)
+
+			continue
+		}
+
+		delete(examples, rule.Name)
+
+		page := &kb.Page{Path: root + "page.md", Data: map[string]any{idKey: "own"}}
+		first := &kb.Page{Path: root + "first.md", Data: map[string]any{idKey: permanentID}}
+
+		before := problems(t, rule.Name, page, first)
+		change(page)
+
+		if after := problems(t, rule.Name, page, first); len(before) != 0 || len(after) != 1 {
+			t.Errorf("%s: %+v before the mistake, %+v after", rule.Name, before, after)
+		}
+	}
+
+	if len(examples) > 0 {
+		t.Errorf("examples of unknown rules: %v", slices.Collect(maps.Keys(examples)))
 	}
 }
