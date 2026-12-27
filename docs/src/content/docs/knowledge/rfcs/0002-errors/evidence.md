@@ -52,19 +52,19 @@ Where it says *run*, somebody ran the real code with a failure like this one. Th
 
 **Each fault has one reporter: the code that finds it.** Code that only passes it on, or turns it into a result, doesn't report it.
 
-- **With a locked keychain,** the load in the LLM profiles' cache reports it, once. The callers that share this load, or get its error within the next minute, don't.
+- **With a locked keychain,** the load in the LLM profiles' cache reports it. The callers that share this load, or get its error within the next minute, don't.
 - **With a lost worker,** the server only notices it today when somebody reads the result. A report that depends on a reader could come twice, or never. [Fault reports](../../engineering/architecture/fdir/reports.md) already says who should: the server, when the worker's connection ends. That comes with the fault manager. Until then, only the result says so.
 
 ## The rules
 
 | Rule | Text now | New text |
 | --- | --- | --- |
-| [`go-002`](../../../../../rules/engineering/go.yaml#go-002) | Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class. | Add context with `%w` to an error from outside afakt, but only what it doesn't already say. Replace it with an error of afakt's own if its text could contain a secret or unchecked text from outside. Return an error from afakt's own packages unchanged, unless the function knows a fact that it lacks. |
-| [`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006) | Report each failure as one line on `stderr` in the form `error: <code>: <message>` […] | The same text, followed by two sentences. Say in the message what else failed, such as the cleanup. Take the code from the first failure. |
+| [`go-002`](../../../../../rules/engineering/go.yaml#go-002) | Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class. | Add context with `%w` to an error from outside afakt, but only what it doesn't already say. Use fixed words or a known error such as `io.ErrUnexpectedEOF` instead if its text could contain a secret or unchecked text from outside. Return an error from afakt's own packages unchanged, unless the function knows a fact that it lacks. |
+| [`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006) | Report each failure as one line on `stderr` in the form `error: <code>: <message>` […] | The same text, followed by one sentence. Report a second failure, such as a failed cleanup, on the same line as the first, under the first failure's code. |
 
 - **`go-002` no longer lists the fields of a structured error.** [`ux-cli-agent-009`](../../../../../rules/design/ux-cli-agent.yaml#ux-cli-agent-009) already asks for the code, the message, the hint, and the exit class. The exit status is up to [`errors-and-exit-codes-001`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-001) alone. After an interruption, it's 2, even if the cleanup fails too. An attached `run` still returns 125 for afakt's own failures.
 - **The text under `go-002` that says what `wrapcheck` checks changes too.** Today, it promises that the linter finds every unchanged error from another package.
-- **[`fault-handling-001`](../../../../../rules/engineering/fault-handling.yaml#fault-handling-001) and `-002` don't change.** They already ask for the fault's name in the code, and for a report of every fault. Their scope gets the one exception. A `--local` command that doesn't have a workload yet shows the fault, and doesn't report it. `reports.md` says the same for commands that use the server.
+- **[`fault-handling-001`](../../../../../rules/engineering/fault-handling.yaml#fault-handling-001) and `-002` don't change.** They already ask for the fault's name in the code, and for a report of every fault. Their scope gets the one exception. The checks of a `--local` command run before its workload has a record. They show a fault, and don't report it. Everything after that reports as before, including downloads. `reports.md` already has such an exception for commands that use the server.
 - **The adapter adds the fault's name, not the driver,** because the layer rules don't let a driver import `faults`. A driver returns an error of its own, such as the one for a locked keychain, and the adapter that calls it adds the name. Not every adapter may import `faults` yet, so each area's change also opens that in `.go-arch-lint.yml`.
 - **Code that turns an error into a result** has to make sure that there's a report, because later code can't write one. The page about fault handling needs a sentence and an example.
 - **The command that fixes a failure goes into the hint,** as [`ux-cli-agent-015`](../../../../../rules/design/ux-cli-agent.yaml#ux-cli-agent-015) asks. Today, `CodeError` and `faults.Wrap` have no place for one, so `space.go`, for example, puts the command into the message. [Text errors should end with that command, too](../../design/cli/errors-and-tone.mdx), but `Exit` doesn't print it there yet.
@@ -113,6 +113,8 @@ Findings in production code, on a copy of main (`ea1060c36`) without the empty w
 - **Calls whose errors contain the file or the address,** such as `os.Open` and `net.Listen`
 - **Readers, writers, and connections,** because their callers compare the error itself, such as `io.EOF`
 - **`context`, `cmp.Or`, writes to a terminal, and `json.Marshal` of afakt's own types**
+
+This differs from tbhb-dev/afakt#1810 in two ways. Its AC1 and V1 want a finding for a bare `os.Open` error, and here that error passes. Its AC2 wants no `nolint:wrapcheck` comment at all, and here some stay, each with a reason. The issue has to change before the setting does.
 
 `io.Copy` and `os.Pipe` aren't exempt. The image cache has two bare `io.Copy` errors where you can't tell afterward which copy failed. Both become test cases of the change.
 
