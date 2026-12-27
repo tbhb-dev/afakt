@@ -456,8 +456,8 @@ deps:
                   s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress, out_vmprovider,
-                  boot_workload, guest_hostconn, guest_tasklog, s_guestconn, api_guest]
+    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress,
+                  guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
@@ -804,7 +804,8 @@ deps:
                   out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
-                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults]
+                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor,
+                  supervisor_test, guest_hostconn, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
