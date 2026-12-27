@@ -24,9 +24,11 @@ import (
 const (
 	messages    = "/v1/messages?beta=true"
 	host        = "Host: llm.afakt.internal\r\n"
-	credential  = "Authorization: Bearer placeholder\r\n"
+	placeholder = "Bearer placeholder"
+	credential  = "Authorization: " + placeholder + "\r\n"
 	beta        = "anthropic-beta: oauth-2025-04-20\r\n"
-	lengthOfTwo = "Content-Length: 2\r\n"
+	lengthName  = "Content-Length"
+	lengthOfTwo = lengthName + ": 2\r\n"
 )
 
 // inner builds a harness's request.
@@ -72,7 +74,7 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			{Name: "AUTHORIZATION", Value: "Bearer " + token},
 			{Name: "X-REPEATED", Value: "two"},
 			{Name: "Afakt-Anything", Value: "x"},
-			{Name: "X-Api-Key", Value: "Bearer placeholder"},
+			{Name: "X-Api-Key", Value: placeholder},
 			{Name: "authorization", Value: "Bearer placeholder-own"},
 			{Name: "anthropic-beta", Value: "first, oauth-2025-04-20"},
 			{Name: "content-LENGTH", Value: "2"},

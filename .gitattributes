@@ -20,7 +20,7 @@ docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text li
 internal/adapter/outbound/releasefeed/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
-internal/bootstrap/server/testdata/*.http -text
+internal/app/llmgateway/testdata/*.http -text
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.

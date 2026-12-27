@@ -37,7 +37,6 @@
       uses os.Lstat, is one file too many, uses io/fs.ModeSymlink, uses os.ErrInvalid, uses os.Readlink,
       uses io/fs.FileMode, uses os.Geteuid, uses io/fs.ModeSticky]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
-    internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/listeners.go: [
       uses net/http.Handler, has the method endpoint.listen, uses net.Listener, is one file too many,

@@ -68,7 +68,7 @@ func TestRebuildAccount(t *testing.T) {
 // credential.
 func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
 	swapped := slices.ContainsFunc(lines, func(line string) bool {
-		return strings.HasSuffix(line, ": Bearer placeholder")
+		return strings.HasSuffix(line, ": "+placeholder)
 	})
 	added := swapped && accountID != ""
 	want := []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
@@ -77,7 +77,7 @@ func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
 		name, value, _ := strings.Cut(line, ": ")
 
 		switch {
-		case value == "Bearer placeholder":
+		case value == placeholder:
 			value = "Bearer " + token
 		case swapped && accountID != "" && strings.EqualFold(name, "ChatGPT-Account-ID"):
 			value, added = accountID, false
