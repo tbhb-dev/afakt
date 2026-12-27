@@ -13,7 +13,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/vendortool",
-        "//internal/app/secrets",
         "//internal/domain/port",
         "//internal/domain/secret",
     ],
