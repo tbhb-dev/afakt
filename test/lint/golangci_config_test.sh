@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Runs the pinned golangci-lint with this repository's .golangci.yml on a small
+# module of its own, and compares every finding with the ones expected here.
+
+set -euo pipefail
+
+golangci_lint="$PWD/$1"
+config="$PWD/.golangci.yml"
+
+# golangci-lint resolves symlinks in the config's path but not in source paths,
+# and the exclusions match the paths relative to the config.
+tmp=$(cd "$TEST_TMPDIR" && pwd -P)
+module="$tmp/module"
+mkdir -p "$module" "$tmp/home" "$tmp/tmp"
+cp -L "$config" "$module/.golangci.yml"
+
+# file PATH: writes a Go file from stdin, in a package named after its folder.
+file() {
+  local dir=${1%/*}
+  mkdir -p "$module/$dir"
+  {
+    printf 'package %s\n\n' "${dir##*/}"
+    cat
+  } >"$module/$1"
+}
+
+# client DIR: writes a Go file whose line 5 names http.Client.
+client() {
+  file "$1/client.go" <<<$'import "net/http"\n\nvar Client http.Client'
+}
+
+# local_time PATH: writes a Go file whose line 5 uses time.Local.
+local_time() {
+  file "$1" <<<$'import "time"\n\nvar Zone = time.Local'
+}
+
+# imports PATH IMPORT...: writes a Go file that imports each one, from line 4 on.
+imports() {
+  local path=$1
+  shift
+  {
+    echo 'import ('
+    printf '  _ "%s"\n' "$@"
+    echo ')'
+  } | file "$path"
+}
+
+retry='oras.land/oras-go/v2/registry/remote/retry'
+registryhttp=internal/adapter/outbound/registryhttp
+vmimagetest=internal/adapter/outbound/vmimage/vmimagetest
+secretstoretest=adapter/outbound/secretstore/secretstoretest
+
+# A stand-in for the registry library, so that the test needs no network.
+cat >"$module/go.mod" <<'MOD'
+module go.tbhb.dev/afakt
+
+go 1.27
+
+require oras.land/oras-go/v2 v2.0.0
+
+replace oras.land/oras-go/v2 => ./oras
+MOD
+file oras/registry/remote/remote.go </dev/null
+file oras/registry/remote/retry/retry.go </dev/null
+printf 'module oras.land/oras-go/v2\n\ngo 1.27\n' >"$module/oras/go.mod"
+
+# Refused.
+file "$registryhttp/retry.go" <<<"import _ \"$retry\""
+file "$registryhttp/retry_test.go" <<<"import _ \"$retry\""
+client internal/support/vmimagetest
+client "$vmimagetest/other"
+client "internal/other/$vmimagetest"
+local_time internal/app/update/other.go
+local_time internal/other/local.go
+local_time internal/other/internal/app/update/update.go
+
+# Refused in one layer, whatever name the file gives the import.
+file internal/domain/workload/bans.go <<'GO'
+import (
+  a "context"
+  b "crypto/rand"
+  c "database/sql"
+  d "flag"
+  e "net"
+  f "net/http"
+  g "os"
+  h "os/exec"
+)
+
+var _ = []any{a.Cause, b.Text, c.Open, d.Parse, e.ParseIP, f.StatusText, g.Getpid, h.Command}
+GO
+imports internal/domain/port/bans.go crypto/rand database/sql flag net/http os os/exec
+imports internal/domain/typeid/id.go crypto/rand
+afakt=go.tbhb.dev/afakt/internal
+app_bans=(adapter/outbound/other driver/files config cmd/af/af bootstrap/server)
+for ban in "${app_bans[@]}"; do
+  file "internal/$ban/doc.go" </dev/null
+done
+imports internal/app/workload/bans.go "${app_bans[@]/#/$afakt/}"
+file internal/domain/workload/calls.go <<'GO'
+import (
+  text "fmt"
+  clock "time"
+)
+
+func calls() {
+  now := clock.Now()
+  text.Println(now)
+}
+GO
+file internal/cmd/af/kb/calls.go <<'GO'
+import process "os"
+
+var (
+  _ = process.Args
+  _ = process.Stdin
+  _ = process.Getenv
+  _ = process.LookupEnv
+)
+GO
+
+# Accepted.
+imports internal/domain/workload/values.go net/netip net/url
+imports internal/domain/port/port.go context net
+file "internal/$secretstoretest/doc.go" </dev/null
+imports internal/app/secrets/fake_test.go "$afakt/$secretstoretest"
+imports internal/app/secrets/context.go context net/http
+file internal/cmd/af/af/af.go <<<$'import "os"\n\nvar _ = os.Args'
+file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remote"'
+client "$vmimagetest"
+file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
+
+no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
+no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_local="usage of time.Local (gosmopolitan)"
+# banned PATH LINE LIST IMPORT [DESCRIPTION]: prints depguard's finding.
+banned() {
+  echo "internal/$1:$2: import '$4' is not allowed from list '$3'${5:+: $5} (depguard)"
+}
+bans=domain/workload/bans.go port=domain/port/bans.go app=app/workload/bans.go
+beside="declare the interface that the use case needs beside it"
+no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
+{
+  banned $bans 4 'domain i/o' context
+  banned $bans 5 domain crypto/rand
+  banned $bans 6 domain database/sql
+  banned $bans 7 domain flag
+  banned $bans 8 'domain i/o' net
+  banned $bans 9 domain net/http
+  banned $bans 10 domain os
+  banned $bans 11 domain os/exec
+  banned $port 4 domain crypto/rand
+  banned $port 5 domain database/sql
+  banned $port 6 domain flag
+  banned $port 7 domain net/http
+  banned $port 8 domain os
+  banned $port 9 domain os/exec
+  banned domain/typeid/id.go 4 domain crypto/rand
+  banned $app 4 application "$afakt/${app_bans[0]}" "$beside"
+  banned $app 5 application "$afakt/${app_bans[1]}" "$beside"
+  banned $app 6 application "$afakt/${app_bans[2]}" "take the values that the use case needs"
+  banned $app 7 application "$afakt/${app_bans[3]}" "a command calls the use case"
+  banned $app 8 application "$afakt/${app_bans[4]}" "a composition root wires the use case"
+  cat <<EXPECTED
+$registryhttp/retry.go:3: $no_retry
+$registryhttp/retry_test.go:3: $no_retry
+internal/support/vmimagetest/client.go:5: $no_client
+$vmimagetest/other/client.go:5: $no_client
+internal/other/$vmimagetest/client.go:5: $no_client
+internal/app/update/other.go:5: $no_local
+internal/other/local.go:5: $no_local
+internal/other/internal/app/update/update.go:5: $no_local
+internal/domain/workload/calls.go:9: use of \`clock.Now\` forbidden because "Pass the clock into domain code" (forbidigo)
+internal/domain/workload/calls.go:10: use of \`text.Println\` forbidden because "Return the text from domain code" (forbidigo)
+internal/cmd/af/kb/calls.go:6: use of \`process.Args\` $no_state
+internal/cmd/af/kb/calls.go:7: use of \`process.Stdin\` $no_state
+internal/cmd/af/kb/calls.go:8: use of \`process.Getenv\` $no_state
+internal/cmd/af/kb/calls.go:9: use of \`process.LookupEnv\` $no_state
+EXPECTED
+} | LC_ALL=C sort >"$tmp/expected"
+
+# golangci-lint keeps its lock in TMPDIR, where another run could hold it, and
+# without the two limits it leaves out repeated findings.
+status=0
+(
+  cd "$module"
+  export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan \
+    --max-issues-per-linter=0 --max-same-issues=0 \
+    --show-stats=false --output.text.print-issued-lines=false ./...
+) >"$tmp/output" 2>"$tmp/log" || status=$?
+
+# Leave out the column.
+sed -E 's/^([^:]+:[0-9]+):[0-9]+: /\1: /' "$tmp/output" | LC_ALL=C sort >"$tmp/found"
+same=true
+diff "$tmp/expected" "$tmp/found" || same=false
+if [[ $status != 1 || $same != true ]]; then
+  echo "golangci-lint exited with $status. Expected 1, and the findings marked < but not the ones marked >." >&2
+  cat "$tmp/log" >&2
+  exit 1
+fi

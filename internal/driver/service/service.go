@@ -38,9 +38,9 @@ type Driver interface {
 	// Restart ends the job's process, by force if it doesn't end by itself, and
 	// starts a new one. That can take as long as the job may take to end.
 	Restart(ctx context.Context, name string) error
-	// Signal sends the signal to the process with this ID. It fails if that isn't the
-	// job's, so that a new process of the job never gets it.
-	Signal(ctx context.Context, name string, pid int, signal os.Signal) error
+	// RequestDump asks the process with this ID for a dump of its stacks. It fails if that
+	// isn't the job's, because the request ends a process that doesn't expect it.
+	RequestDump(ctx context.Context, name string, pid int) error
 }
 
 // Unsupported is the driver of a system without one.
@@ -61,8 +61,8 @@ func (Unsupported) Process(context.Context, string) (int, error) { return 0, err
 // Restart implements [Driver].
 func (Unsupported) Restart(context.Context, string) error { return errControl }
 
-// Signal implements [Driver].
-func (Unsupported) Signal(context.Context, string, int, os.Signal) error { return errControl }
+// RequestDump implements [Driver].
+func (Unsupported) RequestDump(context.Context, string, int) error { return errControl }
 
 var errSystem = fmt.Errorf(
 	"afaktup can't run by itself on this system yet: %w",

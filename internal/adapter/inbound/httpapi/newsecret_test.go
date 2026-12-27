@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+const tcpNetwork, unixNetwork = "tcp", "unix"
+
 const (
 	madeUp    = "made-up-value-9c41"
 	newSecret = `{"name":"claude","type":"claude-code-oauth-token"`
@@ -75,7 +77,7 @@ func serve(t *testing.T, network string, register registerFunc) *server {
 	requireOK(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	address := map[string]string{"unix": dir + "/s", "tcp": "127.0.0.1:0"}[network]
+	address := map[string]string{unixNetwork: dir + "/s", tcpNetwork: "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
@@ -182,7 +184,7 @@ func answerTests(good string) []answerTest {
 		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
 		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
-		{"", good, port.ErrSecretTooLarge, 413, large},
+		{"", good, secret.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
 		{"", good, secrets.ErrUnknownType, 422, "unknown-type"},
 		{"", good, secrets.ErrTypeUnavailable, 422, "type-unavailable"},
@@ -195,14 +197,14 @@ func answerTests(good string) []answerTest {
 		{"", good, io.ErrUnexpectedEOF, 500, "internal-error"},
 		{"", good, failure(port.SecretCheckFailed), 502, "check-failed"},
 		{"", good, failure(port.SecretTimeout), 504, "timeout"},
-		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
-		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
-		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
+		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
+		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
 		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
-		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
+		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
 }
@@ -267,7 +269,7 @@ func TestNewSecretAnswers(t *testing.T) {
 func TestNewSecretRefusesCallerFirst(t *testing.T) {
 	t.Parallel()
 
-	for network, uid := range map[string]int{"tcp": os.Geteuid(), "unix": os.Geteuid() + 1} {
+	for network, uid := range map[string]int{tcpNetwork: os.Geteuid(), unixNetwork: os.Geteuid() + 1} {
 		srv := start(t, network, uid, nil)
 		begin := time.Now()
 

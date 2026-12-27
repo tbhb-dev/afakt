@@ -16,7 +16,7 @@ x-afakt-verification:
   expired:
     method: test
     level: part
-    shows: In one try for each signed file of the list, only that file is a day past its end. `afaktup check` fails, and the error says that the list has expired, with the time on the computer.
+    shows: In one try for each signed file of the list, only that file is a day past its end. `afaktup check` fails, and the error says that the list has expired. It has the end of the list and the time on the computer.
   older:
     method: test
     level: part

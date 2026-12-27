@@ -9,9 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -19,15 +16,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-)
 
-type snapshotKind uint8
-
-const (
-	kindDir snapshotKind = iota
-	kindWorktree
-	kindIndex
-	kindCommit
+	"go.tbhb.dev/afakt/internal/domain/kb"
 )
 
 // Snapshot records the file names visible in a repository source at open time.
@@ -65,8 +55,7 @@ func git(ctx context.Context, dir, input string, args ...string) ([]byte, error)
 	return data, nil
 }
 
-// Root returns the worktree root, including for linked worktrees.
-func Root(ctx context.Context, dir string) (string, error) {
+func worktreeRoot(ctx context.Context, dir string) (string, error) {
 	data, err := git(ctx, dir, "", "rev-parse", "--show-toplevel")
 
 	return strings.TrimSuffix(string(data), "\n"), err
@@ -85,8 +74,7 @@ func resolveCommit(ctx context.Context, root, rev string) (string, error) {
 	return strings.TrimSuffix(string(data), "\n"), nil
 }
 
-// MergeBase returns the common ancestor of HEAD and rev.
-func MergeBase(ctx context.Context, root, rev string) (string, error) {
+func mergeBase(ctx context.Context, root, rev string) (string, error) {
 	id, err := resolveCommit(ctx, root, rev)
 	if err != nil {
 		return "", err
@@ -100,8 +88,8 @@ func MergeBase(ctx context.Context, root, rev string) (string, error) {
 	return strings.TrimSuffix(string(data), "\n"), nil
 }
 
-// OpenDir lists regular files in a directory without consulting Git.
-func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
+// openDir lists regular files in a directory without consulting Git.
+func openDir(ctx context.Context, root string) (*Snapshot, error) {
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, fmt.Errorf("open directory: %w", err)
@@ -140,12 +128,12 @@ func OpenDir(ctx context.Context, root string) (*Snapshot, error) {
 	return snapshot, errors.Join(ctx.Err())
 }
 
-// OpenWorktree lists tracked and nonignored untracked files on disk.
-func OpenWorktree(ctx context.Context, root string) (*Snapshot, error) {
+// openWorktree lists tracked and nonignored untracked files on disk.
+func openWorktree(ctx context.Context, root string) (*Snapshot, error) {
 	return open(
 		ctx,
 		root,
-		kindWorktree,
+		kb.WorktreeView,
 		"ls-files",
 		"-z",
 		"--cached",
@@ -154,25 +142,20 @@ func OpenWorktree(ctx context.Context, root string) (*Snapshot, error) {
 	)
 }
 
-// OpenIndex lists files in the index.
-func OpenIndex(ctx context.Context, root string) (*Snapshot, error) {
-	return open(ctx, root, kindIndex, "ls-files", "-z", "--stage")
-}
-
-// OpenCommit lists files at the resolved commit.
-func OpenCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
+// openCommit lists files at the resolved commit.
+func openCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
 	id, err := resolveCommit(ctx, root, rev)
 	if err != nil {
 		return nil, err
 	}
 
-	return open(ctx, root, kindCommit, "ls-tree", "-rz", id)
+	return open(ctx, root, kb.CommitView, "ls-tree", "-rz", id)
 }
 
 func open(
 	ctx context.Context,
 	root string,
-	kind snapshotKind,
+	kind kb.ViewKind,
 	args ...string,
 ) (*Snapshot, error) {
 	data, err := git(ctx, root, "", args...)
@@ -180,11 +163,11 @@ func open(
 		return nil, err
 	}
 
-	objects := kind == kindIndex || kind == kindCommit
+	objects := kind == kb.CommitView
 	snapshot := &Snapshot{
 		root:    root,
 		objects: objects,
-		lazy:    kind == kindWorktree,
+		lazy:    kind == kb.WorktreeView,
 		files:   make(map[string]string, bytes.Count(data, []byte{0})),
 	}
 
@@ -199,7 +182,7 @@ func open(
 			continue
 		}
 
-		name, oid, ok := parseObjectEntry(entry, kind)
+		name, oid, ok := parseObjectEntry(entry)
 		if !ok {
 			continue
 		}
@@ -210,7 +193,7 @@ func open(
 	return snapshot, errors.Join(ctx.Err())
 }
 
-func parseObjectEntry(entry string, kind snapshotKind) (string, string, bool) {
+func parseObjectEntry(entry string) (string, string, bool) {
 	metadata, name, ok := strings.Cut(entry, "\t")
 	if !ok {
 		return "", "", false
@@ -221,10 +204,6 @@ func parseObjectEntry(entry string, kind snapshotKind) (string, string, bool) {
 	parts := strings.SplitN(metadata, " ", expectedParts)
 	if len(parts) != expectedParts || (parts[0] != "100644" && parts[0] != "100755") {
 		return "", "", false
-	}
-
-	if kind == kindIndex {
-		return name, parts[1], parts[2] == "0"
 	}
 
 	return name, parts[2], parts[1] == "blob"
@@ -266,8 +245,14 @@ func (s *Snapshot) List(ctx context.Context, prefix string) ([]string, error) {
 	return names, errors.Join(ctx.Err())
 }
 
-// ReadAll retrieves the contents of each requested repository-relative file.
-func (s *Snapshot) ReadAll(ctx context.Context, names []string) (map[string][]byte, error) {
+// Read retrieves the contents of each requested repository-relative file.
+func (s *Snapshot) Read(ctx context.Context, names []string) (kb.Files, error) {
+	data, err := s.readAll(ctx, names)
+
+	return kb.Files{Data: data}, err
+}
+
+func (s *Snapshot) readAll(ctx context.Context, names []string) (map[string][]byte, error) {
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("read files: %w", ctx.Err())
 	}
@@ -303,47 +288,6 @@ func (s *Snapshot) ReadAll(ctx context.Context, names []string) (map[string][]by
 	}
 
 	return decodeBatch(ctx, names, data)
-}
-
-// Declares reports whether a Go file contains a declaration with the given name.
-func (s *Snapshot) Declares(ctx context.Context, file, name string) (bool, error) {
-	data, err := s.ReadAll(ctx, []string{file})
-	if err != nil {
-		return false, err
-	}
-
-	fset := token.NewFileSet()
-
-	parsed, err := parser.ParseFile(fset, file, data[file], parser.SkipObjectResolution)
-	if err != nil {
-		return false, fmt.Errorf("parse %q: %w", file, err)
-	}
-
-	found := false
-
-	ast.Inspect(parsed, func(node ast.Node) bool {
-		if found || ctx.Err() != nil {
-			return false
-		}
-
-		switch node := node.(type) {
-		case *ast.FuncDecl:
-			found = node.Name.Name == name
-		case *ast.TypeSpec:
-			found = node.Name.Name == name
-		case *ast.ValueSpec:
-			found = slices.ContainsFunc(
-				node.Names,
-				func(id *ast.Ident) bool { return id.Name == name },
-			)
-		default:
-			return true
-		}
-
-		return false
-	})
-
-	return found, errors.Join(ctx.Err())
 }
 
 func (s *Snapshot) readWorktree(ctx context.Context, names []string) (map[string][]byte, error) {

@@ -23,7 +23,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
-    names: [download, lock, tryLock]
+    names: [download]
+  - file: internal/driver/files/portable.go
+    names: [Poll]
 ---
 
 # Another create is downloading the same image
@@ -54,7 +56,7 @@ None. The waiting command doesn't say that it waits, or for what.
 
 ### What afakt does
 
-It tries to get the lock 10 times a second. Then it uses what the first command downloaded, or goes on from there. After 6 hours, it fails with the error `image-download-slow`.
+It tries the download's lock every 20 milliseconds. Once it has the lock, it uses what the first command downloaded, or resumes the partial download. When the caller's deadline ends, the wait returns its context error. Cache cleanup takes the cache's exclusive lock before it removes partial downloads and their lock files.
 
 ### What to do
 

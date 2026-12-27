@@ -84,13 +84,13 @@ func answerCall(
 	t.Helper()
 
 	load := func(
-		_ context.Context, dir, tree string, staged bool, pages []string,
+		_ context.Context, dir, tree string, pages []string,
 		selected func(string) bool,
 	) (kblint.Report, *kb.Corpus, error) {
 		checkSelected(t, selected)
 
-		if dir != root || tree != "" || staged || len(pages) != 0 {
-			t.Errorf("unexpected load inputs: %s %s %v %v", dir, tree, staged, pages)
+		if dir != root || tree != "" || len(pages) != 0 {
+			t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 		}
 
 		return kblint.Report{
@@ -317,7 +317,7 @@ func TestHookUsage(t *testing.T) {
 //nolint:exhaustruct_v5 // The hook uses only these fields.
 func FuzzHook(f *testing.F) {
 	load := func(
-		context.Context, string, string, bool, []string, func(string) bool,
+		context.Context, string, string, []string, func(string) bool,
 	) (kblint.Report, *kb.Corpus, error) {
 		return kblint.Report{Pages: 1}, new(kb.Corpus), nil
 	}

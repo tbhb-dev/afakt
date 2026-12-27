@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Something interrupts an update by afaktup
-description: afaktup stops partway through an install or an update. The old version still works.
+description: afaktup stops partway through an install or an update. A command can work as soon as its trial passes.
 x-afakt-id: 01mamxr85kffvt6shk5btnjabz
 x-afakt-fault-status: draft
 generated:
@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/update/install_test.go#TestInstallAfterStops"
     shows: stand-in
+  - test: "test/e2e/afaktup/install_test.go#TestInstallAfterADrop"
+    shows: stand-in
   - test: "internal/adapter/outbound/installation/add_test.go#TestAddFinishesARepair"
     shows: stand-in
   - test: "internal/adapter/outbound/installation/installation_test.go#TestStaging"
@@ -31,7 +33,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestCheck"
     shows: stand-in
-  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestSaveRecordFailure"
+  - test: "internal/adapter/outbound/installation/record_test.go#TestSaveRecordFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
@@ -45,14 +47,16 @@ x-afakt-code:
   - file: internal/adapter/outbound/installation/archive.go
     names: [Unpack]
   - file: internal/adapter/outbound/installation/installation.go
-    names: [Staging, remove]
+    names: [Clean, remove]
+  - file: internal/adapter/outbound/installation/stage.go
+    names: [Stage]
   - file: internal/driver/programs/programs.go
     names: [Point]
   - file: internal/adapter/outbound/installation/try.go
-    names: [TryCheck]
+    names: [Try]
   - file: internal/cmd/afaktup/afaktup/afaktup.go
     names: [Main]
-  - file: internal/bootstrap/afaktup/afaktup.go
+  - file: internal/adapter/outbound/installation/record.go
     names: [Save]
 ---
 
@@ -66,7 +70,9 @@ x-afakt-code:
 
 ## Effect
 
-Both commands still work. They run either the old version or the new one. After a crash, an unfinished version, or an old one that `afaktup` was removing, stays in the folder `staging`. After Ctrl-C, `afaktup` deletes the unfinished version itself. That's up to about 270 MB. The limit has the same result. If `afaktup` can't write its record, the command fails, even if the versions already moved. Severity is 1.
+An interrupted update leaves each command on its old or new version. On a first install, `afakt` is available during the `afaktup` trial if its own trial passed. If the `afaktup` trial fails, the install reports the failure and leaves the `afaktup` command absent. A first install that stops can leave one command or both missing, and `afaktup update` doesn't add them.
+
+After a crash, an unfinished version, or an old one that `afaktup` was removing, stays in the folder `staging`. Ctrl-C lets `afaktup` delete the unfinished version itself, up to about 270 MB. The limit has the same result. If `afaktup` can't write its record, the command fails, even if the versions already moved. Severity is 1.
 
 ## Cause
 
@@ -84,6 +90,8 @@ After the limit, standard error has `afaktup stopped after ten minutes`, followe
 
 A crash or a power loss doesn't print a message. If the stop came between the two links, a check says that there's an update.
 
+During the wait after a failed update, standard error gives the minutes left and the local time with its zone, for example `tries again in 5 minutes, at 01:05 EST`.
+
 ## Handling
 
 ### What afakt does
@@ -94,7 +102,7 @@ The next run empties `staging` and starts again. If the new version was already 
 
 ### What to do
 
-Run `afaktup install` again. After the limit, check the connection first. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
+Run `afaktup install` again. If a first install stopped before it added the `afaktup` command, use the copy you downloaded for that install. After the limit, check the connection first. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
 
 ### Not built yet
 

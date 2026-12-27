@@ -18,7 +18,7 @@ x-afakt-code:
     names: [Start, settle, signInLimit]
   - file: internal/support/guestconn/bootfiles.go
     names: [WriteInitrd, DiscardInitrd]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [sign, discardSigned]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [discardBoot]
@@ -49,7 +49,7 @@ x-afakt-requirements:
   - id: key-goes
     text: After the sign-in, the file with the guest's key doesn't exist.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSignedInSupervisor
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestSignedInSupervisor
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
         shows: real-guest
@@ -71,7 +71,7 @@ x-afakt-requirements:
   - id: works-after-repeated-dials
     text: The supervisor keeps working when a guest tries to connect again.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestRepeatedDial
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestRepeatedDial
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
         shows: real-guest
@@ -112,4 +112,4 @@ On the Mac, the guest's key is in a file with mode `0600`, in the workload's pri
 
 ## Source files
 
-`Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).
+`Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).

@@ -11,9 +11,10 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const maxSymlinkHops = 16
@@ -27,7 +28,7 @@ func LockServer(path string) (*ServerLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	err = files.Create(beside)
+	err = atomicfile.Create(beside)
 	if err != nil {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
@@ -35,7 +36,7 @@ func LockServer(path string) (*ServerLock, error) {
 	lock, err := host.New().TryLock(beside, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return nil, fmt.Errorf("%w: another afakt server uses the folder %s",
-			port.ErrServerRunning, filepath.Dir(beside))
+			ownership.ErrServerRunning, filepath.Dir(beside))
 	}
 
 	if err != nil {
@@ -45,7 +46,7 @@ func LockServer(path string) (*ServerLock, error) {
 	return &ServerLock{lock: lock, path: beside, released: atomic.Bool{}}, nil
 }
 
-// ServerLock is a [port.ServerLock].
+// ServerLock keeps a second server off the database.
 type ServerLock struct {
 	lock     files.Lock
 	path     string
@@ -58,7 +59,7 @@ func (l *ServerLock) Path() string { return l.path }
 // Held only looks for a release, because the system never takes a file lock back.
 func (l *ServerLock) Held(context.Context) error {
 	if l.released.Load() {
-		return port.ErrServerLockLost
+		return ownership.ErrServerLockLost
 	}
 
 	return nil

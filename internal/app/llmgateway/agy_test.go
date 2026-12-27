@@ -6,7 +6,6 @@ package llmgateway_test
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,8 +17,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -33,19 +32,21 @@ const (
 )
 
 func agyJSON(access, refresh string, expiry time.Time) string {
-	return fmt.Sprintf(`{"token":{"access_token":%q,"refresh_token":%q,"expiry":%q}}`,
-		access, refresh, expiry.UTC().Format(time.RFC3339Nano))
+	return fmt.Sprintf(`{"token":{"access_token":%q,"refresh_token":%q,"expiry":%q},`+
+		`"unified":true}`, access, refresh, expiry.UTC().Format(time.RFC3339Nano))
 }
 
 func agyBack(t *testing.T, value string) *backing {
 	t.Helper()
 
-	back, key := newBacking(t), port.SecretKey("d1", secretID, 1)
+	back, key := newBacking(t), secret.Key("d1", secretID, 1)
 	back.kind = secret.AgyLogin
 
-	err := errors.Join(back.Delete(t.Context(), key), back.Put(t.Context(), key, []byte(value)))
-	if err != nil {
-		t.Fatal(err)
+	gone := back.Delete(t.Context(), key)
+
+	_, err := back.Put(t.Context(), key, []byte(value))
+	if gone != nil || err != nil {
+		t.Fatal(gone, err)
 	}
 
 	return back
@@ -72,8 +73,8 @@ func TestGatewayAgyHostSelection(t *testing.T) {
 		}
 
 		upstream := scoped(func(
-			ctx context.Context, scope port.ModelScope, req port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			gotHost, gotAuth = scope.Host, req.Header[1].Value
 
 			return full(ctx, req)
@@ -102,8 +103,8 @@ func TestGatewayUserInfoPathOfOtherProviders(t *testing.T) {
 	} {
 		sent := ""
 		upstream := scoped(func(
-			ctx context.Context, scope port.ModelScope, req port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			sent = scope.Host
 
 			return full(ctx, req)
@@ -120,8 +121,11 @@ func TestGatewayAgyRefusals(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []string{
-		"canary", `{"token":{"access_token":"canary","refresh_token":"r"}}`,
-		`{"token":{"access_token":"a b","refresh_token":"canary","expiry":"2099-01-01T00:00:00Z"}}`,
+		"canary", `{"token":{"access_token":"canary","refresh_token":"r"},"unified":true}`,
+		`{"token":{"access_token":"a b","refresh_token":"canary","expiry":"2099-01-01T00:00:00Z"},` +
+			`"unified":true}`,
+		// A whole sign-in without the mark: its token is never sent.
+		`{"token":{"access_token":"canary","refresh_token":"r","expiry":"2099-01-01T00:00:00Z"}}`,
 	} {
 		_, body, line := agyBack(t, raw).ask(t, nil, agyName, post(credential, ""), rotate)
 		if strings.Contains(body+line, "canary") {
@@ -131,12 +135,12 @@ func TestGatewayAgyRefusals(t *testing.T) {
 
 	back := agyBack(t, agyJSON(agyAccess, agyRefresh, time.Now().Add(time.Hour)))
 	deny := scoped(func(
-		ctx context.Context, _ port.ModelScope, req port.ModelRequest,
-	) (port.ModelResponse, error) {
-		got, err := full(ctx, req)
+		ctx context.Context, _ llm.ModelScope, req llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
+		got, body, err := full(ctx, req)
 		got.Status = http.StatusUnauthorized
 
-		return got, err
+		return got, body, err
 	})
 	_, _, line := back.ask(t, deny, agyName, inner("GET", agyInfoPath, credential, ""), "401|||")
 	lookup := llmprofile.Lookup{
@@ -182,8 +186,8 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			var logs bytes.Buffer
 
 			upstream := provider(func(
-				ctx context.Context, req port.ModelRequest,
-			) (port.ModelResponse, error) {
+				ctx context.Context, req llm.ModelRequest,
+			) (llm.ModelResponse, io.ReadCloser, error) {
 				calls++
 
 				return full(ctx, req)

@@ -5,7 +5,6 @@
 package afaktup
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -14,23 +13,15 @@ import (
 	"os"
 	"time"
 
-	_ "embed"
-
-	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 const commandLimit = 10 * time.Minute
-
-//go:embed 1.root.json
-var embeddedRoot []byte
-
-// Root returns a copy of the embedded first root file of the release list.
-func Root() []byte { return bytes.Clone(embeddedRoot) }
 
 // Options are what a test changes about afaktup.
 type Options struct {
@@ -51,24 +42,19 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
-	if options.Source.List == "" {
-		options.Source = afaktup.Published(Root())
-	}
-
-	notice := func(text string) { _, _ = fmt.Fprintln(stderr, text) }
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
-		Check: func(ctx context.Context) (update.Status, error) {
+		Check: func(ctx context.Context) (release.Status, error) {
 			// Only a command that needs the environment reads it.
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
 			if err != nil {
-				return update.Status{}, errors.Join(err)
+				return release.Status{}, errors.Join(err)
 			}
 
 			return updater.Check(ctx)
 		},
 		Install: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
 			if err != nil {
 				return "", errors.Join(err)
 			}
@@ -76,7 +62,7 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 			return updater.Install(ctx)
 		},
 		Update: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notice)
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
 			if err != nil {
 				return "", errors.Join(err)
 			}

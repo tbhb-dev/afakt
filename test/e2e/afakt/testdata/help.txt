@@ -39,6 +39,14 @@ stdout '^  list +List '
 stdout '^  view +Show '
 ! stderr .
 
+afakt workload create --help
+stdout '--allow-private'
+! stderr .
+
+afakt workload run --help
+stdout '--allow-private'
+! stderr .
+
 afakt workload list --help
 stdout 'Print only the IDs'
 stdout 'Exit status'

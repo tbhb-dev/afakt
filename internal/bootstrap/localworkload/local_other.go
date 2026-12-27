@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build !darwin
+//go:build !darwin && !linux
 
 package localworkload
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-var errUnsupported = errors.New("local workloads require macOS")
+var errUnsupported = errors.Join(local.Unavailable())
 
-// Workloads reports unsupported operations outside macOS.
+// Workloads reports unsupported operations outside macOS and Linux.
 type Workloads struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
 }
@@ -44,7 +47,7 @@ func (Workloads) Run(
 func (Workloads) RunMain(
 	context.Context, workload.LocalOptions, []string, io.Writer, io.Writer,
 ) (string, int, error) {
-	return "", unknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
+	return "", app.UnknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
 }
 
 // Exec reports that local workloads are unavailable.
@@ -82,10 +85,13 @@ func (Workloads) Shell(
 	return 0, errUnsupported
 }
 
-// ServerPuller returns nil outside macOS, so the server doesn't register the route.
+// WaitWorker reports that named workers are unavailable.
+func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
+
+// ServerPuller returns nil outside macOS and Linux, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }
 
 // PullImage reports that local workloads are unavailable.
 func PullImage(context.Context, port.SecretValue, string, string) (string, error) {
-	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: errUnsupported.Error()}
+	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: fmt.Sprint(errUnsupported)}
 }

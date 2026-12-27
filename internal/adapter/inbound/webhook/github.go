@@ -4,11 +4,13 @@
 package webhook
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 )
@@ -31,6 +33,13 @@ type push struct {
 func (p push) defaultPush() bool {
 	return !p.Deleted && p.Repository.Name != "" && p.Repository.DefaultBranch != "" &&
 		p.Ref == "refs/heads/"+p.Repository.DefaultBranch && commitID.MatchString(p.After)
+}
+
+// Handler logs each verified push to the default branch, as the server's intake.
+func Handler(ctx context.Context, log *slog.Logger, secret []byte) http.HandlerFunc {
+	return GitHub(secret, func(repo, commit string) {
+		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
+	})
 }
 
 // GitHub forwards verified default branch pushes to intake.

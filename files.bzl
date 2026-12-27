@@ -39,7 +39,7 @@ rule_sources = repository_rule(implementation = _files, local = True)
 def _lint_selection(ctx):
     value = ctx.getenv("AFAKT_LINT_PACKAGES", "")
 
-    # Anything but a list that .github/lint-packages.sh wrote checks everything.
+    # Anything but a list that internal/lintpackages wrote checks everything.
     packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
 
     # CI shares a whole lint among four jobs, which each name their part here.

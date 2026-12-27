@@ -26,6 +26,17 @@ func TestAgentLaunchValidate(t *testing.T) {
 		t.Fatal("ValidWorkerName mismatch")
 	}
 
+	// Ordinary prompts such as Markdown lists may start with a hyphen.
+	for _, prompt := range []string{"-p", "- first item"} {
+		dashed := valid
+		dashed.Prompt = prompt
+
+		err := dashed.Validate()
+		if err != nil {
+			t.Fatalf("dashed prompt %q refused: %v", prompt, err)
+		}
+	}
+
 	err := valid.Validate()
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +58,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 		},
 		"prompt": {
 			&changed.Prompt,
-			[]string{"", " \n\t", "a\x00b", "-p", "\xff", strings.Repeat("a", 4<<10+1)},
+			[]string{"", " \n\t", "a\x00b", "\xff", strings.Repeat("a", 4<<10+1)},
 		},
 	} {
 		for _, value := range check.bad {

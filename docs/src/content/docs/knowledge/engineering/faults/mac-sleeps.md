@@ -21,7 +21,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [guest-clock-wrong.md, guest-stops-answering.md, destination-unreachable.md, keychain-locked.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [supervise]
   - file: internal/adapter/supervisor/save.go
     names: [Watch]

@@ -33,12 +33,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there."
+        shows: "`depguard` doesn't find an import of `os` under `internal/domain`, which keeps its streams, arguments, and variables out of there, and `forbidigo` doesn't find `fmt.Print*` there, or `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv` in a command leaf."
       - method: test
         program: //internal/cmdutil:cmdutil_test
         shows: No file under `internal/cmd/` uses `os.Stdout`, `os.Stderr`, `fmt.Print*`, or the default logger.
-      - method: inspection
-        shows: No command leaf uses `os.Args`, `os.Stdin`, `os.Getenv`, or `os.LookupEnv`, and no domain package calls `fmt.Print*`.
   go-004:
     level: must
     rule: Format Go code with the `golangci-lint` formatters (`gci`, `gofumpt`, `goimports`, and `golines` with max line length 100).
@@ -78,7 +76,7 @@ x-afakt-rules:
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: Under the same configuration, each Go file in `rules/go` outside the fixtures is in a target that the linter reads, and has no finding apart from the exception.
       - method: test
-        program: //:rules_go_golangci_config_test
+        program: //test/lint:rules_go_golangci_config_test
         shows: Both modules have the same `.golangci.yml`.
       - method: test
         program: //test/systems:systems_test
@@ -89,6 +87,9 @@ x-afakt-rules:
       - method: test
         program: "@afakt_rules_go//tests/self:deadcode_test"
         shows: Each function in the Go targets of the rules module has a caller in a program or a test.
+      - method: test
+        program: //:deadcode_test
+        shows: On Linux, a program of the root module, and not only a test, reaches each function outside `test/lint/unused.txt`, and none of those on that list.
       - method: inspection
         shows: "In a new Go module, or after a change to the configuration of these checks, the `srcs` of the lint and dead-code tests have all the module's Go targets, its `.golangci.yml` keeps `default: all`, and `go_sdk.nogo` in `MODULE.bazel` includes the module's targets outside `vendor/` and the fixtures, with `vet = True` on the `nogo` target."
   go-007:

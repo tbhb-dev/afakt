@@ -15,7 +15,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/secret"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 // Vendor describes a program and the versions that afakt accepts.
@@ -42,7 +42,7 @@ func InstallFolders(personHome string) []string {
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 	untested := fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before)
-	if !secret.GroupsSupported || filepath.Base(v.Name) != v.Name {
+	if !host.Groups() || filepath.Base(v.Name) != v.Name {
 		return Tool{path: ""}, failure(ctx, port.SecretToolUntested, untested)
 	}
 
@@ -80,7 +80,7 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, bool) {
 
 	info, err := os.Stat(resolved)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 ||
-		!secret.VerifySignature(ctx, resolved, v.Requirement) {
+		!signed(ctx, resolved, v.Requirement) {
 		return Tool{path: ""}, false
 	}
 
@@ -88,6 +88,14 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, bool) {
 	out, status, err := tool.Output(ctx, home, nil, "--version")
 
 	return tool, err == nil && status == 0 && v.accepts(strings.TrimSpace(string(out)))
+}
+
+// signed reports whether afakt may run the file at path. Linux checks no signature, so
+// there the other checks have to do. Any other failure refuses the file.
+func signed(ctx context.Context, path, requirement string) bool {
+	ok, err := host.Signed(ctx, path, requirement)
+
+	return ok || host.Groups() && errors.Is(err, errors.ErrUnsupported)
 }
 
 func (v Vendor) accepts(answer string) bool {

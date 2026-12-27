@@ -48,7 +48,7 @@ Each secret that the other program stored asks once. The window comes when the s
 
 ## Prevention
 
-Releases have the signature of one developer and a fixed identifier for each program, which `.github/release/macos-sign.sh` sets. macOS recognizes the next release by them.
+Releases have the signature of one developer and a fixed identifier for each program, which `ci/release/macos-sign.sh` sets. macOS recognizes the next release by them.
 
 Somebody tried that on December 25, 2026, on a Mac with its real login keychain and a made-up token. The server of release `v0.1.0-dev.4240+9ea824d` stored the token. The server could read it after two restarts, and after the update to `v0.1.0-dev.4251+d9749d6`. macOS didn't ask at any point. Both programs had the signature of the same developer and the identifier `dev.tbhb.afakt-server`.
 

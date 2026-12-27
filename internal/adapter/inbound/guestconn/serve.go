@@ -44,7 +44,7 @@ var (
 
 // Config is what the caller of Serve gives it.
 type Config struct {
-	Dial Dial
+	Dial Dialer
 	// Ready gets the control stream of a session once it's open, in a goroutine
 	// of its own. Nothing waits for it to return. Only one session of a Serve
 	// gets this far.

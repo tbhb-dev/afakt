@@ -71,12 +71,13 @@ func (a AgentHarness) RunHarness(
 	result = a.Run(work, launch)
 	result.LaunchID, result.Worker = launch.LaunchID, a.Worker
 
-	a.checkRemoval(ctx, result)
+	a.checkRemoval(ctx, &result)
 
 	return result, nil
 }
 
-func (a AgentHarness) checkRemoval(ctx context.Context, result workload.AgentResult) {
+// checkRemoval marks the reason of a run whose workload it can't confirm to be gone.
+func (a AgentHarness) checkRemoval(ctx context.Context, result *workload.AgentResult) {
 	if result.WorkloadID == "" ||
 		(result.Outcome != agentrun.TimedOut && result.Outcome != agentrun.Lost) {
 		return
@@ -93,7 +94,11 @@ func (a AgentHarness) checkRemoval(ctx context.Context, result workload.AgentRes
 		log.WarnContext(probe, "agent workload remains after launch")
 	case view.ID != "" || !errors.Is(err, os.ErrNotExist):
 		log.WarnContext(probe, "agent workload removal could not be confirmed")
+	default:
+		return
 	}
+
+	result.Reason += "-workload-may-still-run"
 }
 
 func beatAgent(ctx context.Context, interval time.Duration, done chan<- struct{}) {

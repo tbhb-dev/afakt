@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestSilentProvider"
+  - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -32,8 +32,10 @@ x-afakt-code:
     names: [Send, pieceTimeout]
   - file: internal/app/llmgateway/stream.go
     names: [forward, answerTimeout, unreachable, record]
-  - file: internal/bootstrap/server/models.go
-    names: [dialPublic, providerTimeout]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
+  - file: internal/app/llmgateway/timeout.go
+    names: [Timeout]
 ---
 
 # The model provider is down or doesn't answer
@@ -89,6 +91,7 @@ In place of `private address`, the first one can have:
 - `shared address`, in `100.64.0.0/10`, which some private networks use
 - `special-purpose address`, for the other reserved ranges
 - `invalid address`
+- `the host's own address`
 - `address in the host's own network`
 - `address that can't be compared with the host's networks`, if afakt can't list those
 

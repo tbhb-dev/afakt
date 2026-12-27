@@ -64,6 +64,31 @@ func Read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	return count, nil
 }
 
+// Poll waits for input at terminal for a limited time and reads once, like [Read],
+// but also with a descriptor that's too high for select. An error is the system's own.
+func Poll(terminal int, wait time.Duration, buf []byte) (int, error) {
+	//nolint:gosec // macOS itself keeps a descriptor in 32 bits.
+	fds := []unix.PollFd{{Fd: int32(terminal), Events: unix.POLLIN, Revents: 0}}
+
+	ready, err := unix.Poll(fds, int(wait.Milliseconds()))
+	if err == nil && ready > 0 {
+		ready, err = unix.Read(terminal, buf)
+		if err == nil && ready == 0 {
+			return 0, io.EOF
+		}
+	}
+
+	if errors.Is(err, unix.EINTR) {
+		return 0, nil
+	}
+
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	return ready, nil
+}
+
 // KeepLines makes a line feed return to the left edge again, which raw mode turns off.
 // So a program can write its lines as usual while the terminal hides what someone types.
 func KeepLines(terminal int) error {
@@ -80,6 +105,9 @@ func KeepLines(terminal int) error {
 func ChildSignal() os.Signal {
 	return unix.SIGCHLD
 }
+
+// ResizeSignal returns the signal that follows a change of the window's size.
+func ResizeSignal() os.Signal { return unix.SIGWINCH }
 
 // CheckChild checks child without collecting an exit. It sends SIGCONT only to a
 // confirmed stopped child, and returns ended=true once the child has finished.

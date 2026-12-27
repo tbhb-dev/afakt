@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01maqzxvrqe1z9xhvksp1vsqds
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server runs on macOS or Linux and has a folder for its data
+  when: the operator asks a server that doesn't answer what it's doing
+  system: server
+  shall: write one file that says what each of its parts is doing, and go on running
+x-afakt-reason: After a restart, nobody can find out anymore why it stopped answering.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  stuck:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: A part of the server waits for another one, which waits for the first. After the operator's signal, the file says where each of them waits, and the server's process still runs.
+  no-secrets:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: A model request with a made-up token waits for the answer of a stand-in for the provider. The file from that moment lists the function that waits, and doesn't contain the token.

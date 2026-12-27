@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: How to check Go code
-description: Which checks read which Go code, how to lint only your changed packages, and how to count the lines of a package.
+description: Which checks read which Go code, how to lint only the packages your change affects, and how to count the lines of a package.
 x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
@@ -24,16 +24,16 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
-- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//:crypto_imports_test` read `rules/go` too.
+- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//test/lint:crypto_imports_test` read `rules/go` too.
 - **Rules module:** it has its own test targets, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`, and a copy of the root's `.golangci.yml`. New packages join these targets by themselves. The [exception in the rules for Go](../../../../../rules/engineering/go.yaml) names the older files that may keep their present form.
 
 `//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
 ## Change the rules module
 
-In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
+In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
 
-After a change to `.golangci.yml`, copy it to the rules module, or `//:rules_go_golangci_config_test` fails:
+After a change to `.golangci.yml`, copy it to the rules module, or `//test/lint:rules_go_golangci_config_test` fails:
 
 ```sh
 cp .golangci.yml rules/go/.golangci.yml
@@ -45,9 +45,9 @@ After a change to the imports or files of a package, run Gazelle on the rules mo
 bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules/go"
 ```
 
-## Lint only your changed packages
+## Lint only the packages your change affects
 
-On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it imports a module whose entry in `go.mod` changed. They skip vendored packages.
+On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
 
 A change to one of these checks every package again:
 
@@ -65,10 +65,10 @@ On a pull request or in the merge queue, CI shares the whole lint among four job
 
 Each job lints a quarter of the packages, and `conclusion` needs all four. `Build and test` then leaves out `//:golangci_lint_test` and still runs `//:go_fix_test`. After any other change that checks every package, such as a new Go version, `Build and test` runs both. The command on your machine stays the same.
 
-To check only your changed packages, run this command:
+To check only your changed packages and the packages that import them, run this command:
 
 ```sh
-bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"
 ```
 
 ## Count the size of a package

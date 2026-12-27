@@ -128,7 +128,14 @@ func attachDevices(config *vz.VirtualMachineConfiguration) error {
 }
 
 func storage(disk workload.Disk) (*vz.VirtioBlockDeviceConfiguration, error) {
-	image, err := vz.NewDiskImageStorageDeviceAttachment(disk.Path, disk.ReadOnly)
+	// Without a mode, macOS can read past its own cache. On an M1 Mac with macOS 27.2,
+	// that damaged the guest's memory while the guest read a disk (tbhb-dev/afakt#1165).
+	image, err := vz.NewDiskImageStorageDeviceAttachmentWithCacheAndSync(
+		disk.Path,
+		disk.ReadOnly,
+		vz.DiskImageCachingModeCached,
+		vz.DiskImageSynchronizationModeFull,
+	)
 	if err != nil {
 		return nil, errors.Join(err)
 	}

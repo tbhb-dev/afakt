@@ -1,62 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload wires up the afakt-workload program with what the target
+// operating system offers.
 package workload
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"maps"
-	"slices"
-	"strings"
+	"log/slog"
+	"net/netip"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor/host"
-	"go.tbhb.dev/afakt/internal/support/program"
 )
 
-var errCommand = errors.New("unknown command")
+// Commands returns the commands of afakt-workload on this operating system.
+func Commands() map[string]hypervisor.Command { return host.Commands() }
 
-// knownCommands says which commands this operating system has.
-func knownCommands() string {
-	names := slices.Sorted(maps.Keys(host.Commands()))
-	if len(names) == 0 {
-		return "this operating system has no commands"
-	}
+// Run supervises one workload.
+func Run() error {
+	connect := vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel}
 
-	return "the commands are " + strings.Join(names, ", ")
+	//nolint:wrapcheck // Launch says what failed.
+	return supervisor.Launch(func(launcher string) error {
+		return vmprovider.Serve(connect, func(dir string) hypervisor.Driver {
+			return host.New(launcher, dir)
+		})
+	})
 }
 
-// Run runs the command that args start with, or else supervises one workload.
-func Run(ctx context.Context, args []string) error {
-	var run hypervisor.Command
+// ConnectPublic installs the default public egress dialer for a local workload.
+func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
+	var defaults egress.Config
 
-	if len(args) > 0 {
-		var ok bool
-
-		run, ok = host.Commands()[args[0]]
-		if !ok {
-			return fmt.Errorf("%w %q: %s", errCommand, args[0], knownCommands())
-		}
-
-		return run(ctx, args[1:])
-	}
-
-	launcher, err := program.Find("afakt-workload")
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = vmprovider.Serve(
-		vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel},
-		func(dir string) port.VMDriver { return host.New(launcher, dir) },
-	)
-	if err != nil {
-		return fmt.Errorf("serve: %w", err)
-	}
-
-	return nil
+	defaults.Policy = egress.NewPolicy(nil, allowed...)
+	config.Dial = app.NewPublicDialer(slog.Default(), egress.New(defaults))
 }

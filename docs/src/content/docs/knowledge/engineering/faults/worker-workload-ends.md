@@ -14,25 +14,23 @@ x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
-x-afakt-fault-evidence: reproduced
+x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
-  - file: internal/workflow/activities/create.go
-    names: [CreateWorkload, boot]
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [reap, Running]
+    names: [reap]
 ---
 
 # A worker's workload ends by itself
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
+| [Worker](../../../../../systems/worker.yaml) | None | 3 | 2 | 6, critical | Read in code | No |
 
-Once a workload has started, the worker records it as `idle` and stops watching it. Its virtual machine can end later.
+No worker creates workloads yet. The plan in tbhb-dev/afakt#510 is that a worker records a new workload as `idle`. Its virtual machine can end after that, and the record stays the same.
 
 ## Effect
 
@@ -40,7 +38,7 @@ Anything that reads the record believes that the workload is ready. Severity is 
 
 ## Cause
 
-The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt program picks up such a job yet.
+The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). The code that starts virtual machines notices the end, but doesn't change a record. This comes from reading the code. How often it happens is a guess.
 
 ## Prevention
 

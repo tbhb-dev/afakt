@@ -31,7 +31,7 @@ func TestJSXAttributes(t *testing.T) {
 			for _, ending := range []string{"\n", "\r\n"} {
 				src := strings.ReplaceAll("---\ntitle: é\n---\n\n"+tag+
 					"\n\n## Téxt\n[visible](good.md)\n</Example>\n", "\n", ending)
-				page := kbmarkdown.Parse("page.mdx", []byte(src))
+				page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
 				assertMarkdown(t, page, "good.md", "## Téxt")
 			}
 		})
@@ -51,12 +51,13 @@ func TestJSXAmbiguity(t *testing.T) {
 			t.Parallel()
 
 			src := "---\ntitle: Example\n---\n\n" + prefix + "\n\n## Visible\n[visible](good.md)\n"
-			assertMarkdown(t, kbmarkdown.Parse("page.mdx", []byte(src)), "good.md", "## Visible")
+			page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
+			assertMarkdown(t, page, "good.md", "## Visible")
 		})
 	}
 
 	src := "---\ntitle: Example\n---\n\n<https://example.com>\n## `<Example note={1}>`\n"
-	page := kbmarkdown.Parse("page.mdx", []byte(src))
+	page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
 	assertMarkdown(t, page, "https://example.com", "## `<Example note={1}>`")
 
 	if len(page.Outline.Headings) != 1 || page.Outline.Headings[0].Title != "<Example note={1}>" {
@@ -64,7 +65,7 @@ func TestJSXAmbiguity(t *testing.T) {
 	}
 
 	src = "---\ntitle: Example\n---\n\n<Example note={x > [visible](good.md)}>\n\n## Visible\n"
-	assertMarkdown(t, kbmarkdown.Parse("page.md", []byte(src)), "good.md", "## Visible")
+	assertMarkdown(t, new(kbmarkdown.Parser).Parse("page.md", []byte(src)), "good.md", "## Visible")
 }
 
 func TestJSXCodeBoundary(t *testing.T) {
@@ -79,7 +80,8 @@ func TestJSXCodeBoundary(t *testing.T) {
 		"\\{/*",
 	} {
 		src := "---\ntitle: Example\n---\n\n" + prefix + "\n\n## Visible\n[visible](good.md)\n}> */}\n"
-		assertMarkdown(t, kbmarkdown.Parse("page.mdx", []byte(src)), "good.md", "## Visible")
+		page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
+		assertMarkdown(t, page, "good.md", "## Visible")
 	}
 }
 
@@ -89,7 +91,7 @@ func TestJSXInline(t *testing.T) {
 	src := "---\ntitle: Example\n---\n\n[before](before.md) <Example note={x > '[hidden](bad.md)'}>" +
 		"[inside](inside.md)</Example> [after](after.md)\n"
 
-	page := kbmarkdown.Parse("page.mdx", []byte(src))
+	page := new(kbmarkdown.Parser).Parse("page.mdx", []byte(src))
 	if len(page.Links) != 3 {
 		t.Fatal(page.Links)
 	}
@@ -136,7 +138,7 @@ func TestJSXLarge(t *testing.T) {
 		src := []byte("---\ntitle: Example\n---\n" + body)
 		start := time.Now()
 
-		kbmarkdown.Parse("page.mdx", src)
+		new(kbmarkdown.Parser).Parse("page.mdx", src)
 
 		elapsed := time.Since(start)
 		t.Logf("1 MiB with prefix %q: %s", body[:min(16, len(body))], elapsed)

@@ -19,7 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -46,13 +46,13 @@ func newImageFixture(records ...secret.Secret) (fixture, imageValues) {
 
 	for _, record := range records {
 		fix.database.records[record.ID] = record
-		_ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
+		_, _ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
 	}
 
 	return fix, values
 }
 
-func keyOf(record secret.Secret) string { return port.SecretKey("d1", record.ID, record.Version) }
+func keyOf(record secret.Secret) string { return secret.Key("d1", record.ID, record.Version) }
 
 func imageToken(id string, created int64) secret.Secret {
 	var record secret.Secret
@@ -243,13 +243,13 @@ func TestGrantImagePullFails(t *testing.T) {
 			func(fix fixture) { _ = fix.values.Delete(context.Background(), keyOf(newer)) },
 			secrets.ErrNoImageToken, 1, 1,
 		},
-		"locked": {store(port.ErrSecretStoreLocked), port.ErrSecretStoreLocked, 1, 1},
-		"denied": {store(port.ErrSecretStoreDenied), port.ErrSecretStoreDenied, 1, 1},
+		"locked": {store(secret.ErrSecretStoreLocked), secret.ErrSecretStoreLocked, 1, 1},
+		"denied": {store(secret.ErrSecretStoreDenied), secret.ErrSecretStoreDenied, 1, 1},
 		"unavailable": {
-			store(port.ErrSecretStoreUnavailable), port.ErrSecretStoreUnavailable, 1, 1,
+			store(secret.ErrSecretStoreUnavailable), secret.ErrSecretStoreUnavailable, 1, 1,
 		},
 		"unanswered": {
-			store(port.ErrSecretStoreUnanswered), port.ErrSecretStoreUnanswered, 1, 1,
+			store(secret.ErrSecretStoreUnanswered), secret.ErrSecretStoreUnanswered, 1, 1,
 		},
 		"no audit log": {
 			func(fix fixture) { fix.database.logErr = errDown },
@@ -257,11 +257,11 @@ func TestGrantImagePullFails(t *testing.T) {
 		},
 		"no records": {func(fix fixture) { fix.database.listErr = errDown }, errDown, 0, 0},
 		"no lock": {
-			func(fix fixture) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost, 0, 0,
+			func(fix fixture) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 0, 0,
 		},
 		"late lock": { // The lock goes while a person answers the prompt.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost, 1, 1,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost, 1, 1,
 		},
 	} {
 		fix, values := newImageFixture(older, newer)

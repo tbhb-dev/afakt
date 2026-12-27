@@ -16,17 +16,19 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // PropertyStore has the calls that Properties compares with its models.
 type PropertyStore interface {
 	WorkloadStore
 	OutboxStore
-	port.SecretStore
+	secrets.Records
 }
 
 type actions = map[string]func(*rapid.T)
@@ -38,7 +40,7 @@ func Properties(t *testing.T, store, writer PropertyStore, database *sql.DB, pos
 	t.Helper()
 
 	shared := world{stores: []PropertyStore{store, writer}, database: database, postgres: postgres}
-	workspace := workload.NewWorkspaceID(time.Now())
+	workspace := workload.NewWorkspaceID(time.Now(), idbytes.New())
 	key, err := typeid.UUID("workspace", workspace)
 	must(t, err)
 
@@ -146,7 +148,7 @@ func (m *secretModel) live() []secret.Secret {
 func (m *secretModel) insert(run *rapid.T) {
 	var record secret.Secret
 
-	record.ID, record.ProjectID = secret.NewID(time.Now()), defaultProject
+	record.ID, record.ProjectID = secret.NewID(time.Now(), idbytes.New()), defaultProject
 	record.Name = rapid.SampledFrom([]string{"a", "a-b", "ab", "a0"}).Draw(run, "name")
 	record.Type, record.Revision = secret.CodexLogin, 1
 	record.Value = secretValue(run, 1, secret.Unchecked, secret.Ready)
@@ -322,17 +324,24 @@ func newResource(workspace string) workload.Resource {
 	spec.ImageRef, spec.Labels = "image", map[string]string{"b": "<é>", "a": ""}
 
 	return workload.Resource{
-		Workload:  workload.NewWorkload(workload.NewID(time.Now()), workspace, spec, 1),
-		ProjectID: defaultProject, Type: "agent", Revision: 1,
+		Workload: workload.NewWorkload(
+			workload.NewID(time.Now(), idbytes.New()),
+			workspace,
+			spec,
+			1,
+		),
+		ProjectID: defaultProject,
+		Type:      "agent",
+		Revision:  1,
 	}
 }
 
 // modelMessage is a message with its claims, and the second in which it was
 // written or last claimed.
 type modelMessage struct {
-	port.OutboxMessage
+	workload.OutboxMessage
 
-	claims    []port.OutboxClaim
+	claims    []workload.OutboxClaim
 	touched   int
 	published bool
 }
@@ -362,7 +371,7 @@ func (m *outboxModel) write(run *rapid.T) {
 	var message modelMessage
 
 	record := newResource("")
-	message.ID, message.touched = typeid.New("outbox_message", time.Now()), m.clock
+	message.ID, message.touched = typeid.New("outbox_message", time.Now(), idbytes.New()), m.clock
 	message.Subject = "afakt.events.project.workload." + record.Workload.ID
 	message.EventDocument = `{"text":"<é>", "revision":1}`
 
@@ -371,7 +380,7 @@ func (m *outboxModel) write(run *rapid.T) {
 		message.Subject = "*"
 	}
 
-	change := func(writes port.OutboxTx) error {
+	change := func(writes records.OutboxTx) error {
 		expect(run, "insert the change", writes.InsertWorkload(run.Context(), record), nil)
 
 		if fault == "change" {
@@ -424,7 +433,7 @@ func (m *outboxModel) claim(run *rapid.T) {
 
 func (m *outboxModel) finish(run *rapid.T) {
 	message := *pick(run, "message", m.messages)
-	claim, want := *pickRead(run, message.claims), port.ErrOutboxClaimLost
+	claim, want := *pickRead(run, message.claims), workload.ErrOutboxClaimLost
 
 	if !message.published && message.held(m.clock) && claim == *last(message.claims) {
 		want, message.published = nil, true

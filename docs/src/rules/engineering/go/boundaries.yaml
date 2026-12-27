@@ -8,7 +8,7 @@ x-afakt-scope: This standard applies to all Go modules, internal packages, share
 x-afakt-rules:
   go-boundaries-001:
     level: must
-    rule: "Separate binary modules into layers: `internal/cmd` (flag parsing and request/result translation), `internal/domain` (policies, requests, results, errors, and port interfaces), `internal/app` (use cases), `internal/workflow` (Temporal workflows and activities), `internal/adapter` (SDK, git, process, and filesystem implementations), `internal/driver` (code for one operating system), `internal/config` (settings), `internal/support` (shared libraries), `internal/guest` (code that runs in the virtual machine), and `internal/bootstrap` / `cmd/<binary>` / `internal/cmd/<binary>/<binary>` (wiring, IO binding, and `main`). `internal/cmd/<binary>` holds that binary's command tree, and `internal/cmdutil` holds command code that every binary shares."
+    rule: "Separate binary modules into layers: `internal/cmd` (flag parsing and request/result translation), `internal/domain` (entities, values, errors, and pure rules), `internal/app` (use cases, and the interfaces to the outside that they call), `internal/workflow` (Temporal workflows and activities), `internal/adapter` (whatever talks to something outside the program), `internal/driver` (code for one operating system), `internal/config` (settings), `internal/support` (shared libraries), `internal/guest` (code that runs in the virtual machine), and `internal/bootstrap` (composition). `internal/cmd/<binary>` holds that binary's command tree. Its entry package is `internal/cmd/<binary>/<binary>`, and `internal/cmdutil` holds command code that every binary shares."
     reason: Layering isolates business policy from transport, SDK, and details of the command-line tool.
     verification:
       - method: test
@@ -26,20 +26,18 @@ x-afakt-rules:
         program: //:go_arch_lint_test
         shows: No command leaf, domain package, or adapter imports something that its component's `mayDependOn` list leaves out.
       - method: inspection
-        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, its domain package, `cmdutil`, and its binary's factory, the domain's list has no adapter or command, and no adapter's list has a `boot_` component.
+        shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, its domain package, `cmdutil`, and its binary's factory, the list of a domain package has only domain packages, and no adapter's list has a `boot_` component.
   go-boundaries-003:
     level: must
-    rule: Forbid domain packages from importing `flag`, `os/exec`, `net`, `net/http`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm).
+    rule: Forbid domain packages from importing `context`, `crypto/rand`, `database/sql`, `flag`, `net`, `net/http`, `os`, `os/exec`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm). `net/netip` and `net/url` only hold values, so they stay allowed.
     reason: Keeping I/O and framework imports out of domain packages preserves pure, testable logic.
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: "`depguard` doesn't find an import of `net/http` or `os/exec` under `internal/domain`."
+        shows: "`depguard` doesn't find any of these packages of the standard library under `internal/domain`, whatever name the file gives the import."
       - method: test
         program: //:go_arch_lint_test
-        shows: No domain package imports a vendored library, because the domain has no `canUse` list.
-      - method: inspection
-        shows: No file under `internal/domain` imports `flag` or `net`.
+        shows: No domain package imports a vendored library other than `rapid`, which only a test can use because its target is `testonly`.
   go-boundaries-005:
     level: must
     rule: Keep shared libraries independent of command packages.
@@ -55,8 +53,8 @@ x-afakt-rules:
         shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`.
   go-boundaries-006:
     level: must
-    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
-    reason: Unclassified packages would bypass boundary enforcement.
+    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists, which name only what the component imports. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
+    reason: Unclassified packages would bypass boundary enforcement, and a permission that nothing uses lets the next wrong import through.
     verification:
       - method: test
         program: //:go_arch_lint_test
@@ -64,6 +62,9 @@ x-afakt-rules:
       - method: test
         program: "@afakt_rules_go//tests/self:go_arch_lint_test"
         shows: In `rules/go`, each Go file belongs to a component too, and each import of the file is on a list of that component.
+      - method: test
+        program: //test/lint:arch_permissions_test
+        shows: In the root module, a file of each component imports what each entry on its lists names, apart from the component itself.
       - method: inspection
         shows: The code in `images/`, where the test doesn't look, only tests an image.
       - method: inspection
@@ -97,11 +98,57 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Beside each `go.mod` that isn't a fixture is a `.go-arch-lint.yml` with these three settings, and the `srcs` of the module's `go_arch_lint_test` leave out only the code that `go-boundaries-006` leaves out.
+  go-boundaries-011:
+    level: must
+    rule: In `internal/bootstrap`, only build the parts of a program, pass them to each other, start them, wait, and stop them in order. Put a decision in `internal/domain` or `internal/app`, and access to anything outside the program in an adapter. The meaning of a setting belongs in `internal/config`, and an interface in the package that calls it.
+    reason: Code between the parts has no layer whose rules and tests cover it, and a second program can't use it.
+    verification:
+      - method: test
+        program: //test/layers:layers_test
+        shows: No composition root declares a method or an interface, or uses a package for files, sockets, HTTP, processes, signals, cryptography, or fault reports, apart from the types `http.RoundTripper`, `faults.Telemetry`, and `faults.LogReporter` to pass a value on.
+      - method: inspection
+        shows: Each branch in a composition root only picks a part or passes on an error, and none judges a record or a request.
+  go-boundaries-012:
+    level: must
+    rule: Import a package of `internal/bootstrap` only from an entry package, from its own test, from a program in `test/`, or from another composition root whose program runs the same parts.
+    reason: Code that reaches for a composition root also gets every adapter behind it.
+    verification:
+      - method: test
+        program: //test/layers:layers_test
+        shows: No other Go file, tests included, imports a composition root.
+      - method: inspection
+        shows: Where one composition root imports another, both programs run the parts that the other one builds.
+  go-boundaries-013:
+    level: must
+    rule: Keep each composition root in one Go file and at most one test file, both with the package's name.
+    reason: A reader sees the whole program in one place, and a second file is the first sign that something else moved in.
+    verification:
+      - method: test
+        program: //test/layers:layers_test
+        shows: Each folder below `internal/bootstrap` has one Go file and at most one test, `<name>_test.go` or `<name>_internal_test.go`, and no other Go file.
+  go-boundaries-014:
+    level: must
+    rule: Don't import an adapter or a driver in `cmd`, `internal/cmd`, or `internal/cmdutil`, not even in an entry package. The composition root of the program picks them.
+    reason: An entry package that picks its own parts can collect code between them too.
+    verification:
+      - method: test
+        program: //test/layers:layers_test
+        shows: No Go file of a command imports a package of `internal/adapter` or `internal/driver`, apart from tests.
+  go-boundaries-015:
+    level: must
+    rule: Declare an interface to the outside in the package that calls it, not in `internal/domain`.
+    reason: The caller knows which methods it needs, and the domain has nothing to do with files or networks.
+    verification:
+      - method: test
+        program: //test/layers:layers_test
+        shows: An interface in `internal/domain` names only its own types and the types of other domain packages, `cmp`, `iter`, `time`, `net/netip`, and `net/url`, and also `json.RawMessage` and `fs.FileMode`.
 x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:
-  - "`go-boundaries-001`: `faultgen` and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
-  - "`go-boundaries-001`: `internal/apigen` and `internal/prsize` are outside the layers. Each has the code of one repository tool, `apigen` or `af pr size`."
+  - "`go-boundaries-011` to `go-boundaries-015` allow what `test/layers/exceptions.yaml` lists, which was there before the test. New code doesn't go on that list. Whoever fixes an entry deletes it there."
+  - "`go-boundaries-001` and `go-boundaries-003`: `internal/domain/port` still declares interfaces and imports `context`. Don't add one there. They move to the packages that call them."
+  - "`go-boundaries-001`: `faultgen`, `lint-packages`, and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
+  - "`go-boundaries-001`: `internal/apigen`, `internal/lintpackages`, and `internal/prsize` are outside the layers. Each has the code of one repository tool: `apigen`, `lint-packages`, or `af pr size`."
   - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."
 x-afakt-relations:
   see-also:

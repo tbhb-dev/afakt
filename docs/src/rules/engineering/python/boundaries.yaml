@@ -12,7 +12,7 @@ x-afakt-rules:
     reason: Python skips those imports at runtime, so any other use of the name fails there.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: In an `if TYPE_CHECKING` block, `ruff` doesn't find a name that the code needs when it runs (`TC004`), or one without any use (`F401`).
   python-boundaries-009:
     level: should
@@ -20,7 +20,7 @@ x-afakt-rules:
     reason: Fewer imports mean fewer reasons to retest.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: For each import, the `ruff` rule `F401` finds a use in the same file, or an entry in its `__all__`.
       - method: inspection
         shows: A changed file uses each imported name in its own code, and doesn't import one merely to offer it in `__all__`.

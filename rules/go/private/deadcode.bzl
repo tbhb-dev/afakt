@@ -26,17 +26,21 @@ _DeadcodeRootsInfo = provider(
     doc = "Main-repository Go packages a target reaches.",
     fields = {
         "importpaths": "depset of import paths",
+        "production": "depset of the package IDs that aren't for tests only",
         "roots": "depset of package IDs (labels)",
     },
 )
 
 def _roots_aspect_impl(target, ctx):
     roots = []
+    production = []
     importpaths = []
     if target.label.repo_name in ("", Label("//:defs.bzl").repo_name) and GoArchive in target:
         data = target[GoArchive].data
         roots.append(str(data.label))
         importpaths.append(data.importpath)
+        if ctx.rule.kind != "go_test" and not ctx.rule.attr.testonly:
+            production.append(str(data.label))
     transitive = [
         dep[_DeadcodeRootsInfo]
         for attr in ("deps", "embed")
@@ -45,6 +49,7 @@ def _roots_aspect_impl(target, ctx):
     ]
     return [_DeadcodeRootsInfo(
         roots = depset(roots, transitive = [t.roots for t in transitive]),
+        production = depset(production, transitive = [t.production for t in transitive]),
         importpaths = depset(importpaths, transitive = [t.importpaths for t in transitive]),
     )]
 
@@ -72,13 +77,14 @@ def _merge_pkg_info(infos):
 def _go_deadcode_test_impl(ctx):
     targets = ctx.attr.srcs + ([ctx.attr._bzltestutil] if ctx.attr.test else [])
     pkg_info = _merge_pkg_info([t[GoPkgInfo] for t in targets if GoPkgInfo in t])
-    roots = depset(transitive = [t[_DeadcodeRootsInfo].roots for t in ctx.attr.srcs]).to_list()
+    infos = [t[_DeadcodeRootsInfo] for t in ctx.attr.srcs]
+    roots = depset(transitive = [i.roots if ctx.attr.test else i.production for i in infos]).to_list()
     if not roots:
         fail("srcs reach no Go package of the main repository")
 
     filter = ctx.attr.filter
     if not filter:
-        importpaths = depset(transitive = [t[_DeadcodeRootsInfo].importpaths for t in ctx.attr.srcs]).to_list()
+        importpaths = depset(transitive = [i.importpaths for i in infos]).to_list()
         filter = "^(" + "|".join([_regexp_quote(p) for p in sorted(importpaths)]) + ")$"
 
     stdlib = ctx.attr._go_stdlib[GoStdLib]
@@ -117,10 +123,13 @@ def _go_deadcode_test_impl(ctx):
     ctx.actions.expand_template(
         template = ctx.file._test_runner,
         output = script,
-        substitutions = {"@@REPORT@@": report.short_path},
+        substitutions = {
+            "@@KNOWN@@": ctx.file.known.short_path if ctx.file.known else "/dev/null",
+            "@@REPORT@@": report.short_path,
+        },
         is_executable = True,
     )
-    executable, runfiles = shell_executable(ctx, script, ctx.runfiles(files = [report]))
+    executable, runfiles = shell_executable(ctx, script, ctx.runfiles(files = [report] + ctx.files.known))
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
 go_deadcode_test = rule(
@@ -134,11 +143,21 @@ entry points are the `main` packages among them and, with `test`, the test
 main of every go_test among them, so a function only tests call is live.
 List the binaries and tests.
 
+Without `test`, tests and `testonly` packages stay out, and a function only
+tests call is dead. `srcs` can then be the module's `go_targets`: that also
+finds a package that no program imports.
+
 deadcode reports only functions in the packages `filter` matches; by
 default, exactly the main-repository packages of the program.""",
     attrs = SHELL_ATTRS | {
         "deadcode_args": attr.string_list(doc = "Extra deadcode flags, such as `-generated`."),
         "filter": attr.string(doc = "deadcode's `-filter`: a regular expression of the import paths to report on."),
+        "known": attr.label(
+            allow_single_file = True,
+            doc = """The dead functions that may stay for now. Each line is `FILE FUNCTION`,
+in groups with a blank line between them, and each group starts with its reason
+as a `#` comment. The test fails on an entry that no longer applies.""",
+        ),
         "srcs": attr.label_list(
             aspects = [go_pkg_info_aspect, _roots_aspect],
             mandatory = True,

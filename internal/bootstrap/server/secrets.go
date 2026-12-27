@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -47,7 +48,7 @@ func (memoryLock) Release() error             { return nil }
 // pooler, or that can't name its secrets. Whatever needs the lock is unavailable.
 type noLock struct{ memoryLock }
 
-func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
+func (noLock) Held(context.Context) error { return secret.ErrSecretStoreUnavailable }
 
 // lockFolder takes the lock that keeps every other server off the folder with
 // server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
@@ -69,7 +70,7 @@ func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	}
 
 	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
-	if errors.Is(err, port.ErrServerRunning) {
+	if errors.Is(err, ownership.ErrServerRunning) {
 		return nil, fmt.Errorf("%w: %w", err, errSharedFolder)
 	}
 
@@ -114,7 +115,7 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
 
-	if cfg.PostgresDirectURL == "" && errors.Is(err, postgres.ErrPooled) {
+	if cfg.PostgresDirectURL == "" && errors.Is(err, ownership.ErrPooled) {
 		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
 
 		return noLock{memoryLock{}}, nil
@@ -135,7 +136,7 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 // deployment ID, because no other name keeps its values apart from another server's.
 func startSecrets(
 	ctx context.Context, log *slog.Logger, sql postgres.Store,
-	lock port.ServerLock, values port.SecretValueStore,
+	lock port.ServerLock, values secrets.ValueStore,
 ) (*secrets.Service, error) {
 	deployment, err := sql.DeploymentID(ctx)
 	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
@@ -151,7 +152,7 @@ func startSecrets(
 	}
 
 	err = service.Recover(ctx)
-	if errors.Is(err, port.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
+	if errors.Is(err, ownership.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 
@@ -164,21 +165,21 @@ func startSecrets(
 }
 
 // secretProviders returns the providers of the types that this server can create.
-func secretProviders() map[secret.Type]port.SecretProvider {
+func secretProviders() map[secret.Type]secrets.Provider {
 	home, _ := os.UserHomeDir() // Without one, a vendor's tool can only be in the system's folders.
 
 	//nolint:exhaustive // The other types have no provider here yet.
-	return map[secret.Type]port.SecretProvider{
+	return map[secret.Type]secrets.Provider{
 		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
 		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
-		secret.CodexLogin:           codexlogin.Provider{},
+		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
 		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
 	}
 }
 
 func newCreator(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
-	service *secrets.Service, providers map[secret.Type]port.SecretProvider,
+	service *secrets.Service, providers map[secret.Type]secrets.Provider,
 ) *secrets.Creator {
 	homes, refusal := signInHomes(ctx, log, cfg)
 
@@ -223,10 +224,10 @@ func signInHomes(
 			return none, secrets.ErrOpenFolder
 		}
 
-		return none, port.ErrSecretStoreUnavailable
+		return none, secret.ErrSecretStoreUnavailable
 	}
 
-	err = homes.Sweep()
+	err = homes.Sweep(ctx)
 	if err != nil {
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
 	}

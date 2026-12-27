@@ -80,6 +80,7 @@ func (r *report) text() string {
 // checker runs the checks in the current folder.
 type checker struct {
 	size, coverage Part
+	lint           Lint
 	run            Exec
 	stderr         io.Writer
 	hook           bool
@@ -233,12 +234,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 	}
 
 	if !c.hook {
-		packages, err := c.read(ctx, "bash", ".github/lint-packages.sh", base)
-		if err != nil {
-			return err
-		}
-
-		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+packages,
+		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+c.lint(ctx, base),
 			"//:golangci_lint_test", "//:go_fix_test")
 	}
 

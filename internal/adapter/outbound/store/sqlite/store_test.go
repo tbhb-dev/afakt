@@ -13,11 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -94,7 +94,7 @@ func TestServerLockSymlink(t *testing.T) {
 
 	for _, alias := range []string{fileLink, filepath.Join(dirLink, "store.db")} {
 		_, err = sqlite.LockServer(alias)
-		if !errors.Is(err, port.ErrServerRunning) {
+		if !errors.Is(err, ownership.ErrServerRunning) {
 			t.Errorf("LockServer(%s) = %v, want ErrServerRunning", alias, err)
 		}
 	}
@@ -105,7 +105,7 @@ func TestServerLockSymlink(t *testing.T) {
 	}
 
 	_, err = sqlite.LockServer(fileLink)
-	if !errors.Is(err, port.ErrServerRunning) {
+	if !errors.Is(err, ownership.ErrServerRunning) {
 		t.Errorf("LockServer(existing symlink) = %v, want ErrServerRunning", err)
 	}
 }
@@ -126,31 +126,6 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	})
 
 	return store
-}
-
-func TestCopy(t *testing.T) {
-	t.Parallel()
-
-	folder := t.TempDir()
-	from, target := filepath.Join(folder, "with #1, 100%20"), filepath.Join(folder, "it's new")
-
-	err := sqlite.Copy(t.Context(), from, target)
-
-	files, _ := os.ReadDir(folder)
-	if err == nil || strings.Contains(err.Error(), "mode=") || len(files) != 0 {
-		t.Errorf("without a database: %v, and it made %v", err, files)
-	}
-
-	_, created := storetest.OpenSQL(t, "sqlite", from).
-		ExecContext(t.Context(), "CREATE TABLE kept (id integer)")
-	copied := sqlite.Copy(t.Context(), from, target)
-	_, used := storetest.OpenSQL(t, "sqlite", target).
-		ExecContext(t.Context(), "INSERT INTO kept VALUES (1)")
-
-	err = errors.Join(created, copied, used)
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 // openerEnv makes TestOpener open the databases that its input names.

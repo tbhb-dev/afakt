@@ -14,6 +14,7 @@ go_test(
     srcs = [
         "afaktup_test.go",
         "install_test.go",
+        "update_test.go",
         "world_test.go",
     ],
     # keep: the tests run them
@@ -29,7 +30,10 @@ go_test(
     rundir = ".",
     deps = [
         "//internal/adapter/outbound/releasetest",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/driver/programs/host",
+        "//internal/support/program",
         "//internal/support/testkit",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],

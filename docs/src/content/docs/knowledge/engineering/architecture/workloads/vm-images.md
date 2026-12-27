@@ -126,7 +126,7 @@ These options put the designs on other pages into effect. A change to one is a c
 
 ### Modules
 
-Every workload uses Filesystem in Userspace (FUSE), so afakt builds it into every guest kernel. Features that only some workloads use are modules in these packs:
+afakt builds Filesystem in Userspace (FUSE) into every guest kernel. A container doesn't get the device `/dev/fuse`, and its programs can't mount such file systems ([Devices and terminals](container-hardening.md#devices-and-terminals)). Features that only some workloads use are modules in these packs, and a workload without a pack doesn't load any:
 
 | Pack | Modules | Targets |
 | --- | --- | --- |
@@ -449,6 +449,7 @@ The signature must come from this identity alone. afakt has both values built in
 | --- | --- |
 | `blobs/HASH` | Each file, by digest. [Container images](container-images.md) use the same folder |
 | `partial/HASH` | Unfinished downloads |
+| `partial/HASH.lock` | A lock for each download. Cleanup removes it |
 | `guest/HASH.json` | One for each complete set. Records its version and arrival time as well as the file digests |
 | `templates/` | Unpacked templates, one for each size |
 | `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
@@ -568,8 +569,8 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/usr/lib/afakt/container/bin`, which a container sees as `/.afakt/bin`. `exec` and `shell` start each command through the launcher. In a container without a command, the guest starts `catatonit`.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **Each build of afakt boots only one image,** which `internal/adapter/outbound/vmimage/images.txt` names by digest. Its guest has to know the [protocol](vm-control-api.md#in-the-first-iteration) of that build. Otherwise, the start fails after a minute, with an error that says that the image may not belong to this afakt.
-- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `.github/release/vm-images.sh check` does the same by hand.
-- **The image for Hyper-V has a pin and a version of its own,** in `internal/adapter/outbound/vmimage/hyperv/images.txt`. No host boots it by this pin yet. A person changes it, and Renovate doesn't. Before a change merges, CI checks the signature in the same way, with `.github/release/vm-images.sh check-hyperv`.
+- **The pins for arm64 and amd64 are one version,** which a comment in `images.txt` names. Before a change to the pins merges, CI checks that `base-images.yml` on `main` signed both digests at the commit of that version. `ci/release/vm-images.sh check` does the same by hand.
+- **The image for Hyper-V has a pin and a version of its own,** in `internal/adapter/outbound/vmimage/hyperv/images.txt`. No host boots it by this pin yet. A person changes it, and Renovate doesn't. Before a change merges, CI checks the signature in the same way, with `ci/release/vm-images.sh check-hyperv`.
 - **Renovate proposes newer pins once or twice a day,** in its runs before 12:00 UTC. A separate job, which can only read, picks the pair. That's the newest version in both repositories, up to their `latest` tags, with two valid signatures. The pull request waits for a person. CI boots the amd64 image before the merge. The arm64 archive boots on a Mac only afterwards, in `vz boot test`.
 - **The host adds the certificates of the boot to the initrd,** in a copy in the workload's folder. The build compresses the original. A guest without these files powers off.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.

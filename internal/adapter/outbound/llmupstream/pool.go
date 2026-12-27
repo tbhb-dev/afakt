@@ -13,7 +13,7 @@ import (
 	"os"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const idleTimeout = 30 * time.Second
@@ -64,7 +64,7 @@ type idleConn struct {
 
 // keep holds one idle connection per scope. A read while idle detects a peer
 // close or unsolicited data. No response bytes can be carried into a new request.
-func (c *Client) keep(scope port.ModelScope, conn *connection) {
+func (c *Client) keep(scope llm.ModelScope, conn *connection) {
 	expires := time.Now().Add(idleTimeout)
 
 	err := conn.raw.SetDeadline(expires)
@@ -109,7 +109,7 @@ func (c *Client) keep(scope port.ModelScope, conn *connection) {
 	}()
 }
 
-func (c *Client) take(ctx context.Context, scope port.ModelScope) *connection {
+func (c *Client) take(ctx context.Context, scope llm.ModelScope) *connection {
 	c.mu.Lock()
 	idle := c.idle[scope]
 	delete(c.idle, scope)

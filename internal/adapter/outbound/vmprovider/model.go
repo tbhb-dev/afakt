@@ -3,7 +3,11 @@
 
 package vmprovider
 
-import "go.tbhb.dev/afakt/internal/adapter/supervisor"
+import (
+	"net/netip"
+
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+)
 
 // Model is how a workload's guest gets to its model. The boot record has it, so
 // it has no secret.
@@ -15,7 +19,7 @@ type Model struct {
 
 // Connect configures public TCP for local workloads and access to their model.
 type Connect struct {
-	Local func(*supervisor.Config)
+	Local func(*supervisor.Config, ...netip.AddrPort)
 	// Model returns a function that shuts down the workload's model proxy.
 	Model func(string, Model, *supervisor.Config) (func(), error)
 }

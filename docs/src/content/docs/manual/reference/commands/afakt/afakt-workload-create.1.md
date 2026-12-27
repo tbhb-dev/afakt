@@ -27,14 +27,14 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
+afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option changes it. Connections to your Mac and to private networks fail. Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
+Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option turns it off. Connections to your Mac and to private networks fail, except to a target that you pass with [`--allow-private`](#options). Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
 
 Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses an image whose `USER` is something other than `1000`, `1000:1000`, `root`, `0`, `root:root`, or `0:0`. An image without a `USER` works too. Commands run as user 1000 in each case, also in an image that names root. An image can have up to 256 variables, and its settings can take up to 31 KiB.
 
@@ -62,6 +62,9 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 : The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
+
+`--allow-private ADDRESS:PORT`
+: Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The Mac's own addresses, private IPv6, `100.64.0.0/10`, loopback, and link-local addresses stay refused.
 
 `--image REF`
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.

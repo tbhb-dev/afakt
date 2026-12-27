@@ -3,7 +3,7 @@ type: Trust Boundary
 title: "Supervisor to the internet (TB8)"
 sidebar:
   order: 8
-description: "The connections of programs in a workload to public addresses."
+description: "The connections of programs in a workload to public addresses, and to private ones that the user allowed."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-25"
@@ -28,4 +28,4 @@ The bytes of each connection that a guest opened, in both directions. The superv
 
 ## What protects it
 
-A check of each address ([C14](../controls/public-addresses-only.md)). It protects the user's own network, and doesn't limit what goes out ([R8](../threats/data-sent-out-by-a-guest.md)) or which public server gets it. Encryption is up to the program in the guest.
+A check of each address ([C14](../controls/public-addresses-only.md)). It protects the user's own network, apart from what the user opens with `--allow-private`. It doesn't limit what goes out ([R8](../threats/data-sent-out-by-a-guest.md)) or which public server gets it. Encryption is up to the program in the guest.

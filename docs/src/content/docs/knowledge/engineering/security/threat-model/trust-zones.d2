@@ -29,7 +29,7 @@ guest -> mac.user.supervisor: TB2 one signed-in connection for each boot
 guest -> mac.user.cli: TB3 output, errors, exit status
 registry -> mac.user.cli: TB5 images, checked by digest
 mac.user.server -> provider: TB7 model requests with the credential
-mac.user.supervisor -> internet: TB8 connections to public addresses
+mac.user.supervisor -> internet: TB8 connections of the guest's programs
 registry -> mac.user.server: TB9 private image, checked by signature
 mac.user.server -> services: TB10 checks of tokens and signers
 mac.user.cli -> collector: TB11 records of registry calls

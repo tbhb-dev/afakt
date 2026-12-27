@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var errLLMProfile = errors.New("--llm-profile needs a Claude Code profile name such as " +
@@ -36,6 +38,22 @@ func parseLLMProfile(value string) (llmprofile.Ref, error) {
 	}
 
 	return llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: value}, nil
+}
+
+// AddAllowPrivate registers --allow-private for repeatable private IPv4 targets.
+func AddAllowPrivate(cmd *cobra.Command, targets *[]netip.AddrPort) {
+	cmd.Flags().Func("allow-private",
+		"Allow TCP connections to a private IPv4 `ADDRESS:PORT` (repeatable)",
+		func(value string) error {
+			target, err := workload.ParsePrivateTarget(value)
+			if err != nil {
+				return errors.Join(err)
+			}
+
+			*targets = append(*targets, target)
+
+			return nil
+		})
 }
 
 // AddLLMProfile registers the flag for a workload's LLM profile, and refuses a value

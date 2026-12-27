@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // Refusals of the service. Its other errors come from the ports.
@@ -39,10 +39,10 @@ var (
 // Service is the only part of the server that reaches secret values. It makes one
 // call at a time, because a call to the store can wait for a person at a prompt.
 type Service struct {
-	records    port.SecretStore
-	values     port.SecretValueStore
-	audit      port.SecretAuditLog
-	lock       port.ServerLock
+	records    Records
+	values     ValueStore
+	audit      AuditLog
+	lock       Authority
 	log        *slog.Logger
 	deployment string
 	turn       chan struct{}
@@ -51,8 +51,8 @@ type Service struct {
 // New returns the service of the deployment with this ID. The lock is the
 // server's hold on the database, without which the service hands out no value.
 func New(
-	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
-	lock port.ServerLock, log *slog.Logger, deployment string,
+	records Records, values ValueStore, audit AuditLog,
+	lock Authority, log *slog.Logger, deployment string,
 ) *Service {
 	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }
@@ -118,10 +118,10 @@ func (s *Service) Create(
 	}
 
 	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
-		return secret.Secret{}, port.ErrSecretTooLarge
+		return secret.Secret{}, secret.ErrSecretTooLarge
 	}
 
-	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
+	record.ID, record.Version, record.Revision = secret.NewID(time.Now(), idbytes.New()), 1, 1
 	if record.State != secret.Ready {
 		record.State = secret.Unchecked
 	}
@@ -135,9 +135,9 @@ func (s *Service) Create(
 		return secret.Secret{}, err
 	}
 
-	key := port.SecretKey(s.deployment, record.ID, record.Version)
+	key := secret.Key(s.deployment, record.ID, record.Version)
 
-	err = s.values.Put(ctx, key, value)
+	_, err = s.values.Put(ctx, key, value)
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
@@ -208,7 +208,7 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	}
 
 	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
-	if errors.Is(err, port.ErrSecretNotFound) {
+	if errors.Is(err, secret.ErrSecretNotFound) {
 		// An older token could be one that a person meant to replace.
 		return Grant{}, ErrNoImageToken
 	}
@@ -290,7 +290,7 @@ func (s *Service) grantHeld(
 	var entry secret.AuditEntry
 
 	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
-	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
+	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now(), idbytes.New()), launchID
 	entry.Part, entry.Purpose = part, purpose
 
 	err := s.record(ctx, entry)
@@ -298,7 +298,7 @@ func (s *Service) grantHeld(
 		return Grant{}, err
 	}
 
-	value, err := s.values.Get(ctx, port.SecretKey(s.deployment, record.ID, record.Version))
+	value, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
 	if err != nil {
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
@@ -377,14 +377,14 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 func (s *Service) wait(ctx context.Context) (func(), error) {
 	err := ctx.Err()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", secret.ErrSecretStoreUnavailable, err)
 	}
 
 	select {
 	case s.turn <- struct{}{}:
 		return func() { <-s.turn }, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, ctx.Err())
+		return nil, fmt.Errorf("%w: %w", secret.ErrSecretStoreUnavailable, ctx.Err())
 	}
 }
 
@@ -399,10 +399,10 @@ func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret,
 	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
 }
 
-func (s *Service) storeStatus(ctx context.Context) (port.SecretValueStoreCapabilities, error) {
+func (s *Service) storeStatus(ctx context.Context) (secret.StoreCapabilities, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return port.SecretValueStoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
+		return secret.StoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
 	}
 
 	return s.values.Status(ctx) //nolint:wrapcheck // The caller adds the operation.
@@ -418,13 +418,13 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 }
 
 func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value []byte) error {
-	key := port.SecretKey(s.deployment, record.ID, record.Version+1)
+	key := secret.Key(s.deployment, record.ID, record.Version+1)
 
-	putErr := s.values.Put(ctx, key, value)
+	settled, putErr := s.values.Put(ctx, key, value)
 	if putErr != nil {
-		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
+		if settled != nil {
 			select {
-			case <-pending.Done:
+			case <-settled:
 			case <-ctx.Done():
 				return fmt.Errorf("save replacement: %w", putErr)
 			}
@@ -481,7 +481,7 @@ func (s *Service) reconcileVersions(
 		return record, secret.ErrStale
 	}
 
-	prefix := strings.TrimSuffix(port.SecretKey(s.deployment, secretID, 0), "0")
+	prefix := strings.TrimSuffix(secret.Key(s.deployment, secretID, 0), "0")
 
 	keys, err := s.values.List(ctx, prefix)
 	if err != nil {

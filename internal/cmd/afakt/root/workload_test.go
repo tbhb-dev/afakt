@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
@@ -39,9 +40,10 @@ type localWorkloads struct {
 	input bool
 	err   error
 
-	profile string
-	listed  []workload.Local
-	viewed  map[string]workload.LocalView
+	profile      string
+	allowPrivate []netip.AddrPort
+	listed       []workload.Local
+	viewed       map[string]workload.LocalView
 }
 
 func (local *localWorkloads) Create(
@@ -49,7 +51,7 @@ func (local *localWorkloads) Create(
 ) (string, error) {
 	local.calls++
 	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
-	local.profile = opts.LLMProfile
+	local.profile, local.allowPrivate = opts.LLMProfile, opts.AllowPrivate
 
 	if opts.Repository != "" {
 		_, _ = fmt.Fprintln(stderr, "copying")
@@ -63,7 +65,8 @@ func (local *localWorkloads) Run(
 ) (int, error) {
 	local.calls++
 	local.id, local.image, local.args = exampleID, opts.Options.Image, opts.Command
-	local.profile, local.input = opts.Options.LLMProfile, stdin != nil
+	local.profile, local.allowPrivate = opts.Options.LLMProfile, opts.Options.AllowPrivate
+	local.input = stdin != nil
 
 	return 0, local.err
 }
@@ -459,7 +462,8 @@ func (test localWorkloadCase) check(t *testing.T) {
 	}
 
 	if !slices.Equal(local.args, test.command) || local.image != test.image ||
-		local.repo != test.repo || local.input != slices.Contains(test.args, "-i") {
+		local.repo != test.repo || local.input != slices.Contains(test.args, "-i") ||
+		len(local.allowPrivate) != 0 {
 		t.Fatalf(
 			"args %v, image %q, repo %q, input %t",
 			local.args,
@@ -471,6 +475,40 @@ func (test localWorkloadCase) check(t *testing.T) {
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {
 		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
+	}
+}
+
+func TestAllowPrivateCommand(t *testing.T) {
+	t.Parallel()
+
+	first, second := "10.0.0.5:5432", "192.168.1.10:6379"
+	both := []netip.AddrPort{netip.MustParseAddrPort(first), netip.MustParseAddrPort(second)}
+	prefix, allow := "workload create --local ", "--allow-private "
+
+	for _, test := range []struct {
+		args string
+		want []netip.AddrPort
+		code int
+	}{
+		{prefix + allow + first + " " + allow + second, both, 0},
+		{prefix + "--repo . " + allow + first, both[:1], 0},
+		{prefix + allow + "93.184.216.34:443", nil, 1},
+		{"workload run --local " + allow + first + " " + allow + second + " -- id", both, 0},
+		{"workload run --local " + allow + "10.0.0.5:0 -- id", nil, 125},
+	} {
+		var local localWorkloads
+
+		var stdout, stderr strings.Builder
+
+		var deps factory.Factory
+
+		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(test.args))
+
+		if code != test.code || !slices.Equal(local.allowPrivate, test.want) {
+			t.Errorf("%s: status %d, got %v, want %v, stderr %q",
+				test.args, code, local.allowPrivate, test.want, stderr.String())
+		}
 	}
 }
 

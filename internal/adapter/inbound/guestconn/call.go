@@ -15,6 +15,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/wire/guestrules"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -86,7 +87,7 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 
 func newID(prefix string) string {
 	// A ULID is what a TypeID has after its prefix, in upper case.
-	return prefix + "_" + strings.ToUpper(typeid.Suffix(time.Now()))
+	return prefix + "_" + strings.ToUpper(typeid.Suffix(time.Now(), idbytes.New()))
 }
 
 // Call runs one method in the guest, and decodes the answer into result, which

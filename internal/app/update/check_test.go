@@ -7,25 +7,38 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/update"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // newest is the listed release.
 const newest = "v2"
+
+// platform is the system that the updater runs on.
+const platform = "linux_amd64"
 
 // The calls that a host records.
 const (
 	current = "current"
 	updater = "updater"
 	list    = "list"
+	sign    = "signature"
 	verify  = "verify"
+	stage   = "stage"
+	add     = "add"
+	unstage = "clear"
 
 	clean      = "clean"
+	tryCurrent = "try current"
+	tryUpdater = "try updater"
 	useCurrent = "use current"
 	useUpdater = "use updater"
+	linkAfakt  = "link current"
+	linkUp     = "link updater"
 )
 
 // Words that more than one test uses.
@@ -41,61 +54,180 @@ type host struct {
 	failAt           string
 	failLate         bool   // The call named failAt fails after its work.
 	stop             func() // What else happens at failAt: an interrupt or a kill.
-	saved            update.Record
+	saved            release.Record
 	now              time.Time
 
 	foreign                          []string
+	hidden                           string
 	busy, verified, installed, ready bool
+	staged, downloaded, updaterReady bool
+	tried                            release.Program // It passed, and isn't in use yet.
+	told                             []string
 	wrong                            []string // What a caller must never do.
 }
 
-//nolint:ireturn // As the port does.
-func (h *host) Newest(context.Context) (update.Release, error) { return h, h.call(list) }
-func (h *host) Version() string                                { return h.listed }
-func (h *host) Foreign() []string                              { return h.foreign }
-func (h *host) Clean(string)                                   { _ = h.do(clean, true, func() {}) }
-func (h *host) Current() (string, error)                       { return h.current, h.call(current) }
-func (h *host) Updater() (string, error)                       { return h.updater, h.call(updater) }
+func (h *host) Newest(context.Context) (release.Release, error) {
+	var listed release.Release
 
-// Newer is false without a version, so only Check itself can find that one is missing.
-func (h *host) Newer(version string) bool { return version != "" && h.listed > version }
+	listed.Version = h.listed
+	listed.Platforms = map[string]release.Platform{platform: {Address: "", Digest: "", Size: 7}}
+
+	return listed, h.call(list)
+}
+
+func (h *host) Foreign(context.Context) []string { return h.foreign }
+
+func (h *host) Clean(context.Context, string) error { return h.do(clean, true, func() {}) }
+
+func (h *host) LinkedHere(_ context.Context, program release.Program) (string, error) {
+	if program == release.Updater {
+		return h.updater, h.call(updater)
+	}
+
+	return h.current, h.call(current)
+}
 
 // Has knows the listed version's folder, and those that the links lead to.
-func (h *host) Has(version string) bool {
-	return h.installed || h.current == version || h.updater == version
+func (h *host) Has(_ context.Context, version string) (bool, error) {
+	return h.has(version), h.call("has")
 }
 
-func (h *host) Load() update.Record { return h.saved }
+func (h *host) Load(context.Context) release.Record { return h.saved }
 
-func (h *host) Save(record update.Record) error {
-	return h.do("save", true, func() { h.saved = record })
+func (h *host) Save(ctx context.Context, record release.Record) error {
+	return h.do("save", ctx.Err() == nil, func() { h.saved = record })
 }
 
-func (h *host) Verify(context.Context) error {
-	return h.do(verify, true, func() { h.verified = true })
+func (h *host) Signature(_ context.Context, _ release.Release, system string) ([]byte, error) {
+	return []byte("of " + system), h.call(sign)
 }
 
-func (h *host) Lock(context.Context) (func(), error) {
+// Verify also runs in a check, which takes no lock.
+func (h *host) Verify(
+	_ context.Context, _ release.Release, system string, signature []byte,
+) error {
+	if system != platform || string(signature) != "of "+platform {
+		h.wrong = append(h.wrong, verify)
+	}
+
+	err := h.call(verify)
+	h.verified = err == nil
+
+	return err
+}
+
+//nolint:ireturn // As the port does.
+func (h *host) Lock(context.Context, update.Notices) (update.Lock, error) {
 	err := h.call("lock")
-	h.busy, h.verified = err == nil, false
+	h.busy, h.verified, h.tried = err == nil, false, ""
 
-	return func() { h.busy = false }, err
+	return h, err
 }
 
-func (h *host) Install(context.Context) error {
-	return h.do(download, h.verified, func() { h.installed = true })
+func (h *host) Unlock(ctx context.Context) {
+	if ctx.Err() != nil || h.staged {
+		h.wrong = append(h.wrong, "unlock")
+	}
+
+	h.busy = false
 }
 
-func (h *host) UseCurrent(_ context.Context, version string) error {
-	return h.do(useCurrent, h.Has(version), func() { h.current = version })
+//nolint:ireturn // As the port does.
+func (h *host) Stage(context.Context) (update.Stage, error) {
+	h.downloaded = false
+	err := h.do(stage, h.verified, func() {})
+	h.staged = err == nil
+
+	return h, err
 }
 
-func (h *host) UseUpdater(_ context.Context, version string) error {
-	return h.do(useUpdater, h.Has(version), func() { h.updater = version })
+func (h *host) Path() string { return "bundle" }
+
+func (h *host) Archive(_ context.Context, _ release.Release, system, path string) error {
+	allowed := h.staged && system == platform && path == h.Path()
+
+	return h.do(download, allowed, func() { h.downloaded = h.failAt != download })
 }
 
-func (h *host) LinkCommands() error {
-	return h.do("link", h.current != "" && h.updater != "", func() { h.ready = true })
+func (h *host) Add(_ context.Context, version string) error {
+	return h.do(add, h.downloaded && version == h.listed, func() { h.installed = true })
+}
+
+func (h *host) Clear(ctx context.Context) {
+	if ctx.Err() != nil {
+		h.wrong = append(h.wrong, unstage)
+	}
+
+	h.calls, h.staged = append(h.calls, unstage), false
+}
+
+func (h *host) Try(_ context.Context, program release.Program, version string) error {
+	h.tried = ""
+
+	err := h.do("try "+string(program), h.has(version), func() {})
+	if err == nil {
+		h.tried = program
+	}
+
+	return err
+}
+
+func (h *host) Use(_ context.Context, program release.Program, version string) error {
+	return h.do("use "+string(program), h.tried == program, func() {
+		if program == release.Updater {
+			h.updater = version
+		} else {
+			h.current = version
+		}
+	})
+}
+
+// Link adds a command. With something in the way of either one, it adds none.
+func (h *host) Link(_ context.Context, program release.Program) error {
+	name, allowed, made := "link "+string(program), h.current != "", &h.ready
+	if program == release.Updater {
+		allowed, made = h.updater != "", &h.updaterReady
+	}
+
+	if len(h.foreign) > 0 {
+		h.calls = append(h.calls, name)
+
+		return update.ErrForeign
+	}
+
+	return h.do(name, allowed, func() { *made = true })
+}
+
+func (h *host) Hidden(_ context.Context, path string) string {
+	if path != "/bin" || !h.ready {
+		h.wrong = append(h.wrong, "hidden")
+	}
+
+	return h.hidden
+}
+
+func (h *host) Waiting(context.Context) { h.wrong = append(h.wrong, "waiting") }
+
+func (h *host) Downloading(_ context.Context, version string, size int64) {
+	if !h.verified || h.staged || version != h.listed || size != 7 {
+		h.wrong = append(h.wrong, "downloading")
+	}
+
+	h.calls = append(h.calls, "downloading")
+}
+
+func (h *host) Warning(_ context.Context, text string) { h.told = append(h.told, text) }
+
+// tidy reports whether a run did nothing wrong, and left no lock and no download.
+func (h *host) tidy() bool { return !h.busy && !h.staged && len(h.wrong) == 0 }
+
+func (h *host) warned() bool { return len(h.told) > 0 }
+
+// added reports whether there's a command now.
+func (h *host) added() bool { return h.ready || h.updaterReady }
+
+func (h *host) has(version string) bool {
+	return h.installed || h.current == version || h.updater == version
 }
 
 // do makes a change that needs the lock, and that only an earlier one may allow.
@@ -133,7 +265,8 @@ func newHost(current, updater string) *host {
 
 func on(host *host) update.Updater {
 	return update.Updater{
-		Releases: host, Programs: host, Folders: host, State: host,
+		Releases: host, Bundles: host, Verifier: host, Installation: host, State: host,
+		Notices: host, Platform: platform, Path: "/bin",
 		Now: func() time.Time { return host.now },
 	}
 }
@@ -156,15 +289,16 @@ func TestCheck(t *testing.T) {
 		"afaktup is newer":   {newHost("v1", "v3"), "", true},
 		"afakt is newer":     {newHost("v3", "v1"), "", true},
 		"can't verify it":    {newHost("v1", "v1"), verify, true},
+		"no signature":       {newHost("v1", "v1"), sign, true},
 		"no list":            {newHost("v1", "v1"), list, false},
 		"unreadable current": {newHost("v1", "v1"), current, false},
 		"unreadable updater": {newHost("v1", "v1"), updater, false},
 	} {
 		test.host.failAt = test.failAt
 
-		var want update.Status
-		if test.failAt == "" || test.failAt == verify {
-			want = update.Status{
+		var want release.Status
+		if test.failAt == "" || test.failAt == verify || test.failAt == sign {
+			want = release.Status{
 				Current: test.host.current, Updater: test.host.updater, Newest: newest,
 				Update: test.update,
 			}
@@ -176,8 +310,44 @@ func TestCheck(t *testing.T) {
 		}
 
 		// Only an update needs its signature checked.
-		if slices.Contains(test.host.calls, verify) != test.update {
+		if slices.Contains(test.host.calls, sign) != test.update || len(test.host.wrong) > 0 {
 			t.Errorf("%s: calls %q", name, test.host.calls)
+		}
+	}
+}
+
+// Only a valid version can be compared, and a name for a folder.
+func TestInvalidNewestVersion(t *testing.T) {
+	t.Parallel()
+
+	for version, want := range map[string]string{
+		"v999\ninvalid":                `invalid release version: "v999\ninvalid"`,
+		"":                             `invalid release version: ""`,
+		"1.2.3":                        `invalid release version: "1.2.3"`,
+		"x" + strings.Repeat("y", 200): `invalid release version: "x` + strings.Repeat("y", 99) + `"`,
+	} {
+		for name, run := range map[string]func(update.Updater, context.Context) (string, error){
+			"check": func(u update.Updater, ctx context.Context) (string, error) {
+				status, err := u.Check(ctx)
+
+				return status.Newest, err //nolint:wrapcheck // The test compares its text.
+			},
+			"install": update.Updater.Install,
+			"update":  update.Updater.Update,
+		} {
+			host := newHost("v1", "v1")
+			host.listed = version
+
+			_, err := run(on(host), t.Context())
+			if err == nil || err.Error() != name+": "+want {
+				t.Errorf("%s with %q: %v", name, version, err)
+			}
+
+			for _, call := range []string{clean, sign, download, tryCurrent} {
+				if slices.Contains(host.calls, call) {
+					t.Errorf("%s with %q: calls %q", name, version, host.calls)
+				}
+			}
 		}
 	}
 }

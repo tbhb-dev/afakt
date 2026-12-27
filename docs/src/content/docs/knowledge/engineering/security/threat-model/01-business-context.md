@@ -35,7 +35,7 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 
 ## Security requirements
 
-- **The virtual machine is the security boundary.** A finding matters if it's a way out of the guest. The way out can lead to the Mac or another workload, or into a private network. afakt allows connections to public addresses.
+- **The virtual machine is the security boundary.** A finding matters if it's a way out of the guest. The way out can lead to the Mac or another workload, or into a private network. afakt allows connections to public addresses, and to private ones that the user opens.
 - **A stop works without the guest's help.**
 - **afakt doesn't add a credential of the user to a guest.** The user can still put one there, for example in a commit that `create --repo` copies.
 

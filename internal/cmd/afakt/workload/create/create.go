@@ -34,11 +34,13 @@ type Runner func(
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "create [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]"
+	cmd.Use = "create [--image REF] [--llm-profile NAME] [--repo PATH] " +
+		"[--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]"
 	cmd.Short = "Create a workload"
 	cmd.Long = "Create a local workload and print its ID. A command after -- is its main process, " +
 		"and the workload takes no more commands once that ends. Without one, it runs until deleted."
 	cmd.Example = "  afakt workload create --local\n  afakt workload create --local --repo .\n" +
+		"  afakt workload create --local --allow-private 10.0.0.5:5432\n" +
 		"  afakt workload create --local --image debian:stable -- sleep 600"
 	// The separator keeps a mistyped argument from running as a command.
 	cmd.Args = cmdutil.WrapArgs(func(command *cobra.Command, args []string) error {
@@ -55,6 +57,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 
 	cmd.Flags().StringVar(&opts.Image, "image", "", "Container image reference")
 	cmd.Flags().StringVar(&opts.Repository, "repo", "", "Copy checked-out commit into /workspace")
+	factory.AddAllowPrivate(cmd, &opts.AllowPrivate)
 
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {

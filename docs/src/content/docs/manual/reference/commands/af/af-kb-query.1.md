@@ -50,6 +50,8 @@ The output lists unreadable files apart from the results, because filters skip t
 
 Output stops at 8,000 bytes, ends after a whole result, and gives the total number of results. Add a filter to narrow them, or use `--all` to see them all. Error diagnostics go to standard error.
 
+To collect the records and related pages for a plan at a fixed commit, use [`af kb assemble`](af-kb-assemble.1.md).
+
 ## Filters
 
 The first colon ends the name, so a value can contain colons. A value has to be the same as in the file, including uppercase and lowercase letters.
@@ -68,6 +70,9 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 
 `folder:PATH`
 : Files in this folder, at any depth. With more than one `folder` filter, a file has to be in each one. A folder that doesn't exist is an error.
+
+`code:PATH`
+: Pages and records that name this file or folder of code. An entry of `x-afakt-paths` is a file, or a folder with everything below it. An entry of `x-afakt-code` is a file. A named file also counts for the folder that it's directly in. The path needn't exist, so a file that you plan to add finds the pages of its folder. With more than one `code` filter, a file needs each one.
 
 `RELATION:TARGET`
 : Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that the schemas declare is a filter, even if no file uses it yet. Any other relation that a file uses is one too, unless it has the name of another filter here. With more than one, a file needs each one.

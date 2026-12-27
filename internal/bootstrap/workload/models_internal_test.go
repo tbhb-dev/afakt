@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,14 +32,16 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	refused    = "503 server-unavailable"
 	socketName = "link.sock"
-	network    = "unix"
+	unixSocket = "unix"
 )
 
 var errUnknown = errors.New("the system can't say")
@@ -60,7 +64,7 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 	requireOK(t, err)
 
 	path := filepath.Join(dir, socketName)
-	listener, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
+	listener, err := net.ListenUnix(unixSocket, &net.UnixAddr{Name: path, Net: unixSocket})
 	requireOK(t, err)
 	t.Cleanup(func() { _ = errors.Join(listener.Close(), os.RemoveAll(dir)) })
 
@@ -71,7 +75,7 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 func leaveSocket(t *testing.T, path string) {
 	t.Helper()
 
-	left, err := net.ListenUnix(network, &net.UnixAddr{Name: path, Net: network})
+	left, err := net.ListenUnix(unixSocket, &net.UnixAddr{Name: path, Net: unixSocket})
 	requireOK(t, err)
 	left.SetUnlinkOnClose(false)
 	requireOK(t, left.Close())
@@ -137,9 +141,9 @@ func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target 
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			dialer := newModelDialer(slog.New(slog.DiscardHandler), proxy)
+			dialer := app.NewModelDialer(slog.New(slog.DiscardHandler), proxy, nil)
 
-			return dialer.Dial(ctx, llmproxy.Name, 443)
+			return dialer.Dial(ctx, network.ModelName, 443)
 		},
 	}
 
@@ -147,7 +151,7 @@ func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target 
 		t.Helper()
 
 		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-			"https://"+llmproxy.Name+target, nil)
+			"https://"+network.ModelName+target, nil)
 		requireOK(t, err)
 
 		response, err := transport.RoundTrip(request)
@@ -368,7 +372,7 @@ func requireRefusal(t *testing.T, socket *serverSocket, listener net.Listener) {
 	}
 
 	// This connection comes after any that the proxy made, and sends one byte.
-	conn, err := new(net.Dialer).DialContext(t.Context(), network, listener.Addr().String())
+	conn, err := new(net.Dialer).DialContext(t.Context(), unixSocket, listener.Addr().String())
 	if conn == nil {
 		t.Fatal(err)
 
@@ -403,7 +407,14 @@ func mode(path string) string {
 func TestFrozenUpload(t *testing.T) {
 	t.Parallel()
 
-	var logs bytes.Buffer
+	folder := t.TempDir()
+
+	log, file, err := supervisor.NewModelLog(filepath.Join(folder, "model.log"))
+	if err != nil {
+		t.Errorf("make the log: %v", err)
+
+		return
+	}
 
 	link := modelLink(func(context.Context) (net.Conn, error) {
 		client, peer := net.Pipe()
@@ -414,7 +425,7 @@ func TestFrozenUpload(t *testing.T) {
 		go func() { _, _ = io.CopyN(io.Discard, peer, 8<<10) }()
 
 		return client, nil
-	}, "workload", "claude-code:one", faults.LogReporter{Log: limitedLogger(&logs, maxModelLog)})
+	}, "workload", "claude-code:one", faults.LogReporter{Log: log})
 
 	const streams = 16
 
@@ -427,10 +438,14 @@ func TestFrozenUpload(t *testing.T) {
 	}
 
 	requests.Wait()
+	requireOK(t, file.Close())
 
-	got := strings.Count(logs.String(), "fault=server-hangs")
-	if got != streams || strings.Contains(logs.String(), "private-model-input") {
-		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, &logs)
+	logs, err := fs.ReadFile(os.DirFS(folder), "model.log")
+	requireOK(t, err)
+
+	got := bytes.Count(logs, []byte("fault=server-hangs"))
+	if got != streams || bytes.Contains(logs, []byte("private-model-input")) {
+		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, logs)
 	}
 }
 
@@ -447,7 +462,7 @@ func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
 
 	go func() {
 		_, _ = fmt.Fprintf(harness, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\n"+
-			"Content-Length: %d\r\n\r\n%s", llmproxy.Name, len(body), body)
+			"Content-Length: %d\r\n\r\n%s", network.ModelName, len(body), body)
 	}()
 
 	answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
@@ -485,4 +500,149 @@ func TestConnectModelInvalidProfile(t *testing.T) {
 	if !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("log file exists or unexpected error: %v", statErr)
 	}
+}
+
+// countingDialer counts its dials, and refuses each.
+type countingDialer struct{ dials *atomic.Int32 }
+
+func (d countingDialer) Dial(context.Context, string, uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	d.dials.Add(1)
+
+	return nil, net.ErrClosed
+}
+
+func TestAgyTokenProxy(t *testing.T) {
+	t.Parallel()
+
+	listener, path := listen(t)
+
+	var serverCalls, outsideCalls atomic.Int32
+
+	go func() {
+		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
+			serverCalls.Add(1)
+
+			_ = conn.Close()
+		}
+	}()
+
+	configure := func(profile string) *supervisor.Config {
+		var cfg supervisor.Config
+
+		cfg.Dial = countingDialer{&outsideCalls}
+
+		model := vmprovider.Model{
+			Profile: profile,
+			Socket:  path,
+			Log:     filepath.Join(t.TempDir(), "model.log"),
+		}
+		stop, err := ConnectModel(profile, model, &cfg)
+		requireOK(t, err)
+		t.Cleanup(stop)
+
+		return &cfg
+	}
+
+	agy := configure("agy:try")
+	checkAgyRequests(t, agy)
+
+	if serverCalls.Load() != 0 || outsideCalls.Load() != 0 {
+		t.Fatalf("agy token host dialed the public network (%d) or model socket (%d)",
+			outsideCalls.Load(), serverCalls.Load())
+	}
+
+	claude := configure("claude-code:try")
+
+	_, err := claude.Dial.Dial(t.Context(), network.AgyOAuthHost, 443)
+	if err == nil || err.Error() != refusedDial || outsideCalls.Load() != 1 ||
+		serverCalls.Load() != 0 {
+		t.Fatalf(
+			"Claude token host dial: %v, public=%d, socket=%d",
+			err,
+			outsideCalls.Load(),
+			serverCalls.Load(),
+		)
+	}
+}
+
+func checkAgyRequests(t *testing.T, cfg *supervisor.Config) {
+	t.Helper()
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(*cfg.Create.CaCertificate)) {
+		t.Fatal("invalid workload CA")
+	}
+
+	var config tls.Config
+
+	config.RootCAs, config.MinVersion = roots, tls.VersionTLS13
+
+	var transport http.Transport
+
+	transport.TLSClientConfig = &config
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return cfg.Dial.Dial(ctx, network.AgyOAuthHost, 443)
+	}
+
+	t.Cleanup(transport.CloseIdleConnections)
+
+	for _, test := range []struct {
+		method, path, host, code, body string
+		status                         int
+	}{
+		{http.MethodPost, "/token", "", "", `{"access_token":"placeholder","expires_in":3600,"token_type":"Bearer"}`, 200},
+		{http.MethodGet, "/tokeninfo", "", "route-not-allowed", "", 404},
+		{http.MethodPost, "/token", network.ModelName, "ambiguous-authority", "", 400},
+	} {
+		req, err := http.NewRequestWithContext(
+			t.Context(),
+			test.method,
+			"https://"+network.AgyOAuthHost+test.path,
+			strings.NewReader("grant_type=refresh_token"),
+		)
+		if err != nil || req == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		if test.host != "" {
+			req.Host = test.host
+		}
+
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		status, code, body := readTokenReply(t, &transport, req)
+		if status != test.status || code != test.code || (test.body != "" && body != test.body) {
+			t.Fatalf("%s %s: %d %s %q", test.method, test.path, status, code, body)
+		}
+
+		t.Logf("%s %s: %d %s %s", test.method, test.path, status, code, body)
+	}
+}
+
+func readTokenReply(
+	t *testing.T,
+	transport *http.Transport,
+	req *http.Request,
+) (int, string, string) {
+	t.Helper()
+
+	resp, err := transport.RoundTrip(req)
+	if err != nil || resp == nil || resp.Body == nil {
+		t.Fatal(err)
+
+		return 0, "", ""
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	requireOK(t, err)
+
+	return resp.StatusCode, resp.Header.Get("Afakt-Llm-Gateway-Error"), string(body)
 }

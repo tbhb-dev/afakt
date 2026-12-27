@@ -4,7 +4,9 @@
 package rules_test
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -184,7 +186,7 @@ func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) 
 	t.Helper()
 
 	return corpusProblems(
-		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil},
+		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil, Files: nil},
 	)
 }
 
@@ -436,5 +438,120 @@ func TestBrokenRelation(t *testing.T) {
 	page.Data[key] = []any{missingMarkdown}
 	if got := problems(t, "relation.broken", page); len(got) != 0 {
 		t.Fatalf("malformed relations: %+v", got)
+	}
+}
+
+func TestMissingPath(t *testing.T) {
+	t.Parallel()
+
+	const file, gone = "here/a.go", "gone.go"
+
+	page := new(kb.Page)
+	page.Data = map[string]any{
+		"x-afakt-paths": []any{"here/", file, "moved/", "here/b.go"},
+		"x-afakt-code":  []any{map[string]any{"file": file}, map[string]any{"file": gone}},
+	}
+	corpus := &kb.Corpus{Pages: nil, SitePages: nil, Files: []string{file}}
+
+	found := make([]string, 0, len(page.Paths()))
+	for _, problem := range corpusProblems(t, "path.missing", page, corpus) {
+		found = append(found, problem.Key+" "+problem.Got)
+	}
+
+	want := []string{
+		"x-afakt-paths[2] moved/", "x-afakt-paths[3] here/b.go", "x-afakt-code[1].file " + gone,
+	}
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("got %q", found)
+	}
+}
+
+// Following superseded-by ends on every page, and reports the pages in a loop.
+func TestReplacementLoop(t *testing.T) {
+	t.Parallel()
+
+	const one, two, end = "a.md", "b.md", "c.md"
+
+	for name, row := range map[string]struct {
+		replaced map[string][]any // By page: what replaces it.
+		looping  []string
+	}{
+		"itself":         {map[string][]any{one: {one}}, []string{one}},
+		"each other":     {map[string][]any{one: {two}, two: {one}}, []string{one, two}},
+		"a loop further": {map[string][]any{one: {two}, two: {end}, end: {two}}, []string{two, end}},
+		"no loop":        {map[string][]any{one: {two, end}, two: {end}, end: {"gone.md"}}, nil},
+	} {
+		corpus := new(kb.Corpus)
+
+		for _, file := range []string{one, two, end} {
+			page := new(kb.Page)
+			page.Path, page.Data = file, map[string]any{
+				"x-afakt-relations": map[string]any{"superseded-by": row.replaced[file]},
+			}
+			corpus.Pages = append(corpus.Pages, page)
+		}
+
+		var looping []string
+
+		for _, page := range corpus.Pages {
+			if len(corpusProblems(t, "relation.loop", page, corpus)) > 0 {
+				looping = append(looping, page.Path)
+			}
+		}
+
+		if !reflect.DeepEqual(looping, row.looping) {
+			t.Errorf("%s: got %q", name, looping)
+		}
+	}
+}
+
+// Each rule reports a page that breaks it, and not the page without that mistake.
+// kbcue has the examples of the schema rules, and app/kb those of page.unreadable.
+//
+//nolint:exhaustruct_v5 // The examples have only what their rule reads.
+func TestEveryRuleHasExample(t *testing.T) {
+	t.Parallel()
+
+	relation := func(name, target string) func(*kb.Page) {
+		return func(page *kb.Page) {
+			page.Data["x-afakt-relations"] = map[string]any{name: []any{target}}
+		}
+	}
+	examples := map[kblint.Name]func(page *kb.Page){
+		"id.duplicate":          func(page *kb.Page) { page.Data[idKey] = permanentID },
+		"link.broken":           func(page *kb.Page) { page.Links = []kb.Link{{Target: missingMarkdown}} },
+		"path.missing":          func(page *kb.Page) { page.Data["x-afakt-paths"] = []any{"gone/"} },
+		"relation.broken":       relation("part-of", missingMarkdown),
+		"relation.loop":         relation("superseded-by", "page.md"),
+		"rule.invalid-citation": func(page *kb.Page) { page.Citations = []kb.Citation{{ID: "topic-001"}} },
+	}
+
+	for _, rule := range rules.All() {
+		if rule.Scope() == kblint.SchemaScope || rule.Name == "page.unreadable" {
+			continue
+		}
+
+		change, ok := examples[rule.Name]
+		if !ok {
+			t.Errorf("%s has no example", rule.Name)
+
+			continue
+		}
+
+		delete(examples, rule.Name)
+
+		page := &kb.Page{Path: root + "page.md", Data: map[string]any{idKey: "own"}}
+		first := &kb.Page{Path: root + "first.md", Data: map[string]any{idKey: permanentID}}
+
+		before := problems(t, rule.Name, page, first)
+		change(page)
+
+		if after := problems(t, rule.Name, page, first); len(before) != 0 || len(after) != 1 {
+			t.Errorf("%s: %+v before the mistake, %+v after", rule.Name, before, after)
+		}
+	}
+
+	if len(examples) > 0 {
+		t.Errorf("examples of unknown rules: %v", slices.Collect(maps.Keys(examples)))
 	}
 }

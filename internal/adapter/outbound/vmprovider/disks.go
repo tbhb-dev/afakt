@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/cow"
 )
 
 const (
@@ -29,14 +24,12 @@ const (
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
-	scanSize      = 1 << 20
 )
 
 var (
 	errDamaged = errors.New("it holds data but no ext4 superblock. " +
 		"afakt will not format it: move it aside to get an empty disk")
-	errScratch = errors.New("it holds data, and the guest would format it")
-	errUsed    = errors.New("it holds data: move it aside to get an empty disk")
+	errUsed = errors.New("it holds data: move it aside to get an empty disk")
 )
 
 // CheckControlPath reports a folder too deep to hold a control socket.
@@ -96,7 +89,7 @@ func createDisk(path string, format bool) error {
 		return err
 	}
 
-	err = files.Place(file.Name(), path)
+	err = atomicfile.Place(file.Name(), path)
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}
@@ -104,43 +97,9 @@ func createDisk(path string, format bool) error {
 	return errors.Join(err)
 }
 
-// formatsWork reports whether the first boot formats disk, a local workload's
-// own copy of the workspace disk.
-func (plan boot) formatsWork(disk string) (bool, error) {
-	if plan.Managed || plan.Spec.Workspace != nil {
-		return false, nil
-	}
-
-	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-
-	if err != nil {
-		return false, err
-	}
-
-	return blankDisk(disk)
-}
-
-// firstBoot ends args with the script that formats disk, a local workload's own
-// copy of the workspace disk, if that is marked new and the copy is blank.
-// Nothing may follow it.
-func (plan boot) firstBoot(args, disk string) (string, error) {
-	format, err := plan.formatsWork(disk)
-	if err != nil || !format {
-		return args, err
-	}
-
-	return args + supervisor.FirstBoot, nil
-}
-
-// statMark looks for the mark beside a linked disk's real place.
+// statMark looks for the mark beside the disk.
 func statMark(path string) error {
-	target, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		_, err = os.Stat(target + newMark)
-	}
+	_, err := os.Stat(path + newMark)
 
 	return errors.Join(err)
 }
@@ -155,9 +114,9 @@ func checkDisk(path string) error {
 	defer func() { _ = file.Close() }()
 
 	if statMark(path) == nil {
-		empty, err := blank(file)
+		empty, err := cow.Blank(file)
 		if err != nil || empty {
-			return err
+			return errors.Join(err)
 		}
 	}
 
@@ -173,32 +132,6 @@ func checkDisk(path string) error {
 	return fmt.Errorf("workspace disk %s is damaged: %w", path, errDamaged)
 }
 
-// scratchArgument lets the guest format the scratch disk at path without reading
-// all of it first. It refuses a disk with data anywhere on it.
-func scratchArgument(path string) (string, error) {
-	empty, err := blankDisk(path)
-	if err == nil && !empty {
-		err = fmt.Errorf("scratch disk %s: %w", path, errScratch)
-	}
-
-	if err != nil {
-		return "", err
-	}
-
-	return " afakt.scratch.blank=1", nil
-}
-
-// packArgument names the packs of kernel modules that the workload needs. The
-// guest loads no other pack, and none later. It needs fuse itself.
-func packArgument(resources workload.Resources) string {
-	argument := " afakt.packs=fuse"
-	if resources.Docker {
-		argument += ",docker"
-	}
-
-	return argument
-}
-
 // blankDisk reports whether the disk at path reads as zeros.
 func blankDisk(path string) (bool, error) {
 	//nolint:gosec // A disk in the operator's assets or the workload's own folder.
@@ -208,35 +141,7 @@ func blankDisk(path string) (bool, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	return blank(file)
-}
+	empty, err := cow.Blank(file)
 
-// blank reports whether file reads as zeros. It skips the holes.
-func blank(file *os.File) (bool, error) {
-	// This also moves the offset that Read starts from.
-	_, err := host.New().NextData(file, 0)
-	if errors.Is(err, io.EOF) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, errors.Join(err)
-	}
-
-	buf, zero := make([]byte, scanSize), make([]byte, scanSize)
-
-	for {
-		count, err := file.Read(buf)
-		if !bytes.Equal(buf[:count], zero[:count]) {
-			return false, nil
-		}
-
-		if errors.Is(err, io.EOF) {
-			return true, nil
-		}
-
-		if err != nil {
-			return false, errors.Join(err)
-		}
-	}
+	return empty, errors.Join(err)
 }

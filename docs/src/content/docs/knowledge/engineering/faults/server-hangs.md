@@ -23,15 +23,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestFrozenUpload"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+  - test: "internal/app/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
+  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestUnwritableFolder"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
+  - test: "internal/app/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestDump"
+  - test: "internal/app/watchdog/watchdog_test.go#TestDump"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestNobodyReadsTheLog"
+  - test: "internal/cmd/afakt-watchdog/afakt-watchdog/check_internal_test.go#TestNobodyReadsTheLog"
     shows: stand-in
   - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestReaderHasGone"
     shows: stand-in
@@ -49,8 +49,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
-  - file: internal/bootstrap/watchdog/watchdog.go
-    names: [Run, check, requestDump, restart, look, ask]
+  - file: internal/app/watchdog/watchdog.go
+    names: [Run, requestDump, restart, look]
+  - file: internal/adapter/outbound/serverprocess/serverprocess.go
+    names: [Ask]
   - file: internal/bootstrap/server/run.go
     names: [catchDumps]
   - file: internal/adapter/outbound/stackdump/stackdump.go
@@ -58,7 +60,7 @@ x-afakt-code:
   - file: internal/domain/watchdog/watchdog.go
     names: [Next, NotRestarted]
   - file: internal/driver/macos/service/launchd_darwin.go
-    names: [Process, Restart, Signal]
+    names: [Process, Restart, RequestDump]
   - file: internal/adapter/outbound/llmlink/client.go
     names: [New, Send, sendError]
   - file: internal/adapter/inbound/llmproxy/errors.go

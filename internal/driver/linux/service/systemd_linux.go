@@ -19,14 +19,17 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
 	systemctl = "systemctl"
 	private   = 0o700
 )
+
+// ErrNamedWorker explains why Linux won't start a named worker.
+var ErrNamedWorker = errors.New("named workers need macOS for now")
 
 var _ error = (*exec.ExitError)(nil)
 
@@ -64,7 +67,7 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 
 	err = os.MkdirAll(filepath.Dir(unit), private)
 	if err == nil {
-		err = errors.Join(files.Replace(unit, unitText), files.Replace(timer, timerText))
+		err = errors.Join(atomicfile.Replace(unit, unitText), atomicfile.Replace(timer, timerText))
 	}
 
 	if err != nil {

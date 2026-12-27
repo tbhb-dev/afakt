@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -52,8 +53,8 @@ func Claude(personHome string) vendortool.Vendor {
 type Provider struct{ claude vendortool.Vendor }
 
 var (
-	_ port.SecretProvider = (*Provider)(nil)
-	_ port.SecretPreparer = (*Provider)(nil)
+	_ secrets.Provider = (*Provider)(nil)
+	_ secrets.Preparer = (*Provider)(nil)
 )
 
 // New returns a provider for claude-code-oauth-token secrets.
@@ -68,7 +69,7 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 
 // Create prompts the person once for a Claude Code OAuth token.
 func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 

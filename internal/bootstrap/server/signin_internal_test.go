@@ -6,16 +6,15 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/x509"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,9 +27,13 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
@@ -52,7 +55,7 @@ func signIn() string {
 type fakeClaude func(home string)
 
 func (fakeClaude) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 
@@ -88,12 +91,14 @@ func newSlowStore(values *secretstoretest.Fake) slowStore {
 	return slowStore{values, make(chan struct{}), make(chan struct{})}
 }
 
-func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
+func (s slowStore) Put(
+	ctx context.Context, key string, value []byte,
+) (<-chan struct{}, error) {
 	close(s.started)
 
 	select {
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // A fake.
+		return nil, ctx.Err() //nolint:wrapcheck // A fake.
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
@@ -131,19 +136,26 @@ func stateFolder(t *testing.T) string {
 	return filepath.Join(folder, "state")
 }
 
+// noProvider is for a server that gets no model requests.
+func noProvider() llmupstream.Options {
+	var none llmupstream.Options
+
+	return none
+}
+
 // startSignIns runs a whole server whose database is in state, or in memory. It returns
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
 func startSignIns(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore, claude fakeClaude,
-	dial llmupstream.Dial, roots *x509.CertPool,
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore, claude fakeClaude,
+	upstream llmupstream.Options,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store = state
 
-	if dial != nil {
+	if upstream.Dial != nil {
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
 	}
 
@@ -153,7 +165,7 @@ func startSignIns(
 	providers := secretProviders()
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
 
 	for range 2 {
 		select {
@@ -174,7 +186,7 @@ func startSignIns(
 }
 
 // checkKept returns the stored keys after checking the count and the sign-in folder.
-func checkKept(t *testing.T, state string, values port.SecretValueStore, count int) []string {
+func checkKept(t *testing.T, state string, values secrets.ValueStore, count int) []string {
 	t.Helper()
 
 	keys, listErr := values.List(t.Context(), "")
@@ -213,14 +225,14 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 // checkRestart starts a server on what an earlier one left in state and values, and
 // expects one whole sign-in there. It returns the answers.
 func checkRestart(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
 ) string {
 	t.Helper()
 
 	// A killed server leaves the home of a check behind.
 	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
 
-	send, stop := startSignIns(t, logs, state, values, nil, nil, nil)
+	send, stop := startSignIns(t, logs, state, values, nil, noProvider())
 	checkKept(t, state, values, 1)
 
 	_, list := send("GET /api/v1/secrets", "")
@@ -249,7 +261,14 @@ func TestDryRunStoresNothing(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, func(dir string) { home = dir }, nil, nil)
+	send, stop := startSignIns(
+		t,
+		&logs,
+		state,
+		values,
+		func(dir string) { home = dir },
+		noProvider(),
+	)
 
 	status, answer := send(dryRunRoute, newSignIn+"}")
 	if status != http.StatusOK || answer != `{"tool":"/claude"}`+"\n" ||
@@ -281,19 +300,37 @@ func TestDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// checkOnce does one check of the watchdog. The server names its process, or its port is
+// closed if that's 0.
+func checkOnce(t *testing.T, server serverprocess.Server, folder string, wantPID int) {
+	t.Helper()
+
+	pid, closed := server.Ask(t.Context())
+	if pid != wantPID || closed != (wantPID == 0) {
+		t.Errorf("process %d, closed %t, want process %d", pid, closed, wantPID)
+	}
+
+	requireOK(t, watchdog.Check{
+		Name: "server", Server: server, Service: service.Unsupported{},
+		Record: watchdogrecord.New(folder), Dumps: stackdump.Folder(folder),
+		Log: slog.New(slog.DiscardHandler),
+	}.Run(t.Context()))
+}
+
 // A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
+	t.Parallel()
+
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	slow := newSlowStore(values)
-	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, nil, nil)
+	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
 	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
 
-	folder := t.TempDir()
-	args := []string{"--service=server", "--address=" + string(address), "--folder=" + folder}
+	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
 
 	created := make(chan int, 1)
 
@@ -304,7 +341,7 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
-	requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+	checkOnce(t, server, folder, os.Getpid())
 
 	stopped := make(chan error, 1)
 
@@ -317,7 +354,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	<-time.After(time.Second) // The port closes at once, and the save goes on.
 
 	for range 4 { // Three misses are a hang, and then the restart fails.
-		requireOK(t, watchdog.Run(t.Context(), args, io.Discard, service.Unsupported{}))
+		checkOnce(t, server, folder, 0)
 	}
 
 	// #nosec G304 -- As above.
@@ -325,9 +362,6 @@ func TestStopWaitsForSave(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(record), `{"state":"down",`) {
 		t.Errorf("the watchdog's record: %s, %v", record, err)
 	}
-
-	// Only now, so that this time passes while the tests run that can't be parallel.
-	t.Parallel()
 
 	err = slow.endSave(t, enough, stopped)
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -356,7 +390,7 @@ func TestSignInSurvivesRestart(t *testing.T) {
 		if err == nil {
 			home, mode = folder, info.Mode()
 		}
-	}, nil, nil)
+	}, noProvider())
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusCreated || mode != fs.ModeDir|private ||
@@ -377,7 +411,7 @@ func TestCodexSignIn(t *testing.T) {
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 	stop = sync.OnceValue(stop)
 
 	t.Cleanup(func() { requireOK(t, stop()) })
@@ -434,7 +468,7 @@ func TestCodexSignIn(t *testing.T) {
 }
 
 func checkSavedCodex(
-	t *testing.T, state, secretID, raw string, values port.SecretValueStore,
+	t *testing.T, state, secretID, raw string, values secrets.ValueStore,
 	expect func(string, string, int, ...string) string,
 ) {
 	t.Helper()
@@ -515,7 +549,7 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, nil, nil)
+	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, noProvider())
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||
@@ -545,7 +579,7 @@ func TestServersShareFolder(t *testing.T) {
 		homes <- home
 
 		<-goOn
-	}, dialPublic, nil)
+	}, provider())
 
 	created := make(chan int, 1)
 
@@ -562,10 +596,10 @@ func TestServersShareFolder(t *testing.T) {
 
 	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
 	before, _ := filepath.Glob(files)
-	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil, nil)
+	err := run(t.Context(), log, cfg, values, nil, provider(), nil)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
-	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
 		refused.Len() != 0 {
 		t.Errorf("the second server: %v, log %s", err, &refused)
 	}
@@ -621,7 +655,7 @@ func TestSignInHomes(t *testing.T) {
 			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
 
 			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
-		}, false, "", port.ErrSecretStoreUnavailable},
+		}, false, "", secret.ErrSecretStoreUnavailable},
 		"open parent": {func(store string) error {
 			return open(filepath.Dir(store))
 		}, false, "", secrets.ErrOpenFolder},

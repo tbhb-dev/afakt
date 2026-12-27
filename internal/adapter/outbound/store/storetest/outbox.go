@@ -12,18 +12,19 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // OutboxStore is the contract for transactional event delivery.
 type OutboxStore interface {
 	WithOutbox(
-		ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error,
+		ctx context.Context, message workload.OutboxMessage, change func(records.OutboxTx) error,
 	) error
-	ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, error)
-	FinishOutbox(ctx context.Context, claim port.OutboxClaim) error
+	ClaimOutbox(ctx context.Context, limit int) ([]workload.OutboxClaim, error)
+	FinishOutbox(ctx context.Context, claim workload.OutboxClaim) error
 }
 
 const allClaims, written, publishers, lapse = 10, 3, 2, "-61 seconds"
@@ -105,7 +106,7 @@ func ageOutbox(ctx context.Context, database *sql.DB, postgres bool, shift strin
 
 // renewToken gives a claim the token that it would have after ageOutbox, which
 // moves the time that the token stands for.
-func renewToken(ctx context.Context, database *sql.DB, claim *port.OutboxClaim) error {
+func renewToken(ctx context.Context, database *sql.DB, claim *workload.OutboxClaim) error {
 	const query = "SELECT CAST(updated_at AS text) FROM outbox_messages WHERE subject=$1"
 
 	return errors.Join(database.QueryRowContext(ctx, query, claim.Subject).Scan(&claim.Token))
@@ -119,7 +120,7 @@ func raceForOutbox(t *testing.T, store, writer OutboxStore, age func(string)) {
 
 		ready.Add(publishers)
 
-		results := make(chan []port.OutboxClaim)
+		results := make(chan []workload.OutboxClaim)
 
 		for _, competitor := range []OutboxStore{store, writer} {
 			go func() {
@@ -144,7 +145,7 @@ func raceForOutbox(t *testing.T, store, writer OutboxStore, age func(string)) {
 	}
 }
 
-func claimOutbox(t *testing.T, store OutboxStore, limit, want int) []port.OutboxClaim {
+func claimOutbox(t *testing.T, store OutboxStore, limit, want int) []workload.OutboxClaim {
 	t.Helper()
 
 	claims, err := store.ClaimOutbox(t.Context(), limit)
@@ -154,44 +155,44 @@ func claimOutbox(t *testing.T, store OutboxStore, limit, want int) []port.Outbox
 		t.Fatalf("claimed %+v, want %d messages", claims, want)
 	}
 
-	held := make([]port.OutboxClaim, want)
+	held := make([]workload.OutboxClaim, want)
 	copy(held, claims)
 
 	return held
 }
 
-func checkClaimLost(t *testing.T, store OutboxStore, claim port.OutboxClaim) {
+func checkClaimLost(t *testing.T, store OutboxStore, claim workload.OutboxClaim) {
 	t.Helper()
 
 	err := store.FinishOutbox(t.Context(), claim)
-	if !errors.Is(err, port.ErrOutboxClaimLost) {
+	if !errors.Is(err, workload.ErrOutboxClaimLost) {
 		t.Fatalf("marked %+v without a live claim: %v", claim, err)
 	}
 }
 
 // writeOutbox commits some messages after checking that failed writes leave none.
-func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
+func writeOutbox(t *testing.T, store OutboxStore) []workload.OutboxMessage {
 	t.Helper()
 
 	ctx := t.Context()
-	messages := make([]port.OutboxMessage, 0, written)
+	messages := make([]workload.OutboxMessage, 0, written)
 
 	for index := range written {
 		var spec workload.WorkloadSpec
 
 		resource := workload.Resource{
-			Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 1),
+			Workload:  workload.NewWorkload(workload.NewID(time.Now(), idbytes.New()), "", spec, 1),
 			ProjectID: defaultProject,
 			Type:      "empty", Revision: 1,
 		}
-		message := port.OutboxMessage{
-			ID:            typeid.New("outbox_message", time.Unix(int64(index), 0)),
+		message := workload.OutboxMessage{
+			ID:            typeid.New("outbox_message", time.Unix(int64(index), 0), idbytes.New()),
 			Subject:       "afakt.events." + resource.ProjectID + ".workload." + resource.Workload.ID,
 			EventDocument: `{"revision": 1}`,
 		}
-		insert := func(writes port.OutboxTx) error { return writes.InsertWorkload(ctx, resource) }
+		insert := func(writes records.OutboxTx) error { return writes.InsertWorkload(ctx, resource) }
 
-		err := store.WithOutbox(ctx, message, func(writes port.OutboxTx) error {
+		err := store.WithOutbox(ctx, message, func(writes records.OutboxTx) error {
 			must(t, insert(writes))
 
 			owner := resource.Workload.Owner()

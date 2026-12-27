@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -30,7 +31,7 @@ type Provider struct {
 	now    func() time.Time
 }
 
-var _ port.SecretProvider = (*Provider)(nil)
+var _ secrets.Provider = (*Provider)(nil)
 
 // New prepares a provider. A nil client uses the bounded GitHub transport.
 // A supplied client may inject a transport for tests.
@@ -80,7 +81,7 @@ var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 
 // Create reads a hidden classic token and checks its format locally.
 func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	var result port.SecretResult
 

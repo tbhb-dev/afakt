@@ -29,8 +29,7 @@ af-kb-check - find mistakes in knowledge base pages
 ## Synopsis
 
 ```text
-af kb check [--staged] [--all]
-            [--root DIR]
+af kb check [--all] [--root DIR]
             [--json | --plain | --format FORMAT] [PAGE...]
 af kb check --format hook <INPUT
 ```
@@ -39,7 +38,7 @@ af kb check --format hook <INPUT
 
 Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appear in the test log.
 
-Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk. In `.mdx` pages, it skips comments.
+Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. It reads the files on disk. In `.mdx` pages, it skips comments.
 
 Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. To find links and relations to a deleted page in a Git checkout, pass its old path. The page must have existed where your branch split from `origin/main`. A path that matches no page is an error. With no paths, it reports findings on every page.
 
@@ -49,11 +48,8 @@ The report goes to standard output, with the number of errors, advice, and check
 
 ## Options
 
-`--staged`
-: Check the files staged for the next commit instead of the files on disk.
-
 `--root DIR`
-: Check an unpacked source tree without Git. This mode also reads files that Git ignores. In a Git checkout, omit this option. Don't combine it with `--staged`.
+: Check an unpacked source tree without Git. This mode also reads files that Git ignores. In a Git checkout, omit this option.
 
 `--all`
 : Show every finding, without the output limit.
@@ -104,6 +100,12 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
 `relation.broken`
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
+`path.missing`
+: A page or record names code that isn't there, in `x-afakt-paths` or `x-afakt-code`. A folder in `x-afakt-paths` ends in a slash, and has to have a file. Correct the path, or remove the entry.
+
+`relation.loop`
+: Following `superseded-by` from a page leads back to it. Point the relation to the page that's current.
+
 `rule.invalid-citation`
 : A citation refers to a retired rule or an ID that no readable Rules record declares. Cite a current rule or remove the reference. A retirement finding also gives the location in the retirement list.
 
@@ -144,7 +146,7 @@ Shell commands and patches don't say which files they changed. The command then 
 
 ### Text
 
-Output is one JSON object. To check links, relations, IDs, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
+Output is one JSON object. To check links, relations, IDs, code paths, and rule citations, the hook reads every page on disk in the checkout. Retiring a rule can surface a citation on an unchanged page. Schema checks cover the changed pages.
 
 - The first line has the number of errors that it found on all pages.
 - Findings that concern a changed page follow in full, errors before advice.
@@ -165,6 +167,7 @@ The command can't see these changes, so no answer comes for them:
 - In Codex and Antigravity, a command changes a page and then runs for more than 5 seconds.
 - In Claude Code, a shell command fails. Its `PostToolUse` hook doesn't run then.
 - A command goes on in the background, or a file keeps an old modification time.
+- Code moves or goes away. Run `af kb check` to find the pages that still name it.
 
 The next answer in that checkout counts broken links, broken relations, duplicate IDs, and invalid rule citations from such a change. A command that only reads, within 5 seconds of a change, gets the same answer again.
 
@@ -234,12 +237,6 @@ Build `af` and check one page from `docs/src`.
 
 ```sh
 bazelisk run //cmd/af -- kb check content/docs/manual/explanation/workloads/index.md
-```
-
-Check what's staged for the next commit.
-
-```sh
-af kb check --staged
 ```
 
 Answer the hook of an edit that broke a link.

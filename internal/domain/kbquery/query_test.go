@@ -53,8 +53,9 @@ func corpus() *kb.Corpus {
 	carrots.Data["status"] = ripe
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
+	pears.Data["x-afakt-paths"] = []any{"cmd/"}
 
-	return &kb.Corpus{SitePages: nil, Pages: []*kb.Page{
+	return &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{
 		carrots,
 		withStatus(pears, "x-fruit-status", ripe),
 		unreadable,
@@ -62,14 +63,42 @@ func corpus() *kb.Corpus {
 	}}
 }
 
+// asIs takes each argument for a path of a folder.
+func asIs(argument string) kbquery.Place {
+	return kbquery.Place{Path: argument, Folder: true, Err: nil}
+}
+
+// query does what the command does, with the places that place knows.
+func query(
+	input kbquery.Input, filters []string, place func(argument string) kbquery.Place,
+) (kbquery.Answer, error) {
+	var none kbquery.Answer
+
+	query, err := kbquery.NewQuery(input)
+	if err != nil {
+		return none, errors.Join(err)
+	}
+
+	for _, text := range filters {
+		filter, err := query.Parse(text)
+		if err != nil {
+			return none, errors.Join(err)
+		}
+
+		err = query.Add(filter, place(filter.Path))
+		if err != nil {
+			return none, errors.Join(err)
+		}
+	}
+
+	return query.Run(), nil
+}
+
 func run(t *testing.T, filters ...string) kbquery.Answer {
 	t.Helper()
 
-	answer, err := kbquery.Run(
-		kbquery.Input{
-			Corpus: corpus(), Filters: filters, Relations: nil,
-			Path: nil, HasFolder: nil, Texts: nil,
-		},
+	answer, err := query(
+		kbquery.Input{Corpus: corpus(), Relations: nil, Texts: nil}, filters, asIs,
 	)
 	if err != nil {
 		t.Fatalf("%q: %v", filters, err)
@@ -99,6 +128,8 @@ func TestRun(t *testing.T) {
 		{[]string{"type:Root", reds}, nil, nil},
 		{[]string{"status:ripe"}, []string{apple, pear}, nil},
 		{[]string{raw}, nil, []string{raw}},
+		{[]string{"code:cmd/new/main.go"}, []string{pear}, nil},
+		{[]string{"code:cmdutil/a.go"}, nil, []string{"code:cmdutil/a.go"}},
 	} {
 		answer := run(t, row.filters...)
 
@@ -121,7 +152,14 @@ func TestResultFields(t *testing.T) {
 			ID: "apple", Path: apple, Type: fruit, Status: ripe,
 			Title: "Apple", Description: "Red.",
 		},
-		{ID: "ns:pear", Path: pear, Type: fruit, Status: ripe, Title: pear, Description: ""},
+		{
+			ID:          "ns:pear",
+			Path:        pear,
+			Type:        fruit,
+			Status:      ripe,
+			Title:       pear,
+			Description: "",
+		},
 	}
 	if got := run(t, fruits).Results; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -146,10 +184,10 @@ func TestResultTexts(t *testing.T) {
 	} {
 		page := file(pear, row.kind, "pear", row.title, row.description)
 
-		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:  &kb.Corpus{SitePages: nil, Pages: []*kb.Page{page}},
-			Filters: nil, Relations: nil, Path: nil, HasFolder: nil, Texts: texts,
-		})
+		answer, err := query(kbquery.Input{
+			Corpus:    &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{page}},
+			Relations: nil, Texts: texts,
+		}, nil, asIs)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +208,7 @@ func TestUsageErrors(t *testing.T) {
 		filters []string
 		want    string
 	}{
-		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: folder, id, status, tag, type, without`},
+		{[]string{"typ:Fruit"}, `unknown filter "typ". Filters: code, folder, id, status, tag, type, without`},
 		{[]string{"Policy"}, `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{":Fruit"}, `":Fruit" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 		{[]string{"tag:"}, `"tag:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
@@ -178,11 +216,8 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{oneID, oneID}, "id" + once},
 		{[]string{raw, raw}, "status" + once},
 	} {
-		_, err := kbquery.Run(
-			kbquery.Input{
-				Corpus: corpus(), Filters: row.filters, Relations: nil,
-				Path: nil, HasFolder: nil, Texts: nil,
-			},
+		_, err := query(
+			kbquery.Input{Corpus: corpus(), Relations: nil, Texts: nil}, row.filters, asIs,
 		)
 
 		usage, ok := errors.AsType[*kbquery.UsageError](err)

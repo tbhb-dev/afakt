@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage
 
 import (
@@ -25,7 +23,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -158,7 +156,7 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 	}
 
 	if err == nil {
-		err = files.Replace(path, []byte(desc.Digest.String()))
+		err = atomicfile.Replace(path, []byte(desc.Digest.String()))
 	}
 
 	return desc, errors.Join(err)
@@ -172,8 +170,7 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 	}
 
 	failure := classify(ctx, err)
-	//nolint:gosec // A record in the private cache.
-	old, readErr := os.ReadFile(path)
+	old, readErr := atomicfile.Read(path)
 
 	switch {
 	case !registryhttp.Unreachable(ctx, err):

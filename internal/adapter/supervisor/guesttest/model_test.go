@@ -132,7 +132,7 @@ func (missingResolver) LookupNetIP(context.Context, string, string) ([]netip.Add
 	return nil, errMissingAddress
 }
 
-func publicStandIn(t *testing.T) guestconn.Dial {
+func publicStandIn(t *testing.T) dialFunc {
 	t.Helper()
 
 	near, far := net.Pipe()
@@ -141,7 +141,7 @@ func publicStandIn(t *testing.T) guestconn.Dial {
 
 	go func() { _, _ = io.Copy(far, far) }()
 
-	config := egress.Config{Policy: nil, Model: nil, Resolver: missingResolver{}, Timeout: 0}
+	config := egress.Config{Policy: nil, Resolver: missingResolver{}, Timeout: 0}
 	missing := egress.New(config)
 
 	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
@@ -209,7 +209,7 @@ func TestModelOnly(t *testing.T) {
 		<-ended
 	}
 
-	late, _ := machine.config.Dial(t.Context(), "llm.afakt.internal", 443)
+	late, _ := machine.config.Dial.Dial(t.Context(), "llm.afakt.internal", 443)
 
 	// Without a log of its own, the workload doesn't start.
 	_, taken := workload.ConnectModel("workload-2", model, &machine.config)

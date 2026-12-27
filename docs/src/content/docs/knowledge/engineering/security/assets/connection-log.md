@@ -12,13 +12,13 @@ x-afakt-label: AF10
 x-afakt-asset-class: internal
 x-afakt-values:
   - text: 10 MiB
-    file: internal/bootstrap/workload/log.go
+    file: internal/adapter/supervisor/modellog.go
     code: "maxModelLog = 10 << 20"
   - text: 10 minutes
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "linePeriod = 10 * time.Minute"
   - text: 100 lines
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "maxLines   = 100"
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go

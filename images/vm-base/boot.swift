@@ -9,7 +9,9 @@ func file(_ name: String) -> URL {
 }
 
 func disk(_ name: String, _ id: String) throws -> VZVirtioBlockDeviceConfiguration {
-    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base")
+    // The Mac driver has the reason for this caching mode.
+    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base",
+                                                            cachingMode: .cached, synchronizationMode: .full)
     let device = VZVirtioBlockDeviceConfiguration(attachment: attachment)
     device.blockDeviceIdentifier = "afakt-" + id
     return device

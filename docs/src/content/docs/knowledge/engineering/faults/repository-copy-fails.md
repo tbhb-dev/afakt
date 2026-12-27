@@ -29,11 +29,11 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/gitbundle/outcomes_internal_test.go#TestBundleCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepository"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepository"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepositoryError"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestCreateRepository"
+  - test: "internal/app/workload/repository_internal_test.go#TestCreateRepository"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
@@ -41,12 +41,12 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/git.go
     names: [find, checkVersion, run, runTo]
   - file: internal/adapter/outbound/gitbundle/head.go
-    names: [ReadHead, head]
+    names: [head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
-    names: [New, Close, bundle, pack]
-  - file: internal/bootstrap/localworkload/repository.go
-    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [Bundle, makeBundle, bundle, pack]
+  - file: internal/app/workload/repository.go
+    names: [sendRepository, stopRepositoryCopy, CreateWithRepository, killFailedCopy, writeRepositoryMessage]
+  - file: internal/bootstrap/localworkload/local.go
     names: [Create, createWithRepository]
 ---
 

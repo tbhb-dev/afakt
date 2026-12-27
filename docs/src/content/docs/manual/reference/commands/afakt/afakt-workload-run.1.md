@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]
+afakt workload run --local [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-i [-t]] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -41,7 +41,7 @@ With `--rm`, `run` deletes the workload once the command has ended, for whatever
 `COMMAND` has the [network of a workload](afakt-workload.1.md#description), with or without an LLM profile:
 
 - It can connect to any public address on the internet over TCP, and send there everything that it can read in the workload.
-- It can't connect to your Mac or to private networks.
+- It can't connect to your Mac or to private networks, except to a target that you pass with [`--allow-private`](#options).
 - The image has to bring the programs and the CA roots that it needs.
 
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
@@ -95,6 +95,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 
 `-t`, `--tty`
 : Give the command a terminal. It needs `-i` and a terminal on standard input. See [With a terminal](#with-a-terminal).
+
+`--allow-private ADDRESS:PORT`
+: Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The same limits apply as in [`create`](afakt-workload-create.1.md#options).
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).

@@ -1,0 +1,34 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvqrfq4v84qjfk922dxe
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server has a connection to PostgreSQL without a connection pooler
+  if: another server already uses the same schema of the database
+  system: server
+  shall: refuse to start, and say that the database is in use
+x-afakt-reason: With two servers, each launch would start twice, and one would spoil the records of the other.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+    - "../../constraints/pgbouncer-session-locks.yaml"
+x-afakt-verification:
+  separate-folders:
+    method: test
+    level: part
+    shows: A second server starts with a folder of its own and the schema of the first one. It ends with an error about the database, and the first one still answers.
+  direct-address:
+    method: test
+    level: part
+    shows: Both servers use a pooler that hands out connections for one transaction, and have the direct address too. The second one ends with the same error.
+  after-a-kill:
+    method: test
+    level: part
+    shows: Something kills the first server. The next one starts within a minute, and nobody has to clean up before that.
+  another-schema:
+    method: test
+    level: part
+    shows: With another schema of the same database, the second server starts.

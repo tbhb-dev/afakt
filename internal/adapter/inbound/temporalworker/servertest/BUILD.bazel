@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
+go_test(
+    name = "servertest_test",
+    srcs = ["agent_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=3000",
+        "-rapid.nofailfile",
+    ],
+    tags = ["no-remote-cache-upload"],
+    deps = [
+        "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/temporalserver",
+        "//internal/app/workload",
+        "//internal/domain/agentrun",
+        "//internal/domain/typeid",
+        "//internal/domain/workload",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
+        "//internal/support/idbytes",
+        "//internal/workflow",
+        "//internal/workflow/activities",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/temporal",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

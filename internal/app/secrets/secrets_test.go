@@ -25,7 +25,7 @@ const madeUp = "made-up-value-7f3a"
 type provider func(context.Context) error
 
 func (p provider) Create(
-	ctx context.Context, _ string, _ port.SecretPerson, _ port.SecretOptions,
+	ctx context.Context, _ string, _ secrets.Person, _ port.SecretOptions,
 ) (port.SecretResult, error) {
 	return port.SecretResult{
 		Value:   port.NewSecretValue([]byte(madeUp)),

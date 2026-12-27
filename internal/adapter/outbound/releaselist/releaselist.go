@@ -24,6 +24,8 @@ import (
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
+
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 const (
@@ -57,41 +59,22 @@ var (
 	repositoryForm = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
 )
 
-// Platform locates one platform's bundle. Its Address is the registry artifact
-// that holds every bundle and .sigstore.json file, as registry/repository@sha256:…,
-// and its Digest is the bundle's own. So from one fixed reference, a host reads
-// the artifact's manifest, and finds the bundle and its signature by file name.
-type Platform struct {
-	Address string `json:"address"`
-	Digest  string `json:"digest"`
-	Size    int64  `json:"size"`
-}
-
-// Release is the descriptor that clients download.
-type Release struct {
-	Version   string              `json:"version"`
-	Commit    string              `json:"commit"`
-	Sequence  int64               `json:"sequence"`
-	Identity  string              `json:"identity"`
-	Platforms map[string]Platform `json:"platforms"`
-}
-
 // entry is what the signed dev role records about each release.
 type entry struct {
-	Release   Release   `json:"release"`
-	Published time.Time `json:"published"`
+	Release   release.Release `json:"release"`
+	Published time.Time       `json:"published"`
 }
 
 // check refuses a release that hosts must not trust.
-func (r Release) check() error {
+func check(listed release.Release) error {
 	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
-	// The platforms that .github/release/bundle.py packs.
+	// The platforms that ci/release/bundle.py packs.
 	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
 
 	for field, missing := range map[string]bool{
-		"version": r.Version == "", "commit": !commitForm.MatchString(r.Commit),
-		"sequence": r.Sequence <= 0, "identity": r.Identity == "",
-		"platforms": len(r.Platforms) != len(names),
+		"version": listed.Version == "", "commit": !commitForm.MatchString(listed.Commit),
+		"sequence": listed.Sequence <= 0, "identity": listed.Identity == "",
+		"platforms": len(listed.Platforms) != len(names),
 	} {
 		if missing {
 			return wrong(field)
@@ -99,7 +82,7 @@ func (r Release) check() error {
 	}
 
 	for _, name := range names {
-		platform := r.Platforms[name] // A missing one has no digest.
+		platform := listed.Platforms[name] // A missing one has no digest.
 		repository, artifact, _ := strings.Cut(platform.Address, "@")
 
 		switch {
@@ -117,6 +100,11 @@ func (r Release) check() error {
 	return nil
 }
 
+// Signer signs the list and its root file at the time that Now returns.
+type Signer struct {
+	Now func() time.Time
+}
+
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev, and reports whether it did. It does nothing when the list holds it with
 // the same bundle digests. It refuses an invalid release before it signs anything.
@@ -127,12 +115,12 @@ func (r Release) check() error {
 // It can't tell that all of dir, or only its signed timestamp.json, was put back
 // to an older state, which rewinds the list. So dir must come from the protected
 // repository's history, never from a download of the website.
-func Publish(
-	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
+func (s Signer) Publish(
+	dir string, rootData []byte, key ed25519.PrivateKey, next release.Release,
 ) (bool, []error, error) {
-	now = now.UTC().Truncate(time.Second)
+	now := s.Now().UTC().Truncate(time.Second)
 
-	err := release.check()
+	err := check(next)
 	if err != nil {
 		return false, nil, err
 	}
@@ -149,11 +137,11 @@ func Publish(
 
 	entries := old.entries
 
-	if slices.ContainsFunc(entries, func(old entry) bool { return release.same(old.Release) }) {
+	if slices.ContainsFunc(entries, func(old entry) bool { return same(next, old.Release) }) {
 		return false, nil, nil
 	}
 
-	if len(entries) > 0 && release.Sequence <= entries[0].sequence() {
+	if len(entries) > 0 && next.Sequence <= entries[0].sequence() {
 		return false, nil, errSequence
 	}
 
@@ -161,7 +149,7 @@ func Publish(
 		return false, nil, errClock
 	}
 
-	entries = slices.Insert(entries, 0, entry{Release: release, Published: now})
+	entries = slices.Insert(entries, 0, entry{Release: next, Published: now})
 
 	recent := min(keep, len(entries))
 	expired := func(e entry) bool { return now.Sub(e.Published) > maxAge }
@@ -180,10 +168,10 @@ func Publish(
 // previousData is nil, except once after the online key was replaced. It then
 // is the root version right before rootData, which has to have signed the files
 // of the list, and Renew signs every role with the new key.
-func Renew(
-	dir string, rootData, previousData []byte, key ed25519.PrivateKey, now time.Time,
+func (s Signer) Renew(
+	dir string, rootData, previousData []byte, key ed25519.PrivateKey,
 ) (bool, []error, error) {
-	now = now.UTC().Truncate(time.Second)
+	now := s.Now().UTC().Truncate(time.Second)
 
 	root, ids, err := trust(rootData, now)
 	if err != nil {
@@ -337,12 +325,13 @@ func trust(data []byte, now time.Time) (*metadata.Metadata[metadata.RootType], [
 	return trusted.Root, online.KeyIDs, nil
 }
 
-func (r Release) same(other Release) bool {
-	return r.Version == other.Version && r.Commit == other.Commit && r.Sequence == other.Sequence &&
-		maps.EqualFunc(r.Platforms, other.Platforms, sameDigest)
+func same(one, other release.Release) bool {
+	return one.Version == other.Version && one.Commit == other.Commit &&
+		one.Sequence == other.Sequence &&
+		maps.EqualFunc(one.Platforms, other.Platforms, sameDigest)
 }
 
-func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
+func sameDigest(a, b release.Platform) bool { return a.Digest == b.Digest }
 
 // published is what the signed files of a list hold.
 type published struct {
