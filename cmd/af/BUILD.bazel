@@ -86,6 +86,7 @@ linked_test(
         "github.com/yuin/goldmark/v2",
         "go.yaml.in/yaml/v2",
         "golang.org/x/crypto",
+        "golang.org/x/mod",
         "golang.org/x/net",
         "golang.org/x/sync",
         "golang.org/x/sys",
