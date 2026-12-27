@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "local",
-    srcs = [
-        "host.go",
-        "unavailable.go",
-    ],
+    srcs = ["host.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -26,13 +23,10 @@ go_library(
 
 go_test(
     name = "local_test",
-    srcs = [
-        "host_test.go",
-        "unavailable_internal_test.go",
-    ],
-    embed = [":local"],
+    srcs = ["host_test.go"],
     visibility = ["//:__pkg__"],
     deps = [
+        ":local",
         "//internal/adapter/outbound/vmprovider",
         "//internal/driver/folders",
     ],

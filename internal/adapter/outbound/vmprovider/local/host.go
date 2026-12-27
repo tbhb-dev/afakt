@@ -18,9 +18,13 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+
+// Unavailable returns the driver's reason why this system can't run local workloads.
+func Unavailable() error { return errors.Join(host.Driver{}.CheckWorkloads()) }
 
 // Host reaches the workloads on this computer.
 type Host struct {
