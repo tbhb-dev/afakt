@@ -158,6 +158,7 @@ func TestDialPublic(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		log, _ := logged()
+
 		const public = "public.example"
 
 		port, peer := rapid.Uint16Range(1, 65535).Draw(run, "port"), new(net.TCPConn)
