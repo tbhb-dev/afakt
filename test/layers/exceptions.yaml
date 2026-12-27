@@ -125,6 +125,25 @@
 - reason: The tests of the guest session borrow the supervisor's wiring.
   files:
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
-- reason: The command tree still builds its reader itself.
+- reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]
+    internal/cmd/afakt-watchdog/afakt-watchdog/afaktwatchdog.go: [
+      imports internal/driver/service, imports internal/driver/service/host]
+    internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
+    internal/cmd/release-list/release-list/releaselist.go: [imports internal/adapter/outbound/releaselist]
+    internal/cmd/release-root/release-root/releaseroot.go: [imports internal/adapter/outbound/releaselist]
+    internal/cmdutil/service/service.go: [imports internal/driver/service/host]
+- reason: The package goes away. Each interface moves beside its caller.
+  files:
+    internal/domain/port/modellink.go: [declares an interface in ModelLink]
+    internal/domain/port/modelprovider.go: [declares an interface in ModelProvider]
+    internal/domain/port/secretaudit.go: [declares an interface in SecretAuditLog]
+    internal/domain/port/secretprovider.go: [
+      declares an interface in SecretPerson, declares an interface in SecretPreparer,
+      declares an interface in SecretProvider, declares an interface in SecretRefresher]
+    internal/domain/port/secrets.go: [declares an interface in SecretStore]
+    internal/domain/port/secretstore.go: [declares an interface in SecretValueStore]
+    internal/domain/port/serverlock.go: [declares an interface in ServerLock]
+    internal/domain/port/vmdriver.go: [declares an interface in VM, declares an interface in VMDriver]
+    internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

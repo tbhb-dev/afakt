@@ -54,6 +54,13 @@ var (
 
 	// version is the last part of a module's path that isn't its package's name.
 	version = regexp.MustCompile(`/v[0-9]+$`)
+
+	domain   = regexp.MustCompile(`^internal/domain(/|$)`)
+	commands = regexp.MustCompile(`^(cmd|internal/cmd|internal/cmdutil)(/|$)`)
+	outside  = regexp.MustCompile(`^internal/(adapter|driver)/`)
+
+	// reaching are the packages whose types in a method mean that it reaches outside.
+	reaching = regexp.MustCompile(`^(context|io|io/fs|net|net/http|os)$`)
 )
 
 // exception is a group of files that broke a rule before this test, and how.
@@ -206,6 +213,10 @@ func checkFile(found map[string]string, name string, file *ast.File) {
 	if root.MatchString(name) && !test {
 		checkBehavior(found, name, file)
 	}
+
+	if domain.MatchString(name) && !test {
+		checkDomain(found, name, file)
+	}
 }
 
 // checkRoot allows at most one file and one test for each composition root.
@@ -245,6 +256,9 @@ func checkImports(found map[string]string, name string, file *ast.File, test boo
 		case test: // It may use what it needs.
 		case root.MatchString(name) && notWiring.MatchString(what):
 			checkUses(found, name, file, imported, local)
+		case commands.MatchString(name) && outside.MatchString(local):
+			found[breach] = "A command doesn't pick adapters or drivers. Its composition root in " +
+				"internal/bootstrap does"
 		}
 	}
 }
@@ -257,10 +271,7 @@ func checkUses(
 	const advice = "A composition root only connects parts. What talks to the outside " +
 		"belongs in internal/adapter, and code for one system in internal/driver"
 
-	called := path.Base(version.ReplaceAllString(what, ""))
-	if imported.Name != nil {
-		called = imported.Name.Name
-	}
+	called := nameOf(imported, what)
 
 	var used bool
 
@@ -285,6 +296,15 @@ func checkUses(
 	if !used {
 		found[name+" imports "+what] = advice
 	}
+}
+
+// nameOf returns what a file calls a package that it imports.
+func nameOf(imported *ast.ImportSpec, what string) string {
+	if imported.Name != nil {
+		return imported.Name.Name
+	}
+
+	return path.Base(version.ReplaceAllString(what, ""))
 }
 
 // mayCompose says whether a file may import a composition root. The test of a root
@@ -347,12 +367,83 @@ func receiver(function *ast.FuncDecl) string {
 	return name
 }
 
-func planted(text string) *fstest.MapFile {
+// checkDomain looks for an interface with a method that reaches outside.
+func checkDomain(found map[string]string, name string, file *ast.File) {
+	var names []string
+
+	for _, imported := range file.Imports {
+		what, err := strconv.Unquote(imported.Path.Value)
+		if err == nil && reaching.MatchString(what) {
+			names = append(names, nameOf(imported, what))
+		}
+	}
+
+	where := "a declaration"
+
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.FuncDecl:
+			where = node.Name.Name
+		case *ast.TypeSpec:
+			where = node.Name.Name
+		case *ast.InterfaceType:
+			if reaches(node, names) {
+				found[name+" declares an interface in "+where] = "The domain doesn't reach " +
+					"outside. Declare the interface beside the use case in internal/app that calls it"
+			}
+		}
+
+		return true
+	})
+}
+
+func reaches(in ast.Node, names []string) bool {
+	var found bool
+
+	ast.Inspect(in, func(node ast.Node) bool {
+		if selector, ok := node.(*ast.SelectorExpr); ok {
+			from, ok := selector.X.(*ast.Ident)
+			found = found || ok && slices.Contains(names, from.Name)
+		}
+
+		return !found
+	})
+
+	return found
+}
+
+// planted is a file, and the one breach that it has, or none.
+type planted struct{ name, text, want string }
+
+func (test planted) check(t *testing.T) {
+	t.Helper()
+
+	found, err := check(fstest.MapFS{
+		"internal/bootstrap/q/q.go":      source("package q\n"),
+		"internal/bootstrap/q/q_test.go": source("package q\n"),
+		test.name:                        source("package q\n" + test.text + "\n"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := test.want
+	if want != "" && !strings.HasPrefix(want, "internal/") {
+		want = test.name + " " + want
+	}
+
+	got := strings.Join(slices.Collect(maps.Keys(found)), ", ")
+	if got != want {
+		t.Errorf("%s with %q: got %q, want %q", test.name, test.text, got, want)
+	}
+}
+
+func source(text string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte(text), Mode: 0, ModTime: time.Time{}, Sys: nil}
 }
 
 // Each planted file has the one breach, or none.
-func TestPlanted(t *testing.T) {
+func TestCompositionRoots(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -366,7 +457,7 @@ func TestPlanted(t *testing.T) {
 		borrows  = "imports internal/bootstrap/p"
 	)
 
-	for _, test := range []struct{ name, text, want string }{
+	for _, test := range []planted{
 		{wiring, `import "` + module + `internal/adapter/outbound/a"`, ""},
 		{wiring, http + "type source struct{ transport h.RoundTripper }", ""},
 		{wiring, http + "var get = h.Get", "uses net/http.Get"},
@@ -389,24 +480,30 @@ func TestPlanted(t *testing.T) {
 		{first, anothers, ""},
 		{"internal/cmd/p/root/root.go", anothers, borrows},
 	} {
-		found, err := check(fstest.MapFS{
-			wiring:    planted("package q\n"),
-			itsTest:   planted("package q\n"),
-			test.name: planted("package q\n" + test.text + "\n"),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
+		test.check(t)
+	}
+}
 
-		want := test.want
-		if want != "" && !strings.HasPrefix(want, "internal/") {
-			want = test.name + " " + want
-		}
+func TestOtherLayers(t *testing.T) {
+	t.Parallel()
 
-		got := strings.Join(slices.Collect(maps.Keys(found)), ", ")
-		if got != want {
-			t.Errorf("%s with %q: got %q, want %q", test.name, test.text, got, want)
-		}
+	const (
+		inner    = "internal/domain/p/p.go"
+		declares = "declares an interface in i"
+		adapter  = `import "` + module + `internal/adapter/outbound/a"`
+	)
+
+	for _, test := range []planted{
+		{"internal/cmd/p/p/p.go", adapter, "imports internal/adapter/outbound/a"},
+		{"internal/cmd/p/p/p_test.go", adapter, ""},
+		{inner, "type i interface{ Name() string }", ""},
+		{inner, "import \"io\"\ntype i interface{ Read(io.Reader) }", declares},
+		{inner, "import s \"io\"\ntype i interface{ Read(s.Reader) }", declares},
+		{inner, "import \"io\"\nfunc f(interface{ Read(io.Reader) }) {}", "declares an interface in f"},
+		{inner, "import io \"fmt\"\ntype i interface{ Read(io.Stringer) }", ""},
+		{"internal/app/p/p.go", "import \"io\"\ntype i interface{ Read(io.Reader) }", ""},
+	} {
+		test.check(t)
 	}
 }
 
@@ -438,7 +535,7 @@ func TestList(t *testing.T) {
 		}
 	}
 
-	_, err := check(fstest.MapFS{"cmd/p/main.go": planted("package main\n")})
+	_, err := check(fstest.MapFS{"cmd/p/main.go": source("package main\n")})
 	if !errors.Is(err, errMissing) {
 		t.Errorf("without a composition root, got %v", err)
 	}
