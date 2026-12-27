@@ -24,7 +24,7 @@ x-afakt-relations:
   can-cause: [restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
-    names: [LockServer, Held]
+    names: [Acquire, lockServer, Held]
   - file: internal/app/ownership/ownership.go
     names: [Watch]
   - file: internal/bootstrap/server/secrets.go

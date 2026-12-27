@@ -38,6 +38,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
+        "//internal/app/ownership",
         "//internal/domain/ownership",
         "//vendor/github.com/jackc/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
