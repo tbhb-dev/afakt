@@ -67,8 +67,8 @@ x-afakt-code:
     names: [refuseSend]
   - file: internal/adapter/inbound/llmproxy/serve.go
     names: [forward, answer]
-  - file: internal/bootstrap/workload/models.go
-    names: [modelLink]
+  - file: internal/adapter/outbound/llmlink/local.go
+    names: [Timeout]
 ---
 
 # The server stops answering

@@ -1,0 +1,13 @@
+{
+  "ink": {
+    "$type": "color",
+    "$value": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.1] }
+  },
+  "font": {
+    "family": { "$type": "fontFamily", "$value": ["Inter", "sans-serif"] },
+    "size": { "$type": "dimension", "$value": { "value": 1, "unit": "rem" } },
+    "spacing": { "$type": "dimension", "$value": { "value": 0, "unit": "px" } },
+    "weight": { "$type": "fontWeight", "$value": 400 },
+    "leading": { "$type": "number", "$value": 1.5 }
+  }
+}
