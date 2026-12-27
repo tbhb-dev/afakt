@@ -46,11 +46,11 @@ func TestStartsInWorkspace(t *testing.T) {
 	_, execErr := Exec(t.Context(), found(&forExec), "", args, nil, out, out, nil)
 	_, shellErr := Shell(t.Context(), found(&forShell), new(idle), "", "", os.Stdin, out, out, nil)
 
-	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != "/workspace" {
+	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != workspaceDir {
 		t.Errorf("exec started in %q: %v", forExec.folder, execErr)
 	}
 
-	if !errors.Is(shellErr, io.ErrClosedPipe) || forShell.folder != "/workspace" {
+	if !errors.Is(shellErr, io.ErrClosedPipe) || forShell.folder != workspaceDir {
 		t.Errorf("shell started in %q: %v", forShell.folder, shellErr)
 	}
 }
