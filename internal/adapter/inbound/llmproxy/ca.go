@@ -18,12 +18,12 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Placeholder is what an agent's program gets in place of a sign-in's token.
-const Placeholder = port.ModelPlaceholder
+const Placeholder = llm.ModelPlaceholder
 
 var (
 	errInvalidName      = errors.New("invalid DNS name for workload CA")

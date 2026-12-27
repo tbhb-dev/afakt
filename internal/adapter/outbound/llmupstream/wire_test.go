@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // field returns a header line of a request from "Name: value".
-func field(line string) port.HeaderField {
+func field(line string) llm.HeaderField {
 	name, value, _ := strings.Cut(line, ": ")
 
-	return port.HeaderField{Name: name, Value: value}
+	return llm.HeaderField{Name: name, Value: value}
 }
 
 // What the provider reads is what the harness wrote, byte for byte: the order and case of
@@ -52,7 +52,7 @@ func TestRequestShapes(t *testing.T) {
 
 		sent.WriteString(test.method + " " + test.target + " HTTP/1.1\r\n")
 
-		request := port.ModelRequest{Method: test.method, Target: test.target, Body: []byte(test.body)}
+		request := llm.ModelRequest{Method: test.method, Target: test.target, Body: []byte(test.body)}
 		for _, line := range test.lines {
 			request.Header = append(request.Header, field(line))
 
@@ -177,24 +177,24 @@ func TestCompressedStreaming(t *testing.T) {
 
 			request := model()
 			if coding != "" {
-				request.Header = append(request.Header, port.HeaderField{Name: "Accept-Encoding", Value: coding})
+				request.Header = append(request.Header, llm.HeaderField{Name: "Accept-Encoding", Value: coding})
 			}
 
-			response, err := client.Send(t.Context(), scope(), request)
+			response, answer, err := client.Send(t.Context(), scope(), request)
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			first := make([]byte, len(parts[0]))
 
-			_, firstErr := io.ReadFull(response.Body, first)
+			_, firstErr := io.ReadFull(answer, first)
 
 			if streamed {
 				close(next)
 			}
 
-			rest, restErr := io.ReadAll(response.Body)
-			_ = response.Body.Close()
+			rest, restErr := io.ReadAll(answer)
+			_ = answer.Close()
 
 			got := http.Header(response.Header).Get("Content-Encoding")
 			if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -72,8 +73,8 @@ func TestGatewayAgyHostSelection(t *testing.T) {
 		}
 
 		upstream := scoped(func(
-			ctx context.Context, scope port.ModelScope, req port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			gotHost, gotAuth = scope.Host, req.Header[1].Value
 
 			return full(ctx, req)
@@ -102,8 +103,8 @@ func TestGatewayUserInfoPathOfOtherProviders(t *testing.T) {
 	} {
 		sent := ""
 		upstream := scoped(func(
-			ctx context.Context, scope port.ModelScope, req port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, scope llm.ModelScope, req llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			sent = scope.Host
 
 			return full(ctx, req)
@@ -134,12 +135,12 @@ func TestGatewayAgyRefusals(t *testing.T) {
 
 	back := agyBack(t, agyJSON(agyAccess, agyRefresh, time.Now().Add(time.Hour)))
 	deny := scoped(func(
-		ctx context.Context, _ port.ModelScope, req port.ModelRequest,
-	) (port.ModelResponse, error) {
-		got, err := full(ctx, req)
+		ctx context.Context, _ llm.ModelScope, req llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
+		got, body, err := full(ctx, req)
 		got.Status = http.StatusUnauthorized
 
-		return got, err
+		return got, body, err
 	})
 	_, _, line := back.ask(t, deny, agyName, inner("GET", agyInfoPath, credential, ""), "401|||")
 	lookup := llmprofile.Lookup{
@@ -185,8 +186,8 @@ func TestGatewayAgyExpiry(t *testing.T) {
 			var logs bytes.Buffer
 
 			upstream := provider(func(
-				ctx context.Context, req port.ModelRequest,
-			) (port.ModelResponse, error) {
+				ctx context.Context, req llm.ModelRequest,
+			) (llm.ModelResponse, io.ReadCloser, error) {
 				calls++
 
 				return full(ctx, req)

@@ -146,6 +146,10 @@ af kb check --plain
 cp topic-retired.txt docs/src/rules/topic.yaml
 ! af kb check --plain
 stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
+# So does a check of only the rule's file.
+! af kb check --plain docs/src/rules/topic.yaml
+stdout '^docs/src/content/docs/citing\.md$'
+stdout '^  4:6 error rule\.invalid-citation: Rule topic-001 is retired\.'
 cp citing-clean.txt docs/src/content/docs/citing.md
 af kb check --plain
 

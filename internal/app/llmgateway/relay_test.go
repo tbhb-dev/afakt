@@ -19,7 +19,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // Run a failed case again with the seed from its output:
@@ -110,11 +110,16 @@ func TestRelay(t *testing.T) {
 		status := rapid.SampledFrom([]int{200, 307, 401, 429, 529}).Draw(run, "status")
 		header, sent := drawHeader(run), bytes.Join(body.left, nil)
 
-		upstream := provider(func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
-			return port.ModelResponse{
-				Status: status, Header: maps.Clone(header), Body: io.NopCloser(body),
-			}, nil
-		})
+		upstream := provider(
+			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+				return llm.ModelResponse{
+					Status: status,
+					Header: maps.Clone(header),
+				}, io.NopCloser(
+					body,
+				), nil
+			},
+		)
 		forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
 		cut := false
 

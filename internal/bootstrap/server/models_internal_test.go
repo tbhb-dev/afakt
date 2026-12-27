@@ -32,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -116,18 +117,19 @@ func supervisor(t *testing.T, socket string) func(status int, start string) io.R
 	return func(status int, start string) io.Reader {
 		t.Helper()
 
-		answer, err := link.Send(t.Context(), "llm.afakt.internal", strings.NewReader(modelMessage))
+		message := strings.NewReader(modelMessage)
+		answer, body, err := link.Send(t.Context(), network.ModelName, message)
 		requireOK(t, err)
-		t.Cleanup(func() { _ = answer.Body.Close() })
+		t.Cleanup(func() { _ = body.Close() })
 
 		got := make([]byte, len(start))
 
-		_, err = io.ReadFull(answer.Body, got)
+		_, err = io.ReadFull(body, got)
 		if err != nil || answer.Status != status || string(got) != start {
 			t.Fatalf("got %d %q, %v, want %d %q", answer.Status, got, err, status, start)
 		}
 
-		return answer.Body
+		return body
 	}
 }
 
@@ -522,6 +524,18 @@ func TestRefusedAddress(t *testing.T) {
 	t.Parallel()
 
 	var logs bytes.Buffer
+
+	// The real policy also refuses what the table of TestStrictDial only simulates.
+	for address, want := range map[string]string{
+		"no-port": "dial", "127.0.0.1:https": "dial",
+		"127.0.0.1:443":      "refused the address of 127.0.0.1: loopback address",
+		"afakt.internal:443": network.ErrDenied.Error(),
+	} {
+		conn, err := provider().Dial(t.Context(), "tcp", address)
+		if conn != nil || err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", address, err, want)
+		}
+	}
 
 	// The provider's address is always the private one.
 	upstream, answer := provider(), httptest.NewRecorder()

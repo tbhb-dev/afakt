@@ -232,7 +232,7 @@ func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
 	for _, src := range []string{
-		"# No frontmatter", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
+		"# No frontmatter", "----\nkey: value\n---\n", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
 		"---\nkey: a\u0085next: b\n---\n", "---\nkey: a\u2028next: b\n---\n",
 	} {
 		page := new(kbmarkdown.Parser).Parse("page.md", []byte(src))
@@ -250,6 +250,23 @@ func TestRecordHasToBeMapping(t *testing.T) {
 		if page.Unreadable != "Record must be a YAML mapping." {
 			t.Errorf("%q: %q", src, page.Unreadable)
 		}
+	}
+}
+
+// Everything in a record is data, with or without the line that starts it.
+func TestRecordFields(t *testing.T) {
+	t.Parallel()
+
+	for _, start := range []string{"", "---\n"} {
+		src := start + "type: System\nitems:\n  - file: path.go\n"
+
+		page := new(kbmarkdown.Parser).Parse("docs/src/systems/example.yaml", []byte(src))
+		if page.Unreadable != "" || page.Type() != "System" || string(page.Source) != src {
+			t.Fatalf("%q: %+v", src, page)
+		}
+
+		checkSpan(t, page, page.Place("type"), "System")
+		checkSpan(t, page, page.Place("items[0].file"), "path.go")
 	}
 }
 

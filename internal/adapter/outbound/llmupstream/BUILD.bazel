@@ -16,9 +16,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/llm",
         "//internal/domain/network",
-        "//internal/domain/port",
-        "//internal/support/faults",
     ],
 )
 
@@ -35,9 +34,9 @@ go_test(
         ":llmupstream",
         "//internal/adapter/outbound/llmupstream/llmupstreamtest",
         "//internal/app/llmgateway",
+        "//internal/domain/llm",
         "//internal/domain/llmprofile",
         "//internal/domain/network",
-        "//internal/domain/port",
         "//internal/support/faults",
         "//vendor/pgregory.net/rapid",
     ],

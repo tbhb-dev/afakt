@@ -13,9 +13,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/bootstrap/releasesigner"
 	"go.tbhb.dev/afakt/internal/cmd/release-list/factory"
 	"go.tbhb.dev/afakt/internal/cmd/release-list/publish"
 	"go.tbhb.dev/afakt/internal/cmd/release-list/renew"
@@ -27,10 +26,21 @@ import (
 // It carries no part of its input, which is the key.
 var errKey = errors.New("RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block")
 
+// signer signs the list in a folder.
+type signer interface {
+	ParseKey(text string) (ed25519.PrivateKey, bool)
+	Publish(
+		dir string, root []byte, key ed25519.PrivateKey, next release.Release,
+	) (bool, []error, error)
+	Renew(dir string, root, previous []byte, key ed25519.PrivateKey) (bool, []error, error)
+}
+
 // Main runs release-list and returns its process status.
 func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	list := releasesigner.New()
 	cmd := root.NewCmdRoot(factory.Factory{Stdout: stdout, Stderr: stderr, Getenv: getenv},
-		runPublish, runRenew)
+		func(opts publish.Options) error { return runPublish(list, opts) },
+		func(opts renew.Options) error { return runRenew(list, opts) })
 	cmd.SetArgs(args)
 
 	var plain cmdutil.OutputMode // The zero mode reports errors as plain text.
@@ -39,8 +49,10 @@ func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) i
 }
 
 // signing reads the online key and the root file.
-func signing(getenv func(string) string, root string) (ed25519.PrivateKey, []byte, error) {
-	key, ok := releaselist.ParseKey(getenv("RELEASE_LIST_KEY"))
+func signing(
+	list signer, getenv func(string) string, root string,
+) (ed25519.PrivateKey, []byte, error) {
+	key, ok := list.ParseKey(getenv("RELEASE_LIST_KEY"))
 	if !ok {
 		return nil, nil, errKey
 	}
@@ -53,8 +65,8 @@ func signing(getenv func(string) string, root string) (ed25519.PrivateKey, []byt
 	return key, rootData, nil
 }
 
-func runRenew(opts renew.Options) error {
-	key, rootData, err := signing(opts.Getenv, opts.Root)
+func runRenew(list signer, opts renew.Options) error {
+	key, rootData, err := signing(list, opts.Getenv, opts.Root)
 	if err != nil {
 		return err
 	}
@@ -68,7 +80,7 @@ func runRenew(opts renew.Options) error {
 		}
 	}
 
-	all, left, err := releaselist.Renew(opts.Dir, rootData, previous, key, time.Now())
+	all, left, err := list.Renew(opts.Dir, rootData, previous, key)
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}
@@ -92,8 +104,8 @@ func report(stdout, stderr io.Writer, line string, left []error) error {
 	return nil
 }
 
-func runPublish(opts publish.Options) error {
-	key, rootData, err := signing(opts.Getenv, opts.Root)
+func runPublish(list signer, opts publish.Options) error {
+	key, rootData, err := signing(list, opts.Getenv, opts.Root)
 	if err != nil {
 		return err
 	}
@@ -103,7 +115,7 @@ func runPublish(opts publish.Options) error {
 		return err
 	}
 
-	added, left, err := releaselist.Publish(opts.Dir, rootData, key, next, time.Now())
+	added, left, err := list.Publish(opts.Dir, rootData, key, next)
 	if err != nil {
 		return fmt.Errorf("publish: %w", err)
 	}

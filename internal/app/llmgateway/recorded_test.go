@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // rebuilt returns what Rebuild should make of a harness's request: its lines in their
 // order and case, with the placeholder of each credential line swapped for the token.
-func rebuilt(method, target, body string, lines ...string) port.ModelRequest {
-	want := port.ModelRequest{Method: method, Target: target, Body: []byte(body)}
+func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
+	want := llm.ModelRequest{Method: method, Target: target, Body: []byte(body)}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
@@ -29,7 +29,7 @@ func rebuilt(method, target, body string, lines ...string) port.ModelRequest {
 			value = "Bearer " + token
 		}
 
-		want.Header = append(want.Header, port.HeaderField{Name: name, Value: value})
+		want.Header = append(want.Header, llm.HeaderField{Name: name, Value: value})
 	}
 
 	return want
@@ -52,7 +52,7 @@ func TestRebuildRecordedRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recorded := func(file []byte, method, target, body string) port.ModelRequest {
+	recorded := func(file []byte, method, target, body string) llm.ModelRequest {
 		text := strings.ReplaceAll(strings.TrimSuffix(string(file), "\n"), "\n", "\r\n")
 		text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
 		head, _, _ := strings.Cut(text, "\r\n\r\n")
@@ -73,7 +73,7 @@ func TestRebuildRecordedRequests(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		message string
-		want    port.ModelRequest
+		want    llm.ModelRequest
 	}{
 		"claude code": {string(claude), recorded(claude, "POST", "/v1/messages?beta=true", claudeBody)},
 		"agy": {
@@ -108,7 +108,7 @@ func TestRebuildRecordedRequests(t *testing.T) {
 	}
 }
 
-func requestsEqual(got, want port.ModelRequest) bool {
+func requestsEqual(got, want llm.ModelRequest) bool {
 	if got.Method != want.Method || got.Target != want.Target || string(got.Body) != string(want.Body) ||
 		len(got.Header) != len(want.Header) {
 		return false
@@ -222,10 +222,9 @@ func TestRelayAnswers(t *testing.T) {
 			http.Header{"Set-Cookie": {"c=d", "a=b"}, "Afakt-Any": {"1"}},
 		},
 	} {
-		upstream := provider(func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
-			return port.ModelResponse{
-				Status: test.status, Header: test.header.Clone(), Body: io.NopCloser(strings.NewReader(test.body)),
-			}, nil
+		upstream := provider(func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+			return llm.ModelResponse{Status: test.status, Header: test.header.Clone()},
+				io.NopCloser(strings.NewReader(test.body)), nil
 		})
 
 		response := forwardTo(t, upstream, test.method)
@@ -261,10 +260,9 @@ func TestRelayCompressedAnswers(t *testing.T) {
 			header.Set("Content-Encoding", coding)
 		}
 
-		upstream := provider(func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
-			return port.ModelResponse{
-				Status: http.StatusOK, Header: header.Clone(), Body: io.NopCloser(&gated{parts: parts, next: next, read: 0}),
-			}, nil
+		upstream := provider(func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+			return llm.ModelResponse{Status: http.StatusOK, Header: header.Clone()},
+				io.NopCloser(&gated{parts: parts, next: next, read: 0}), nil
 		})
 
 		response := forwardTo(t, upstream, http.MethodPost)

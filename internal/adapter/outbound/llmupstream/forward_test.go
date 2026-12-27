@@ -21,9 +21,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -38,7 +38,7 @@ const (
 // binding is what the gateway finds for a workload's request with a claude-code profile.
 func binding(profile string) llmgateway.Binding {
 	return llmgateway.Binding{
-		Scope: port.ModelScope{
+		Scope: llm.ModelScope{
 			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
 		},
 		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profile},

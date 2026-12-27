@@ -15,6 +15,7 @@ LOGIC_PACKAGES = [
     "kblint",
     "kblint/rules",
     "kbquery",
+    "llm",
     "llmprofile",
     "network",
     "port",

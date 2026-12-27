@@ -24,6 +24,11 @@ type List struct {
 	RootKey, Key ed25519.PrivateKey
 }
 
+// at signs at one moment.
+func at(now time.Time) releaselist.Signer {
+	return releaselist.Signer{Now: func() time.Time { return now }}
+}
+
 // NewList makes a list without releases, whose first root file was made at made.
 // Its keys are always the same.
 func NewList(tb testing.TB, made time.Time) *List {
@@ -41,7 +46,7 @@ func NewList(tb testing.TB, made time.Time) *List {
 
 	err := os.MkdirAll(filepath.Dir(list.RootFile), private)
 	if err == nil {
-		err = releaselist.CreateRoot(list.RootFile, list.RootKey, list.Key, made)
+		err = at(made).CreateRoot(list.RootFile, list.RootKey, list.Key)
 	}
 
 	if err != nil {
@@ -56,7 +61,7 @@ func (l *List) Publish(tb testing.TB, listed release.Release, now time.Time) {
 	tb.Helper()
 
 	root, readErr := os.ReadFile(l.RootFile)
-	_, _, err := releaselist.Publish(l.Folder, root, l.Key, listed, now)
+	_, _, err := at(now).Publish(l.Folder, root, l.Key, listed)
 
 	err = errors.Join(readErr, err)
 	if err != nil {
@@ -68,7 +73,7 @@ func (l *List) Publish(tb testing.TB, listed release.Release, now time.Time) {
 func (l *List) RenewRoot(tb testing.TB, made time.Time) {
 	tb.Helper()
 
-	next, err := releaselist.RenewRoot(l.RootFile, l.RootKey, nil, made)
+	next, err := at(made).RenewRoot(l.RootFile, l.RootKey, nil)
 	if err != nil {
 		tb.Fatal(err)
 	}

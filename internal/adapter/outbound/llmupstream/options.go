@@ -11,8 +11,8 @@ import (
 	"net"
 	"strconv"
 
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // Options are the parts of a [Client] that a caller picks: how it connects, and which
@@ -25,7 +25,7 @@ type Options struct {
 
 // Strict returns Options that connect through dial, which refuses the addresses that the
 // caller's policy does not allow, and trust the system's roots. It reports a refusal
-// ([*network.DeniedError]) as [*port.ModelAddressError], and passes any other error on.
+// ([*network.DeniedError]) as [*llm.ModelAddressError], and passes any other error on.
 func Strict(dial func(ctx context.Context, name string, number uint16) (interface {
 	net.Conn
 	CloseWrite() error
@@ -42,7 +42,7 @@ func Strict(dial func(ctx context.Context, name string, number uint16) (interfac
 
 		conn, err := dial(ctx, host, uint16(number))
 		if denied, ok := errors.AsType[*network.DeniedError](err); ok {
-			return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
+			return nil, &llm.ModelAddressError{Name: host, Kind: denied.Kind}
 		}
 
 		if err != nil {
