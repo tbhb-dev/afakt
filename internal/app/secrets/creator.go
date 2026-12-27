@@ -371,7 +371,7 @@ func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err
 }
 
 func (c *Creator) renew(ctx context.Context, secretID string, version uint64, run *renewal) error {
-	current, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
+	current, _, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
 	if err != nil || current.Version != version || current.Type != secret.AgyLogin {
 		return err
 	}
@@ -413,9 +413,9 @@ func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) e
 }
 
 func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {
-	// ast-grep-ignore: fault-handling-003 -- The replacement may contain the only usable refresh token.
+	// The replacement may contain the only usable refresh token.
 	for {
-		_, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
+		_, late, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
 		switch {
 		case err == nil || errors.Is(err, secret.ErrNotFound):
 			return nil
@@ -425,13 +425,31 @@ func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, ru
 
 		c.report(context.WithoutCancel(ctx), grant.SecretID, run, err)
 
-		select {
-		case <-time.After(time.Minute):
-			continue
-		case <-ctx.Done():
-		case <-c.stopped:
+		if !c.retrySave(ctx, late) {
+			return err
 		}
-
-		return err
 	}
+}
+
+// retrySave waits until the next attempt to save a replacement, and reports whether there
+// is one. Nothing else writes the secret meanwhile, because its renewal still runs. While
+// the last write can still finish, only its end leads to the next one.
+func (c *Creator) retrySave(ctx context.Context, late <-chan struct{}) bool {
+	if late != nil {
+		select {
+		case <-late:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
+
+	select {
+	case <-time.After(time.Minute):
+		return true
+	case <-ctx.Done():
+	case <-c.stopped:
+	}
+
+	return false
 }

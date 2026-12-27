@@ -74,7 +74,7 @@ new sign-in unsaved at shutdown
 
 An unexpired token still works after a failed renewal. The gateway gives renewal and the next profile read a shared 60-second limit.
 
-After a failure, the server pauses new attempts for one minute. A replacement from `agy` stays in the temporary home while the server saves it. Other secret operations wait while a keychain write can still finish. This keeps the server from trying to save over an item that the keychain is still writing.
+After a failure, the server pauses new attempts for one minute. A replacement from `agy` stays in the temporary home while the server saves it. If the keychain doesn't answer within 30 seconds, the server logs `sign-in-not-renewed`. It doesn't try to save the replacement again while the keychain can still write it. Other secrets keep working.
 
 Shutdown stops retries and gives the renewal and save up to two minutes to finish. Losing the database lock interrupts the wait. If the keychain already has the replacement, the next server can make it current when a workload next uses the sign-in.
 
