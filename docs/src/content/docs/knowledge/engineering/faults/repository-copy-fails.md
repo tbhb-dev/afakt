@@ -29,9 +29,9 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/gitbundle/outcomes_internal_test.go#TestBundleCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepository"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepository"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepositoryError"
     shows: stand-in
   - test: "internal/app/workload/repository_internal_test.go#TestCreateRepository"
     shows: stand-in

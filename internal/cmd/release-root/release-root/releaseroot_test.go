@@ -14,7 +14,7 @@ import (
 
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/bootstrap/releasesigner"
 	releaseroot "go.tbhb.dev/afakt/internal/cmd/release-root/release-root"
 )
 
@@ -51,7 +51,7 @@ func TestRenewReplacesTheOnlineKey(t *testing.T) {
 	keys := piped(t, "", "create", "--root", dir+"/1.root.json")
 	got := piped(t, keys["root"], "renew", "--replace-online-key", "--root", dir+"/1.root.json")
 
-	key, ok := releaselist.ParseKey(got["online"])
+	key, ok := releasesigner.New().ParseKey(got["online"])
 	if !ok {
 		t.Fatal("no new online key")
 	}
