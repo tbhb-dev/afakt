@@ -58,6 +58,7 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
     ],

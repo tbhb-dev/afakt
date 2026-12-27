@@ -176,15 +176,12 @@ func start(t *testing.T, work string, command ...string) (hypervisor.VM, guest, 
 	return running, connected, spec
 }
 
-// launch does what start does, with a machine that the test has already. After the
-// test, it checks that the guest's kernel didn't crash, because a second start can
-// work and hide that.
-//
-//nolint:ireturn // It returns the VM of boot with its guest.
-func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hypervisor.VM, guest) {
+// watched returns a console for boot. After the test, it checks that the guest's kernel
+// didn't crash, because a second start can work and hide that.
+func watched(t *testing.T) *bytes.Buffer {
 	t.Helper()
 
-	var console bytes.Buffer
+	console := new(bytes.Buffer)
 
 	t.Cleanup(func() { // It runs after the one of boot, when the console is whole.
 		if strings.Contains(console.String(), kernelCrash) {
@@ -192,8 +189,17 @@ func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hype
 		}
 	})
 
+	return console
+}
+
+// launch does what start does, with a machine that the test has already.
+//
+//nolint:ireturn // It returns the VM of boot with its guest.
+func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hypervisor.VM, guest) {
+	t.Helper()
+
 	began := time.Now()
-	running := boot(t, spec, &console)
+	running := boot(t, spec, watched(t))
 
 	connected, err := connect(t, running.Guest(), config)
 	if err != nil {
@@ -342,7 +348,7 @@ func TestFourAtOnce(t *testing.T) {
 func TestWrongCertificate(t *testing.T) {
 	spec, _ := machine(t, "")
 	_, other := machine(t, "")
-	running, began := boot(t, spec, new(bytes.Buffer)), time.Now()
+	running, began := boot(t, spec, watched(t)), time.Now()
 
 	_, err := connect(t, running.Guest(), other)
 	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") ||
