@@ -417,26 +417,19 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 	return nil
 }
 
-func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value []byte) error {
-	key := secret.Key(s.deployment, record.ID, record.Version+1)
+// replaceHeld saves the next version of a secret. If the store can still finish the write
+// after an error, the channel closes at its end. The caller waits for that without the turn.
+func (s *Service) replaceHeld(
+	ctx context.Context, record secret.Secret, value []byte,
+) (<-chan struct{}, error) {
+	next := record.Version + 1
 
-	settled, putErr := s.values.Put(ctx, key, value)
-	if putErr != nil {
-		if settled != nil {
-			select {
-			case <-settled:
-			case <-ctx.Done():
-				return fmt.Errorf("save replacement: %w", putErr)
-			}
-		}
-
-		_, err := s.values.Get(ctx, key)
-		if err != nil {
-			return fmt.Errorf("save replacement: %w", errors.Join(putErr, err))
-		}
+	late, err := s.values.Put(ctx, secret.Key(s.deployment, record.ID, next), value)
+	if err != nil {
+		return late, fmt.Errorf("save replacement: %w", err)
 	}
 
-	return s.moveVersion(ctx, record.ID, record.Version, record.Version+1)
+	return nil, s.moveVersion(ctx, record.ID, record.Version, next)
 }
 
 func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
@@ -461,32 +454,33 @@ func (s *Service) moveVersion(ctx context.Context, secretID string, from, next u
 }
 
 // reconcileVersions promotes any saved replacement before a caller can spend the old
-// token. With from set, it can also save a replacement of that version.
+// token. With from set, it can also save a replacement of that version, and returns the
+// channel of a write that may still finish.
 func (s *Service) reconcileVersions(
 	ctx context.Context, secretID string, from uint64, value []byte,
-) (secret.Secret, error) {
+) (secret.Secret, <-chan struct{}, error) {
 	done, err := s.wait(ctx)
 	if err != nil {
-		return secret.Secret{}, err
+		return secret.Secret{}, nil, err
 	}
 	defer done()
 
 	record, err := s.readHeld(ctx, secretID)
 	switch {
 	case err != nil:
-		return record, fmt.Errorf("recover secret version: %w", err)
+		return record, nil, fmt.Errorf("recover secret version: %w", err)
 	case record.State == secret.Deleted:
-		return record, secret.ErrNotFound
-	case from > record.Version:
-		return record, secret.ErrStale
+		return record, nil, secret.ErrNotFound
 	}
 
 	prefix := strings.TrimSuffix(secret.Key(s.deployment, secretID, 0), "0")
 
 	keys, err := s.values.List(ctx, prefix)
 	if err != nil {
-		return record, fmt.Errorf("list secret versions: %w", err)
+		return record, nil, fmt.Errorf("list secret versions: %w", err)
 	}
+
+	var late <-chan struct{}
 
 	latest := record.Version
 	for _, key := range keys {
@@ -497,7 +491,7 @@ func (s *Service) reconcileVersions(
 	case latest > record.Version:
 		err = s.moveVersion(ctx, secretID, record.Version, latest)
 	case from == latest:
-		err = s.replaceHeld(ctx, record, value)
+		late, err = s.replaceHeld(ctx, record, value)
 
 		latest++
 	}
@@ -507,7 +501,7 @@ func (s *Service) reconcileVersions(
 		record.Version = latest
 	}
 
-	return record, err
+	return record, late, err
 }
 
 func versionOf(key, prefix string) uint64 {
