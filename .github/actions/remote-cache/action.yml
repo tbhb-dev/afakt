@@ -57,8 +57,8 @@ runs:
       if: >-
         (runner.os != 'Linux' || runner.arch == 'X64') && runner.environment == 'github-hosted' &&
         github.job != 'choose' &&
-        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks' ||
-        github.workflow == 'Mac cache')
+        (github.event_name == 'pull_request' || github.event_name == 'merge_group' ||
+        github.workflow == 'CI' || github.workflow == 'Mac cache')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
