@@ -24,8 +24,9 @@ type Step struct {
 type Item struct {
 	Result
 
-	Number string `json:"number,omitempty"`
-	Step   Step   `json:"step"`
+	Lines  []kb.Line `json:"lines,omitempty"` // What a binding item asks for and why.
+	Number string    `json:"number,omitempty"`
+	Step   Step      `json:"step"`
 }
 
 // Context lists what a set of starting points needs from a knowledge base.
@@ -53,12 +54,14 @@ func Assemble(corpus *kb.Corpus, texts map[string][]kb.Piece, start []string) Co
 		seen[step.page.Path] = true
 		found = append(found, step)
 
-		item := Item{Result: result(step.page, texts[step.page.Type()]), Number: "", Step: step}
+		item := Item{
+			Result: result(step.page, texts[step.page.Type()]), Lines: nil, Number: "", Step: step,
+		}
 		if eligible && binds(step.page) {
+			item.Lines = step.page.Lines()
 			item.Number = fmt.Sprintf("K%d", len(answer.Binding)+1)
 			answer.Binding = append(answer.Binding, item)
 		} else {
-			item.Lines = nil
 			answer.Index = append(answer.Index, item)
 		}
 	}

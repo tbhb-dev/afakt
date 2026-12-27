@@ -230,6 +230,21 @@ jobs:
             sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
             sed 1d "$RUNNER_TEMP/coverage.txt" | sort -n | sed -n '1,10s/^/    /p'
           } >>"$GITHUB_STEP_SUMMARY"
+      # The remote-cache action restores this in later runs. Without the files that
+      # this run didn't use, it doesn't grow from run to run.
+      - name: Drop unused files from Bazel's disk cache
+        if: github.event_name == 'push'
+        run: |
+          bazel shutdown
+          find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/bazel-disk-start" -delete
+          du -sh ~/.cache/bazel-disk
+          df -h ~
+      - name: Save Bazel's disk cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/bazel-disk
+          key: bazel-disk-linux-x64-${{ github.sha }}
 
   # These read files, not Bazel targets.
   files:

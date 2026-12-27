@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -86,10 +85,6 @@ func TestInterrupted(t *testing.T) {
 }
 
 func TestGitEndsFirst(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs a shell script as Git")
-	}
-
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
 	git := "#!/bin/sh\n: >'" + ran + "'\nkill -KILL $$\n"
@@ -101,6 +96,11 @@ func TestGitEndsFirst(t *testing.T) {
 	}
 
 	t.Setenv("PATH", dir)
+
+	_, err = exec.LookPath("git")
+	if err != nil {
+		t.Skipf("needs a host that runs a shell script as Git: %v", err)
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

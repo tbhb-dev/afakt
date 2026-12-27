@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -18,8 +17,9 @@ import (
 func repository(t *testing.T) string {
 	t.Helper()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("fixture requires file names with newlines")
+	err := os.WriteFile(filepath.Join(t.TempDir(), "two\nlines"), nil, 0o600)
+	if err != nil {
+		t.Skipf("the fixture needs file names with newlines: %v", err)
 	}
 
 	for _, entry := range os.Environ() {
@@ -166,11 +166,9 @@ func TestOpenDir(t *testing.T) {
 
 	write(t, root, ".gitignore", ignoredFile+"\n")
 
-	if runtime.GOOS != "windows" {
-		err := os.Symlink("nested", filepath.Join(root, "alias"))
-		if err != nil {
-			t.Fatal(err)
-		}
+	err := os.Symlink("nested", filepath.Join(root, "alias"))
+	if err != nil {
+		t.Logf("without a link to skip, because the host refuses it: %v", err)
 	}
 
 	snapshot, err := openDir(t.Context(), root)
