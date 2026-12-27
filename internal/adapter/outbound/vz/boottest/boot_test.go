@@ -55,6 +55,9 @@ const (
 
 	consoleLimit = 64 << 10
 
+	// kernelStart begins the line that each start of the guest's kernel writes.
+	kernelStart = "Linux version "
+
 	// newScratch is what afakt adds for a scratch disk without data, so the guest
 	// doesn't read all of it before it formats it.
 	newScratch = " afakt.scratch.blank=1"
@@ -173,14 +176,23 @@ func start(t *testing.T, work string, command ...string) (hypervisor.VM, guest, 
 	return running, connected, spec
 }
 
-// launch does what start does, with a machine that the test has already.
+// launch does what start does, with a machine that the test has already. After the
+// test, it checks that the guest's kernel didn't crash and start again.
 //
 //nolint:ireturn // It returns the VM of boot with its guest.
 func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hypervisor.VM, guest) {
 	t.Helper()
 
+	var console bytes.Buffer
+
+	t.Cleanup(func() { // It runs after the one of boot, when the console is whole.
+		if starts := strings.Count(console.String(), kernelStart); starts != 1 {
+			t.Errorf("the kernel started %d times:\n%.*s", starts, consoleLimit, console.String())
+		}
+	})
+
 	began := time.Now()
-	running := boot(t, spec, new(bytes.Buffer))
+	running := boot(t, spec, &console)
 
 	connected, err := connect(t, running.Guest(), config)
 	if err != nil {
@@ -415,6 +427,10 @@ func TestScratchWithData(t *testing.T) {
 
 	if !strings.Contains(console.String(), "scratch is not blank") {
 		t.Errorf("the console doesn't say why: %q", console.String())
+	}
+
+	if strings.Count(console.String(), kernelStart) < 2 {
+		t.Error("the console doesn't show that the kernel started again")
 	}
 }
 

@@ -42,9 +42,9 @@ for step in (
     if step not in workflow:
         sys.exit(f"CI must run {step}")
 
-prefix = "build:macos --repo_env=GOPROXY="
-[policy] = [line.strip()[len(prefix):] for line in workflow.splitlines()
-            if line.strip().startswith(prefix)]
+prefix = "common --repo_env=GOPROXY="
+[policy] = [line[len(prefix):] for line in Path(".bazelrc").read_text().splitlines()
+            if line.startswith(prefix)]
 module = "example.org/retry"
 version = "v1.0.0"
 mod = f"module {module}\n".encode()

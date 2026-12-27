@@ -71,6 +71,7 @@ sh_test(
     args = ["$(rootpath @rules_go//go)"],
     data = [
         "//.github:workflows/ci.yml",
+        "//:.bazelrc",
         "//:go.mod",
         "//:go.sum",
         # The go command reads each go.mod that go_deps reads.
