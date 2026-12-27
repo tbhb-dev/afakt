@@ -20,8 +20,8 @@ import (
 
 // The test ends kills first starts, and spreads the first migrationKills of them
 // over the time that the migrations take. The others come later in the start. On
-// a busy machine, all of them can come too late. Up to mostKills, more kills then
-// follow as soon as there's a database, until one interrupts the migrations.
+// a busy machine, all of them can miss a transaction. Up to mostKills, more kills
+// then follow, each as soon as a transaction runs, until one interrupts it.
 const kills, migrationKills, mostKills = 12, 10, 60
 
 // look separates two looks at the server's files.
@@ -43,14 +43,15 @@ func TestKilledFirstStart(t *testing.T) {
 	for ; number < kills || interrupted == 0 && number < mostKills; number++ {
 		folder := filepath.Join(root, strconv.Itoa(number))
 
-		moment := migrating * time.Duration(number) / migrationKills
-		if number >= kills {
-			moment = 0
-		}
-
 		server = startServer(t, binary, folder)
 		server.awaitDatabase(t)
-		<-time.After(moment)
+
+		if number < kills {
+			<-time.After(migrating * time.Duration(number) / migrationKills)
+		} else {
+			server.awaitTransaction()
+		}
+
 		server.kill()
 
 		if exists(server.journal()) {
@@ -61,7 +62,7 @@ func TestKilledFirstStart(t *testing.T) {
 
 		err := <-server.ready
 		if err != nil {
-			t.Errorf("the start after a kill %s into the migrations: %v", moment, err)
+			t.Errorf("the start after kill %d: %v", number, err)
 		}
 
 		server.kill()
@@ -163,6 +164,17 @@ func (s serverRun) awaitDatabase(t *testing.T) {
 		select {
 		case err := <-s.ready:
 			t.Fatalf("the server made no database: %v", err)
+		case <-time.After(look):
+		}
+	}
+}
+
+// awaitTransaction returns once a transaction runs, or once the server listens.
+func (s serverRun) awaitTransaction() {
+	for !exists(s.journal()) {
+		select {
+		case <-s.ready:
+			return
 		case <-time.After(look):
 		}
 	}
