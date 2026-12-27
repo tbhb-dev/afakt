@@ -59,6 +59,11 @@ func TestRelative(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		absolute, err := Sources{}.Root(t.Context(), dir, checkout)
+		if err != nil || absolute != root {
+			t.Errorf("root %s: got %q, %v; want %q", checkout, absolute, err, root)
+		}
+
 		names := []string{
 			"src", dir, "..", "src/content/docs/source.md", filepath.Join(checkout, source),
 			filepath.Join(checkout, docs, "deleted/page.md"),
@@ -82,6 +87,25 @@ func TestRelative(t *testing.T) {
 				t.Errorf("%s: got %v", name, err)
 			}
 		}
+	}
+}
+
+// Callers tell from an empty root and a nil view that there's nothing to read.
+func TestMissingFolder(t *testing.T) {
+	t.Parallel()
+
+	gone := filepath.Join(t.TempDir(), "gone")
+
+	root, err := Sources{}.Root(t.Context(), "", gone)
+	if root != "" || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("root: got %q, %v", root, err)
+	}
+
+	view, err := Sources{}.Open(t.Context(), kb.ViewSpec{
+		Root: gone, Commit: "", Kind: kb.DirectoryView,
+	})
+	if view != nil || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("view: got %v, %v", view, err)
 	}
 }
 

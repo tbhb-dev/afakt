@@ -265,6 +265,7 @@ func TestNamesStartAtFolder(t *testing.T) {
 		want := kb.Paths{
 			Root: "/", Dir: "/docs", Names: []string{row.inside}, ResolveLinks: row.links,
 		}
+
 		if len(sources.asked) == 0 {
 			t.Errorf("%s: asked for no path", name)
 		}

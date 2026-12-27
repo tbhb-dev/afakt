@@ -76,20 +76,23 @@ func TestNextGivesEachCallerItsOwnSchema(t *testing.T) {
 func TestSchemaPlaces(t *testing.T) {
 	t.Parallel()
 
-	const copiedJSON = "docs/frontmatter.schema.json"
+	const (
+		copiedCUE  = "docs/cue/shared.cue"
+		copiedJSON = "docs/frontmatter.schema.json"
+	)
 
 	for _, row := range []struct {
 		names []string // Beside schemaFile.
 		want  string   // A part of the error.
 	}{
 		{[]string{sharedCUE, sharedJSON, "docs/cue/nested/ignored.cue", "docs/cue/README.md"}, ""},
-		{[]string{copiedSchema, copiedJSON}, ""},
+		{[]string{copiedCUE, copiedJSON}, ""},
 		{[]string{sharedCUE}, "missing " + sharedJSON},
-		{[]string{copiedSchema, sharedJSON}, "missing " + sharedCUE},
-		{[]string{copiedJSON}, "missing " + copiedSchema},
+		{[]string{copiedCUE, sharedJSON}, "missing " + sharedCUE},
+		{[]string{copiedJSON}, "missing " + copiedCUE},
 		{
-			[]string{sharedCUE, sharedJSON, copiedSchema, copiedJSON},
-			`["` + strings.Join([]string{sharedCUE, sharedJSON, copiedSchema, copiedJSON}, `" "`) + `"]`,
+			[]string{sharedCUE, sharedJSON, copiedCUE, copiedJSON},
+			`["` + strings.Join([]string{sharedCUE, sharedJSON, copiedCUE, copiedJSON}, `" "`) + `"]`,
 		},
 	} {
 		view := memoryView{files: map[string][]byte{schemaFile: nil}, locked: ""}
@@ -109,9 +112,8 @@ func TestSchemaPlaces(t *testing.T) {
 		// Both have their names in a checkout.
 		names := slices.Sorted(maps.Keys(files.Data))
 		if err != nil || !slices.Equal(names, []string{schemaFile, sharedCUE, sharedJSON}) ||
-			string(
-				files.Data[sharedCUE],
-			) != row.names[0] || string(files.Data[sharedJSON]) != row.names[1] {
+			string(files.Data[sharedCUE]) != row.names[0] ||
+			string(files.Data[sharedJSON]) != row.names[1] {
 			t.Errorf("%q: got %q, %v", row.names, names, err)
 		}
 	}

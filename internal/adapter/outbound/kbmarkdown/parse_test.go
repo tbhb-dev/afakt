@@ -232,7 +232,7 @@ func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
 	for _, src := range []string{
-		"# No frontmatter", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
+		"# No frontmatter", "----\nkey: value\n---\n", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
 		"---\nkey: a\u0085next: b\n---\n", "---\nkey: a\u2028next: b\n---\n",
 	} {
 		page := new(kbmarkdown.Parser).Parse("page.md", []byte(src))
