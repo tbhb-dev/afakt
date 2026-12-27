@@ -12,11 +12,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -34,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 )
 
 // Run returns what starts the server with its resolved configuration. With a pull
@@ -136,8 +135,8 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	// Logs don't contain paths.
 	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
 
-	signals, ended := make(chan os.Signal, 1), make(chan struct{})
-	signal.Notify(signals, syscall.SIGQUIT) // First, because the watchdog may already ask.
+	quits, stop := signals.New().Quit() // First, because the watchdog may already ask.
+	ended := make(chan struct{})
 
 	var file *os.File
 
@@ -153,7 +152,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	go func() {
 		defer close(ended)
 
-		for range signals {
+		for range quits {
 			err := opened
 			if err == nil { // Without a file, it would collect the stacks for nothing.
 				err = stackdump.Write(file, time.Now())
@@ -173,8 +172,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	}()
 
 	return func() {
-		signal.Stop(signals)
-		close(signals)
+		stop()
 		<-ended
 
 		_ = file.Close()
@@ -264,12 +262,12 @@ func serve(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// Started with nohup, the server outlives its terminal.
-	if !signal.Ignored(syscall.SIGHUP) {
-		// Until stop, more such signals do nothing.
-		hangup, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
-		defer stop()
+	// Until stop, more such signals do nothing.
+	hangup, stop, heard := signals.New().Hangup(ctx)
+	defer stop()
 
+	// Started with nohup, the server outlives its terminal.
+	if heard {
 		// Once ctx has ended by itself, this changes nothing.
 		context.AfterFunc(hangup, func() { requests.Drain(cancel) })
 	}

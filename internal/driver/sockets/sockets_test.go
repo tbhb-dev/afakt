@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package process_test
+package sockets_test
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"os"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 func check(t *testing.T, err error) {
@@ -33,7 +33,7 @@ func TestCheckPeer(t *testing.T) {
 	expect := func(peer int, unknown, want error) {
 		t.Helper()
 
-		err := process.CheckPeer(conn, uid, func(uintptr) (int, error) { return peer, unknown })
+		err := sockets.CheckPeer(conn, uid, func(uintptr) (int, error) { return peer, unknown })
 		if !errors.Is(err, want) {
 			t.Errorf("user %d, %v: got %v, want %v", peer, unknown, err, want)
 		}
@@ -44,7 +44,8 @@ func TestCheckPeer(t *testing.T) {
 	expect(uid, io.ErrUnexpectedEOF, io.ErrUnexpectedEOF)
 	check(t, conn.Close())
 
-	if process.CheckPeer(new(net.UnixConn), 0, process.PeerUID) == nil {
+	root := func(uintptr) (int, error) { return 0, nil }
+	if sockets.CheckPeer(new(net.UnixConn), 0, root) == nil {
 		t.Error("a missing connection has a user")
 	}
 }
