@@ -480,7 +480,7 @@ deps:
   out_temporalserver:
     mayDependOn: [domain_agentrun, domain_typeid, domain_workload, out_temporalserver, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
-  out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host, s_atomicfile]}
+  out_imagecache: {mayDependOn: [out_imagecache, domain_port, drv_files, drv_files_host, s_atomicfile]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, out_imagedisktest, api_guest, drv_files, drv_files_host, s_guestrules, s_wirecheck,
                   s_atomicfile]
@@ -614,8 +614,8 @@ deps:
     mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, s_cow, drv_files, drv_files_host, out_registryhttp, s_faults,
-                  s_atomicfile]
+    mayDependOn: [out_vmimage, out_vmimagetest, domain_port, domain_workload, s_cow, drv_files, drv_files_host,
+                  out_registryhttp, s_faults, s_atomicfile]
     canUse: [oci_registry, rapid]
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
@@ -808,10 +808,9 @@ deps:
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_programs_host,
                   driver_signals_host,
-                  drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
+                  drv_files_host, out_imagecache, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
-    canUse: [oci_registry]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
                   boot_localworkload]
