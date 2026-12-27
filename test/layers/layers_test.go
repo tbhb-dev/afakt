@@ -57,7 +57,7 @@ var (
 
 	domain   = regexp.MustCompile(`^internal/domain(/|$)`)
 	commands = regexp.MustCompile(`^(cmd|internal/cmd|internal/cmdutil)(/|$)`)
-	outside  = regexp.MustCompile(`^internal/(adapter|driver)/`)
+	outside  = regexp.MustCompile(`^internal/(adapter|driver)(/|$)`)
 
 	// reaching are the packages whose types in a method mean that it reaches outside.
 	reaching = regexp.MustCompile(`^(context|io|io/fs|net|net/http|os)$`)
@@ -373,8 +373,15 @@ func checkDomain(found map[string]string, name string, file *ast.File) {
 
 	for _, imported := range file.Imports {
 		what, err := strconv.Unquote(imported.Path.Value)
-		if err == nil && reaching.MatchString(what) {
-			names = append(names, nameOf(imported, what))
+		if err != nil || !reaching.MatchString(what) {
+			continue
+		}
+
+		names = append(names, nameOf(imported, what))
+
+		if nameOf(imported, what) == "." {
+			found[name+" imports "+what+" with a dot"] = "The test can't see then whether an " +
+				"interface reaches outside. Import it by its name"
 		}
 	}
 
@@ -500,6 +507,7 @@ func TestOtherLayers(t *testing.T) {
 		{inner, "import \"io\"\ntype i interface{ Read(io.Reader) }", declares},
 		{inner, "import s \"io\"\ntype i interface{ Read(s.Reader) }", declares},
 		{inner, "import \"io\"\nfunc f(interface{ Read(io.Reader) }) {}", "declares an interface in f"},
+		{inner, "import . \"io\"\ntype i interface{ Read(Reader) }", "imports io with a dot"},
 		{inner, "import io \"fmt\"\ntype i interface{ Read(io.Stringer) }", ""},
 		{"internal/app/p/p.go", "import \"io\"\ntype i interface{ Read(io.Reader) }", ""},
 	} {
