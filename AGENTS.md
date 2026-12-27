@@ -74,6 +74,8 @@ afakt has no backwards compatibility code. A change replaces the old way everywh
 
 Repository rules live in `docs/src/rules/`, one YAML file per topic. Run `grep -r '^description:' docs/src/rules` to find topics. Follow the [Go layout standard](docs/src/rules/engineering/go/layout.yaml) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
+Before you add Go code, find its place in the [building block view](docs/src/content/docs/knowledge/engineering/architecture/05-building-block-view.md#a-place-for-new-code).
+
 ## Commits and pull requests
 
 Use Conventional Commits and follow the [commit identity standard](docs/src/rules/engineering/commit-identity.yaml) and its [guide](docs/src/content/docs/knowledge/engineering/guides/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.

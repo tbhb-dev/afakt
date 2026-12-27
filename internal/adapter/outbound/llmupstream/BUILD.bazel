@@ -10,19 +10,27 @@ go_library(
     name = "llmupstream",
     srcs = [
         "client.go",
+        "options.go",
         "pool.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/llm"],
+    deps = [
+        "//internal/domain/llm",
+        "//internal/domain/network",
+    ],
 )
 
 go_test(
     name = "llmupstream_test",
-    srcs = ["client_test.go"],
+    srcs = [
+        "client_test.go",
+        "forward_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":llmupstream",
         "//internal/domain/llm",
+        "//internal/domain/network",
     ],
 )

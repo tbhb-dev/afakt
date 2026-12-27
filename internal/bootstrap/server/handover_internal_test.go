@@ -27,14 +27,14 @@ func TestNewTokenReachesWorkload(t *testing.T) {
 	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	createProfile(t, state, values.Fake)
 
-	next, dial, roots := standIn(t)
+	next, upstream := standIn(t)
 	ask := supervisor(t, filepath.Join(state, "link.sock"))
 	checking, created := make(chan struct{}), make(chan string, 1)
 	send, stop := startSignIns(t, &logs, state, values, func(string) {
 		checking <- struct{}{}
 
 		<-checking
-	}, dial, roots)
+	}, upstream)
 
 	go func() { _, answer := send(createRoute, signIn()); created <- answer }()
 
