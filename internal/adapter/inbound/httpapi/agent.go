@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -13,21 +12,14 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-// LaunchResults reads how launches ended.
-type LaunchResults interface {
-	// Result waits a short time for one launch to end, and changes nothing.
-	Result(ctx context.Context, launchID string) (workload.AgentResult, error)
-}
-
 // RegisterAgentLaunches accepts launches, and reads of their results, from the server's
 // own user on its Unix socket.
 func RegisterAgentLaunches(
-	mux *http.ServeMux, log *slog.Logger, launches launch.Service, results LaunchResults, uid int,
+	mux *http.ServeMux, log *slog.Logger, launches launch.Service, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {
@@ -35,7 +27,7 @@ func RegisterAgentLaunches(
 	}
 
 	handle := secretRoutes(mux, log, uid)
-	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(results))
+	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(launches))
 	handle("POST /api/v1/agent-launch-requests", submitLaunch(checker, log, launches))
 
 	return nil
@@ -80,23 +72,23 @@ func submitLaunch(
 }
 
 // readLaunch answers with the result of one launch, or says that it still runs.
-func readLaunch(results LaunchResults) secretHandler {
+func readLaunch(launches launch.Service) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		launchID := request.PathValue("id")
 
-		parsed, err := typeid.Parse("agent_launch", launchID)
-		if err != nil || parsed != launchID {
-			return 0, nil, workload.ErrLaunchNotFound
-		}
-
-		result, err := results.Result(request.Context(), launchID)
+		result, err := launches.Result(request.Context(), launchID)
 		if errors.Is(err, workload.ErrLaunchPending) {
 			return http.StatusAccepted, serverv1.AgentLaunchPending{
 				LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
 			}, nil
 		}
 
-		return http.StatusOK, result, errors.Join(err)
+		return http.StatusOK, serverv1.AgentLaunchResult{
+			LaunchId: result.LaunchID, Worker: result.Worker, WorkloadId: result.WorkloadID,
+			Outcome:  serverv1.AgentLaunchResultOutcome(result.Outcome),
+			ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
+			Reason: result.Reason,
+		}, errors.Join(err)
 	}
 }
 

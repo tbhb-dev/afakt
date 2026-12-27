@@ -5,6 +5,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,8 +45,14 @@ func (start launchStarter) Start(ctx context.Context, launch workload.AgentLaunc
 	return start(ctx, launch)
 }
 
+func (launchStarter) Result(context.Context, string) (workload.AgentResult, error) {
+	return workload.AgentResult{}, workload.ErrLaunchNotFound
+}
+
 // launchReader answers every read with what it returns.
 type launchReader func() (workload.AgentResult, error)
+
+func (launchReader) Start(context.Context, workload.AgentLaunch) error { return nil }
 
 func (read launchReader) Result(context.Context, string) (workload.AgentResult, error) {
 	return read()
@@ -53,9 +60,9 @@ func (read launchReader) Result(context.Context, string) (workload.AgentResult, 
 
 // register adds the routes for a test that submits nothing.
 func (read launchReader) register(mux *http.ServeMux, log *slog.Logger, uid int) error {
-	launches := launch.Service{ProjectID: "", Profiles: nil, Starter: nil}
+	launches := launch.Service{ProjectID: "", Profiles: nil, Launches: read}
 
-	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, read, uid))
+	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, uid))
 }
 
 func TestLaunchResult(t *testing.T) {
@@ -68,6 +75,8 @@ func TestLaunchResult(t *testing.T) {
 
 	launchID := typeid.New("agent_launch", time.Now(), idbytes.New())
 	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
+	lost.Worker, lost.WorkloadID, lost.Stdout, lost.Stderr = "alpha", "workload_1", "out", "err"
+
 	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
 	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
 
@@ -103,6 +112,12 @@ func TestLaunchResult(t *testing.T) {
 		if status != test.status || err != nil || !strings.Contains(body, test.holds) ||
 			strings.Contains(body, errStorage.Error()) {
 			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
+		}
+
+		var got workload.AgentResult // Its JSON has the same fields as the API's.
+
+		if status == http.StatusOK && (json.Unmarshal([]byte(body), &got) != nil || got != lost) {
+			t.Errorf("reading %s got %+v, want %+v", test.id, got, lost)
 		}
 	}
 }
@@ -160,9 +175,9 @@ func startLaunches(
 			})
 		}
 
-		launches := launch.Service{ProjectID: "project_1", Profiles: profiles, Starter: start}
+		launches := launch.Service{ProjectID: "project_1", Profiles: profiles, Launches: start}
 
-		return httpapi.RegisterAgentLaunches(routes, log, launches, launchReader(nil), uid)
+		return httpapi.RegisterAgentLaunches(routes, log, launches, uid)
 	})
 	t.Cleanup(func() { requireOK(t, srv.stop()) })
 
@@ -249,6 +264,15 @@ func TestLaunchAdmission(t *testing.T) {
 				trial.Fatalf("admission got %d, %v, %s", status, headers, body)
 			}
 		})
+
+		// The log says that the launch failed, and nothing that the store said.
+		logs := srv.logs.String()
+		logged := strings.Contains(logs, "submit agent launch")
+
+		if logged != (test.status == http.StatusInternalServerError) ||
+			strings.Contains(logs, madeUp) {
+			t.Errorf("log after %d: %s", test.status, logs)
+		}
 	}
 }
 

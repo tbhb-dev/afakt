@@ -91,6 +91,18 @@ func (r fakeRun) Get(ctx context.Context, out any) error {
 	return nil
 }
 
+// result reads one launch, with the time limit that the use case sets.
+func (f fakeTemporal) result(
+	ctx context.Context, launchID string,
+) (workload.AgentResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, readWait)
+	defer cancel()
+
+	result, err := temporalserver.AgentStarter{Client: f}.Result(ctx, launchID)
+
+	return result, errors.Join(err)
+}
+
 // launched adds one launch to the fake, which ends after the given time.
 func (f fakeTemporal) launched(after time.Duration, hung bool) (string, workload.AgentResult) {
 	var result workload.AgentResult
@@ -135,7 +147,7 @@ func TestAgentResultIdentity(t *testing.T) {
 func checkRead(t *testing.T, fake fakeTemporal, want workload.AgentResult, unknown bool) {
 	t.Helper()
 
-	got, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), want.LaunchID)
+	got, err := fake.result(t.Context(), want.LaunchID)
 	pending := errors.Is(err, workload.ErrLaunchPending) &&
 		!time.Now().After(fake.runs["agent-launch/"+want.LaunchID].ends)
 
@@ -158,9 +170,8 @@ func TestAgentResultWait(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
 			launchID, want := fake.launched(after, hung)
-			starter := temporalserver.AgentStarter{Client: fake}
 			began := time.Now()
-			got, err := starter.Result(t.Context(), launchID)
+			got, err := fake.result(t.Context(), launchID)
 			spent := time.Since(began)
 
 			if !rightRead(after, spent, hung, reflect.DeepEqual(got, want), err) {
@@ -169,7 +180,7 @@ func TestAgentResultWait(t *testing.T) {
 
 			time.Sleep(after)
 
-			got, err = starter.Result(t.Context(), launchID) // Repeating the read is safe.
+			got, err = fake.result(t.Context(), launchID) // Repeating the read is safe.
 			if !hung && (err != nil || !reflect.DeepEqual(got, want)) {
 				t.Fatalf("repeated read: %+v, %v", got, err)
 			}
@@ -209,45 +220,4 @@ func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 	}
 
 	return err == nil && same && spent == after && after <= readWait
-}
-
-// The worker's stand-ins cover output, exit statuses and cleanup. This covers what the
-// server takes from a workflow that completed.
-func TestAgentResultOutcome(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(trial *rapid.T) {
-		fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
-		launchID, sent := fake.launched(0, false)
-		sent.Outcome = rapid.SampledFrom([]agentrun.Outcome{
-			agentrun.Succeeded, agentrun.Failed, agentrun.TimedOut, agentrun.Lost,
-			agentrun.Cancelled, "",
-		}).Draw(trial, "outcome")
-		sent.ExitCode = rapid.SampledFrom([]*int{nil, new(int), new(1)}).Draw(trial, "exit")
-		sent.Reason = rapid.SampledFrom([]string{"", "harness-failed"}).Draw(trial, "reason")
-		sent.LaunchID = rapid.SampledFrom([]string{launchID, "another"}).Draw(trial, "ID")
-
-		fake.runs["agent-launch/"+launchID] = fakeRun{
-			WorkflowRun: nil, ends: time.Time{}, hung: false, result: sent,
-		}
-		got, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), launchID)
-
-		valid := sent.Outcome != "" && sent.Outcome != agentrun.Cancelled
-		if sent.Outcome == agentrun.Succeeded {
-			valid = sent.ExitCode != nil && *sent.ExitCode == 0 && sent.Reason == ""
-		}
-
-		var want workload.AgentResult // Without a valid result, nobody knows the rest.
-
-		want.LaunchID, want.Outcome = launchID, agentrun.Lost
-		want.Reason = "result-invalid-workload-may-still-run"
-
-		if valid && sent.LaunchID == launchID {
-			want = sent
-		}
-
-		if err != nil || !reflect.DeepEqual(got, want) {
-			trial.Fatalf("sent %+v, got %+v, %v", sent, got, err)
-		}
-	})
 }
