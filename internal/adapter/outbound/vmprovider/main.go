@@ -7,7 +7,9 @@ package vmprovider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -18,8 +20,10 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -31,6 +35,12 @@ const (
 	// killLimit is how long it then has to end after KILL. A guest may pause for
 	// 30 seconds and go on, so the machine isn't turned off before that.
 	killLimit = 30 * time.Second
+)
+
+var (
+	errScratch  = errors.New("it holds data, and the guest would format it")
+	errVMEnded  = errors.New("the VM ended by itself")
+	errVMFailed = errors.New("the VM failed: the guest's kernel may have crashed")
 )
 
 // attachment is the supervisor's end of the command that started it.
@@ -256,4 +266,122 @@ func recordExit(dir string, status int) error {
 	}
 
 	return errors.Join(os.Rename(path+".new", path))
+}
+
+// unasked is the error of an end that nobody asked for. A VM that ended by itself
+// takes its guest's connection along, so it explains any other reason.
+func unasked(why error, exit workload.VMExit) error {
+	switch exit.Reason { //nolint:exhaustive // Any other end was asked for.
+	case workload.VMFailed:
+		why = errVMFailed
+	case workload.VMStopped:
+		why = errVMEnded
+	}
+
+	return fmt.Errorf("%w: %w", errEnded, why)
+}
+
+func recordProcess(dir string, pid int) error {
+	record, err := host.Identity(context.Background(), pid)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
+	}
+
+	return errors.Join(err)
+}
+
+// connect sets up the workload's network routes before the guest starts.
+func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
+	if !plan.Managed && plan.Spec.Egress == "" {
+		connect.Local(config, plan.Spec.AllowPrivate...)
+	}
+
+	if plan.Model != nil {
+		return connect.Model(plan.Spec.Labels[idLabel], *plan.Model, config)
+	}
+
+	return func() {}, nil
+}
+
+// stageImages runs in the supervisor, in the workload directory. The caller has
+// already fetched the images, so it starts no program.
+func (plan boot) stageImages() (boot, error) {
+	err := os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
+	if err != nil {
+		return plan, errors.Join(err)
+	}
+
+	plan, err = plan.finished(".")
+	if err != nil {
+		return plan, err
+	}
+
+	data, err := os.ReadFile(imageSettings)
+	if err == nil {
+		err = errors.Join(json.Unmarshal(data, &plan.Image))
+	}
+
+	if err != nil || !plan.Managed {
+		return plan, err
+	}
+
+	// From here on machine setup may create the only copy of a managed disk.
+	return plan, errors.Join(os.WriteFile("managed", nil, privateFile))
+}
+
+// formatsWork reports whether the first boot formats disk, a local workload's
+// own copy of the workspace disk.
+func (plan boot) formatsWork(disk string) (bool, error) {
+	if plan.Managed || plan.Spec.Workspace != nil {
+		return false, nil
+	}
+
+	err := statMark(filepath.Join(plan.Templates, workspaceDisk))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	return blankDisk(disk)
+}
+
+// firstBoot ends args with the script that formats disk, a local workload's own
+// copy of the workspace disk, if that is marked new and the copy is blank.
+// Nothing may follow it.
+func (plan boot) firstBoot(args, disk string) (string, error) {
+	format, err := plan.formatsWork(disk)
+	if err != nil || !format {
+		return args, err
+	}
+
+	return args + supervisor.FirstBoot, nil
+}
+
+// scratchArgument lets the guest format the scratch disk at path without reading
+// all of it first. It refuses a disk with data anywhere on it.
+func scratchArgument(path string) (string, error) {
+	empty, err := blankDisk(path)
+	if err == nil && !empty {
+		err = fmt.Errorf("scratch disk %s: %w", path, errScratch)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return " afakt.scratch.blank=1", nil
+}
+
+// packArgument names the packs of kernel modules that the workload needs. The
+// guest loads no other pack, and none later. It needs fuse itself.
+func packArgument(resources workload.Resources) string {
+	argument := " afakt.packs=fuse"
+	if resources.Docker {
+		argument += ",docker"
+	}
+
+	return argument
 }
