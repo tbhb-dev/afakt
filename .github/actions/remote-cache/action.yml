@@ -44,6 +44,12 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  restored:
+    description: >-
+      The key of the disk cache that the job started with. Empty without one.
+    value: ${{ steps.disk.outputs.cache-matched-key }}
+
 runs:
   using: composite
   steps:
