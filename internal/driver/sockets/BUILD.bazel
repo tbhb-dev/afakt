@@ -21,6 +21,7 @@ go_test(
     srcs = [
         "listen_internal_test.go",
         "sockets_test.go",
+        "user_test.go",
     ],
     embed = [":sockets"],
 )

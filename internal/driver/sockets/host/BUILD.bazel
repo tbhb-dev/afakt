@@ -41,5 +41,19 @@ go_library(
 go_test(
     name = "host_test",
     srcs = ["host_test.go"],
-    deps = [":host"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            ":host",
+        ],
+        "@rules_go//go/platform:darwin": [
+            ":host",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":host",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":host",
+        ],
+        "//conditions:default": [],
+    }),
 )
