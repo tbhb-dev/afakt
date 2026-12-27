@@ -252,6 +252,9 @@ go_fix_test(
     go_mod = "go.mod",
     go_sum = "go.sum",
     packages = LINT_PACKAGES,
+    # The go command uses every processor. Without this, Bazel counts one and
+    # starts other long tests beside it on CI's four.
+    tags = ["cpu:4"],
 )
 
 editorconfig_checker_test(
