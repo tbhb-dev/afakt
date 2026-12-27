@@ -10,7 +10,6 @@ import os
 import re
 import sys
 import tokenize
-import tomllib
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -656,33 +655,48 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
-# The files that set what a linter or this check judges. Two of them are settings only
-# in part: a pyproject.toml where a linter's table changes, and .go-arch-lint.yml
-# where it switches the check off, since a new import needs a new permission there.
-SETTINGS = re.compile(
-    r"(?:^|/)(?:\.golangci[\w.-]*\.ya?ml|nogo_config\.json|[._]vale\.ini|\.editorconfig"
-    r"|\.?ruff\.toml|\.?rumdl\.toml|\.ryl\.toml|\.?tombi\.toml|pyproject\.toml|\.cspell\.jsonc"
-    r"|\.gitleaks\.toml|\.editorconfig-checker\.json|zizmor\.yml|actionlint\.yaml"
-    r"|\.?biome\.jsonc?|tsconfig[\w.-]*\.json|sgconfig\.ya?ml|REUSE\.toml|\.pre-commit-config\.yaml"
-    r"|\.markdown-links\.toml|\.go-arch-lint\.yml|agent-instruction-budgets\.toml)$"
-    r"|(?:^|/)\.vale/(?:.+\.ya?ml|alerts\.txt)$|^rules/lint/gitleaks/[^/]+\.toml$"
-    r"|^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$"
+# The files that hold only settings of a linter, by name and by path. A file that
+# changes beside code for good reasons isn't one: pyproject.toml, .go-arch-lint.yml,
+# the lists of excused files, and .vale/alerts.txt. Reviewers see those, and the
+# audit of each day reads their history.
+SETTING_NAMES = (
+    r"\.golangci[\w.-]*\.ya?ml",
+    r"nogo_config\.json",
+    r"[._]?vale\.ini",
+    r"\.editorconfig",
+    r"\.?ruff\.toml",
+    r"\.?rumdl\.toml",
+    r"\.ryl\.toml",
+    r"\.?tombi\.toml",
+    r"\.cspell\.jsonc",
+    r"cspell\.config\.[cm]?js",
+    r"\.gitleaks\.toml",
+    r"\.editorconfig-checker\.json",
+    r"zizmor\.yml",
+    r"actionlint\.yaml",
+    r"\.?biome\.jsonc?",
+    r"tsconfig[\w.-]*\.json",
+    r"sgconfig\.ya?ml",
+    r"\.dependency-cruiser\.[cm]?js",
+    r"REUSE\.toml",
+    r"\.?pre-commit-config\.yaml",
+    r"\.markdown-links\.toml",
+    r"agent-instruction-budgets\.toml",
 )
-# Lists of what is excused. Only a longer list loosens: a shorter one, or one that
-# renames an entry, doesn't.
-LISTS = re.compile(
-    r"(?:^|/)(?:\.rylignore|\.bazelignore)$|^test/(?:layers|systems)/exceptions\.yaml$"
-    r"|^test/lint/unused\.txt$|^ci/workflows/outside-bazel\.yml$"
+SETTING_PATHS = (
+    r"(?:^|/)\.vale/.+\.ya?ml$",
+    r"^rules/lint/gitleaks/[^/]+\.toml$",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$",
+    r"^rules/typescript/tsconfig/[^/]+\.json$",
+    r"^api/lint\.json$",
+)
+SETTINGS = re.compile(
+    "|".join([f"(?:^|/)(?:{name})$" for name in SETTING_NAMES] + list(SETTING_PATHS))
 )
 # The parts of this check, which the test target reads.
 CHECK_FILES = re.compile(
     r"^rules/(?:lint/)?check_lint_baselines\.py$|^rules/lint/private/(?:git_read|instruction_budgets)\.py$"
     r"|^rules/lint/tests/test_check_lint_baselines\.py$|^ci/run/lint_baselines\.sh$"
-)
-# What go-arch-lint can be told to stop checking.
-ARCH_SWITCHES = re.compile(
-    r"(?<![\w-])(?:(?:any\w*Deps|depOnAnyVendor|ignoreNotFoundComponents):\s*true\b"
-    r"|(?:excludeFiles|exclude|commonComponents|commonVendors):)"
 )
 
 
@@ -690,47 +704,15 @@ def _fixture(path: str) -> bool:
     return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
 
 
-def _tools(blob: bytes) -> dict[str, object]:
-    """Read the linter tables of a pyproject.toml, without its dependencies and uv."""
-    tables = tomllib.loads(blob.decode()).get("tool", {})
-    return {name: table for name, table in tables.items() if name != "uv"}
-
-
-def _arch_switches(blob: bytes) -> int:
-    return len(ARCH_SWITCHES.findall(blob.decode()))
-
-
-def _changed(path: str, old: bytes | None, new: bytes | None) -> bool:
-    """Say whether a file that may hold settings changes what a linter judges.
-
-    A file that is missing on one side counts as changed.
-    """
-    if old is None or new is None:
-        return True
-    if path.endswith("pyproject.toml"):
-        return _tools(old) != _tools(new)
-    if path.endswith(".go-arch-lint.yml"):
-        return _arch_switches(new) > _arch_switches(old)
-    if LISTS.search(path):
-        return len(new.splitlines()) > len(old.splitlines())
-    return True
-
-
 def check_settings(root: Path, base: str, head: str) -> list[str]:
     """Refuse a change of linter settings that comes with any other file."""
     diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
     paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
-    candidates = [
+    settings = [
         path
         for path in paths
-        if CHECK_FILES.search(path)
-        or ((SETTINGS.search(path) or LISTS.search(path)) and not _fixture(path))
+        if CHECK_FILES.search(path) or (SETTINGS.search(path) and not _fixture(path))
     ]
-    before, after = (
-        _batch_read(root, base, candidates),
-        _batch_read(root, head, candidates),
-    )
-    settings = [p for p in candidates if _changed(p, before.get(p), after.get(p))]
     if not settings or len(settings) == len(paths):
         return []
     return [

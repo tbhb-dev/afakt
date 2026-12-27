@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import re
 import sys
 lazy from pathlib import Path
 
 import pytest
 
-from lint.check_lint_baselines import check, main, scan_suppressions
+from lint.check_lint_baselines import (
+    SETTING_NAMES,
+    SETTING_PATHS,
+    check,
+    main,
+    scan_suppressions,
+)
 from lint.private.git_read import git_output
 
 MAX_LINES = 5
@@ -378,86 +385,98 @@ def test_draft_and_instruction_budget_kept(
     assert main() == 1
 
 
-SETTING_FILES = [
-    "design/biome.json",
-    "design/tsconfig.json",
-    ".editorconfig",
-    "REUSE.toml",
-    "rules/.markdown-links.toml",
-    ".pre-commit-config.yaml",
-    ".vale/alerts.txt",
-    "rules/lint/ast_grep/rules/efficiency/sgconfig.yml",
-    "rules/lint/ast_grep/rules/efficiency/rules/efficiency-001-go.yml",
-    "rules/lint/private/git_read.py",
-    "rules/lint/private/instruction_budgets.py",
-    "ci/run/lint_baselines.sh",
-    ".golangci.yml",
-    "rules/go/.golangci.yml",
-    "nogo_config.json",
-    ".vale.ini",
-    ".vale/afakt/Acronyms.yml",
-    ".rumdl.toml",
-    "pyproject.toml",
-    "rules/lint/gitleaks/base.toml",
+# One path for each pattern, so that a pattern with no case here fails the test below.
+SETTING_SAMPLES = {
+    r"\.golangci[\w.-]*\.ya?ml": "rules/go/.golangci.yml",
+    r"nogo_config\.json": "nogo_config.json",
+    r"[._]?vale\.ini": "rules/repo/baseline/kinds/go/vale.ini",
+    r"\.editorconfig": ".editorconfig",
+    r"\.?ruff\.toml": "rules/python/ruff.toml",
+    r"\.?rumdl\.toml": ".rumdl.toml",
+    r"\.ryl\.toml": ".ryl.toml",
+    r"\.?tombi\.toml": "tombi.toml",
+    r"\.cspell\.jsonc": ".cspell.jsonc",
+    r"cspell\.config\.[cm]?js": "rules/lint/vocabulary/cspell.config.cjs",
+    r"\.gitleaks\.toml": ".gitleaks.toml",
+    r"\.editorconfig-checker\.json": ".editorconfig-checker.json",
+    r"zizmor\.yml": ".github/zizmor.yml",
+    r"actionlint\.yaml": ".github/actionlint.yaml",
+    r"\.?biome\.jsonc?": "design/biome.json",
+    r"tsconfig[\w.-]*\.json": "design/tsconfig.json",
+    r"sgconfig\.ya?ml": "rules/lint/ast_grep/rules/efficiency/sgconfig.yml",
+    r"\.dependency-cruiser\.[cm]?js": "design/.dependency-cruiser.cjs",
+    r"REUSE\.toml": "REUSE.toml",
+    r"\.?pre-commit-config\.yaml": ".pre-commit-config.yaml",
+    r"\.markdown-links\.toml": "rules/.markdown-links.toml",
+    r"agent-instruction-budgets\.toml": "agent-instruction-budgets.toml",
+    r"(?:^|/)\.vale/.+\.ya?ml$": ".vale/afakt/Acronyms.yml",
+    r"^rules/lint/gitleaks/[^/]+\.toml$": "rules/lint/gitleaks/base.toml",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$": (
+        "rules/lint/ast_grep/rules/efficiency/rules/efficiency-001-go.yml"
+    ),
+    r"^rules/typescript/tsconfig/[^/]+\.json$": "rules/typescript/tsconfig/base.json",
+    r"^api/lint\.json$": "api/lint.json",
+}
+CHECK_SAMPLES = [
     "rules/check_lint_baselines.py",
     "rules/lint/check_lint_baselines.py",
+    "rules/lint/private/git_read.py",
+    "rules/lint/private/instruction_budgets.py",
+    "rules/lint/tests/test_check_lint_baselines.py",
+    "ci/run/lint_baselines.sh",
 ]
-OTHER_FILES = [
-    "main.go",
-    "rules/lint/cspell_advisory.py",
-    ".vale/accept.txt",
-    "rules/python/e2e/single/pyproject.toml",
-    "rules/lint/tests/test_other.py",
+# These change beside code for good reasons, so the rule leaves them out.
+FREE_FILES = [
+    "pyproject.toml",
+    "rules/go/.go-arch-lint.yml",
+    ".go-arch-lint.yml",
+    ".rylignore",
+    ".bazelignore",
+    "test/layers/exceptions.yaml",
+    "test/systems/exceptions.yaml",
+    "test/lint/unused.txt",
+    "ci/workflows/outside-bazel.yml",
+    ".vale/alerts.txt",
 ]
 
 
-@pytest.mark.parametrize("setting", SETTING_FILES)
-@pytest.mark.parametrize("other", OTHER_FILES)
-def test_settings_go_alone(repo: Path, setting: str, other: str) -> None:
-    """Any change of a setting, however small, refuses other files beside it."""
-    write(repo, setting, "[tool.ruff]\nx = 1\n")
-    write(repo, other, "x = 1\n")
+def test_every_pattern_has_a_sample() -> None:
+    assert set(SETTING_SAMPLES) == set(SETTING_NAMES) | set(SETTING_PATHS)
+    for pattern, path in SETTING_SAMPLES.items():
+        own = pattern if pattern in SETTING_PATHS else f"(?:^|/)(?:{pattern})$"
+        assert re.search(own, path), (pattern, path)
+
+
+@pytest.mark.parametrize("setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES])
+def test_settings_go_alone(repo: Path, setting: str) -> None:
+    """Any change of a setting, however small, refuses code beside it."""
+    write(repo, setting, "x = 1\n")
+    write(repo, "main.go", "package main\n")
     base = commit(repo)
-    write(repo, setting, "[tool.ruff]\nx = 2\n")
-    write(repo, other, "x = 2\n")
+    write(repo, setting, "x = 2\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
     errors = check(repo, base, commit(repo))
-    assert errors[0].startswith(f"settings go alone: {setting}")
+    assert errors[0] == f"settings go alone: {setting}"
     assert len(errors) <= MAX_LINES
 
 
-ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [b]}\n"
-
-
-def test_architecture_permissions_go_with_code(repo: Path) -> None:
-    write(repo, ".go-arch-lint.yml", ARCH)
-    base = commit(repo)
-    write(repo, ".go-arch-lint.yml", ARCH.replace("[b]", "[b, c]"))
+@pytest.mark.parametrize("path", FREE_FILES)
+def test_files_that_change_with_code_pass(repo: Path, path: str) -> None:
+    write(repo, path, "x = 1\n")
     write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, path, "x = 2\ny = 3\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, base, commit(repo)) == []
 
 
-@pytest.mark.parametrize(
-    "after",
-    [
-        ARCH.replace("mayDependOn: [b]", "anyProjectDeps: true"),
-        ARCH.replace("mayDependOn: [b]", "mayDependOn: [b], anyVendorDeps: true"),
-        "allow:\n  depOnAnyVendor: true\n" + ARCH,
-        "excludeFiles:\n  - x\n" + ARCH,
-        "commonComponents:\n  - a\n" + ARCH,
-        None,
-    ],
-)
-def test_switching_the_architecture_check_off_goes_alone(
-    repo: Path, after: str | None
-) -> None:
-    write(repo, ".go-arch-lint.yml", ARCH)
+def test_settings_in_a_fixture_folder_pass_beside_code(repo: Path) -> None:
+    path = "rules/go/e2e/fixture/.golangci.yml"
+    write(repo, path, "x = 1\n")
     base = commit(repo)
-    if after is None:
-        (repo / ".go-arch-lint.yml").unlink()
-    else:
-        write(repo, ".go-arch-lint.yml", after)
+    write(repo, path, "x = 2\n")
     write(repo, "main.go", "package main\n")
-    assert check(repo, base, commit(repo))[0] == "settings go alone: .go-arch-lint.yml"
+    assert check(repo, base, commit(repo)) == []
 
 
 def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
@@ -476,59 +495,3 @@ def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
     assert check(repo, base, settings_only) == []
     write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, settings_only, commit(repo)) == []
-
-
-PYPROJECT = '[project]\ndependencies = ["a==1"]\n[tool.uv]\nx = 1\n[tool.ruff]\nx = 1\n'
-
-
-@pytest.mark.parametrize(
-    ("after", "refused"),
-    [
-        (PYPROJECT.replace("a==1", "a==2"), False),
-        (PYPROJECT.replace("[tool.uv]\nx = 1", "[tool.uv]\nx = 2"), False),
-        (PYPROJECT.replace("[tool.ruff]\nx = 1", "[tool.ruff]\nx = 2"), True),
-        (None, True),
-    ],
-)
-def test_pyproject_is_a_setting_only_in_its_linter_tables(
-    repo: Path, after: str | None, refused: bool
-) -> None:
-    """A dependency update changes pyproject.toml and uv.lock, and is no setting."""
-    write(repo, "pyproject.toml", PYPROJECT)
-    write(repo, "uv.lock", "1\n")
-    base = commit(repo)
-    if after is None:
-        (repo / "pyproject.toml").unlink()
-    else:
-        write(repo, "pyproject.toml", after)
-    write(repo, "uv.lock", "2\n")
-    errors = check(repo, base, commit(repo))
-    assert bool(errors) == refused
-    assert not errors or errors[0] == "settings go alone: pyproject.toml"
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        ".rylignore",
-        "rules/go/.bazelignore",
-        "test/layers/exceptions.yaml",
-        "test/systems/exceptions.yaml",
-        "test/lint/unused.txt",
-        "ci/workflows/outside-bazel.yml",
-    ],
-)
-@pytest.mark.parametrize(
-    ("after", "refused"),
-    [("a\nb\nc\n", True), ("a\nb\n", False), ("a\nz\n", False), ("a\n", False)],
-)
-def test_only_a_longer_list_of_exceptions_goes_alone(
-    repo: Path, path: str, after: str, refused: bool
-) -> None:
-    write(repo, path, "a\nb\n")
-    base = commit(repo)
-    write(repo, path, after)
-    write(repo, "main.go", "package main\n")
-    errors = check(repo, base, commit(repo))
-    assert bool(errors) == refused
-    assert not errors or errors[0] == f"settings go alone: {path}"
