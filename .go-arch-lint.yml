@@ -371,7 +371,7 @@ deps:
   af_kb_generate_id:
     mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain_typeid, s_testkit]
     canUse: [cobra, rapid]
-  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kb, domain_kbquery], canUse: [cobra]}
+  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kbquery], canUse: [cobra]}
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
