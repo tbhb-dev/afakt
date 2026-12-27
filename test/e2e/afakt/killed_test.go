@@ -49,7 +49,7 @@ func TestKilledFirstStart(t *testing.T) {
 		if number < kills {
 			<-time.After(migrating * time.Duration(number) / migrationKills)
 		} else {
-			server.awaitTransaction()
+			server.awaitTransaction(t)
 		}
 
 		server.kill()
@@ -170,10 +170,16 @@ func (s serverRun) awaitDatabase(t *testing.T) {
 }
 
 // awaitTransaction returns once a transaction runs, or once the server listens.
-func (s serverRun) awaitTransaction() {
+func (s serverRun) awaitTransaction(t *testing.T) {
+	t.Helper()
+
 	for !exists(s.journal()) {
 		select {
-		case <-s.ready:
+		case err := <-s.ready:
+			if err != nil {
+				t.Fatalf("the server ended before a transaction: %v", err)
+			}
+
 			return
 		case <-time.After(look):
 		}
