@@ -33,15 +33,6 @@ af kb check --root . --plain
 stdout '^0 errors and 0 advice on 0 pages. Checked 2 pages.$'
 ! stderr .
 
-# A file that nobody can read fails the check, also if another page is named.
-[locks] chmod 000 docs/src/requirements/team/item.yaml
-[locks] ! af kb check --root . --plain
-[locks] ! stdout .
-[locks] stderr '^error: failure: check pages: read pages: read "docs/src/requirements/team/item\.yaml": .*permission denied$'
-[locks] ! af kb check --root . --json docs/src/content/docs/page.md
-[locks] ! stdout .
-[locks] chmod 644 docs/src/requirements/team/item.yaml
-
 # A wrong value and a missing section have the same place in both formats.
 cp fault.txt docs/src/content/docs/fault.md
 ! af kb check --root . --plain
@@ -133,8 +124,23 @@ cd ../..
 ! af kb check --json content/docs/page.md
 stdout '"errors":1'
 
-# Retired and unknown rule citations, including inside rule YAML text.
 cd ../..
+
+# A file that nobody can read fails the check, and hides no other mistake. Here,
+# the page is still in Git's index, but its folder has become a file.
+mkdir docs/src/content/docs/folder
+cp clean.txt docs/src/content/docs/folder/lost.md
+exec git add docs/src/content/docs/folder
+rm docs/src/content/docs/folder
+cp clean.txt docs/src/content/docs/folder
+[!windows] ! af kb check --plain
+[!windows] stdout '^  1:1 error page\.unreadable: read "docs/src/content/docs/folder/lost\.md": '
+[!windows] stdout '^  4:10 error link\.broken:'
+[!windows] stdout 'Checked 2 pages\.$'
+exec git rm -q --cached docs/src/content/docs/folder/lost.md
+rm docs/src/content/docs/folder
+
+# Retired and unknown rule citations, including inside rule YAML text.
 mkdir docs/src/rules
 cp clean.txt docs/src/content/docs/page.md
 cp topic-mixed.txt docs/src/rules/topic.yaml

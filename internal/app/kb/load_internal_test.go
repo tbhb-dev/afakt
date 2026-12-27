@@ -46,7 +46,7 @@ func (v memoryView) Read(_ context.Context, names []string) (kb.Files, error) {
 	return kb.Files{Data: files}, nil
 }
 
-// One file that can't be read stops the command, because the error names it.
+// A page that nobody can read doesn't hide the others.
 func TestLoadFiles(t *testing.T) {
 	t.Parallel()
 
@@ -79,9 +79,10 @@ func TestLoadFiles(t *testing.T) {
 
 	view.locked = docs + "b.md"
 
-	_, err = reader(nil).load(t.Context(), view, "", noSchema)
-	if !errors.Is(err, fs.ErrPermission) {
-		t.Errorf("unreadable file: got %v", err)
+	got, err = reader(nil).load(t.Context(), view, "", noSchema)
+	if pages := got.corpus.Pages; err != nil ||
+		pages[0].Unreadable+pages[1].Unreadable != fs.ErrPermission.Error() {
+		t.Errorf("unreadable page: got %+v, %v", got.corpus.Pages, err)
 	}
 }
 

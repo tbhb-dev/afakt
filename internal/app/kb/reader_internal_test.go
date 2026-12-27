@@ -81,6 +81,36 @@ func TestCancelledDuringCheck(t *testing.T) {
 	}
 }
 
+// interrupted cancels a command that starts to parse.
+type interrupted struct{ cancel context.CancelFunc }
+
+//nolint:ireturn // The fake returns the interface that the reader asks for.
+func (i interrupted) NewParser() Parser {
+	i.cancel()
+
+	return jsonParsers{}
+}
+
+// Without texts.json, nothing else is left to read after the pages.
+func TestCancelledDuringParse(t *testing.T) {
+	t.Parallel()
+
+	files := withSchemas(map[string]string{source: "{}"})
+	sources := onDisk(files)
+	sources.views[kb.ViewSpec{Root: "/", Commit: headCommit, Kind: kb.CommitView}] = files
+
+	ctx, cancel := context.WithCancel(t.Context())
+	_, query := NewReader(sources, interrupted{cancel}, textSchemas{fits}).Query(ctx, "", "", nil)
+
+	ctx, cancel = context.WithCancel(t.Context())
+	_, assemble := NewReader(sources, interrupted{cancel}, textSchemas{fits}).
+		Assemble(ctx, "", "HEAD", nil, nil)
+
+	if !errors.Is(query, context.Canceled) || !errors.Is(assemble, context.Canceled) {
+		t.Errorf("query: got %v, assemble: got %v", query, assemble)
+	}
+}
+
 func TestWithoutPages(t *testing.T) {
 	t.Parallel()
 

@@ -112,7 +112,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
   The check reads rule IDs in inline code and in fragments of local links to Rules YAML files or rule topic pages, including their Markdown copies. In Rules text it also reads links to rule IDs in the same topic. It checks Markdown and `.mdx` bodies, titles and descriptions, and prose in Rules records. It doesn't check requirements, needs, constraints, or systems for citations. For inline code, if no rule file has the topic of an ID, it counts the ID as a citation only when its number starts with `0`. It skips ordinary text, path names in inline code, code blocks, raw HTML, hidden markup, declarations, retirement lists, and source comments. A syntax error in a rule file makes link citations of its rules fail, and inline code citations whose number starts with `0` or whose topic another readable rule file defines. Correct the rule file first.
 
 `page.unreadable`
-: The page has no frontmatter or invalid frontmatter, or a record isn't a YAML mapping. Add or correct the frontmatter.
+: `af` can't read the file, or the page has no frontmatter or invalid frontmatter, or a record isn't a YAML mapping. Make the file readable, or add or correct the frontmatter.
 
 `section.missing`
 : The page lacks a section that its type needs. The finding says where the section belongs. Add it there.

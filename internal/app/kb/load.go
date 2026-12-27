@@ -54,7 +54,8 @@ func (r *Reader) openDisk(ctx context.Context, root, tree string) (View, error) 
 
 // load reads every page and record of a view. It lists the files under a folder,
 // or all of them without one. Pages can name any file of the repository, so
-// whoever calls HasFile needs all of them.
+// whoever calls HasFile needs all of them. Without a page, it returns the files
+// with errNoPages.
 func (r *Reader) load(
 	ctx context.Context, view View, folder string, needsSchema func(page string) bool,
 ) (loaded, error) {
@@ -78,14 +79,10 @@ func (r *Reader) load(
 		return !kb.IsCandidate(name)
 	})
 	if len(names) == 0 {
-		return none, errNoPages
+		return loaded{corpus: corpus, rules: nil, relations: nil, failures: nil}, errNoPages
 	}
 
-	// One call for all of them, because each call for a commit starts Git.
-	files, err := view.Read(ctx, names)
-	if err != nil {
-		return none, fmt.Errorf("read pages: %w", err)
-	}
+	files, unread := readPages(ctx, view, names)
 
 	set, err := kblint.NewSet(rules.All()...)
 	if err != nil {
@@ -101,7 +98,34 @@ func (r *Reader) load(
 
 	err = r.parse(&result, names, files, schemas, needsSchema)
 
-	return result, err
+	for index, name := range names {
+		if unread[name] != nil {
+			result.corpus.Pages[index].Unreadable = unread[name].Error()
+		}
+	}
+
+	// Parsing takes no context, so report an interruption during it here.
+	return result, errors.Join(err, ctx.Err())
+}
+
+// readPages reads all pages in one call, because each call for a commit starts
+// Git. After an error it reads each one alone, so that a bad file can't hide the
+// others.
+func readPages(ctx context.Context, view View, names []string) (kb.Files, map[string]error) {
+	files, err := view.Read(ctx, names)
+	if err == nil {
+		return files, nil
+	}
+
+	files.Data = make(map[string][]byte)
+	unread := make(map[string]error)
+
+	for _, name := range names {
+		one, err := view.Read(ctx, []string{name})
+		files.Data[name], unread[name] = one.Data[name], err
+	}
+
+	return files, unread
 }
 
 // parse adds the pages, and checks the ones that need it against the schemas.
@@ -111,7 +135,7 @@ func (r *Reader) parse(
 ) error {
 	into.corpus.Pages = make([]*kb.Page, len(names))
 	into.failures = make([][]kblint.Failure, len(names))
-	workers := min(runtime.GOMAXPROCS(0), maxWorkers)
+	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(names))
 	errs := make([]error, workers)
 
 	var group sync.WaitGroup

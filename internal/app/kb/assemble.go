@@ -42,8 +42,9 @@ func (r *Reader) Assemble(
 		return kbquery.Context{}, fmt.Errorf("open repository commit: %w", err)
 	}
 
+	// A commit from before the knowledge base has no pages, and so covers nothing.
 	then, err := r.load(ctx, view, "", noSchema)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoPages) {
 		return kbquery.Context{}, err
 	}
 
