@@ -381,7 +381,6 @@ def test_draft_and_instruction_budget_kept(
 SETTING_FILES = [
     ".golangci.yml",
     "rules/go/.golangci.yml",
-    ".go-arch-lint.yml",
     "nogo_config.json",
     ".vale.ini",
     ".vale/afakt/Acronyms.yml",
@@ -412,6 +411,14 @@ def test_settings_go_alone(repo: Path, setting: str, other: str) -> None:
     errors = check(repo, base, commit(repo))
     assert errors[0].startswith(f"settings go alone: {setting}")
     assert len(errors) <= MAX_LINES
+
+
+def test_architecture_permissions_go_with_code(repo: Path) -> None:
+    write(repo, ".go-arch-lint.yml", "a: 1\n")
+    base = commit(repo)
+    write(repo, ".go-arch-lint.yml", "a: 2\n")
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []
 
 
 def test_settings_alone_and_code_alone_pass(repo: Path) -> None:

@@ -655,9 +655,10 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
-# The files that set what a linter or this check judges.
+# The files that set what a linter or this check judges. .go-arch-lint.yml isn't one:
+# a new import needs a new permission there, so it changes beside code.
 SETTINGS = re.compile(
-    r"(?:^|/)(?:\.golangci[\w.-]*\.ya?ml|\.go-arch-lint\.yml|nogo_config\.json|\.vale\.ini"
+    r"(?:^|/)(?:\.golangci[\w.-]*\.ya?ml|nogo_config\.json|\.vale\.ini"
     r"|\.?ruff\.toml|\.?rumdl\.toml|\.ryl\.toml|tombi\.toml|pyproject\.toml|\.cspell\.jsonc"
     r"|\.gitleaks\.toml|\.editorconfig-checker\.json|zizmor\.yml|actionlint\.yaml"
     r"|agent-instruction-budgets\.toml)$|(?:^|/)\.vale/.+\.ya?ml$|^rules/lint/gitleaks/[^/]+\.toml$"
