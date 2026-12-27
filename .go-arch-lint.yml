@@ -269,6 +269,7 @@ components:
   boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
   boot_afaktup: {in: internal/bootstrap/afaktup}
+  boot_releasesigner: {in: internal/bootstrap/releasesigner}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
@@ -336,7 +337,7 @@ deps:
       - release_list_renew
       - cmdutil
       - domain_release
-      - out_releaselist
+      - boot_releasesigner
       - release_list
   release_list_root:
     mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
@@ -353,7 +354,7 @@ deps:
       - release_root_create
       - release_root_renew
       - cmdutil
-      - out_releaselist
+      - boot_releasesigner
       - release_root
     canUse: [tuf]
   release_root_root:
@@ -752,6 +753,7 @@ deps:
                   in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
                   out_serverfiles]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
+  boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
