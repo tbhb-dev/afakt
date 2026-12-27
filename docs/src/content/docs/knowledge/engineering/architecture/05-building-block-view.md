@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:62a5b28813a5f903
     at: "2026-12-24T02:47:06Z"
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-27"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -135,15 +135,46 @@ The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API ca
 
 ## Packages (level 3)
 
-| Layer | Packages | Contents |
-| --- | --- | --- |
-| Domain | `internal/domain/*` | Entities, values, errors, and pure rules, with dependencies on nothing outside the layer. `internal/domain/port` still has interfaces, which move [beside their callers](08-crosscutting-concepts.md#interfaces-and-adapters) (planned). |
-| Application | `internal/app/*` | Use cases such as intake, dispatch, runner, session, workspace, the gateways, and alarms, and the interfaces to the outside that they call. |
-| Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Activities are the one part that calls the app layer. |
-| Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, connection endpoints, and webhook receiver. |
-| Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, network access, the portable VM provider, Git, the forge, and native harness tools. Adapters call driver interfaces for host-specific behavior. |
-| Drivers | `internal/driver`, `internal/driver/{macos,linux,windows}` | The shared interfaces and their host implementations for hypervisors, keychains, service managers, directories, and processes. Drivers never import adapters. Each hypervisor has a package below the host driver, such as `linux/cloudhypervisor`. See [Driver layer](https://github.com/tbhb-dev/afakt/issues/899). |
-| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{afaktup,server,worker,workload}` | Each program has its own composition root and a folder in `cmd/`: `afakt`, `afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-workload-proxy`, `afakt-watchdog`, `afakt-observer`, `afaktup`, and `af`. The guest's programs, such as `afakt-launch`, have folders there too. See [Program layout](https://github.com/tbhb-dev/afakt/issues/969). |
-| Guest | `internal/guest/*` | The guest agent and launcher, linked with a small allowed set of packages. |
+afakt's code follows ports and adapters, also called hexagonal architecture. Decisions are in the middle, in packages that don't import anything from the outside. Around them, adapters talk to databases, sockets, and other programs. For each program, one package connects the two.
 
-CI enforces the dependency direction with `go-arch-lint` and `depguard`. In `.go-arch-lint.yml`, each package is a component of its own, with a list of the packages that it may import. Every adapter of an interface must pass the same contract suite.
+| Layer | Packages | What belongs there | Example |
+| --- | --- | --- | --- |
+| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. `internal/domain/port` still has interfaces, which move [beside their callers](08-crosscutting-concepts.md#interfaces-and-adapters) (planned). | `domain/network` says whether a connection goes to the model proxy. |
+| Application | `internal/app/*` | Use cases. They decide on the order of the steps and on what a failure means, and declare the interfaces to the outside that they call. | `app/watchdog` decides when to restart a server that hangs. |
+| Workflows | `internal/workflow`, `internal/workflow/activities` | Temporal workflows and activities. Only activities call the app layer. | `workflow` starts an agent launch on a worker's queue. |
+| Inbound adapters | `internal/adapter/inbound/*` | Whatever accepts calls from outside and turns them into calls of a use case. | `inbound/httpapi` serves the API. |
+| Outbound adapters | `internal/adapter/outbound/*` | Whatever a use case reaches outside, such as a store, a vendor's service, Git, or a file of afakt. An adapter also translates the errors of its other side. | `outbound/egress` dials public addresses. |
+| Supervisor adapters | `internal/adapter/control`, `internal/adapter/supervisor` | Both ends of the control socket, and the session with the guest. They're neither inbound nor outbound, because the worker, `afakt`, and the supervisor share them. | `adapter/control` checks the key of a request. |
+| Drivers | `internal/driver/<concern>`, `internal/driver/<concern>/host`, `internal/driver/{linux,macos,windows}` | A contract for a resource of the operating system, the picker that chooses the driver at build time, and the code for each system. This includes owners, modes, and signals that only one system has. Drivers never import adapters. | `driver/folders` finds the user's folders. |
+| Settings | `internal/config` | Reads and checks settings, and says what they mean, such as whether the model socket is on. | `config` refuses a public address for the API. |
+| Shared libraries | `internal/support/*` | Mechanics that would work the same in any other program. | `support/atomicfile` replaces a file in one step. |
+| Commands | `internal/cmd/<binary>`, `internal/cmdutil` | One package for each command, which turns flags into a request and a result into text. The entry package `internal/cmd/<binary>/<binary>` reads the arguments, the environment, and the streams, and passes them on. | `cmd/af/pr/size` is `af pr size`. |
+| Composition roots | `internal/bootstrap/*` | Builds the parts of a program, connects, starts, and stops them. See [Composition roots](#composition-roots). | `bootstrap/watchdog` builds one check. |
+| Guest | `internal/guest/*` | Guest agent and launcher, linked with a small allowed set of packages. | `guest/launch` applies Landlock. |
+
+### A place for new code
+
+Take the first line that fits:
+
+1. It works on one operating system only: a driver.
+2. More than one package needs it, and it would make sense in a program that has nothing to do with afakt: a shared library.
+3. Something outside the program is on its other side: an adapter.
+4. A setting gets its meaning there: `config`.
+5. It decides something without calling the outside: a rule of the domain.
+6. It decides something and also calls the outside: a use case.
+
+If the code only connects such parts, it's composition.
+
+### Composition roots
+
+Only a composition root says which adapter each interface gets. First it builds the parts and connects them. Then it starts them, waits, and stops them in order. The code between the parts always has another home, even if it's one line. For example, a check whether a socket belongs to the right user is a driver's work, and the choice to retry is a use case's.
+
+That holds for small programs too. The entry package only passes on values, and doesn't pick an adapter or a driver. When programs run the same parts, they can share a composition root, as `afakt` and the worker do with `bootstrap/localworkload`.
+
+A composition root is one file and one test, and the test only shows that the program starts, answers, refuses a wrong start, and stops. It doesn't declare interfaces or methods, because either would be behavior of its own. To replace a part, a test passes in another value, such as an address, a folder, or its own version of the use case's interface.
+
+`main` isn't there yet. `test/layers/exceptions.yaml` lists what still has to move, and the list only gets shorter.
+
+### What CI checks
+
+CI enforces the dependency direction with `go-arch-lint` and `depguard`. In `.go-arch-lint.yml`, each package is a component of its own, with a list of the packages that it may import. `//test/layers:layers_test` refuses anything but composition in a composition root, and `//test/systems:systems_test` refuses code for one operating system outside the drivers. The first test misses a decision in a plain function that imports nothing on its list. Reviewers have to look for those. Every adapter of an interface must pass the same contract suite. The [Go boundaries standard](../../../../../rules/engineering/go/boundaries.yaml) has the rules.

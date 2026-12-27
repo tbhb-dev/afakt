@@ -42,6 +42,7 @@ components:
   workload_e2e: {in: test/e2e/workload}
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
+  layers_test: {in: test/layers}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
@@ -383,6 +384,7 @@ deps:
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [driver_process_host, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
+  layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   bundle_e2e:
     mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]

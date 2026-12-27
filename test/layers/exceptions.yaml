@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# What broke a rule of layers_test.go before that test. The list only gets shorter:
+# whoever fixes an entry deletes it here, and nobody adds one.
+---
+- reason: A test passes in its own HTTP transport.
+  files:
+    internal/bootstrap/afaktup/afaktup.go: [imports net/http]
+- reason: These tests are about app/kb and its adapters, and move beside them.
+  files:
+    internal/bootstrap/kb/assemble_test.go: [is one file too many]
+    internal/bootstrap/kb/bench_test.go: [is one file too many]
+    internal/bootstrap/kb/changed_test.go: [is one file too many]
+    internal/bootstrap/kb/examples_test.go: [is one file too many]
+    internal/bootstrap/kb/load_test.go: [is one file too many]
+    internal/bootstrap/kb/query_test.go: [is one file too many]
+    internal/bootstrap/kb/schema_test.go: [is one file too many]
+- reason: Its use cases and adapters still have to move out.
+  files:
+    internal/bootstrap/localworkload/doc.go: [is one file too many]
+    internal/bootstrap/localworkload/exec_test.go: [is one file too many]
+    internal/bootstrap/localworkload/local.go: [
+      has the method Create, has the method Delete, has the method Enter, has the method Exec, has the method Exited,
+      has the method Launch, has the method List, has the method Run, has the method RunMain, has the method Shell,
+      has the method View, has the method createWithRepository, has the method fetch, has the method pull,
+      imports crypto/rand, imports golang.org/x/term, imports internal/support/faults, imports io/fs, imports net,
+      imports net/http, imports oras.land/oras-go/v2/errdef, imports os, imports os/signal, imports syscall,
+      is one file too many]
+    internal/bootstrap/localworkload/local_other.go: [
+      has the method Create, has the method Delete, has the method Exec, has the method List, has the method Run,
+      has the method RunMain, has the method Shell, has the method View, imports internal/support/faults, imports os,
+      is one file too many]
+    internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
+    internal/bootstrap/localworkload/local_test.go: [is one file too many]
+    internal/bootstrap/localworkload/repository_test.go: [is one file too many]
+    internal/bootstrap/localworkload/shell_test.go: [is one file too many]
+    internal/bootstrap/localworkload/space.go: [imports internal/support/faults, is one file too many]
+    internal/bootstrap/localworkload/space_test.go: [is one file too many]
+- reason: Gateway, sign-ins, sockets and files still have to move to their layers.
+  files:
+    internal/bootstrap/server/agy_internal_test.go: [is one file too many]
+    internal/bootstrap/server/agysignin_internal_test.go: [is one file too many]
+    internal/bootstrap/server/codex_internal_test.go: [is one file too many]
+    internal/bootstrap/server/doc.go: [is one file too many]
+    internal/bootstrap/server/folders.go: [imports io/fs, imports os, is one file too many]
+    internal/bootstrap/server/handover_internal_test.go: [is one file too many]
+    internal/bootstrap/server/harness_internal_test.go: [is one file too many]
+    internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
+    internal/bootstrap/server/listeners.go: [has the method listen, imports net, imports net/http, is one file too many]
+    internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
+    internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
+    internal/bootstrap/server/models.go: [
+      has the method Serve, imports crypto/x509, imports internal/support/faults, imports net, imports net/http,
+      imports os, is one file too many]
+    internal/bootstrap/server/models_internal_test.go: [is one file too many]
+    internal/bootstrap/server/run.go: [
+      imports crypto/x509, imports net, imports net/http, imports os, imports os/signal, imports syscall,
+      is one file too many]
+    internal/bootstrap/server/run_internal_test.go: [is one file too many]
+    internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
+    internal/bootstrap/server/secrets.go: [
+      has the method Held, has the method Release, imports os, is one file too many]
+    internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
+    internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
+    internal/bootstrap/server/socket_unix.go: [
+      imports io/fs, imports net, imports os, imports syscall, is one file too many]
+    internal/bootstrap/server/socket_unix_internal_test.go: [is one file too many]
+    internal/bootstrap/server/socket_windows.go: [imports net, is one file too many]
+    internal/bootstrap/server/store.go: [imports os, is one file too many]
+    internal/bootstrap/server/store_internal_test.go: [is one file too many]
+    internal/bootstrap/server/temporal.go: [imports go.temporal.io/sdk/client, imports os, is one file too many]
+    internal/bootstrap/server/temporal_internal_test.go: [is one file too many]
+- reason: Temporal's worker still has to become an inbound adapter.
+  files:
+    internal/bootstrap/worker/boottest/agent_test.go: [imports internal/bootstrap/worker, is one file too many]
+    internal/bootstrap/worker/boottest/retention_test.go: [is one file too many]
+    internal/bootstrap/worker/boottest/vz_darwin_test.go: [is one file too many]
+    internal/bootstrap/worker/doc.go: [is one file too many]
+    internal/bootstrap/worker/run.go: [
+      declares the interface agentWorker, has the method MarkSlotUsed, has the method MaxSlots,
+      has the method ReleaseSlot, has the method ReserveSlot, has the method TryReserveSlot, has the method failSlot,
+      imports go.temporal.io/sdk/client, imports go.temporal.io/sdk/worker, is one file too many]
+    internal/bootstrap/worker/run_test.go: [is one file too many]
+- reason: The way to the model proxy still has to move to its adapter.
+  files:
+    internal/bootstrap/workload/dial.go: [has the method Dial, is one file too many]
+    internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
+    internal/bootstrap/workload/doc.go: [is one file too many]
+    internal/bootstrap/workload/models.go: [
+      has the method connect, has the method dial, has the method proxy, imports internal/support/faults,
+      imports internal/support/process, imports net, imports os, is one file too many]
+    internal/bootstrap/workload/models_internal_test.go: [is one file too many]
+    internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
+- reason: The tests of the guest session borrow the supervisor's wiring.
+  files:
+    internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
+- reason: The command tree still builds its reader itself.
+  files:
+    internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]
