@@ -15,8 +15,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // emptySchema creates a schema, which stands for a database, and returns a
@@ -177,7 +177,7 @@ func TestMigrationLockTimeout(t *testing.T) {
 }
 
 //nolint:ireturn // The contract takes the port.
-func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
+func lockServer(ctx context.Context, path string) (app.Lock, error) {
 	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
 }
 
