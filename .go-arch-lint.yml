@@ -434,7 +434,7 @@ deps:
   app_secrets:
     mayDependOn: [domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
-  app_supervisor: {mayDependOn: [domain_network], canUse: [rapid]}
+  app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
   app_workload: {mayDependOn: [domain_agentrun, domain_port, domain_workload, app_workload, s_faults], canUse: [rapid]}
@@ -604,7 +604,7 @@ deps:
     canUse: [rapid]
   out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink:
-    mayDependOn: [out_llmlink, domain_llm, drv_files, drv_files_host, s_faults]
+    mayDependOn: [out_llmlink, domain_llm, driver_sockets, driver_sockets_host, drv_files, drv_files_host, s_faults]
     canUse: [rapid]  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
@@ -796,9 +796,8 @@ deps:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
-    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_files,
-                  drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
-                  supervisor, driver_sockets, driver_sockets_host, s_faults]
+    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_hypervisor,
+                  drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,

@@ -13,6 +13,8 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/network"
@@ -69,7 +71,9 @@ func TestDialPlaces(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		log := slog.New(slog.DiscardHandler)
-		proxy, _, err := newModelProxy(log, "workload-1", "claude-code:try", "/none/link.sock")
+		proxy, _, err := llmproxy.Open(
+			llmlink.NewLocal(log, "/none/link.sock", "workload-1", "claude-code:try"),
+		)
 		requireOK(t, err)
 
 		go proxy.Run(t.Context())
