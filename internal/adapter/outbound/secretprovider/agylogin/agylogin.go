@@ -72,18 +72,18 @@ func (p *Provider) Refresh(
 
 	old, err := secret.ParseAgySignIn(raw)
 	if err != nil {
-		return none, failure(port.SecretValueInvalid, "the saved agy sign-in can't be read")
+		return none, failure(secret.ValueInvalid, "the saved agy sign-in can't be read")
 	}
 
 	// Before the file exists, so that the run for the version has no sign-in.
 	tool, err := p.agy.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
+		return none, err //nolint:wrapcheck // Already a secret.Error with its final code.
 	}
 
 	err = writeSignIn(filepath.Join(home, signInFile), raw)
 	if err != nil {
-		return none, failure(port.SecretToolFailed, "could not write agy's sign-in")
+		return none, failure(secret.ToolFailed, "could not write agy's sign-in")
 	}
 
 	run := ctx
@@ -125,7 +125,7 @@ func writeSignIn(path string, value []byte) error {
 func renewed(old secret.AgySignIn, path string) (port.SecretResult, error) {
 	data, expiry, ok := readRenewed(path, old)
 	if !ok {
-		return port.SecretResult{}, failure(port.SecretToolFailed, "agy didn't renew the sign-in")
+		return port.SecretResult{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
 	}
 
 	defer clear(data)
@@ -165,8 +165,8 @@ func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 	return data, next.Expiry, true
 }
 
-func failure(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail}
+func failure(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }
 
 // Clean keeps the bytes of the whole file, without space at either end.
@@ -180,7 +180,7 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 
 	_, err := secret.ParseAgySignIn(trimmed)
 	if err != nil {
-		return result, failure(port.SecretValueInvalid, "afakt can't use this agy sign-in: "+
+		return result, failure(secret.ValueInvalid, "afakt can't use this agy sign-in: "+
 			"sign in again with the command in afakt-llm-profile-create(1), and give all of "+
 			"the file antigravity-oauth-token-unified, unchanged")
 	}
@@ -194,8 +194,8 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 func (*Provider) Check(
 	context.Context, string, port.SecretValue,
 ) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, &port.SecretError{
-		Code:   port.SecretCheckFailed,
+	return port.SecretAccount{Name: "", Expires: time.Time{}}, &secret.Error{
+		Code:   secret.CheckFailed,
 		Detail: "afakt can't check an agy sign-in yet",
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
@@ -65,7 +65,7 @@ func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 
 	detail := fmt.Sprintf("%s not found in %s", v.Name, strings.Join(v.Folders, ", "))
 
-	return Tool{path: ""}, failure(ctx, port.SecretToolMissing, detail)
+	return Tool{path: ""}, failure(ctx, secret.ToolMissing, detail)
 }
 
 // check returns the tool at path, or why afakt doesn't use it.
@@ -86,7 +86,7 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 
 	switch {
 	case status != 0 || answer == "":
-		return Tool{path: ""}, failure(ctx, port.SecretToolFailed, v.Name+" didn't say its version")
+		return Tool{path: ""}, failure(ctx, secret.ToolFailed, v.Name+" didn't say its version")
 	case !v.accepts(answer):
 		return Tool{path: ""}, v.untested(ctx)
 	}
@@ -106,7 +106,7 @@ func (v Vendor) trusted(ctx context.Context, path string) bool {
 }
 
 func (v Vendor) untested(ctx context.Context) error {
-	return failure(ctx, port.SecretToolUntested,
+	return failure(ctx, secret.ToolUntested,
 		fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before))
 }
 

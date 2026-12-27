@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -134,9 +135,9 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 
 func okResult(want string, wantExp time.Time, res port.SecretResult, err error) bool {
 	if want == "" {
-		failed, ok := errors.AsType[*port.SecretError](err)
+		failed, ok := errors.AsType[*secret.Error](err)
 
-		return ok && failed.Code == port.SecretToolFailed &&
+		return ok && failed.Code == secret.ToolFailed &&
 			!strings.Contains(err.Error(), marker) &&
 			string(res.Value.Reveal()) == "" && res.AccessExpires.IsZero()
 	}

@@ -33,6 +33,7 @@ go_test(
     deps = [
         ":codexlogin",
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//vendor/pgregory.net/rapid",
     ],
 )
