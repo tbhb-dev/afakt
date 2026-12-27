@@ -13,6 +13,7 @@ go_library(
         "commands.go",
         "firstboot.go",
         "guest.go",
+        "modelaccess.go",
         "modellog.go",
         "port.go",
         "save.go",
@@ -23,6 +24,9 @@ go_library(
         "//api/guest/v1",
         "//internal/adapter/control",
         "//internal/adapter/inbound/guestconn",
+        "//internal/domain/llmprofile",
+        "//internal/domain/network",
+        "//internal/domain/port",
         "//internal/support/guestconn",
         "//internal/support/wire",
     ],
@@ -32,6 +36,7 @@ go_test(
     name = "supervisor_test",
     srcs = [
         "firstboot_test.go",
+        "modelaccess_test.go",
         "modellog_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
@@ -40,5 +45,9 @@ go_test(
         "-rapid.nofailfile",
     ],
     embed = [":supervisor"],
-    deps = ["//vendor/pgregory.net/rapid"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/domain/llmprofile",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

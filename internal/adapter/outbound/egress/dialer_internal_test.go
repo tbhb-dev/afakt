@@ -54,10 +54,10 @@ func answer(addrs string) lookup {
 }
 
 // offline returns a Dialer whose attempts only record their address.
-func offline(resolver lookup, model ModelDial) (*Dialer, *[]netip.AddrPort) {
-	dialer := New(Config{NewPolicy(noNetworks), model, resolver, 0})
+func offline(resolver lookup) (*Dialer, *[]netip.AddrPort) {
+	dialer := New(Config{NewPolicy(noNetworks), resolver, 0})
 	attempts := new([]netip.AddrPort)
-	dialer.connect = func(_ context.Context, addr netip.AddrPort) (Conn, error) {
+	dialer.connect = func(_ context.Context, addr netip.AddrPort) (*net.TCPConn, error) {
 		*attempts = append(*attempts, addr)
 
 		return &net.TCPConn{}, nil
@@ -70,7 +70,7 @@ func offline(resolver lookup, model ModelDial) (*Dialer, *[]netip.AddrPort) {
 func refuse(t *testing.T, resolver lookup, name string, port uint16, want error) {
 	t.Helper()
 
-	dialer, attempts := offline(resolver, nil)
+	dialer, attempts := offline(resolver)
 
 	conn, err := dialer.Dial(t.Context(), name, port)
 	if conn != nil || !errors.Is(err, want) || len(*attempts) != 0 {
@@ -121,42 +121,13 @@ func TestDialRefused(t *testing.T) {
 func TestDialInternal(t *testing.T) {
 	t.Parallel()
 
-	model := &net.TCPConn{}
-
-	var failure error
-
-	dialer, attempts := offline(
-		unused(t),
-		func(_ context.Context, n string, p uint16) (Conn, error) {
-			if n != modelName || p != 443 {
-				t.Errorf("Model(%q, %d)", n, p)
-			}
-
-			return model, failure
-		},
-	)
-
-	// The result of Model is the result of Dial, also when it's an error.
-	for name, want := range map[string]error{"llm.afakt.internal": nil, "LLM.Afakt.INTERNAL.": errFake} {
-		failure = want
-
-		conn, err := dialer.Dial(t.Context(), name, 443)
-		if conn != model || !errors.Is(err, want) || len(*attempts) != 0 {
-			t.Errorf("Dial(%q) = %v, %v, attempts %v", name, conn, err, *attempts)
-		}
-	}
-
-	for name, port := range map[string]uint16{
-		"afakt.internal": 443, "API.afakt.internal.": 443, "a.llm.afakt.internal": 443,
-		modelName: 80,
+	for _, name := range []string{
+		"afakt.internal", "API.afakt.internal.", "a.llm.afakt.internal", "llm.afakt.internal",
+		"LLM.Afakt.INTERNAL.",
 	} {
-		_, err := dialer.Dial(t.Context(), name, port)
-		if !errors.Is(err, network.ErrDenied) {
-			t.Errorf("Dial(%q, %d) = %v, want ErrDenied", name, port, err)
-		}
+		refuse(t, unused(t), name, 80, network.ErrDenied)
+		refuse(t, unused(t), name, 443, network.ErrDenied)
 	}
-
-	refuse(t, unused(t), modelName, 443, network.ErrDenied) // no Model
 }
 
 func TestDialResolvesOnce(t *testing.T) {
@@ -169,7 +140,7 @@ func TestDialResolvesOnce(t *testing.T) {
 		hosts = append(hosts, host)
 
 		return answer(answers[len(hosts)-1])(host)
-	}, nil)
+	})
 
 	_, first := dialer.Dial(t.Context(), "Changing.Example.", 8443)
 	_, second := dialer.Dial(t.Context(), "changing.example", 8443)
@@ -180,7 +151,7 @@ func TestDialResolvesOnce(t *testing.T) {
 		t.Errorf("Dial = %v, then %v, attempts %v, lookups %v", first, second, *attempts, hosts)
 	}
 
-	dialer, literals := offline(unused(t), nil)
+	dialer, literals := offline(unused(t))
 	_, four := dialer.Dial(t.Context(), remoteV4, 22)
 	_, six := dialer.Dial(t.Context(), remoteV6, 23)
 
@@ -221,9 +192,9 @@ func TestDialDeadline(t *testing.T) {
 					time.Sleep(test.lookup)
 
 					return answer(test.addrs)(host)
-				}, nil)
+				})
 				attempts := 0
-				dialer.connect = func(ctx context.Context, addr netip.AddrPort) (Conn, error) {
+				dialer.connect = func(ctx context.Context, addr netip.AddrPort) (*net.TCPConn, error) {
 					attempts++
 
 					if addr.Addr().String() == test.answers {
@@ -267,7 +238,7 @@ func TestDialLoopback(t *testing.T) {
 
 	addr := netip.MustParseAddrPort(listener.Addr().String())
 
-	dialer := New(Config{nil, nil, nil, 0})
+	dialer := New(Config{nil, nil, 0})
 	_, first := dialer.Dial(t.Context(), "127.0.0.1", addr.Port())
 
 	_, second := dialer.connect(t.Context(), addr)
@@ -326,7 +297,7 @@ func TestControl(t *testing.T) {
 			netip.MustParsePrefix(remoteV4 + "/32"),
 			netip.MustParsePrefix(remoteV6 + "/128"),
 		}, nil
-	}), nil, answer(remoteV4 + " " + remoteV6), 0})
+	}), answer(remoteV4 + " " + remoteV6), 0})
 
 	_, err := dialer.Dial(t.Context(), "a.com", 443)
 
@@ -365,11 +336,11 @@ func TestDialAllowed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				dialer := New(Config{NewPolicy(noNetworks, target), nil, answer(test.resolve), 0})
+				dialer := New(Config{NewPolicy(noNetworks, target), answer(test.resolve), 0})
 
 				var got []netip.AddrPort
 
-				dialer.connect = func(_ context.Context, addr netip.AddrPort) (Conn, error) {
+				dialer.connect = func(_ context.Context, addr netip.AddrPort) (*net.TCPConn, error) {
 					got = append(got, addr)
 
 					return &net.TCPConn{}, nil

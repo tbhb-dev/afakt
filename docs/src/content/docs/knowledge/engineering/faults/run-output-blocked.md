@@ -22,9 +22,9 @@ x-afakt-code:
     names: [Copy]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/wait.go
     names: [wait]
-  - file: internal/bootstrap/localworkload/exec.go
+  - file: internal/app/workload/exec.go
     names: [execute, interrupt]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

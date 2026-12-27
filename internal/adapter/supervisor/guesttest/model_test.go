@@ -141,7 +141,7 @@ func publicStandIn(t *testing.T) guestconn.Dial {
 
 	go func() { _, _ = io.Copy(far, far) }()
 
-	config := egress.Config{Policy: nil, Model: nil, Resolver: missingResolver{}, Timeout: 0}
+	config := egress.Config{Policy: nil, Resolver: missingResolver{}, Timeout: 0}
 	missing := egress.New(config)
 
 	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {

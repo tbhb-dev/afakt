@@ -46,8 +46,10 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Await]
   - file: internal/bootstrap/localworkload/local.go
-    names: [live, answerWait]
-  - file: internal/bootstrap/localworkload/shell.go
+    names: [live]
+  - file: internal/app/workload/exec.go
+    names: [answerWait]
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]

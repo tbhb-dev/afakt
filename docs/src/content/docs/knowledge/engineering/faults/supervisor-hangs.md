@@ -30,7 +30,7 @@ x-afakt-code:
     names: [end]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
-  - file: internal/bootstrap/localworkload/shell.go
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
 ---
 

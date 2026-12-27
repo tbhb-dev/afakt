@@ -8,10 +8,20 @@ repo_files()
 
 go_library(
     name = "process",
-    srcs = ["process_windows.go"],
+    srcs = [
+        "identity_windows.go",
+        "process_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/process",
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//internal/driver/process",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -21,6 +31,7 @@ go_test(
     deps = select({
         "@rules_go//go/platform:windows": [
             ":process",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

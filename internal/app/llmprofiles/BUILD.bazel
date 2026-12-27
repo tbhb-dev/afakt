@@ -21,6 +21,7 @@ go_library(
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/support/idbytes",
         "//internal/support/safego",
     ],
 )
@@ -40,6 +41,7 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/support/idbytes",
         "//internal/support/safego",
         "//vendor/pgregory.net/rapid",
     ],

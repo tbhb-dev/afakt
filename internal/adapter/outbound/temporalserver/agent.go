@@ -97,13 +97,23 @@ func (s AgentStarter) Result(ctx context.Context, launchID string) (workload.Age
 	return none, nil
 }
 
+// unansweredError is the [workload.ErrLaunchUnavailable] of a read that Temporal
+// didn't answer.
+type unansweredError struct{ cause error }
+
+func (e *unansweredError) Error() string { return "Temporal didn't answer: " + e.cause.Error() }
+
+func (e *unansweredError) Unwrap() []error {
+	return []error{workload.ErrLaunchUnavailable, e.cause}
+}
+
 // readError adds why the context ended, so that a caller who left counts as that.
 func readError(ctx context.Context, err error) error {
 	if _, missing := errors.AsType[*serviceerror.NotFound](err); missing {
 		return workload.ErrLaunchNotFound
 	}
 
-	return fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errors.Join(err, ctx.Err()))
+	return &unansweredError{cause: errors.Join(err, ctx.Err())}
 }
 
 // trusted says whether a result is the launch's own, and claims success only after exit 0.

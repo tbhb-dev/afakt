@@ -18,7 +18,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	app "go.tbhb.dev/afakt/internal/app/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -61,7 +63,7 @@ func ConnectModel(
 
 	var localTokenHosts []string
 	if ref.Provider == llmprofile.Agy {
-		localTokenHosts = []string{llmproxy.AgyTokenHost}
+		localTokenHosts = []string{network.AgyOAuthHost}
 	}
 
 	proxy, certificate, err := newModelProxy(
@@ -75,10 +77,14 @@ func ConnectModel(
 		return nil, errors.Join(err, file.Close())
 	}
 
-	allowModel(&config.Create, ref.Provider, certificate)
+	supervisor.AllowModel(&config.Create, ref.Provider, certificate)
 
-	dialer := newModelDialer(log, proxy, localTokenHosts...)
-	dialer.outside, config.Dial = config.Dial, dialer.Dial
+	var outside app.Dialer
+	if config.Dial != nil {
+		outside = outsideDialer(config.Dial)
+	}
+
+	config.Dial = guestDial(app.NewModelDialer(log, proxy, outside, localTokenHosts...))
 
 	ctx, cancel := context.WithCancel(context.Background())
 

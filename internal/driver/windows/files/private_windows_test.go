@@ -104,3 +104,22 @@ func TestOwnedDirRefuses(t *testing.T) {
 		}
 	}
 }
+
+// Nothing here can tell who opens a folder, so the check never says yes.
+func TestWindowsOwnedUnsupported(t *testing.T) {
+	t.Parallel()
+
+	var driver files.FS
+
+	folder := t.TempDir()
+
+	err := driver.MakePrivate(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = driver.CheckOwnedDir(folder)
+	if !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("a private folder: %v", err)
+	}
+}

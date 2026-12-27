@@ -196,6 +196,9 @@ func displayChild(mode string) int {
 
 	_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 
+	// The signal can take a moment to arrive.
+	<-time.After(time.Minute)
+
 	return 92
 }
 

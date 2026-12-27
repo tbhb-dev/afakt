@@ -35,11 +35,11 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local.go
     names: [Exec]
-  - file: internal/bootstrap/localworkload/exec.go
+  - file: internal/app/workload/exec.go
     names: [begin, interrupt]
-  - file: internal/bootstrap/localworkload/shell.go
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
-  - file: internal/bootstrap/localworkload/leave.go
+  - file: internal/app/workload/leave.go
     names: [keyWatch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Start, abandon]

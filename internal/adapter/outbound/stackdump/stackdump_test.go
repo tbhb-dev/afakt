@@ -98,8 +98,9 @@ func TestOpenKeepsTheNewest(t *testing.T) {
 			}
 		}
 
+		dumps := stackdump.Folder(folder)
 		file, openErr := stackdump.Open(folder, start().In(time.FixedZone("", 3600)))
-		newest := stackdump.Newest(folder, time.Time{}) + stackdump.Newest(folder, start())
+		newest := dumps.Newest(t.Context(), time.Time{}) + dumps.Newest(t.Context(), start())
 
 		err = errors.Join(err, openErr, file.Close())
 		if err != nil || newest != append(kept, "")[0] {

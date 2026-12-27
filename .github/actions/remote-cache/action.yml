@@ -2,20 +2,35 @@
 # Copyright Tony Burns
 
 ---
-# Points the job's Bazel at the bazel-r2-cache remote cache, and on GitHub's
-# x64 Linux runners also at a disk cache that GitHub keeps. Every
-# workflow in this repository uses this action, so the setup lives in one
-# place. The caller checks out first: a local action is only reachable by
-# path after checkout. The action takes both tokens and picks one by the
-# event: the main token on a push to main or in a merge queue run, the
-# org's PR token on a pull request, and no cache for anything else. The token goes to a
-# mode-600 file that a credential helper reads, so it never appears in a
-# flag or the build's logs. An empty chosen token, as a fork's pull request
-# gets, leaves the cache off.
-name: Use the bazel-r2-cache remote cache
-description: Configure Bazel to use GitHub's copy of its disk cache and the bazel-r2-cache remote cache.
+# Gives the job's Bazel its caches. Every workflow in this repository uses this
+# action, so the setup lives in one place. The caller checks out first: a local
+# action is only reachable by path after checkout.
+#
+# GitHub keeps a disk cache, but not for Arm Linux. The remote cache runs in our
+# private network, so a Linux job joins that network first. Without an address
+# or a key, as in a fork's pull request, or when the cache doesn't answer, the
+# job builds without it.
+#
+# The action takes both tokens and picks one by the event: the main token on a
+# push to main or in a merge queue run, the PR token on a pull request, and no
+# remote cache for anything else. A credential helper reads the token from a
+# mode-600 file, so it never appears in a flag or the build's logs.
+name: Use Bazel's caches
+description: Configure Bazel's disk cache and its remote cache.
 
 inputs:
+  cache-url:
+    description: >-
+      The address of the remote cache in the private network. Without it, the
+      job builds without the remote cache.
+    required: false
+    default: ""
+  tailnet-key:
+    description: >-
+      The key that lets the job join the private network. It reaches the cache
+      and nothing else.
+    required: false
+    default: ""
   main-token:
     description: >-
       The repository's main token, used on a push to main and in a merge
@@ -33,20 +48,22 @@ runs:
   using: composite
   steps:
     # Bazel asks its disk cache first and the remote cache only for the rest.
-    # GitHub keeps the disk cache, and only the job `checks` on main saves it,
-    # for the platform that it runs on. A release doesn't read it, and neither
-    # does the job `choose`, which only queries and would unpack it for nothing.
+    # GitHub keeps one disk cache for each platform, and only a run on main saves
+    # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
+    # Windows. A release doesn't read it, and neither does the job `choose`,
+    # which only queries and would unpack it for nothing.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
-        runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+        (runner.os != 'Linux' || runner.arch == 'X64') && runner.environment == 'github-hosted' &&
         github.job != 'choose' &&
-        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks')
+        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks' ||
+        github.workflow == 'Mac cache')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
-        key: bazel-disk-linux-x64-${{ github.sha }}
-        restore-keys: bazel-disk-linux-x64-
+        key: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
+        restore-keys: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-
     - name: Use the disk cache
       if: steps.disk.conclusion == 'success'
       shell: bash
@@ -54,13 +71,38 @@ runs:
         mkdir -p ~/.cache/bazel-disk
         # Bazel renews a file's time when it uses it, so older files are unused.
         touch "${RUNNER_TEMP}/bazel-disk-start"
-        printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
+        disk="${HOME}/.cache/bazel-disk"
+        # A .bazelrc line reads a backslash as an escape, so use forward slashes.
+        [[ "${RUNNER_OS}" != "Windows" ]] || disk="$(cygpath -m "${disk}")"
+        printf '\ncommon --disk_cache=%s\n' "${disk}" >> "${HOME}/.bazelrc"
+    # A job that can't join goes on without the remote cache. It accepts no
+    # connections and keeps its own DNS. The action itself passes
+    # --accept-routes, and Tailscale refuses that option twice.
+    #
+    # Only Linux joins. The macOS and Windows jobs need gigabytes of results,
+    # and the cache's line is slow, so they build faster than they'd download.
+    - name: Join the private network
+      id: join
+      if: runner.os == 'Linux' && inputs.cache-url != '' && inputs.tailnet-key != ''
+      continue-on-error: true
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+      with:
+        authkey: ${{ inputs.tailnet-key }}
+        # Tailnet Lock needs a folder for its state.
+        statedir: /tmp/tailscale-state/
+        args: --shields-up --accept-dns=false
+        timeout: 30s
+        retry: "2"
+        log-mode: quiet
+
     - name: Use the remote cache
       shell: bash
       env:
+        CACHE_URL: ${{ inputs.cache-url }}
+        JOINED: ${{ steps.join.outcome }}
         # The expressions pick the token before the shell starts, so a token
         # the event doesn't use never reaches it. The main token is bound to
-        # this repository's main namespace on the Worker and goes with no
+        # this repository's main namespace in the cache and goes with no
         # pull request header; the PR token goes with one. An expression
         # compares text without case, so the shell checks a push's ref
         # exactly and drops the token for any branch but `main`.
@@ -82,59 +124,39 @@ runs:
           echo "::notice::no cache token for this ${EVENT} run; building without the remote cache"
           exit 0
         fi
+        if [[ "${JOINED}" == "skipped" ]]; then
+          echo "::notice::this job doesn't use the remote cache"
+          exit 0
+        fi
+        # Bazel prints its options, and these logs are public. GitHub masks the
+        # address, which is a secret, but not the host alone.
+        host="${CACHE_URL#*://}"
+        host="${host%%[:/]*}"
+        echo "::add-mask::${host}"
+        if [[ "${JOINED}" != "success" ]] ||
+          ! curl --silent --fail --max-time 10 --retry 2 --output /dev/null "${CACHE_URL}/healthz"; then
+          echo "::warning::the remote cache can't be reached; building without it"
+          exit 0
+        fi
         dir="${RUNNER_TEMP}/bazel-cache"
         mkdir -p "${dir}"
         chmod 700 "${dir}"
-        if [[ "${RUNNER_OS}" == "Windows" ]]; then
-          # Bazel on Windows starts a credential helper as an executable, so
-          # neither a shell script nor a batch file works. A small Go program
-          # prints the stored reply that sits next to it.
-          if ! command -v go >/dev/null; then
-            echo "::warning::no Go on this runner to build the credential helper; building without the remote cache"
-            exit 0
-          fi
-          (umask 077 && printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "${TOKEN}" > "${dir}/reply.json")
-          cat > "${dir}/helper.go" <<'HELPER'
-        package main
-
-        import (
-            "io"
-            "os"
-            "path/filepath"
-        )
-
-        func main() {
-            _, _ = io.Copy(io.Discard, os.Stdin)
-            exe, err := os.Executable()
-            if err != nil {
-                os.Exit(1)
-            }
-            reply, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "reply.json"))
-            if err != nil {
-                os.Exit(1)
-            }
-            _, _ = os.Stdout.Write(reply)
-        }
-        HELPER
-          (cd "${dir}" && GOTOOLCHAIN=local GOFLAGS= go build -o credential-helper.exe helper.go)
-          # A .bazelrc line reads a backslash as an escape, so use forward slashes.
-          helper="$(cygpath -m "${dir}")/credential-helper.exe"
-        else
-          (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
-          cat > "${dir}/credential-helper" <<'HELPER'
+        (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
+        cat > "${dir}/credential-helper" <<'HELPER'
         #!/bin/sh
         cat >/dev/null
         printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "$(cat "$(dirname "$0")/token")"
         HELPER
-          chmod 700 "${dir}/credential-helper"
-          helper="${dir}/credential-helper"
-        fi
+        chmod 700 "${dir}/credential-helper"
         {
           # An existing ~/.bazelrc may end without a newline; start a new line
           # so the first flag does not fuse onto its last one.
           echo
-          echo "common --remote_cache=https://bazel-cache.tbhb.dev"
-          echo "common --credential_helper=bazel-cache.tbhb.dev=${helper}"
+          echo "common --remote_cache=${CACHE_URL}"
+          echo "common --credential_helper=${host}=${dir}/credential-helper"
+          # If the cache goes away during a build, don't wait long for it.
+          echo "common --remote_timeout=15"
+          echo "common --remote_retries=1"
           # This token may write, so undo the repository's .bazelrc, which
           # turns uploads off for --config=ci.
           echo "common:ci --remote_upload_local_results"

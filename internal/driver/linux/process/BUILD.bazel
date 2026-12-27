@@ -8,10 +8,22 @@ repo_files()
 
 go_library(
     name = "process",
-    srcs = ["process_linux.go"],
+    srcs = [
+        "identity_linux.go",
+        "process_linux.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/linux/process",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/driver/process",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/driver/process",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(

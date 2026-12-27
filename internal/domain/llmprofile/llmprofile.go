@@ -104,8 +104,8 @@ var (
 	ErrSecretMissing       = errors.New("profile secret value is missing")
 )
 
-// NewID creates an LLM profile TypeID over UUIDv7 at the supplied time.
-func NewID(now time.Time) string { return typeid.New(idPrefix, now) }
+// NewID creates an LLM profile TypeID over a UUIDv7 of the supplied time and random bytes.
+func NewID(now time.Time, random [10]byte) string { return typeid.New(idPrefix, now, random) }
 
 // CheckName validates a profile name against the secret naming rule.
 func CheckName(name string) error {

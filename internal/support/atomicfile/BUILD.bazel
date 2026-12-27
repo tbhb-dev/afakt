@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "atomicfile",
+    srcs = ["atomicfile.go"],
+    importpath = "go.tbhb.dev/afakt/internal/support/atomicfile",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "atomicfile_test",
+    srcs = ["atomicfile_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":atomicfile"],
+)

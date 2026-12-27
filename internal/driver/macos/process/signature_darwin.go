@@ -13,6 +13,8 @@ import (
 // The errortype analyzer needs this to know how exec.ExitError is used.
 var _ error = (*exec.ExitError)(nil)
 
+var errNotChecked = errors.New("could not check the signature")
+
 // Signed reports whether the file at path meets an Apple code requirement. Every file
 // meets an empty one.
 func (System) Signed(ctx context.Context, path, requirement string) (bool, error) {
@@ -34,5 +36,6 @@ func (System) Signed(ctx context.Context, path, requirement string) (bool, error
 		return false, nil
 	}
 
-	return false, fmt.Errorf("check the signature of %q: %w", path, err)
+	// Some start errors match errors.ErrUnsupported, on which a caller may accept a file.
+	return false, fmt.Errorf("%w of %q: %s", errNotChecked, path, err.Error())
 }
