@@ -25,6 +25,18 @@ go_deadcode_test(
     known = "known.txt",
 )
 
+# Without tests, the list has every finding: the test itself isn't one.
+go_deadcode_test(
+    name = "production_test",
+    srcs = [
+        FIXTURE + "/app",
+        FIXTURE + "/dead",
+        FIXTURE + "/lib:lib_test",
+    ],
+    known = "known_production.txt",
+    test = False,
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 

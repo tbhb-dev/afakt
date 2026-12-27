@@ -12,7 +12,7 @@ findings=$(awk '
   { sub(/\r$/, "") }
   FILENAME == ARGV[1] {
     if (/^[[:space:]]*$/) reason = 0
-    else if (/^#/) reason = 1
+    else if (/^#/) reason = reason || /[^#[:space:]]/
     else {
       if (!reason) print $0 ": give a reason above it in the list"
       if ($0 in known) print $0 ": listed twice"
@@ -36,8 +36,9 @@ findings=$(awk '
 ' @@KNOWN@@ @@REPORT@@)
 
 if [[ -n $findings ]]; then
+  count=$(grep -c "" <<<"$findings")
   echo "$findings"
-  echo "FAIL: $(grep -c "" <<<"$findings") findings. Delete a function that nothing reaches," \
+  echo "FAIL: $count findings. Delete a function that nothing reaches," \
     "with its tests. Code for later comes with the change that calls it." >&2
   exit 1
 fi
