@@ -38,11 +38,10 @@ const (
 // ErrBusy means that another check has the record.
 var ErrBusy = errors.New("another check has the record")
 
-// RecordError says why a record can't be read or saved.
+// RecordError says why a record makes no sense, or can't be saved.
 type RecordError struct {
-	Reason  string // Names no file, so a log can have it.
-	Damaged bool   // There is a record, but it makes no sense.
-	Err     error
+	Reason string // Names no file, so a log can have it.
+	Err    error
 }
 
 func (e *RecordError) Error() string { return e.Err.Error() }

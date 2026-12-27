@@ -126,7 +126,7 @@ These options put the designs on other pages into effect. A change to one is a c
 
 ### Modules
 
-Every workload uses Filesystem in Userspace (FUSE), so afakt builds it into every guest kernel. Features that only some workloads use are modules in these packs:
+afakt builds Filesystem in Userspace (FUSE) into every guest kernel. A container doesn't get the device `/dev/fuse`, and its programs can't mount such file systems ([Devices and terminals](container-hardening.md#devices-and-terminals)). Features that only some workloads use are modules in these packs, and a workload without a pack doesn't load any:
 
 | Pack | Modules | Targets |
 | --- | --- | --- |

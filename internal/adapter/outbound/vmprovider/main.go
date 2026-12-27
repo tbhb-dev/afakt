@@ -376,12 +376,11 @@ func scratchArgument(path string) (string, error) {
 }
 
 // packArgument names the packs of kernel modules that the workload needs. The
-// guest loads no other pack, and none later. It needs fuse itself.
+// guest loads no other pack, and none later.
 func packArgument(resources workload.Resources) string {
-	argument := " afakt.packs=fuse"
 	if resources.Docker {
-		argument += ",docker"
+		return " afakt.packs=docker"
 	}
 
-	return argument
+	return " afakt.packs=none"
 }

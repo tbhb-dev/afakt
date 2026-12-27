@@ -623,7 +623,7 @@ func TestServersShareFolder(t *testing.T) {
 
 	requireOK(t, stop())
 
-	lock, err := lockFolder(t.Context(), log, cfg)
+	lock, err := folderLock(t.Context(), cfg)
 	requireOK(t, err)
 
 	if lock != nil {

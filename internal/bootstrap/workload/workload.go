@@ -6,10 +6,15 @@
 package workload
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/netip"
+	"sync"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	app "go.tbhb.dev/afakt/internal/app/supervisor"
@@ -38,4 +43,43 @@ func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
 
 	defaults.Policy = egress.NewPolicy(nil, allowed...)
 	config.Dial = app.NewPublicDialer(slog.Default(), egress.New(defaults))
+}
+
+// ConnectModel starts the workload's model proxy, and gives the container the
+// proxy's name, its certificate and the variables. The returned function stops it.
+func ConnectModel(
+	workloadID string, model vmprovider.Model, config *supervisor.Config,
+) (func(), error) {
+	provider, tokenHosts, err := app.Model(model.Profile)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	log, file, err := supervisor.NewModelLog(model.Log)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	link := llmlink.NewLocal(log, model.Socket, workloadID, model.Profile)
+
+	proxy, certificate, err := llmproxy.Open(link, tokenHosts...)
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+
+	supervisor.AllowModel(&config.Create, provider, certificate)
+	config.Dial = app.NewModelDialer(log, proxy, config.Dial, tokenHosts...)
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	var running sync.WaitGroup
+
+	running.Go(func() { proxy.Run(ctx) })
+
+	return func() {
+		cancel()
+		running.Wait()
+
+		_ = file.Close()
+	}, nil
 }

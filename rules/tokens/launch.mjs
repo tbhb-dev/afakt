@@ -667,8 +667,11 @@ function valueCSS(token, tokens) {
 }
 
 async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
-  const { resolution, parsed } = await load(resolverPath);
+  const { resolution, parsed, resolved } = await load(resolverPath);
   const resolver = parsed.resolver;
+  // Terrazzo sorts the tokens by id. The files' own order carries meaning,
+  // such as light before bold, so the exports keep it.
+  const written = [...resolution.tokens(resolved[0].input).keys()];
   const mode = resolution.order.find(
     (entry) =>
       entry.type === "modifier" && entry.name === options.mode_modifier,
@@ -683,9 +686,9 @@ async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
     }
     const tokens = resolver.apply(input);
     values[context] = Object.fromEntries(
-      Object.entries(tokens).map(([id, token]) => [
+      [...new Set([...written, ...Object.keys(tokens)])].map((id) => [
         id,
-        valueCSS(token, tokens),
+        valueCSS(tokens[id], tokens),
       ]),
     );
   }

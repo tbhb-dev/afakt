@@ -17,8 +17,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 func TestStore(t *testing.T) {
@@ -51,7 +51,7 @@ func TestProperties(t *testing.T) {
 }
 
 //nolint:ireturn // The contract takes the port.
-func lockServer(_ context.Context, path string) (port.ServerLock, error) {
+func lockServer(_ context.Context, path string) (app.Lock, error) {
 	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.
 }
 

@@ -187,4 +187,17 @@ for (const mode of [light, dark]) {
     lineHeight: "1.5",
   });
 }
+// The exports keep the order of the source, because the docs list tokens in it.
+const source = JSON.parse(
+  readFileSync(new URL("./semantic.tokens.json", import.meta.url), "utf8"),
+);
+const written = Object.keys(source.color)
+  .filter((key) => !key.startsWith("$"))
+  .map((key) => `color.${key}`);
+for (const values of [json.light, json.dark, light, dark]) {
+  assert.deepEqual(
+    Object.keys(values).filter((id) => written.includes(id)),
+    written,
+  );
+}
 console.log(`css_test: ${blocks.size} blocks and both values exports match`);
