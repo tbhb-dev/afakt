@@ -17,7 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -286,7 +287,7 @@ func readReadyChild(ctx context.Context, ready string) readyChild {
 		}
 	}
 
-	identity, err := process.Identity(pid)
+	identity, err := host.Identity(ctx, pid)
 	if err != nil {
 		return readyChild{
 			pid:      pid,
@@ -333,7 +334,7 @@ func cancelAtPack(t *testing.T) context.Context {
 			return
 		}
 
-		after, err := process.Identity(child.pid)
+		after, err := host.Identity(context.Background(), child.pid)
 		if !errors.Is(err, process.ErrGone) && (err != nil || after == child.identity) {
 			t.Errorf(
 				"child %d still running (before %q, after %q): %v",

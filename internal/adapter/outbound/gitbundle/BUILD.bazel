@@ -17,8 +17,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/workload",
+        "//internal/driver/process/host",
         "//internal/support/capture",
-        "//internal/support/process",
     ],
 )
 
@@ -35,7 +35,8 @@ go_test(
     embed = [":gitbundle"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/support/process",
+        "//internal/driver/process",
+        "//internal/driver/process/host",
         "//vendor/pgregory.net/rapid",
     ],
 )

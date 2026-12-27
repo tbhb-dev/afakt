@@ -17,7 +17,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -53,9 +53,12 @@ func (handle *guest) exited(limit time.Duration) bool {
 }
 
 // end signals the supervisor. It owns the VM and starts no process, so both go.
-func (handle *guest) end() error {
-	for _, stop := range []func(*os.Process) error{process.Terminate, (*os.Process).Kill} {
-		err := handle.signal(stop)
+func (handle *guest) end(ctx context.Context) error {
+	for _, stop := range []func(*os.Process) error{
+		func(target *os.Process) error { return host.Terminate(ctx, target) },
+		(*os.Process).Kill,
+	} {
+		err := handle.signal(ctx, stop)
 		if handle.exited(termLimit) {
 			return nil
 		}
@@ -73,7 +76,7 @@ func (handle *guest) end() error {
 }
 
 // signal reaches the supervisor only while the records still name this guest's.
-func (handle *guest) signal(stop func(*os.Process) error) error {
+func (handle *guest) signal(ctx context.Context, stop func(*os.Process) error) error {
 	var record boot
 
 	data, _ := os.ReadFile(filepath.Join(handle.dir, "spec"))
@@ -99,17 +102,19 @@ func (handle *guest) signal(stop func(*os.Process) error) error {
 		return nil
 	}
 
-	return handle.signalRecorded(stop)
+	return handle.signalRecorded(ctx, stop)
 }
 
 // signalRecorded reaches a supervisor that another process started.
-func (handle *guest) signalRecorded(stop func(*os.Process) error) error {
+func (handle *guest) signalRecorded(
+	ctx context.Context, stop func(*os.Process) error,
+) error {
 	var pid int
 
 	data, _ := os.ReadFile(filepath.Join(handle.dir, processRecord))
 	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
 
-	current, err := process.Identity(pid)
+	current, err := host.Identity(ctx, pid)
 	if err != nil || pid <= 1 || current != string(data) {
 		return workload.ErrStopped
 	}
@@ -123,7 +128,7 @@ func (handle *guest) signalRecorded(stop func(*os.Process) error) error {
 }
 
 func recordProcess(dir string, pid int) error {
-	record, err := process.Identity(pid)
+	record, err := host.Identity(context.Background(), pid)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
 	}

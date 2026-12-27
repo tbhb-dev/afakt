@@ -9,12 +9,24 @@ repo_files()
 go_library(
     name = "process",
     srcs = [
+        "identity_darwin.go",
         "process_darwin.go",
         "signature_darwin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/macos/process",
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/driver/process",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/driver/process",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(

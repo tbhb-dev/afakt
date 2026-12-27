@@ -12,8 +12,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/driver/process/host",
         "//internal/driver/terminal/host",
-        "//internal/support/process",
         "//vendor/golang.org/x/term",
     ],
 )

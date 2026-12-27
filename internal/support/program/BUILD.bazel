@@ -14,8 +14,8 @@ go_library(
     deps = [
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/driver/process/host",
         "//internal/support/capture",
-        "//internal/support/process",
     ],
 )
 
