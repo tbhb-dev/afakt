@@ -25,7 +25,6 @@ import (
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/domain/release"
 )
@@ -56,7 +55,7 @@ func New(tb testing.TB) *Site {
 	rootFile := filepath.Join(tb.TempDir(), "root.json")
 	_, rootKey, rootErr := ed25519.GenerateKey(nil)
 	_, key, keyErr := ed25519.GenerateKey(nil)
-	created := releaselist.CreateRoot(rootFile, rootKey, key, time.Now())
+	created := at(time.Now()).CreateRoot(rootFile, rootKey, key)
 	root, readErr := os.ReadFile(rootFile) //nolint:gosec // The test's own file.
 
 	err := errors.Join(rootErr, keyErr, created, readErr)
@@ -108,7 +107,7 @@ func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) rele
 		}
 	}
 
-	_, left, err := releaselist.Publish(s.folder, s.Root, s.key, listed, time.Now().Add(-s.Age))
+	_, left, err := at(time.Now().Add(-s.Age)).Publish(s.folder, s.Root, s.key, listed)
 
 	err = errors.Join(append(left, err)...)
 	if err != nil {
