@@ -67,6 +67,9 @@ mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Build the Go packages and tests: Fills the remote cache and checks nothing.
+  Build what CI's macOS tests use: Fills GitHub's cache and checks nothing.
+  Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
+  Drop unused files from the Windows disk cache: Prepares the cache for later runs and checks nothing.
 previews-build.yml:
   Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
   Build ${{ matrix.site }}: Deploying; copies the site out of Bazel.
