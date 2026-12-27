@@ -27,7 +27,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [stop, connect]
   - file: internal/adapter/outbound/vmprovider/stop.go
-    names: [end, Discard]
+    names: [end]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
   - file: internal/app/workload/shell.go

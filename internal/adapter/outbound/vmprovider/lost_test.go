@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -108,10 +107,9 @@ func TestDiscard(t *testing.T) {
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
-	specs, _, listErr := provider.Running()
 
-	if running || errors.Join(err, listErr) != nil || !errors.Is(held, errHeld) || len(specs) != 1 {
-		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
+	if running || err != nil || !errors.Is(held, errHeld) {
+		t.Fatalf("running: %v, %v, %v", running, err, held)
 	}
 
 	checkBoot(t, provider, true)
@@ -179,34 +177,6 @@ func TestDiscardRefused(t *testing.T) {
 				t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
 			}
 		})
-	}
-}
-
-// A folder that can't be marked keeps its first reason, and says that the mark is missing.
-func TestMarkFails(t *testing.T) {
-	t.Parallel()
-
-	var provider Provider
-
-	provider.State = t.TempDir()
-	dir := provider.Folder("one")
-	// A folder stands where the mark belongs.
-	err := os.MkdirAll(filepath.Join(dir, lostRecord), privateDir)
-
-	// An old folder isn't waited for.
-	old := time.Now().Add(-time.Hour)
-	err = errors.Join(err, os.Chtimes(dir, old, old))
-	_, stranded, runErr := provider.Running()
-
-	if errors.Join(err, runErr) != nil || len(stranded) != 1 {
-		t.Fatalf("stranded: %v, %v, %v", stranded, err, runErr)
-	}
-
-	for _, left := range stranded {
-		if !errors.Is(left.Reason, errNoOwner) || !errors.Is(left.Reason, syscall.EISDIR) ||
-			!strings.Contains(left.Reason.Error(), "mark the folder as lost: ") {
-			t.Error(left.Reason)
-		}
 	}
 }
 

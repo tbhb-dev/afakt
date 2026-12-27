@@ -41,7 +41,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/git.go
     names: [find, checkVersion, run, runTo]
   - file: internal/adapter/outbound/gitbundle/head.go
-    names: [ReadHead, head]
+    names: [head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
     names: [Bundle, makeBundle, bundle, pack]
   - file: internal/app/workload/repository.go

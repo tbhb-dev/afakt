@@ -23,9 +23,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [spawn, liveSupervisor]
-  - file: internal/adapter/outbound/vmprovider/discover.go
-    names: [inspect]
+    names: [spawn]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [discardAbandoned]
   - file: internal/adapter/outbound/imagedisk/publish.go

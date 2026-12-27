@@ -46,7 +46,7 @@ func (p Provider) List() ([]workload.Local, []Stranded, error) {
 		case err == nil:
 			found = append(found, item)
 		case !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errManaged):
-			skipped = append(skipped, Stranded{Dir: dir, Reason: err, Dead: false})
+			skipped = append(skipped, Stranded{Dir: dir, Reason: err})
 		}
 	}
 
