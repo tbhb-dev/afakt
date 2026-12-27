@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	bootkb "go.tbhb.dev/afakt/internal/bootstrap/kb"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr"
@@ -47,9 +46,8 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 		panic(err) // The built-in rule descriptors must be valid.
 	}
 
-	reader := bootkb.New()
 	cmd.AddCommand(
-		kb.NewCmdKB(deps, mode, reader.Load, reader.Changed, set, reader.Query, reader.Assemble),
+		kb.NewCmdKB(deps, mode, deps.Load, deps.Changed, set, deps.Query, deps.Assemble),
 		pr.NewCmdPR(deps, mode),
 		version.NewCmdVersion(deps, mode, version.Run),
 	)

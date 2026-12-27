@@ -30,9 +30,12 @@ go_library(
 go_test(
     name = "kb_test",
     srcs = [
+        "changed_internal_test.go",
         "check_internal_test.go",
         "load_internal_test.go",
         "query_internal_test.go",
+        "reader_internal_test.go",
+        "repository_internal_test.go",
         "schema_internal_test.go",
     ],
     embed = [":kb"],

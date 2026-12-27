@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

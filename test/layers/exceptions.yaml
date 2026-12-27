@@ -4,19 +4,9 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: These tests are about app/kb and its adapters, and move beside them.
-  files:
-    internal/bootstrap/kb/assemble_test.go: [is one file too many]
-    internal/bootstrap/kb/bench_test.go: [is one file too many]
-    internal/bootstrap/kb/changed_test.go: [is one file too many]
-    internal/bootstrap/kb/examples_test.go: [is one file too many]
-    internal/bootstrap/kb/load_test.go: [is one file too many]
-    internal/bootstrap/kb/query_test.go: [is one file too many]
-    internal/bootstrap/kb/schema_test.go: [is one file too many]
 - reason: Its use cases and adapters still have to move out.
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
-    internal/bootstrap/localworkload/exec_test.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
       has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
@@ -36,8 +26,6 @@
       has the method Workloads.Shell, has the method Workloads.View, is one file too many, uses os.File]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/repository_test.go: [is one file too many]
-    internal/bootstrap/localworkload/shell_test.go: [is one file too many]
     internal/bootstrap/localworkload/space.go: [
       is one file too many, uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap]
     internal/bootstrap/localworkload/space_test.go: [is one file too many]
@@ -108,6 +96,3 @@
 - reason: The tests of the guest session borrow the supervisor's wiring.
   files:
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
-- reason: The command tree still builds its reader itself.
-  files:
-    internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]

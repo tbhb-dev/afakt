@@ -11,4 +11,9 @@ go_library(
     srcs = ["factory.go"],
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/factory",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/kb",
+        "//internal/domain/kblint",
+        "//internal/domain/kbquery",
+    ],
 )

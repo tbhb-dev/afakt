@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -16,31 +16,5 @@ go_library(
         "//internal/adapter/outbound/kbcue",
         "//internal/adapter/outbound/kbmarkdown",
         "//internal/app/kb",
-    ],
-)
-
-go_test(
-    name = "kb_test",
-    srcs = [
-        "assemble_test.go",
-        "bench_test.go",
-        "changed_test.go",
-        "examples_test.go",
-        "load_test.go",
-        "query_test.go",
-        "schema_test.go",
-    ],
-    data = ["//docs:cue_schemas"] + glob(["testdata/**"]),
-    embedsrcs = [
-        "testdata/schemas/docs/cue/schema.cue",
-        "testdata/schemas/rules/docs/schemas/docs.cue",
-        "testdata/schemas/rules/docs/schemas/frontmatter.schema.json",
-    ],
-    deps = [
-        ":kb",
-        "//internal/domain/kb",
-        "//internal/domain/kblint",
-        "//internal/domain/kblint/rules",
-        "//internal/domain/kbquery",
     ],
 )

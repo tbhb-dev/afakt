@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
-package localworkload //nolint:testpackage // Exercise the terminal lifecycle with a fake guest.
+package terminaltool_test
 
 import (
 	"bytes"
@@ -12,27 +10,45 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/creack/pty"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+const (
+	normalExit = "exit"
+	xterm      = "xterm"
+	canceled   = "canceled"
+	killed     = "killed"
+)
+
+// What an interrupted shell or run says, written out again here.
+const (
+	maybeStarted   = "stopped waiting: the command may have run in the workload"
+	commandKill    = "killed the command in the workload"
+	stillRunning   = "the command may still be running in the workload"
+	stoppedWaiting = "stopped waiting, so the workload stops its command"
+)
+
+// inside is an app.Local with one guest, whose main process goes on.
+type inside struct{ port.Guest }
+
+//nolint:ireturn // It gives back the guest that the test put inside.
+func (i inside) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+	return i.Guest, nil
+}
+
+func (inside) Exited(context.Context, string) (int, bool, error) { return 0, false, nil }
 
 type shellGuest struct {
 	port.Guest
@@ -78,13 +94,6 @@ func (p shellProcess) Signal(signal workload.Signal) error {
 	return nil
 }
 
-const (
-	normalExit = "exit"
-	xterm      = "xterm"
-	canceled   = "canceled"
-	killed     = "killed"
-)
-
 // The keys that leave a shell, as usual terminals send them.
 const plainP, plainQ = "\x10", "\x11"
 
@@ -94,21 +103,6 @@ func interact(
 	signals <-chan os.Signal,
 ) (int, error) {
 	code, err := app.Shell(ctx, inside{guest}, terminaltool.Terminal{}, "", xterm,
-		stdin, stdout, stderr, signals)
-
-	return code, errors.Join(err)
-}
-
-// attend runs a main process on a real terminal.
-func attend(
-	ctx context.Context, attached app.Attached, stdin io.Reader, stdout, stderr io.Writer,
-	signals <-chan os.Signal,
-) (int, error) {
-	var opts workload.LocalRun
-
-	opts.Streams.Terminal = xterm
-
-	code, err := app.Attend(ctx, attached, terminaltool.Terminal{}, "", opts,
 		stdin, stdout, stderr, signals)
 
 	return code, errors.Join(err)
@@ -131,7 +125,7 @@ func TestShellRestoresTerminal(t *testing.T) {
 func checkShell(t *testing.T, scenario string) {
 	t.Helper()
 
-	master, slave := openShellPTY(t)
+	master, slave := openSized(t)
 	terminalFD := int(slave.Fd())
 
 	before, err := term.GetState(terminalFD)
@@ -265,7 +259,7 @@ func checkShellResult(t *testing.T, scenario string, code int, err error, output
 func TestShellInterruptedDuringStart(t *testing.T) {
 	t.Parallel()
 
-	_, slave := openShellPTY(t)
+	_, slave := openSized(t)
 
 	before, err := term.GetState(int(slave.Fd()))
 	if err != nil {
@@ -299,12 +293,26 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 	}
 }
 
+// goneTerminal is a real terminal until the shell runs. Then its descriptor leads to
+// a file that isn't one.
+type goneTerminal struct {
+	terminaltool.Terminal
+
+	file *os.File
+}
+
+//nolint:ireturn // Terminal.Raw returns the console.
+func (g goneTerminal) Raw(ctx context.Context, _ int) (app.Console, error) {
+	console, err := g.Terminal.Raw(ctx, int(g.file.Fd()))
+
+	return console, errors.Join(err)
+}
+
 // A terminal that goes away during the start must not leave the shell running.
 func TestShellKilledWithoutTerminal(t *testing.T) {
 	t.Parallel()
 
-	_, slave := openShellPTY(t)
-	recording := newExecGuest(t)
+	_, slave := openSized(t)
 
 	null, err := os.Open(os.DevNull)
 	if err != nil {
@@ -312,133 +320,35 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 	}
 	defer func() { _ = null.Close() }()
 
+	sent := make(chan workload.Signal, 1)
 	guest := shellGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, stdout io.Writer) (port.Process, error) {
-			// The descriptor stays open, but isn't a terminal anymore.
-			err := unix.Dup2(int(null.Fd()), int(slave.Fd()))
-			if err != nil {
-				return nil, errors.Join(err)
+		start: func(context.Context, workload.Command, io.Writer) (port.Process, error) {
+			var shell killedShell
+
+			shell.signal = func(sig workload.Signal) error {
+				sent <- sig
+
+				return nil
 			}
 
-			var command workload.Command
-
-			command.Args = []string{"sleep", "30"}
-
-			return recording.Start(ctx, command, stdout, io.Discard)
+			return shell, nil
 		},
 	}
 
-	_, err = interact(t.Context(), guest, slave, io.Discard, io.Discard, nil)
-	if err == nil || <-recording.sent != workload.Kill {
+	terminal := goneTerminal{Terminal: terminaltool.Terminal{}, file: null}
+
+	_, err = app.Shell(t.Context(), inside{guest}, terminal, "", xterm,
+		slave, io.Discard, io.Discard, nil)
+	if err == nil || len(sent) != 1 || <-sent != workload.Kill {
 		t.Fatalf("error %v", err)
-	}
-}
-
-func openShellPTY(t *testing.T) (*os.File, *os.File) {
-	t.Helper()
-
-	master, slave, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = master.Close(); _ = slave.Close() })
-
-	err = pty.Setsize(slave, &pty.Winsize{Rows: 32, Cols: 100, X: 0, Y: 0})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return master, slave
-}
-
-// The output of a run with -t reaches stdout, and none of it reaches stderr.
-// The stand-in writes only to the writer that attend hands it. A PTY as the
-// input makes attend take the path of an interactive run.
-func TestRunTerminalOutput(t *testing.T) {
-	t.Parallel()
-
-	const output = "hi\r\n"
-
-	_, slave := openShellPTY(t)
-	proc, _, input := newStandIn()
-
-	t.Cleanup(func() { _ = input.Close(); _ = proc.stdin.Close() })
-
-	// Both run on another goroutine, so they report without ending the test.
-	proc.follow = func(size *workload.TerminalSize, dest io.Writer) error {
-		if size == nil || *size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
-			t.Errorf("the program starts with the size %v", size)
-		}
-
-		if dest == nil {
-			t.Error("the program's output has no destination")
-
-			return io.ErrClosedPipe
-		}
-
-		count, err := io.WriteString(dest, output)
-		if count != len(output) {
-			t.Errorf("wrote %d of %d bytes", count, len(output))
-		}
-
-		return errors.Join(err)
-	}
-	proc.wait = func() (workload.Exit, error) { return workload.Exit{Code: 3}, nil }
-
-	var stdout, stderr strings.Builder
-
-	code, err := attend(t.Context(), proc, slave, &stdout, &stderr, nil)
-	if code != 3 || err != nil || stdout.String() != output || stderr.Len() != 0 {
-		t.Fatalf("status %d, error %v, stdout %q, stderr %q",
-			code, err, stdout.String(), stderr.String())
-	}
-}
-
-// The wait returns only after the failed write has canceled the shell, which is
-// the order of a write that races the shell's exit.
-func TestShellKeepsStatusAfterInputError(t *testing.T) {
-	t.Parallel()
-
-	master, slave := openShellPTY(t)
-	guest := shellGuest{
-		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
-			reader, writer := io.Pipe()
-			_ = reader.Close()
-
-			return shellProcess{
-				Process:  nil,
-				stdin:    writer,
-				killable: false,
-				wait: func() (workload.Exit, error) {
-					_, err := master.WriteString("late\n")
-					if err != nil {
-						return workload.Exit{}, errors.Join(err)
-					}
-
-					<-ctx.Done()
-
-					return workload.Exit{Code: 3}, nil
-				},
-			}, nil
-		},
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
-	if code != 3 || err != nil || ctx.Err() != nil {
-		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
 	}
 }
 
 func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 	t.Parallel()
 
-	_, slave := openShellPTY(t)
+	_, slave := openSized(t)
 	terminalFD := int(slave.Fd())
 
 	before, err := term.GetState(terminalFD)
@@ -510,20 +420,20 @@ func (i shellInput) Write(data []byte) (int, error) {
 type killedShell struct {
 	shellProcess
 
-	signal func() error
+	signal func(workload.Signal) error
 }
 
-func (p killedShell) Signal(workload.Signal) error { return p.signal() }
+func (p killedShell) Signal(sig workload.Signal) error { return p.signal(sig) }
 
 // leaveShell runs a shell that takes no input, and returns what interact did. The
 // terminal has to be the same afterward.
 func leaveShell(
-	t *testing.T, signal func() error,
+	t *testing.T, signal func(workload.Signal) error,
 	wait func(context.Context, *os.File, <-chan struct{}) (workload.Exit, error),
 ) (int, error) {
 	t.Helper()
 
-	master, slave := openShellPTY(t)
+	master, slave := openSized(t)
 	terminalFD := int(slave.Fd())
 
 	before, err := term.GetState(terminalFD)
@@ -587,7 +497,7 @@ func TestShellLeave(t *testing.T) {
 
 			var pressed time.Time
 
-			_, err := leaveShell(t, func() error {
+			_, err := leaveShell(t, func(workload.Signal) error {
 				if !test.answers {
 					<-silent
 				}
@@ -620,7 +530,7 @@ func TestShellLeave(t *testing.T) {
 func TestShellLeaveAfterEnd(t *testing.T) {
 	t.Parallel()
 
-	code, err := leaveShell(t, func() error { return nil },
+	code, err := leaveShell(t, func(workload.Signal) error { return nil },
 		func(ctx context.Context, master *os.File, _ <-chan struct{}) (workload.Exit, error) {
 			typeKeys(t, master, plainP+plainQ)
 			<-ctx.Done()
@@ -672,7 +582,7 @@ func typeUntilFull(ctx context.Context, master io.StringWriter, data string) {
 func TestShellEndsWithFullInput(t *testing.T) {
 	t.Parallel()
 
-	code, err := leaveShell(t, func() error { return nil },
+	code, err := leaveShell(t, func(workload.Signal) error { return nil },
 		func(ctx context.Context, master *os.File, _ <-chan struct{}) (workload.Exit, error) {
 			typeUntilFull(ctx, master, manyReads())
 
@@ -688,7 +598,7 @@ func TestShellEndsWithFullInput(t *testing.T) {
 func TestShellInput(t *testing.T) {
 	t.Parallel()
 
-	master, slave := openShellPTY(t)
+	master, slave := openSized(t)
 	want := manyReads()
 
 	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
@@ -730,234 +640,5 @@ func TestShellInput(t *testing.T) {
 	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
 	if code != 3 || err != nil {
 		t.Fatalf("shell status %d, error %v", code, err)
-	}
-}
-
-var errSize = errors.New("wrong size")
-
-// resizing is a shell whose window changes.
-type resizing struct {
-	slave   *os.File
-	sent    chan workload.TerminalSize
-	running atomic.Int32 // Calls of resize.
-}
-
-// change also sends the signal, because the system does that only for a program that
-// has this terminal as its own.
-func (r *resizing) change(size workload.TerminalSize) error {
-	return errors.Join(
-		pty.Setsize(r.slave, &pty.Winsize{Rows: size.Rows, Cols: size.Columns, X: 0, Y: 0}),
-		unix.Kill(os.Getpid(), unix.SIGWINCH),
-	)
-}
-
-// resize waits until the test takes the size, and always fails.
-func (r *resizing) resize(ctx context.Context, size workload.TerminalSize) error {
-	r.running.Add(1)
-	defer r.running.Add(-1)
-
-	select {
-	case r.sent <- size:
-	case <-ctx.Done():
-		time.Sleep(200 * time.Millisecond) // The end waits for this, too.
-	}
-
-	return io.ErrClosedPipe
-}
-
-// arrives takes sizes until want. Only a resize that already ran can have an older one.
-func (r *resizing) arrives(ctx context.Context, want workload.TerminalSize) error {
-	var got workload.TerminalSize
-
-	for range 2 {
-		select {
-		case got = <-r.sent:
-		case <-ctx.Done():
-			return errors.Join(ctx.Err())
-		}
-
-		if got == want {
-			return nil
-		}
-
-		if got.Rows == 0 || got.Columns == 0 {
-			break
-		}
-	}
-
-	return fmt.Errorf("%w: got %v, want %v", errSize, got, want)
-}
-
-func (r *resizing) play(ctx context.Context, run *rapid.T) {
-	var (
-		newest workload.TerminalSize
-		err    error
-	)
-
-	side := rapid.Uint16Range(0, 3)
-
-	for range rapid.IntRange(1, 20).Draw(run, "changes") {
-		newest.Rows, newest.Columns = side.Draw(run, "rows"), side.Draw(run, "columns")
-		err = errors.Join(err, r.change(newest))
-	}
-
-	if newest.Rows > 0 && newest.Columns > 0 {
-		err = errors.Join(err, r.arrives(ctx, newest))
-	}
-
-	if err != nil {
-		run.Fatal(err)
-	}
-}
-
-// The shell gets the window's newest size, also if that changed during the start, and
-// never a zero. A resize that fails changes nothing, and none runs after the shell.
-// The real terminal and signals rule out a synctest bubble.
-func TestShellResize(t *testing.T) {
-	t.Parallel()
-
-	_, slave := openShellPTY(t)
-	early := workload.TerminalSize{Rows: 33, Columns: 100}
-	shell := new(resizing)
-	shell.slave, shell.sent = slave, make(chan workload.TerminalSize)
-
-	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
-		_, writer := io.Pipe()
-
-		wait := func() (workload.Exit, error) {
-			err := shell.arrives(ctx, early)
-			if err != nil {
-				return workload.Exit{}, err
-			}
-
-			rapid.Check(t, func(run *rapid.T) { shell.play(ctx, run) })
-
-			err = shell.change(early)
-
-			for shell.running.Load() == 0 && ctx.Err() == nil {
-				time.Sleep(time.Millisecond)
-			}
-
-			return workload.Exit{Code: 3}, err
-		}
-
-		return shellProcess{
-			Process: nil, stdin: writer, wait: wait, killable: false,
-			resize: func(size workload.TerminalSize) error { return shell.resize(ctx, size) },
-		}, shell.change(early)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-
-	guest := shellGuest{Guest: nil, start: start}
-
-	code, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
-	if calls := shell.running.Load(); code != 3 || err != nil || ctx.Err() != nil || calls != 0 {
-		t.Fatalf("status %d, error %v, %d calls still run", code, err, calls)
-	}
-}
-
-// The script runs on the host, with a temporary file in place of /etc/passwd.
-func TestLoginShell(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	userShell := filepath.Join(dir, "user-shell")
-
-	//nolint:gosec // The test runs this stand-in for a login shell.
-	err := os.WriteFile(userShell, []byte("#!/bin/sh\necho \"user-shell $1 $TERM\"\n"), 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, test := range []struct{ name, shell, terminalType, want string }{
-		{name: "user's shell", shell: userShell, terminalType: xterm, want: "user-shell -l xterm\n"},
-		{name: "unset TERM", shell: userShell, terminalType: "", want: "user-shell -l dumb\n"},
-		{name: "fallback", shell: filepath.Join(dir, "absent"), terminalType: xterm, want: "/bin/sh xterm\n"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			checkLoginShell(t, test.shell, test.terminalType, test.want)
-		})
-	}
-}
-
-// loginScript returns the script that a shell's guest starts.
-func loginScript(t *testing.T) string {
-	t.Helper()
-
-	_, slave := openShellPTY(t)
-
-	var script string
-
-	guest := shellGuest{
-		Guest: nil,
-		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
-			script = cmd.Args[2]
-
-			return nil, io.ErrClosedPipe
-		},
-	}
-
-	_, err := interact(t.Context(), guest, slave, io.Discard, io.Discard, nil)
-	if !errors.Is(err, io.ErrClosedPipe) {
-		t.Fatal(err)
-	}
-
-	return script
-}
-
-func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
-	t.Helper()
-
-	const passwdPath = "/etc/passwd"
-
-	loginShell := loginScript(t)
-
-	if strings.Count(loginShell, passwdPath) != 1 {
-		t.Fatalf("login shell script: %s", loginShell)
-	}
-
-	dir := t.TempDir()
-	passwd := filepath.Join(dir, "passwd")
-	entry := "other:x:4294967294:0::/:/usr/bin/false\n" +
-		"user:x:" + strconv.Itoa(os.Getuid()) + ":0::/:" + userShell + "\n"
-
-	err := os.WriteFile(passwd, []byte(entry), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	script := strings.Replace(loginShell, passwdPath, passwd, 1)
-	//nolint:gosec // The script and its arguments come from this test.
-	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", script, "sh", terminalType)
-	command.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
-	command.Stdin = strings.NewReader("echo \"$0 $TERM\"\n")
-
-	output, err := command.Output()
-	if err != nil || !strings.HasSuffix(string(output), want) {
-		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
-	}
-}
-
-func TestStartImageDigest(t *testing.T) {
-	t.Parallel()
-
-	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
-
-	var prov vmprovider.Provider
-
-	prov.Assets = t.TempDir()
-	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-		got = spec.ImageRef
-
-		return nil
-	}
-	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{trueCommand}, capture)
-
-	if err != nil || got != ref {
-		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }

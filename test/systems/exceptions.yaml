@@ -56,6 +56,5 @@ internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linu
 internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
-internal/bootstrap/localworkload/shell_test.go: local workloads run on macOS and Linux
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
 test/e2e/bundle/bundle_test.go: names the bundle for the host

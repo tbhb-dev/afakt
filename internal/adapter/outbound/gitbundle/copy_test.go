@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload_test
+package gitbundle_test
 
 import (
 	"bytes"
@@ -21,9 +21,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -33,7 +31,30 @@ const (
 	shellKilled = "killed"
 )
 
-// copyGuest unpacks the copy into a folder of this computer, and stays after a
+var _ error = (*exec.ExitError)(nil)
+
+// copyProcess is a command of a copyGuest.
+type copyProcess struct {
+	port.Process
+
+	command *exec.Cmd
+	stdin   io.WriteCloser
+}
+
+func (p copyProcess) Stdin() io.WriteCloser { return p.stdin }
+
+func (p copyProcess) Wait() (workload.Exit, error) {
+	err := p.command.Wait()
+	if _, ended := errors.AsType[*exec.ExitError](err); ended {
+		err = nil
+	}
+
+	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
+}
+
+func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Process.Kill()) }
+
+// copyGuest runs a copy on this computer, in a folder of its own, and stays after a
 // failure.
 type copyGuest struct {
 	port.Guest
@@ -60,10 +81,16 @@ func (g copyGuest) Start(
 		args[2] = strings.Replace(args[2], checkout, checkout+"kill -KILL \"$$\"\n", 1)
 	}
 
-	cmd.Args = args
-	proc, err := g.Guest.Start(ctx, cmd, out, stderr)
+	//nolint:gosec // The copy's own command.
+	command := exec.CommandContext(ctx, args[0], args[1:]...)
+	command.Env = append(command.Environ(), cmd.Env...)
+	command.Stdout, command.Stderr = out, stderr
 
-	return proc, errors.Join(err)
+	stdin, err := command.StdinPipe()
+
+	return copyProcess{
+		Process: nil, command: command, stdin: stdin,
+	}, errors.Join(err, command.Start())
 }
 
 func (copyGuest) Kill(context.Context) error { return nil }
@@ -135,17 +162,10 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
-	var spec workload.WorkloadSpec
-
-	guest, err := vmprovidertest.NewProcessVMProvider().Launch(t.Context(), spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	src := t.TempDir()
 	copyGit(t, src, "init", "-q", "--template=")
 
-	err = os.WriteFile(filepath.Join(src, "file"), []byte("committed\n"), 0o600)
+	err := os.WriteFile(filepath.Join(src, "file"), []byte("committed\n"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +175,7 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 	copyGit(t, src, "config", "user.email", "fixture@example.invalid")
 	copyGit(t, src, "commit", "-qm", "fixture")
 
-	return copyGuest{Guest: guest, folder: "", killed: false}, src
+	return copyGuest{Guest: nil, folder: "", killed: false}, src
 }
 
 // readBundle returns the bundle of the repository in source, with its bytes.
@@ -178,29 +198,6 @@ func readBundle(t *testing.T, source string) (workload.BundleInfo, []byte) {
 	}
 
 	return info, data
-}
-
-// A command that can't get to the guest ends a create with a repository before it
-// makes a folder or reads the repository.
-func TestCreateWithRepositoryRefusesCommand(t *testing.T) {
-	assets := filepath.Join(t.TempDir(), "assets")
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-
-	var (
-		opts   workload.LocalOptions
-		stderr bytes.Buffer
-	)
-
-	opts.Repository = filepath.Join(assets, "missing")
-
-	workloadID, err := (localworkload.Workloads{}).
-		Create(t.Context(), opts, []string{"\xff"}, &stderr)
-	_, statErr := os.Stat(assets)
-
-	if workloadID != "" || !errors.Is(err, os.ErrInvalid) || stderr.Len() != 0 ||
-		!errors.Is(statErr, fs.ErrNotExist) {
-		t.Errorf("got %q, %v, %q, and the folder: %v", workloadID, err, &stderr, statErr)
-	}
 }
 
 func TestSendRepository(t *testing.T) {
