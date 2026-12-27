@@ -84,11 +84,8 @@ func runNamed(
 ) error {
 	deps.checksum(cmp.Or(cfg.Version, "dev"))
 
-	var dialOpts client.Options
-
-	dialOpts.HostPort, dialOpts.Namespace = cfg.TemporalAddress, cfg.TemporalNamespace
-
-	conn, err := deps.dial(ctx, dialOpts)
+	conn, err := deps.dial(ctx,
+		temporalworker.ClientOptions(log, cfg.TemporalAddress, cfg.TemporalNamespace))
 	if err != nil {
 		return fmt.Errorf("worker: dial Temporal: %w", err)
 	}
