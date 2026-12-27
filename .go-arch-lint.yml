@@ -405,7 +405,7 @@ deps:
   bundle_e2e:
     mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]
-  workload_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config, driver_service_host], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.

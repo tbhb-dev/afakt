@@ -32,6 +32,7 @@ go_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//internal/support/testkit",
+        "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",
     ],
 )
