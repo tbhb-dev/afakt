@@ -100,8 +100,8 @@ x-afakt-retired-rules:
 x-afakt-exceptions:
   - "`go-boundaries-001` and `go-boundaries-003`: `internal/domain/port` still declares interfaces and imports `context` and `net`. Don't add one there. They move to the packages that call them."
   - "`go-boundaries-003`: `internal/domain/typeid/id.go` still imports `crypto/rand` for the random part of a new ID, until its callers pass that part in."
-  - "`go-boundaries-001`: `faultgen` and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
-  - "`go-boundaries-001`: `internal/apigen` and `internal/prsize` are outside the layers. Each has the code of one repository tool, `apigen` or `af pr size`."
+  - "`go-boundaries-001`: `faultgen`, `lint-packages`, and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
+  - "`go-boundaries-001`: `internal/apigen`, `internal/lintpackages`, and `internal/prsize` are outside the layers. Each has the code of one repository tool: `apigen`, `lint-packages`, or `af pr size`."
   - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."
 x-afakt-relations:
   see-also:

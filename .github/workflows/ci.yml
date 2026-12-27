@@ -90,7 +90,7 @@ jobs:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           # golangci-lint and go fix check the packages that the diff changes.
-          lint=$(bash ci/select/lint-packages.sh "$BASE_SHA")
+          lint=$(bazel run --config=ci "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
           # The four lint jobs take the lint test when its shared inputs change.
           if [[ ${lint%%:*} == all ]]; then
             split=$(bash ci/select/choose-jobs.sh split_lint)

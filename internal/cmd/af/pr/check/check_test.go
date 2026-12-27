@@ -57,7 +57,7 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	line := name + " " + strings.Join(args, " ")
 
 	for prefix, answer := range map[string]string{
-		"git merge-base": "base\n", "git rev-parse": s.commits, "bash ": "only:p\n",
+		"git merge-base": "base\n", "git rev-parse": s.commits,
 		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
 		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
 		// Bazel's answer for q's test, which can't run here, is an empty line.
@@ -97,7 +97,15 @@ func run(t *testing.T, test scenario) (string, error) {
 		Stderr: cmp.Or(test.stderr, io.Discard),
 		Getenv: os.Getenv,
 	}
-	cmd := check.NewCmdCheck(deps, mode, test.part(sizePart), test.part(coveragePart), test.exec)
+	lint := func(_ context.Context, base string) string { return "only:p-since-" + base }
+	cmd := check.NewCmdCheck(
+		deps,
+		mode,
+		test.part(sizePart),
+		test.part(coveragePart),
+		lint,
+		test.exec,
+	)
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())
 
@@ -138,7 +146,7 @@ func TestCheck(t *testing.T) {
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p-since-base //:golangci_lint_test //:go_fix_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
