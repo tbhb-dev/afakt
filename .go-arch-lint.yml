@@ -446,7 +446,7 @@ deps:
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor:
     mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
-                  s_wire, api_guest]
+                  s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
@@ -787,7 +787,7 @@ deps:
   boot_workload:
     mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
-                  supervisor, driver_sockets, driver_sockets_host, s_faults, s_program]
+                  supervisor, driver_sockets, driver_sockets_host, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,

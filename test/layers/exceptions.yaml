@@ -72,9 +72,7 @@
     internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: The way to the model proxy still has to move to its adapter.
   files:
-    internal/bootstrap/workload/dial.go: [has the method outsideDialer.Dial, is one file too many]
     internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/doc.go: [is one file too many]
     internal/bootstrap/workload/models.go: [
       uses os.Geteuid, has the method serverSocket.proxy, uses internal/support/faults.Reporter,
       uses internal/support/faults.Report, uses internal/support/faults.ServerHangs,
