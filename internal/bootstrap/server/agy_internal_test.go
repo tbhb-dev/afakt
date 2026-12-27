@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -14,7 +15,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -61,89 +61,6 @@ func createAgyProfile(t *testing.T, folder string, values port.SecretValueStore)
 	profiles := llmprofiles.New(store, store, svc)
 	_, err = profiles.Create(t.Context(), defaultProject, "agy", "try", created.ID)
 	requireOK(t, errors.Join(err, store.Close()))
-}
-
-func recordAgy(t *testing.T, seen, replies chan string) (llmupstream.Dial, *x509.CertPool) {
-	t.Helper()
-
-	cfg, roots := certify(t, agyAPIHost, agyInfoHost)
-
-	return func(_ context.Context, _, addr string) (net.Conn, error) {
-		host, _, _ := net.SplitHostPort(addr)
-		near, far := net.Pipe()
-
-		go func() {
-			conn := tls.Server(far, cfg)
-			for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
-				seen <- host + "\n" + raw
-
-				_, _ = io.WriteString(conn, <-replies)
-			}
-
-			_ = far.Close()
-		}()
-
-		return near, nil
-	}, roots
-}
-
-func TestAgyReachesGoogle(t *testing.T) {
-	t.Parallel()
-
-	recorded, err := os.ReadFile("testdata/agy.http")
-	requireOK(t, err)
-
-	request := strings.ReplaceAll(strings.TrimSuffix(string(recorded), "\n"), "\n", "\r\n")
-
-	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordAgy(t, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "agy:try")
-	infoReply := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
-		"Content-Length: 19\r\n\r\n{\"email\":\"u@e.dev\"}"
-
-	for _, item := range []struct{ req, host, reply string }{
-		{request, agyAPIHost, "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntheirs"},
-		{"GET /oauth2/v2/userinfo?alt=json" + agyHead + "\r\n", agyInfoHost, infoReply},
-	} {
-		replies <- item.reply
-
-		got := text(t, ask(item.req)) //nolint:bodyclose // text closes it.
-		want := item.host + "\n" + strings.NewReplacer(
-			"Bearer placeholder", "Bearer "+routeValue,
-			"Host: "+network.ModelName, "Host: "+item.host,
-		).Replace(item.req)
-
-		if sent := <-seen; sent != want || strings.Contains(got, agyRefresh) ||
-			strings.Contains(got, routeValue) {
-			t.Errorf("sent=%q want=%q got=%q", sent, want, got)
-		}
-	}
-}
-
-func TestAgyStream(t *testing.T) {
-	t.Parallel()
-
-	next := make(chan bool)
-	dial, roots := serveTLS(t, agyAPIHost, events(next))
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "agy:try")
-	req := "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
-		"Content-Length: 2\r\n\r\n{}"
-	ans := ask(req)
-	first := make([]byte, len("data: one\n\n"))
-	_, err := io.ReadFull(ans.Body, first)
-
-	if err != nil || string(first) != "data: one\n\n" {
-		t.Fatalf("got %q, %v", first, err)
-	}
-
-	next <- false
-
-	rest, readErr := io.ReadAll(ans.Body)
-	requireOK(t, errors.Join(readErr, ans.Body.Close()))
-
-	if string(rest) != "data: two\n\n" {
-		t.Errorf("rest %q", rest)
-	}
 }
 
 type fakeAgyRefresher struct {
@@ -221,7 +138,7 @@ func createUnifiedAgy(
 
 func startAgyServer(
 	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
-	agy port.SecretProvider, dial llmupstream.Dial, roots *x509.CertPool,
+	agy port.SecretProvider, upstream llmupstream.Options,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -234,7 +151,7 @@ func startAgyServer(
 	providers := secretProviders()
 	providers[secret.AgyLogin] = agy
 
-	go func() { done <- run(ctx, log, cfg, values, providers, dial, roots, nil) }()
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
 
 	for range 2 {
 		select {
@@ -344,7 +261,7 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		next: newFile, calls: atomic.Int64{}, started: make(chan struct{}),
 		once: sync.Once{}, release: make(chan struct{}),
 	}
-	dial, roots := serveTLS(t, agyAPIHost, func(writer http.ResponseWriter, req *http.Request) {
+	upstream := llmupstreamtest.ServeTLS(t, agyAPIHost, func(writer http.ResponseWriter, req *http.Request) {
 		upstreamCalls.Add(1)
 
 		if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
@@ -354,7 +271,7 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		_, _ = io.WriteString(writer, "ok")
 	})
 
-	send, stop := startAgyServer(t, &logs, state, values, refresher, dial, roots)
+	send, stop := startAgyServer(t, &logs, state, values, refresher, upstream)
 	ask := agyProxy(t, filepath.Join(state, "link.sock"))
 
 	tok := ask(network.AgyOAuthHost, tokenReq)
@@ -441,4 +358,22 @@ func checkAgyRenewalState(
 	if rec.Version != 2 {
 		t.Errorf("secret version = %d, want 2", rec.Version)
 	}
+}
+
+// readAnswer returns the answer to message, which sets whether it has a body.
+func readAnswer(t *testing.T, conn io.Reader, message string) *http.Response {
+	t.Helper()
+
+	var asked http.Request
+
+	asked.Method, _, _ = strings.Cut(message, " ")
+
+	answer, err := http.ReadResponse(bufio.NewReader(conn), &asked)
+	if answer == nil {
+		t.Fatal(err)
+
+		return new(http.Response)
+	}
+
+	return answer
 }

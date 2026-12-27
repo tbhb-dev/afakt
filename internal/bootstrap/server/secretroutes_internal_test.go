@@ -20,6 +20,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -242,7 +243,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	state, values := stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
-	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	send, stop := startSignIns(t, &logs, state, values, nil, llmupstream.Options{})
 
 	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
 		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`

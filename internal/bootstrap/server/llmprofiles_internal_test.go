@@ -291,8 +291,8 @@ func TestGatewaySharesProfiles(t *testing.T) {
 	state, values := stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 
-	next, dial, roots := standIn(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 	_, before := send(listRoute, "")
 
 	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))

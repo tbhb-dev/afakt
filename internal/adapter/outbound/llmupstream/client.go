@@ -53,9 +53,11 @@ type Client struct {
 }
 
 // New returns a client. A nil pool of roots means the system's.
-func New(dial Dial, roots *x509.CertPool) *Client {
+func New(options Options) *Client {
 	//nolint:exhaustruct_v5 // The mutex starts unlocked.
-	return &Client{dial: dial, roots: roots, idle: make(map[port.ModelScope]*idleConn)}
+	return &Client{
+		dial: options.Dial, roots: options.Roots, idle: make(map[port.ModelScope]*idleConn),
+	}
 }
 
 // source limits the size of a response head, and then the gaps in its body.

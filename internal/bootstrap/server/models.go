@@ -5,7 +5,6 @@ package server
 
 import (
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -15,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -27,53 +25,26 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
 
-// dialPublic connects to public addresses alone, as a workload's own egress does.
-func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
-	// Without both parts, the service is empty, and no number.
-	host, service, _ := net.SplitHostPort(address)
-
-	number, err := strconv.ParseUint(service, 10, 16)
-	if err != nil {
-		return nil, fmt.Errorf("dial %q: %w", address, err)
-	}
-
-	var policy egress.Config // Its zero value is the strictest.
-
-	conn, err := egress.New(policy).Dial(ctx, host, uint16(number))
-	if denied, ok := errors.AsType[*network.DeniedError](err); ok {
-		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
-	}
-
-	return conn, err //nolint:wrapcheck // Has the address.
+// provider connects to public addresses alone, as a workload's own egress does. Its zero
+// policy is the strictest.
+func provider() llmupstream.Options {
+	return llmupstream.Strict(egress.New(egress.Config{}).Dial)
 }
 
-// newGateway returns what answers model requests with the secrets of profiles. Without
-// roots, it trusts the system's.
+// newGateway returns what answers model requests with the secrets of profiles.
 func newGateway(
-	log *slog.Logger, profiles *llmprofiles.Service, dial llmupstream.Dial, roots *x509.CertPool,
+	log *slog.Logger, profiles *llmprofiles.Service, upstream llmupstream.Options,
 	renewer llmgateway.Renewer,
 ) *llmgateway.Gateway {
-	forwarder := llmgateway.NewForwarder(llmupstream.New(dial, roots), log,
-		providerTimeout(faults.LogReporter{Log: log}))
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
 
 	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
-}
-
-func providerTimeout(reporter faults.Reporter) func(context.Context) {
-	return func(ctx context.Context) {
-		reporter.Report(ctx, faults.Report{
-			Fault: faults.ProviderUnreachable, Subject: "model provider", State: faults.Unresolved,
-			Since: time.Now(), Tries: 1, Source: "llmgateway.forward",
-			LastError: "no response head within the time limit",
-		})
-	}
 }
 
 // countedGateway counts each model request in requests until its answer ends, and

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 )
@@ -80,7 +81,7 @@ func TestStackDump(t *testing.T) {
 	var logs bytes.Buffer
 
 	state := stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, secretstoretest.NewFake(0), nil, nil, nil)
+	send, stop := startSignIns(t, &logs, state, secretstoretest.NewFake(0), nil, llmupstream.Options{})
 
 	for range 2 {
 		dump := awaitDump(t, self, state)

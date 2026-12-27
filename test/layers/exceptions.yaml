@@ -51,7 +51,6 @@
       is one file too many, uses io/fs.FileMode, uses io/fs.ModeSticky, uses io/fs.ModeSymlink, uses os.ErrInvalid,
       uses os.Geteuid, uses os.Lstat, uses os.Readlink]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
-    internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/listeners.go: [
       has the method endpoint.listen, is one file too many, uses net.ListenConfig, uses net.Listener,
@@ -59,14 +58,11 @@
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
-      has the method countedGateway.Serve, is one file too many, uses crypto/x509.CertPool,
-      uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Report,
-      uses internal/support/faults.Reporter, uses internal/support/faults.Unresolved, uses net.Conn,
-      uses net.Listener, uses net.SplitHostPort, uses net/http.HandlerFunc, uses net/http.Request,
-      uses net/http.ResponseWriter, uses os.Geteuid]
+      has the method countedGateway.Serve, is one file too many, uses net.Conn, uses net.Listener,
+      uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter, uses os.Geteuid]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
-      is one file too many, uses crypto/x509.CertPool, uses net.JoinHostPort, uses net/http.NewServeMux,
+      is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
       uses net/http.ServeMux, uses os.File, uses os.Geteuid, uses os.ReadFile, uses os.Signal,
       uses os/signal.Ignored, uses os/signal.Notify, uses os/signal.NotifyContext, uses os/signal.Stop,
       uses syscall.SIGHUP, uses syscall.SIGQUIT]

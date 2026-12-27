@@ -211,6 +211,7 @@ components:
   driver_macos_vz: {in: internal/driver/macos/vz}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
+  out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_serverprocess: {in: internal/adapter/outbound/serverprocess}
   out_serverfiles: {in: internal/adapter/outbound/serverfiles}
@@ -408,7 +409,7 @@ deps:
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
-                  s_httphead, out_secretstoretest]
+                  s_faults, s_httphead, out_secretstoretest]
     canUse: [rapid]
   app_llmprofiles:
     mayDependOn: [domain_llmprofile, domain_port, domain_secret, app_secrets, s_idbytes, s_safego, out_secretstoretest]
@@ -556,7 +557,12 @@ deps:
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
-  out_llmupstream: {mayDependOn: [out_llmupstream, domain_port]}
+  out_llmupstream:
+    # Its tests send requests through the forwarder, and use rapid.
+    mayDependOn: [out_llmupstream, out_llmupstreamtest, domain_llmprofile, domain_network, domain_port,
+                  app_llmgateway, s_faults]
+    canUse: [rapid]
+  out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink: {mayDependOn: [out_llmlink, domain_port], canUse: [rapid]}  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
@@ -737,7 +743,8 @@ deps:
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
-                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
+                  in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
+                  in_llmproxy, s_faults,
                   out_serverfiles]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:

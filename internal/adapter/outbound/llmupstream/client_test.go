@@ -65,7 +65,7 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 	}
 
-	return llmupstream.New(func(ctx context.Context, _, _ string) (net.Conn, error) {
+	return llmupstream.New(llmupstream.Options{Roots: roots, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		near, far := net.Pipe()
 
 		go func() {
@@ -78,7 +78,7 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 		}()
 
 		return near, nil
-	}, roots)
+	}})
 }
 
 // answer reads one request and writes the reply to it.
@@ -282,7 +282,7 @@ func TestBlocked(t *testing.T) {
 			}
 
 			synctest.Test(t, func(t *testing.T) {
-				client := llmupstream.New(stuck, nil)
+				client := llmupstream.New(llmupstream.Options{Dial: stuck, Roots: nil})
 				if test.script != nil {
 					client = provider(t, test.script)
 				}

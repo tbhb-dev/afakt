@@ -6,7 +6,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -41,17 +40,16 @@ import (
 // function and a cache folder, the server also pulls afakt's private image.
 func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-		return run(ctx, log, cfg, secretstore.New(), secretProviders(), dialPublic, nil, pull)
+		return run(ctx, log, cfg, secretstore.New(), secretProviders(), provider(), pull)
 	}
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
-// providers that check new ones, and the way to the model provider. Without roots, it
-// trusts the system's.
+// providers that check new ones, and the way to the model provider.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
-	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
+	upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -66,14 +64,14 @@ func run(
 	defer release()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
-	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots, pull)
+	return runLocked(ctx, log, cfg, lock, values, providers, upstream, pull)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
-	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
+	upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
 	if err != nil {
@@ -117,7 +115,7 @@ func runLocked(
 	onLoss := func() { cancelServe(); creator.CancelRenewals() }
 	stop, lockErr := watchLock(context.WithoutCancel(ctx), onLoss, lock, lockCheckInterval, log)
 
-	gateway := newGateway(log, profiles, dial, roots, creator.Refresh)
+	gateway := newGateway(log, profiles, upstream, creator.Refresh)
 	err = runServer(
 		serveCtx, log, cfg, store, secret, service, creator, profiles, gateway, files, pull,
 	)
