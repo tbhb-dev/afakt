@@ -25,6 +25,9 @@ case "$*" in
   if [[ $* == *//internal/adapter/outbound/vendortool:vendortool_test* ]]; then
     printf '%s\n' //internal/adapter/outbound/vendortool:{vendor,tool_test}.go
   fi
+  if [[ $* == *//internal/adapter/inbound/temporalworker/servertest:servertest_test* ]]; then
+    printf '%s\n' //internal/adapter/inbound/temporalworker{:slots,/servertest:agent_test}.go
+  fi
   ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
@@ -86,6 +89,9 @@ change internal/adapter/outbound/egress/dialer.go binary mac gazelle
 change internal/domain/network/network.go binary mac gazelle
 # These tests run real commands and signals, as the tests of localworkload did.
 change internal/app/workload/exec_test.go binary mac gazelle
+# A named worker's tests with a Temporal server ran in the Mac's guest job before.
+change internal/adapter/inbound/temporalworker/slots.go binary mac gazelle
+change internal/adapter/inbound/temporalworker/servertest/agent_test.go binary mac gazelle
 # One page.
 change docs/src/content/docs/page.md
 change go.mod binary mac vendor gazelle

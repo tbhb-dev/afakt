@@ -161,10 +161,14 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 		}}
 		local := entering(func(context.Context) (port.Guest, error) { return guest, nil })
 
-		code, err := Shell(t.Context(), local, terminal, "", "xterm",
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+
+		code, err := Shell(ctx, local, terminal, "", "xterm",
 			os.Stdin, io.Discard, io.Discard, nil)
-		if code != 3 || err != nil || len(terminal.restored) != 1 {
-			t.Errorf("status %d, error %v, restored %d times", code, err, len(terminal.restored))
+		if code != 3 || err != nil || ctx.Err() != nil || len(terminal.restored) != 1 {
+			t.Errorf("status %d, error %v, context %v, restored %d times",
+				code, err, ctx.Err(), len(terminal.restored))
 		}
 	})
 }
