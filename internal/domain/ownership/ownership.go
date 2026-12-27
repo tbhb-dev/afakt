@@ -13,8 +13,6 @@ var (
 	ErrServerRunning = errors.New("server-already-running")
 	// ErrServerLockLost means that this server no longer holds the lock.
 	ErrServerLockLost = errors.New("server-lock-lost: this server no longer holds its database")
-	// ErrPooled means that the address reaches a pooler, so it can't hold the lock.
-	ErrPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
 )
 
 // ServerStatus is what a running server says about itself.

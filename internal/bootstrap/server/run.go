@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -55,7 +56,18 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	hold, release, err := takeLocks(ctx, log, cfg)
+	var database ownership.Acquire // The built-in one has the lock of the folder.
+
+	if cfg.PostgresURL != "" {
+		database = postgres.Direct{
+			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
+			PasswordFile: cfg.PostgresPasswordFile, Log: log,
+		}.Acquire
+	}
+
+	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
+
+	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
