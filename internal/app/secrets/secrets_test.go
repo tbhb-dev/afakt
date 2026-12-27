@@ -24,14 +24,12 @@ const madeUp = "made-up-value-7f3a"
 // provider is a made-up provider that does what its function says.
 type provider func(context.Context) error
 
-func (p provider) Create(
-	ctx context.Context, _ string, _ secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
-	return port.SecretResult{
-		Value:   port.NewSecretValue([]byte(madeUp)),
-		Account: port.SecretAccount{Name: "", Expires: time.Time{}},
-		Expires: time.Time{}, AccessExpires: time.Time{},
-	}, p(ctx)
+func (provider) Clean(value port.SecretValue) (port.SecretResult, error) {
+	var result port.SecretResult
+
+	result.Value = value
+
+	return result, nil
 }
 
 func (p provider) Check(
@@ -41,14 +39,18 @@ func (p provider) Check(
 }
 
 func (p provider) Refresh(
-	ctx context.Context, home string, _ port.SecretValue,
+	ctx context.Context, _ string, _ port.SecretValue,
 ) (port.SecretResult, error) {
-	return p.Create(ctx, home, nil, port.SecretOptions{Browser: false})
+	var result port.SecretResult
+
+	result.Value = port.NewSecretValue([]byte(madeUp))
+
+	return result, p(ctx)
 }
 
 var (
 	errVendor = errors.New("vendor said " + madeUp)
-	errKnown  = &port.SecretError{Code: port.SecretValueRefused, Detail: "", Granted: true}
+	errKnown  = &port.SecretError{Code: port.SecretValueRefused, Detail: ""}
 )
 
 // panicInGoroutine lets the provider go on as if nothing happened.
@@ -79,7 +81,7 @@ type testCase struct {
 	took   time.Duration
 }
 
-func create(t *testing.T, test testCase) {
+func check(t *testing.T, test testCase) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -90,8 +92,7 @@ func create(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	options := port.SecretOptions{Browser: false}
-	result, err := secrets.Create(ctx, test.run, 0, "", nil, options)
+	account, err := secrets.Check(ctx, test.run, "", port.NewSecretValue([]byte(madeUp)))
 	took := time.Since(start)
 
 	// A cancelled or late call still has to end inside the bubble.
@@ -100,22 +101,21 @@ func create(t *testing.T, test testCase) {
 	failure, _ := errors.AsType[*port.SecretError](err)
 
 	switch {
-	case test.code == "" && (err != nil || string(result.Value.Reveal()) != madeUp):
-		t.Fatalf("Create() = %v, %v", result, err)
+	case test.code == "" && (err != nil || account.Name != "made-up"):
+		t.Fatalf("Check() = %v, %v", account, err)
 	case test.code != "" && (failure == nil || failure.Code != test.code):
-		t.Fatalf("Create() error = %v, want %s", err, test.code)
+		t.Fatalf("Check() error = %v, want %s", err, test.code)
 	case took != test.took:
-		t.Errorf("Create() took %s, want %s", took, test.took)
+		t.Errorf("Check() took %s, want %s", took, test.took)
 	}
 
-	out := fmt.Sprintf("%v %+v %#v %s %v", result, result, result, result.Value, err)
-	if strings.Contains(out, madeUp) {
-		t.Errorf("output holds the value: %s", out)
+	if strings.Contains(fmt.Sprintf("%v %+v %#v", err, err, err), madeUp) {
+		t.Errorf("the error holds the value: %v", err)
 	}
 }
 
 //nolint:paralleltest // It reads the default logger, which is global.
-func TestCreate(t *testing.T) {
+func TestCheck(t *testing.T) {
 	crash := func(context.Context) error { panic(madeUp) }
 	fail := func(err error) provider { return func(context.Context) error { return err } }
 	hang := func(context.Context) error {
@@ -131,7 +131,7 @@ func TestCreate(t *testing.T) {
 		"unknown error": {run: fail(errVendor), cancel: 0, code: internal, took: 0},
 		"panic":         {run: crash, cancel: 0, code: internal, took: 0},
 		"panic below":   {run: panicInGoroutine, cancel: 0, code: internal, took: 0},
-		"hang":          {run: hang, cancel: 0, code: late, took: 15 * time.Minute},
+		"hang":          {run: hang, cancel: 0, code: late, took: 2 * time.Minute},
 		"cancel":        {run: wait, cancel: time.Second, code: gone, took: time.Second},
 	}
 
@@ -144,7 +144,7 @@ func TestCreate(t *testing.T) {
 			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 			t.Cleanup(func() { slog.SetDefault(previous) })
 
-			synctest.Test(t, func(t *testing.T) { create(t, test) })
+			synctest.Test(t, func(t *testing.T) { check(t, test) })
 
 			if strings.Contains(logs.String(), madeUp) {
 				t.Errorf("log holds the value: %s", logs.String())
@@ -156,18 +156,4 @@ func TestCreate(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestCheckTimeLimit(t *testing.T) {
-	t.Parallel()
-
-	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
-
-		_, err := secrets.Check(t.Context(), provider(wait), "", port.NewSecretValue(nil))
-
-		if err == nil || err.Error() != "timeout" || time.Since(start) != 2*time.Minute {
-			t.Errorf("Check() error = %v after %s", err, time.Since(start))
-		}
-	})
 }

@@ -184,7 +184,7 @@ The server can't check an `agy` sign-in yet, so the secret has the state `unchec
 : Install the version of `claude`, `codex`, or `agy` that the message shows, on the server's machine.
 
 `timeout`, `sign-in-refused`, `tool-failed`
-: Run the command again. If the message has an address, look there for a sign-in that the service may still list, and remove it.
+: Run the command again.
 
 `value-invalid`, `value-refused`
 : Check that you copied the whole key or token. For a GitHub packages token, check its account and scope, then confirm when it ends.

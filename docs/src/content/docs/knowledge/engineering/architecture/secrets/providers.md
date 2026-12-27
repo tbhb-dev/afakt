@@ -34,18 +34,16 @@ x-afakt-relations:
 
 # Secret providers
 
-A secret provider is the Go code in `afakt server` that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one.
+A secret provider is the Go code in `afakt server` that cleans, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one.
 
 ## The interface
 
 Each provider is a Go package with the methods of `Provider` in `internal/app/secrets`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `Refresher`, as the ones for `agy` and Codex do.
 
 ```go
-// Provider creates and checks secrets of one type.
+// Provider cleans and checks secrets of one type.
 type Provider interface {
-	Create(
-		ctx context.Context, home string, person Person, options port.SecretOptions,
-	) (port.SecretResult, error)
+	Clean(value port.SecretValue) (port.SecretResult, error)
 	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)
 }
 
@@ -53,21 +51,15 @@ type Provider interface {
 type Refresher interface {
 	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
 }
-
-type Person interface {
-	Show(ctx context.Context, line string) error
-	Ask(ctx context.Context, question port.SecretQuestion) (port.SecretValue, error)
-}
 ```
 
-- **`Person`** stands for whoever runs the command. `Show` gives them a line, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
+- **`Clean`** takes the space around a value that the person already has, and refuses one that can't be of this type. It doesn't connect to anything or run a tool. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends the value through the [API](access.md#api).
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
-- **`port.SecretOptions`** says whether there's a browser on the server's machine.
 - **`port.SecretResult`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. Only `agy` gets renewal calls from the server today. It returns an error if the tool didn't replace it.
-- **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
+- **An error has a code,** and never a part of the value.
 
-![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)
+![The person signs in with the vendor's tool in their own terminal and pastes the value at a hidden prompt. The command sends it to the server, which checks the name. The provider cleans the value, and then checks it with the vendor's tool in an empty folder. The server writes the item and the record, and answers without the value.](./sign-in.d2)
 
 ### Looking for the tool first
 
@@ -86,7 +78,7 @@ type Preparer interface {
 
 **Each provider call runs in its own goroutines.** A panic returns `internal-error` and logs only its location. If a check reaches its time limit, the server stops the tool and ignores a late answer.
 
-`create` and `rotate` have 15 minutes unless `--timeout` changes that. A person can also [end either call](failures.md#creating-and-refreshing). Both `Check` and `Prepare` have two minutes.
+Both `Check` and `Prepare` have two minutes. `Clean` has no limit, because it waits for nothing. A person can also [end the request](failures.md#creating-and-refreshing).
 
 For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes. Answers stay out of the database.
 

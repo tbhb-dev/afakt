@@ -158,9 +158,7 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
-func (*fakeAgyRefresher) Create(
-	context.Context, string, secrets.Person, port.SecretOptions,
-) (port.SecretResult, error) {
+func (*fakeAgyRefresher) Clean(port.SecretValue) (port.SecretResult, error) {
 	return port.SecretResult{}, secret.ErrSecretStoreUnavailable
 }
 

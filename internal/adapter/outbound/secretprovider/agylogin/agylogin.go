@@ -166,36 +166,26 @@ func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 }
 
 func failure(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+	return &port.SecretError{Code: code, Detail: detail}
 }
 
-// Create asks for the whole file and keeps its bytes, without space at either end.
-func (*Provider) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean keeps the bytes of the whole file, without space at either end.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
-	typed, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of agy's file antigravity-oauth-token-unified.",
-		Hidden: true, File: true, Choices: nil,
-	})
-	if err != nil {
-		return result, &port.SecretError{Code: port.SecretInternal, Detail: "", Granted: false}
-	}
-
-	raw := typed.Reveal()
+	raw := value.Reveal()
 	defer clear(raw)
 
-	value := bytes.TrimSpace(raw)
+	trimmed := bytes.TrimSpace(raw)
 
-	_, err = secret.ParseAgySignIn(value)
+	_, err := secret.ParseAgySignIn(trimmed)
 	if err != nil {
 		return result, failure(port.SecretValueInvalid, "afakt can't use this agy sign-in: "+
 			"sign in again with the command in afakt-llm-profile-create(1), and give all of "+
 			"the file antigravity-oauth-token-unified, unchanged")
 	}
 
-	result.Value = port.NewSecretValue(value)
+	result.Value = port.NewSecretValue(trimmed)
 
 	return result, nil
 }
@@ -205,8 +195,7 @@ func (*Provider) Check(
 	context.Context, string, port.SecretValue,
 ) (port.SecretAccount, error) {
 	return port.SecretAccount{Name: "", Expires: time.Time{}}, &port.SecretError{
-		Code:    port.SecretCheckFailed,
-		Detail:  "afakt can't check an agy sign-in yet",
-		Granted: false,
+		Code:   port.SecretCheckFailed,
+		Detail: "afakt can't check an agy sign-in yet",
 	}
 }
