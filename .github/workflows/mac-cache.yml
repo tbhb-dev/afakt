@@ -71,19 +71,24 @@ jobs:
             //test/e2e/af:af_test //test/e2e/afakt:afakt_test //test/e2e/bundle:bundle_test \
             //internal/adapter/control:control_test //internal/config:config_test \
             //internal/adapter/outbound/agentstore:agentstore_test \
-            //internal/support/cow:cow_test //internal/driver/files:files_test \
+            //internal/support/cow:cow_test \
             //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test \
             //internal/adapter/outbound/gitbundle:gitbundle_test \
             //internal/adapter/outbound/imagecache:imagecache_test \
             //internal/adapter/outbound/imagedisk:imagedisk_test \
             //internal/adapter/outbound/installation:installation_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
+            //internal/adapter/outbound/serverprocess:serverprocess_test \
+            //internal/adapter/outbound/vendortool:vendortool_test \
             //internal/adapter/outbound/vmimage:vmimage_test \
             //internal/adapter/outbound/vmprovider:vmprovider_test \
+            //internal/adapter/outbound/watchdogrecord:watchdogrecord_test \
+            //internal/app/watchdog:watchdog_test //internal/bootstrap/watchdog:watchdog_test \
             //internal/bootstrap/localworkload:localworkload_test \
+            //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \
             //internal/support/process:process_test //internal/support/program:program_test \
-            //internal/driver/macos/... //ci/release:macos_sign_test
+            //internal/driver/... //ci/release:macos_sign_test
       - name: Drop unused files from Bazel's disk cache
         run: |
           bazel shutdown
@@ -123,15 +128,17 @@ jobs:
           //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/config:config_test
-          //internal/support/cow:cow_test //internal/driver/files:files_test
+          //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
+          //internal/app/watchdog:watchdog_test
+          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
           //internal/adapter/outbound/hcs:hcs_test
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/windows/...
+          //internal/driver/...
       - name: Drop unused files from the Windows disk cache
         shell: bash
         run: |
