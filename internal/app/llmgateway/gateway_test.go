@@ -20,7 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -44,7 +43,7 @@ const (
 	noAudit     = "503|audit-unavailable" + again
 )
 
-var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
+var errDatabase = fmt.Errorf("%w: disk I/O error", secret.ErrDatabaseUnavailable)
 
 // backing has one LLM profile and its secret. It stands in for the database, the
 // audit log, and the server's lock.
@@ -73,7 +72,7 @@ func newBacking(t *testing.T) *backing {
 	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
 	back.profiles = llmprofiles.New(&back, &back, service)
 
-	err := back.Put(t.Context(), port.SecretKey("d1", secretID, 1), []byte(token))
+	_, err := back.Put(t.Context(), secret.Key("d1", secretID, 1), []byte(token))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +218,11 @@ func TestGatewayRefuses(t *testing.T) {
 		"to rotate":         {named, first(secret.NeedsRotation, nil), rotate, false},
 		"to rotate in load": {named, load(secret.NeedsRotation, nil), rotate, true},
 		"missing":           {named, first(secret.Missing, nil), missing, false},
-		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
-		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
-		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
-		"unanswered":        {named, store(port.ErrSecretStoreUnanswered), unheard, true},
-		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
+		"missing in load":   {named, store(secret.ErrSecretNotFound), missing, true},
+		"locked":            {named, store(secret.ErrSecretStoreLocked), locked, true},
+		"denied":            {named, store(secret.ErrSecretStoreDenied), denied, true},
+		"unanswered":        {named, store(secret.ErrSecretStoreUnanswered), unheard, true},
+		"unavailable":       {named, store(secret.ErrSecretStoreUnavailable), lost, true},
 		"database":          {named, first(secret.Ready, errDatabase), noData, false},
 		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
 		"no audit":          {named, func(b *backing) { b.auditErr = errDatabase }, noAudit, false},
@@ -252,7 +251,7 @@ func TestGatewayRepeatsFailure(t *testing.T) {
 	t.Parallel()
 
 	back := newBacking(t)
-	back.Fail(port.ErrSecretStoreLocked)
+	back.Fail(secret.ErrSecretStoreLocked)
 
 	for range 2 {
 		back.wantRefusal(t, named, harness(), locked, true)
@@ -290,7 +289,7 @@ func TestGatewayAnswers(t *testing.T) {
 	} {
 		back, sent := newBacking(t), ""
 		if test.grants == 0 {
-			back.Fail(port.ErrSecretStoreLocked)
+			back.Fail(secret.ErrSecretStoreLocked)
 		}
 
 		upstream := provider(func(

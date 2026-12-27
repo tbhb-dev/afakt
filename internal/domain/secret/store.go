@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package port
+package secret
 
 import (
 	"errors"
 	"fmt"
 	"strconv"
 )
+
+// ErrDatabaseUnavailable means that the database couldn't answer when somebody read a
+// secret's record or an LLM profile.
+var ErrDatabaseUnavailable = errors.New("database unavailable")
 
 // Failures that a value store's callers tell apart.
 var (
@@ -31,8 +35,8 @@ var (
 	ErrSecretTooLarge = errors.New("secret too large")
 )
 
-// SecretValueStoreCapabilities describes what a store does with its items.
-type SecretValueStoreCapabilities struct {
+// StoreCapabilities describes what a store does with its items.
+type StoreCapabilities struct {
 	// GuardsPrograms says that other programs of the same user are kept out.
 	GuardsPrograms bool
 	// MayPrompt says that a call can open a window and wait for a person.
@@ -41,18 +45,14 @@ type SecretValueStoreCapabilities struct {
 	MaxBytes int
 }
 
-// SecretPutPendingError reports a failed wait for a write that may still finish.
-// Done closes once that attempt can no longer change the store.
-type SecretPutPendingError struct {
-	Done <-chan struct{}
-	Err  error
-}
+// PutPendingError reports a failed wait for a write that may still finish.
+type PutPendingError struct{ Err error }
 
-func (e *SecretPutPendingError) Error() string { return e.Err.Error() }
-func (e *SecretPutPendingError) Unwrap() error { return e.Err }
+func (e *PutPendingError) Error() string { return e.Err.Error() }
+func (e *PutPendingError) Unwrap() error { return e.Err }
 
-// SecretKey is the key of one version of a secret. The deployment ID keeps two
+// Key is the key of one version of a secret. The deployment ID keeps two
 // servers on one machine apart.
-func SecretKey(deploymentID, secretID string, version uint64) string {
+func Key(deploymentID, secretID string, version uint64) string {
 	return "afakt/" + deploymentID + "/" + secretID + "/" + strconv.FormatUint(version, 10)
 }

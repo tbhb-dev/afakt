@@ -38,7 +38,7 @@ A secret provider is the Go code in `afakt server` that creates, checks, and ref
 
 ## The interface
 
-Each provider is a Go package with the methods of `Provider` in `internal/app/secrets`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `Refresher`, as only `agy`'s provider does so far.
+Each provider is a Go package with the methods of `Provider` in `internal/app/secrets`, and for a type that [changes in use](rotation.md#sign-ins-that-change-in-use) it can add the one of `Refresher`, as the ones for `agy` and Codex do.
 
 ```go
 // Provider creates and checks secrets of one type.
@@ -64,7 +64,7 @@ type Person interface {
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
 - **`port.SecretOptions`** says whether there's a browser on the server's machine.
 - **`port.SecretResult`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
-- **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. It returns an error if the tool didn't replace it.
+- **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. Only `agy` gets renewal calls from the server today. It returns an error if the tool didn't replace it.
 - **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
 
 ![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)

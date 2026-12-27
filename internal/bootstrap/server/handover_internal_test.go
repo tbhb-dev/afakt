@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // A person replaces a profile's token over the API socket. The workload's next request
@@ -39,7 +39,7 @@ func TestNewTokenReachesWorkload(t *testing.T) {
 	go func() { _, answer := send(createRoute, signIn()); created <- answer }()
 
 	<-checking
-	values.Fail(port.ErrSecretStoreLocked)
+	values.Fail(secret.ErrSecretStoreLocked)
 	ask(http.StatusServiceUnavailable, `{"type":"error"`)
 	values.Fail(nil)
 
