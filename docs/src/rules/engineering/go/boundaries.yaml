@@ -117,12 +117,12 @@ x-afakt-rules:
         shows: Where one composition root imports another, both programs run the parts that the other one builds.
   go-boundaries-013:
     level: must
-    rule: Keep each composition root in one Go file and one test file, both with the package's name.
+    rule: Keep each composition root in one Go file and at most one test file, both with the package's name.
     reason: A reader sees the whole program in one place, and a second file is the first sign that something else moved in.
     verification:
       - method: test
         program: //test/layers:layers_test
-        shows: Each folder below `internal/bootstrap` has only the Go file and the test with its name.
+        shows: Each folder below `internal/bootstrap` has one Go file and at most one test, `<name>_test.go` or `<name>_internal_test.go`, and no other Go file.
 x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:

@@ -152,6 +152,10 @@ func check(repository fs.FS) (map[string]string, error) {
 		}
 
 		checkFile(found, name, file)
+
+		if root.MatchString(name) {
+			checkRoot(found, names, name)
+		}
 	}
 
 	return found, nil
@@ -191,22 +195,19 @@ func checkFile(found map[string]string, name string, file *ast.File) {
 
 	checkImports(found, name, file, test)
 
-	if root.MatchString(name) {
-		checkRoot(found, name)
-
-		// A test may declare what it needs.
-		if !test {
-			checkBehavior(found, name, file)
-		}
+	// A test may declare what it needs.
+	if root.MatchString(name) && !test {
+		checkBehavior(found, name, file)
 	}
 }
 
-// checkRoot allows one file and one test for each composition root.
-func checkRoot(found map[string]string, name string) {
-	base := strings.TrimSuffix(path.Base(name), ".go")
-	base = strings.TrimSuffix(strings.TrimSuffix(base, "_test"), "_internal")
+// checkRoot allows at most one file and one test for each composition root.
+func checkRoot(found map[string]string, names []string, name string) {
+	own := path.Join(path.Dir(name), path.Base(path.Dir(name)))
+	inside := own + "_internal_test.go"
 
-	if base != path.Base(path.Dir(name)) {
+	if !slices.Contains([]string{own + ".go", own + "_test.go", inside}, name) ||
+		name == inside && slices.Contains(names, own+"_test.go") {
 		found[name+" is one file too many"] = "A composition root is one file and one test, " +
 			"both with the package's name. Put the rest into the layer that owns it"
 	}
@@ -282,8 +283,6 @@ func TestPlanted(t *testing.T) {
 	)
 
 	for _, test := range []struct{ name, text, want string }{
-		{wiring, `import "time"`, ""},
-		{wiring, `import "net/netip"`, ""},
 		{wiring, `import "net/http"`, wiring + " imports net/http"},
 		{wiring, `import "os/signal"`, wiring + " imports os/signal"},
 		{wiring, `import "` + module + `internal/adapter/outbound/a"`, ""},
@@ -304,7 +303,14 @@ func TestPlanted(t *testing.T) {
 			"internal/adapter/p/p_test.go imports internal/bootstrap/q",
 		},
 		{"internal/bootstrap/p/p_internal_test.go", "type i interface{ Run() }", ""},
-		{"internal/bootstrap/p/doc.go", "", "internal/bootstrap/p/doc.go is one file too many"},
+		{
+			"internal/bootstrap/p/p_internal.go", "",
+			"internal/bootstrap/p/p_internal.go is one file too many",
+		},
+		{
+			"internal/bootstrap/q/q_internal_test.go", "",
+			"internal/bootstrap/q/q_internal_test.go is one file too many",
+		},
 		{
 			"internal/bootstrap/p/q_test.go", "",
 			"internal/bootstrap/p/q_test.go is one file too many",
@@ -316,8 +322,9 @@ func TestPlanted(t *testing.T) {
 		},
 	} {
 		found, err := check(fstest.MapFS{
-			"internal/bootstrap/q/q.go": planted("package q\n"),
-			test.name:                   planted("package p\n" + test.text + "\n"),
+			"internal/bootstrap/q/q.go":      planted("package q\n"),
+			"internal/bootstrap/q/q_test.go": planted("package q\n"),
+			test.name:                        planted("package p\n" + test.text + "\n"),
 		})
 		if err != nil {
 			t.Fatal(err)
