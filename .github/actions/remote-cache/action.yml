@@ -214,3 +214,8 @@ runs:
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
           fi
         } >> "${HOME}/.bazelrc"
+    # Planted for one trial run: the job must fail at the step that waits.
+    - name: Fail on purpose
+      if: github.job == 'checks'
+      shell: bash
+      run: exit 1
