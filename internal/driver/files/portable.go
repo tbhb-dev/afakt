@@ -83,7 +83,8 @@ func Place(from, to string) error {
 //
 // Several callers can replace one file at once, also while others [Read] it. That's
 // why both go through an [os.Root]: on Windows, only that way can a file be replaced
-// while someone else replaces it or has it open.
+// while someone else replaces it or has it open. NTFS can do that. On a file system
+// that can't, such as FAT, Go falls back to an ordinary rename.
 func Replace(path string, data []byte) error {
 	// CreateTemp makes a private file, except on Windows.
 	file, err := os.CreateTemp(filepath.Dir(path), ".new-*")
@@ -103,7 +104,7 @@ func Replace(path string, data []byte) error {
 	return wrap("replace", err)
 }
 
-func rename(folder, from, to string) error {
+func rename(folder, from, target string) error {
 	root, err := os.OpenRoot(folder)
 	if err != nil {
 		return errors.Join(err)
@@ -111,7 +112,7 @@ func rename(folder, from, to string) error {
 
 	defer func() { _ = root.Close() }()
 
-	return wrap("in "+folder, root.Rename(from, to)) // Its error has only the two names.
+	return wrap("in "+folder, root.Rename(from, target)) // Its error has only the two names.
 }
 
 // Read returns the content of a file that others may [Replace] meanwhile. On Windows,

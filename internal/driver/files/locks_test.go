@@ -398,11 +398,11 @@ func TestReplace(t *testing.T) {
 func TestReplaceTogether(t *testing.T) {
 	t.Parallel()
 
-	const writers, readers, rounds, content = 8, 2, 20, "0123456789"
+	const writers, readers = 8, 2
 
 	path := filepath.Join(t.TempDir(), "file")
 
-	err := files.Replace(path, []byte(content))
+	err := files.Replace(path, []byte(sharedContent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,26 +410,39 @@ func TestReplaceTogether(t *testing.T) {
 	var group sync.WaitGroup
 
 	for range writers {
-		group.Go(func() {
-			for range rounds {
-				err := files.Replace(path, []byte(content))
-				if err != nil {
-					t.Error(err)
-				}
-			}
-		})
+		group.Go(func() { replaceOften(t, path) })
 	}
 
 	for range readers {
-		group.Go(func() {
-			for range rounds {
-				got, err := files.Read(path)
-				if err != nil || string(got) != content {
-					t.Errorf("read %q: %v", got, err)
-				}
-			}
-		})
+		group.Go(func() { readOften(t, path) })
 	}
 
 	group.Wait()
+}
+
+const (
+	sharedContent = "0123456789"
+	sharedRounds  = 20
+)
+
+func replaceOften(t *testing.T, path string) {
+	t.Helper()
+
+	for range sharedRounds {
+		err := files.Replace(path, []byte(sharedContent))
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func readOften(t *testing.T, path string) {
+	t.Helper()
+
+	for range sharedRounds {
+		got, err := files.Read(path)
+		if err != nil || string(got) != sharedContent {
+			t.Errorf("read %q: %v", got, err)
+		}
+	}
 }
