@@ -31,7 +31,11 @@ func place(t *testing.T) string {
 	t.Helper()
 
 	//nolint:usetesting // A test's own folder is too long for a socket on macOS.
-	folder, err := os.MkdirTemp("", "afakt")
+	folder, err := os.MkdirTemp("/tmp", "afakt")
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("no /tmp, as on Windows, where Listen doesn't fit")
+	}
+
 	check(t, err)
 	t.Cleanup(func() { check(t, os.RemoveAll(folder)) })
 
