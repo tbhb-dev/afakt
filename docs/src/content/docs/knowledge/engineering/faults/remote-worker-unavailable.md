@@ -30,8 +30,10 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/worker/run.go
-    names: [Run, runNamed]
+  - file: internal/bootstrap/worker/worker.go
+    names: [Run]
+  - file: internal/adapter/inbound/temporalworker/worker.go
+    names: [Run, Slot]
   - file: internal/adapter/inbound/temporalworker/slots.go
     names: [AgentWorkerOptions]
   - file: internal/workflow/agent.go

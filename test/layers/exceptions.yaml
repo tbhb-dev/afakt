@@ -46,15 +46,6 @@
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
-- reason: Temporal's worker still has to become an inbound adapter.
-  files:
-    internal/bootstrap/worker/doc.go: [is one file too many]
-    internal/bootstrap/worker/run.go: [
-      declares an interface in agentWorker, uses go.temporal.io/sdk/client.Client,
-      uses go.temporal.io/sdk/client.Options, uses go.temporal.io/sdk/worker.Options, is one file too many,
-      uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
-      uses go.temporal.io/sdk/worker.SetBinaryChecksum]
-    internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: The way to the model proxy still has to move to its adapter.
   files:
     internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
