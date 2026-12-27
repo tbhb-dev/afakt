@@ -8,8 +8,8 @@
 #
 # GitHub keeps a disk cache, but not for Arm Linux. The remote cache runs in our
 # private network, so a Linux job joins that network first. Without an address
-# or a key, as in a fork's pull request, or when the cache doesn't answer, the
-# job builds without it.
+# or a key, as in a fork's pull request, or without a fast and direct
+# connection to the cache, the job builds without it.
 #
 # The action takes both tokens and picks one by the event: the main token on a
 # push to main or in a merge queue run, the PR token on a pull request, and no
@@ -142,6 +142,16 @@ runs:
           echo "::warning::the remote cache can't be reached; building without it"
           exit 0
         fi
+        # Some of GitHub's machines never get a direct connection. A relay carries
+        # their traffic, and that's too slow for a build. The ping stops at the
+        # first direct answer. The log is public, so its output stays out.
+        path="$(tailscale ping --c 5 --timeout 3s "${host}" 2>&1)" || true
+        if [[ "${path}" == *"direct connection not established"* ]]; then
+          echo "::warning::no direct connection to the remote cache; building without it"
+          exit 0
+        elif [[ "${path}" != *"pong from"* ]]; then
+          echo "::notice::can't tell whether the connection to the remote cache is direct"
+        fi
         dir="${RUNNER_TEMP}/bazel-cache"
         mkdir -p "${dir}"
         chmod 700 "${dir}"
@@ -165,10 +175,11 @@ runs:
         zeros --max-time 3 || failed=$?
         # Soon after joining, a first download can stall, even on a free line.
         # The second one gets longer, because on a busy line, a wait costs a job
-        # less than going without the cache.
+        # less than going without the cache. A machine that needs more than 5
+        # seconds for 1 MiB is too slow for a build.
         if [[ "${failed}" == 28 ]]; then
           failed=0
-          zeros --max-time 15 || failed=$?
+          zeros --max-time 5 || failed=$?
         fi
         if [[ "${failed}" == 22 ]]; then  # The server doesn't have it yet.
           failed=0
