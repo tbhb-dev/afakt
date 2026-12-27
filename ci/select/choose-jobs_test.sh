@@ -165,10 +165,14 @@ change internal/driver/macos/files/files_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
 change internal/support/atomicfile/atomicfile.go mac gazelle
 change internal/driver/service/service.go mac gazelle
+change internal/driver/diskspace/diskspace_test.go mac gazelle
 change internal/adapter/outbound/serverprocess/serverprocess.go mac gazelle
+# Only macOS checks who signed a vendor's program.
+change internal/adapter/outbound/vendortool/vendor.go mac gazelle
 change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac gazelle
 change internal/bootstrap/watchdog/watchdog.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
+change internal/driver/windows/files/files_windows.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change ci/release/macos-sign.sh binary mac
