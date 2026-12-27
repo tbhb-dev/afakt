@@ -114,6 +114,42 @@ func check(t *testing.T, test testCase) {
 	}
 }
 
+// captureLogs returns what the default logger writes during the test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	logs, previous := new(bytes.Buffer), slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	return logs
+}
+
+// crashing panics with the value that it has to clean.
+type crashing struct{ provider }
+
+func (crashing) Clean(value port.SecretValue) (port.SecretResult, error) {
+	panic(string(value.Reveal()))
+}
+
+//nolint:paralleltest // It reads the default logger, which is global.
+func TestCleanPanic(t *testing.T) {
+	logs := captureLogs(t)
+
+	_, err := secrets.Clean(t.Context(), crashing{nil}, port.NewSecretValue([]byte(madeUp)))
+
+	failure, ok := errors.AsType[*port.SecretError](err)
+	if !ok || failure.Code != port.SecretInternal {
+		t.Errorf("Clean() = %v, want %s", err, port.SecretInternal)
+	}
+
+	if text := fmt.Sprintf("%v %#v %s", err, err, logs); strings.Contains(text, madeUp) ||
+		!strings.Contains(text, "secrets_test.go:") {
+		t.Errorf("the value is there, or the place of the panic isn't: %s", text)
+	}
+}
+
 //nolint:paralleltest // It reads the default logger, which is global.
 func TestCheck(t *testing.T) {
 	crash := func(context.Context) error { panic(madeUp) }
@@ -137,12 +173,7 @@ func TestCheck(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			var logs bytes.Buffer
-
-			previous := slog.Default()
-
-			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-			t.Cleanup(func() { slog.SetDefault(previous) })
+			logs := captureLogs(t)
 
 			synctest.Test(t, func(t *testing.T) { check(t, test) })
 
