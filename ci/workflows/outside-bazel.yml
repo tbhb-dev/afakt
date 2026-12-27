@@ -42,7 +42,6 @@ ci.yml:
   Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
-  Check the pull request's size: "part 2 of #894"
   Check vendored Go sources and BUILD files: "part 2 of #894"
   Check Go BUILD files: "part 2 of #894"
   Check JS BUILD files: "part 2 of #894"
