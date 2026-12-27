@@ -133,6 +133,13 @@ func stateFolder(t *testing.T) string {
 	return filepath.Join(folder, "state")
 }
 
+// noProvider is for a server that gets no model requests.
+func noProvider() llmupstream.Options {
+	var none llmupstream.Options
+
+	return none
+}
+
 // startSignIns runs a whole server whose database is in state, or in memory. It returns
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
@@ -222,7 +229,7 @@ func checkRestart(
 	// A killed server leaves the home of a check behind.
 	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
 
-	send, stop := startSignIns(t, logs, state, values, nil, llmupstream.Options{})
+	send, stop := startSignIns(t, logs, state, values, nil, noProvider())
 	checkKept(t, state, values, 1)
 
 	_, list := send("GET /api/v1/secrets", "")
@@ -251,7 +258,14 @@ func TestDryRunStoresNothing(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, func(dir string) { home = dir }, llmupstream.Options{})
+	send, stop := startSignIns(
+		t,
+		&logs,
+		state,
+		values,
+		func(dir string) { home = dir },
+		noProvider(),
+	)
 
 	status, answer := send(dryRunRoute, newSignIn+"}")
 	if status != http.StatusOK || answer != `{"tool":"/claude"}`+"\n" ||
@@ -308,7 +322,7 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	slow := newSlowStore(values)
-	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, llmupstream.Options{})
+	send, stop := startSignIns(t, &logs, state, slow, func(string) {}, noProvider())
 
 	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
@@ -373,7 +387,7 @@ func TestSignInSurvivesRestart(t *testing.T) {
 		if err == nil {
 			home, mode = folder, info.Mode()
 		}
-	}, llmupstream.Options{})
+	}, noProvider())
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusCreated || mode != fs.ModeDir|private ||
@@ -394,7 +408,7 @@ func TestCodexSignIn(t *testing.T) {
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, llmupstream.Options{})
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 	stop = sync.OnceValue(stop)
 
 	t.Cleanup(func() { requireOK(t, stop()) })
@@ -532,7 +546,7 @@ func TestSignInNeedsDisk(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, llmupstream.Options{})
+	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, noProvider())
 
 	status, answer := send(createRoute, signIn())
 	if status != http.StatusServiceUnavailable ||

@@ -21,11 +21,11 @@ import (
 // rebuilt returns what Rebuild should make of a harness's request: its lines in their
 // order and case, with the placeholder of each credential line swapped for the token.
 func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
-	want := llm.ModelRequest{Method: method, Target: target, Body: []byte(body)}
+	want := llm.ModelRequest{Method: method, Target: target, Header: nil, Body: []byte(body)}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
-		if value == "Bearer placeholder" {
+		if value == placeholder {
 			value = "Bearer " + token
 		}
 
@@ -33,6 +33,20 @@ func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
 	}
 
 	return want
+}
+
+// recorded returns what Rebuild should make of the request in file.
+func recorded(file []byte, method, target, body string) llm.ModelRequest {
+	text := strings.ReplaceAll(strings.TrimSuffix(string(file), "\n"), "\n", "\r\n")
+	text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
+	head, _, _ := strings.Cut(text, "\r\n\r\n")
+	_, lines, _ := strings.Cut(head, "\r\n")
+
+	// A harness's own connection is not the provider's, so its line goes.
+	lines = strings.ReplaceAll(lines, "Connection: keep-alive\r\n", "")
+	lines = strings.ReplaceAll(lines, "\r\nConnection: keep-alive", "")
+
+	return rebuilt(method, target, body, strings.Split(lines, "\r\n")...)
 }
 
 // The requests that real harnesses sent, and the shapes that they can take, come out as
@@ -52,19 +66,6 @@ func TestRebuildRecordedRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	recorded := func(file []byte, method, target, body string) llm.ModelRequest {
-		text := strings.ReplaceAll(strings.TrimSuffix(string(file), "\n"), "\n", "\r\n")
-		text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
-		head, _, _ := strings.Cut(text, "\r\n\r\n")
-		_, lines, _ := strings.Cut(head, "\r\n")
-
-		// A harness's own connection is not the provider's, so its line goes.
-		lines = strings.ReplaceAll(lines, "Connection: keep-alive\r\n", "")
-		lines = strings.ReplaceAll(lines, "\r\nConnection: keep-alive", "")
-
-		return rebuilt(method, target, body, strings.Split(lines, "\r\n")...)
-	}
-
 	claudeText := strings.ReplaceAll(string(claude), "\r\n", "\n")
 	_, claudeBody, _ := strings.Cut(claudeText, "\n\n")
 	_, agyBody, _ := strings.Cut(string(agy), "\n\n")
@@ -80,7 +81,7 @@ func TestRebuildRecordedRequests(t *testing.T) {
 			strings.ReplaceAll(strings.TrimSuffix(string(agy), "\n"), "\n", "\r\n"),
 			recorded(agy, "POST", "/v1internal:streamGenerateContent?alt=sse", strings.TrimSuffix(agyBody, "\n")),
 		},
-		"head": {
+		"no body": {
 			"HEAD / HTTP/1.1\r\n" + lowerHost + "\r\n",
 			rebuilt("HEAD", "/", "", "x-B: 2", "Host: llm.afakt.internal", "X-a: 1"),
 		},
@@ -109,7 +110,8 @@ func TestRebuildRecordedRequests(t *testing.T) {
 }
 
 func requestsEqual(got, want llm.ModelRequest) bool {
-	if got.Method != want.Method || got.Target != want.Target || string(got.Body) != string(want.Body) ||
+	if got.Method != want.Method || got.Target != want.Target ||
+		string(got.Body) != string(want.Body) ||
 		len(got.Header) != len(want.Header) {
 		return false
 	}
@@ -168,9 +170,11 @@ func forwardTo(t *testing.T, upstream provider, method string) *http.Response {
 	t.Helper()
 
 	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
-		forwarder.Forward(r.Context(), writer, strings.NewReader(harness()), token, binding())
-	}))
+	server := httptest.NewServer(
+		http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
+			forwarder.Forward(r.Context(), writer, strings.NewReader(harness()), token, binding())
+		}),
+	)
 
 	t.Cleanup(server.Close)
 
@@ -180,12 +184,11 @@ func forwardTo(t *testing.T, upstream provider, method string) *http.Response {
 	}
 
 	// The test reads the bytes as they come, not what a transport unpacks.
-	client := &http.Client{
-		Transport:     &http.Transport{DisableCompression: true},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	// A transport also follows no redirect.
+	transport := new(http.Transport)
+	transport.DisableCompression = true
 
-	response, err := client.Do(request)
+	response, err := transport.RoundTrip(request)
 	if response == nil {
 		t.Fatal(err)
 
@@ -207,25 +210,27 @@ func TestRelayAnswers(t *testing.T) {
 	}{
 		"unauthorized": {
 			"POST", "theirs", http.StatusUnauthorized,
-			http.Header{"Content-Length": {"6"}, "Set-Cookie": {"a=b"}},
+			http.Header{lengthName: {"6"}, "Set-Cookie": {"a=b"}},
 		},
-		"head": {
+		"no body": {
 			"HEAD", "", http.StatusNotFound,
-			http.Header{"Content-Length": {"9"}, "X-Two": {"2"}, "X-One": {"1"}},
+			http.Header{lengthName: {"9"}, "X-Two": {"2"}, "X-One": {"1"}},
 		},
 		"redirect": {
 			"GET", "", http.StatusTemporaryRedirect,
-			http.Header{"Content-Length": {"0"}, "Location": {"https://elsewhere.test/"}},
+			http.Header{lengthName: {"0"}, "Location": {"https://elsewhere.test/"}},
 		},
 		"cookies in order": {
 			"DELETE", "", http.StatusNoContent,
 			http.Header{"Set-Cookie": {"c=d", "a=b"}, "Afakt-Any": {"1"}},
 		},
 	} {
-		upstream := provider(func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
-			return llm.ModelResponse{Status: test.status, Header: test.header.Clone()},
-				io.NopCloser(strings.NewReader(test.body)), nil
-		})
+		upstream := provider(
+			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+				return llm.ModelResponse{Status: test.status, Header: test.header.Clone()},
+					io.NopCloser(strings.NewReader(test.body)), nil
+			},
+		)
 
 		response := forwardTo(t, upstream, test.method)
 		got, err := io.ReadAll(response.Body)
@@ -236,11 +241,19 @@ func TestRelayAnswers(t *testing.T) {
 		}
 
 		for key, values := range test.header {
-			if key == "Content-Length" {
+			if key == lengthName {
 				continue // Go's server decides what it says.
 			}
 
-			if have := response.Header.Values(key); strings.Join(have, "|") != strings.Join(values, "|") {
+			if have := response.Header.Values(
+				key,
+			); strings.Join(
+				have,
+				"|",
+			) != strings.Join(
+				values,
+				"|",
+			) {
 				t.Errorf("%s: %s is %q, want %q", name, key, have, values)
 			}
 		}
@@ -260,10 +273,12 @@ func TestRelayCompressedAnswers(t *testing.T) {
 			header.Set("Content-Encoding", coding)
 		}
 
-		upstream := provider(func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
-			return llm.ModelResponse{Status: http.StatusOK, Header: header.Clone()},
-				io.NopCloser(&gated{parts: parts, next: next, read: 0}), nil
-		})
+		upstream := provider(
+			func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+				return llm.ModelResponse{Status: http.StatusOK, Header: header.Clone()},
+					io.NopCloser(&gated{parts: parts, next: next, read: 0}), nil
+			},
+		)
 
 		response := forwardTo(t, upstream, http.MethodPost)
 		first := make([]byte, len(parts[0]))
@@ -276,7 +291,15 @@ func TestRelayCompressedAnswers(t *testing.T) {
 
 		if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
 			response.Header.Get("Content-Encoding") != coding {
-			t.Errorf("%q: got %q and %q with %v, %v %v", coding, first, rest, response.Header, firstErr, restErr)
+			t.Errorf(
+				"%q: got %q and %q with %v, %v %v",
+				coding,
+				first,
+				rest,
+				response.Header,
+				firstErr,
+				restErr,
+			)
 		}
 	}
 }

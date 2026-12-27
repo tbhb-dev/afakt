@@ -549,7 +549,12 @@ func TestRefusedAddress(t *testing.T) {
 		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
 
 	binding := llmgateway.Binding{
-		Scope:   llm.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: ""},
+		Scope: llm.ModelScope{
+			WorkloadID:    "workload",
+			SecretID:      "secret",
+			SecretVersion: 1,
+			Host:          "",
+		},
 		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
 	}
 	forwarder.Forward(t.Context(), answer, strings.NewReader(modelMessage), routeValue, binding)
@@ -557,8 +562,10 @@ func TestRefusedAddress(t *testing.T) {
 	const told = "upstream-unreachable: afakt refused the model provider's address"
 
 	body := answer.Body.String()
-	if answer.Code != http.StatusBadGateway || !strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
-		!strings.Contains(logs.String(), `msg="model request" error="refused the address of 10.0.0.1: private address" workload_id=`) ||
+	if answer.Code != http.StatusBadGateway ||
+		!strings.HasSuffix(body, " gateway: "+told+"\"}}\n") ||
+		!strings.Contains(logs.String(), `msg="model request" `+
+			`error="refused the address of 10.0.0.1: private address" workload_id=`) ||
 		strings.Contains(body+logs.String(), routeValue) {
 		t.Errorf("told %d %s, logged %s", answer.Code, body, &logs)
 	}

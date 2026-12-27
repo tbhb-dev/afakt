@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 )
 
@@ -28,7 +27,7 @@ func TestAgySignInThroughAPI(t *testing.T) {
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, llmupstream.Options{})
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 
 	var answers strings.Builder
 

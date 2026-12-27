@@ -44,7 +44,7 @@
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
-      has the method countedGateway.Serve, is one file too many, uses net.Conn, uses net.Listener,
+      has the method countedGateway.Serve, is one file too many, uses net.Listener,
       uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [

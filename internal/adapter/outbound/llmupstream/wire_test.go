@@ -15,6 +15,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
+const (
+	lowerCase  = "x-B: 2"
+	cookie     = "a=b"
+	cookieLine = "Set-Cookie: " + cookie + "\r\n"
+)
+
 // field returns a header line of a request from "Name: value".
 func field(line string) llm.HeaderField {
 	name, value, _ := strings.Cut(line, ": ")
@@ -36,27 +42,34 @@ func TestRequestShapes(t *testing.T) {
 	}{
 		"encodings": {
 			http.MethodPost, "/v1/messages?beta=true", "{}",
-			[]string{"x-B: 2", host, "Accept-Encoding: gzip, br, zstd", "X-a: 1", "Content-Length: 2"},
+			[]string{lowerCase, host, "Accept-Encoding: gzip, br, zstd", "X-a: 1", "Content-Length: 2"},
 		},
-		"head": {http.MethodHead, "/", "", []string{"x-B: 2", host, "X-a: 1"}},
+		"head": {http.MethodHead, "/", "", []string{lowerCase, host, "X-a: 1"}},
 		"escaped get": {
 			http.MethodGet, "//v1/any%2Froute?x=1", "",
 			[]string{host, "Authorization: Bearer secret", "Accept-Encoding: gzip"},
 		},
 		"delete with a body": {
 			http.MethodDelete, "/v1/files/a", "{}",
-			[]string{"x-B: 2", host, "X-Api-Key: their-own", "content-length: 2"},
+			[]string{lowerCase, host, "X-Api-Key: their-own", "content-length: 2"},
 		},
 	} {
 		var sent strings.Builder
 
 		sent.WriteString(test.method + " " + test.target + " HTTP/1.1\r\n")
 
-		request := llm.ModelRequest{Method: test.method, Target: test.target, Body: []byte(test.body)}
+		request := llm.ModelRequest{
+			Method: test.method,
+			Target: test.target,
+			Header: nil,
+			Body:   []byte(test.body),
+		}
 		for _, line := range test.lines {
 			request.Header = append(request.Header, field(line))
 
-			sent.WriteString(strings.Replace(line, "llm.afakt.internal", "api.anthropic.com", 1) + "\r\n")
+			sent.WriteString(
+				strings.Replace(line, "llm.afakt.internal", "api.anthropic.com", 1) + "\r\n",
+			)
 		}
 
 		want := sent.String() + "\r\n" + test.body
@@ -91,21 +104,25 @@ func TestAnswerShapes(t *testing.T) {
 		header              map[string][]string
 	}{
 		"unauthorized": {
-			http.MethodPost, "401 Unauthorized\r\nContent-Length: 6\r\nSet-Cookie: a=b\r\n\r\ntheirs", "theirs",
-			401, map[string][]string{"Set-Cookie": {"a=b"}},
+			http.MethodPost, "401 Unauthorized\r\nContent-Length: 6\r\n" + cookieLine + "\r\ntheirs", "theirs",
+			401,
+			map[string][]string{"Set-Cookie": {cookie}},
 		},
 		"head": {
 			http.MethodHead, "404 Not Found\r\nContent-Length: 9\r\nx-two: 2\r\nX-ONE: 1\r\n\r\n", "",
-			404, map[string][]string{"X-Two": {"2"}, "X-One": {"1"}},
+			404,
+			map[string][]string{"X-Two": {"2"}, "X-One": {"1"}},
 		},
 		"redirect": {
 			http.MethodGet, "307 Temporary Redirect\r\nLocation: https://elsewhere.test/\r\n" + length, "",
-			307, map[string][]string{"Location": {"https://elsewhere.test/"}},
+			307,
+			map[string][]string{"Location": {"https://elsewhere.test/"}},
 		},
 		"cookies in order": {
 			http.MethodDelete,
-			"204 No Content\r\nSet-Cookie: c=d\r\nSet-Cookie: a=b\r\nAfakt-Any: 1\r\n\r\n", "",
-			204, map[string][]string{"Set-Cookie": {"c=d", "a=b"}, "Afakt-Any": {"1"}},
+			"204 No Content\r\nSet-Cookie: c=d\r\n" + cookieLine + "Afakt-Any: 1\r\n\r\n", "",
+			204,
+			map[string][]string{"Set-Cookie": {"c=d", cookie}, "Afakt-Any": {"1"}},
 		},
 	} {
 		client := provider(t, answer("HTTP/1.1 "+test.reply))
@@ -118,7 +135,14 @@ func TestAnswerShapes(t *testing.T) {
 		}
 
 		for key, values := range test.header {
-			if got := http.Header(response.Header).Values(key); strings.Join(got, "|") != strings.Join(values, "|") {
+			if got := http.Header(response.Header).
+				Values(key); strings.Join(
+				got,
+				"|",
+			) != strings.Join(
+				values,
+				"|",
+			) {
 				t.Errorf("%s: %s is %q, want %q", name, key, got, values)
 			}
 		}
@@ -138,6 +162,42 @@ func encoded() map[string][2]string {
 	}
 }
 
+// compress answers one request with the parts of coding. The second one only goes out
+// once next is closed. Without next, both go out at once, with their length.
+func compress(t *testing.T, coding string, parts [2]string, next <-chan struct{}) play {
+	t.Helper()
+
+	return func(conn net.Conn, reader *bufio.Reader) {
+		request, err := http.ReadRequest(reader)
+		if err != nil {
+			return
+		}
+
+		if got := request.Header.Get("Accept-Encoding"); got != coding {
+			t.Errorf("%q: the provider got Accept-Encoding %q", coding, got)
+		}
+
+		head := okLine
+		if coding != "" {
+			head += "Content-Encoding: " + coding + "\r\n"
+		}
+
+		if next == nil {
+			_, _ = fmt.Fprintf(conn, "%sContent-Length: %d\r\n\r\n%s%s",
+				head, len(parts[0])+len(parts[1]), parts[0], parts[1])
+
+			return
+		}
+
+		_, _ = fmt.Fprintf(conn, "%sTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n",
+			head, len(parts[0]), parts[0])
+
+		<-next
+
+		_, _ = fmt.Fprintf(conn, "%x\r\n%s\r\n0\r\n\r\n", len(parts[1]), parts[1])
+	}
+}
+
 // Accept-Encoding gets to the provider as it was sent, or not at all, and the compressed
 // answer comes back with its bytes and its Content-Encoding, whole or in two pieces. The
 // second piece only goes out once the caller has read the first.
@@ -145,65 +205,43 @@ func TestCompressedStreaming(t *testing.T) {
 	t.Parallel()
 
 	for coding, parts := range encoded() {
-		for _, streamed := range []bool{false, true} {
-			next := make(chan struct{})
-			client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
-				request, err := http.ReadRequest(reader)
-				if err != nil {
-					return
-				}
+		checkCompressed(t, coding, parts, nil)
+		checkCompressed(t, coding, parts, make(chan struct{}))
+	}
+}
 
-				if got := request.Header.Get("Accept-Encoding"); got != coding {
-					t.Errorf("%q: the provider got Accept-Encoding %q", coding, got)
-				}
+func checkCompressed(t *testing.T, coding string, parts [2]string, next chan struct{}) {
+	t.Helper()
 
-				head := okLine
-				if coding != "" {
-					head += "Content-Encoding: " + coding + "\r\n"
-				}
+	request := model()
+	if coding != "" {
+		request.Header = append(request.Header,
+			llm.HeaderField{Name: "Accept-Encoding", Value: coding})
+	}
 
-				if !streamed {
-					_, _ = fmt.Fprintf(conn, "%sContent-Length: %d\r\n\r\n%s%s",
-						head, len(parts[0])+len(parts[1]), parts[0], parts[1])
+	client := provider(t, compress(t, coding, parts, next))
 
-					return
-				}
+	response, answer, err := client.Send(t.Context(), scope(), request)
+	if answer == nil {
+		t.Fatal(err)
 
-				_, _ = fmt.Fprintf(conn, "%sTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n",
-					head, len(parts[0]), parts[0])
-				<-next
-				_, _ = fmt.Fprintf(conn, "%x\r\n%s\r\n0\r\n\r\n", len(parts[1]), parts[1])
-			})
+		return
+	}
 
-			request := model()
-			if coding != "" {
-				request.Header = append(request.Header, llm.HeaderField{Name: "Accept-Encoding", Value: coding})
-			}
+	first := make([]byte, len(parts[0]))
+	_, firstErr := io.ReadFull(answer, first)
 
-			response, answer, err := client.Send(t.Context(), scope(), request)
-			if answer == nil {
-				t.Fatal(err)
+	if next != nil {
+		close(next)
+	}
 
-				return
-			}
+	rest, restErr := io.ReadAll(answer)
+	_ = answer.Close()
 
-			first := make([]byte, len(parts[0]))
-
-			_, firstErr := io.ReadFull(answer, first)
-
-			if streamed {
-				close(next)
-			}
-
-			rest, restErr := io.ReadAll(answer)
-			_ = answer.Close()
-
-			got := http.Header(response.Header).Get("Content-Encoding")
-			if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
-				got != coding {
-				t.Errorf("%q streamed %t: got %q and %q with encoding %q, %v %v",
-					coding, streamed, first, rest, got, firstErr, restErr)
-			}
-		}
+	got := http.Header(response.Header).Get("Content-Encoding")
+	if firstErr != nil || restErr != nil || got != coding ||
+		string(first)+string(rest) != parts[0]+parts[1] {
+		t.Errorf("%q in two pieces %t: got %q and %q with encoding %q, %v %v",
+			coding, next != nil, first, rest, got, firstErr, restErr)
 	}
 }

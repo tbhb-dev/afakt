@@ -31,24 +31,27 @@ func Strict(dial func(ctx context.Context, name string, number uint16) (interfac
 	CloseWrite() error
 }, error),
 ) Options {
-	return Options{Roots: nil, Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
-		// Without both parts, the service is empty, and no number.
-		host, service, _ := net.SplitHostPort(address)
+	return Options{
+		Roots: nil,
+		Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+			// Without both parts, the service is empty, and no number.
+			host, service, _ := net.SplitHostPort(address)
 
-		number, err := strconv.ParseUint(service, 10, 16)
-		if err != nil {
-			return nil, fmt.Errorf("dial %q: %w", address, err)
-		}
+			number, err := strconv.ParseUint(service, 10, 16)
+			if err != nil {
+				return nil, fmt.Errorf("dial %q: %w", address, err)
+			}
 
-		conn, err := dial(ctx, host, uint16(number))
-		if denied, ok := errors.AsType[*network.DeniedError](err); ok {
-			return nil, &llm.ModelAddressError{Name: host, Kind: denied.Kind}
-		}
+			conn, err := dial(ctx, host, uint16(number))
+			if denied, ok := errors.AsType[*network.DeniedError](err); ok {
+				return nil, &llm.ModelAddressError{Name: host, Kind: denied.Kind}
+			}
 
-		if err != nil {
-			return nil, err //nolint:wrapcheck // Has the address.
-		}
+			if err != nil {
+				return nil, err
+			}
 
-		return conn, nil
-	}}
+			return conn, nil
+		},
+	}
 }

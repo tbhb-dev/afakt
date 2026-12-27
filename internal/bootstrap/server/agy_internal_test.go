@@ -261,15 +261,19 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		next: newFile, calls: atomic.Int64{}, started: make(chan struct{}),
 		once: sync.Once{}, release: make(chan struct{}),
 	}
-	upstream := llmupstreamtest.ServeTLS(t, agyAPIHost, func(writer http.ResponseWriter, req *http.Request) {
-		upstreamCalls.Add(1)
+	upstream := llmupstreamtest.ServeTLS(
+		t,
+		agyAPIHost,
+		func(writer http.ResponseWriter, req *http.Request) {
+			upstreamCalls.Add(1)
 
-		if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
-			t.Errorf("upstream Authorization = %q, want renewed token", got)
-		}
+			if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
+				t.Errorf("upstream Authorization = %q, want renewed token", got)
+			}
 
-		_, _ = io.WriteString(writer, "ok")
-	})
+			_, _ = io.WriteString(writer, "ok")
+		},
+	)
 
 	send, stop := startAgyServer(t, &logs, state, values, refresher, upstream)
 	ask := agyProxy(t, filepath.Join(state, "link.sock"))

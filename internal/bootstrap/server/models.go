@@ -28,10 +28,11 @@ import (
 
 var errAPISocket = errors.New("server.socket has the same path")
 
-// provider connects to public addresses alone, as a workload's own egress does. Its zero
-// policy is the strictest.
+// provider connects to public addresses alone, as a workload's own egress does.
 func provider() llmupstream.Options {
-	return llmupstream.Strict(egress.New(egress.Config{}).Dial)
+	var policy egress.Config // Its zero value is the strictest.
+
+	return llmupstream.Strict(egress.New(policy).Dial)
 }
 
 // newGateway returns what answers model requests with the secrets of profiles.

@@ -134,11 +134,13 @@ var errFake = errors.New("the connection failed")
 func TestStrictDial(t *testing.T) {
 	t.Parallel()
 
+	const noNumber = "dial "
+
 	dial := llmupstream.Strict(refuse).Dial
 
 	for address, want := range map[string]string{
 		// An address without both parts has no number, so it never gets to connect.
-		"no-port": "dial", "127.0.0.1:https": "dial", "127.0.0.1:65536": "dial", "[::1]": "dial",
+		"no-port": noNumber, "127.0.0.1:https": noNumber, "127.0.0.1:65536": noNumber, "[::1]": noNumber,
 		"127.0.0.1:443": "refused the address of 127.0.0.1: loopback address",
 		// A refusal without a kind, and any other error, pass on unchanged.
 		"afakt.internal:443": network.ErrDenied.Error(),

@@ -549,6 +549,13 @@ func TestCompressedAnswer(t *testing.T) {
 	rest, restErr := io.ReadAll(answer)
 	if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
 		http.Header(response.Header).Get("Content-Encoding") != "gzip" {
-		t.Errorf("got %q and %q with %v, errors %v, %v", first, rest, response.Header, firstErr, restErr)
+		t.Errorf(
+			"got %q and %q with %v, errors %v, %v",
+			first,
+			rest,
+			response.Header,
+			firstErr,
+			restErr,
+		)
 	}
 }
