@@ -8,22 +8,22 @@ import (
 	"net/http"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // swapPlaceholder puts the token where the harness's placeholder stands. Any other
 // credential stays, and the provider decides about it. With the token goes the
 // credential's account ID, if it has one.
 func swapPlaceholder(
-	header []port.HeaderField, credential func() (Credential, error),
-) ([]port.HeaderField, error) {
+	header []llm.HeaderField, credential func() (Credential, error),
+) ([]llm.HeaderField, error) {
 	const bearer = "Bearer "
 
 	account := ""
 
 	for index, field := range header {
 		if !strings.EqualFold(field.Name, "Authorization") ||
-			field.Value != bearer+port.ModelPlaceholder {
+			field.Value != bearer+llm.ModelPlaceholder {
 			continue
 		}
 

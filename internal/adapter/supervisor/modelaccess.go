@@ -7,9 +7,9 @@ import (
 	"slices"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -26,7 +26,7 @@ func AllowModel(
 		env = []string{
 			"ANTHROPIC_BASE_URL=https://" + network.ModelName,
 			// Claude Code needs one to start. The gateway puts the real one there.
-			"CLAUDE_CODE_OAUTH_TOKEN=" + port.ModelPlaceholder,
+			"CLAUDE_CODE_OAUTH_TOKEN=" + llm.ModelPlaceholder,
 			"NODE_EXTRA_CA_CERTS=" + shared.CACertificatePath,
 		}
 	case llmprofile.Codex:
