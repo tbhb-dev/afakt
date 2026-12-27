@@ -28,8 +28,11 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
+	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -281,6 +284,23 @@ func TestDryRunStoresNothing(t *testing.T) {
 	}
 }
 
+// checkOnce does one check of the watchdog. The server names its process, or its port is
+// closed if that's 0.
+func checkOnce(t *testing.T, server serverprocess.Server, folder string, wantPID int) {
+	t.Helper()
+
+	pid, closed := server.Ask(t.Context())
+	if pid != wantPID || closed != (wantPID == 0) {
+		t.Errorf("process %d, closed %t, want process %d", pid, closed, wantPID)
+	}
+
+	requireOK(t, watchdog.Check{
+		Name: "server", Server: server, Service: service.Unsupported{},
+		Record: watchdogrecord.New(folder), Dumps: stackdump.Folder(folder),
+		Log: slog.New(slog.DiscardHandler),
+	}.Run(t.Context()))
+}
+
 // A server that ends in order saves what it has, and the watchdog lets it.
 func TestStopWaitsForSave(t *testing.T) {
 	t.Parallel()
@@ -294,15 +314,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	address, err := os.ReadFile(filepath.Join(state, tcpAddress)) // #nosec G304 -- As above.
 	requireOK(t, err)
 
-	folder := t.TempDir()
-	options := watchdog.Options{
-		Service: "server", Server: netip.MustParseAddrPort(string(address)), Folder: folder,
-	}
-
-	check := func() {
-		log := slog.New(slog.DiscardHandler)
-		requireOK(t, watchdog.Run(t.Context(), options, log, service.Unsupported{}))
-	}
+	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
 
 	created := make(chan int, 1)
 
@@ -313,7 +325,7 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	<-slow.started
 
-	check()
+	checkOnce(t, server, folder, os.Getpid())
 
 	stopped := make(chan error, 1)
 
@@ -326,7 +338,7 @@ func TestStopWaitsForSave(t *testing.T) {
 	<-time.After(time.Second) // The port closes at once, and the save goes on.
 
 	for range 4 { // Three misses are a hang, and then the restart fails.
-		check()
+		checkOnce(t, server, folder, 0)
 	}
 
 	// #nosec G304 -- As above.

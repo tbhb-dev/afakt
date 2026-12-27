@@ -678,7 +678,7 @@ deps:
   workload_entry: {mayDependOn: [boot_workload, workload_entry, s_program]}
   cmd_watchdog: {mayDependOn: [watchdog_entry]}
   watchdog_entry:
-    mayDependOn: [boot_watchdog, cmdutil, driver_service, driver_service_host, s_program, watchdog_entry,
+    mayDependOn: [boot_watchdog, cmdutil, driver_service, s_program, watchdog_entry,  # Only a test uses the driver.
                   watchdog_factory, watchdog_root]
     canUse: [cobra]
   watchdog_root: {mayDependOn: [cmdutil, watchdog_factory, watchdog_root], canUse: [cobra]}
@@ -764,7 +764,7 @@ deps:
   boot_kb: {mayDependOn: [app_kb, out_gitsnapshot, out_kbmarkdown, out_kbcue]}
   boot_server:
     anyProjectDeps: false
-    mayDependOn: [boot_watchdog, driver_service,  # Only a test runs the watchdog.
+    mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_port, domain_secret, app_llmgateway,
                   app_llmprofiles, app_secrets, config, s_idbytes, in_httpapi, in_webhook, out_temporalserver,
                   out_sqlite, out_postgres,
@@ -784,7 +784,8 @@ deps:
                   supervisor, driver_sockets, driver_sockets_host, s_faults, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
-    mayDependOn: [app_watchdog, boot_watchdog, driver_service, out_serverprocess, out_stackdump, out_watchdogrecord]
+    mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
+                  out_watchdogrecord]
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_releasebundle,

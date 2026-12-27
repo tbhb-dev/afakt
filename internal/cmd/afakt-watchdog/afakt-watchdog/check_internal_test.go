@@ -7,13 +7,16 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
@@ -41,6 +44,11 @@ func (m *manager) RequestDump(context.Context, string, int) error {
 	return nil
 }
 
+// run does one check with this service manager.
+func (m *manager) run(ctx context.Context, options watchdog.Options, log *slog.Logger) error {
+	return errors.Join(watchdog.WithService(ctx, options, log, m))
+}
+
 // hanging returns a server that has answered one check, and answers no more.
 func hanging(t *testing.T, services *manager) watchdog.Options {
 	t.Helper()
@@ -63,7 +71,7 @@ func hanging(t *testing.T, services *manager) watchdog.Options {
 		Server: netip.MustParseAddrPort(server.Listener.Addr().String()),
 	}
 
-	err := check(t.Context(), options, io.Discard, services)
+	err := check(t.Context(), options, io.Discard, services.run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +108,7 @@ func TestNobodyReadsTheLog(t *testing.T) {
 	go func() {
 		var err error
 		for range 3 {
-			err = errors.Join(err, check(t.Context(), options, log, services))
+			err = errors.Join(err, check(t.Context(), options, log, services.run))
 		}
 
 		ended <- err
@@ -118,4 +126,53 @@ func TestNobodyReadsTheLog(t *testing.T) {
 
 		<-ended //nolint:errcheck // Too late, whatever it says.
 	}
+}
+
+// held is a reader of the log that takes nothing until it's closed.
+type held struct {
+	text  strings.Builder
+	taken chan struct{}
+}
+
+func (h *held) Write(line []byte) (int, error) {
+	<-h.taken
+
+	_, _ = h.text.Write(line)
+
+	return len(line), nil
+}
+
+// Behind the line that the reader holds up, the log keeps 16 more, and drops the rest.
+func TestLogKeepsSixteenLines(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var (
+			options watchdog.Options
+			stderr  held
+		)
+
+		stderr.taken = make(chan struct{})
+		run := func(ctx context.Context, _ watchdog.Options, log *slog.Logger) error {
+			log.WarnContext(ctx, "held", "event", "first")
+			synctest.Wait()
+
+			for range 20 {
+				log.InfoContext(ctx, "kept or dropped")
+			}
+
+			close(stderr.taken)
+
+			return io.ErrUnexpectedEOF
+		}
+
+		err := check(t.Context(), options, &stderr, run)
+		lines := strings.Split(strings.TrimSpace(stderr.text.String()), "\n")
+
+		if !errors.Is(err, io.ErrUnexpectedEOF) || len(lines) != 1+16 ||
+			!strings.HasSuffix(lines[0],
+				`"level":"WARN","msg":"held","service":"watchdog","event":"first"}`) {
+			t.Errorf("%v, %d lines, the first is %s", err, len(lines), lines[0])
+		}
+	})
 }

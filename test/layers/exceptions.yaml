@@ -60,7 +60,7 @@
       has the method memoryLock.Held, has the method memoryLock.Release, has the method noLock.Held,
       is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
-    internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
+    internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [is one file too many, uses os.ErrInvalid, uses os.Lstat]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.

@@ -17,8 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/driver/service"
-	"go.tbhb.dev/afakt/internal/driver/service/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -74,19 +72,20 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 
 func command(deps factory.Factory) *cobra.Command {
 	return root.NewCmdRoot(deps, func(ctx context.Context, options factory.Options) error {
-		return check(ctx, watchdog.Options(options), deps.Stderr, host.New())
+		return check(ctx, watchdog.Options(options), deps.Stderr, watchdog.Run)
 	})
 }
 
-// check runs one check. Its log goes to stderr, and nothing waits for somebody to read it,
-// because the restart mustn't either.
+// check does one check with run. Its log goes to stderr, and nothing waits for somebody to
+// read it, because the restart mustn't either.
 func check(
-	ctx context.Context, options watchdog.Options, stderr io.Writer, services service.Driver,
+	ctx context.Context, options watchdog.Options, stderr io.Writer,
+	run func(context.Context, watchdog.Options, *slog.Logger) error,
 ) error {
 	entries, end := newWriter(stderr, mostLines, lastLines)
 	defer end()
 
 	log := slog.New(slog.NewJSONHandler(entries, nil)).With("service", "watchdog")
 
-	return errors.Join(watchdog.Run(ctx, options, log, services))
+	return errors.Join(run(ctx, options, log))
 }
