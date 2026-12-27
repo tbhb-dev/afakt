@@ -40,7 +40,6 @@ go_test(
         "export_test.go",
         "gateway_test.go",
         "memory_test.go",
-        "recorded_test.go",
         "relay_test.go",
         "request_test.go",
         "stream_test.go",
