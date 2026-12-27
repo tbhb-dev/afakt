@@ -18,8 +18,8 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // readRequest returns the next request on conn with all its bytes, or nothing at the end.
@@ -79,10 +79,10 @@ func TestHarnessUnaltered(t *testing.T) {
 	recorded, err := os.ReadFile("testdata/claude-code.http")
 	requireOK(t, err)
 
-	const host = " HTTP/1.1\r\nx-B: 2\r\nHost: " + llmproxy.Name + "\r\nX-a: 1\r\n"
+	const host = " HTTP/1.1\r\nx-B: 2\r\nHost: " + network.ModelName + "\r\nX-a: 1\r\n"
 
 	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+routeValue,
-		"Host: "+llmproxy.Name, "Host: "+providerName, "Connection: keep-alive\r\n", "")
+		"Host: "+network.ModelName, "Host: "+providerName, "Connection: keep-alive\r\n", "")
 	seen, replies := make(chan string, 1), make(chan string, 1)
 	dial, roots := recordProvider(t, providerName, seen, replies)
 	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")

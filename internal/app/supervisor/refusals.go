@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package supervisor
 
 import (
 	"context"
@@ -37,7 +37,7 @@ type refusals struct {
 }
 
 func newRefusals(log *slog.Logger) *refusals {
-	return &refusals{ //nolint:exhaustruct_v5 // The mutex starts unlocked.
+	return &refusals{ //nolint:exhaustruct_v5 // The mutex starts unlocked, and no list is full.
 		log:  log,
 		seen: make(map[string]map[refusedTarget]struct{}),
 		full: make(map[string]bool),

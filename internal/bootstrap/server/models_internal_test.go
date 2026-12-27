@@ -384,13 +384,13 @@ func harness(t *testing.T, socket, profile string) func(message string) *http.Re
 	t.Cleanup(func() { <-done })
 
 	config := new(tls.Config)
-	config.ServerName, config.RootCAs = llmproxy.Name, x509.NewCertPool()
+	config.ServerName, config.RootCAs = network.ModelName, x509.NewCertPool()
 	config.RootCAs.AppendCertsFromPEM(authority.CertificatePEM())
 
 	return func(message string) *http.Response {
 		t.Helper()
 
-		tunnel, err := proxy.Connect(t.Context(), llmproxy.Name, 443)
+		tunnel, err := proxy.Dial(t.Context(), network.ModelName, 443)
 		requireOK(t, err)
 
 		conn := tls.Client(tunnel, config)

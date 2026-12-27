@@ -18,16 +18,9 @@ import (
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
-
-// Name is the proxy's host for model requests.
-const Name = "llm.afakt.internal"
-
-const agyOAuthHost = "oauth2.googleapis.com"
-
-// AgyTokenHost is Google's token host intercepted locally for agy workloads.
-const AgyTokenHost = agyOAuthHost
 
 // Placeholder is what an agent's program gets in place of a sign-in's token.
 const Placeholder = port.ModelPlaceholder
@@ -51,9 +44,9 @@ type CA struct {
 	key  *ecdsa.PrivateKey
 }
 
-// NewCA makes a CA with a new key permitted to sign Name and extraNames.
+// NewCA makes a CA with a new key permitted to sign [network.ModelName] and extraNames.
 func NewCA(extraNames ...string) (*CA, error) {
-	permitted, seen := []string{Name}, map[string]bool{Name: true}
+	permitted, seen := []string{network.ModelName}, map[string]bool{network.ModelName: true}
 
 	for _, name := range extraNames {
 		if !validDNSName(name) {
