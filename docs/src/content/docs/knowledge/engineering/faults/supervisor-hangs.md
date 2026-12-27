@@ -24,10 +24,10 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [stop, connect]
+  - file: internal/adapter/outbound/vmprovider/guest.go
+    names: [connect]
   - file: internal/adapter/outbound/vmprovider/stop.go
-    names: [end]
+    names: [stop, end]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
   - file: internal/app/workload/shell.go
