@@ -403,10 +403,10 @@ OTHER_FILES = [
 @pytest.mark.parametrize("other", OTHER_FILES)
 def test_settings_go_alone(repo: Path, setting: str, other: str) -> None:
     """Any change of a setting, however small, refuses other files beside it."""
-    write(repo, setting, "a: 1\n")
+    write(repo, setting, "[tool.ruff]\nx = 1\n")
     write(repo, other, "x = 1\n")
     base = commit(repo)
-    write(repo, setting, "a: 2\n")
+    write(repo, setting, "[tool.ruff]\nx = 2\n")
     write(repo, other, "x = 2\n")
     errors = check(repo, base, commit(repo))
     assert errors[0].startswith(f"settings go alone: {setting}")
@@ -437,3 +437,32 @@ def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
     assert check(repo, base, settings_only) == []
     write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, settings_only, commit(repo)) == []
+
+
+PYPROJECT = '[project]\ndependencies = ["a==1"]\n[tool.uv]\nx = 1\n[tool.ruff]\nx = 1\n'
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (PYPROJECT.replace("a==1", "a==2"), False),
+        (PYPROJECT.replace("[tool.uv]\nx = 1", "[tool.uv]\nx = 2"), False),
+        (PYPROJECT.replace("[tool.ruff]\nx = 1", "[tool.ruff]\nx = 2"), True),
+        (None, True),
+    ],
+)
+def test_pyproject_is_a_setting_only_in_its_linter_tables(
+    repo: Path, after: str | None, refused: bool
+) -> None:
+    """A dependency update changes pyproject.toml and uv.lock, and is no setting."""
+    write(repo, "pyproject.toml", PYPROJECT)
+    write(repo, "uv.lock", "1\n")
+    base = commit(repo)
+    if after is None:
+        (repo / "pyproject.toml").unlink()
+    else:
+        write(repo, "pyproject.toml", after)
+    write(repo, "uv.lock", "2\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"

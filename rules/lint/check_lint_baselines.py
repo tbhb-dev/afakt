@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tokenize
+import tomllib
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -672,6 +673,14 @@ def _fixture(path: str) -> bool:
     return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
 
 
+def _tools(blob: bytes | None) -> dict[str, object] | None:
+    """Read the linter tables of a pyproject.toml, without its dependencies and uv."""
+    if blob is None:
+        return None
+    tables = tomllib.loads(blob.decode()).get("tool", {})
+    return {name: table for name, table in tables.items() if name != "uv"}
+
+
 def check_settings(root: Path, base: str, head: str) -> list[str]:
     """Refuse a change of linter settings that comes with any other file."""
     diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
@@ -681,11 +690,23 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
         for path in paths
         if CHECK_FILES.search(path) or (SETTINGS.search(path) and not _fixture(path))
     ]
+    # A pyproject.toml is a setting only where a linter's table changes. A file that
+    # is missing on one side counts as changed.
+    toml = [path for path in settings if path.endswith("pyproject.toml")]
+    before, after = _batch_read(root, base, toml), _batch_read(root, head, toml)
+    for path in toml:
+        if (
+            path in before
+            and path in after
+            and _tools(before[path]) == _tools(after[path])
+        ):
+            settings.remove(path)
     if not settings or len(settings) == len(paths):
         return []
     return [
         f"settings go alone: {', '.join(settings)}",
-        "move them into their own pull request, and merge that one first",
+        "put them in a pull request of their own. To move code that a setting names,",
+        "first add the new path to the setting there, then move the code.",
     ]
 
 
