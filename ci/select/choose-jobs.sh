@@ -179,6 +179,7 @@ needs() {
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
+        //internal/adapter/outbound/vendortool:vendortool_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
