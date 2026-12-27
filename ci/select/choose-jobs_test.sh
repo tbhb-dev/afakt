@@ -218,7 +218,7 @@ done
 for path in rules/go/.golangci-root.yml rules/go/tests/golangci/fixture/.golangci.yml \
   rules/go/private/driver/main_test.go rules/go/defs.bzl internal/app/app.go \
   internal/app/app_test.go internal/app/testdata/input.txt .github/workflows/ci.yml \
-  ci/select/choose-jobs.sh ci/select/lint-packages.sh files.bzl; do
+  ci/select/choose-jobs.sh internal/lintpackages/lintpackages.go files.bzl; do
   change "$path"
 done
 # pin NAME VERSION: a tool's archive in tools.bzl, a blank line after it.

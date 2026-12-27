@@ -20,15 +20,3 @@ sh_test(
     data = ["choose-jobs.sh"],
     target_compatible_with = ["@platforms//os:linux"],
 )
-
-sh_test(
-    name = "lint_packages_test",
-    size = "small",
-    srcs = ["lint-packages_test.sh"],
-    args = ["$(rootpath lint-packages.sh)"],
-    data = ["lint-packages.sh"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)

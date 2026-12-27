@@ -264,9 +264,9 @@ def build_and_test(
     """
     (tmp_path / "ci/select").mkdir(parents=True)
     shutil.copy("ci/select/choose-jobs.sh", tmp_path / "ci/select")
-    (tmp_path / "ci/select/lint-packages.sh").write_text(f"echo {lint}\n")
     (tmp_path / "bazel").write_text(
-        "#!/usr/bin/env bash\nfor arg; do [[ $arg != --target_pattern_file=* ]] || "
+        f"#!/usr/bin/env bash\n[[ $1 != run ]] || {{ echo {lint}; exit; }}\n"
+        "for arg; do [[ $arg != --target_pattern_file=* ]] || "
         f'cp "${{arg#*=}}" got; done\nexit {status}\n'
     )
     (tmp_path / "bazel").chmod(0o755)
