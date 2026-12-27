@@ -48,7 +48,7 @@ var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
 // audit log, and the server's lock.
 type backing struct {
 	port.SecretStore
-	port.LLMProfileStore
+	llmprofiles.Store
 	port.SecretAuditLog
 	*secretstoretest.Fake
 
