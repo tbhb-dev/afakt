@@ -549,7 +549,7 @@ func TestRefusedAddress(t *testing.T) {
 		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
 
 	binding := llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: ""},
+		Scope:   llm.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: ""},
 		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "try"},
 	}
 	forwarder.Forward(t.Context(), answer, strings.NewReader(modelMessage), routeValue, binding)

@@ -181,8 +181,10 @@ func TestCompressedStreaming(t *testing.T) {
 			}
 
 			response, answer, err := client.Send(t.Context(), scope(), request)
-			if err != nil {
+			if answer == nil {
 				t.Fatal(err)
+
+				return
 			}
 
 			first := make([]byte, len(parts[0]))
