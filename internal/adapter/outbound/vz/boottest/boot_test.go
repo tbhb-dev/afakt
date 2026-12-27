@@ -55,8 +55,8 @@ const (
 
 	consoleLimit = 64 << 10
 
-	// kernelStart begins the line that each start of the guest's kernel writes.
-	kernelStart = "Linux version "
+	// kernelCrash is on the console after a crash. The kernel then starts again.
+	kernelCrash = "Kernel panic"
 
 	// newScratch is what afakt adds for a scratch disk without data, so the guest
 	// doesn't read all of it before it formats it.
@@ -177,7 +177,8 @@ func start(t *testing.T, work string, command ...string) (hypervisor.VM, guest, 
 }
 
 // launch does what start does, with a machine that the test has already. After the
-// test, it checks that the guest's kernel didn't crash and start again.
+// test, it checks that the guest's kernel didn't crash, because a second start can
+// work and hide that.
 //
 //nolint:ireturn // It returns the VM of boot with its guest.
 func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hypervisor.VM, guest) {
@@ -186,8 +187,8 @@ func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hype
 	var console bytes.Buffer
 
 	t.Cleanup(func() { // It runs after the one of boot, when the console is whole.
-		if starts := strings.Count(console.String(), kernelStart); starts != 1 {
-			t.Errorf("the kernel started %d times:\n%.*s", starts, consoleLimit, console.String())
+		if strings.Contains(console.String(), kernelCrash) {
+			t.Errorf("the guest's kernel crashed:\n%.*s", consoleLimit, console.String())
 		}
 	})
 
@@ -425,12 +426,10 @@ func TestScratchWithData(t *testing.T) {
 
 	destroy(t, running) // The console is whole after this.
 
-	if !strings.Contains(console.String(), "scratch is not blank") {
-		t.Errorf("the console doesn't say why: %q", console.String())
-	}
-
-	if strings.Count(console.String(), kernelStart) < 2 {
-		t.Error("the console doesn't show that the kernel started again")
+	for _, want := range []string{"scratch is not blank", kernelCrash} {
+		if !strings.Contains(console.String(), want) {
+			t.Errorf("the console doesn't say %q: %q", want, console.String())
+		}
 	}
 }
 
