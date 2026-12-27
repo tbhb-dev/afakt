@@ -19,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 // macOS is the platform whose programs carry a code signature.
@@ -68,7 +70,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Errorf("%s has other names, modes or bytes than its inputs", name)
 		}
 
-		if host == macOS && platform == host {
+		if platform == host && signs(t) {
 			verifySignatures(t, got)
 		}
 	}
@@ -107,7 +109,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 	for _, program := range programs() {
 		file := filepath.Join(source, program, program+"-"+platform+suffix)
 
-		if host == macOS && platform == host {
+		if platform == host && signs(t) {
 			write(t, file, string(read(t, self)))
 
 			if virtualizes(program) {
@@ -121,6 +123,15 @@ func stage(t *testing.T, source, platform string) map[string]string {
 	}
 
 	return members
+}
+
+// signs tells whether this system can sign a program and check its signature.
+func signs(t *testing.T) bool {
+	t.Helper()
+
+	_, err := processhost.Signed(t.Context(), "", "") // Every file meets an empty requirement.
+
+	return !errors.Is(err, errors.ErrUnsupported)
 }
 
 func verifySignatures(t *testing.T, members map[string]string) {

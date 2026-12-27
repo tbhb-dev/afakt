@@ -31,9 +31,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -449,7 +449,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 		}
 	}
 
-	err = handle.await(err)
+	err = handle.await(ctx, err)
 
 	switch {
 	case err != nil:
@@ -489,12 +489,12 @@ func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, err
 
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
 // It never signals one that refused.
-func (handle *guest) await(asked error) error {
+func (handle *guest) await(ctx context.Context, asked error) error {
 	switch {
 	case asked == nil && handle.exited(stopLimit):
 		return nil
 	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
-		return handle.end()
+		return handle.end(ctx)
 	case handle.exited(answerLimit):
 		return nil
 	}
@@ -738,7 +738,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 		cmd.Stdout, cmd.Stderr = output, output
 	}
 
-	process.Detach(cmd)
+	processhost.Detach(cmd)
 
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {

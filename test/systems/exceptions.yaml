@@ -61,15 +61,8 @@ internal/bootstrap/server/socket_unix_internal_test.go: opens the server's priva
 internal/bootstrap/server/socket_windows.go: opens the server's private socket
 internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
 internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
-internal/support/process/identity_darwin.go: identifies and ends processes
-internal/support/process/identity_linux.go: identifies and ends processes
-internal/support/process/identity_windows.go: identifies and ends processes
 internal/support/process/peer_darwin.go: reads the user behind a socket
 internal/support/process/peer_linux.go: reads the user behind a socket
 internal/support/process/peer_other.go: reads the user behind a socket
-internal/support/process/process_unix.go: identifies and ends processes
-internal/support/process/process_unix_test.go: identifies and ends processes
-internal/support/process/process_windows.go: identifies and ends processes
-internal/support/process/process_windows_test.go: identifies and ends processes
-test/e2e/afakt/afakt_test.go: asks how the host ends a process
-test/e2e/bundle/bundle_test.go: asks if the host has the signing tool of macOS
+test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
+test/e2e/bundle/bundle_test.go: names the bundle for the host

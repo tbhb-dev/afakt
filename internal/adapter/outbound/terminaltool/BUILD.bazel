@@ -17,8 +17,8 @@ go_library(
     deps = [
         "//internal/app/workload",
         "//internal/domain/workload",
+        "//internal/driver/process/host",
         "//internal/driver/terminal/host",
-        "//internal/support/process",
         "//vendor/golang.org/x/term",
     ],
 )
