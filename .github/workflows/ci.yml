@@ -126,13 +126,21 @@ jobs:
             exit 0
           fi
 
+          # Only downloads get another try: a failed one costs the merge queue every run behind it.
           if ! command -v pgbouncer >/dev/null && [[ ! -x /usr/sbin/pgbouncer ]]; then
-            sudo apt-get update
-            sudo apt-get install --yes pgbouncer
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install --yes pgbouncer
           fi
 
-          db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
-            postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579)
+          image=postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+          for attempt in 1 2 3; do
+            status=0
+            docker pull --quiet "$image" >/dev/null || status=$?
+            ((status == 0)) && break
+            ((attempt == 3)) && exit "$status"
+            sleep 10
+          done
+          db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
           trap 'docker stop "$db"' EXIT
           for _ in {1..30}; do
             if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then
