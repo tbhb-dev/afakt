@@ -61,7 +61,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
+        "//internal/app/ownership",
         "//internal/domain/ownership",
-        "//internal/domain/port",
     ],
 )

@@ -53,7 +53,7 @@
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
       uses os.UserHomeDir, uses os.ReadDir, is one file too many, has the method memoryLock.Held,
-      has the method memoryLock.Release, has the method noLock.Held, uses os.ErrInvalid]
+      has the method memoryLock.Release, uses os.ErrInvalid]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
@@ -70,12 +70,6 @@
 - reason: The way to the model proxy still has to move to its adapter.
   files:
     internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/models.go: [
-      uses os.Geteuid, has the method serverSocket.proxy, uses internal/support/faults.Reporter,
-      uses internal/support/faults.Report, uses internal/support/faults.ServerHangs,
-      uses internal/support/faults.Unresolved, has the method serverSocket.dial, uses net.Conn,
-      has the method serverSocket.connect, uses os.ErrNotExist, uses net.UnixAddr, uses net.Dialer,
-      is one file too many]
     internal/bootstrap/workload/models_internal_test.go: [is one file too many]
     internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
 - reason: The tests of the guest session borrow the supervisor's wiring.
@@ -87,5 +81,4 @@
     internal/cmdutil/service/service.go: [imports internal/driver/service/host]
 - reason: The package goes away. Each interface moves beside its caller.
   files:
-    internal/domain/port/serverlock.go: [declares an interface in ServerLock]
     internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

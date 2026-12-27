@@ -25,7 +25,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
     shows: stand-in
-  - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
+  - test: "internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets"
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
@@ -38,8 +38,10 @@ x-afakt-code:
     names: [note, Present, Watch]
   - file: internal/adapter/outbound/llmlink/probe.go
     names: [Check]
-  - file: internal/bootstrap/workload/models.go
-    names: [connect, ConnectModel]
+  - file: internal/adapter/outbound/llmlink/local.go
+    names: [connect, NewLocal]
+  - file: internal/bootstrap/workload/workload.go
+    names: [ConnectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---

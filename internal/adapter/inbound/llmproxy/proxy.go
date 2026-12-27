@@ -54,6 +54,22 @@ type Proxy struct {
 	ended    chan struct{}
 }
 
+// Open returns a proxy as [New] does, with a CA of its own, and the CA's certificate
+// that the guest has to trust, as PEM.
+func Open(link Link, localTokenHosts ...string) (*Proxy, []byte, error) {
+	authority, err := NewCA(localTokenHosts...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
+	}
+
+	proxy, err := New(authority, link, localTokenHosts...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
+	}
+
+	return proxy, authority.CertificatePEM(), nil
+}
+
 // New returns a proxy that sends requests for [network.ModelName] over link and answers
 // requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
 func New(authority *CA, link Link, localTokenHosts ...string) (*Proxy, error) {

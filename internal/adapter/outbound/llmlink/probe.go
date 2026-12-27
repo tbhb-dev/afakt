@@ -45,7 +45,7 @@ func (p Probe) Check(ctx context.Context, path string) error {
 		return errors.Join(err)
 	}
 
-	if !private(path, os.Geteuid()) {
+	if private(path, os.Geteuid()) != nil {
 		return faults.Wrap(faults.ModelSocketMissing, "", errNoServer)
 	}
 
@@ -65,15 +65,26 @@ func (p Probe) Check(ctx context.Context, path string) error {
 	return nil
 }
 
-// private reports whether path is a socket of the user with this ID, in a folder that
-// only the current user can open.
-func private(path string, uid int) bool {
+// private refuses a path that isn't a socket of the user with this ID, in a folder
+// that only the current user can open.
+func private(path string, uid int) error {
 	err := host.New().CheckOwnedDir(filepath.Dir(path))
-	if err != nil {
-		return false
+
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return errNoSocket
+	case err != nil:
+		return errFolder
 	}
 
 	owner, err := files.SocketOwner(path, host.Owner)
 
-	return err == nil && owner == uid
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return errNoSocket
+	case err != nil || owner != uid:
+		return errSocket
+	}
+
+	return nil
 }

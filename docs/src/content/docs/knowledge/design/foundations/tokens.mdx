@@ -13,7 +13,7 @@ Trace a property from its use to its source in the <a href={tokenFile}>DTCG 2025
 
 Edit the sources in `design/packages/tokens/`. The `tokens.resolver.json` file assembles `base.tokens.json`, `role.tokens.json`, and `semantic.tokens.json` with the palette and the overrides in `light.tokens.json` or `dark.tokens.json`.
 
-1. **Base and palette.** Base tokens hold literal dimensions, weights, durations, and other values. Bazel generates the opaque and alpha steps for each mode from Radix Colors 3.0.0.
+1. **Base and palette.** Base tokens hold literal dimensions, weights, durations, and other values. Bazel generates the opaque and alpha steps for each mode from Radix Colors 3.0.0. All other tokens are references, and `tokens_test` fails a literal value among them.
 2. **Roles.** A role assigns a scale to a purpose. The role `role.accent.3` selects `palette.cyan.3`.
 3. **Semantic and component tokens.** Use `color.highlight.bg` for a match or `button.primary.border` for the primary outline. A token can refer to another semantic token or to a role. It can also refer to a base value. Typography combines references into a font shorthand.
 

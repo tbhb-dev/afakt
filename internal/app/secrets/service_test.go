@@ -820,16 +820,28 @@ func TestCodexRenewalInactive(t *testing.T) {
 	}
 }
 
-// lateValues writes each item an hour after its Put has failed.
-type lateValues struct{ secrets.ValueStore }
+// lateValues writes the second version of the agy sign-in 36 hours after its Put has failed.
+type lateValues struct {
+	secrets.ValueStore
 
-func (v lateValues) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
+	writes int
+}
+
+func (v *lateValues) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
+	if key != secret.Key("d1", "agy", 2) {
+		done, err := v.ValueStore.Put(ctx, key, value)
+
+		return done, errors.Join(err)
+	}
+
+	v.writes++
+
 	settled, item := make(chan struct{}), bytes.Clone(value)
 
 	go func() {
 		defer close(settled)
 
-		time.Sleep(time.Hour)
+		time.Sleep(36 * time.Hour)
 
 		_, _ = v.ValueStore.Put(context.WithoutCancel(ctx), key, item)
 	}()
@@ -837,47 +849,170 @@ func (v lateValues) Put(ctx context.Context, key string, value []byte) (<-chan s
 	return settled, &secret.PutPendingError{Err: errDown}
 }
 
-// A replacement waits for a late write before it reads the value back.
-func TestLateReplacementReadback(t *testing.T) {
+// addSignIn adds an agy sign-in that has expired.
+func (fix fixture) addSignIn(t *testing.T) secret.Secret {
+	t.Helper()
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
+	fix.database.records[record.ID] = record
+
+	_, err := fix.values.Put(t.Context(), secret.Key("d1", record.ID, 1), []byte(oldSignIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return record
+}
+
+// brokenValues fails its second List, which is the first one of a save.
+type brokenValues struct {
+	secrets.ValueStore
+
+	lists int
+}
+
+func (v *brokenValues) List(ctx context.Context, prefix string) ([]string, error) {
+	v.lists++
+	if v.lists == 2 {
+		return nil, errDown
+	}
+
+	keys, err := v.ValueStore.List(ctx, prefix)
+
+	return keys, errors.Join(err)
+}
+
+// renewing has the fixture's parts, but these values and this vendor of sign-ins.
+func (fix fixture) renewing(
+	values secrets.ValueStore, homes *fakeHomes, vendor provider,
+) (*secrets.Service, *secrets.Creator) {
+	log := slog.New(slog.NewTextHandler(fix.output, nil))
+	service := secrets.New(fix.database, values, fix.database, fix.lock, log, "d1")
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+
+	return service, secrets.NewCreator(service, providers, homes, nil)
+}
+
+// A save that fails is tried again after a minute, and not before. Without the lock, or
+// after a cancel, nothing writes anymore.
+func TestFailedSave(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		cancel  time.Duration
-		version uint64
-		want    error
+	for label, test := range map[string]struct {
+		breaks func(fixture, *secrets.Creator) // Right before the save.
+		want   error
+		later  uint64 // The version after a minute.
 	}{
-		"the write ends first":   {2 * time.Hour, 2, nil},
-		"the renewal ends first": {time.Minute, 1, errDown},
+		"the store fails": {func(fixture, *secrets.Creator) {}, errDown, 2},
+		"the lock is lost": {
+			func(fix fixture, _ *secrets.Creator) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 1,
+		},
+		"the renewal is cancelled": {
+			func(_ fixture, creator *secrets.Creator) { creator.CancelRenewals() },
+			context.Canceled, 1,
+		},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			ctx, fix := t.Context(), newFixture()
+			fix, homes := newFixture(), new(fakeHomes)
+			record := fix.addSignIn(t)
 
-			var record secret.Secret
+			var creator *secrets.Creator
 
-			record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
-			fix.database.records[record.ID] = record
-			_, _ = fix.values.Put(ctx, secret.Key("d1", record.ID, 1), []byte(oldSignIn))
+			_, creator = fix.renewing(
+				&brokenValues{fix.values, 0},
+				homes,
+				func(context.Context) error {
+					test.breaks(fix, creator)
 
-			late := lateValues{fix.values}
-			log := slog.New(slog.NewTextHandler(fix.output, nil))
-			service := secrets.New(fix.database, late, fix.database, fix.lock, log, "d1")
-			vendor := provider(func(context.Context) error { return nil })
-			providers := oneProv(vendor)
-			providers[secret.AgyLogin] = vendor
-			creator := secrets.NewCreator(service, providers, new(fakeHomes), nil)
+					return nil
+				},
+			)
+			err := creator.Refresh(t.Context(), record.ID, 1)
+
+			time.Sleep(59 * time.Second)
+			synctest.Wait()
+
+			waits := homes.active.Load() == 1 // Its home stays for as long as the renewal runs.
+
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+
+			got := fix.database.records[record.ID].Version
+			if !errors.Is(err, test.want) || got != test.later || waits != (got == 2) ||
+				homes.active.Load() != 0 {
+				t.Errorf("%s: %v, version %d, waited: %t, homes %d",
+					label, err, got, waits, homes.active.Load())
+			}
+
+			fix.check(t, 1)
+		})
+	}
+}
+
+// While the write of a renewed sign-in hangs, the other secrets still work, the log says
+// so, and nothing writes over the only replacement. Once the write has ended, the
+// replacement is current, unless the renewal ended first.
+func TestPendingRenewal(t *testing.T) {
+	t.Parallel()
+
+	for label, test := range map[string]struct {
+		cancel  time.Duration
+		version uint64
+		items   int
+	}{
+		"the write ends first":   {48 * time.Hour, 2, 4},
+		"the renewal ends first": {13 * time.Hour, 1, 5},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fix, homes := newFixture(), new(fakeHomes)
+			other, addErr := fix.add(t, secret.ClaudeCodeOAuthToken)
+
+			record, late := fix.addSignIn(t), &lateValues{fix.values, 0}
+			service, creator := fix.renewing(
+				late,
+				homes,
+				func(context.Context) error { return nil },
+			)
 
 			defer time.AfterFunc(test.cancel, creator.CancelRenewals).Stop()
 
-			err := creator.Refresh(ctx, record.ID, 1)
-			got := fix.database.records[record.ID].Version
+			for _, name := range []string{"at-once", "half-a-day-later"} {
+				request := newReq([]byte(madeUpValue), true)
+				request.Record.Name = name
 
-			if !errors.Is(err, test.want) || got != test.version {
-				t.Errorf("%s: Refresh() = %v, version %d, want %v, %d",
-					name, err, got, test.want, test.version)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				renewErr := creator.Refresh(ctx, record.ID, 1)
+				_, grantErr := service.GrantForProfile(ctx, other.ID)
+				_, createErr := creator.Create(ctx, request)
+
+				cancel()
+
+				err := errors.Join(addErr, grantErr, createErr)
+				if err != nil || !errors.Is(renewErr, errDown) {
+					t.Errorf("%s, %s: other secrets: %v, renewal: %v", label, name, err, renewErr)
+				}
+
+				time.Sleep(12 * time.Hour)
 			}
 
-			fix.check(t, 1, err)
-			time.Sleep(2 * time.Hour) // The bubble can't end before the late write.
+			// The replacement's temporary home stays for as long as the renewal runs.
+			runs := homes.active.Load() != 0
+
+			time.Sleep(12 * time.Hour)
+			synctest.Wait()
+
+			got := fix.database.records[record.ID].Version
+			if got != test.version || late.writes != 1 || runs != (got == 2) ||
+				!strings.Contains(fix.output.String(), "sign-in-not-renewed") {
+				t.Errorf("%s: version %d, %d writes, a day later the renewal runs: %t, log %q",
+					label, got, late.writes, runs, fix.output)
+			}
+
+			fix.check(t, test.items)
 		})
 	}
 }

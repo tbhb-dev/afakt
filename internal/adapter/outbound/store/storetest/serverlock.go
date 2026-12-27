@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 // holderEnv names the database whose lock a child process takes.
@@ -23,8 +23,8 @@ const holderEnv, holding = "AFAKT_TEST_SERVER_LOCK", "locked\n"
 // A database has noticedIn to see a death, and the next look comes after pause.
 const noticedIn, pause = 10 * time.Second, 10 * time.Millisecond
 
-// LockServer takes the server's lock on the named database.
-type LockServer func(ctx context.Context, database string) (port.ServerLock, error)
+// LockServer takes the server's lock on the named database, which can be a folder.
+type LockServer func(ctx context.Context, database string) (app.Lock, error)
 
 // HoldServerLock is the whole of a test named TestServerLockHolder, which
 // [ServerLock] runs in a child process. In a normal run it does nothing.
