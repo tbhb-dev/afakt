@@ -8,10 +8,17 @@ repo_files()
 
 go_library(
     name = "temporalworker",
-    srcs = ["slots.go"],
+    srcs = [
+        "client.go",
+        "slots.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker",
     visibility = ["//:__subpackages__"],
-    deps = ["//vendor/go.temporal.io/sdk/worker"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/worker",
+    ],
 )
 
 go_test(

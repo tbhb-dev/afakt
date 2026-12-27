@@ -69,8 +69,6 @@ export const cases = (breakpoints) => [
   { path: 'design/packages/starlight-site/client.mjs', source: 'export function f(el) {\n  el.style.padding = "8px"\n}\n', fail: 'client.mjs:2: padding: 8px' },
   { path: 'design/packages/starlight-site/data.mjs', source: 'export const layout = { width: 640, height: 480, padding: 8 }\nexport const theme = { borderColor: "var(--afakt-line)" }\nexport function f(el, w) {\n  el.style.width = w + "px"\n}\n' },
   // Allowed paths.
-  { path: 'design/packages/tokens/tokens.json', source: '{ "afakt": { "canvas": { "$value": { "hex": "#111113" } } } }' },
-  { path: 'design/packages/tokens/generate.mjs', source: 'const x = 1\n' },
   { path: 'rules/tokens/e2e/palette.css', source: '.a { color: #fff; padding: 8px }\n' },
   { path: 'design/docs/architecture/diagram.svg', source: '<svg style="fill: #fff"></svg>\n' },
   // Exemptions.

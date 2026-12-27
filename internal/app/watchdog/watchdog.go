@@ -41,32 +41,33 @@ type Server interface {
 type Service interface {
 	// Process returns the ID of the service's process, or 0 if none runs.
 	Process(ctx context.Context, name string) (int, error)
-	// RequestDump asks the process with this ID for a stack dump, if it's the service's.
+	// RequestDump asks the process with this ID for a stack dump. It fails if that isn't
+	// the service's.
 	RequestDump(ctx context.Context, name string, pid int) error
 	// Restart ends the service's process, and starts a new one.
 	Restart(ctx context.Context, name string) error
 }
 
-// RecordFile keeps what one check leaves for the next one. A canceled context stops none
-// of its methods, because the record has to be right even when the time is up.
+// RecordFile keeps what one check leaves for the next one. None of its methods takes a
+// context, because the record has to be right even when the time is up.
 type RecordFile interface {
 	// Lock takes the record for this check. While another check has it, the error is
 	// [watchdog.ErrBusy].
-	Lock(ctx context.Context) error
+	Lock() error
 	// Unlock lets the next check have the record.
-	Unlock(ctx context.Context)
+	Unlock()
 	// Load returns the last check's record, or an empty one if there was no check. The
 	// error for a damaged one is a [*watchdog.RecordError].
-	Load(ctx context.Context) (watchdog.Record, error)
+	Load() (watchdog.Record, error)
 	// Save replaces the record. If it fails, the earlier one is still there, and the
 	// error is a [*watchdog.RecordError].
-	Save(ctx context.Context, record watchdog.Record) error
+	Save(record watchdog.Record) error
 }
 
 // Dumps are the stack dumps of the server.
 type Dumps interface {
 	// Newest returns the name of the last one after since, or "".
-	Newest(ctx context.Context, since time.Time) string
+	Newest(since time.Time) string
 }
 
 // Check is one look at the server.
@@ -83,7 +84,7 @@ type Check struct {
 // one. If the server hangs, it asks for a stack dump, and then has the server restarted,
 // at most once an hour. While another check runs, it does nothing.
 func (c Check) Run(ctx context.Context) error {
-	err := c.Record.Lock(ctx)
+	err := c.Record.Lock()
 	if errors.Is(err, watchdog.ErrBusy) {
 		return nil
 	}
@@ -92,7 +93,7 @@ func (c Check) Run(ctx context.Context) error {
 		return errors.Join(err)
 	}
 
-	defer c.Record.Unlock(ctx)
+	defer c.Record.Unlock()
 
 	last, err := c.recall(ctx)
 	if err != nil {
@@ -108,7 +109,7 @@ func (c Check) Run(ctx context.Context) error {
 	}
 
 	// Before the restart, so that no failure can lead to a second one within the hour.
-	err = c.Record.Save(ctx, next)
+	err = c.Record.Save(next)
 	if err != nil {
 		if next.State == watchdog.Restarted {
 			next = next.NotRestarted(last)
@@ -127,7 +128,7 @@ func (c Check) Run(ctx context.Context) error {
 		// Logs don't contain paths, so this names the option that has it.
 		c.Log.WarnContext(ctx, "the server hangs", "event", "server-hung",
 			"process.pid", next.PID, "afakt.server.answered_at", next.AnsweredAt,
-			"afakt.server.dump", cmp.Or(c.Dumps.Newest(ctx, next.AnsweredAt), "missing"),
+			"afakt.server.dump", cmp.Or(c.Dumps.Newest(next.AnsweredAt), "missing"),
 			"afakt.server.dump_folder", "the one in --folder")
 
 		next, err = c.restart(ctx, last, next)
@@ -143,10 +144,10 @@ func (c Check) Run(ctx context.Context) error {
 
 // recall returns the record that the last check left, or a new one.
 func (c Check) recall(ctx context.Context) (watchdog.Record, error) {
-	last, err := c.Record.Load(ctx)
+	last, err := c.Record.Load()
 
 	failure, ok := errors.AsType[*watchdog.RecordError](err)
-	if !ok || !failure.Damaged {
+	if !ok {
 		return last, errors.Join(err)
 	}
 
@@ -205,11 +206,7 @@ func (c Check) requestDump(ctx context.Context, now watchdog.Record) {
 	ctx, cancel := context.WithTimeout(ctx, dumpLimit)
 	defer cancel()
 
-	err := c.checkProcess(ctx, now.PID)
-	if err == nil {
-		err = c.Service.RequestDump(ctx, c.Name, now.PID)
-	}
-
+	err := c.Service.RequestDump(ctx, c.Name, now.PID)
 	// ast-grep-ignore: fault-handling-002 -- The restart has to come, with or without a stack dump.
 	if err != nil {
 		c.Log.WarnContext(ctx, "couldn't ask the server for a stack dump",
@@ -229,10 +226,14 @@ func (c Check) restart(
 	ctx, cancel := context.WithTimeout(ctx, restartLimit)
 	defer cancel()
 
-	err := c.checkProcess(ctx, next.PID)
+	pid, err := c.Service.Process(ctx, c.Name)
+	if err == nil && pid != next.PID {
+		err = fmt.Errorf("%w: %d, and not %d", errOther, next.PID, pid)
+	}
+
 	if err != nil {
 		next = next.NotRestarted(last)
-		err = errors.Join(err, c.Record.Save(ctx, next))
+		err = errors.Join(err, c.Record.Save(next))
 	} else {
 		err = c.Service.Restart(ctx, c.Name)
 	}
@@ -242,16 +243,6 @@ func (c Check) restart(
 	}
 
 	return next, nil
-}
-
-// checkProcess fails unless the service's process is the one that stopped answering.
-func (c Check) checkProcess(ctx context.Context, pid int) error {
-	current, err := c.Service.Process(ctx, c.Name)
-	if err == nil && current != pid {
-		err = fmt.Errorf("%w: %d, and not %d", errOther, pid, current)
-	}
-
-	return err
 }
 
 func (c Check) report(ctx context.Context, last, next watchdog.Record) {

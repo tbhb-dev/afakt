@@ -80,12 +80,7 @@ func ConnectModel(
 
 	supervisor.AllowModel(&config.Create, ref.Provider, certificate)
 
-	var outside app.Dialer
-	if config.Dial != nil {
-		outside = outsideDialer(config.Dial)
-	}
-
-	config.Dial = guestDial(app.NewModelDialer(log, proxy, outside, localTokenHosts...))
+	config.Dial = app.NewModelDialer(log, proxy, config.Dial, localTokenHosts...)
 
 	ctx, cancel := context.WithCancel(context.Background())
 

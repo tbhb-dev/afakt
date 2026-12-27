@@ -29,7 +29,7 @@ go_library(
     # Every build imports these, and no rule needs one list for each system.
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/driver/secret",
         "//internal/support/safego",
     ],  # keep
@@ -60,7 +60,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/outbound/secretstore/secretstoretest",
-        "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/driver/secret",
         "//vendor/pgregory.net/rapid",
     ],  # keep

@@ -30,7 +30,7 @@ func TestLocalEgress(t *testing.T) {
 		ConnectPublic(&config)
 
 		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
-		conn, err := config.Dial(t.Context(), denied, 443)
+		conn, err := config.Dial.Dial(t.Context(), denied, 443)
 
 		if conn != nil || !errors.Is(err, network.ErrDenied) {
 			run.Fatalf("%s: got %v, %v", denied, conn, err)
@@ -47,7 +47,7 @@ func TestTunnelWriteLimitSurvivesConversion(t *testing.T) {
 
 	attachTestModel(t, true, &config)
 
-	conn, err := config.Dial(t.Context(), network.ModelName, 443)
+	conn, err := config.Dial.Dial(t.Context(), network.ModelName, 443)
 	requireOK(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 
@@ -56,7 +56,7 @@ func TestTunnelWriteLimitSurvivesConversion(t *testing.T) {
 		t.Errorf("a %T has no limit of 5 minutes", conn)
 	}
 
-	refused, err := config.Dial(t.Context(), network.ModelName, 80)
+	refused, err := config.Dial.Dial(t.Context(), network.ModelName, 80)
 	if refused != nil || err == nil {
 		t.Errorf("port 80: got %v, %v", refused, err)
 	}

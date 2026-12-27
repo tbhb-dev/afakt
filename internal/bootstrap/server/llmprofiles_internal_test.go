@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -127,7 +128,7 @@ func TestLLMProfileRoutes(t *testing.T) {
 	routes := startProfileRoutes(t, &fakeLock{nil})
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 
-	routes.values.Fail(port.ErrSecretStoreLocked)
+	routes.values.Fail(secret.ErrSecretStoreLocked)
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 	routes.expect(t, secondRoute, "", http.StatusOK, noStore+`locked"`)
 
@@ -291,8 +292,8 @@ func TestGatewaySharesProfiles(t *testing.T) {
 	state, values := stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 
-	next, dial, roots := standIn(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 	_, before := send(listRoute, "")
 
 	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))

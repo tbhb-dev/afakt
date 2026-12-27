@@ -9,13 +9,13 @@
     internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist, has the method entrance.Enter,
-      has the method entrance.Exited, has the method Workloads.View, has the method Workloads.List,
-      has the method Workloads.Exec, has the method Workloads.Shell, uses os.File, has the method Workloads.Delete,
-      has the method Workloads.createWithRepository, is one file too many, has the method repositoryTarget.Launch,
-      has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
-      uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
+      uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist, has the method Workloads.View,
+      has the method Workloads.List, has the method Workloads.Exec, has the method Workloads.Shell, uses os.File,
+      has the method Workloads.Delete, has the method Workloads.createWithRepository, is one file too many,
+      has the method repositoryTarget.Launch, has the method imagePull.pull, has the method imagePull.fetch,
+      uses os.MkdirTemp, uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError,
+      uses oras.land/oras-go/v2/errdef.ErrNotFound, uses internal/support/faults.ErrSilent, uses syscall.ENOSPC,
+      uses os.LookupEnv]
     internal/bootstrap/localworkload/local_other.go: [
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
       has the method Workloads.Exec, is one file too many, has the method Workloads.List,
@@ -43,15 +43,12 @@
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
-      uses net.Listener, uses net.Conn, uses net.SplitHostPort, is one file too many, uses crypto/x509.CertPool,
-      uses internal/support/faults.Reporter, uses internal/support/faults.Report,
-      uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Unresolved,
-      has the method countedGateway.Serve, uses net/http.ResponseWriter, uses net/http.HandlerFunc,
-      uses net/http.Request]
+      has the method countedGateway.Serve, is one file too many, uses net.Listener,
+      uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
-      uses os.File, uses net/http.NewServeMux, uses os.Geteuid, uses net.JoinHostPort, uses net/http.ServeMux,
-      is one file too many, uses crypto/x509.CertPool]
+      is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
+      uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
@@ -72,9 +69,7 @@
     internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: The way to the model proxy still has to move to its adapter.
   files:
-    internal/bootstrap/workload/dial.go: [has the method outsideDialer.Dial, is one file too many]
     internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/doc.go: [is one file too many]
     internal/bootstrap/workload/models.go: [
       uses os.Geteuid, has the method serverSocket.proxy, uses internal/support/faults.Reporter,
       uses internal/support/faults.Report, uses internal/support/faults.ServerHangs,

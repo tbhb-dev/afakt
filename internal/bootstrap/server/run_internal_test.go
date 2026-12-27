@@ -32,7 +32,14 @@ func TestStackDump(t *testing.T) {
 	var logs bytes.Buffer
 
 	state := stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, secretstoretest.NewFake(0), nil, nil, nil)
+	send, stop := startSignIns(
+		t,
+		&logs,
+		state,
+		secretstoretest.NewFake(0),
+		nil,
+		noProvider(),
+	)
 
 	for range 2 {
 		dump := awaitDump(t, self, state)
@@ -63,7 +70,7 @@ func awaitDump(t *testing.T, self *os.Process, state string) string {
 	for name == "" && time.Since(start) < time.Minute {
 		<-time.After(10 * time.Millisecond) // Only the file says that it's there.
 
-		name = stackdump.Folder(state).Newest(t.Context(), start)
+		name = stackdump.Folder(state).Newest(start)
 	}
 
 	dump, err := os.ReadFile(filepath.Join(state, name)) // #nosec G304 -- The test's own.

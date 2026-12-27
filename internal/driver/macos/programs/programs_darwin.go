@@ -35,6 +35,9 @@ func (Driver) Platform() string { return "darwin_" + runtime.GOARCH }
 // Executable returns name, because programs have no suffix here.
 func (Driver) Executable(name string) string { return name }
 
+// CheckWorkloads returns nil, because workloads run here.
+func (Driver) CheckWorkloads() error { return nil }
+
 // Point moves a symbolic link.
 func (Driver) Point(link, target string) error {
 	return programs.Point(link, target) //nolint:wrapcheck // It names the link.

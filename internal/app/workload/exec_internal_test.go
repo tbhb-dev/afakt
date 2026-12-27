@@ -507,3 +507,57 @@ func TestInputEnd(t *testing.T) {
 		}
 	})
 }
+
+// silent is a workload that doesn't answer. It notes how long it got.
+type silent struct{ wait time.Duration }
+
+//nolint:ireturn // It stands in for a Local.
+func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (port.Guest, error) {
+	s.wait = wait
+
+	return nil, os.ErrDeadlineExceeded
+}
+
+func (*silent) Exited(context.Context, string) (int, bool, error) { return 0, false, nil }
+
+// Exec and Shell give a silent workload one minute, and pass on why they gave up.
+func TestSilentWorkload(t *testing.T) {
+	t.Parallel()
+
+	var (
+		forExec, forShell silent
+		terminal          struct{ Terminal } // Nothing may ask it.
+	)
+
+	out, args := io.Discard, []string{"ls"}
+	_, execErr := Exec(t.Context(), &forExec, "held", args, nil, out, out, nil)
+	_, shellErr := Shell(t.Context(), &forShell, terminal, "held", "", nil, out, out, nil)
+
+	if !errors.Is(execErr, os.ErrDeadlineExceeded) || forExec.wait != time.Minute {
+		t.Errorf("exec after %v: %v", forExec.wait, execErr)
+	}
+
+	if !errors.Is(shellErr, os.ErrDeadlineExceeded) || forShell.wait != time.Minute {
+		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
+	}
+}
+
+// The first signal ends the wait of a shell, which no signal reaches yet.
+func TestShellInterruptedBeforeStart(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	connect := entering(func(connecting context.Context) (port.Guest, error) {
+		cancel()
+		<-connecting.Done()
+
+		return nil, connecting.Err()
+	})
+
+	var terminal struct{ Terminal } // Nothing may ask it.
+
+	_, err := Shell(ctx, connect, terminal, "", "", nil, io.Discard, io.Discard, nil)
+	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
+		t.Fatalf("error %v", err)
+	}
+}

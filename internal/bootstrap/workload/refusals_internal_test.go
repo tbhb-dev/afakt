@@ -58,7 +58,7 @@ func TestRefusedAtOnce(t *testing.T) {
 
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
-				conn, err := config.Dial(t.Context(), target.name, target.port)
+				conn, err := config.Dial.Dial(t.Context(), target.name, target.port)
 				elapsed = time.Since(start)
 				dialErr = err
 
@@ -172,7 +172,7 @@ func TestTwoWorkloadsAllowed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := test.cfg.Dial(ctx, test.target.Addr().String(), test.target.Port())
+			_, err := test.cfg.Dial.Dial(ctx, test.target.Addr().String(), test.target.Port())
 			if errors.Is(err, network.ErrDenied) != test.denied {
 				t.Errorf("%s: got %v, want denied=%t", test.name, err, test.denied)
 			}

@@ -20,6 +20,9 @@ type ServiceLog struct {
 	Service string `json:"service"`
 	Source  string `json:"source"`
 	Address string `json:"address"`
+	// Only a server has these: where its Temporal listens, and its namespace there.
+	Temporal  string `json:"temporal"`
+	Namespace string `json:"namespace"`
 }
 
 // AwaitTCP reads a service's log up to the entry with a TCP address, whatever

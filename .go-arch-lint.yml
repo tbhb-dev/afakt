@@ -226,12 +226,14 @@ components:
   driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
+  out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_serverprocess: {in: internal/adapter/outbound/serverprocess}
   out_serverfiles: {in: internal/adapter/outbound/serverfiles}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
   out_watchdogrecord: {in: internal/adapter/outbound/watchdogrecord}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
+  out_vmprovider_local: {in: internal/adapter/outbound/vmprovider/local}
   out_vmprovider_boot: {in: internal/adapter/outbound/vmprovider/boottest}
   out_vmprovider_dial: {in: internal/adapter/outbound/vmprovider/boottest/testdata/dial}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
@@ -422,11 +424,11 @@ deps:
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
-    mayDependOn: [domain_llm, domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
-                  app_secrets, s_httphead, out_secretstoretest]
+    mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
+                  s_faults, s_httphead, out_secretstoretest]
     canUse: [rapid]
   app_llmprofiles:
-    mayDependOn: [domain_llmprofile, domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego,
+    mayDependOn: [domain_llmprofile, domain_ownership, domain_secret, app_secrets, s_idbytes, s_safego,
                   out_secretstoretest]
     canUse: [rapid]
   app_secrets:
@@ -446,7 +448,7 @@ deps:
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
   supervisor:
     mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
-                  s_wire, api_guest]
+                  s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
@@ -487,7 +489,7 @@ deps:
   out_postgres:
     mayDependOn: [domain_ownership, domain_port, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
+  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_workload]}
   out_storetest:
     mayDependOn: [app_llmprofiles, app_secrets, domain_llmprofile, domain_ownership, domain_port, domain_secret,
                   domain_typeid, domain_workload, out_records, s_idbytes]
@@ -500,9 +502,9 @@ deps:
                   out_gitbundle, s_capture]
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
-  out_secretstoretest: {mayDependOn: [app_secrets, domain_port, out_secretstoretest]}
+  out_secretstoretest: {mayDependOn: [app_secrets, domain_secret, out_secretstoretest]}
   out_secretstore:
-    mayDependOn: [app_secrets, domain_port, driver_secret, out_secretstore, out_secretstoretest, s_safego]
+    mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
     mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
@@ -595,7 +597,12 @@ deps:
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
-  out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm]}
+  out_llmupstream:
+    # Its tests send requests through the forwarder, and use rapid.
+    mayDependOn: [out_llmupstream, out_llmupstreamtest, domain_llm, domain_llmprofile, domain_network,
+                  app_llmgateway, s_faults]
+    canUse: [rapid]
+  out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink:
     mayDependOn: [out_llmlink, domain_llm, drv_files, drv_files_host, s_faults]
     canUse: [rapid]  # Only tests can use rapid.
@@ -614,6 +621,9 @@ deps:
                   supervisor, s_faults, s_faultstest, domain_port, domain_workload, drv_files, drv_files_host,
                   drv_hypervisor, s_guestconn, api_guest, driver_process_host, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
+  out_vmprovider_local:
+    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_files,
+                  drv_files_host, drv_folders, driver_programs_host]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
@@ -777,7 +787,8 @@ deps:
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
-                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
+                  in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
+                  in_llmproxy, s_faults,
                   out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
@@ -787,7 +798,7 @@ deps:
   boot_workload:
     mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
-                  supervisor, driver_sockets, driver_sockets_host, s_faults, s_program]
+                  supervisor, driver_sockets, driver_sockets_host, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
@@ -795,8 +806,8 @@ deps:
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
-                  out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, drv_files,
-                  s_program, boot_localworkload, out_vmprovidertest]
+                  out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
+                  drv_files, drv_folders, s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,

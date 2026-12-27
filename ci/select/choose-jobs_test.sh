@@ -28,6 +28,8 @@ bazel() {
     fi
     [[ $* != *//internal/adapter/outbound/llmlink:llmlink_test* ]] ||
       echo //internal/adapter/outbound/llmlink:probe.go
+    [[ $* != *//internal/adapter/outbound/vmprovider/local:local_test* ]] ||
+      echo //internal/adapter/outbound/vmprovider/local:host.go
     if [[ $* == *//internal/adapter/inbound/temporalworker/servertest:servertest_test* ]]; then
       printf '%s\n' //internal/adapter/inbound/temporalworker{:slots,/servertest:agent_test}.go
     fi
@@ -92,6 +94,7 @@ change internal/adapter/outbound/gitbundle/git.go binary mac gazelle
 change internal/adapter/outbound/egress/dialer.go binary mac gazelle
 change internal/domain/network/network.go binary mac gazelle
 change internal/adapter/outbound/llmlink/probe.go binary mac gazelle
+change internal/adapter/outbound/vmprovider/local/host.go binary mac gazelle
 # These tests run real commands and signals, as the tests of localworkload did.
 change internal/app/workload/exec_test.go binary mac gazelle
 # A named worker's tests with a Temporal server ran in the Mac's guest job before.
