@@ -5,12 +5,12 @@ package server
 
 import (
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
 
 var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
@@ -29,54 +29,12 @@ func TestStoreFolder(t *testing.T) {
 		}
 	}
 
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = "relative"
-
-	_, _, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
-	if !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("lock of a relative folder: %v", err)
-	}
-
 	store, err := openStore(t.Context(), folder)
 	requireOK(t, err)
 	requireOK(t, store.Close())
 
 	_, err = os.Stat(filepath.Join(folder, "server.db"))
 	requireOK(t, err)
-}
-
-func TestPermissionWarning(t *testing.T) {
-	t.Parallel()
-
-	state := t.TempDir()
-	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
-
-	info, err := os.Stat(state)
-	if err != nil || info.Mode().Perm() != 0o755 {
-		t.Skipf("no such permissions here: %v", err)
-	}
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = state
-
-	var logged strings.Builder
-
-	// The second start has nothing to change.
-	for range 2 {
-		lock, _, err := lockFolder(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
-		requireOK(t, err)
-
-		if lock != nil {
-			requireOK(t, lock.Release())
-		}
-	}
-
-	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
-		`"before":"drwxr-xr-x","after":"drwx------"}` + "\n"
-
-	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
-		t.Errorf("log: %s", got)
-	}
 }
 
 func TestDatabaseFiles(t *testing.T) {
@@ -86,7 +44,9 @@ func TestDatabaseFiles(t *testing.T) {
 		cfg := listenerConfig("127.0.0.1", "")
 		cfg.Folders.Store = stateFolder(t)
 
-		held, lockFile, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
+		folder := sqlite.Folder{State: cfg.Folders.Store, Log: nil}
+
+		held, lockFile, err := folder.Acquire(t.Context())
 		if err != nil || held == nil {
 			t.Fatalf("lock %v, %v", held, err)
 

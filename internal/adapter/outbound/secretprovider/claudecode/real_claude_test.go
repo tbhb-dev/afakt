@@ -29,7 +29,7 @@ func TestRefused(t *testing.T) {
 		Check(ctx, t.TempDir(), port.NewSecretValue([]byte(token)))
 
 	got, ok := errors.AsType[*port.SecretError](err)
-	if !ok || got.Code != port.SecretValueRefused || got.Granted ||
+	if !ok || got.Code != port.SecretValueRefused ||
 		strings.Contains(got.Error(), token) {
 		t.Fatalf("want %q, got %v", port.SecretValueRefused, err)
 	}

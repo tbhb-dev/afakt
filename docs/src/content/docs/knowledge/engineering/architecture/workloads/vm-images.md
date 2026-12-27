@@ -126,7 +126,7 @@ These options put the designs on other pages into effect. A change to one is a c
 
 ### Modules
 
-afakt builds Filesystem in Userspace (FUSE) into every guest kernel. A container doesn't get the device `/dev/fuse`, and its programs can't mount such file systems ([Devices and terminals](container-hardening.md#devices-and-terminals)). Features that only some workloads use are modules in these packs, and a workload without a pack doesn't load any:
+The guest kernel doesn't have Filesystem in Userspace (FUSE). A container doesn't get the device `/dev/fuse` and can't mount such file systems ([Devices and terminals](container-hardening.md#devices-and-terminals)). Features that only some workloads use are modules in these packs, and a workload without a pack doesn't load any:
 
 | Pack | Modules | Targets |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ afakt builds Filesystem in Userspace (FUSE) into every guest kernel. A container
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot verifies every pack and then loads the packs that the host names.** If the host omits the option, the guest loads every pack. An unknown pack or a list that mixes `none` with a pack stops the boot.
-- **The guest sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1 after processing the pack selection.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that FUSE is available and that the kernel denies a module insertion from `/dev/null` with `EPERM`.
+- **The guest sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1 after processing the pack selection.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that the kernel denies a module insertion from `/dev/null` with `EPERM`.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has one certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
 ## Base

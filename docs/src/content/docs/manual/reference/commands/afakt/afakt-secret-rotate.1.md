@@ -29,13 +29,13 @@ afakt-secret-rotate - replace the value of a secret with a new one
 ## Synopsis
 
 ```text
-afakt secret rotate NAME [--expires DATE] [--stdin] [--no-browser]
-                    [--skip-check] [--timeout DURATION] [--dry-run] [--json]
+afakt secret rotate NAME [--expires DATE] [--stdin] [--skip-check]
+                    [--dry-run] [--json]
 ```
 
 ## Description
 
-Asks for a new value, with the same links and questions as [`afakt secret create`](afakt-secret-create.1.md), and makes the next version. Name, ID, and description remain, and so do the profiles that use the secret. Running agents switch to the new value at their next request. If any step fails, the server goes on with the old value.
+Makes the next version of a secret from a new value. You paste it at a hidden prompt, as for [`afakt secret create`](afakt-secret-create.1.md). Name, ID, and description remain, and so do the profiles that use the secret. Running agents switch to the new value at their next request. If any step fails, the server goes on with the old value.
 
 A Codex or Antigravity sign-in has to be for the same account as before. For another account, create a second secret. afakt can't tell which account a Claude token or an API key belongs to.
 
@@ -51,9 +51,9 @@ To replace a `github-packages-token` today, [store a token under a new name](afa
 : The day when the new value ends. Without this option, afakt forgets the old date.
 
 `--stdin`
-: Read a key or token from standard input without a prompt. `codex-login` and `agy-login` can't use this option.
+: Read the new value from standard input without a prompt.
 
-`--no-browser`, `--skip-check`, `--timeout DURATION`, `--dry-run`, `--json`
+`--skip-check`, `--dry-run`, `--json`
 : The same as for [`afakt secret create`](afakt-secret-create.1.md#options).
 
 ## Exit status

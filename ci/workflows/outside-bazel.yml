@@ -31,7 +31,9 @@ ci.yml:
   Load and analyze the signature test on macOS: Retries failed downloads with bazel build --nobuild.
   Load and analyze the signature test on Windows: Retries failed downloads with bazel build --nobuild.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
-  Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
+  Build and test affected targets: Runs bazel test on the selection without what the next two run.
+  Lint Go code: Runs bazel test on the Go linters and passes it the packages to lint.
+  Build and test the docs: Runs bazel test on the docs and the prose checks.
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.

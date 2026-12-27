@@ -61,14 +61,10 @@ func (r *Reader) modified(
 		return "", nil
 	}
 
-	// The check itself reports a cancellation, and an answer from here mustn't
-	// depend on it.
-	ctx = context.WithoutCancel(ctx)
-
 	return root, func(page string) bool {
 		// A removed page leaves its trace in the nearest folder that still exists.
 		for name := page; name != "." && fs.ValidPath(name); name = path.Dir(name) {
-			if changes.Recent[name] || r.sources.Exists(ctx, root, name) {
+			if changes.Recent[name] || r.sources.Exists(root, name) {
 				return changes.Recent[name]
 			}
 		}

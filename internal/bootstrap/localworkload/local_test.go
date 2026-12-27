@@ -57,7 +57,7 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil)
+	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil, nil)
 	if err != nil {
 		_, _ = os.Stdout.WriteString(err.Error())
 	}
@@ -111,10 +111,14 @@ func TestFolders(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", file)
 
 	err := os.WriteFile(file, nil, 0o600)
-	local, load := newHost().Open(t.Context())
-	paths := []string{local.Assets, local.State, local.Logs, local.Cache, local.Sockets}
+	local, load := newHost(nil).Folders(t.Context())
+	paths := []string{local.Assets, local.State, local.Logs, local.Cache, local.Runtime}
 
-	if errors.Join(err, load, local.CheckControlPath()) != nil ||
+	var provider vmprovider.Provider
+
+	provider.Sockets = local.Runtime
+
+	if errors.Join(err, load, provider.CheckControlPath()) != nil ||
 		slices.ContainsFunc(paths, func(path string) bool { return !filepath.IsAbs(path) }) ||
 		local.State == local.Logs {
 		t.Fatal(local, err, load)
@@ -123,9 +127,9 @@ func TestFolders(t *testing.T) {
 	t.Setenv("TMPDIR", "/ignored")
 
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
-	alt, load := newHost().Open(t.Context())
+	alt, load := newHost(nil).Folders(t.Context())
 
-	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets ||
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Runtime != local.Runtime ||
 		alt.Cache != local.Cache {
 		t.Fatal(alt, err, load)
 	}
@@ -134,119 +138,86 @@ func TestFolders(t *testing.T) {
 func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
-	local, err := newHost().Open(t.Context())
+	local, err := newHost(nil).Folders(t.Context())
 	// No supervisor is beside this test, so create fails before it makes a folder.
-	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil)
-	if err != nil || missing == nil || local.State != "/assets/local" {
+	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil, nil)
+	if err != nil || missing == nil || local.State != "/assets/local" || local.Logs != "" {
 		t.Fatal(local, err)
 	}
 
 	for _, home := range []string{"", "relative"} {
 		t.Setenv("HOME", home)
 
-		_, err = newHost().Open(t.Context())
-		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
+		_, err = newHost(nil).Folders(t.Context())
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(fmt.Sprint(err), "HOME") {
 			t.Fatal(home, err)
 		}
 	}
 }
 
-// An assets folder of the operator's own has a cache folder and no log folder.
-func checkOwnAssets(t *testing.T) {
-	t.Helper()
+// alpine is a boot that only resolves images.
+type alpine struct{ app.Boot }
 
-	own, load := newHost().Open(t.Context())
-	//nolint:gosec // The folder starts open to others.
-	open := errors.Join(os.MkdirAll(own.Cache, 0o700), os.Chmod(own.Cache, 0o755))
-	made := prepare(own)
-
-	info, err := os.Stat(own.Cache)
-	if errors.Join(load, open, made, err) != nil || info == nil || own.Logs != "" ||
-		info.Mode().Perm() != 0o700 {
-		t.Fatal(own, info, load, open, made, err)
-	}
+func (alpine) Resolve(_ context.Context, image string) (string, error) {
+	return "resolved " + image, nil
 }
 
-// prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
-func TestPrepare(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_RUNTIME_DIR", "/tmp")
-	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
-	checkOwnAssets(t)
-
-	var local vmprovider.Provider
-
-	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
-	local.State, local.Sockets = filepath.Join(local.Assets, "local"), "/"+strings.Repeat("a", 69)
-
-	//nolint:gosec // The folder starts open to others.
-	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
-	info, statErr := os.Stat(local.Assets)
-	state, stateErr := os.Stat(local.State)
-	local.Sockets += "a"
-
-	deep := prepare(local)
-	if errors.Join(err, statErr, stateErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
-		state == nil || state.Mode().Perm() != 0o700 || !errors.Is(deep, os.ErrInvalid) {
-		t.Fatal(info, state, err, statErr, stateErr, deep)
-	}
-}
-
-// A failed start that left files names the command that deletes them.
+// A failed start that left files names the command that deletes them, and the disk that
+// may be the cause.
 func TestCreateReportsFilesLeft(t *testing.T) {
 	t.Parallel()
 
 	var (
-		local      vmprovider.Provider
 		opts       workload.LocalOptions
 		workloadID string
 	)
 
-	local.Assets = t.TempDir()
-
 	// create would first ask for the free disk space on this computer.
-	_, err := start(local, opts, nil,
-		func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-			workloadID = spec.Labels[workloadLabel]
+	_, err := start(t.Context(), alpine{Boot: nil}, "/assets/workspace.ext4", opts, nil,
+		func(_ app.Boot, start app.Start) error {
+			workloadID = start.Spec.Labels[workloadLabel]
 
 			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
 		})
 	if !errors.Is(err, workload.ErrStopped) ||
-		!strings.Contains(err.Error(), "'afakt workload delete --local "+workloadID+"'") {
+		!strings.Contains(fmt.Sprint(err), "or check /assets/workspace.ext4: ") ||
+		!strings.Contains(fmt.Sprint(err), "'afakt workload delete --local "+workloadID+"'") {
 		t.Fatalf("create: %v", err)
 	}
 }
 
-func TestStartCopiesAllowPrivate(t *testing.T) {
+// A start gets what its options say. The addresses are a copy.
+func TestStart(t *testing.T) {
 	t.Parallel()
 
 	target := netip.MustParseAddrPort("10.0.0.5:5432")
 
-	var local vmprovider.Provider
-
-	local.Assets = t.TempDir()
-
 	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
 		var (
 			opts workload.LocalOptions
-			got  workload.WorkloadSpec
+			got  app.Start
 		)
 
-		opts.AllowPrivate = allowed
+		opts.AllowPrivate, opts.LLMProfile = slices.Clone(allowed), "claude-code:try"
+		opts.Image = "alpine"
 
-		_, err := start(
-			local,
-			opts,
-			nil,
-			func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-				got = spec
+		workloadID, err := start(t.Context(), alpine{Boot: nil}, "", opts, []string{trueCommand},
+			func(_ app.Boot, start app.Start) error {
+				got = start
 
 				return nil
-			},
-		)
+			})
 
-		if err != nil || !slices.Equal(got.AllowPrivate, allowed) {
-			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.AllowPrivate, err)
+		clear(opts.AllowPrivate)
+
+		if err != nil || !slices.Equal(got.Spec.AllowPrivate, allowed) {
+			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.Spec.AllowPrivate, err)
+		}
+
+		if got.Profile != opts.LLMProfile || got.Spec.ImageRef != "resolved alpine" ||
+			!slices.Equal(got.Spec.Command, []string{trueCommand}) ||
+			workloadID == "" || got.Spec.Labels[workloadLabel] != workloadID {
+			t.Errorf("%q started %+v", workloadID, got)
 		}
 	}
 }
@@ -279,6 +250,64 @@ func TestCreateRefusesLink(t *testing.T) {
 	}
 }
 
+// Each call goes to the workloads in the folder of this moment. This one has ended.
+func TestLocalWiring(t *testing.T) {
+	assets := t.TempDir()
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	var (
+		workloads Workloads
+		provider  vmprovider.Provider
+	)
+
+	provider.State = filepath.Join(assets, "local")
+	dir := provider.Folder("gone")
+
+	err := errors.Join(
+		os.MkdirAll(dir, 0o700),
+		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
+		os.WriteFile(
+			filepath.Join(dir, "spec"),
+			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`),
+			0o600,
+		),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, listed := workloads.List(t.Context())
+	view, viewed := workloads.View(t.Context(), "gone")
+
+	if errors.Join(listed, viewed) != nil || len(found) != 1 || found[0].ID != "gone" ||
+		view.Folder != dir {
+		t.Errorf("found %+v, %v, and %+v, %v", found, listed, view, viewed)
+	}
+
+	_, executed := workloads.Exec(
+		t.Context(),
+		"gone",
+		[]string{"true"},
+		nil,
+		io.Discard,
+		io.Discard,
+	)
+	_, opened := workloads.Shell(t.Context(), "gone", "", nil, io.Discard, io.Discard)
+
+	for call, err := range map[string]error{"exec": executed, "shell": opened} {
+		if !errors.Is(err, workload.ErrStopped) {
+			t.Errorf("%s: %v", call, err)
+		}
+	}
+
+	err = workloads.Delete(t.Context(), "gone")
+	_, left := os.Stat(dir)
+
+	if err != nil || !errors.Is(left, os.ErrNotExist) {
+		t.Errorf("delete: %v, %v", err, left)
+	}
+}
+
 func checkBadAssetsLink(t *testing.T, assets string, err error) {
 	t.Helper()
 
@@ -303,15 +332,6 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %q missing %q", assets, err, want)
 		}
-	}
-}
-
-func TestCreateRefusesBadImage(t *testing.T) {
-	t.Parallel()
-
-	_, err := resolveImage("user:hunter2@example.invalid/repo:tag", t.TempDir())
-	if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), "hunter2") {
-		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -591,26 +611,6 @@ func TestRunInterruptedBoot(t *testing.T) {
 
 	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
 		t.Fatalf("run ended with %v: %v", runErr, err)
-	}
-}
-
-func TestStartImageDigest(t *testing.T) {
-	t.Parallel()
-
-	ref, got := workload.PrivateImage+"@sha256:"+strings.Repeat("a", 64), ""
-
-	var prov vmprovider.Provider
-
-	prov.Assets = t.TempDir()
-	capture := func(_ vmprovider.Provider, spec workload.WorkloadSpec) error {
-		got = spec.ImageRef
-
-		return nil
-	}
-	_, err := start(prov, workload.LocalOptions{Image: ref}, []string{trueCommand}, capture)
-
-	if err != nil || got != ref {
-		t.Fatalf("started %q (err %v), want %q", got, err, ref)
 	}
 }
 

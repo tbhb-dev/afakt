@@ -25,19 +25,15 @@ go_library(
 
 go_test(
     name = "workload_test",
-    srcs = [
-        "dial_internal_test.go",
-        "models_internal_test.go",
-        "refusals_internal_test.go",
-    ],
+    srcs = ["workload_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [
         "-rapid.checks=1000",
         "-rapid.nofailfile",
     ],
-    embed = [":workload"],
     visibility = ["//:__pkg__"],
     deps = [
+        ":workload",
         "//internal/adapter/inbound/guestconn",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/outbound/llmlink",

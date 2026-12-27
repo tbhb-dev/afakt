@@ -129,12 +129,7 @@ func checkSnapshotEdges(t *testing.T, disk, commit *Snapshot, goneFile string) {
 
 	ctx := t.Context()
 
-	has, err := disk.Has(ctx, goneFile)
-	if err != nil || has {
-		t.Fatalf("deleted tracked file has = %v, %v; want false", has, err)
-	}
-
-	_, err = disk.readAll(ctx, []string{goneFile})
+	_, err := disk.readAll(ctx, []string{goneFile})
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("deleted tracked file read = %v; want ErrNotExist", err)
 	}
@@ -207,13 +202,6 @@ func checkView(t *testing.T, snapshot *Snapshot, want []string, file, decl, othe
 	checkList(t, snapshot, "", want)
 	checkList(t, snapshot, "rés", []string{file})
 
-	for _, name := range []string{file, other, "ignored"} {
-		has, err := snapshot.Has(ctx, name)
-		if err != nil || has != slices.Contains(want, name) {
-			t.Fatalf("has %q = %v, %v", name, has, err)
-		}
-	}
-
 	files, err := snapshot.readAll(ctx, []string{file, other})
 	if err != nil || !strings.Contains(string(files[file]), decl) || string(files[other]) != other {
 		t.Fatalf("read files = %q, %v", files, err)
@@ -235,7 +223,7 @@ func checkList(t *testing.T, s *Snapshot, prefix string, want []string) {
 }
 
 //nolint:paralleltest // The fixture isolates Git configuration through the environment.
-func TestRootMergeBaseAndErrors(t *testing.T) {
+func TestRootAndCommitErrors(t *testing.T) {
 	root := repository(t)
 	write(t, root, "file", "")
 	runGit(t, root, "add", ".")
@@ -257,16 +245,16 @@ func TestRootMergeBaseAndErrors(t *testing.T) {
 		t.Fatalf("root = %q, %v; want %q", got, err, absolute)
 	}
 
-	got, err = mergeBase(ctx, root, base)
+	got, err = resolveCommit(ctx, root, "HEAD~")
 	if err != nil || got != base {
-		t.Fatalf("merge base = %q, %v", got, err)
+		t.Fatalf("commit = %q, %v", got, err)
 	}
 
 	for _, rev := range []string{strings.Repeat("f", 40), "--help"} {
-		_, err := mergeBase(ctx, root, rev)
+		_, err := resolveCommit(ctx, root, rev)
 		if err == nil || !strings.Contains(err.Error(),
 			strconv.Quote(rev)+" (it may be missing from this clone") {
-			t.Fatalf("merge-base error for %q = %v", rev, err)
+			t.Fatalf("error for %q = %v", rev, err)
 		}
 	}
 
@@ -283,43 +271,4 @@ func FuzzDecodeBatch(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = decodeBatch(t.Context(), []string{"file"}, data)
 	})
-}
-
-//nolint:paralleltest // The fixture isolates Git configuration through the environment.
-func TestConcurrentHasAndStages(t *testing.T) {
-	root := repository(t)
-
-	const goneFile = "gone"
-
-	write(t, root, "present", "ok")
-	write(t, root, goneFile, goneFile)
-	runGit(t, root, "add", ".")
-	runGit(t, root, "commit", "-qm", "base")
-
-	err := os.Remove(filepath.Join(root, goneFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	disk, err := openWorktree(t.Context(), root)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	results := make(chan bool, 8)
-
-	for range 8 {
-		go func() {
-			has, _ := disk.Has(t.Context(), "present")
-			gone, _ := disk.Has(t.Context(), goneFile)
-
-			results <- has && !gone
-		}()
-	}
-
-	for range 8 {
-		if !<-results {
-			t.Fatal("concurrent Has returned unexpected result")
-		}
-	}
 }

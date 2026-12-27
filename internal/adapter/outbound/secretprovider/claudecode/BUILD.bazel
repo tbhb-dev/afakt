@@ -40,7 +40,6 @@ go_test(
     embed = [":claudecode"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/app/secrets",
         "//internal/domain/port",
         "//internal/support/safego",
         "//vendor/pgregory.net/rapid",

@@ -30,7 +30,6 @@ This page is for people and agents who build the commands or the gateway. The [m
 - **An error never contains a value** or text from the vendor's tool.
 - **A message ends with what to do next,** such as the whole command `afakt secret rotate codex-primary`.
 - **After a failed `rotate`, the old value remains.** After a failed `create`, the name is still free.
-- **When the vendor had already granted access,** the message adds `OpenAI may still list this sign-in. Remove it at:` and the address.
 
 ## Store
 
@@ -43,9 +42,8 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 | What stops | What happens |
 | --- | --- |
 | The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
-| The command, during a run | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
 | The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. For `agy`, the server saves a usable replacement before it removes the temporary home |
-| The server, during a sign-in | The person starts again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
+| The server, during a check | The person sends the value again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
