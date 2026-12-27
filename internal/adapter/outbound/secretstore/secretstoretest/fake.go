@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Fake is a secrets.ValueStore in memory.
@@ -31,7 +31,7 @@ func NewFake(maxBytes int) *Fake {
 	}
 }
 
-// Fail makes every later call fail with err, such as port.ErrSecretStoreLocked.
+// Fail makes every later call fail with err, such as secret.ErrSecretStoreLocked.
 func (f *Fake) Fail(err error) { f.FailAfter(0, err) }
 
 // FailAfter lets the next calls work, as many as working says, and makes every
@@ -44,7 +44,7 @@ func (f *Fake) FailAfter(working int, err error) {
 }
 
 // Put writes a new item.
-func (f *Fake) Put(_ context.Context, key string, value []byte) error {
+func (f *Fake) Put(_ context.Context, key string, value []byte) (<-chan struct{}, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -53,16 +53,18 @@ func (f *Fake) Put(_ context.Context, key string, value []byte) error {
 
 	switch {
 	case err != nil:
-		return err
+		return nil, err
 	case f.maxBytes > 0 && len(value) > f.maxBytes:
-		return port.ErrSecretTooLarge
+		return nil, secret.ErrSecretTooLarge
 	case exists:
-		return port.ErrSecretExists
+		return nil, secret.ErrSecretExists
 	}
 
 	f.items[key] = bytes.Clone(value)
 
-	return nil
+	var settled <-chan struct{} // Nil, because this write is over.
+
+	return settled, nil
 }
 
 // Get returns the value.
@@ -77,7 +79,7 @@ func (f *Fake) Get(_ context.Context, key string) ([]byte, error) {
 	case err != nil:
 		return nil, err
 	case !exists:
-		return nil, port.ErrSecretNotFound
+		return nil, secret.ErrSecretNotFound
 	}
 
 	return bytes.Clone(value), nil
@@ -118,11 +120,11 @@ func (f *Fake) List(_ context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports the size limit and the failure that Fail or FailAfter set.
-func (f *Fake) Status(context.Context) (port.SecretValueStoreCapabilities, error) {
+func (f *Fake) Status(context.Context) (secret.StoreCapabilities, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	can := port.SecretValueStoreCapabilities{
+	can := secret.StoreCapabilities{
 		GuardsPrograms: false, MayPrompt: false, MaxBytes: f.maxBytes,
 	}
 

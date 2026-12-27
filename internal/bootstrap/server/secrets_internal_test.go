@@ -244,7 +244,7 @@ func TestNoLockMeansUnavailable(t *testing.T) {
 	service := secrets.New(nil, nil, nil, noLock{memoryLock{}}, slog.Default(), "")
 
 	_, err := service.GrantModelRequests(t.Context(), "id", "launch")
-	if !errors.Is(err, port.ErrSecretStoreUnavailable) {
+	if !errors.Is(err, secret.ErrSecretStoreUnavailable) {
 		t.Fatalf("GrantModelRequests() = %v, want unavailable", err)
 	}
 }
@@ -280,8 +280,9 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, orphan, 1, "uid:1000"
 	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
 
-	orphanKey := port.SecretKey(deploymentOf(t, store), orphan, 1)
-	requireOK(t, values.Put(t.Context(), orphanKey, []byte(value)))
+	orphanKey := secret.Key(deploymentOf(t, store), orphan, 1)
+	_, err = values.Put(t.Context(), orphanKey, []byte(value))
+	requireOK(t, err)
 	_, err = startSecrets(t.Context(), log, store, &lock, values)
 	requireOK(t, err)
 
@@ -292,7 +293,7 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 		t.Fatalf("keys = %v, want none", keys)
 	}
 
-	values.Fail(port.ErrSecretStoreUnavailable)
+	values.Fail(secret.ErrSecretStoreUnavailable)
 	_, err = startSecrets(t.Context(), log, store, &lock, values)
 	requireOK(t, err)
 
@@ -436,7 +437,7 @@ func TestNoDeploymentID(t *testing.T) {
 	}
 
 	_, err = service.GrantForProfile(t.Context(), secret.NewID(time.Now(), idbytes.New()))
-	if !errors.Is(err, port.ErrSecretStoreUnavailable) ||
+	if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
 		!strings.Contains(logs.String(), "read deployment ID") {
 		t.Errorf("without an ID: %v, log %s", err, &logs)
 	}

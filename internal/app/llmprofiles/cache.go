@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
@@ -155,7 +155,7 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 	running.grant, running.err = safego.Run(ctx, fetch)
 	if running.err != nil && ctx.Err() != nil {
 		// Without the context's error, which a caller could take for its own.
-		running.err = fmt.Errorf("%w for %s", port.ErrSecretStoreUnavailable, loadLimit)
+		running.err = fmt.Errorf("%w for %s", secret.ErrSecretStoreUnavailable, loadLimit)
 	}
 
 	c.mu.Lock()
@@ -166,7 +166,7 @@ func (c *cache) run(ctx context.Context, key loadKey, running *load, fetch fetch
 		return
 	}
 
-	if running.err != nil && !errors.Is(running.err, port.ErrDatabaseUnavailable) &&
+	if running.err != nil && !errors.Is(running.err, secret.ErrDatabaseUnavailable) &&
 		!errors.Is(running.err, secrets.ErrAuditUnavailable) {
 		running.failed = time.Now()
 		running.err = fmt.Errorf("%w: %w", ErrLoadPaused, running.err)
