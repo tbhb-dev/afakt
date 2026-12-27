@@ -304,3 +304,66 @@ func TestQueryAnswer(t *testing.T) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 }
+
+// watched records the folders that a command lists.
+type watched struct {
+	*repository
+
+	folders []string
+}
+
+type watchedView struct {
+	View
+
+	sources *watched
+}
+
+//nolint:ireturn // The interface Sources asks for a View.
+func (w *watched) Open(ctx context.Context, spec kb.ViewSpec) (View, error) {
+	view, err := w.repository.Open(ctx, spec)
+
+	return watchedView{View: view, sources: w}, err
+}
+
+func (v watchedView) List(ctx context.Context, prefix string) ([]string, error) {
+	v.sources.folders = append(v.sources.folders, prefix)
+
+	names, err := v.View.List(ctx, prefix)
+
+	return names, errors.Join(err)
+}
+
+// Each file that a query lists on disk costs a look at it, and most files of a
+// checkout are outside the docs.
+func TestQueryListsOnlyDocs(t *testing.T) {
+	t.Parallel()
+
+	files := withSchemas(map[string]string{source: "{}", readme: ""})
+	sources := &watched{repository: onDisk(files), folders: nil}
+
+	got, err := reader(sources).Query(t.Context(), "", "", nil)
+	if err != nil || got.Read != 1 {
+		t.Fatalf("read %d, %v", got.Read, err)
+	}
+
+	if want := []string{"docs/src/", "docs/cue/"}; !slices.Equal(sources.folders, want) {
+		t.Errorf("listed %q, want %q", sources.folders, want)
+	}
+}
+
+// A page can relate to a file outside the docs. That file isn't missing.
+func TestAssembleKnowsFilesOutsideDocs(t *testing.T) {
+	t.Parallel()
+
+	sources := onDisk(nil)
+	sources.views[commitView(headCommit)] = withSchemas(map[string]string{
+		source: `{"Data": {"x-afakt-relations": {"describes": ["../../../../README.md"]}}}`,
+		readme: "",
+	})
+
+	got, err := reader(sources).Assemble(t.Context(), "", "HEAD", []string{source}, nil)
+	if want := readme + " has no knowledge base page."; err != nil ||
+		!slices.Contains(got.Gaps, want) {
+		t.Errorf("gaps %q, %v; want %q", got.Gaps, err, want)
+	}
+}

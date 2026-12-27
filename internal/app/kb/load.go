@@ -37,7 +37,7 @@ func (r *Reader) Load(
 		return kblint.Report{}, nil, errors.Join(err)
 	}
 
-	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree), false)
+	loaded, err := r.loadView(ctx, r.loadCurrentRaw(ctx, root, tree, ""), false)
 	if err != nil {
 		return kblint.Report{}, nil, err
 	}
@@ -105,7 +105,7 @@ func failedRaw(err error) *rawCorpus {
 	return raw
 }
 
-func (r *Reader) loadCurrentRaw(ctx context.Context, root, tree string) *rawCorpus {
+func (r *Reader) loadCurrentRaw(ctx context.Context, root, tree, folder string) *rawCorpus {
 	kind := kb.WorktreeView
 
 	if tree != "" {
@@ -117,7 +117,7 @@ func (r *Reader) loadCurrentRaw(ctx context.Context, root, tree string) *rawCorp
 		return failedRaw(fmt.Errorf("open current view: %w", err))
 	}
 
-	raw := readCorpus(ctx, view)
+	raw := readCorpus(ctx, view, folder)
 	if tree != "" && raw.err == nil && len(raw.candidates) == 0 {
 		raw.err = fmt.Errorf("%w: %q", errEmptyTree, root)
 	}
@@ -191,8 +191,10 @@ func (a *ancestor) open(ctx context.Context) error {
 	return errors.Join(err)
 }
 
-func readCorpus(ctx context.Context, view View) *rawCorpus {
-	names, err := view.List(ctx, "")
+// readCorpus lists the files under a folder, or all of them without one. Pages can
+// name any file of the repository, so whoever calls HasFile needs all of them.
+func readCorpus(ctx context.Context, view View, folder string) *rawCorpus {
+	names, err := view.List(ctx, folder)
 	if err != nil {
 		return failedRaw(fmt.Errorf("list the repository's files: %w", err))
 	}
