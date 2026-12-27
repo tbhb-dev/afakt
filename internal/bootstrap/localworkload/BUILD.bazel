@@ -23,26 +23,25 @@ go_library(
         "leave.go",
         "local.go",
         "local_other.go",
-        "repository.go",
         "shell.go",
         "space.go",
     ],
-    embedsrcs = ["repository.sh"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/localworkload",
     visibility = ["//:__subpackages__"],
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
-        "//internal/adapter/outbound/gitbundle",
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",
     ] + select({
         "@rules_go//go/platform:" + system: [
+            "//internal/adapter/outbound/gitbundle",
             "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmprovider",
+            "//internal/app/workload",
             "//internal/config",
             "//internal/driver/diskspace",
             "//internal/driver/files",
@@ -75,6 +74,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/gitbundle",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
+        "//internal/app/workload",
         "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/support/faults",

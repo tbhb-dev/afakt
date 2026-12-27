@@ -411,7 +411,7 @@ deps:
     canUse: [rapid]
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
-  app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload], canUse: [rapid]}
+  app_workload: {mayDependOn: [domain_agentrun, domain_port, domain_workload, app_workload], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
@@ -461,7 +461,7 @@ deps:
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
-  out_gitbundle: {mayDependOn: [out_gitbundle, s_process, s_capture], canUse: [rapid]}
+  out_gitbundle: {mayDependOn: [domain_workload, out_gitbundle, s_process, s_capture], canUse: [rapid]}
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
   out_secretstoretest: {mayDependOn: [domain_port, out_secretstoretest]}
   out_secretstore:
@@ -733,7 +733,7 @@ deps:
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, out_serverprocess, out_stackdump, out_watchdogrecord]
   boot_localworkload:
-    mayDependOn: [domain_port, domain_workload, config, driver_diskspace, drv_files_host, out_imagecache,
+    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, drv_files_host, out_imagecache,
                   out_registryhttp, out_gitbundle, out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider,
                   s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.

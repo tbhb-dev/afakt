@@ -41,6 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -256,20 +257,6 @@ func TestStartCopiesAllowPrivate(t *testing.T) {
 
 		if err != nil || !slices.Equal(got.AllowPrivate, allowed) {
 			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.AllowPrivate, err)
-		}
-	}
-}
-
-func TestCreateRefusesCommand(t *testing.T) {
-	t.Parallel()
-
-	var opts workload.LocalOptions
-
-	// JSON would alter the first, and the second doesn't fit in a guest request.
-	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
-		_, err := (Workloads{}).Create(t.Context(), opts, []string{"echo", arg}, io.Discard)
-		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
-			t.Fatalf("unexpected error: %v", err)
 		}
 	}
 }
@@ -820,7 +807,7 @@ func TestRunCleanupAfterKilled(t *testing.T) {
 		code, err := finishRun(137, nil, true, false, func() error {
 			called = true
 
-			return deletion("demo", removeErr)
+			return app.DeletionAdvice("demo", removeErr)
 		})
 
 		wantCode, wantErr := 137, errMemory

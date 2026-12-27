@@ -33,7 +33,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestCreateRepository"
+  - test: "internal/app/workload/repository_internal_test.go#TestCreateRepository"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
@@ -43,9 +43,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/head.go
     names: [ReadHead, head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
-    names: [New, Close, bundle, pack]
-  - file: internal/bootstrap/localworkload/repository.go
-    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
+    names: [Bundle, makeBundle, bundle, pack]
+  - file: internal/app/workload/repository.go
+    names: [sendRepository, stopRepositoryCopy, CreateWithRepository, killFailedCopy, writeRepositoryMessage]
   - file: internal/bootstrap/localworkload/local.go
     names: [Create, createWithRepository]
 ---

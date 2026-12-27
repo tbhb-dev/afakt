@@ -178,10 +178,10 @@ func checkNothingRuns(t *testing.T, root, ran string, unborn bool) {
 	t.Helper()
 
 	_, headErr := ReadHead(t.Context(), root)
-	bundle, bundleErr := New(t.Context(), root)
+	bundle, bundleErr := makeBundle(t.Context(), root)
 
 	if bundle != nil {
-		_ = bundle.Close()
+		_ = bundle.file.Close()
 	}
 
 	for _, err := range []error{headErr, bundleErr} {
