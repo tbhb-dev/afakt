@@ -24,8 +24,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/agent.go
     names: [Result, readError]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
 ---
 
 # Temporal loses an agent launch's result

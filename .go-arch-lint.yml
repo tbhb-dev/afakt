@@ -748,7 +748,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
                   out_serverfiles]
-    canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
+    canUse: [temporal_client, rapid]  # Only a test (TestLaunchHistory) can use the client and rapid.
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]

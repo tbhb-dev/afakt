@@ -22,8 +22,8 @@ x-afakt-code:
     names: [LockServer]
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
   - file: internal/bootstrap/server/run.go
     names: [Run, runServer]
 ---
