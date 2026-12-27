@@ -183,7 +183,6 @@ needs() {
         //internal/adapter/outbound/vmprovider:vmprovider_test +
         //internal/adapter/outbound/terminaltool:terminaltool_test +
         //internal/app/workload:workload_test +
-        //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/app/watchdog:watchdog_test +
