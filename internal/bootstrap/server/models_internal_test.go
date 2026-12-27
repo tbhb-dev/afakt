@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
