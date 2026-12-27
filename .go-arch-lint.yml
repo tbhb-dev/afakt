@@ -595,7 +595,7 @@ deps:
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
-                  drv_files_host, s_program, s_atomicfile]
+                  drv_files_host, driver_process_host, s_program, s_atomicfile, s_capture]
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
@@ -669,7 +669,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
-    mayDependOn: [driver_process_host, drv_files, drv_files_host, s_program, s_atomicfile, s_capture]
+    mayDependOn: [drv_files, drv_files_host, s_program, s_atomicfile]
 
   guest_agent:
     mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_runtime, api_guest, s_guestconn]
