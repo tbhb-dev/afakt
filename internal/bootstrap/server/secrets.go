@@ -6,7 +6,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,12 +15,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -30,42 +26,6 @@ const (
 	lockCheckInterval = 15 * time.Second
 	signInFolder      = "sign-ins" // Beside the database.
 )
-
-// startSecrets wires the database records and audit log into the secrets service
-// and runs Recover before the server serves requests. Store failures are warned
-// and do not stop the server; a lost lock or broken audit log is fatal. Without
-// the lock, an orphaned value looks like one that another server is creating,
-// so such a server leaves it. Secrets are unavailable if the database can't say its
-// deployment ID, because no other name keeps its values apart from another server's.
-func startSecrets(
-	ctx context.Context, log *slog.Logger, sql postgres.Store,
-	hold app.Hold, values secrets.ValueStore,
-) (*secrets.Service, error) {
-	deployment, err := sql.DeploymentID(ctx)
-	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
-	if err != nil {
-		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
-
-		return secrets.New(sql, values, sql, app.Unavailable{}, log, ""), nil
-	}
-
-	service := secrets.New(sql, values, sql, hold.Lock, log, deployment)
-	if !hold.Sole {
-		return service, nil
-	}
-
-	err = service.Recover(ctx)
-	if errors.Is(err, ownership.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
-		return nil, fmt.Errorf("recover secrets: %w", err)
-	}
-
-	// ast-grep-ignore: fault-handling-002 -- The server starts anyway, and the next start tries again.
-	if err != nil {
-		log.WarnContext(ctx, "secret recovery incomplete", "error", err)
-	}
-
-	return service, nil
-}
 
 // secretProviders returns the providers of the types that this server can create.
 func secretProviders() map[secret.Type]secrets.Provider {
