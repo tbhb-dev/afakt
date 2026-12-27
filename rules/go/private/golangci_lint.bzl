@@ -239,7 +239,7 @@ def _lint(target, ctx):
     return [report, covers], [lint]
 
 def _lint_action(target, ctx, config, mirror, report, cgo_covers = None):
-    """Runs golangci-lint; with `cgo_covers`, only for files with a cgo build constraint."""
+    """Runs golangci-lint; with `cgo_covers`, only for files that the build with the other cgo setting leaves out."""
     go_mod = ctx.file._go_mod if hasattr(ctx.attr, "_go_mod") else None
     golangci_lint = action_binary(ctx)
     args = ctx.actions.args()
@@ -428,9 +428,9 @@ def _picked(lints, reports):
     drops the library's own findings there. And a library built with and
     without cgo has the same files twice. Each lint action costs minutes for
     a package near the top, whose dependencies golangci-lint reads from
-    source each time, so one of them has to do. Files whose build constraint
-    names cgo are the exception, as only one of the two builds compiles
-    them: `cgo_files` holds the report on those.
+    source each time, so one of them has to do. The files that only one of
+    the two builds compiles are the exception: `cgo_files` holds the report
+    on those.
 
     Args:
         lints: The structs from GolangciLintInfo.lints.
@@ -550,7 +550,7 @@ def golangci_lint_test_factory(aspect):
     only as its test variant, and a package linted in two configurations
     (a go_binary with `pure`, `goos` or `static` transitions its deps)
     reports a finding once. Only one of the reports on a library is made,
-    plus one on its files with a cgo build constraint for the other build.
+    plus one on the files that only its other build compiles.
 
     The aspect lints only what `srcs` reach, so a package nothing lists is
     silently unlinted. `expect_linted` closes that: give it the repository's

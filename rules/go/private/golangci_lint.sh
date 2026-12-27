@@ -13,8 +13,8 @@
 # GO_MOD is empty when there is none. MIRROR_FILES lists the files to copy
 # into the mirror: the package's sources, the config, go.mod and the
 # config's data. CGO_COVERS is empty, or a .covers file of the package:
-# then only findings in files whose build constraint names cgo count, and
-# nothing runs when there is no such file.
+# then only findings in files count that the build with the other cgo
+# setting leaves out, and nothing runs when there is no such file.
 
 set -euo pipefail
 
@@ -54,25 +54,6 @@ while IFS= read -r f; do
   cp "$f" "$ws/$f"
 done <"$mirror_files"
 
-if [[ -n $cgo_covers ]]; then
-  constraint='^//go:build (.*[^[:alnum:]_.])?cgo([^[:alnum:]_.]|$)'
-  found=0
-  tail -n +2 "$cgo_covers" >"$tmp/files"
-  while IFS= read -r f; do
-    if grep -qE "$constraint" "$ws/$repo_root/$f"; then
-      found=1
-    else
-      echo "$f" >>"$tmp/others"
-    fi
-  done <"$tmp/files"
-  if ((found == 0)); then
-    : >"$report_out"
-    exit 0
-  fi
-fi
-
-# golangci-lint asks `go env` for its build context, so the SDK's go must be
-# on PATH; Go refuses to run a go binary found by a relative path.
 goroot=$(dirname "$(dirname "$root/$go")")
 export GOROOT=$goroot
 export PATH="$goroot/bin:$PATH"
@@ -104,6 +85,37 @@ export GOTOOLCHAIN=local
 export GOWORK=off
 export GOTELEMETRY=off
 export GOFLAGS=-mod=mod
+
+if [[ -n $cgo_covers ]]; then
+  # The build with the other cgo setting has its own report, on every file
+  # that it compiles. Here, only the files count that it leaves out and this
+  # build compiles. Go itself says which those are.
+  tail -n +2 "$cgo_covers" >"$tmp/files"
+  setting() { sed -n "s/^$1=//p" "$root/$driver_config"; }
+  cgo=$(setting cgo_enabled)
+  goos=$(setting goos)
+  goarch=$(setting goarch)
+  tags=$(setting tag)
+  sed -n 's|[^/]*$||p' "$tmp/files" | sort -u >"$tmp/dirs"
+  left_out() {
+    while IFS= read -r dir; do
+      (
+        cd "$ws/$repo_root/$dir"
+        GO111MODULE=off GOFLAGS='' CGO_ENABLED=$1 GOOS=$goos GOARCH=$goarch \
+          "$root/$go" list -e -find -tags "${tags//$'\n'/,}" \
+          -f "{{range .IgnoredGoFiles}}{{printf \"%s%s\\n\" \"$dir\" .}}{{end}}" .
+      )
+    done <"$tmp/dirs" | sort
+  }
+  left_out "$cgo" >"$tmp/here"
+  left_out $((1 - cgo)) >"$tmp/there"
+  comm -13 "$tmp/here" "$tmp/there" >"$tmp/only"
+  if [[ ! -s $tmp/only ]]; then
+    : >"$root/$report_out"
+    exit 0
+  fi
+  grep -vxFf "$tmp/only" "$tmp/files" >"$tmp/others" || true
+fi
 
 # x/tools' export data importer races when several goroutines decode at once
 # (golang/go#34895, #67725, #70015); one P makes that practically never

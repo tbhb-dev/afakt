@@ -9,8 +9,10 @@ repo_files()
 go_library(
     name = "builds",
     srcs = [
+        "both.go",
         "builds.go",
         "nocgo.go",
+        "nocgo_tab.go",
     ],
     importpath = "example.com/fixture/builds",
     visibility = ["//tests:__subpackages__"],

@@ -9,5 +9,6 @@ import (
 )
 
 func TestInternal(_ *testing.T) {
+	onlyTested()
 	os.Remove("internal")
 }
