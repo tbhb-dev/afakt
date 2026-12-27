@@ -317,6 +317,7 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
@@ -372,7 +373,7 @@ deps:
   af_kb_generate_id:
     mayDependOn: [af_factory, af_kb_generate_id, cmdutil, domain_typeid, s_testkit]
     canUse: [cobra, rapid]
-  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kb, domain_kbquery], canUse: [cobra]}
+  af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kbquery], canUse: [cobra]}
   af_pr:
     mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
@@ -423,7 +424,7 @@ deps:
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
-  lintpackages: {mayDependOn: [lintpackages]}
+  lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
@@ -740,7 +741,7 @@ deps:
                   out_serverfiles]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
-    mayDependOn: [app_update, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
+    mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [app_supervisor, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,

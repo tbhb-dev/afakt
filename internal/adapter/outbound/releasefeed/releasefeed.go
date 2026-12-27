@@ -5,6 +5,7 @@
 package releasefeed
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -21,6 +22,8 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
+
+	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
@@ -51,6 +54,15 @@ var _ error = (*metadata.ErrBadVersionNumber)(nil)
 var _ error = (*metadata.ErrDownloadLengthMismatch)(nil)
 
 var _ error = (*metadata.ErrExpiredMetadata)(nil)
+
+//go:embed 1.root.json
+var publishedRoot []byte
+
+// Published returns the address of the list of afakt's releases, and a copy of its
+// first root file.
+func Published() (string, []byte) {
+	return "https://releases.tbhb.dev/afakt", bytes.Clone(publishedRoot)
+}
 
 // Feed is a list of releases that nobody has opened yet.
 type Feed struct {

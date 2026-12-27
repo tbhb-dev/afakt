@@ -53,8 +53,8 @@ x-afakt-rules:
         shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a shared package outside `internal/cmdutil`, such as one in `internal/support`, has neither a command nor `cmdutil`.
   go-boundaries-006:
     level: must
-    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
-    reason: Unclassified packages would bypass boundary enforcement.
+    rule: In the `.go-arch-lint.yml` of every Go module, classify every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists, which name only what the component imports. Leave out only the code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
+    reason: Unclassified packages would bypass boundary enforcement, and a permission that nothing uses lets the next wrong import through.
     verification:
       - method: test
         program: //:go_arch_lint_test
@@ -62,6 +62,9 @@ x-afakt-rules:
       - method: test
         program: "@afakt_rules_go//tests/self:go_arch_lint_test"
         shows: In `rules/go`, each Go file belongs to a component too, and each import of the file is on a list of that component.
+      - method: test
+        program: //test/lint:arch_permissions_test
+        shows: In the root module, a file of each component imports what each entry on its lists names, apart from the component itself.
       - method: inspection
         shows: The code in `images/`, where the test doesn't look, only tests an image.
       - method: inspection

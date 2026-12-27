@@ -20,7 +20,11 @@ case "$*" in
   grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
   ;;
 *gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
-  //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go ;;
+  //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go
+  if [[ $* == *//internal/adapter/outbound/vendortool:vendortool_test* ]]; then
+    printf '%s\n' //internal/adapter/outbound/vendortool:{vendor,tool_test}.go
+  fi
+  ;;
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
   //images/vm-base:build.sh //internal/guest/hostconn:session.go \
@@ -165,10 +169,15 @@ change internal/driver/macos/files/files_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
 change internal/support/atomicfile/atomicfile.go mac gazelle
 change internal/driver/service/service.go mac gazelle
+change internal/driver/diskspace/diskspace_test.go mac gazelle
 change internal/adapter/outbound/serverprocess/serverprocess.go mac gazelle
+# Only macOS checks who signed a vendor's program.
+change internal/adapter/outbound/vendortool/vendor.go binary mac gazelle
+change internal/adapter/outbound/vendortool/tool_test.go binary mac gazelle
 change internal/adapter/outbound/watchdogrecord/watchdogrecord.go mac gazelle
 change internal/bootstrap/watchdog/watchdog.go mac gazelle
 change internal/driver/linux/files/files_linux.go gazelle
+change internal/driver/windows/files/files_windows.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change ci/release/macos-sign.sh binary mac
