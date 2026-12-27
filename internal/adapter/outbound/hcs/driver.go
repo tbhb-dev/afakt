@@ -19,8 +19,8 @@ import (
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 )
 
 // Driver starts VMs. Each VM gets the right to change its files, so they must be
@@ -51,8 +51,8 @@ func (Driver) Name() string { return "hcs" }
 // ErrUnavailable names what is missing. Start returns once the VM runs, before
 // the guest has connected. The VM ends if this process dies.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, error) {
+//nolint:ireturn // Start has to match hypervisor.Driver, also on Windows.
+func (d Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor.VM, error) {
 	err := checkHost()
 	if err != nil {
 		return nil, err

@@ -67,16 +67,14 @@ feeds() {
 # mac_package DIR: before or after the change, DIR holds a Go file that macOS
 # builds and Linux doesn't, by its name or its build constraint.
 mac_package() {
-  local rev status
+  local rev status=0
   for rev in "$BASE_SHA" HEAD; do
     ! git ls-tree --name-only "$rev" "$1/" |
       grep -E '_darwin(_[a-z0-9]+)?(_test)?\.[a-z]+$' >/dev/null || return 0
-    status=0
-    git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
-      "$rev" -- ":(glob)$1/*.go" || status=$?
-    ((status == 1)) || return 0
   done
-  return 1
+  git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
+    "$BASE_SHA" HEAD -- ":(glob)$1/*.go" || status=$?
+  ((status != 1))
 }
 
 # A changed file lies in such a package, or in a folder of one.
@@ -167,8 +165,8 @@ needs() {
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
-        'internal/domain/network/*' 'internal/app/workload/*' \
-        'internal/adapter/inbound/temporalworker/*' ||
+        'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
+        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' ||
       rules_build || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -189,7 +187,9 @@ needs() {
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/app/watchdog:watchdog_test +
-        //internal/bootstrap/watchdog:watchdog_test'
+        //internal/bootstrap/watchdog:watchdog_test +
+        //internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test +
+        //test/e2e/afakt-watchdog:afakt-watchdog_test'
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
@@ -248,5 +248,5 @@ for check; do
   elif [[ $all == true ]] || needs "$check"; then
     value=true
   fi
-  echo "$check=$value" | tee -a "${GITHUB_OUTPUT:?}"
-done
+  echo "$check=$value"
+done | tee -a "${GITHUB_OUTPUT:?}"

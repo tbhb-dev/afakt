@@ -23,13 +23,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestFrozenUpload"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestHang"
+  - test: "internal/app/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
+  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestUnwritableFolder"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestRestartFails"
+  - test: "internal/app/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestDump"
+  - test: "internal/app/watchdog/watchdog_test.go#TestDump"
     shows: stand-in
   - test: "internal/cmd/afakt-watchdog/afakt-watchdog/check_internal_test.go#TestNobodyReadsTheLog"
     shows: stand-in

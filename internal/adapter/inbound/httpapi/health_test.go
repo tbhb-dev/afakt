@@ -93,6 +93,21 @@ func TestFailedCheck(t *testing.T) {
 	}
 }
 
+// A service without a setting isn't asked, and the answer doesn't name it.
+func TestEnable(t *testing.T) {
+	t.Parallel()
+
+	up := func(context.Context) bool { return true }
+	checks := httpapi.Checks{}
+	checks.Enable("configured", true, up)
+	checks.Enable("absent", false, nil)
+
+	status, _, body := probe(t, "GET /readyz", checks)
+	if status != http.StatusOK || !strings.HasPrefix(body, `{"configured":true}`) {
+		t.Errorf("got %d %s", status, body)
+	}
+}
+
 func TestNotReadyWhileStopping(t *testing.T) {
 	t.Parallel()
 

@@ -9,18 +9,22 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 )
 
-// serve returns a server whose /healthz runs handle.
+// serve returns a server whose /healthz runs handle. Its other pages are healthy.
 func serve(t *testing.T, handle http.HandlerFunc) (*httptest.Server, netip.AddrPort) {
 	t.Helper()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handle)
+	mux.HandleFunc("GET /healthy", answer(`{"pid":7}`))
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
@@ -47,8 +51,27 @@ func TestAsk(t *testing.T) {
 	_, works := serve(t, answer(`{"status":"ok","pid":7}`))
 	expect(t, works, 7, false)
 
-	_, impossible := serve(t, answer(`{"pid":-7}`))
-	expect(t, impossible, 0, false)
+	// A newer server can send a field that this one doesn't know.
+	_, newer := serve(t, answer(`{"mode":"safe","status":"ok","pid":7}`))
+	expect(t, newer, 7, false)
+
+	// Only a 200 that names a process within the first 4 KiB counts as an answer.
+	for _, wrong := range []http.HandlerFunc{
+		answer(`{"pid":-7}`), answer(`{"pid":0}`), answer(`{"up":true}`),
+		answer(strings.Repeat(" ", 4<<10) + `{"pid":7}`),
+		func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(writer, `{"pid":7}`)
+		},
+		func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Location", "/healthy")
+			writer.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(writer, `{"pid":7}`)
+		},
+	} {
+		_, address := serve(t, wrong)
+		expect(t, address, 0, false)
+	}
 
 	server, closed := serve(t, answer(`{"pid":7}`))
 	server.Close()
@@ -93,4 +116,36 @@ func TestProcess(t *testing.T) {
 	if err == nil {
 		t.Errorf("no process has the identity %q", none)
 	}
+}
+
+func TestPaused(t *testing.T) {
+	t.Parallel()
+
+	child := exec.CommandContext(t.Context(), "sleep", "60")
+
+	err := child.Start()
+	if err != nil {
+		t.Skip(err) // Windows doesn't have these programs.
+	}
+
+	// The test's context ends first, which kills the process.
+	t.Cleanup(func() { _ = child.Wait() })
+
+	//nolint:gosec // The number belongs to this test's own child.
+	err = exec.CommandContext(t.Context(), "kill", "-STOP", strconv.Itoa(child.Process.Pid)).Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var server serverprocess.Server
+
+	for range 100 { // The system may stop it a moment after the signal.
+		if server.Paused(t.Context(), child.Process.Pid) {
+			return
+		}
+
+		<-time.After(10 * time.Millisecond)
+	}
+
+	t.Error("a process that a signal stopped doesn't count as paused")
 }

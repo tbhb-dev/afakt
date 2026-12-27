@@ -49,20 +49,16 @@
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
       is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
-      uses net/http.ServeMux, uses os.File, uses os.Geteuid, uses os.ReadFile]
+      uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
       has the method memoryLock.Held, has the method memoryLock.Release, has the method noLock.Held,
       is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
-    internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
+    internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [is one file too many, uses os.ErrInvalid, uses os.Lstat]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
-    internal/bootstrap/server/temporal.go: [
-      is one file too many, uses go.temporal.io/sdk/client.Client, uses go.temporal.io/sdk/client.DialContext,
-      uses go.temporal.io/sdk/client.Options, uses os.Getenv]
-    internal/bootstrap/server/temporal_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.
   files:
     internal/bootstrap/worker/doc.go: [is one file too many]

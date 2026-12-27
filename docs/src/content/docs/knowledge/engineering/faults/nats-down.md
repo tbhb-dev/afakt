@@ -21,7 +21,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect, Connected]
   - file: internal/bootstrap/server/run.go
-    names: [serviceChecks]
+    names: [runServer]
+  - file: internal/adapter/inbound/httpapi/health.go
+    names: [Enable]
   - file: deploy/compose/server/compose.yaml
 ---
 
