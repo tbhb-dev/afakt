@@ -137,7 +137,12 @@ func (crashing) Clean(value port.SecretValue) (port.SecretResult, error) {
 func TestCleanPanic(t *testing.T) {
 	logs := captureLogs(t)
 
-	_, err := secrets.Clean(t.Context(), crashing{nil}, port.NewSecretValue([]byte(madeUp)))
+	var err error
+
+	// Clean can return before the log has the panic. The bubble waits for both.
+	synctest.Test(t, func(t *testing.T) {
+		_, err = secrets.Clean(t.Context(), crashing{nil}, port.NewSecretValue([]byte(madeUp)))
+	})
 
 	failure, ok := errors.AsType[*port.SecretError](err)
 	if !ok || failure.Code != port.SecretInternal {

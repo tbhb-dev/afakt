@@ -68,7 +68,8 @@ type ValueStore interface {
 // A provider starts its goroutines with safego.Go.
 type Provider interface {
 	// Clean takes the space around a value that a person supplied, and refuses one that
-	// can't be of this type. It also says when the value ends, if the type tells.
+	// can't be of this type. It also says when the value ends, if the type tells. For
+	// Codex, it returns the file byte for byte, and only Check refuses it.
 	Clean(value port.SecretValue) (port.SecretResult, error)
 	// Check validates a value and returns metadata about its account or expiry.
 	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)

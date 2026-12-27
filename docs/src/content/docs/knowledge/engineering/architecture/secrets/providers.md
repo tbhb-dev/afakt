@@ -90,7 +90,7 @@ For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool
 2. The tool gets a short list of environment variables and inherits nothing else, such as an SSH agent. A value goes into a file and not into a variable, with [one exception](#checks).
 3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true`. Google [documents](https://antigravity.google/docs/cli/install) only the keyring. Version 1.6.4 on Linux read and wrote the file with it.
 4. **A check or a refresh may connect only to the vendor's hosts,** because the tool has the real credential. afakt doesn't enforce that yet. A local proxy for both comes later.
-5. After a check, the server deletes the folder at once. After a renewal, it deletes the folder only when the store has the new value.
+5. After a check, the server deletes the folder at once. After a renewal, the folder stays while the server tries to save the new value. The server deletes it once the store has that value, or when it gives up, such as at a stop or after the loss of its lock.
 
 **The server doesn't put this folder where another user could swap it.** Each folder above it has to belong to root or to the server's user, and nobody else can write to it. In a folder with the sticky bit, such as `/tmp`, others can write too. `sign-ins` itself can't be a symbolic link. Otherwise the server doesn't create secrets or delete anything there, and logs a warning with the path. If a crash left a sign-in there, another warning names `sign-ins`. A server with PostgreSQL never creates secrets, but it deletes an old sign-in under the same conditions. That's safe, because each server [locks its folder](rotation.md#one-writer-at-a-time) first.
 
@@ -115,7 +115,7 @@ For renewal, `agy` gets 45 seconds. The server keeps a replacement that the tool
 
 ### Claude
 
-**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH and with `--stdin` (proposed). No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
+**A person runs [`claude setup-token`](https://code.claude.com/docs/en/authentication) in their own terminal** and pastes the token at a hidden prompt, including over SSH. With `--stdin` (proposed), the command reads the token from standard input, without a prompt. No server opens a browser, and nothing in afakt reads the output of `claude setup-token`. The [check](#checks) of the pasted token still runs in the server.
 
 - **Tested with a real account:** on a server without a browser, the command failed twice with a pasted code. The reason may be the test's helper, which had changed the address that the browser returns to. On a computer with a browser it worked, and the person pasted the printed token at a hidden prompt.
 - **The prompt of `afakt llm profile create` removes spaces and line breaks, and the server doesn't.** A terminal wraps a long token, so a paste at the prompt often has them, and Claude then checks the result. The API can skip that check. Without the line break, a token with the word `Store` on the next line looks like a whole token, and the server would save it. For `agy`, the prompt removes only line breaks, because a space can belong to a JSON text.

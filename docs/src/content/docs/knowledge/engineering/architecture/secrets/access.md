@@ -44,7 +44,7 @@ Today, anyone who can connect to the API can call it. Until callers have to sign
 
 **A command notices a server that stops while the person is busy.** That code is ready, but no command uses it yet. While it waits for an answer or for a vendor's program, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
 
-When the server is on another machine, a person first signs in with the vendor's tool on a computer with a browser. The command for the value then runs over SSH, here for a [Claude token](providers.md#claude):
+When the server is on another machine, a person first signs in with the vendor's tool on a computer with a browser. The command for the value then runs over SSH (proposed), here for a [Claude token](providers.md#claude):
 
 ```sh
 ssh -t build.example.com afakt secret create claude-code-oauth-token claude-primary
