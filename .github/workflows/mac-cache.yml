@@ -65,6 +65,8 @@ jobs:
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - uses: ./.github/actions/remote-cache
         with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # No --action_env and no pure mode: either one would change the keys.
       # It takes about 6 minutes, unless Bazel hangs (tbhb-dev/afakt#1835).
