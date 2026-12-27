@@ -29,8 +29,8 @@ go_library(
         "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//internal/driver/sockets/host",
         "//internal/support/idbytes",
-        "//internal/support/process",
         "//internal/support/wirecheck",
     ],
 )
