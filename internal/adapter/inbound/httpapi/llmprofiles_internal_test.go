@@ -4,11 +4,16 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"strings"
 	"testing"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/app/launch"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -27,6 +32,24 @@ func FuzzParseChange(f *testing.F) {
 	})
 }
 
+// launchable has a ready profile, and passes on what would reach Temporal.
+type launchable func(workload.AgentLaunch)
+
+func (launchable) Get(context.Context, string, llmprofile.Lookup) (llmprofile.View, error) {
+	var view llmprofile.View
+
+	view.State = llmprofile.StateReady
+
+	return view, nil
+}
+
+func (start launchable) Start(_ context.Context, asked workload.AgentLaunch) error {
+	start(asked)
+
+	return nil
+}
+
+// No request brings an invalid launch to Temporal.
 func FuzzLaunchRequest(f *testing.F) {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {
@@ -34,9 +57,21 @@ func FuzzLaunchRequest(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		got, err := decodeLaunch(checker, raw)
-		if err == nil && (got.Validate() != nil || !jsontext.Value(raw).IsValid()) {
-			t.Fatal("accepted an invalid launch")
+		asked, err := decodeLaunch(checker, raw)
+		if err != nil {
+			return
+		}
+
+		outside := launchable(func(got workload.AgentLaunch) {
+			if got.Validate() != nil || !jsontext.Value(raw).IsValid() {
+				t.Error("an invalid launch started")
+			}
+		})
+		launches := launch.Service{ProjectID: "project_1", Profiles: outside, Starter: outside}
+
+		_, err = launches.Submit(t.Context(), asked)
+		if err != nil && !errors.Is(err, workload.ErrInvalidLaunch) {
+			t.Error(err)
 		}
 	})
 }

@@ -19,6 +19,8 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
+	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
 	ErrLaunchPending Error = "the launch is still running"
 	// ErrLaunchNotFound means that nothing knows such a launch.

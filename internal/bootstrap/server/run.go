@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
@@ -254,7 +255,7 @@ func serve(
 	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks,
 	secret []byte, service *secrets.Service, creator *secrets.Creator,
 	profiles *llmprofiles.Service, requests *httpapi.Requests, files *serverfiles.Files,
-	pull port.ImagePuller, starter httpapi.AgentStarter,
+	pull port.ImagePuller, starter temporalserver.AgentStarter,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -319,15 +320,17 @@ func serve(
 
 func registerLaunchRoutes(
 	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
-	profiles *llmprofiles.Service, starter httpapi.AgentStarter,
+	profiles *llmprofiles.Service, starter temporalserver.AgentStarter,
 ) error {
 	if profiles == nil {
 		return nil
 	}
 
+	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Starter: starter}
+
 	return errors.Join(
 		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
-		httpapi.RegisterAgentLaunches(mux, log, defaultProject, profiles, starter, os.Geteuid()),
+		httpapi.RegisterAgentLaunches(mux, log, launches, starter, os.Geteuid()),
 	)
 }
 
