@@ -8,48 +8,50 @@ script=$PWD/ci/select/choose-jobs.sh
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/choose.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output GITHUB_EVENT_NAME=pull_request
-export PATH="$scratch:$PATH" BASE_SHA
+export BASE_SHA=HEAD~1 # Each case is one commit.
 
-# Stand in for Bazel: name the sources of each set of targets. Keep Git real.
-cat >"$scratch/bazel" <<'MOCK'
-#!/usr/bin/env bash
-[[ -z ${FAIL_QUERY:-} ]] || exit 1
-case "$*" in
-*signature_test*)
-  echo //images/vm-base:vz.plist
-  grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
-  ;;
-*gitbundle_test*) printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
-  //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go \
-  //internal/app/workload:exec_test.go
-  if [[ $* == *//internal/adapter/outbound/vendortool:vendortool_test* ]]; then
-    printf '%s\n' //internal/adapter/outbound/vendortool:{vendor,tool_test}.go
-  fi
-  if [[ $* == *//internal/adapter/inbound/temporalworker/servertest:servertest_test* ]]; then
-    printf '%s\n' //internal/adapter/inbound/temporalworker{:slots,/servertest:agent_test}.go
-  fi
-  ;;
-*//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
-*//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
-  //images/vm-base:build.sh //internal/guest/hostconn:session.go \
-  //internal/driver/linux/cloudhypervisor:{vm,vm_test}.go ;;
-*//images/vm-base:amd64*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
-  //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
-*//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
-  //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
-*//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
-*hostile_test*) echo //internal/driver/linux/vmsandbox:launcher.go ;;
-*boottest_test*) printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
-  //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
-  //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
-  if [[ $* == *//test/e2e/workload:workload_test* ]]; then
-    printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
-  fi
-  ;;
-*) exit 1 ;;
-esac
-MOCK
-chmod +x "$scratch/bazel"
+# Stand in for Bazel: name the sources of each set of targets. Keep Git real. As a
+# function, it doesn't start a program for each query.
+bazel() {
+  [[ -z ${FAIL_QUERY:-} ]] || return 1
+  case "$*" in
+  *signature_test*)
+    echo //images/vm-base:vz.plist
+    grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
+    ;;
+  *gitbundle_test*)
+    printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
+      //internal/adapter/outbound/egress:dialer.go //internal/domain/network:network.go \
+      //internal/app/workload:exec_test.go
+    if [[ $* == *//internal/adapter/outbound/vendortool:vendortool_test* ]]; then
+      printf '%s\n' //internal/adapter/outbound/vendortool:{vendor,tool_test}.go
+    fi
+    if [[ $* == *//internal/adapter/inbound/temporalworker/servertest:servertest_test* ]]; then
+      printf '%s\n' //internal/adapter/inbound/temporalworker{:slots,/servertest:agent_test}.go
+    fi
+    ;;
+  *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
+  *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
+    //images/vm-base:build.sh //internal/guest/hostconn:session.go \
+    //internal/driver/linux/cloudhypervisor:{vm,vm_test}.go ;;
+  *//images/vm-base:amd64*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
+    //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
+  *//images/vm-base:arm64*) printf '%s\n' //images/kernel:common.config //images/kernel:vz-arm64.config \
+    //images/vm-base:build.sh //internal/guest/hostconn:session.go ;;
+  *//images/base-ubuntu:af_arm64_v8_test*) printf '%s\n' //cmd/af:main.go //images/af:version_test.sh ;;
+  *hostile_test*) echo //internal/driver/linux/vmsandbox:launcher.go ;;
+  *boottest_test*)
+    printf '%s\n' //internal/driver/linux/vmsandbox:launcher.go \
+      //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
+      //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
+    if [[ $* == *//test/e2e/workload:workload_test* ]]; then
+      printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
+    fi
+    ;;
+  *) return 1 ;;
+  esac
+}
+export -f bazel
 
 checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor gazelle gazelle_js
   vm_pins)
@@ -58,6 +60,7 @@ cd "$scratch/repo"
 git config user.name Test
 git config user.email test@example.org
 git config commit.gpgsign false
+git config maintenance.auto false
 mkdir -p internal/app internal/leaf
 touch internal/app/BUILD.bazel internal/app/app.go internal/app/old.go
 git add .
@@ -71,8 +74,7 @@ chosen() {
 }
 # change PATH CHECK...: a change to PATH alone picks these checks.
 change() {
-  BASE_SHA=$(git rev-parse HEAD)
-  mkdir -p "$(dirname "$1")"
+  [[ $1 != */* ]] || mkdir -p "${1%/*}"
   echo changed >>"$1"
   git add .
   git commit -qm change
@@ -133,7 +135,6 @@ GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
 # A deleted file counts for its package.
-BASE_SHA=$(git rev-parse HEAD)
 git rm -q internal/app/old.go
 git commit -qm delete
 chosen binary gazelle
@@ -144,32 +145,27 @@ change internal/byname/disk_darwin_arm64_test.go mac gazelle
 change internal/byname/shared.go mac gazelle
 change internal/byname/testdata/input.txt mac
 for constraint in darwin 'darwin && cgo' cgo '!linux'; do
-  BASE_SHA=$(git rev-parse HEAD)
   mkdir -p internal/constraint
   printf '//go:build %s\n' "$constraint" >internal/constraint/vm.go
   git add .
   git commit -qm constraint
   chosen mac gazelle
   # The file counts before the change too, when the change deletes it.
-  BASE_SHA=$(git rev-parse HEAD)
   git rm -q internal/constraint/vm.go
   git commit -qm delete
   chosen mac gazelle
 done
 change internal/cgo/keychain.go gazelle
-BASE_SHA=$(git rev-parse HEAD)
 printf 'import "C"\n' >>internal/cgo/keychain.go
 git commit -qam cgo
 chosen mac gazelle
 # A constraint that Linux meets too doesn't count.
-BASE_SHA=$(git rev-parse HEAD)
 mkdir -p internal/unix
 echo '//go:build unix' >internal/unix/files.go
 git add .
 git commit -qm unix
 chosen gazelle
 # A deleted Mac test.
-BASE_SHA=$(git rev-parse HEAD)
 git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac gazelle
@@ -199,11 +195,9 @@ change cmd/afakt-worker/BUILD.bazel binary mac gazelle gazelle_js
 printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >ci/release/BUILD.bazel
 git add .
 git commit -qm rules
-BASE_SHA=$(git rev-parse HEAD)
 echo '# other' >>ci/release/BUILD.bazel
 git commit -qam other
 chosen binary gazelle gazelle_js
-BASE_SHA=$(git rev-parse HEAD)
 perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' ci/release/BUILD.bazel
 git commit -qam signature
 chosen binary mac gazelle gazelle_js
@@ -243,7 +237,6 @@ done
 pin() { printf '    http_archive(\n        name = "%s",\n        url = "%s",\n    )\n\n' "$@"; }
 # tools LINTER_VERSION OTHER_VERSION SPLIT...
 tools() {
-  BASE_SHA=$(git rev-parse HEAD)
   { pin afakt_rules_golangci_lint_linux_x86_64 "$1" && pin afakt_rules_go_arch_lint_linux_x86_64 "$2"; } \
     >rules/go/private/tools.bzl
   git add .
@@ -258,20 +251,16 @@ printf 'go 1.1\n' >go.mod
 printf 'bazel_dep(name = "rules_go", version = "1")\n' >MODULE.bazel
 git add .
 git commit -qm versions
-BASE_SHA=$(git rev-parse HEAD)
 sed -i 's/1\.1/1.2/' go.mod
 git commit -qam go
 chosen
-BASE_SHA=$(git rev-parse HEAD)
 sed -i 's/"1"/"2"/' MODULE.bazel
 git commit -qam rules_go
 chosen
 # A deleted or renamed input counts, and so does one among other changes.
-BASE_SHA=$(git rev-parse HEAD)
 git mv lint.bzl moved.bzl
 git commit -qm rename
 chosen split_lint
-BASE_SHA=$(git rev-parse HEAD)
 git rm -q .golangci.yml
 echo changed >>internal/app/app.go
 git commit -qam mixed
