@@ -119,7 +119,7 @@ func refuse(_ context.Context, host string, number uint16) (interface {
 }, error,
 ) {
 	if number != 443 {
-		return nil, fmt.Errorf("%w on port %d", errFake, number)
+		return nil, fmt.Errorf("%w: %d", errPort, number)
 	}
 
 	switch host {
@@ -134,7 +134,10 @@ func refuse(_ context.Context, host string, number uint16) (interface {
 	return nil, errFake
 }
 
-var errFake = errors.New("the connection failed")
+var (
+	errFake = errors.New("the connection failed")
+	errPort = errors.New("the port is wrong, want 443")
+)
 
 // The client dials the host of the credential, on the port for HTTPS, and nothing else.
 func TestDialedAddress(t *testing.T) {
