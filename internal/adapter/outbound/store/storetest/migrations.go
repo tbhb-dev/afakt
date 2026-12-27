@@ -47,6 +47,14 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 			must(t, open())
 			checkRecord(t, database)
 		}
+
+		var project string
+
+		must(t, database.QueryRowContext(t.Context(), "SELECT name FROM projects").Scan(&project))
+
+		if project != "default" {
+			t.Errorf("first project: got %q, want default", project)
+		}
 	})
 
 	t.Run("tries a failed migration again", func(t *testing.T) {
