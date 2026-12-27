@@ -5,7 +5,6 @@
 package afaktup
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -13,8 +12,6 @@ import (
 	"io"
 	"os"
 	"time"
-
-	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
@@ -25,12 +22,6 @@ import (
 )
 
 const commandLimit = 10 * time.Minute
-
-//go:embed 1.root.json
-var embeddedRoot []byte
-
-// Root returns a copy of the embedded first root file of the release list.
-func Root() []byte { return bytes.Clone(embeddedRoot) }
 
 // Options are what a test changes about afaktup.
 type Options struct {
@@ -49,10 +40,6 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 	err := program.Hold(options.Version)
 	if err != nil {
 		return cmdutil.Exit(err, stderr, mode)
-	}
-
-	if options.Source.List == "" {
-		options.Source = afaktup.Published(Root())
 	}
 
 	cmd := root.NewCmdRoot(factory.Factory{

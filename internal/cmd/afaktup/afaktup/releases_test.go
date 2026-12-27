@@ -137,6 +137,7 @@ func emptyHome(t *testing.T, site *releasetest.Site) string {
 	home := t.TempDir()
 
 	setHome(t, "")
+	run(t, site, 0, "v1.2.3\n", "version") // Only a command that needs the folder asks for it.
 	run(t, site, 1, "no absolute home folder", "install")
 	setHome(t, home)
 	t.Setenv("PATH", "/usr/bin:/bin") // This computer may have its own afakt.
@@ -167,7 +168,7 @@ func TestCheck(t *testing.T) {
 	site.Publish(t, nil, false)
 	run(t, site, 1, `invalid release version: "v999\ninvalid"`, "install")
 
-	synctest.Test(t, commandEndsAtLimit)
+	synctest.Test(t, func(t *testing.T) { commandEndsAtLimit(t, site.Root) })
 }
 
 type silentList struct{}
@@ -178,13 +179,13 @@ func (silentList) RoundTrip(req *http.Request) (*http.Response, error) {
 	return nil, errors.Join(req.Context().Err())
 }
 
-func commandEndsAtLimit(t *testing.T) {
+func commandEndsAtLimit(t *testing.T, root []byte) {
 	t.Helper()
 
 	var options afaktup.Options
 
 	options.Source.List = "https://example.test"
-	options.Source.Root = afaktup.Root()
+	options.Source.Root = root
 	options.Source.Transport = silentList{}
 	options.Limit = time.Second
 	start := time.Now()
