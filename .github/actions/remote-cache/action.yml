@@ -6,9 +6,10 @@
 # action, so the setup lives in one place. The caller checks out first: a local
 # action is only reachable by path after checkout.
 #
-# GitHub keeps a disk cache. The remote cache runs in our private network, so
-# the job joins that network first. Without an address or a key, as in a fork's
-# pull request, or when the cache doesn't answer, the job builds without it.
+# GitHub keeps a disk cache, but not for Arm Linux. The remote cache runs in our
+# private network, so a Linux job joins that network first. Without an address
+# or a key, as in a fork's pull request, or when the cache doesn't answer, the
+# job builds without it.
 #
 # The action takes both tokens and picks one by the event: the main token on a
 # push to main or in a merge queue run, the PR token on a pull request, and no
@@ -47,20 +48,22 @@ runs:
   using: composite
   steps:
     # Bazel asks its disk cache first and the remote cache only for the rest.
-    # GitHub keeps the disk cache, and only the job `checks` on main saves it,
-    # for the platform that it runs on. A release doesn't read it, and neither
-    # does the job `choose`, which only queries and would unpack it for nothing.
+    # GitHub keeps one disk cache for each platform, and only a run on main saves
+    # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
+    # Windows. A release doesn't read it, and neither does the job `choose`,
+    # which only queries and would unpack it for nothing.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
-        runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+        (runner.os != 'Linux' || runner.arch == 'X64') && runner.environment == 'github-hosted' &&
         github.job != 'choose' &&
-        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks')
+        (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.job == 'checks' ||
+        github.workflow == 'Mac cache')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
-        key: bazel-disk-linux-x64-${{ github.sha }}
-        restore-keys: bazel-disk-linux-x64-
+        key: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
+        restore-keys: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-
     - name: Use the disk cache
       if: steps.disk.conclusion == 'success'
       shell: bash
@@ -68,7 +71,10 @@ runs:
         mkdir -p ~/.cache/bazel-disk
         # Bazel renews a file's time when it uses it, so older files are unused.
         touch "${RUNNER_TEMP}/bazel-disk-start"
-        printf '\ncommon --disk_cache=%s\n' "${HOME}/.cache/bazel-disk" >> "${HOME}/.bazelrc"
+        disk="${HOME}/.cache/bazel-disk"
+        # A .bazelrc line reads a backslash as an escape, so use forward slashes.
+        [[ "${RUNNER_OS}" != "Windows" ]] || disk="$(cygpath -m "${disk}")"
+        printf '\ncommon --disk_cache=%s\n' "${disk}" >> "${HOME}/.bazelrc"
     # A job that can't join goes on without the remote cache. It accepts no
     # connections and keeps its own DNS. The action itself passes
     # --accept-routes, and Tailscale refuses that option twice.
