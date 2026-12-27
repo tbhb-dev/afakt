@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -36,7 +37,7 @@ func LockServer(path string) (*ServerLock, error) {
 	lock, err := host.New().TryLock(beside, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return nil, fmt.Errorf("%w: another afakt server uses the folder %s",
-			port.ErrServerRunning, filepath.Dir(beside))
+			ownership.ErrServerRunning, filepath.Dir(beside))
 	}
 
 	if err != nil {
@@ -46,27 +47,52 @@ func LockServer(path string) (*ServerLock, error) {
 	return &ServerLock{lock: lock, path: beside, released: atomic.Bool{}}, nil
 }
 
-// ServerLock is a [port.ServerLock].
+// ServerLocker takes the lock of the database file at Path, which has to be absolute.
+// Prepare makes the folder of that file ready first.
+type ServerLocker struct {
+	Path    string
+	Prepare func(context.Context) error
+}
+
+// Take also returns the path of the lock file.
+//
+//nolint:ireturn // Take has to match Locker, also for a file.
+func (l ServerLocker) Take(ctx context.Context) (app.Lock, string, error) {
+	if !filepath.IsAbs(l.Path) {
+		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
+	}
+
+	err := l.Prepare(ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("create workload state: %w", err)
+	}
+
+	lock, err := LockServer(l.Path)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return lock, lock.path, nil
+}
+
+// ServerLock is an [app.Lock].
 type ServerLock struct {
 	lock     files.Lock
 	path     string
 	released atomic.Bool
 }
 
-// Path returns the path of the lock file.
-func (l *ServerLock) Path() string { return l.path }
-
 // Held only looks for a release, because the system never takes a file lock back.
 func (l *ServerLock) Held(context.Context) error {
 	if l.released.Load() {
-		return port.ErrServerLockLost
+		return ownership.ErrServerLockLost
 	}
 
 	return nil
 }
 
 // Release frees the lock. Releasing twice succeeds.
-func (l *ServerLock) Release() error {
+func (l *ServerLock) Release(context.Context) error {
 	if l.released.Swap(true) {
 		return nil
 	}

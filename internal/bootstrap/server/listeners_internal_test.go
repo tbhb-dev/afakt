@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
@@ -95,7 +95,7 @@ func wantStatus(t *testing.T, socket string, pid, requests int) {
 
 	version := listenerConfig("", socket).Version
 	client := serverapi.New(version, func() (string, error) { return socket, nil })
-	want := port.ServerStatus{Version: version, PID: pid, Requests: requests}
+	want := ownership.ServerStatus{Version: version, PID: pid, Requests: requests}
 
 	got, err := client.ServerStatus(t.Context())
 	if err != nil || got != want {

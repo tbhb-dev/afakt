@@ -31,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -58,20 +59,20 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	lock, release, err := takeLocks(ctx, log, cfg)
+	hold, err := takeLocks(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	defer release()
+	defer func() { _ = hold.Release(ctx) }()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
-	return runLocked(ctx, log, cfg, lock, values, providers, dial, roots, pull)
+	return runLocked(ctx, log, cfg, hold, values, providers, dial, roots, pull)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
-	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
+	ctx context.Context, log *slog.Logger, cfg config.Config, hold app.Hold,
 	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
 	dial llmupstream.Dial, roots *x509.CertPool, pull port.ImagePuller,
 ) error {
@@ -92,12 +93,12 @@ func runLocked(
 
 	defer func() { _ = store.Close() }()
 
-	files, err := databaseFiles(log, cfg, lock)
+	files, err := databaseFiles(log, cfg, hold.File)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := startSecrets(ctx, log, store, lock, values)
+	service, err := startSecrets(ctx, log, store, hold, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -107,7 +108,7 @@ func runLocked(
 	profiles := llmprofiles.New(store, store, service)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
-	if _, none := lock.(noLock); none {
+	if !hold.Sole {
 		return runServer(ctx, log, cfg, store, secret, service, creator, profiles, nil, files, pull)
 	}
 
@@ -115,7 +116,9 @@ func runLocked(
 	defer cancelServe()
 
 	onLoss := func() { cancelServe(); creator.CancelRenewals() }
-	stop, lockErr := watchLock(context.WithoutCancel(ctx), onLoss, lock, lockCheckInterval, log)
+	stop, lockErr := watchLock(
+		context.WithoutCancel(ctx), onLoss, hold.Authority, lockCheckInterval, log,
+	)
 
 	gateway := newGateway(log, profiles, dial, roots, creator.Refresh)
 	err = runServer(
@@ -143,7 +146,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 
 	var file *os.File
 
-	opened := prepareFolder(ctx, log, "stack dumps", folder)
+	opened := config.PrepareFolder(ctx, log, "stack dumps", folder)
 	if opened == nil {
 		file, opened = stackdump.Open(folder, time.Now())
 	}

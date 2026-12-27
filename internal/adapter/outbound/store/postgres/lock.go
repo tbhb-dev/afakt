@@ -12,14 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // lockTimeout bounds each exchange on the lock's connection.
 const lockTimeout = 5 * time.Second
-
-// ErrPooled means that the address reaches a pooler, so it can't hold the lock.
-var ErrPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
 
 // LockServer takes the session advisory lock that keeps a second server off the
 // database. The address must reach PostgreSQL directly: a pooler would hand the
@@ -61,7 +59,7 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 
 	// A pooler gives its clients process IDs of its own.
 	if backend != connection.PgConn().PID() {
-		return ErrPooled
+		return ownership.ErrPooled
 	}
 
 	// The lock lasts as long as the session. The role's timeout mustn't end an
@@ -86,13 +84,29 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 	}
 
 	if !taken {
-		return fmt.Errorf("%w: another afakt server uses this database", port.ErrServerRunning)
+		return fmt.Errorf("%w: another afakt server uses this database", ownership.ErrServerRunning)
 	}
 
 	return nil
 }
 
-// ServerLock is a [port.ServerLock].
+// ServerLocker takes the lock of the database at Address, with the password in
+// PasswordFile if there is one.
+type ServerLocker struct{ Address, PasswordFile string }
+
+// Take returns no path, because this lock has no file.
+//
+//nolint:ireturn // Take has to match Locker, also for PostgreSQL.
+func (l ServerLocker) Take(ctx context.Context) (app.Lock, string, error) {
+	lock, err := LockServer(ctx, l.Address, l.PasswordFile)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return lock, "", nil
+}
+
+// ServerLock is an [app.Lock].
 type ServerLock struct {
 	mutex      sync.Mutex // A connection takes one query at a time.
 	connection *pgx.Conn
@@ -112,14 +126,14 @@ func (l *ServerLock) Held(ctx context.Context) error {
 	if err != nil {
 		_ = l.connection.Close(ctx)
 
-		return port.ErrServerLockLost
+		return ownership.ErrServerLockLost
 	}
 
 	return nil
 }
 
 // Release unlocks before it closes, so that the lock is free when it returns.
-func (l *ServerLock) Release() error {
+func (l *ServerLock) Release(ctx context.Context) error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
@@ -127,7 +141,7 @@ func (l *ServerLock) Release() error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
 	defer cancel()
 
 	_, err := l.connection.Exec(ctx, "SELECT pg_advisory_unlock_all()")

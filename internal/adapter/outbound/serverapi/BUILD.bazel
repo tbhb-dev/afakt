@@ -21,7 +21,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
-        "//internal/domain/port",
+        "//internal/domain/ownership",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/support/errs",

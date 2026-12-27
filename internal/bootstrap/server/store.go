@@ -14,30 +14,9 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 const databaseFile = "server.db"
-
-// prepareFolder makes one of the server's folders private, and warns when that
-// changed its permissions. The warning names the folder by its use, because
-// logs don't contain paths.
-func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) error {
-	before, _ := os.Lstat(path)
-
-	err := config.PrepareDirectory(path)
-	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
-	}
-
-	after, _ := os.Lstat(path)
-	if before != nil && after != nil && before.Mode() != after.Mode() {
-		log.WarnContext(ctx, "changed a folder's permissions", "folder", use,
-			"before", before.Mode().String(), "after", after.Mode().String())
-	}
-
-	return nil
-}
 
 // connectStore opens the database in PostgreSQL, or else the server's own.
 func connectStore(ctx context.Context, cfg config.Config) (postgres.Store, error) {
@@ -53,9 +32,9 @@ func connectStore(ctx context.Context, cfg config.Config) (postgres.Store, error
 func onDisk(cfg config.Config) bool { return cfg.PostgresURL == "" && cfg.Folders.Store != "" }
 
 // databaseFiles returns the files of the server's own database that have to stay in place.
-// The caller has opened the database. A server without a lock has no lock file.
+// The caller has opened the database, and lockFile is "" without a lock.
 func databaseFiles(
-	log *slog.Logger, cfg config.Config, lock port.ServerLock,
+	log *slog.Logger, cfg config.Config, lockFile string,
 ) (*serverfiles.Files, error) {
 	files := serverfiles.New(log)
 	if !onDisk(cfg) {
@@ -63,8 +42,8 @@ func databaseFiles(
 	}
 
 	err := files.Add(serverfiles.Database, filepath.Join(cfg.Folders.Store, databaseFile))
-	if held, ok := lock.(*sqlite.ServerLock); ok && err == nil {
-		err = files.Add(serverfiles.Database, held.Path())
+	if err == nil && lockFile != "" {
+		err = files.Add(serverfiles.Database, lockFile)
 	}
 
 	if err != nil {

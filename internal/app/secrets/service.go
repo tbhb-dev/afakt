@@ -37,13 +37,19 @@ var (
 	ErrNoImageToken = errors.New("image-token-missing")
 )
 
+// Authority is the server's hold on its database.
+type Authority interface {
+	// Held asks whether the server still has it.
+	Held(ctx context.Context) error
+}
+
 // Service is the only part of the server that reaches secret values. It makes one
 // call at a time, because a call to the store can wait for a person at a prompt.
 type Service struct {
 	records    port.SecretStore
 	values     port.SecretValueStore
 	audit      port.SecretAuditLog
-	lock       port.ServerLock
+	lock       Authority
 	log        *slog.Logger
 	deployment string
 	turn       chan struct{}
@@ -53,7 +59,7 @@ type Service struct {
 // server's hold on the database, without which the service hands out no value.
 func New(
 	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
-	lock port.ServerLock, log *slog.Logger, deployment string,
+	lock Authority, log *slog.Logger, deployment string,
 ) *Service {
 	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }

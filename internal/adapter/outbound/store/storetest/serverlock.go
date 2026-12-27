@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // holderEnv names the database whose lock a child process takes.
@@ -23,7 +24,7 @@ const holderEnv, holding = "AFAKT_TEST_SERVER_LOCK", "locked\n"
 const noticedIn, pause = 10 * time.Second, 10 * time.Millisecond
 
 // LockServer takes the server's lock on the named database.
-type LockServer func(ctx context.Context, database string) (port.ServerLock, error)
+type LockServer func(ctx context.Context, database string) (app.Lock, error)
 
 // HoldServerLock is the whole of a test named TestServerLockHolder, which
 // [ServerLock] runs in a child process. In a normal run it does nothing.
@@ -44,7 +45,7 @@ func HoldServerLock(t *testing.T, lock LockServer) {
 	// The parent kills this process. Its own end closes the input.
 	_, _ = io.Copy(io.Discard, os.Stdin)
 
-	must(t, held.Release())
+	must(t, held.Release(t.Context()))
 }
 
 // ServerLock checks that one holder at a time has a database, and that the lock
@@ -56,33 +57,33 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 	must(t, err)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
 	must(t, first.Held(stopped))
 	must(t, first.Held(t.Context()))
 
-	must(t, first.Release())
-	must(t, first.Release())
-	wantError(t, first.Held(t.Context()), port.ErrServerLockLost)
+	must(t, first.Release(t.Context()))
+	must(t, first.Release(t.Context()))
+	wantError(t, first.Held(t.Context()), ownership.ErrServerLockLost)
 
 	kill := holdInChild(t, database)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 	kill()
 
 	// A database learns of a death a moment after it happens.
 	next, err := lock(t.Context(), database)
-	for end := time.Now().Add(noticedIn); errors.Is(err, port.ErrServerRunning) && time.Now().Before(end); {
+	for end := time.Now().Add(noticedIn); errors.Is(err, ownership.ErrServerRunning) && time.Now().Before(end); {
 		time.Sleep(pause)
 
 		next, err = lock(t.Context(), database)
 	}
 
 	must(t, err)
-	must(t, next.Release())
+	must(t, next.Release(t.Context()))
 }
 
 // holdInChild returns once a child process holds the lock, with what kills it.

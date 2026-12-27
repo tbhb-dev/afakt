@@ -66,8 +66,6 @@ func (f *resolving) AppendSecretAudit(context.Context, secret.AuditEntry) error 
 	return f.auditErr
 }
 
-func (*resolving) Release() error { return nil }
-
 func (f *resolving) Held(context.Context) error {
 	f.onGrant()
 

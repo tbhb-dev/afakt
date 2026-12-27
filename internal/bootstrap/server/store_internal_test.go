@@ -11,8 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
 
 var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
@@ -34,7 +32,7 @@ func TestStoreFolder(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = "relative"
 
-	_, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	_, err := takeLocks(t.Context(), slog.New(slog.DiscardHandler), cfg)
 	if !errors.Is(err, os.ErrInvalid) {
 		t.Errorf("lock of a relative folder: %v", err)
 	}
@@ -65,12 +63,9 @@ func TestPermissionWarning(t *testing.T) {
 
 	// The second start has nothing to change.
 	for range 2 {
-		lock, err := lockFolder(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
+		hold, err := takeLocks(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
 		requireOK(t, err)
-
-		if lock != nil {
-			requireOK(t, lock.Release())
-		}
+		requireOK(t, hold.Release(t.Context()))
 	}
 
 	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
@@ -93,15 +88,15 @@ func TestDatabaseFilesWithoutLock(t *testing.T) {
 
 	defer func() { requireOK(t, store.Close()) }()
 
-	held, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+	hold, err := takeLocks(t.Context(), slog.New(slog.DiscardHandler), cfg)
 	requireOK(t, err)
 
-	defer func() { requireOK(t, held.Release()) }()
+	defer func() { requireOK(t, hold.Release(t.Context())) }()
 
-	withLock, err := databaseFiles(nil, cfg, held)
+	withLock, err := databaseFiles(nil, cfg, hold.File)
 	requireOK(t, err)
 
-	without, err := databaseFiles(nil, cfg, noLock{memoryLock{}})
+	without, err := databaseFiles(nil, cfg, "")
 	requireOK(t, err)
 
 	check := func(place string, wantWith bool) {

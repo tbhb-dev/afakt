@@ -122,8 +122,6 @@ func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
 
 func (*backing) Held(context.Context) error { return nil }
 
-func (*backing) Release() error { return nil }
-
 // ask sends message through a gateway, and expects the verdict. It returns the
 // answer's header, its body, and the log line.
 func (b *backing) ask(

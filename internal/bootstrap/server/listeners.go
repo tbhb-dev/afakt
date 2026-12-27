@@ -53,7 +53,12 @@ func prepareSocketFolder(ctx context.Context, log *slog.Logger, cfg config.Confi
 		return nil
 	}
 
-	return prepareFolder(ctx, log, "socket", cfg.Folders.Runtime)
+	err := config.PrepareFolder(ctx, log, "socket", cfg.Folders.Runtime)
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
+	return nil
 }
 
 func serveAll(

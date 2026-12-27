@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -417,7 +418,7 @@ func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, ru
 		switch {
 		case err == nil || errors.Is(err, secret.ErrNotFound):
 			return nil
-		case errors.Is(err, port.ErrServerLockLost):
+		case errors.Is(err, ownership.ErrServerLockLost):
 			return err
 		}
 

@@ -5,6 +5,8 @@ package config
 
 import (
 	"context"
+	"log/slog"
+	"os"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/folders/host"
@@ -56,4 +58,24 @@ func CheckSocket(path string) error {
 // symbolic link or another user's directory, and sets the mode to 0700.
 func PrepareDirectory(path string) error {
 	return host.New().PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
+}
+
+// PrepareFolder makes one of the server's folders private, and warns when that
+// changed its permissions. The warning names the folder by its use, because
+// logs don't contain paths.
+func PrepareFolder(ctx context.Context, log *slog.Logger, use, path string) error {
+	before, _ := os.Lstat(path)
+
+	err := PrepareDirectory(path)
+	if err != nil {
+		return err
+	}
+
+	after, _ := os.Lstat(path)
+	if before != nil && after != nil && before.Mode() != after.Mode() {
+		log.WarnContext(ctx, "changed a folder's permissions", "folder", use,
+			"before", before.Mode().String(), "after", after.Mode().String())
+	}
+
+	return nil
 }

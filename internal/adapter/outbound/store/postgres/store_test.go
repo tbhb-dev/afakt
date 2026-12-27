@@ -15,7 +15,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // emptySchema creates a schema, which stands for a database, and returns a
@@ -175,8 +176,8 @@ func TestMigrationLockTimeout(t *testing.T) {
 	}
 }
 
-//nolint:ireturn // The contract takes the port.
-func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
+//nolint:ireturn // The contract takes every database's lock, here PostgreSQL's.
+func lockServer(ctx context.Context, path string) (app.Lock, error) {
 	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
 }
 
@@ -221,11 +222,11 @@ func TestServerLockLost(t *testing.T) {
 	}
 
 	err = first.Held(t.Context())
-	if !errors.Is(err, port.ErrServerLockLost) {
+	if !errors.Is(err, ownership.ErrServerLockLost) {
 		t.Errorf("the first server: %v", err)
 	}
 
-	err = errors.Join(next.Held(t.Context()), first.Release(), next.Release())
+	err = errors.Join(next.Held(t.Context()), first.Release(t.Context()), next.Release(t.Context()))
 	if err != nil {
 		t.Error(err)
 	}
