@@ -406,14 +406,7 @@ func TestRestart(t *testing.T) {
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
 
-	specs, _, err := provider.Running()
-	if err != nil || specs == nil || len(specs) != 1 {
-		t.Errorf("discover: %v, %v", specs, err)
-
-		return
-	}
-
-	guest, err := provider.Launch(t.Context(), specs[0])
+	guest, err := provider.Launch(t.Context(), spec)
 	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
@@ -440,45 +433,6 @@ func TestRestart(t *testing.T) {
 
 	check(t, guest.Kill(t.Context()))
 	checkEmptyState(t, provider)
-}
-
-func TestStaleDisks(t *testing.T) {
-	t.Parallel()
-
-	var provider vmprovider.Provider
-
-	provider.State = t.TempDir()
-	dir := filepath.Join(provider.State, "stale")
-	check(t, os.MkdirAll(dir, 0o700))
-
-	for _, name := range []string{"owner", "spec", "work", "scratch"} {
-		check(t, os.WriteFile(filepath.Join(dir, name), []byte("{"), 0o600))
-	}
-
-	//nolint:gosec // The test created the lock in its temporary directory.
-	owner, err := os.Open(filepath.Join(dir, "owner"))
-	check(t, err)
-
-	defer func() { _ = owner.Close() }()
-
-	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
-
-	specs, _, err := provider.Running()
-	check(t, err)
-
-	if len(specs) != 0 {
-		t.Fatal(specs)
-	}
-
-	_, err = os.Stat(filepath.Join(dir, "work"))
-	check(t, err)
-
-	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_UN))
-
-	_, _, err = provider.Running()
-	check(t, err)
-	_, err = os.Stat(filepath.Join(dir, "work"))
-	check(t, err)
 }
 
 func checkEmptyState(t *testing.T, provider vmprovider.Provider) {

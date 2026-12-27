@@ -333,7 +333,7 @@ names=()
 assets=$dir
 df -k "$dir"
 run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
+  TestRestart TestKeylessKill TestRepeatedDial TestSignedInSupervisor
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
   TestPinnedImage TestRunMain
 # Both tests need the guest program of this commit, which confirms a save and the

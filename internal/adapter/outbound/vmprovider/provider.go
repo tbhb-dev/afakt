@@ -164,39 +164,6 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	return workloadID, nil
 }
 
-// Running reads the boot records held by live supervisors after a worker restart.
-// It marks each folder whose supervisor is gone as lost. It fails only when it
-// can't read the state folder, not a workload's.
-func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
-	entries, err := os.ReadDir(p.State)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, nil, errors.Join(err)
-	}
-
-	var specs []workload.WorkloadSpec
-
-	var stranded []Stranded
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		record, left := inspect(filepath.Join(p.State, entry.Name()))
-		if left != nil {
-			left.mark()
-
-			stranded = append(stranded, *left)
-		}
-
-		if record != nil {
-			specs = append(specs, record.Spec)
-		}
-	}
-
-	return specs, stranded, nil
-}
-
 func (p Provider) controlSocket(dir string) string {
 	if p.Sockets != "" {
 		return filepath.Join(p.Sockets, filepath.Base(dir), "control")
@@ -211,36 +178,6 @@ func (p Provider) supervisorLog(dir string) string {
 	}
 
 	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
-}
-
-func liveSupervisor(dir string) (bool, error) {
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
-	if err != nil {
-		live := errors.Is(err, files.ErrLocked)
-		if live || errors.Is(err, os.ErrNotExist) {
-			err = nil
-		}
-
-		return live, errors.Join(err)
-	}
-
-	defer func() { _ = lock.Unlock() }()
-
-	// The owner lock proves no running guest still uses this base.
-	err = discardBoot(dir)
-	if err != nil {
-		return false, err
-	}
-
-	// A managed disk may be the only copy. So may one with an unreadable record.
-	record, recordErr := readBoot(dir)
-
-	_, err = os.Lstat(filepath.Join(dir, "managed"))
-	if recordErr != nil || record.Managed || !errors.Is(err, os.ErrNotExist) {
-		return false, workload.ErrStopped
-	}
-	// Keep the exclusive lock until the abandoned disks are gone.
-	return false, errors.Join(os.RemoveAll(dir))
 }
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }

@@ -83,11 +83,6 @@ func TestStartAdopts(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
-	live, err := liveSupervisor(handle.dir)
-	if !live || err != nil {
-		t.Fatal("a held lock isn't a live supervisor", err)
-	}
-
 	err = new(Provider).start(t.Context(), handle, plan.Spec)
 	if err != nil {
 		t.Fatal(err)
@@ -131,10 +126,9 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		"start": func(provider Provider, handle *guest) {
 			_ = provider.start(t.Context(), handle, new(boot).Spec)
 		},
-		"live supervisor": func(_ Provider, handle *guest) { _, _ = liveSupervisor(handle.dir) },
-		"lost":            func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
-		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
-		"discard":         func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
+		"lost":    func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
+		"adopt":   func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
+		"discard": func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -300,10 +294,8 @@ func TestFailedStartKeepsLog(t *testing.T) {
 			}
 
 			found, skipped, listErr := provider.List()
-			_, stranded, runErr := provider.Running()
-
-			if errors.Join(listErr, runErr) != nil || len(found)+len(skipped)+len(stranded) != 0 {
-				t.Fatalf("list: %v, %v, %v", found, skipped, stranded)
+			if listErr != nil || len(found)+len(skipped) != 0 {
+				t.Fatalf("list: %v, %v, %v", found, skipped, listErr)
 			}
 		})
 	}
@@ -481,10 +473,10 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 			//nolint:gosec // The folder can't be written to.
 			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
 		},
-		"lost": func(dir string, end func()) error {
+		"managed": func(dir string, end func()) error {
 			end()
 
-			return os.WriteFile(filepath.Join(dir, lostRecord), nil, privateFile)
+			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
