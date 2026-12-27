@@ -137,6 +137,7 @@ components:
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
   supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
+  supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
@@ -455,9 +456,10 @@ deps:
                   s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
-                  guest_hostconn, guest_tasklog, s_guestconn, api_guest]
+    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress, out_vmprovider,
+                  boot_workload, guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
+  supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
     mayDependOn: [in_httpapi, driver_sockets_host, s_idbytes, s_wirecheck, domain_agentrun, domain_llmprofile,
                   domain_port, domain_secret, domain_typeid, domain_workload, app_launch, app_secrets, api_server]
