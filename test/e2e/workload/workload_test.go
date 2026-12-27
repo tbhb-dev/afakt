@@ -216,7 +216,9 @@ func TestSupervisorConnections(t *testing.T) {
 		t.Errorf("run: %v", err)
 	}
 
-	const refusal = "refused a connection of the guest name=10.254.254.254 port=81 "
+	// Without the public connection, the refusal has another reason and no rule.
+	const refusal = "refused a connection of the guest name=10.254.254.254 port=81 " +
+		"protocol=tcp rule=\"private address\" "
 	if !strings.Contains(logs, refusal) {
 		t.Errorf("the guest got %q, and the supervisor's log has no refusal:\n%s", before, logs)
 	}
