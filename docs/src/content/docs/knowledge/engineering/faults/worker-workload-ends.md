@@ -21,7 +21,7 @@ x-afakt-relations:
   can-cause: [mac-disk-full.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [reap, Running]
+    names: [reap]
 ---
 
 # A worker's workload ends by itself

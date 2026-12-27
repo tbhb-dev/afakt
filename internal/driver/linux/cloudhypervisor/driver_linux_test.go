@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
 )
 
@@ -149,8 +149,8 @@ func testDir(t *testing.T) string {
 
 // start returns a VM, its guest's connection and the process that the guest names.
 //
-//nolint:ireturn // The driver returns the VM port.
-func start(t *testing.T, dir, mode string) (port.VM, net.Conn, int) {
+//nolint:ireturn // The test passes on the VM that Start returned.
+func start(t *testing.T, dir, mode string) (hypervisor.VM, net.Conn, int) {
 	t.Helper()
 
 	running, err := testDriver(dir).Start(t.Context(), testVM(dir, mode))
@@ -196,7 +196,7 @@ func alive(pid int) bool {
 }
 
 // checkEnd checks the one exit, and that no folder of the VM is left.
-func checkEnd(t *testing.T, running port.VM, dir string, want workload.VMExit) {
+func checkEnd(t *testing.T, running hypervisor.VM, dir string, want workload.VMExit) {
 	t.Helper()
 
 	if exit := <-running.Exited(); exit != want {

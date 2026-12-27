@@ -16,8 +16,8 @@ import (
 
 	"github.com/Code-Hex/vz/v4"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 )
 
 // Driver runs VMs in this process, which needs the virtualization entitlement.
@@ -48,9 +48,9 @@ func (Driver) Name() string { return "vz" }
 // Start boots machine. It returns once the VM runs, before the guest has
 // connected.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
+//nolint:ireturn // Start has to match hypervisor.Driver, also on macOS.
 //coverage:ignore Only a real hypervisor runs a VM.
-func (d Driver) Start(ctx context.Context, spec workload.Machine) (_ port.VM, failure error) {
+func (d Driver) Start(ctx context.Context, spec workload.Machine) (_ hypervisor.VM, failure error) {
 	config, err := configuration(spec)
 	if err != nil {
 		return nil, err

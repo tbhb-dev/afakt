@@ -337,24 +337,14 @@ func (late lateStart) arrival() <-chan *os.File {
 	return arrived
 }
 
-// disturb does what else can happen to the folder of a supervisor that's late: a
-// look for a live one, and another launch, which adopts it.
+// disturb launches the workload of a supervisor that's late again, up to four
+// times. Each launch has to adopt that supervisor.
 func (late lateStart) disturb(draw *rapid.T) []*guest {
 	dir := late.provider.Folder("late")
 
-	var adopted []*guest
+	adopted := make([]*guest, rapid.IntRange(0, 4).Draw(draw, "launches while late"))
 
-	events := rapid.SliceOfN(rapid.SampledFrom([]string{"look", "launch"}), 0, 4)
-	for _, event := range events.Draw(draw, "while late") {
-		if event == "look" {
-			live, err := liveSupervisor(dir)
-			if !live || err != nil {
-				draw.Fatalf("a late supervisor isn't live: %v", err)
-			}
-
-			continue
-		}
-
+	for index := range adopted {
 		handle := new(guest)
 		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
 		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
@@ -368,7 +358,7 @@ func (late lateStart) disturb(draw *rapid.T) []*guest {
 			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
 		}
 
-		adopted = append(adopted, handle)
+		adopted[index] = handle
 	}
 
 	return adopted

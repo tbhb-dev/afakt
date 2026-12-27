@@ -11,10 +11,7 @@ go_library(
     srcs = ["hypervisor.go"],
     importpath = "go.tbhb.dev/afakt/internal/driver/hypervisor",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/domain/port",
-        "//internal/domain/workload",
-    ],
+    deps = ["//internal/domain/workload"],
 )
 
 go_test(

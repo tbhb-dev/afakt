@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor/host"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -53,7 +52,7 @@ func Run(ctx context.Context, args []string) error {
 	//nolint:contextcheck // A supervisor outlasts whoever starts it, and has its own signals.
 	err = vmprovider.Serve(
 		vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel},
-		func(dir string) port.VMDriver { return host.New(launcher, dir) },
+		func(dir string) hypervisor.Driver { return host.New(launcher, dir) },
 	)
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
