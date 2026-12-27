@@ -7,11 +7,14 @@
 # the golangci-lint aspect in golangci_lint.bzl from the execution root.
 #
 # Usage: golangci_lint.sh GOLANGCI_LINT REPORT DRIVER DRIVER_CONFIG GO CONFIG
-#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT [golangci-lint run flags...]
+#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT CGO_COVERS
+#        [golangci-lint run flags...]
 #
 # GO_MOD is empty when there is none. MIRROR_FILES lists the files to copy
 # into the mirror: the package's sources, the config, go.mod and the
-# config's data.
+# config's data. CGO_COVERS is empty, or a .covers file of the package:
+# then only findings in files whose build constraint names cgo count, and
+# nothing runs when there is no such file.
 
 set -euo pipefail
 
@@ -25,7 +28,8 @@ go_mod=$7
 mirror_files=$8
 report_out=$9
 repo_root=${10}
-shift 10
+cgo_covers=${11}
+shift 11
 
 root=$(pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/golangci-lint.XXXXXX")
@@ -49,6 +53,23 @@ while IFS= read -r f; do
   mkdir -p "$ws/$(dirname "$f")"
   cp "$f" "$ws/$f"
 done <"$mirror_files"
+
+if [[ -n $cgo_covers ]]; then
+  constraint='^//go:build (.*[^[:alnum:]_.])?cgo([^[:alnum:]_.]|$)'
+  found=0
+  tail -n +2 "$cgo_covers" >"$tmp/files"
+  while IFS= read -r f; do
+    if grep -qE "$constraint" "$ws/$repo_root/$f"; then
+      found=1
+    else
+      echo "$f" >>"$tmp/others"
+    fi
+  done <"$tmp/files"
+  if ((found == 0)); then
+    : >"$report_out"
+    exit 0
+  fi
+fi
 
 # golangci-lint asks `go env` for its build context, so the SDK's go must be
 # on PATH; Go refuses to run a go binary found by a relative path.
@@ -115,3 +136,11 @@ status=0
   -log "$tmp/log" \
   -base "$base" \
   -out "$root/$report_out"
+
+if [[ -s $tmp/others ]]; then
+  awk -F: -v others="$tmp/others" '
+    BEGIN { while ((getline line <others) > 0) other[line] = 1 }
+    !($1 in other)
+  ' "$root/$report_out" >"$tmp/report"
+  cp "$tmp/report" "$root/$report_out"
+fi

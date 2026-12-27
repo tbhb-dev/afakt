@@ -32,6 +32,7 @@ GolangciLintInfo = provider(
 (one finding per line, empty when clean) and next to it `<name>.golangci-lint-<key>.covers`
 (`variant=lib` or `variant=test`, then the linted source files). `<key>` tells the
 aspects made by different factory calls apart.""",
+        "lints": "depset of structs, one per report, from which a test picks the ones it needs (`_picked`).",
     },
 )
 
@@ -201,9 +202,10 @@ def _lint(target, ctx):
     # as its test variant.
     covered = _covered_go_files(target, ctx)
     covers = ctx.actions.declare_file(name + ".covers")
+    test = ctx.rule.kind == "go_test"
+    files = [_repo_relative(f) for f in covered]
     ctx.actions.write(covers, "".join(
-        ["variant={}\n".format("test" if ctx.rule.kind == "go_test" else "lib")] +
-        [_repo_relative(f) + "\n" for f in covered],
+        ["variant={}\n".format("test" if test else "lib")] + [f + "\n" for f in files],
     ))
 
     go_mod = ctx.file._go_mod if hasattr(ctx.attr, "_go_mod") else None
@@ -213,12 +215,33 @@ def _lint(target, ctx):
         for f in covered + [ctx.file._config] + ([go_mod] if go_mod else []) + ctx.files._data
     ]))
 
-    golangci_lint = action_binary(ctx)
-
     report = ctx.actions.declare_file(name + ".txt")
+    mode = ctx.attr._go_config[GoConfigInfo]
+    lint = struct(
+        # What decides which files a build compiles, except for cgo.
+        build = (mode.goos, mode.goarch, mode.race, mode.msan, tuple(mode.tags)),
+        cgo = not mode.pure,
+        cgo_files = None if test or _skipped(ctx) else (
+            ctx.actions.declare_file(name + ".cgo.txt"),
+            ctx.actions.declare_file(name + ".cgo.covers"),
+        ),
+        files = tuple(files),
+        report = report,
+        test = test,
+    )
     if _skipped(ctx):
         ctx.actions.write(report, "")
-        return [report, covers]
+        return [report, covers], [lint]
+    _lint_action(target, ctx, config, mirror, report)
+    if lint.cgo_files:
+        ctx.actions.write(lint.cgo_files[1], "".join(["variant=cgo\n"] + [f + "\n" for f in files]))
+        _lint_action(target, ctx, config, mirror, lint.cgo_files[0], lint.cgo_files[1])
+    return [report, covers], [lint]
+
+def _lint_action(target, ctx, config, mirror, report, cgo_covers = None):
+    """Runs golangci-lint; with `cgo_covers`, only for files with a cgo build constraint."""
+    go_mod = ctx.file._go_mod if hasattr(ctx.attr, "_go_mod") else None
+    golangci_lint = action_binary(ctx)
     args = ctx.actions.args()
     args.add(golangci_lint)
     args.add(ctx.executable._report)
@@ -230,14 +253,15 @@ def _lint(target, ctx):
     args.add(mirror)
     args.add(report)
     args.add(target.label.workspace_root)
+    args.add(cgo_covers or "")
     args.add_all(ctx.attr._args)
 
     ctx.actions.run(
         executable = ctx.executable._runner,
         arguments = [args],
         inputs = depset(
-            [config, mirror, ctx.file._config] + ([go_mod] if go_mod else []) + ctx.files._data,
-            transitive = [driver_inputs(ctx, pkg_info, stdlib)],
+            [config, mirror, ctx.file._config] + ([go_mod] if go_mod else []) + ([cgo_covers] if cgo_covers else []) + ctx.files._data,
+            transitive = [driver_inputs(ctx, target[GoPkgInfo], ctx.attr._go_stdlib[GoStdLib])],
         ),
         outputs = [report],
         tools = [golangci_lint, ctx.executable._report, ctx.executable._driver],
@@ -246,7 +270,6 @@ def _lint(target, ctx):
         resource_set = lint_resources,
         toolchain = GO_TOOLCHAIN,
     )
-    return [report, covers]
 
 def _skipped(ctx):
     return _SKIP_MACOS_TAG in ctx.rule.attr.tags and ctx.attr._go_config[GoConfigInfo].goos == "darwin"
@@ -262,25 +285,27 @@ def _in_module(target, ctx):
 
 def _golangci_lint_aspect_impl(target, ctx):
     transitive = []
+    lints = []
 
     # What a skipped test reaches is in its configuration, with cgo.
     for attr in ("deps", "embed") if not _skipped(ctx) else ():
         for dep in getattr(ctx.rule.attr, attr, []) or []:
             if GolangciLintInfo in dep:
                 transitive.append(dep[GolangciLintInfo].reports)
+                lints.append(dep[GolangciLintInfo].lints)
 
-    direct = []
+    direct, lint = [], []
     if (ctx.rule.kind in ctx.attr._rule_kinds and
         target.label.repo_name in ("", ctx.attr._config.label.repo_name) and
         _in_module(target, ctx) and
         GoPkgInfo in target and
         GoArchive in target and
         _own_go_files(ctx)):
-        direct = _lint(target, ctx)
+        direct, lint = _lint(target, ctx)
 
     reports = depset(direct, transitive = transitive)
     return [
-        GolangciLintInfo(reports = reports),
+        GolangciLintInfo(lints = depset(lint, transitive = lints), reports = reports),
         OutputGroupInfo(golangci_lint = reports),
     ]
 
@@ -396,6 +421,47 @@ def selected(f, packages):
     """Whether a test with the `packages` attribute checks the report `f`."""
     return "*" in packages or f.owner.package in packages
 
+def _picked(lints, reports):
+    """Leaves out the library reports that another report repeats.
+
+    A test variant has all of its library's files, so golangci_lint_merge.sh
+    drops the library's own findings there. And a library built with and
+    without cgo has the same files twice. Each lint action costs minutes for
+    a package near the top, whose dependencies golangci-lint reads from
+    source each time, so one of them has to do. Files whose build constraint
+    names cgo are the exception, as only one of the two builds compiles
+    them: `cgo_files` holds the report on those.
+
+    Args:
+        lints: The structs from GolangciLintInfo.lints.
+        reports: The reports that the test would read.
+
+    Returns:
+        The reports to read, and the `.covers` files of those from `cgo_files`.
+    """
+    chosen = {f: True for f in reports}
+    lints = [l for l in lints if l.report in chosen]
+    tested = {(l.build, l.cgo, f): True for l in lints if l.test for f in l.files}
+    linted = {}
+    picked, covers = [], []
+    for l in [l for l in lints if l.cgo] + [l for l in lints if not l.cgo]:
+        # Without cgo_files it's a test or a skipped target, and without
+        # files it has only generated ones, which no report names.
+        if not l.cgo_files or not l.files:
+            picked.append(l.report)
+            continue
+        same, other = [
+            (l.build, cgo, l.files) in linted or all([(l.build, cgo, f) in tested for f in l.files])
+            for cgo in (l.cgo, not l.cgo)
+        ]
+        linted[(l.build, l.cgo, l.files)] = True
+        if other and not same:
+            picked.append(l.cgo_files[0])
+            covers.append(l.cgo_files[1])
+        elif not same:
+            picked.append(l.report)
+    return picked, covers
+
 def _report_short_path(f):
     return f.short_path if f.extension == "txt" else None
 
@@ -434,6 +500,8 @@ def _golangci_lint_test_impl(ctx):
         owners = sorted({f.owner.package: True for f in reports})
         keep = {p: True for p in owners[part::parts]}
         reports = [f for f in reports if f.owner.package in keep]
+    lints = depset(transitive = [t[GolangciLintInfo].lints for t in ctx.attr.srcs]).to_list()
+    reports, cgo_covers = _picked(lints, reports)
     manifest = write_report_manifest(ctx, depset(reports))
     all_covers = ctx.actions.declare_file(ctx.label.name + ".all-covers")
     ctx.actions.write(all_covers, "".join([f.short_path + "\n" for f in covers]))
@@ -462,7 +530,7 @@ def _golangci_lint_test_impl(ctx):
     executable, runfiles = shell_executable(
         ctx,
         script,
-        ctx.runfiles(files = [manifest, all_covers, expected, ctx.executable._merge] + covers + reports),
+        ctx.runfiles(files = [manifest, all_covers, expected, ctx.executable._merge] + covers + cgo_covers + reports),
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
@@ -481,7 +549,8 @@ def golangci_lint_test_factory(aspect):
     it when `srcs` reach one, as golangci-lint lints a package with tests
     only as its test variant, and a package linted in two configurations
     (a go_binary with `pure`, `goos` or `static` transitions its deps)
-    reports a finding once.
+    reports a finding once. Only one of the reports on a library is made,
+    plus one on its files with a cgo build constraint for the other build.
 
     The aspect lints only what `srcs` reach, so a package nothing lists is
     silently unlinted. `expect_linted` closes that: give it the repository's
