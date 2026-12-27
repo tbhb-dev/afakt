@@ -306,8 +306,11 @@ func (p pending) judge(took time.Duration, got []byte, err error) string {
 		value = "made-up"
 	}
 
+	// Only a save that can still write says so.
+	_, late := errors.AsType[*domain.PutPendingError](err)
 	if took != min(p.answers, p.leaves, limit) || !slices.Equal(kinds, want) ||
-		(err == nil) != (want == nil) || string(got) != value {
+		(err == nil) != (want == nil) || string(got) != value ||
+		late != (p.save && took < p.answers) {
 		return fmt.Sprintf("after %s: %d bytes and %v, want %v", took, len(got), err, want)
 	}
 
