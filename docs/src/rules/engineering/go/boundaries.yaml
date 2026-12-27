@@ -141,7 +141,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //test/layers:layers_test
-        shows: No interface in `internal/domain` has a method that takes or returns a context, a stream, a connection, or a file.
+        shows: An interface in `internal/domain` names only its own types and the types of other domain packages, `cmp`, `iter`, `time`, `net/netip`, and `net/url`, and also `json.RawMessage` and `fs.FileMode`.
 x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:
