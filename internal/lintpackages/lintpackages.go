@@ -34,7 +34,7 @@ var linterFiles = regexp.MustCompile(
 
 // Select returns the value of AFAKT_LINT_PACKAGES for the change from ref to the
 // working tree of the Git repository at dir: "only:" and the packages that have a
-// changed file or import a changed module. It returns "all" when every package depends
+// changed file or import a changed package or module. It returns "all" when every package depends
 // on a changed file, or when it can't read the change, and writes the reason to log.
 func Select(ctx context.Context, dir, ref string, log io.Writer) string {
 	found, err := packages(ctx, dir, ref)

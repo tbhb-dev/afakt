@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -27,8 +28,8 @@ const (
 var goTools = regexp.MustCompile(`\b(go_sdk|rules_go|afakt_rules_go|afakt_rules_golangci_lint\w*|` +
 	`afakt_rules_go_arch_lint\w*|golangci[-_]lint|go[-_]arch[-_]lint)\b`)
 
-// dependents lists the files that a change to go.mod or MODULE.bazel affects. It
-// fails if the change affects every package.
+// dependents lists the Go files that import a changed package or module. It fails if
+// the change affects every package.
 func dependents(ctx context.Context, top, base string, files []string) ([]string, error) {
 	if slices.Contains(files, moduleBazel) {
 		err := checkModuleBazel(ctx, top, base)
@@ -37,15 +38,50 @@ func dependents(ctx context.Context, top, base string, files []string) ([]string
 		}
 	}
 
-	if !slices.Contains(files, goMod) {
-		return nil, nil
+	imports, err := changedPackages(top, files)
+	if err != nil {
+		return nil, err
 	}
 
-	return importers(ctx, top, base)
+	if slices.Contains(files, goMod) {
+		modules, err := changedModules(ctx, top, base)
+		if err != nil {
+			return nil, err
+		}
+
+		imports = append(imports, modules...)
+	}
+
+	return importers(ctx, top, imports)
 }
 
-// importers lists the Go files that import a module whose entry in go.mod changed.
-func importers(ctx context.Context, top, base string) ([]string, error) {
+// changedPackages returns a pattern for the import of each package with a changed Go
+// file. A linter also looks at a type where another package uses it. Nothing imports
+// a test.
+func changedPackages(top string, files []string) ([]string, error) {
+	//nolint:gosec // The name comes from this package.
+	content, err := os.ReadFile(filepath.Join(top, goMod))
+	if err != nil {
+		return nil, fmt.Errorf("read the module's name: %w", err)
+	}
+
+	var found []string
+
+	for _, file := range files {
+		if strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go") {
+			name := path.Join(modfile.ModulePath(content), path.Dir(file))
+			found = append(found, regexp.QuoteMeta(name)+`"`)
+		}
+	}
+
+	slices.Sort(found)
+
+	return slices.Compact(found), nil
+}
+
+// changedModules returns a pattern for the import of each module whose entry in
+// go.mod changed.
+func changedModules(ctx context.Context, top, base string) ([]string, error) {
 	before, after, err := versions(ctx, top, base, goMod)
 	if err != nil {
 		return nil, err
@@ -65,21 +101,30 @@ func importers(ctx context.Context, top, base string) ([]string, error) {
 		return nil, fmt.Errorf("%w: the Go version", errChanged)
 	}
 
-	args := []string{"-lzE", "--no-color"}
+	var found []string
 
 	for _, module := range slices.Sorted(maps.Keys(union(old, current))) {
 		if !slices.Equal(old[module], current[module]) {
-			args = append(
-				args,
-				"-e",
-				`^[[:space:]]*(import[[:space:]]+)?([[:alnum:]_.]+[[:space:]]+)?"`+
-					regexp.QuoteMeta(module)+`(/|")`,
-			)
+			found = append(found, regexp.QuoteMeta(module)+`(/|")`)
 		}
 	}
 
-	if !slices.Contains(args, "-e") {
+	return found, nil
+}
+
+// importers lists the Go files with an import that matches one of the patterns.
+func importers(ctx context.Context, top string, imports []string) ([]string, error) {
+	if len(imports) == 0 {
 		return nil, nil
+	}
+
+	args := []string{"-lzE", "--no-color"}
+	for _, name := range imports {
+		args = append(
+			args,
+			"-e",
+			`^[[:space:]]*(import[[:space:]]+)?([[:alnum:]_.]+[[:space:]]+)?"`+name,
+		)
 	}
 
 	out, err := git(ctx, top, "grep", append(args, "--", "*.go", ":!vendor", ":!rules")...)

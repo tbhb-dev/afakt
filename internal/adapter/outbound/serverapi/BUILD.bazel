@@ -24,8 +24,9 @@ go_library(
         "//internal/domain/port",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/driver/sockets",
+        "//internal/driver/sockets/host",
         "//internal/support/errs",
-        "//internal/support/process",
         "//vendor/golang.org/x/mod/semver",
     ],
 )

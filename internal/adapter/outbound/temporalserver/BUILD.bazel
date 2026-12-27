@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "agent.go",
         "doc.go",
+        "running.go",
         "server.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver",
@@ -32,6 +33,7 @@ go_test(
     name = "temporalserver_test",
     srcs = [
         "agent_test.go",
+        "running_test.go",
         "server_test.go",
     ],
     deps = [

@@ -16,7 +16,7 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
 x-afakt-paths:
-  - internal/adapter/outbound/hcs/
+  - internal/driver/windows/hcs/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml

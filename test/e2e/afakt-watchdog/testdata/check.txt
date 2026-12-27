@@ -30,6 +30,9 @@ grep '"state":"silent",.*"misses":2' folder/watchdog.json
 stderr '"event":"server-hung",.*"afakt.server.dump":"missing"'
 stderr '"event":"server-hangs"'
 stderr '^error: failure: restart the server: .+$'
+# A Mac asks launchd, which has no such service, or nobody signed in at the screen.
+[darwin] stderr 'restart the server: .*(Could not find service|signed in at the screen)'
+[darwin] ! stderr 'control a service'
 grep '"state":"hangs",.*"misses":3,.*"restarted_at":"0001-' folder/watchdog.json
 
 # A damaged record counts as an empty one, and the check leaves a good one.

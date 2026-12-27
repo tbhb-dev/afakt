@@ -21,7 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
 
 const (
@@ -258,7 +258,7 @@ type callerKey struct{}
 // withCaller adds that user ID to the context of a connection's requests. Other
 // connections, and systems that can't say who connects, get none.
 func withCaller(ctx context.Context, conn net.Conn) context.Context {
-	uid, err := CallerUID(conn)
+	uid, err := callerUID(conn)
 	if err != nil {
 		return ctx
 	}
@@ -266,9 +266,9 @@ func withCaller(ctx context.Context, conn net.Conn) context.Context {
 	return context.WithValue(ctx, callerKey{}, uid)
 }
 
-// CallerUID returns the user ID of the process at the other end of a Unix socket.
+// callerUID returns the user ID of the process at the other end of a Unix socket.
 // It fails for any other connection, and on systems that can't say who connects.
-func CallerUID(conn net.Conn) (int, error) {
+func callerUID(conn net.Conn) (int, error) {
 	socket, ok := conn.(*net.UnixConn)
 	if !ok {
 		return 0, errors.ErrUnsupported
@@ -284,7 +284,9 @@ func CallerUID(conn net.Conn) (int, error) {
 		unknown error
 	)
 
-	err = raw.Control(func(fd uintptr) { uid, unknown = process.PeerUID(fd) })
+	driver := host.New()
+
+	err = raw.Control(func(fd uintptr) { uid, unknown = driver.Peer(fd) })
 
 	return uid, errors.Join(err, unknown)
 }

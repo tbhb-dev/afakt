@@ -21,8 +21,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
   - file: internal/bootstrap/server/store.go
     names: [openStore]
 ---

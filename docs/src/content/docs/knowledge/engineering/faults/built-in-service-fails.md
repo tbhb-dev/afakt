@@ -19,9 +19,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
-    names: [serviceChecks]
+    names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
-    names: [RegisterAPI, Health]
+    names: [RegisterAPI, Health, Enable]
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
 ---
