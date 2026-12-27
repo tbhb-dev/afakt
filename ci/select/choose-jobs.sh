@@ -67,16 +67,14 @@ feeds() {
 # mac_package DIR: before or after the change, DIR holds a Go file that macOS
 # builds and Linux doesn't, by its name or its build constraint.
 mac_package() {
-  local rev status
+  local rev status=0
   for rev in "$BASE_SHA" HEAD; do
     ! git ls-tree --name-only "$rev" "$1/" |
       grep -E '_darwin(_[a-z0-9]+)?(_test)?\.[a-z]+$' >/dev/null || return 0
-    status=0
-    git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
-      "$rev" -- ":(glob)$1/*.go" || status=$?
-    ((status == 1)) || return 0
   done
-  return 1
+  git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
+    "$BASE_SHA" HEAD -- ":(glob)$1/*.go" || status=$?
+  ((status != 1))
 }
 
 # A changed file lies in such a package, or in a folder of one.
@@ -244,5 +242,5 @@ for check; do
   elif [[ $all == true ]] || needs "$check"; then
     value=true
   fi
-  echo "$check=$value" | tee -a "${GITHUB_OUTPUT:?}"
-done
+  echo "$check=$value"
+done | tee -a "${GITHUB_OUTPUT:?}"
