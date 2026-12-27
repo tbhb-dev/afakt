@@ -34,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
@@ -583,7 +584,7 @@ func TestServersShareFolder(t *testing.T) {
 	err := run(t.Context(), log, cfg, values, nil, dialPublic, nil, nil)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
-	if !errors.Is(err, port.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
 		refused.Len() != 0 {
 		t.Errorf("the second server: %v, log %s", err, &refused)
 	}

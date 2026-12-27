@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -124,7 +125,7 @@ type lock struct {
 func (l *lock) Held(context.Context) error {
 	l.calls++
 	if l.after > 0 && l.calls > l.after {
-		return port.ErrServerLockLost
+		return ownership.ErrServerLockLost
 	}
 
 	return l.err
@@ -200,7 +201,7 @@ func TestCheckNew(t *testing.T) {
 		{label: "freed by deletion", name: secretName, project: "p1", state: secret.Deleted},
 		{label: "unknown type", kind: "password", want: secrets.ErrUnknownType},
 		{label: "invalid name", name: madeUpValue + "?", want: secret.ErrInvalidName},
-		{label: "lost lock", name: secretName, lock: port.ErrServerLockLost, want: port.ErrServerLockLost},
+		{label: "lost lock", name: secretName, lock: ownership.ErrServerLockLost, want: ownership.ErrServerLockLost},
 		{label: "locked store", name: secretName, store: port.ErrSecretStoreLocked, want: port.ErrSecretStoreLocked},
 		{label: "list failure", name: secretName, list: errDown, want: errDown},
 	} {
@@ -352,7 +353,7 @@ func TestFailures(t *testing.T) {
 			port.ErrSecretStoreLocked,
 		},
 		"late lock": { // The lock goes while the value is written.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost,
 		},
 		"record": {
 			func(fix fixture) { fix.database.insertErr = secret.ErrNameTaken },
@@ -460,8 +461,8 @@ func TestGrantForProfileRefuses(t *testing.T) {
 			secrets.ErrAuditUnavailable,
 		},
 		"no lock": {
-			func(fix fixture, _ secret.Secret) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost,
+			func(fix fixture, _ secret.Secret) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost,
 		},
 	} {
 		fix := newFixture()
@@ -558,10 +559,10 @@ func TestLostLock(t *testing.T) {
 	// Or while a person answers the prompt for a value.
 	fix.lock.after = fix.lock.calls + 1
 	late, lateGrantErr := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
-	fix.lock.err = port.ErrServerLockLost
+	fix.lock.err = ownership.ErrServerLockLost
 
 	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
-	if !errors.Is(err, port.ErrServerLockLost) || grant.ID != "" {
+	if !errors.Is(err, ownership.ErrServerLockLost) || grant.ID != "" {
 		t.Errorf("grant: %v", err)
 	}
 
@@ -569,7 +570,7 @@ func TestLostLock(t *testing.T) {
 	recoverErr := fix.service.Recover(t.Context())
 
 	for _, err := range []error{lateErr, lateGrantErr, createErr, recoverErr} {
-		if !errors.Is(err, port.ErrServerLockLost) {
+		if !errors.Is(err, ownership.ErrServerLockLost) {
 			t.Error(err)
 		}
 	}
@@ -730,7 +731,7 @@ func TestRenewalRecovery(t *testing.T) {
 		"unreadable":    {secret.Ready, 1, 1, 0, 2, 2, errDown, errDown, errDown, nil},
 		"already saved": {secret.Ready, 2, 1, 0, 2, 2, nil, nil, nil, nil},
 		"tombstone":     {secret.Deleted, 2, 2, 0, 1, 1, nil, nil, secret.ErrNotFound, secret.ErrNotFound},
-		"lost lock":     {secret.Ready, 1, 1, 4, 1, 2, nil, nil, port.ErrServerLockLost, nil},
+		"lost lock":     {secret.Ready, 1, 1, 4, 1, 2, nil, nil, ownership.ErrServerLockLost, nil},
 	} {
 		synctest.Test(t, test.check)
 	}

@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -69,7 +70,7 @@ func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.
 	}
 
 	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
-	if errors.Is(err, port.ErrServerRunning) {
+	if errors.Is(err, ownership.ErrServerRunning) {
 		return nil, fmt.Errorf("%w: %w", err, errSharedFolder)
 	}
 
@@ -114,7 +115,7 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
 
-	if cfg.PostgresDirectURL == "" && errors.Is(err, postgres.ErrPooled) {
+	if cfg.PostgresDirectURL == "" && errors.Is(err, ownership.ErrPooled) {
 		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
 
 		return noLock{memoryLock{}}, nil
@@ -151,7 +152,7 @@ func startSecrets(
 	}
 
 	err = service.Recover(ctx)
-	if errors.Is(err, port.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
+	if errors.Is(err, ownership.ErrServerLockLost) || errors.Is(err, secrets.ErrAuditUnavailable) {
 		return nil, fmt.Errorf("recover secrets: %w", err)
 	}
 
