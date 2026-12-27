@@ -18,7 +18,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -26,16 +25,11 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/creack/pty"
-	"golang.org/x/sys/unix"
-	"golang.org/x/term"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -43,10 +37,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const (
-	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
-	notStarted    = "no command was started in the workload" // Written out again here.
-)
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
@@ -270,20 +261,6 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 	}
 }
 
-// A command that can't be launched never started, and nobody knows a status.
-func TestRunMainNotStarted(t *testing.T) {
-	t.Parallel()
-
-	var opts workload.LocalOptions
-
-	_, code, err := (Workloads{}).
-		RunMain(t.Context(), opts, []string{"\xff"}, io.Discard, io.Discard)
-	if code != app.UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
-		!errors.Is(err, os.ErrInvalid) {
-		t.Fatal(code, err)
-	}
-}
-
 // shortFolder is for a socket: t.TempDir is too long for its address under Bazel.
 func shortFolder(t *testing.T) string {
 	t.Helper()
@@ -496,78 +473,5 @@ func TestPullImageEnded(t *testing.T) {
 	}}.pull(ctx, port.NewSecretValue([]byte("hunter2")), t.TempDir(), latest)
 	if digest != "" || !errors.Is(err, context.Canceled) {
 		t.Errorf("ended: %q, %v", digest, err)
-	}
-}
-
-// The terminal isn't raw while the run prepares the workload, so Ctrl-C is a signal,
-// which cancels the command's context. The configuration comes from a FIFO, which
-// holds up the run until the test ends it.
-func TestRunInterruptedBoot(t *testing.T) {
-	dir := shortFolder(t)
-	config := filepath.Join(dir, "config.toml")
-	t.Setenv("HOME", dir)
-	t.Setenv("AFAKT_CONFIG", config)
-
-	master, terminal, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _, _ = master.Close(), terminal.Close() }()
-
-	before, err := term.GetState(int(terminal.Fd()))
-	if errors.Join(err, unix.Mkfifo(config, 0o600)) != nil {
-		t.Fatal(err)
-	}
-
-	var opts workload.LocalRun
-
-	opts.Command, opts.Streams = []string{"sh"}, workload.Streams{Input: true, Terminal: "xterm"}
-	ctx, cancel := context.WithCancel(t.Context())
-	ended := make(chan error, 1)
-
-	go func() {
-		_, runErr := Workloads{}.Run(ctx, opts, terminal, io.Discard, io.Discard)
-		ended <- runErr
-	}()
-
-	//nolint:gosec // The test's own FIFO. The open returns once the run reads it.
-	writer, err := os.OpenFile(config, os.O_WRONLY, 0)
-	booting, stateErr := term.GetState(int(terminal.Fd()))
-
-	cancel()
-
-	if errors.Join(err, stateErr) != nil || !reflect.DeepEqual(before, booting) {
-		t.Fatalf("terminal while booting: %v, %v", err, stateErr)
-	}
-
-	err = writer.Close()
-	runErr := <-ended
-
-	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
-		t.Fatalf("run ended with %v: %v", runErr, err)
-	}
-}
-
-// A command that can't get to the guest ends a create with a repository before it
-// makes a folder or reads the repository.
-func TestCreateWithRepositoryRefusesCommand(t *testing.T) {
-	assets := filepath.Join(t.TempDir(), "assets")
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-
-	var (
-		opts   workload.LocalOptions
-		stderr bytes.Buffer
-	)
-
-	opts.Repository = filepath.Join(assets, "missing")
-
-	workloadID, err := (Workloads{}).
-		Create(t.Context(), opts, []string{"\xff"}, &stderr)
-	_, statErr := os.Stat(assets)
-
-	if workloadID != "" || !errors.Is(err, os.ErrInvalid) || stderr.Len() != 0 ||
-		!errors.Is(statErr, fs.ErrNotExist) {
-		t.Errorf("got %q, %v, %q, and the folder: %v", workloadID, err, &stderr, statErr)
 	}
 }

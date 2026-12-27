@@ -4,6 +4,7 @@
 package workload
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,14 +16,18 @@ import (
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	tryProfile   = "claude-code:try"
 	workerName   = "alpha"
 	startCommand = "true"
+	stepHangup   = "hangup" // The terminal closes in the middle of a boot or a copy.
 )
 
 // starter is a computer that boots workloads, and notes the steps. One of them can fail.
@@ -34,7 +39,7 @@ type starter struct {
 	free     uint64
 	start    Start
 	attached Attached
-	booting  func() // Called in the middle of the boot of a run.
+	booting  func() // Called in the middle of the boot of a run, and of a copy.
 }
 
 func newStarter(fails string) *starter {
@@ -77,16 +82,20 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	context.Context, string,
+	ctx context.Context, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
-	return testBundle(0), io.NopCloser(strings.NewReader("")), s.pass("bundle")
+	s.booting()
+
+	err := errors.Join(s.pass("bundle"), ctx.Err())
+
+	return testBundle(0), io.NopCloser(strings.NewReader("")), err
 }
 
 func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
-	if s.fails == "hangup" {
+	if s.fails == stepHangup {
 		s.booting = cancel
 	}
 
@@ -106,6 +115,101 @@ func (s *starter) pass(step string) error {
 	}
 
 	return nil
+}
+
+// Safety: a start goes through its steps in order, and the first that fails is the last.
+// Then there's no ID. The socket for models only matters with a profile, and the
+// repository gets read right before the boot.
+func TestCreateSteps(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		var opts workload.LocalOptions
+
+		steps := []string{"open", "prepare", "resolve", "launch"}
+
+		if rapid.Bool().Draw(run, "profile") {
+			opts.LLMProfile = tryProfile
+			steps = slices.Insert(steps, 1, "check /link.sock")
+		}
+
+		fails := append([]string{""}, steps...)
+
+		if rapid.Bool().Draw(run, "repository") {
+			opts.Repository = repoFolder
+			steps = slices.Insert(steps, len(steps)-1, "bundle")
+			fails = steps // Without a guest, a copy can't succeed.
+		}
+
+		host := newStarter(rapid.SampledFrom(fails).Draw(run, "fails"))
+
+		workloadID, err := host.service().Create(run.Context(), opts, nil, io.Discard)
+
+		if last := slices.Index(steps, host.fails); last >= 0 {
+			steps = steps[:last+1]
+		}
+
+		if !slices.Equal(host.steps, steps) {
+			run.Errorf("went through %q, want %q", host.steps, steps)
+		}
+
+		if failed := host.fails != ""; errors.Is(err, errStep) != failed ||
+			(workloadID == "") != failed {
+			run.Errorf("failing at %q gives %q, %v", host.fails, workloadID, err)
+		}
+	})
+}
+
+// A command that can't get to the guest, or a full disk, ends each kind of start before
+// anything runs or gets read.
+func TestNothingStarted(t *testing.T) {
+	t.Parallel()
+
+	for _, full := range []bool{false, true} {
+		host, command, want := newStarter(""), []string{"\xff"}, []string(nil)
+		if full {
+			host.free, command, want = 0, nil, []string{"open", "prepare"}
+		}
+
+		var (
+			opts   workload.LocalOptions
+			run    workload.LocalRun
+			stderr bytes.Buffer
+		)
+
+		check := func(what string, err error) {
+			t.Helper()
+
+			fault, _ := faults.Of(err)
+			if errors.Is(err, os.ErrInvalid) == full || (fault == faults.MacDiskFull) != full {
+				t.Errorf("%s: %v", what, err)
+			}
+
+			if !slices.Equal(host.steps, want) || stderr.Len() != 0 {
+				t.Errorf("%s went through %q and said %q", what, host.steps, &stderr)
+			}
+
+			host.steps = nil
+		}
+
+		_, err := host.service().Create(t.Context(), opts, command, &stderr)
+		check("create", err)
+
+		run.Command = command
+		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
+		check("run", err)
+
+		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
+			t.Errorf("the worker's run: %d, %v", code, err)
+		}
+
+		check("the worker's run", err)
+
+		opts.Repository = repoFolder
+		_, err = host.service().Create(t.Context(), opts, command, &stderr)
+		check("create with a repository", err)
+	}
 }
 
 // startOf returns what the options of the tests below have to become.
@@ -151,6 +255,36 @@ func TestStart(t *testing.T) {
 	}
 }
 
+// The ID of a run is out before the boot, unless the workload goes with the command.
+func TestRunStart(t *testing.T) {
+	t.Parallel()
+
+	for _, remove := range []bool{false, true} {
+		var (
+			opts   workload.LocalRun
+			stderr bytes.Buffer
+		)
+
+		opts.Options, opts.Command, opts.Remove = startOptions(), []string{startCommand}, remove
+		opts.Streams.Terminal = "xterm"
+		host := newStarter("run")
+
+		_, err := host.service().Run(t.Context(), opts, nil, io.Discard, &stderr)
+		workloadID := host.start.Spec.Labels[workloadLabel]
+		want, said := startOf(workloadID), workloadID+"\n"
+		want.Spec.Streams, want.Remove = opts.Streams, remove
+
+		if remove {
+			said = ""
+		}
+
+		if !errors.Is(err, errStep) || !reflect.DeepEqual(host.start, want) ||
+			stderr.String() != said {
+			t.Errorf("started %+v, want %+v, and said %q: %v", host.start, want, &stderr, err)
+		}
+	}
+}
+
 // Only a worker's run always removes its workload, and has the worker's name.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
@@ -165,6 +299,55 @@ func TestRunMainStart(t *testing.T) {
 	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
 		!reflect.DeepEqual(host.start, want) {
 		t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+	}
+}
+
+// If nobody can read the ID, nothing boots.
+func TestRunWithoutID(t *testing.T) {
+	t.Parallel()
+
+	var opts workload.LocalRun
+
+	host := newStarter("")
+
+	_, err := host.service().Run(t.Context(), opts, nil, io.Discard, failingWriter{})
+	if !errors.Is(err, errRepoStep) || slices.Contains(host.steps, "run") {
+		t.Errorf("went through %q: %v", host.steps, err)
+	}
+}
+
+// A signal in the middle of a boot removes the workload, if that got so far.
+func TestRunInterruptedBoot(t *testing.T) {
+	t.Parallel()
+
+	for removals := range 2 {
+		var opts workload.LocalRun
+
+		host, attached := newStarter(stepHangup), newStubborn(errRepoLocked)
+		if removals > 0 {
+			host.attached = attached
+		}
+
+		_, err := host.service().Run(t.Context(), opts, nil, io.Discard, io.Discard)
+		if !errors.Is(err, ErrInterrupted) || attached.removed != removals ||
+			errors.Is(err, errRepoLocked) != (removals > 0) {
+			t.Errorf("%d removals, want %d: %v", attached.removed, removals, err)
+		}
+	}
+}
+
+// If the terminal closes while a repository gets copied, nothing boots.
+func TestRepositoryHangup(t *testing.T) {
+	t.Parallel()
+
+	var opts workload.LocalOptions
+
+	opts.Repository = repoFolder
+	host := newStarter(stepHangup)
+
+	_, err := host.service().Create(t.Context(), opts, nil, io.Discard)
+	if !errors.Is(err, context.Canceled) || slices.Contains(host.steps, "launch") {
+		t.Errorf("went through %q: %v", host.steps, err)
 	}
 }
 

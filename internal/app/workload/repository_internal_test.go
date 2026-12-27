@@ -158,6 +158,7 @@ const (
 	stepCopy, stepCancel               = "copy", "cancel"
 	testWLID, bundleData               = "wl-test", "the bundle's data"
 	killFilesLeft, killOther           = "files-left", "other"
+	repoFolder                         = "/repo"
 )
 
 var (
@@ -256,7 +257,7 @@ func (tc *repoCase) Bundle(
 	_ context.Context, folder string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	tc.order = append(tc.order, stepBundle)
-	if tc.failStep == stepBundle || folder != "/repo" {
+	if tc.failStep == stepBundle || folder != repoFolder {
 		return testBundle(0), nil, errRepoStep
 	}
 
@@ -339,7 +340,7 @@ func checkCreateRepository(run *rapid.T) {
 		out = failingWriter{}
 	}
 
-	gotID, err := CreateWithRepository(ctx, "/repo", out, fix, fix)
+	gotID, err := CreateWithRepository(ctx, repoFolder, out, fix, fix)
 	if fix.bundle != nil && fix.bundle.closed != 1 {
 		run.Fatalf("%s: the bundle was closed %d times", fix.failStep, fix.bundle.closed)
 	}
