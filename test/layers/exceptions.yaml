@@ -67,11 +67,6 @@
       uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
       uses go.temporal.io/sdk/worker.SetBinaryChecksum]
     internal/bootstrap/worker/run_test.go: [is one file too many]
-- reason: The way to the model proxy still has to move to its adapter.
-  files:
-    internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/models_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
 - reason: The tests of the guest session borrow the supervisor's wiring.
   files:
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
