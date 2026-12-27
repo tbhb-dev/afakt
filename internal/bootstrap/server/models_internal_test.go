@@ -702,7 +702,8 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 		requireOK(t, answer.Body.Close())
 
 		if sent := <-seen; sent != want || string(body) != "theirs" {
-			t.Errorf("%s: the provider got\n%q\nwant\n%q\nand the harness got %q", profile, sent, want, body)
+			t.Errorf("%s: the provider got\n%q\nwant\n%q\nthe harness got %q",
+				profile, sent, want, body)
 		}
 	}
 }

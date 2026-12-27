@@ -49,7 +49,8 @@ func readRaw(reader *bufio.Reader) string {
 			break
 		}
 
-		if name, value, found := strings.Cut(line, ":"); found && strings.EqualFold(name, "Content-Length") {
+		name, value, found := strings.Cut(line, ":")
+		if found && strings.EqualFold(name, "Content-Length") {
 			length, _ = strconv.Atoi(strings.TrimSpace(value))
 		}
 	}
