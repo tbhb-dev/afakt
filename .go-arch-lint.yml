@@ -137,6 +137,8 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
+  in_temporalworker: {in: internal/adapter/inbound/temporalworker}
+  in_temporalworker_server: {in: internal/adapter/inbound/temporalworker/servertest}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
@@ -217,6 +219,8 @@ components:
   out_stackdump: {in: internal/adapter/outbound/stackdump}
   out_watchdogrecord: {in: internal/adapter/outbound/watchdogrecord}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
+  out_vmprovider_boot: {in: internal/adapter/outbound/vmprovider/boottest}
+  out_vmprovider_dial: {in: internal/adapter/outbound/vmprovider/boottest/testdata/dial}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
@@ -268,8 +272,6 @@ components:
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
   boot_watchdog: {in: internal/bootstrap/watchdog}
-  boot_worker_boot: {in: internal/bootstrap/worker/boottest}
-  boot_worker_dial: {in: internal/bootstrap/worker/boottest/testdata/dial}
 
 
 vendors:
@@ -442,6 +444,11 @@ deps:
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_network, domain_port, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
+  in_temporalworker: {mayDependOn: [in_temporalworker], canUse: [temporal_sdk, rapid]}  # Only a test can use rapid.
+  in_temporalworker_server:
+    mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_workload, workflow,
+                  activities, out_temporalserver, s_idbytes, drv_files, drv_files_host, s_atomicfile]
+    canUse: [temporal_sdk, rapid]
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
@@ -573,6 +580,8 @@ deps:
                   supervisor, s_faults, s_faultstest, domain_port, domain_workload, drv_files, drv_files_host,
                   s_guestconn, api_guest, driver_process_host, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
+  out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
+  out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_port, domain_workload]}
   drv_hypervisor_host:
     mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz]
@@ -755,12 +764,7 @@ deps:
                   out_registryhttp, out_gitbundle, out_releasebundle, out_terminaltool, out_vmimage, out_vmimagetest,
                   out_vmprovider, s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
-  boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
-    mayDependOn: [config, in_httpapi, domain_workload, app_workload, workflow, activities, boot_localworkload]
-    canUse: [temporal_sdk, rapid]
-  boot_worker_boot:
-    mayDependOn: [domain_agentrun, domain_port, domain_typeid, domain_workload, app_workload, workflow, activities,
-                  out_vmprovider, out_vmprovidertest, out_temporalserver, s_idbytes, boot_worker, drv_files,
-                  drv_files_host, s_atomicfile]
+    mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
+                  boot_localworkload]
     canUse: [temporal_sdk, rapid]

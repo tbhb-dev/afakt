@@ -16,6 +16,7 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
+  - internal/adapter/inbound/temporalworker/
   - internal/bootstrap/worker/
 x-afakt-relations:
   describes:

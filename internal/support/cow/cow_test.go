@@ -219,6 +219,30 @@ func TestCloneCloseFailureRemovesTarget(t *testing.T) {
 	}
 }
 
+// Blank reads on after a block of zeros.
+func TestBlankReadsEveryBlock(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "disk")
+
+	err := os.WriteFile(path, append(make([]byte, 2*block), 1), private)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := os.Open(path) //nolint:gosec // Inside the test directory.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	empty, err := Blank(file)
+	if err != nil || empty {
+		t.Errorf("a disk whose last byte is data: %t and %v", empty, err)
+	}
+}
+
 // Blank finds one byte wherever it lies, and wherever file stands.
 func TestBlank(t *testing.T) {
 	t.Parallel()

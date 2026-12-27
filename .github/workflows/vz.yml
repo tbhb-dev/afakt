@@ -107,7 +107,7 @@ jobs:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
-            //cmd/afakt-workload:signed //internal/bootstrap/worker/boottest:boottest_test \
+            //cmd/afakt-workload:signed //internal/adapter/outbound/vmprovider/boottest:boottest_test \
             //internal/bootstrap/localworkload:localworkload_test //cmd/afakt:afakt)
           { read -r supervisor && read -r tests && read -r local_tests && read -r cli; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
@@ -120,6 +120,6 @@ jobs:
         run: |
           outputs=$(bash images/vm-base/built.sh --jobs=2 \
             //internal/adapter/outbound/vz/boottest:boottest_test \
-            //internal/bootstrap/worker/boottest/testdata/dial:dial)
+            //internal/adapter/outbound/vmprovider/boottest/testdata/dial:dial)
           { read -r binary && read -r helper; } <<<"$outputs"
           bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary" "$helper"

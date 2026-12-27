@@ -36,7 +36,7 @@ x-afakt-requirements:
   - id: no-programs
     text: On macOS the supervisor doesn't start other programs.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSandboxedSupervisor
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestSandboxedSupervisor
         shows: real-guest
   - id: linux-programs
     text: On Linux the host probe inherits the supervisor's environment, and the hypervisor launcher starts with an empty environment.

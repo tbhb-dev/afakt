@@ -15,7 +15,7 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+  - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/app/workload/killed_internal_test.go#TestWhyKilledFallback"
     shows: stand-in
