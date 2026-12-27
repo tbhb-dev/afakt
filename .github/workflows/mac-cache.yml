@@ -90,7 +90,7 @@ jobs:
             //internal/bootstrap/localworkload:localworkload_test \
             //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test \
             //internal/support/cliprompt:cliprompt_test \
-            //internal/support/process:process_test //internal/support/program:program_test \
+            //internal/support/program:program_test \
             //internal/driver/... //ci/release:macos_sign_test
       - name: Drop unused files from Bazel's disk cache
         run: |
@@ -136,7 +136,7 @@ jobs:
           //internal/app/watchdog:watchdog_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test
-          //internal/support/process:process_test //internal/support/program:program_test
+          //internal/support/program:program_test
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test

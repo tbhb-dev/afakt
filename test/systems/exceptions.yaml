@@ -51,11 +51,5 @@ internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linu
 internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
-internal/bootstrap/server/socket_unix.go: opens the server's private socket
-internal/bootstrap/server/socket_unix_internal_test.go: opens the server's private socket
-internal/bootstrap/server/socket_windows.go: opens the server's private socket
-internal/support/process/peer_darwin.go: reads the user behind a socket
-internal/support/process/peer_linux.go: reads the user behind a socket
-internal/support/process/peer_other.go: reads the user behind a socket
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
 test/e2e/bundle/bundle_test.go: names the bundle for the host
