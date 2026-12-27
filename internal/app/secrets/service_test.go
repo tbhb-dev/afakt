@@ -819,3 +819,65 @@ func TestCodexRenewalInactive(t *testing.T) {
 		t.Fatalf("err=%v homes=%d", err, homes.active.Load())
 	}
 }
+
+// lateValues writes each item an hour after its Put has failed.
+type lateValues struct{ secrets.ValueStore }
+
+func (v lateValues) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
+	settled, item := make(chan struct{}), bytes.Clone(value)
+
+	go func() {
+		defer close(settled)
+
+		time.Sleep(time.Hour)
+
+		_, _ = v.ValueStore.Put(context.WithoutCancel(ctx), key, item)
+	}()
+
+	return settled, &secret.PutPendingError{Err: errDown}
+}
+
+// A replacement waits for a late write before it reads the value back.
+func TestLateReplacementReadback(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		cancel  time.Duration
+		version uint64
+		want    error
+	}{
+		"the write ends first":   {2 * time.Hour, 2, nil},
+		"the renewal ends first": {time.Minute, 1, errDown},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, fix := t.Context(), newFixture()
+
+			var record secret.Secret
+
+			record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
+			fix.database.records[record.ID] = record
+			_, _ = fix.values.Put(ctx, secret.Key("d1", record.ID, 1), []byte(oldSignIn))
+
+			late := lateValues{fix.values}
+			log := slog.New(slog.NewTextHandler(fix.output, nil))
+			service := secrets.New(fix.database, late, fix.database, fix.lock, log, "d1")
+			vendor := provider(func(context.Context) error { return nil })
+			providers := oneProv(vendor)
+			providers[secret.AgyLogin] = vendor
+			creator := secrets.NewCreator(service, providers, new(fakeHomes), nil)
+
+			defer time.AfterFunc(test.cancel, creator.CancelRenewals).Stop()
+
+			err := creator.Refresh(ctx, record.ID, 1)
+			got := fix.database.records[record.ID].Version
+
+			if !errors.Is(err, test.want) || got != test.version {
+				t.Errorf("%s: Refresh() = %v, version %d, want %v, %d",
+					name, err, got, test.want, test.version)
+			}
+
+			fix.check(t, 1, err)
+			time.Sleep(2 * time.Hour) // The bubble can't end before the late write.
+		})
+	}
+}
