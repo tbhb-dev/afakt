@@ -85,23 +85,12 @@
     internal/bootstrap/server/temporal_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.
   files:
-    internal/bootstrap/worker/boottest/agent_test.go: [imports internal/bootstrap/worker, is one file too many]
-    internal/bootstrap/worker/boottest/boottest.go: [is missing]
-    internal/bootstrap/worker/boottest/retention_test.go: [is one file too many]
-    internal/bootstrap/worker/boottest/vz_darwin_test.go: [is one file too many]
     internal/bootstrap/worker/doc.go: [is one file too many]
     internal/bootstrap/worker/run.go: [
-      declares an interface in agentWorker, has the method workerSlotSupplier.MarkSlotUsed,
-      has the method workerSlotSupplier.MaxSlots, has the method workerSlotSupplier.ReleaseSlot,
-      has the method workerSlotSupplier.ReserveSlot, has the method workerSlotSupplier.TryReserveSlot,
-      has the method workerSlotSupplier.failSlot, is one file too many, uses go.temporal.io/sdk/client.Client,
+      declares an interface in agentWorker, is one file too many, uses go.temporal.io/sdk/client.Client,
       uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/client.Options,
-      uses go.temporal.io/sdk/worker.CompositeTunerOptions, uses go.temporal.io/sdk/worker.FixedSizeTunerOptions,
-      uses go.temporal.io/sdk/worker.New, uses go.temporal.io/sdk/worker.NewCompositeTuner,
-      uses go.temporal.io/sdk/worker.NewFixedSizeTuner, uses go.temporal.io/sdk/worker.Options,
-      uses go.temporal.io/sdk/worker.SetBinaryChecksum, uses go.temporal.io/sdk/worker.SlotMarkUsedInfo,
-      uses go.temporal.io/sdk/worker.SlotPermit, uses go.temporal.io/sdk/worker.SlotReleaseInfo,
-      uses go.temporal.io/sdk/worker.SlotReservationInfo]
+      uses go.temporal.io/sdk/worker.New, uses go.temporal.io/sdk/worker.Options,
+      uses go.temporal.io/sdk/worker.SetBinaryChecksum]
     internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: The way to the model proxy still has to move to its adapter.
   files:

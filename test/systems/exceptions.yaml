@@ -19,6 +19,7 @@ internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, 
 internal/adapter/outbound/secretstore/keychain_other_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/terminaltool/run_test.go: signals a process group
 internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hypervisor for macOS
+internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/adapter/outbound/vmprovider/discover.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/disks_test.go: needs vmimage, or the hypervisor for macOS
@@ -56,7 +57,5 @@ internal/bootstrap/localworkload/local_other.go: reports unsupported local workl
 internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
 internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
 internal/bootstrap/localworkload/shell_test.go: local workloads run on macOS and Linux
-internal/bootstrap/worker/boottest/retention_test.go: locks a workload's owner file as its supervisor does
-internal/bootstrap/worker/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
 test/e2e/bundle/bundle_test.go: names the bundle for the host

@@ -5,7 +5,7 @@ set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 supervisor=${2:?signed supervisor}
-tests=${3:?worker test binary}
+tests=${3:?provider test binary}
 local_tests=${4:?local workload test binary}
 cli=${5:?afakt command-line tool}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
@@ -52,7 +52,7 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
+  for name in provider_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
     built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
@@ -97,7 +97,7 @@ prepare() {
 prepare "$dir" pinned.tar
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
-cp "$tests" "$dir/worker_test"
+cp "$tests" "$dir/provider_test"
 # The local workload tests write the supervisor beside their own executable and
 # remove it afterward, so they need a directory apart from the one above.
 mkdir "$dir/bin"
@@ -324,8 +324,8 @@ assets=$dir
 df -k "$dir"
 # TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
 # TestTerminateFence can't fetch its image: #1933.
-run internal/bootstrap/worker/boottest "$dir/worker_test" except TestShutdownWhileWriting \
-  TestEmptyInput TestTerminateFence
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
+  TestShutdownWhileWriting TestEmptyInput TestTerminateFence
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except
 
 # Both tests need the guest program of this commit, which confirms a save and the
@@ -336,5 +336,6 @@ mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" only TestShutdownWhileWriting TestEmptyInput
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" only \
+  TestShutdownWhileWriting TestEmptyInput
 ((status == 0))
