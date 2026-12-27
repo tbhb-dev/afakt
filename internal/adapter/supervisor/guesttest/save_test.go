@@ -20,14 +20,13 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
 type disks = []guestv1.SavedDisk // what a guest says that it saved
 
 const workspace = guestv1.SavedDiskWorkspace
-
-func (m *testVM) pause(length time.Duration) { m.until.Store(new(time.Now().Add(length))) }
 
 // save calls Save for a guest that is paused at first, and answers after delay. The
 // caller of Save leaves after patience. Meanwhile, 20 commands wait: 16 in the guest,
@@ -43,9 +42,9 @@ func save(
 	synctest.Test(t, func(t *testing.T) {
 		var grace atomic.Int64
 
-		machine := newMachine(t)
-		machine.calls.Exec = hang
-		machine.calls.Shutdown = func(
+		machine := supervisortest.New(t)
+		machine.Calls.Exec = hang
+		machine.Calls.Shutdown = func(
 			_ context.Context, params guestv1.ShutdownParams,
 		) (guestv1.ShutdownResult, error) {
 			grace.Add(int64(*params.GraceMs))
@@ -54,14 +53,14 @@ func save(
 
 			return guestv1.ShutdownResult{Saved: saved}, failure
 		}
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 
 		for id := range 20 {
 			go func() { _, _, _ = guest.Exec(t.Context(), params(fmt.Sprint("a-", id))) }()
 		}
 
 		synctest.Wait()
-		machine.pause(paused)
+		machine.Pause(paused)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(patience, cancel)
@@ -137,24 +136,26 @@ func watch(t *testing.T, healthy, closes bool, last time.Duration, pauses ...int
 	var log strings.Builder
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, over := newMachine(t), false
+		machine, over := supervisortest.New(t), false
 		if healthy { // Any other guest answers with an error.
 			//nolint:exhaustruct_v5 // no containerd
-			machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 1})
+			machine.Calls.Health = supervisortest.Answer[guestv1.HealthParams](
+				guestv1.HealthResult{UptimeMs: 1},
+			)
 		}
 
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 		ctx, end := context.WithCancel(t.Context())
 
 		go func() { guest.Watch(ctx, 5*time.Second, &log); over = true }()
 
 		for _, seconds := range pauses {
 			length := time.Duration(seconds) * time.Second
-			machine.pause(length)
+			machine.Pause(length)
 			time.Sleep(length + length/4 + 7*time.Second)
 		}
 
-		machine.pause(time.Minute)
+		machine.Pause(time.Minute)
 		time.Sleep(last)
 
 		if closes {
@@ -240,7 +241,7 @@ func (c *guestClock) health(ctx context.Context, machine *testVM) (guestv1.Healt
 
 	if c.checks.Add(1) == 1 && c.trace.delivery > 0 {
 		// The health reply gets through. The following request sits unread.
-		machine.pause(c.trace.delivery)
+		machine.Pause(c.trace.delivery)
 	}
 
 	//nolint:exhaustruct_v5 // no containerd
@@ -300,7 +301,7 @@ func (c *guestClock) shift(machine *testVM, expect func(int32)) time.Time {
 	wake := time.Now()
 
 	if trace.silent {
-		machine.pause(9 * time.Second)
+		machine.Pause(9 * time.Second)
 		time.Sleep(8 * time.Second)
 		expect(1)
 	}
@@ -319,17 +320,17 @@ func watchClock(t *testing.T, trace clockTrace, report func(string, ...any)) {
 	t.Helper()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine := newMachine(t)
+		machine := supervisortest.New(t)
 		//nolint:exhaustruct_v5 // offsets and counts start at zero
 		clock := &guestClock{t: t, trace: trace}
 
-		machine.config.WallClock = clock.wallTime
-		machine.calls.Health = func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
+		machine.Config.WallClock = clock.wallTime
+		machine.Calls.Health = func(ctx context.Context, _ guestv1.HealthParams) (guestv1.HealthResult, error) {
 			return clock.health(ctx, machine)
 		}
-		machine.calls.SyncClock = clock.apply
+		machine.Calls.SyncClock = clock.apply
 
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 		expect := func(want int32) {
 			synctest.Wait()
 
@@ -463,13 +464,15 @@ func TestWatchLogsClockRefusal(t *testing.T) {
 			call       atomic.Int32
 		)
 
-		machine := newMachine(t)
-		machine.config.WallClock = func() time.Time {
+		machine := supervisortest.New(t)
+		machine.Config.WallClock = func() time.Time {
 			return time.Now().Round(0).Add(time.Duration(wallOffset.Load()))
 		}
 		//nolint:exhaustruct_v5 // no containerd
-		machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 1})
-		machine.calls.SyncClock = func(
+		machine.Calls.Health = supervisortest.Answer[guestv1.HealthParams](
+			guestv1.HealthResult{UptimeMs: 1},
+		)
+		machine.Calls.SyncClock = func(
 			context.Context, guestv1.SyncClockParams,
 		) (guestv1.SyncClockResult, error) {
 			switch call.Add(1) {
@@ -498,7 +501,7 @@ func TestWatchLogsClockRefusal(t *testing.T) {
 			}
 		}
 
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
