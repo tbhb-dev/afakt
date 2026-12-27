@@ -14,7 +14,6 @@ import (
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 const (
@@ -49,7 +48,7 @@ type accepted struct {
 
 // Proxy is the model proxy of one workload.
 type Proxy struct {
-	link     port.ModelLink
+	link     Link
 	hosts    map[string]proxyHost
 	accepted chan accepted
 	ended    chan struct{}
@@ -57,7 +56,7 @@ type Proxy struct {
 
 // New returns a proxy that sends requests for [network.ModelName] over link and answers
 // requests for localTokenHosts itself. It takes connections while [Proxy.Run] runs.
-func New(authority *CA, link port.ModelLink, localTokenHosts ...string) (*Proxy, error) {
+func New(authority *CA, link Link, localTokenHosts ...string) (*Proxy, error) {
 	if slices.Contains(localTokenHosts, network.ModelName) {
 		return nil, errModelName
 	}

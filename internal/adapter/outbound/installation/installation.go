@@ -85,6 +85,12 @@ func (i Installation) Lock(ctx context.Context, notices update.Notices) (update.
 // State returns the folder of what afaktup remembers, which may be missing.
 func (i Installation) State() string { return filepath.Join(i.Root, "state") }
 
+// ReleasesDir returns the folder of the signed list's metadata, which may be missing.
+func (i Installation) ReleasesDir() string { return filepath.Join(i.State(), "releases") }
+
+// TrustDir returns the folder of Sigstore's trusted root, which may be missing.
+func (i Installation) TrustDir() string { return filepath.Join(i.State(), "sigstore") }
+
 // Folder returns the place of version, installed or not.
 func (i Installation) Folder(version string) string {
 	return filepath.Join(i.Root, versions, version)
