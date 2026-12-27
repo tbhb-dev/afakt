@@ -47,6 +47,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# timestamped OPTION...: codesign with a timestamp. It tries again when Apple's
+# timestamp server doesn't answer.
+timestamped() {
+  local wait said code
+  for wait in 5 15 45 ''; do
+    code=0
+    said=$(codesign --timestamp "$@" 2>&1) || code=$?
+    if [[ -n $said ]]; then printf '%s\n' "$said" >&2; fi
+    case $code:$said in
+    0:*) return 0 ;;
+    *'A timestamp was expected but was not found'* | *'timestamp service is not available'*) ;;
+    *) return "$code" ;;
+    esac
+    if [[ -n $wait ]]; then sleep "$wait"; fi
+  done
+  echo "::error::Apple's timestamp server didn't answer" >&2
+  return "$code"
+}
+
 sign() {
   local line password identity name list search=() entitle
   list=$(security list-keychains -d user)
@@ -70,7 +89,7 @@ sign() {
   for name in "${programs[@]}"; do
     entitle=()
     if virtualizes "$name"; then entitle=(--entitlements "$entitlements"); fi
-    codesign --keychain "$keychain" --force --timestamp --options runtime \
+    timestamped --keychain "$keychain" --force --options runtime \
       --identifier "dev.tbhb.$name" ${entitle[@]+"${entitle[@]}"} \
       --sign "${identity:?no Developer ID Application identity}" "$dir/$name/$name-darwin_arm64"
   done
