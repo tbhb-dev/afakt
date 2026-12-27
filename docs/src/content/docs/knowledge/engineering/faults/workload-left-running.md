@@ -20,7 +20,9 @@ x-afakt-relations:
   can-cause: [mac-memory-short.md, mac-disk-full.md]
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local.go
-    names: [Create, find]
+    names: [Create]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [find]
 ---
 
 # Someone leaves a workload running

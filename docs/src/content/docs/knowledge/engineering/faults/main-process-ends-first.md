@@ -24,7 +24,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/app/workload/killed.go
     names: [whyKilled]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/adapter/outbound/vmprovider/local/host.go
     names: [Enter, hasEnded]
   - file: internal/guest/runtime/workload_linux.go
     names: [follow, report]

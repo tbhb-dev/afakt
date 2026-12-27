@@ -8,16 +8,18 @@ package localworkload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-var errUnsupported = errors.New("local workloads require macOS or Linux")
+var errUnsupported = errors.Join(local.Unavailable())
 
 // Workloads reports unsupported operations outside macOS and Linux.
 type Workloads struct {
@@ -91,5 +93,5 @@ func ServerPuller() port.ImagePuller { return nil }
 
 // PullImage reports that local workloads are unavailable.
 func PullImage(context.Context, port.SecretValue, string, string) (string, error) {
-	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: errUnsupported.Error()}
+	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: fmt.Sprint(errUnsupported)}
 }

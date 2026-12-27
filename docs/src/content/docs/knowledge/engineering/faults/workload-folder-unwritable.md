@@ -23,7 +23,9 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local.go
-    names: [prepare, provider, create]
+    names: [prepare, create]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Open]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Launch, start, spawn]
   - file: internal/adapter/outbound/vmprovider/socket.go
