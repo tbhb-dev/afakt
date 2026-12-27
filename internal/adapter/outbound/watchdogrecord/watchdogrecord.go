@@ -5,7 +5,6 @@
 package watchdogrecord
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,8 +25,7 @@ var errEmpty = errors.New("it has no state")
 // Tells the errortype analyzer that syscall.Errno is compared by value.
 var _ error = syscall.Errno(0)
 
-// File is the record in a folder. Between Lock and Unlock, one check has it alone. No
-// method looks at its context: a check whose time is up still has to correct the record.
+// File is the record in a folder. Between Lock and Unlock, one check has it alone.
 type File struct {
 	folder string
 	lock   files.Lock
@@ -38,7 +36,7 @@ func New(folder string) *File { return &File{folder, nil} }
 
 // Lock takes the record for this check. While another check has it, the error is
 // [watchdog.ErrBusy].
-func (f *File) Lock(context.Context) error {
+func (f *File) Lock() error {
 	lock := path(f.folder) + ".lock"
 
 	err := atomicfile.Create(lock)
@@ -61,7 +59,7 @@ func (f *File) Lock(context.Context) error {
 }
 
 // Unlock lets the next check have the record.
-func (f *File) Unlock(context.Context) { _ = f.lock.Unlock() }
+func (f *File) Unlock() { _ = f.lock.Unlock() }
 
 func path(folder string) string { return filepath.Join(folder, "watchdog.json") }
 
@@ -79,7 +77,7 @@ func removeLeftovers(folder string) {
 
 // Load returns the last check's record, or an empty one if there was no check. The error
 // for a damaged one is a [*watchdog.RecordError].
-func (f *File) Load(context.Context) (watchdog.Record, error) {
+func (f *File) Load() (watchdog.Record, error) {
 	var record, none watchdog.Record
 
 	data, err := os.ReadFile(path(f.folder))
@@ -97,7 +95,7 @@ func (f *File) Load(context.Context) (watchdog.Record, error) {
 	}
 
 	if err != nil {
-		return none, &watchdog.RecordError{Reason: err.Error(), Damaged: true, Err: err}
+		return none, &watchdog.RecordError{Reason: err.Error(), Err: err}
 	}
 
 	return record, nil
@@ -105,7 +103,7 @@ func (f *File) Load(context.Context) (watchdog.Record, error) {
 
 // Save replaces the record. If it fails, the earlier one is still there, and the error is a
 // [*watchdog.RecordError].
-func (f *File) Save(_ context.Context, record watchdog.Record) error {
+func (f *File) Save(record watchdog.Record) error {
 	data, _ := json.Marshal(record) //nolint:errchkjson // Only strings, numbers and times.
 
 	err := atomicfile.Replace(path(f.folder), data)
@@ -122,7 +120,5 @@ func (f *File) Save(_ context.Context, record watchdog.Record) error {
 		reason = errno.Error()
 	}
 
-	return &watchdog.RecordError{
-		Reason: reason, Damaged: false, Err: fmt.Errorf("write the record: %w", err),
-	}
+	return &watchdog.RecordError{Reason: reason, Err: fmt.Errorf("write the record: %w", err)}
 }
