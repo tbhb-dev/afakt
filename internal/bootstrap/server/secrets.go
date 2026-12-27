@@ -4,7 +4,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -32,91 +30,6 @@ const (
 	lockCheckInterval = 15 * time.Second
 	signInFolder      = "sign-ins" // Beside the database.
 )
-
-var errSharedFolder = errors.New(
-	"a second server needs its own AFAKT_STORAGE_ASSETS, port, and server.socket",
-)
-
-// memoryLock is the lock of a server without a folder, which no other process shares.
-type memoryLock struct{}
-
-func (memoryLock) Held(context.Context) error { return nil }
-func (memoryLock) Release() error             { return nil }
-
-// lockFolder takes the lock that keeps every other server off the folder with
-// server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
-// file of a server.db that it doesn't have.
-//
-//nolint:ireturn // The lock of a file, or of nothing.
-func lockFolder(
-	ctx context.Context, log *slog.Logger, cfg config.Config,
-) (app.Lock, string, error) {
-	if cfg.Folders.Store == "" {
-		return memoryLock{}, "", nil
-	}
-
-	if !filepath.IsAbs(cfg.Folders.Store) {
-		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
-	}
-
-	err := prepareFolder(ctx, log, "database", cfg.Folders.Store)
-	if err != nil {
-		return nil, "", fmt.Errorf("create workload state: %w", err)
-	}
-
-	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
-	if errors.Is(err, ownership.ErrServerRunning) {
-		return nil, "", fmt.Errorf("%w: %w", err, errSharedFolder)
-	}
-
-	if err != nil {
-		return nil, "", err //nolint:wrapcheck // Callers wrap with server context.
-	}
-
-	return lock, lock.Path(), nil
-}
-
-// takeLocks takes what this server needs to hold.
-func takeLocks(
-	ctx context.Context, log *slog.Logger, cfg config.Config,
-) (app.Hold, func(), error) {
-	folder := func(ctx context.Context) (app.Lock, string, error) {
-		return lockFolder(ctx, log, cfg)
-	}
-
-	var database app.Acquire // The built-in one has the lock of the folder.
-
-	if cfg.PostgresURL != "" {
-		database = func(ctx context.Context) (app.Lock, string, error) {
-			return lockVia(ctx, log, cfg)
-		}
-	}
-
-	return app.Take(ctx, folder, database) //nolint:wrapcheck // Callers wrap with server context.
-}
-
-// lockVia takes the lock over the direct address, or else over the only one. It returns
-// none if that one reaches a pooler.
-//
-//nolint:ireturn // The lock of a session, or none behind a pooler.
-func lockVia(
-	ctx context.Context, log *slog.Logger, cfg config.Config,
-) (app.Lock, string, error) {
-	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
-	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
-
-	if cfg.PostgresDirectURL == "" && errors.Is(err, ownership.ErrPooled) {
-		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
-
-		return nil, "", nil
-	}
-
-	if err != nil {
-		return nil, "", fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
-	}
-
-	return lock, "", nil
-}
 
 // startSecrets wires the database records and audit log into the secrets service
 // and runs Recover before the server serves requests. Store failures are warned

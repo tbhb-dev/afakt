@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "agent.go",
         "attend.go",
+        "boot.go",
         "command.go",
         "exec.go",
         "killed.go",

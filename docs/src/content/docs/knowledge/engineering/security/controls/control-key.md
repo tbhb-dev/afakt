@@ -49,7 +49,7 @@ x-afakt-requirements:
   - id: private-folder
     text: Other accounts can't open the folder that has the key.
     evidence:
-      - test: internal/bootstrap/localworkload/local_test.go#TestPrepare
+      - test: internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorage
         shows: stand-in
 ---
 
@@ -70,7 +70,7 @@ Each workload has a key of 32 random bytes, in a folder that's private to the us
 | The supervisor closes a connection that doesn't send the right key. | `TestControlAuthentication`, `TestKeylessKill` |
 | A command that has the key can use the workload. | `TestControlAuthentication`, `TestLocalControlKey` |
 | The supervisor limits the number of connections that wait without a key, and the time that each one waits. | `TestControlPendingLimit` |
-| Other accounts can't open the folder that has the key. | `TestPrepare` |
+| Other accounts can't open the folder that has the key. | `TestStorage` |
 
 ## Limits
 
@@ -78,4 +78,4 @@ Each workload has a key of 32 random bytes, in a folder that's private to the us
 
 ## Source files
 
-`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlPendingLimit` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it, and `TestPrepare` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) checks the folder. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go) sends none and a wrong one.
+`Accept` and `Authenticate` in [`control.go`](../../../../../../../../internal/adapter/control/control.go). `TestControlAuthentication` and `TestControlPendingLimit` in [`control_test.go`](../../../../../../../../internal/adapter/control/control_test.go) check it, and `TestStorage` in [`boot_internal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/local/boot_internal_test.go) checks the folder. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) uses the right key, and `TestKeylessKill` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go) sends none and a wrong one.

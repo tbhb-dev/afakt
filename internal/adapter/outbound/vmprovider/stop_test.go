@@ -466,7 +466,7 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 
 	var provider Provider
 
-	provider.State, provider.client = filepath.Dir(path), new(AgentClient("alpha"))
+	provider.State, provider.client = filepath.Dir(path), &Client{Remove: true, Worker: "alpha"}
 
 	lock := createExclusiveLock(t, path)
 	if lock == nil {

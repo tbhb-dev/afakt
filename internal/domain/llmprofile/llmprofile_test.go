@@ -195,3 +195,18 @@ func FuzzParseLookup(f *testing.F) {
 		}
 	})
 }
+
+// Only a loaded secret lets an agent start.
+func TestStateReady(t *testing.T) {
+	t.Parallel()
+
+	for state, want := range map[llmprofile.State]bool{
+		llmprofile.StateReady: true, llmprofile.StateNotLoaded: false,
+		llmprofile.StateUnavailable: false, llmprofile.StateNeedsRotation: false,
+		llmprofile.StateSecretDeleted: false, "": false,
+	} {
+		if state.Ready() != want {
+			t.Errorf("%q.Ready() = %t", state, !want)
+		}
+	}
+}

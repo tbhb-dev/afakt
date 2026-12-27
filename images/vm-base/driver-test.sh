@@ -80,5 +80,5 @@ run() {
 }
 
 run internal/adapter/outbound/vz/boottest "$dir/driver_test" TestBootAndShutdown TestAttach \
-  TestWrongCertificate TestClosedSession TestDestroy TestScratchWithData TestFailedVM \
+  TestFourAtOnce TestWrongCertificate TestClosedSession TestDestroy TestScratchWithData TestFailedVM \
   TestBootKey TestStray TestSlowReader TestKilledStarter

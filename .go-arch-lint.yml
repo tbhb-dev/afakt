@@ -119,6 +119,7 @@ components:
   domain_watchdog: {in: internal/domain/watchdog}
   domain_workload: {in: internal/domain/workload}
   app_kb: {in: internal/app/kb}
+  app_launch: {in: internal/app/launch}
   app_llmgateway: {in: internal/app/llmgateway}
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_ownership: {in: internal/app/ownership}
@@ -407,7 +408,7 @@ deps:
   bundle_e2e:
     mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]
-  workload_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config, driver_service_host], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
@@ -425,6 +426,7 @@ deps:
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
+  app_launch: {mayDependOn: [app_launch, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]}
   app_llmgateway:
     mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
                   s_faults, s_httphead, out_secretstoretest]
@@ -460,7 +462,7 @@ deps:
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
     mayDependOn: [in_httpapi, driver_sockets_host, s_idbytes, s_wirecheck, domain_agentrun, domain_llmprofile,
-                  domain_port, domain_secret, domain_typeid, domain_workload, app_secrets, api_server]
+                  domain_port, domain_secret, domain_typeid, domain_workload, app_launch, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
@@ -488,15 +490,15 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, domain_ownership, domain_secret, out_records, out_sqlite, out_storetest, drv_files,
-                  drv_files_host, s_atomicfile, s_idbytes]
+                  drv_files_host, drv_folders_host, s_atomicfile, s_idbytes]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_workload]}
+  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   out_storetest:
     mayDependOn: [app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership, domain_secret,
-                  domain_typeid, domain_workload, out_records, s_idbytes]
+                  domain_typeid, s_idbytes]
     canUse: [rapid]
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
@@ -627,7 +629,7 @@ deps:
     canUse: [oci_registry, xsys, rapid]
   out_vmprovider_local:
     mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_files,
-                  drv_files_host, drv_folders, driver_programs_host]
+                  drv_files_host, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
@@ -786,8 +788,8 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_port, domain_secret,
-                  app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes, in_httpapi,
-                  in_webhook,
+                  app_launch, app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
+                  in_httpapi, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
@@ -811,7 +813,7 @@ deps:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
-                  drv_files, drv_folders, s_program, boot_localworkload, out_vmprovidertest]
+                  drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,

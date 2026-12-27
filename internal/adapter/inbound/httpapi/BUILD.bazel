@@ -23,6 +23,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
+        "//internal/app/launch",
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
@@ -30,7 +31,6 @@ go_library(
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//internal/driver/sockets/host",
-        "//internal/support/idbytes",
         "//internal/support/wirecheck",
     ],
 )
@@ -51,6 +51,7 @@ go_test(
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",
+        "//internal/app/launch",
         "//internal/app/secrets",
         "//internal/domain/agentrun",
         "//internal/domain/llmprofile",

@@ -526,6 +526,42 @@ func TestShellLeave(t *testing.T) {
 	}
 }
 
+// A closed terminal ends the client. Its shell gets no signal and goes on.
+func TestShellLosesTerminal(t *testing.T) {
+	t.Parallel()
+
+	master, slave := openSized(t)
+	guest := shellGuest{
+		Guest: nil,
+		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+			return killedShell{
+				signal: func(sig workload.Signal) error {
+					t.Errorf("the shell got %v", sig)
+
+					return nil
+				},
+				Process: nil, stdin: nil, killable: true,
+				wait: func() (workload.Exit, error) {
+					_ = master.Close()
+
+					<-ctx.Done() // The stream ends, or the shell would wait for its client.
+
+					return workload.Exit{}, io.ErrClosedPipe
+				},
+			}, nil
+		},
+	}
+
+	// The real terminal rules out a synctest bubble.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	_, err := interact(ctx, guest, slave, io.Discard, io.Discard, nil)
+	if !strings.Contains(fmt.Sprint(err), stillRunning) || ctx.Err() != nil {
+		t.Fatalf("error %v, context %v", err, ctx.Err())
+	}
+}
+
 // A shell that has ended by itself keeps its status, also if the keys follow.
 func TestShellLeaveAfterEnd(t *testing.T) {
 	t.Parallel()
