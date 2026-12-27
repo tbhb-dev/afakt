@@ -148,7 +148,7 @@ func decodeValue(encoded string) (port.SecretValue, error) {
 	case len(value) == 0:
 		err = secrets.ErrEmptyValue
 	case len(value) > maxSecretValue:
-		err = port.ErrSecretTooLarge
+		err = secret.ErrSecretTooLarge
 	}
 
 	return port.NewSecretValue(value), err

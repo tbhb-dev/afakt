@@ -92,12 +92,14 @@ func newSlowStore(values *secretstoretest.Fake) slowStore {
 	return slowStore{values, make(chan struct{}), make(chan struct{})}
 }
 
-func (s slowStore) Put(ctx context.Context, key string, value []byte) error {
+func (s slowStore) Put(
+	ctx context.Context, key string, value []byte,
+) (<-chan struct{}, error) {
 	close(s.started)
 
 	select {
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // A fake.
+		return nil, ctx.Err() //nolint:wrapcheck // A fake.
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
@@ -640,7 +642,7 @@ func TestSignInHomes(t *testing.T) {
 			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
 
 			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
-		}, false, "", port.ErrSecretStoreUnavailable},
+		}, false, "", secret.ErrSecretStoreUnavailable},
 		"open parent": {func(store string) error {
 			return open(filepath.Dir(store))
 		}, false, "", secrets.ErrOpenFolder},

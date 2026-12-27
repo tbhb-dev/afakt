@@ -48,7 +48,7 @@ func (memoryLock) Release() error             { return nil }
 // pooler, or that can't name its secrets. Whatever needs the lock is unavailable.
 type noLock struct{ memoryLock }
 
-func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
+func (noLock) Held(context.Context) error { return secret.ErrSecretStoreUnavailable }
 
 // lockFolder takes the lock that keeps every other server off the folder with
 // server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
@@ -224,7 +224,7 @@ func signInHomes(
 			return none, secrets.ErrOpenFolder
 		}
 
-		return none, port.ErrSecretStoreUnavailable
+		return none, secret.ErrSecretStoreUnavailable
 	}
 
 	err = homes.Sweep(ctx)

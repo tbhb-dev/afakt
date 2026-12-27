@@ -227,7 +227,7 @@ func TestCreatorPreconditions(t *testing.T) {
 	val := []byte(madeUpValue)
 
 	assertCreate(t, newCFix(), newReq(nil, false), secrets.ErrEmptyValue, 0)
-	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), port.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), secret.ErrSecretTooLarge, 0)
 	assertCreate(t, newCFix(), newReq(make([]byte, limit), false), nil, 1)
 
 	fix := newCFix()
@@ -252,8 +252,8 @@ func TestCreatorPreconditions(t *testing.T) {
 	assertCreate(t, fix, newReq(val, false), errDown, 0)
 
 	fix = newCFix()
-	fix.prov.onCheck = func() { fix.values.Fail(port.ErrSecretStoreLocked) }
-	assertCreate(t, fix, newReq(val, false), port.ErrSecretStoreLocked, 0)
+	fix.prov.onCheck = func() { fix.values.Fail(secret.ErrSecretStoreLocked) }
+	assertCreate(t, fix, newReq(val, false), secret.ErrSecretStoreLocked, 0)
 
 	fix = newCFix()
 	old := newReq(val, false).Record
@@ -343,18 +343,18 @@ func TestCreatorPrepareStops(t *testing.T) {
 func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 	t.Helper()
 
-	fix.values.Fail(port.ErrSecretStoreLocked)
+	fix.values.Fail(secret.ErrSecretStoreLocked)
 
 	_, err := fix.cr.Prepare(t.Context(), rec, true)
 	if !errors.Is(err, secrets.ErrPostgres) {
 		t.Fatalf("refusal over locked = %v, want %v", err, secrets.ErrPostgres)
 	}
 
-	fix.values.Fail(port.ErrNoSecretStore)
+	fix.values.Fail(secret.ErrNoSecretStore)
 
 	_, err = fix.cr.Prepare(t.Context(), rec, true)
-	if !errors.Is(err, port.ErrNoSecretStore) {
-		t.Fatalf("no store over refusal = %v, want %v", err, port.ErrNoSecretStore)
+	if !errors.Is(err, secret.ErrNoSecretStore) {
+		t.Fatalf("no store over refusal = %v, want %v", err, secret.ErrNoSecretStore)
 	}
 
 	fix.values.Fail(nil)
@@ -394,13 +394,15 @@ type blockingValues struct {
 	started, release chan struct{}
 }
 
-func (b *blockingValues) Put(ctx context.Context, key string, value []byte) error {
+func (b *blockingValues) Put(
+	ctx context.Context, key string, value []byte,
+) (<-chan struct{}, error) {
 	close(b.started)
 	<-b.release
 
 	err := ctx.Err()
 	if err != nil {
-		return fmt.Errorf("put cancelled: %w", err)
+		return nil, fmt.Errorf("put cancelled: %w", err)
 	}
 
 	return b.ValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.

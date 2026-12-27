@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 func TestFake(t *testing.T) {
@@ -20,7 +20,7 @@ func TestFake(t *testing.T) {
 		secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
 			return secretstoretest.Fixture{
 				Store:  fake,
-				Lock:   func(*testing.T) { fake.Fail(port.ErrSecretStoreLocked) },
+				Lock:   func(*testing.T) { fake.Fail(secret.ErrSecretStoreLocked) },
 				Unlock: func(*testing.T) { fake.Fail(nil) },
 			}
 		})

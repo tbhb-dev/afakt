@@ -24,15 +24,18 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// Reasons why a server can create no secrets. Each wraps port.ErrSecretStoreUnavailable.
+// Reasons why a server can create no secrets. Each wraps secret.ErrSecretStoreUnavailable.
 var (
 	// ErrPostgres means that the server uses PostgreSQL.
-	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", port.ErrSecretStoreUnavailable)
+	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 	// ErrMemoryDatabase means that the server's database is only in memory.
-	ErrMemoryDatabase = fmt.Errorf("%w: the database is in memory", port.ErrSecretStoreUnavailable)
+	ErrMemoryDatabase = fmt.Errorf(
+		"%w: the database is in memory",
+		secret.ErrSecretStoreUnavailable,
+	)
 	// ErrOpenFolder means that another user can change the data folder or one above it.
 	ErrOpenFolder = fmt.Errorf(
-		"%w: another user can change the folder", port.ErrSecretStoreUnavailable,
+		"%w: another user can change the folder", secret.ErrSecretStoreUnavailable,
 	)
 )
 
@@ -121,7 +124,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	case size == 0:
 		return secret.Secret{}, ErrEmptyValue
 	case size > maxSecretBytes:
-		return secret.Secret{}, port.ErrSecretTooLarge
+		return secret.Secret{}, secret.ErrSecretTooLarge
 	case stopping:
 		return secret.Secret{}, errCancelled()
 	}
@@ -250,14 +253,14 @@ func (c *Creator) target(ctx context.Context, rec secret.Secret) (Provider, erro
 	case !ok || prov == nil:
 		return nil, ErrTypeUnavailable
 	case c.homes == nil:
-		return nil, port.ErrSecretStoreUnavailable
+		return nil, secret.ErrSecretStoreUnavailable
 	default:
 		return prov, nil
 	}
 }
 
 func passesRefusal(err error) bool {
-	return errors.Is(err, port.ErrNoSecretStore) ||
+	return errors.Is(err, secret.ErrNoSecretStore) ||
 		errors.Is(err, ErrUnknownType) ||
 		errors.Is(err, secret.ErrInvalidName) ||
 		errors.Is(err, context.Canceled) ||

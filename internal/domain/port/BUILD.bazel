@@ -12,8 +12,6 @@ go_library(
         "doc.go",
         "images.go",
         "secretprovider.go",
-        "secrets.go",
-        "secretstore.go",
         "serverlock.go",
         "vmprovider.go",
     ],
@@ -27,7 +25,6 @@ go_test(
     srcs = [
         "images_test.go",
         "secretprovider_test.go",
-        "secretstore_test.go",
     ],
     visibility = [
         "//:__pkg__",

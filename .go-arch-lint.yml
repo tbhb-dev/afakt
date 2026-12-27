@@ -422,11 +422,11 @@ deps:
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
-    mayDependOn: [domain_llm, domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
-                  app_secrets, s_httphead, out_secretstoretest]
+    mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
+                  s_httphead, out_secretstoretest]
     canUse: [rapid]
   app_llmprofiles:
-    mayDependOn: [domain_llmprofile, domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego,
+    mayDependOn: [domain_llmprofile, domain_ownership, domain_secret, app_secrets, s_idbytes, s_safego,
                   out_secretstoretest]
     canUse: [rapid]
   app_secrets:
@@ -487,7 +487,7 @@ deps:
   out_postgres:
     mayDependOn: [domain_ownership, domain_port, out_records, out_postgres, out_storetest]
     canUse: [pgx]
-  out_records: {mayDependOn: [domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload]}
+  out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_workload]}
   out_storetest:
     mayDependOn: [app_llmprofiles, app_secrets, domain_llmprofile, domain_ownership, domain_port, domain_secret,
                   domain_typeid, domain_workload, out_records, s_idbytes]
@@ -500,9 +500,9 @@ deps:
                   out_gitbundle, s_capture]
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
-  out_secretstoretest: {mayDependOn: [app_secrets, domain_port, out_secretstoretest]}
+  out_secretstoretest: {mayDependOn: [app_secrets, domain_secret, out_secretstoretest]}
   out_secretstore:
-    mayDependOn: [app_secrets, domain_port, driver_secret, out_secretstore, out_secretstoretest, s_safego]
+    mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
     mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]

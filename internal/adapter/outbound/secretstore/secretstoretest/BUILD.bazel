@@ -18,7 +18,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )
 
@@ -28,6 +28,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":secretstoretest",
-        "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )

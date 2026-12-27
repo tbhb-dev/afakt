@@ -5,7 +5,6 @@ package llmgateway_test
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -18,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -100,11 +98,13 @@ func codexBacking(t *testing.T, authFile string) *backing {
 	back := newBacking(t)
 	back.kind = secret.CodexLogin
 
-	key := port.SecretKey("d1", secretID, 1)
+	key := secret.Key("d1", secretID, 1)
 
-	err := errors.Join(back.Delete(t.Context(), key), back.Put(t.Context(), key, []byte(authFile)))
-	if err != nil {
-		t.Fatal(err)
+	gone := back.Delete(t.Context(), key)
+
+	_, err := back.Put(t.Context(), key, []byte(authFile))
+	if gone != nil || err != nil {
+		t.Fatal(gone, err)
 	}
 
 	return back

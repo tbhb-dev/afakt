@@ -11,7 +11,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -70,7 +69,7 @@ func (s *Service) load(
 		})
 
 	switch {
-	case errors.Is(err, port.ErrSecretNotFound):
+	case errors.Is(err, secret.ErrSecretNotFound):
 		err = fmt.Errorf("%w: %w", llmprofile.ErrSecretMissing, err)
 	case errors.Is(err, secret.ErrNotFound), errors.Is(err, secrets.ErrUnusable):
 		// The secret changed after the first read, and the profile says how.
