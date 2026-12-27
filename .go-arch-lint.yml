@@ -592,7 +592,9 @@ deps:
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm]}
-  out_llmlink: {mayDependOn: [out_llmlink, domain_llm], canUse: [rapid]}  # Only tests can use rapid.
+  out_llmlink:
+    mayDependOn: [out_llmlink, domain_llm, drv_files, drv_files_host, s_faults]
+    canUse: [rapid]  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
@@ -788,7 +790,7 @@ deps:
                   out_watchdogrecord]
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
-                  drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_releasebundle,
+                  drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, s_faults, drv_files,
                   s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.

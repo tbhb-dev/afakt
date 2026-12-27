@@ -5,6 +5,7 @@ package terminaltool_test
 
 import (
 	"errors"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -91,5 +92,33 @@ func checkReads(t *testing.T, console app.Console, master *os.File) {
 	count, err = console.Read(t.Context(), buf)
 	if string(buf[:count]) != "\x03" || err != nil {
 		t.Errorf("read %q, %v", buf[:count], err)
+	}
+}
+
+// Only a person at a terminal sees progress. For a script, it's a nil writer, and not
+// a writer that holds a nil file.
+//
+//nolint:paralleltest // It replaces the standard error of the process.
+func TestProgress(t *testing.T) {
+	_, terminal := openSized(t)
+
+	reader, pipe, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stderr := os.Stderr
+
+	t.Cleanup(func() { os.Stderr = stderr; _, _ = reader.Close(), pipe.Close() })
+
+	os.Stderr = terminal
+	if terminaltool.Progress() != io.Writer(terminal) {
+		t.Error("a person at a terminal sees no progress")
+	}
+
+	os.Stderr = pipe
+
+	if terminaltool.Progress() != nil {
+		t.Error("a script gets progress")
 	}
 }

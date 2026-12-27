@@ -14,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,11 +23,11 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/term"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
@@ -39,7 +38,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -51,14 +49,7 @@ const (
 	imageAccount  = "tbhb-agent" // Whose token reads the private image.
 )
 
-var (
-	errBooting     = errors.New("still booting: wait for it to start, then run the command again")
-	errModelSocket = errors.New(
-		"the server's socket for model requests is missing, or not private to you. " +
-			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
-			"If that doesn't help, the server's log has the reason",
-	)
-)
+var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct {
@@ -101,49 +92,9 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
 	local.Cache, local.Sockets, local.Link = paths.Cache, paths.Runtime, paths.Link
-
-	// Only a person at a terminal sees progress: scripts see nothing new.
-	if term.IsTerminal(int(os.Stderr.Fd())) {
-		local.Progress = os.Stderr
-	}
+	local.Progress = terminaltool.Progress()
 
 	return local, nil
-}
-
-// checkLink refuses a link.sock that no server can have, before anything boots. The
-// supervisor could only log it.
-//
-//nolint:forbidigo // A probe with a limit of 1 second, for a running server.
-func checkLink(ctx context.Context, path string) error {
-	err := config.CheckModelSocket(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = host.New().CheckOwnedDir(filepath.Dir(path))
-	if err != nil {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	owner, err := files.SocketOwner(path, host.Owner)
-	if err != nil || owner != os.Geteuid() {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	dialer := net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // Defaults fit a probe.
-
-	conn, err := dialer.DialContext(ctx, "unix", path)
-	if err == nil {
-		_ = conn.Close()
-
-		return nil
-	}
-
-	if errors.Is(err, syscall.ECONNREFUSED) {
-		return faults.Wrap(faults.ModelSocketMissing, "", errModelSocket)
-	}
-
-	return nil
 }
 
 // WaitWorker waits for the last supervisor of this named worker.
@@ -288,9 +239,9 @@ func create(ctx context.Context, opts workload.LocalOptions, command []string,
 	}
 
 	if opts.LLMProfile != "" {
-		err = checkLink(ctx, local.Link)
+		err = llmlink.Probe{Validate: config.CheckModelSocket}.Check(ctx, local.Link)
 		if err != nil {
-			return "", err
+			return "", errors.Join(err)
 		}
 
 		local.Profile = opts.LLMProfile
