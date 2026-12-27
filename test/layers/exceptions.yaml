@@ -9,13 +9,13 @@
     internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist, has the method entrance.Enter,
-      has the method entrance.Exited, has the method Workloads.View, has the method Workloads.List,
-      has the method Workloads.Exec, has the method Workloads.Shell, uses os.File, has the method Workloads.Delete,
-      has the method Workloads.createWithRepository, is one file too many, has the method repositoryTarget.Launch,
-      has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
-      uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
+      uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist, has the method Workloads.View,
+      has the method Workloads.List, has the method Workloads.Exec, has the method Workloads.Shell, uses os.File,
+      has the method Workloads.Delete, has the method Workloads.createWithRepository, is one file too many,
+      has the method repositoryTarget.Launch, has the method imagePull.pull, has the method imagePull.fetch,
+      uses os.MkdirTemp, uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError,
+      uses oras.land/oras-go/v2/errdef.ErrNotFound, uses internal/support/faults.ErrSilent, uses syscall.ENOSPC,
+      uses os.LookupEnv]
     internal/bootstrap/localworkload/local_other.go: [
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
       has the method Workloads.Exec, is one file too many, has the method Workloads.List,

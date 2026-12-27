@@ -113,7 +113,7 @@ func TestFolders(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", file)
 
 	err := os.WriteFile(file, nil, 0o600)
-	local, load := provider(t.Context())
+	local, load := newHost().Open(t.Context())
 	paths := []string{local.Assets, local.State, local.Logs, local.Cache, local.Sockets}
 
 	if errors.Join(err, load, local.CheckControlPath()) != nil ||
@@ -125,7 +125,7 @@ func TestFolders(t *testing.T) {
 	t.Setenv("TMPDIR", "/ignored")
 
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
-	alt, load := provider(t.Context())
+	alt, load := newHost().Open(t.Context())
 
 	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets ||
 		alt.Cache != local.Cache {
@@ -136,7 +136,7 @@ func TestFolders(t *testing.T) {
 func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
-	local, err := provider(t.Context())
+	local, err := newHost().Open(t.Context())
 	// No supervisor is beside this test, so create fails before it makes a folder.
 	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil)
 	if err != nil || missing == nil || local.State != "/assets/local" {
@@ -146,7 +146,7 @@ func TestAssetsOverride(t *testing.T) {
 	for _, home := range []string{"", "relative"} {
 		t.Setenv("HOME", home)
 
-		_, err = provider(t.Context())
+		_, err = newHost().Open(t.Context())
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
 			t.Fatal(home, err)
 		}
@@ -157,7 +157,7 @@ func TestAssetsOverride(t *testing.T) {
 func checkOwnAssets(t *testing.T) {
 	t.Helper()
 
-	own, load := provider(t.Context())
+	own, load := newHost().Open(t.Context())
 	//nolint:gosec // The folder starts open to others.
 	open := errors.Join(os.MkdirAll(own.Cache, 0o700), os.Chmod(own.Cache, 0o755))
 	made := prepare(own)
@@ -191,15 +191,6 @@ func TestPrepare(t *testing.T) {
 	if errors.Join(err, statErr, stateErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
 		state == nil || state.Mode().Perm() != 0o700 || !errors.Is(deep, os.ErrInvalid) {
 		t.Fatal(info, state, err, statErr, stateErr, deep)
-	}
-}
-
-func TestUnknownWorkload(t *testing.T) {
-	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
-
-	err := (Workloads{}).Delete(t.Context(), "missing")
-	if err == nil || !strings.Contains(err.Error(), `no such local workload "missing"`) {
-		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -345,7 +336,7 @@ func TestRunMainNotStarted(t *testing.T) {
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
-	local, err := provider(t.Context())
+	local, err := newHost().Open(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +386,7 @@ func TestLostWorkload(t *testing.T) {
 func checkExited(t *testing.T, workloadID string, want int) {
 	t.Helper()
 
-	status, ended, err := entrance{limit: 0}.Exited(t.Context(), workloadID)
+	status, ended, err := newHost().Exited(t.Context(), workloadID)
 	if status != want || !ended || err != nil {
 		t.Fatal(status, ended, err)
 	}
@@ -422,7 +413,7 @@ func TestHeldLock(t *testing.T) {
 				_, err := workloads.Exec(
 					t.Context(), "held", []string{"ls"}, nil, io.Discard, io.Discard,
 				)
-				if !errors.Is(err, errBooting) {
+				if err == nil || !strings.Contains(err.Error(), `"held" is still booting: wait`) {
 					t.Fatalf("exec: %v", err)
 				}
 			}
@@ -443,7 +434,7 @@ func TestHeldLock(t *testing.T) {
 func heldFolder(t *testing.T, mode int) (string, func()) {
 	t.Helper()
 
-	local, err := provider(t.Context())
+	local, err := newHost().Open(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,8 +520,8 @@ func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) 
 	}
 }
 
-// exec and shell give up on a workload that takes their question and doesn't
-// answer. They leave it running, and a delete still ends it.
+// A command gives up on a workload that takes its question and doesn't answer. It
+// leaves the workload running, and a delete still ends it.
 func TestSilentWorkload(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", shortFolder(t))
 
@@ -539,13 +530,8 @@ func TestSilentWorkload(t *testing.T) {
 
 	go ignore(t, listener, asked, end)
 
-	silent := Workloads{answerWait: 100 * time.Millisecond}
-	args := []string{"ls"}
-
-	_, execErr := silent.Exec(t.Context(), "held", args, nil, io.Discard, io.Discard)
-	_, shellErr := silent.Shell(t.Context(), "held", "", nil, io.Discard, io.Discard)
-
-	for _, err := range []error{execErr, shellErr} {
+	for range 2 {
+		_, err := newHost().Enter(t.Context(), "held", 100*time.Millisecond)
 		if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) {
 			t.Fatal(err)
 		}
@@ -564,9 +550,9 @@ func TestSilentWorkload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	found, err := silent.List(t.Context())
+	found, err := Workloads{}.List(t.Context())
 
-	err = errors.Join(err, silent.Delete(t.Context(), "held"))
+	err = errors.Join(err, Workloads{}.Delete(t.Context(), "held"))
 	if err != nil || string(operations) != "RRR" || len(found) != 1 ||
 		found[0].State != workload.LocalRunning {
 		t.Fatalf("operations %q left %+v: %v", operations, found, err)
@@ -799,7 +785,7 @@ func TestPullImageFailure(t *testing.T) {
 		"damaged":   {check: vmimage.ErrMismatch, want: damaged},
 		"disk full": {check: full, want: pull + "the disk is full"},
 		"no cache":  {check: locked, want: pull + "the cache can't be used"},
-		"unknown":   {check: errBooting, want: other},
+		"unknown":   {check: net.ErrClosed, want: other},
 	} {
 		cache := t.TempDir()
 
