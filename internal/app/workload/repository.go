@@ -89,7 +89,10 @@ func sendRepository(
 	case !input.failed:
 		// Deleting the workload can fail, so end the shell too. Without the end of its
 		// input, it can't take a part for the whole.
-		_ = proc.Signal(workload.Kill)
+		select {
+		case <-async(func() (struct{}, error) { return struct{}{}, proc.Signal(workload.Kill) }):
+		case <-ctx.Done(): // The signal has only the rest of the copy's time.
+		}
 
 		cancel()
 

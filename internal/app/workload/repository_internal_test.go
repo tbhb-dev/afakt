@@ -44,6 +44,7 @@ type copyTestProcess struct {
 
 	done   <-chan struct{}
 	blocks bool
+	delay  time.Duration // How long a signal takes.
 	closed atomic.Bool
 	killed atomic.Bool // While its stream was still open.
 }
@@ -74,6 +75,8 @@ func (p *copyTestProcess) Signal(sig workload.Signal) error {
 		p.killed.Store(sig == workload.Kill)
 	}
 
+	time.Sleep(p.delay)
+
 	return workload.ErrUnsupported
 }
 
@@ -83,10 +86,19 @@ func (p *copyTestProcess) Wait() (workload.Exit, error) {
 	return workload.Exit{}, context.Canceled
 }
 
+// lateReader is a bundle that can't be read after this time.
+type lateReader time.Duration
+
+func (r lateReader) Read([]byte) (int, error) {
+	time.Sleep(time.Duration(r))
+
+	return 0, io.ErrUnexpectedEOF
+}
+
 func TestSendRepositoryLimit(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"start", "input", "wait", stepCancel, badBundle} {
+	for _, mode := range []string{"start", "input", "wait", stepCancel, badBundle, "late"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { checkCopyLimit(t, mode) })
@@ -131,6 +143,9 @@ func checkCopyLimit(t *testing.T, mode string) {
 	case badBundle:
 		input = io.MultiReader(input, iotest.ErrReader(io.ErrUnexpectedEOF))
 		wantErr, wantTime = io.ErrUnexpectedEOF, 0
+	case "late":
+		proc.delay = time.Second
+		input, wantErr = lateReader(repositoryLimit-time.Millisecond), io.ErrUnexpectedEOF
 	}
 
 	start := time.Now()
@@ -138,8 +153,11 @@ func checkCopyLimit(t *testing.T, mode string) {
 	elapsed := time.Since(start)
 	closed, killed := proc.closed.Load(), proc.killed.Load()
 
+	time.Sleep(proc.delay) // The copy doesn't wait for a slow signal, but the test has to.
+
 	// Only a whole bundle ends the shell's input, and only an unreadable one its life.
-	if !errors.Is(err, wantErr) || elapsed != wantTime || killed != (mode == badBundle) ||
+	if !errors.Is(err, wantErr) || elapsed != wantTime ||
+		killed != errors.Is(wantErr, io.ErrUnexpectedEOF) ||
 		closed != (mode == "wait" || mode == stepCancel) {
 		t.Fatalf("copy returned %v after %s, ended the input: %t, killed the shell: %t",
 			err, elapsed, closed, killed)
