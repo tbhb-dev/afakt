@@ -26,22 +26,28 @@ import (
 
 var errBusy = errors.New("too many connections")
 
-// answer is a Dialer that connects unless it returns an error.
-type answer func(name string, port uint16) error
+// peers is a Dialer with the connections of the function. An error comes with a nil of
+// the connection's own type.
+type peers func(name string, port uint16) (*net.TCPConn, error)
 
-// Dial returns a plain connection, or nil with the answer's error.
-//
 //nolint:ireturn // It has to be a Dialer for the tests.
-func (a answer) Dial(_ context.Context, name string, port uint16) (Conn, error) {
-	err := a(name, port)
-	if err != nil {
-		return nil, err
-	}
-
-	return new(net.TCPConn), nil
+func (p peers) Dial(_ context.Context, name string, port uint16) (Conn, error) {
+	return p(name, port)
 }
 
-func always(err error) answer { return func(string, uint16) error { return err } }
+// answer connects unless ask returns an error.
+func answer(ask func(name string, port uint16) error) peers {
+	return func(name string, port uint16) (*net.TCPConn, error) {
+		err := ask(name, port)
+		if err != nil {
+			return nil, err
+		}
+
+		return new(net.TCPConn), nil
+	}
+}
+
+func always(err error) peers { return answer(func(string, uint16) error { return err }) }
 
 // logged returns a logger, and what it writes.
 func logged() (*slog.Logger, *bytes.Buffer) {
@@ -145,23 +151,6 @@ func wantDialTarget(name string, port uint16, agy, public bool, busy error) (boo
 	}
 }
 
-// onePeer is a Dialer that connects to one target only. Its errors come with a nil of
-// the connection's own type.
-type onePeer struct {
-	name string
-	port uint16
-	peer *net.TCPConn
-}
-
-//nolint:ireturn // It has to be a Dialer for the tests.
-func (o onePeer) Dial(_ context.Context, name string, port uint16) (Conn, error) {
-	if name == o.name && port == o.port {
-		return o.peer, nil
-	}
-
-	return (*net.TCPConn)(nil), net.ErrClosed
-}
-
 // With and without a model, the dialer passes on the very connection to a public
 // target, and a plain nil with each error.
 func TestDialPublic(t *testing.T) {
@@ -169,10 +158,16 @@ func TestDialPublic(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		log, _ := logged()
-		outside := onePeer{
-			name: "public.example", port: rapid.Uint16Range(1, 65535).Draw(run, "port"),
-			peer: new(net.TCPConn),
-		}
+		const public = "public.example"
+
+		port, peer := rapid.Uint16Range(1, 65535).Draw(run, "port"), new(net.TCPConn)
+		outside := peers(func(name string, asked uint16) (*net.TCPConn, error) {
+			if name == public && asked == port {
+				return peer, nil
+			}
+
+			return nil, net.ErrClosed
+		})
 		refusal := net.ErrClosed
 
 		var dialer Dialer = NewPublicDialer(log, outside)
@@ -181,12 +176,12 @@ func TestDialPublic(t *testing.T) {
 			dialer, refusal = NewModelDialer(log, always(nil), dialer), errRefused
 		}
 
-		wantConn := map[string]Conn{outside.name: outside.peer}
+		wantConn := map[string]Conn{public: peer}
 		wantErr := map[string]error{"missing.example": refusal}
 
-		for _, name := range rapid.Permutation([]string{outside.name, "missing.example"}).
+		for _, name := range rapid.Permutation([]string{public, "missing.example"}).
 			Draw(run, "dial order") {
-			conn, err := dialer.Dial(t.Context(), name, outside.port)
+			conn, err := dialer.Dial(t.Context(), name, port)
 			if conn != wantConn[name] || !errors.Is(err, wantErr[name]) {
 				run.Fatalf("dial %s: %v, %v", name, conn, err)
 			}
