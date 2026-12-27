@@ -165,7 +165,7 @@ needs() {
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
-        'internal/adapter/outbound/llmlink/*' \
+        'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' ||
       rules_build || mac_driver || mac_code || mac_signing
@@ -183,6 +183,7 @@ needs() {
         //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
         //internal/adapter/outbound/vendortool:vendortool_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
+        //internal/adapter/outbound/vmprovider/local:local_test +
         //internal/adapter/outbound/terminaltool:terminaltool_test +
         //internal/app/workload:workload_test +
         //internal/adapter/outbound/installation:installation_test +

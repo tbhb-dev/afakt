@@ -38,7 +38,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
-      - test: internal/bootstrap/localworkload/local_test.go#TestLostWorkload
+      - test: internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload
         shows: stand-in
       - test: internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard
         shows: stand-in
@@ -77,4 +77,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.
+`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in [`host_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/local/host_test.go) deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.

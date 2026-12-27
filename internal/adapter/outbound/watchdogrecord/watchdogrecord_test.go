@@ -4,7 +4,6 @@
 package watchdogrecord_test
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,20 +21,17 @@ import (
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
-// The time of the check is up. The record has to work all the same.
+// What one check saves, the next one has. Between Lock and Unlock, no other check has it.
 func TestRecord(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-
 	folder := t.TempDir()
 	record, other := watchdogrecord.New(folder), watchdogrecord.New(folder)
-	locked, busy := record.Lock(ctx), other.Lock(ctx)
+	locked, busy := record.Lock(), other.Lock()
 
 	var none watchdog.Record
 
-	first, err := record.Load(ctx)
+	first, err := record.Load()
 	if locked != nil || !errors.Is(busy, watchdog.ErrBusy) || err != nil ||
 		first != none {
 		t.Fatalf("without a check: %+v, %v, %v, and a second one: %v", first, locked, err, busy)
@@ -47,17 +43,17 @@ func TestRecord(t *testing.T) {
 		CheckedAt: now, AnsweredAt: now.Add(-time.Minute), RestartedAt: now.Add(-time.Hour),
 	}
 
-	err = record.Save(ctx, want)
+	err = record.Save(want)
 
-	record.Unlock(ctx)
+	record.Unlock()
 
-	err = errors.Join(err, other.Lock(ctx))
+	err = errors.Join(err, other.Lock())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Unlock(ctx)
+	defer other.Unlock()
 
-	got, err := other.Load(ctx)
+	got, err := other.Load()
 	if err != nil || got != want {
 		t.Errorf("the next check has %+v, want %+v: %v", got, want, err)
 	}
@@ -78,10 +74,10 @@ func TestDamaged(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got, err := watchdogrecord.New(folder).Load(t.Context())
+		got, err := watchdogrecord.New(folder).Load()
 
 		failure, ok := errors.AsType[*watchdog.RecordError](err)
-		if !ok || !failure.Damaged || failure.Reason != reason || got != none {
+		if !ok || failure.Reason != reason || got != none {
 			t.Errorf("the record %s: %+v, %+v", text, got, err)
 		}
 	}
@@ -102,19 +98,19 @@ func TestFailures(t *testing.T) {
 
 	record := watchdogrecord.New(folder)
 
-	_, unread := record.Load(t.Context())
+	_, unread := record.Load()
 	if _, ok := errors.AsType[*watchdog.RecordError](unread); unread == nil || ok {
 		t.Errorf("a record that nobody can read: %v", unread)
 	}
 
 	failure, ok := errors.AsType[*watchdog.RecordError](
-		record.Save(t.Context(), none),
+		record.Save(none),
 	)
-	if !ok || failure.Damaged || failure.Reason == "" || strings.Contains(failure.Reason, folder) {
+	if !ok || failure.Reason == "" || strings.Contains(failure.Reason, folder) {
 		t.Errorf("a record that nobody can replace: %+v", failure)
 	}
 
-	err = watchdogrecord.New(filepath.Join(folder, "missing")).Lock(t.Context())
+	err = watchdogrecord.New(filepath.Join(folder, "missing")).Lock()
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("without the folder: %v", err)
 	}
@@ -142,29 +138,29 @@ func TestUnwritableFolder(t *testing.T) {
 
 	first.State, next.State = watchdog.Answers, watchdog.Silent
 
-	err := errors.Join(record.Lock(t.Context()), record.Save(t.Context(), first))
+	err := errors.Join(record.Lock(), record.Save(first))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	record.Unlock(t.Context())
+	record.Unlock()
 	readOnly(t, folder)
 
-	err = record.Lock(t.Context())
+	err = record.Lock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer record.Unlock(t.Context())
+	defer record.Unlock()
 
-	err = record.Save(t.Context(), next)
+	err = record.Save(next)
 
 	failure, ok := errors.AsType[*watchdog.RecordError](err)
-	if !ok || failure.Damaged || failure.Reason != syscall.EACCES.Error() ||
+	if !ok || failure.Reason != syscall.EACCES.Error() ||
 		!errors.Is(err, os.ErrPermission) {
 		t.Errorf("a folder that nobody can write to: %+v", err)
 	}
 
-	kept, err := record.Load(t.Context())
+	kept, err := record.Load()
 	if left := leftovers(folder); err != nil || kept != first || len(left) > 0 {
 		t.Errorf("the record is %+v, want %+v: %v, and left %q", kept, first, err, left)
 	}
@@ -196,8 +192,8 @@ func TestExactlyOneHourLeftover(t *testing.T) {
 		}
 
 		record := watchdogrecord.New(folder)
-		busy, kept := record.Lock(t.Context()), leftovers(folder)
-		err = errors.Join(lock.Unlock(), record.Lock(t.Context()))
+		busy, kept := record.Lock(), leftovers(folder)
+		err = errors.Join(lock.Unlock(), record.Lock())
 
 		if !errors.Is(busy, watchdog.ErrBusy) || !slices.Equal(kept, []string{old, young}) {
 			t.Errorf("while another check runs: %v, left %q", busy, kept)
@@ -207,7 +203,7 @@ func TestExactlyOneHourLeftover(t *testing.T) {
 			t.Errorf("%v, left %q", err, left)
 		}
 
-		record.Unlock(t.Context())
+		record.Unlock()
 	})
 }
 

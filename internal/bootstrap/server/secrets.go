@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
@@ -21,10 +20,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -44,88 +43,79 @@ type memoryLock struct{}
 func (memoryLock) Held(context.Context) error { return nil }
 func (memoryLock) Release() error             { return nil }
 
-// noLock stands for the lock of a server that reaches PostgreSQL only through a
-// pooler, or that can't name its secrets. Whatever needs the lock is unavailable.
-type noLock struct{ memoryLock }
-
-func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
-
 // lockFolder takes the lock that keeps every other server off the folder with
 // server.db, link.sock, and sign-ins. A server with PostgreSQL takes it too, on the lock
 // file of a server.db that it doesn't have.
 //
 //nolint:ireturn // The lock of a file, or of nothing.
-func lockFolder(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
+func lockFolder(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (app.Lock, string, error) {
 	if cfg.Folders.Store == "" {
-		return memoryLock{}, nil
+		return memoryLock{}, "", nil
 	}
 
 	if !filepath.IsAbs(cfg.Folders.Store) {
-		return nil, fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
+		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 	}
 
 	err := prepareFolder(ctx, log, "database", cfg.Folders.Store)
 	if err != nil {
-		return nil, fmt.Errorf("create workload state: %w", err)
+		return nil, "", fmt.Errorf("create workload state: %w", err)
 	}
 
 	lock, err := sqlite.LockServer(filepath.Join(cfg.Folders.Store, databaseFile))
 	if errors.Is(err, ownership.ErrServerRunning) {
-		return nil, fmt.Errorf("%w: %w", err, errSharedFolder)
+		return nil, "", fmt.Errorf("%w: %w", err, errSharedFolder)
 	}
 
 	if err != nil {
-		return nil, err //nolint:wrapcheck // Callers wrap with server context.
+		return nil, "", err //nolint:wrapcheck // Callers wrap with server context.
 	}
 
-	return lock, nil
+	return lock, lock.Path(), nil
 }
 
-// takeLocks takes the lock of the folder, and then the one of the database in PostgreSQL,
-// so that a refused server reaches no database. The built-in database is in the folder and
-// has the same lock. It returns the lock of the database, and what releases both.
-//
-//nolint:ireturn // As lockFolder, or no lock.
+// takeLocks takes what this server needs to hold.
 func takeLocks(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
-) (port.ServerLock, func(), error) {
-	folder, err := lockFolder(ctx, log, cfg)
-	if err != nil {
-		return nil, func() {}, err
+) (app.Hold, func(), error) {
+	folder := func(ctx context.Context) (app.Lock, string, error) {
+		return lockFolder(ctx, log, cfg)
 	}
 
-	if cfg.PostgresURL == "" {
-		return folder, func() { _ = folder.Release() }, nil
+	var database app.Acquire // The built-in one has the lock of the folder.
+
+	if cfg.PostgresURL != "" {
+		database = func(ctx context.Context) (app.Lock, string, error) {
+			return lockVia(ctx, log, cfg)
+		}
 	}
 
-	database, err := lockVia(ctx, log, cfg)
-	if err != nil {
-		_ = folder.Release()
-
-		return nil, func() {}, err
-	}
-
-	return database, func() { _, _ = database.Release(), folder.Release() }, nil
+	return app.Take(ctx, folder, database) //nolint:wrapcheck // Callers wrap with server context.
 }
 
-// lockVia takes the lock over the direct address, or else over the only one.
+// lockVia takes the lock over the direct address, or else over the only one. It returns
+// none if that one reaches a pooler.
 //
-//nolint:ireturn // As takeLocks.
-func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
+//nolint:ireturn // The lock of a session, or none behind a pooler.
+func lockVia(
+	ctx context.Context, log *slog.Logger, cfg config.Config,
+) (app.Lock, string, error) {
 	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
 	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
 
 	if cfg.PostgresDirectURL == "" && errors.Is(err, ownership.ErrPooled) {
 		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
 
-		return noLock{memoryLock{}}, nil
+		return nil, "", nil
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+		return nil, "", fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
 	}
 
-	return lock, nil
+	return lock, "", nil
 }
 
 // startSecrets wires the database records and audit log into the secrets service
@@ -136,18 +126,18 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 // deployment ID, because no other name keeps its values apart from another server's.
 func startSecrets(
 	ctx context.Context, log *slog.Logger, sql postgres.Store,
-	lock port.ServerLock, values secrets.ValueStore,
+	hold app.Hold, values secrets.ValueStore,
 ) (*secrets.Service, error) {
 	deployment, err := sql.DeploymentID(ctx)
 	// ast-grep-ignore: fault-handling-002 -- The server can show records but won't grant secret values.
 	if err != nil {
 		log.ErrorContext(ctx, "secrets unavailable: the database didn't give its ID", "error", err)
 
-		return secrets.New(sql, values, sql, noLock{memoryLock{}}, log, ""), nil
+		return secrets.New(sql, values, sql, app.Unavailable{}, log, ""), nil
 	}
 
-	service := secrets.New(sql, values, sql, lock, log, deployment)
-	if _, none := lock.(noLock); none {
+	service := secrets.New(sql, values, sql, hold.Lock, log, deployment)
+	if !hold.Sole {
 		return service, nil
 	}
 
@@ -224,7 +214,7 @@ func signInHomes(
 			return none, secrets.ErrOpenFolder
 		}
 
-		return none, port.ErrSecretStoreUnavailable
+		return none, secret.ErrSecretStoreUnavailable
 	}
 
 	err = homes.Sweep(ctx)
@@ -247,48 +237,5 @@ func warnLeft(ctx context.Context, log *slog.Logger, store string) {
 	left, _ := os.ReadDir(folder) // Usually, there's no such folder.
 	if len(left) > 0 {
 		log.WarnContext(ctx, "an old sign-in is left and can hold a token", "folder", folder)
-	}
-}
-
-// watchLock polls lock.Held at interval, also when idle, and cancels the server
-// context as soon as the lock is lost.
-func watchLock(
-	ctx context.Context, cancel context.CancelFunc, lock port.ServerLock,
-	interval time.Duration, log *slog.Logger,
-) (func(), func() error) {
-	watchCtx, stopWatch := context.WithCancel(ctx)
-	done := make(chan struct{})
-
-	var lost atomic.Pointer[error]
-
-	go func() {
-		defer close(done)
-
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-watchCtx.Done():
-				return
-			case <-ticker.C:
-				err := lock.Held(watchCtx)
-				if err != nil {
-					lost.Store(&err)
-					log.ErrorContext(watchCtx, "server lock lost", "error", err)
-					cancel()
-
-					return
-				}
-			}
-		}
-	}()
-
-	return func() { stopWatch(); <-done }, func() error {
-		if ptr := lost.Load(); ptr != nil {
-			return *ptr
-		}
-
-		return nil
 	}
 }

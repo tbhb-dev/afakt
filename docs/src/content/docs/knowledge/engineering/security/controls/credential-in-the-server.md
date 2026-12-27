@@ -60,7 +60,7 @@ x-afakt-requirements:
   - id: provider-certificate
     text: The server refuses a provider without a valid certificate for its name.
     evidence:
-      - test: internal/bootstrap/server/models_internal_test.go#TestHostileProvider
+      - test: internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider
         shows: stand-in
   - id: public-address
     text: The server refuses a provider at a private address.
@@ -77,7 +77,7 @@ x-afakt-requirements:
   - id: not-in-own-text
     text: The credential isn't in the server's own errors or its log.
     evidence:
-      - test: internal/bootstrap/server/models_internal_test.go#TestHostileProvider
+      - test: internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider
         shows: stand-in
       - test: internal/bootstrap/server/models_internal_test.go#TestModelRequests
         shows: stand-in

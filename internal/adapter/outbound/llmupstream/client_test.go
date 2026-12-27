@@ -181,7 +181,7 @@ func TestBytesOnTheWire(t *testing.T) {
 func TestAnswers(t *testing.T) {
 	t.Parallel()
 
-	const limits = "Set-Cookie: a=b\r\nConnection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
+	const limits = cookieLine + "Connection: close\r\nAnthropic-Ratelimit-Remaining: 9\r\n"
 
 	away := strings.Replace(whole, "200 OK\r\n", "307 Go\r\nLocation: https://e.test\r\n"+limits, 1)
 
@@ -208,7 +208,7 @@ func TestAnswers(t *testing.T) {
 
 		limited := strings.Contains(test.reply, "Ratelimit")
 		if header.Get("Connection")+header.Get("X-Trailer") != "" ||
-			limited != (header.Get("Set-Cookie") == "a=b") ||
+			limited != (header.Get("Set-Cookie") == cookie) ||
 			strings.Contains(test.reply, "Location") != (header.Get("Location") != "") ||
 			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)

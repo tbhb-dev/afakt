@@ -498,3 +498,64 @@ func TestLateReader(t *testing.T) {
 		}
 	})
 }
+
+// A compressed answer arrives with its bytes and its Content-Encoding as the server sent
+// them. Go's transport would unpack it, and drop the header, if the client let it ask for
+// gzip itself.
+func TestCompressedAnswer(t *testing.T) {
+	t.Parallel()
+
+	// "one " and "two" as a compressor flushes them.
+	parts := [2]string{
+		"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xca\xcfKU\x00\x00\x00\x00\xff\xff",
+		"+)\xcf\x07\x00/\x89\x07\xcd\x07\x00\x00\x00",
+	}
+	second := make(chan struct{})
+	client := run(t, func(writer http.ResponseWriter, request *http.Request) {
+		if got := request.Header.Get("Accept-Encoding"); got != "" {
+			t.Errorf("the link asked for %q itself", got)
+		}
+
+		writer.Header().Set("Content-Encoding", "gzip")
+		_, _ = io.WriteString(writer, parts[0])
+		_ = http.NewResponseController(writer).Flush()
+
+		select {
+		case <-second:
+			_, _ = io.WriteString(writer, parts[1])
+		case <-request.Context().Done():
+		}
+	})
+
+	// A client that unpacks the first part waits for more than arrives, and the end of
+	// the context then fails the test in place of the time limit of the whole suite.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	response, answer, err := client.Send(ctx, "llm.afakt.internal", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = answer.Close() }()
+
+	first := make([]byte, len(parts[0]))
+
+	_, firstErr := io.ReadFull(answer, first)
+
+	// The second part only goes out once the first has arrived.
+	close(second)
+
+	rest, restErr := io.ReadAll(answer)
+	if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
+		http.Header(response.Header).Get("Content-Encoding") != "gzip" {
+		t.Errorf(
+			"got %q and %q with %v, errors %v, %v",
+			first,
+			rest,
+			response.Header,
+			firstErr,
+			restErr,
+		)
+	}
+}

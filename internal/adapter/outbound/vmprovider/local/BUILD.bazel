@@ -28,6 +28,9 @@ go_test(
     deps = [
         ":local",
         "//internal/adapter/outbound/vmprovider",
+        "//internal/domain/workload",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
         "//internal/driver/folders",
     ],
 )

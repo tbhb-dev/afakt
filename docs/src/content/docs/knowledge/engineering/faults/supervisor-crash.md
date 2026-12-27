@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_test.go#TestLostWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard"
     shows: stand-in

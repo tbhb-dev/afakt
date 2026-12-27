@@ -161,7 +161,7 @@ type fakeAgyRefresher struct {
 func (*fakeAgyRefresher) Create(
 	context.Context, string, secrets.Person, port.SecretOptions,
 ) (port.SecretResult, error) {
-	return port.SecretResult{}, port.ErrSecretStoreUnavailable
+	return port.SecretResult{}, secret.ErrSecretStoreUnavailable
 }
 
 func (*fakeAgyRefresher) Check(
@@ -435,7 +435,7 @@ func checkAgyRenewalState(
 		t.Errorf("refreshes=%d upstream=%d, want 1 and 2", refreshes, upstream)
 	}
 
-	saved, err := values.Get(t.Context(), port.SecretKey(deployment, secretID, 2))
+	saved, err := values.Get(t.Context(), secret.Key(deployment, secretID, 2))
 	if err != nil || string(saved) != wantFile {
 		t.Errorf("saved version 2 = %q, %v", saved, err)
 	}
