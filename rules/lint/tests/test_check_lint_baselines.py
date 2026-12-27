@@ -379,6 +379,18 @@ def test_draft_and_instruction_budget_kept(
 
 
 SETTING_FILES = [
+    "design/biome.json",
+    "design/tsconfig.json",
+    ".editorconfig",
+    "REUSE.toml",
+    "rules/.markdown-links.toml",
+    ".pre-commit-config.yaml",
+    ".vale/alerts.txt",
+    "rules/lint/ast_grep/rules/efficiency/sgconfig.yml",
+    "rules/lint/ast_grep/rules/efficiency/rules/efficiency-001-go.yml",
+    "rules/lint/private/git_read.py",
+    "rules/lint/private/instruction_budgets.py",
+    "ci/run/lint_baselines.sh",
     ".golangci.yml",
     "rules/go/.golangci.yml",
     "nogo_config.json",
@@ -413,12 +425,39 @@ def test_settings_go_alone(repo: Path, setting: str, other: str) -> None:
     assert len(errors) <= MAX_LINES
 
 
+ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [b]}\n"
+
+
 def test_architecture_permissions_go_with_code(repo: Path) -> None:
-    write(repo, ".go-arch-lint.yml", "a: 1\n")
+    write(repo, ".go-arch-lint.yml", ARCH)
     base = commit(repo)
-    write(repo, ".go-arch-lint.yml", "a: 2\n")
+    write(repo, ".go-arch-lint.yml", ARCH.replace("[b]", "[b, c]"))
     write(repo, "main.go", "package main\n")
     assert check(repo, base, commit(repo)) == []
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        ARCH.replace("mayDependOn: [b]", "anyProjectDeps: true"),
+        ARCH.replace("mayDependOn: [b]", "mayDependOn: [b], anyVendorDeps: true"),
+        "allow:\n  depOnAnyVendor: true\n" + ARCH,
+        "excludeFiles:\n  - x\n" + ARCH,
+        "commonComponents:\n  - a\n" + ARCH,
+        None,
+    ],
+)
+def test_switching_the_architecture_check_off_goes_alone(
+    repo: Path, after: str | None
+) -> None:
+    write(repo, ".go-arch-lint.yml", ARCH)
+    base = commit(repo)
+    if after is None:
+        (repo / ".go-arch-lint.yml").unlink()
+    else:
+        write(repo, ".go-arch-lint.yml", after)
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .go-arch-lint.yml"
 
 
 def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
@@ -466,3 +505,30 @@ def test_pyproject_is_a_setting_only_in_its_linter_tables(
     errors = check(repo, base, commit(repo))
     assert bool(errors) == refused
     assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".rylignore",
+        "rules/go/.bazelignore",
+        "test/layers/exceptions.yaml",
+        "test/systems/exceptions.yaml",
+        "test/lint/unused.txt",
+        "ci/workflows/outside-bazel.yml",
+    ],
+)
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [("a\nb\nc\n", True), ("a\nb\n", False), ("a\nz\n", False), ("a\n", False)],
+)
+def test_only_a_longer_list_of_exceptions_goes_alone(
+    repo: Path, path: str, after: str, refused: bool
+) -> None:
+    write(repo, path, "a\nb\n")
+    base = commit(repo)
+    write(repo, path, after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == f"settings go alone: {path}"
