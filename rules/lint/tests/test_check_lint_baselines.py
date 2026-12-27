@@ -381,54 +381,40 @@ def test_draft_and_instruction_budget_kept(
 LINTERS = "linters:\n  disable:\n    - wsl\n  deny:\n    - pkg: io\n"
 LOOSE = LINTERS.replace("wsl", "wsl\n    - mnd")
 ARCH = "components:\n  a: {in: a}\ndeps:\n  a: {mayDependOn: [a]}\n"
-NEW = ARCH.replace("deps:", "  b: {in: b}\ndeps:") + "  b: {mayDependOn: [a]}\n"
 RUFF = '[tool.ruff.lint]\nignore = [\n  "E501",\n]\n'
 MORE = RUFF.replace('"E501",', '"E501",\n  "S101",')
 SETTING_CASES = [
-    (".golangci.yml", LINTERS, LOOSE, "no"),
-    (".golangci.yml", LINTERS, LINTERS.replace("    - pkg: io\n", ""), "no"),
-    (".golangci.yml", LINTERS, LINTERS.replace("    - wsl\n", ""), "listed"),
-    (".golangci.yml", LINTERS, LINTERS + "    - pkg: os\n", "listed"),
-    (".golangci.yml", "a:\n  max: 15\n", "a:\n  max: 30\n", "listed"),
-    (".golangci.yml", LINTERS, "# why\n" + LINTERS, ""),
-    (".go-arch-lint.yml", ARCH, NEW, ""),
-    (".go-arch-lint.yml", NEW, NEW.replace("[a]", "[a, b]", 1), "wider"),
-    (".go-arch-lint.yml", ARCH, "commonComponents:\n  - a\n" + ARCH, "no"),
-    (".go-arch-lint.yml", ARCH, ARCH.replace("[a]", "[a], anyVendorDeps: true"), "no"),
-    ("nogo_config.json", "{\n}", '{\n  "exclude_files": {"b": "c"}\n}', "no"),
-    (".vale.ini", "a.B = error\n", "a.B = NO\n", "no"),
-    (".vale/alerts.txt", "3 docs/a.md\n", "4 docs/a.md\n", "no"),
-    (".rumdl.toml", "[global]\n", '[global]\ndisable = ["MD013"]\n', "no"),
-    ("pyproject.toml", RUFF, MORE, "no"),
-    ("pyproject.toml", RUFF, RUFF + '[project]\nversion = "2"\n', ""),
-    ("rules/lint/check_new.py", "x = 1\n", "x = 2\n", "listed"),
-    (".cspell-words.txt", "afakt\n", "afakt\nnewword\n", ""),
+    (".golangci.yml", LINTERS, LOOSE, True),
+    (".golangci.yml", LINTERS, LINTERS.replace("    - pkg: io\n", ""), True),
+    (".golangci.yml", LINTERS, LINTERS.replace("    - wsl\n", ""), False),
+    (".golangci.yml", LINTERS, LINTERS + "    - pkg: os\n", False),
+    (".golangci.yml", LINTERS, "# why\n" + LINTERS, False),
+    (".go-arch-lint.yml", ARCH, "commonComponents:\n  - a\n" + ARCH, True),
+    (".go-arch-lint.yml", ARCH, ARCH.replace("[a]", "[a], anyVendorDeps: true"), True),
+    ("nogo_config.json", "{\n}", '{\n  "exclude_files": {"b": "c"}\n}', True),
+    (".vale.ini", "a.B = error\n", "a.B = NO\n", True),
+    (".vale/alerts.txt", "3 docs/a.md\n", "4 docs/a.md\n", True),
+    (".rumdl.toml", "[global]\n", '[global]\ndisable = ["MD013"]\n', True),
+    ("pyproject.toml", RUFF, MORE, True),
+    ("pyproject.toml", RUFF, RUFF + '[project]\nversion = "2"\n', False),
 ]
 
 
 @pytest.mark.parametrize("case", SETTING_CASES)
-def test_settings_beside_code(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, str]
-) -> None:
-    path, before, after, outcome = case
-    summary = repo / ".git" / "summary.md"
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+def test_settings_beside_code(repo: Path, case: tuple[str, str, str, bool]) -> None:
+    path, before, after, refused = case
     write(repo, path, before)
     base = commit(repo)
     write(repo, path, after)
     write(repo, "main.go", "package main\n")
     errors = check(repo, base, commit(repo))
-    listed = summary.read_text(encoding="utf-8") if summary.exists() else ""
-    assert (f"a looser setting goes alone: {path}" in errors) == (outcome == "no")
+    assert (f"a looser setting goes alone: {path}" in errors) == refused
     assert len(errors) <= MAX_LINES
-    assert (path in listed) == (outcome in {"listed", "wider"})
-    assert ("dependencies of a" in listed) == (outcome == "wider")
 
 
-@pytest.mark.parametrize("beside", [".cspell-words.txt", "rules/go/.golangci-root.yml"])
-def test_loosened_setting_alone(repo: Path, beside: str) -> None:
+def test_loosened_setting_alone(repo: Path) -> None:
     write(repo, ".golangci.yml", LINTERS)
     base = commit(repo)
     write(repo, ".golangci.yml", LOOSE)
-    write(repo, beside, "newword\n")
+    write(repo, "rules/go/.golangci-root.yml", "newword\n")
     assert check(repo, base, commit(repo)) == []

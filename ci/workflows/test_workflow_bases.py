@@ -572,8 +572,7 @@ def test_a_build_added_to_a_signing_job_is_caught(job: dict[str, Any]) -> None:
 LINT_CHECK = "Check switched-off linters and lone settings"
 
 
-@pytest.mark.parametrize("judge", ["base", "head"])
-def test_the_merge_base_judges_the_lint(tmp_path: Path, judge: str) -> None:
+def test_the_merge_base_judges_the_lint(tmp_path: Path) -> None:
     env = {"GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ["PATH"]}
     git = ["git", "-C", str(tmp_path), "-c", "user.name=CI", "-c", "user.email=ci"]
 
@@ -586,9 +585,8 @@ def test_the_merge_base_judges_the_lint(tmp_path: Path, judge: str) -> None:
     (tmp_path / "rules/check_lint_baselines.py").write_text(wrapper)
     run("init", "-q")
     shas: list[str] = []
-    for verdict in (judge, "head"):
-        if verdict == "base" or shas:  # The base of the second case lacks it.
-            script.write_text(f"def main():\n    raise SystemExit('{verdict}')\n")
+    for verdict in ("base", "head"):
+        script.write_text(f"def main():\n    raise SystemExit('{verdict}')\n")
         run("add", "-A")
         run("commit", "-qm", "x", "--allow-empty", "--no-gpg-sign")
         shas.append(run("rev-parse", "HEAD"))
@@ -600,6 +598,6 @@ def test_the_merge_base_judges_the_lint(tmp_path: Path, judge: str) -> None:
     check = step("files", LINT_CHECK)
     env |= {"BASE_SHA": shas[0], "TMPDIR": str(tmp_path)}
     status, errors = bash(check["run"], env, tmp_path)
-    assert (status, errors.strip()) == (1, judge)
+    assert (status, errors.strip()) == (1, "base")
     assert check["if"] == "github.event_name != 'push'"
     assert "files" in ci()["jobs"]["conclusion"]["needs"]

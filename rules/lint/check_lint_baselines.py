@@ -661,10 +661,6 @@ SETTINGS = re.compile(
     r"|\.gitleaks\.toml|\.editorconfig-checker\.json|zizmor\.yml|actionlint\.yaml"
     r"|agent-instruction-budgets\.toml)$|(?:^|/)\.vale/|^rules/lint/"
 )
-# New words and a check's own tests neither count as settings nor as other changes.
-NEUTRAL = re.compile(
-    r"(?:^|/)(?:\.cspell-words|accept)\.txt$|^rules/lint/(?:tests|vocabulary)/|^\.vale/.+/tests/"
-)
 CONFIG_EXT = (".yml", ".yaml", ".toml", ".json", ".jsonc", ".ini", ".txt")
 KEY = re.compile(r"""(?:- )?["']?([\w.-]+)["']?\s*[:=]""")
 SWITCH_OFF_KEY = re.compile(
@@ -724,53 +720,33 @@ def _switches(path: str, entries: list[tuple[tuple[str, ...], str]]) -> list[int
     return [off, on]
 
 
-def _judge(path: str, before: bytes | None, after: bytes) -> tuple[bool, str] | None:
-    """Say whether a settings file got looser, and what a reviewer has to check.
-
-    None stands for an ordinary change to a pyproject.toml, outside its settings.
-    """
-    old, new = _entries(path, before or b""), _entries(path, after)
+def _looser(path: str, before: bytes | None, after: bytes) -> bool:
+    """Say whether a settings file switches off more, or switches on less."""
+    if before is None or not path.endswith(CONFIG_EXT):
+        return False
+    old, new = _entries(path, before), _entries(path, after)
     if Counter(old) == Counter(new):
-        return None if path.endswith("pyproject.toml") else (False, "")
+        return False
     (off, on), (now_off, now_on) = _switches(path, old), _switches(path, new)
     # A new rule with its exceptions can't be told apart this way.
-    looser = now_on < on or (now_off > off and now_on <= on)
-    if before is not None and looser and path.endswith(CONFIG_EXT):
-        return True, ""
-    if before is not None and path.endswith(".go-arch-lint.yml"):
-        # A new component is free. Name an old one whose dependencies changed.
-        had = {name for keys, _ in old if keys[1:2] == ("deps",) for name in keys[2:3]}
-        added = {name for keys, _ in Counter(new) - Counter(old) for name in keys[2:3]}
-        names = ", ".join(sorted(had & added))
-        return False, f"{path}: dependencies of {names}" if names else ""
-    return False, path
+    return now_on < on or (now_off > off and now_on <= on)
 
 
 def check_settings(root: Path, base: str, head: str) -> list[str]:
-    """Refuse a loosened setting beside other changes, and list what's unclear."""
+    """Refuse a loosened setting that comes with files that aren't settings."""
     diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
     paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
-    paths = [path for path in paths if not NEUTRAL.search(path)]
     settings = [
         path
         for path in paths
         if SETTINGS.search(path)
         and not (is_excluded(path) or re.search(r"(?:^|/)(?:tests|e2e)/", path))
     ]
-    before, after = _batch_read(root, base, settings), _batch_read(root, head, settings)
-    judged = {
-        path: verdict
-        for path in settings
-        if (verdict := _judge(path, before.get(path), after.get(path, b"")))
-    }
-    if len(judged) == len(paths):
+    if len(settings) == len(paths):
         return []
-    if unclear := "".join(f"- {note}\n" for _, note in judged.values() if note):
-        text = f"Settings changed beside other files. Is a rule looser?\n{unclear}"
-        with Path(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull)).open("a") as out:
-            out.write(text)
-        sys.stdout.write(text)
-    if not (loosened := [path for path, (looser, _) in judged.items() if looser]):
+    before, after = _batch_read(root, base, settings), _batch_read(root, head, settings)
+    loosened = [p for p in settings if _looser(p, before.get(p), after.get(p, b""))]
+    if not loosened:
         return []
     return [
         f"a looser setting goes alone: {', '.join(loosened)}",
