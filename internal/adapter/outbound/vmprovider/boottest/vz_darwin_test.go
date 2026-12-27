@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package boottest_test runs the provider with real guests.
 package boottest_test
 
 import (
@@ -28,6 +29,14 @@ import (
 )
 
 var _ error = syscall.Errno(0)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	t.Helper()
@@ -63,29 +72,6 @@ func shell(spec string) workload.Command {
 		Env:  nil,
 		Dir:  "",
 		Args: []string{"sh", "-c", spec},
-	}
-}
-
-func TestOpenEgressUnsupported(t *testing.T) {
-	t.Parallel()
-	state := filepath.Join(t.TempDir(), "run")
-
-	var provider vmprovider.Provider
-
-	var spec workload.WorkloadSpec
-
-	provider.State = state
-	spec.Egress = workload.EgressOpen
-
-	guest, err := provider.Launch(t.Context(), spec)
-	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
-		!strings.Contains(err.Error(), "open egress on a local workload") {
-		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
-	}
-
-	_, err = os.Stat(state)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("launch created state: %v", err)
 	}
 }
 

@@ -11,8 +11,6 @@ go_library(
     srcs = [
         "doc.go",
         "images.go",
-        "modellink.go",
-        "modelprovider.go",
         "secretaudit.go",
         "secretprovider.go",
         "secrets.go",

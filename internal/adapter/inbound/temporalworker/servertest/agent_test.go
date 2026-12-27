@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package boottest_test runs the worker's agent launches through Temporal, and the
-// provider with real guests.
-package boottest_test
+// Package servertest_test runs a worker's agent launches through a Temporal server.
+package servertest_test
 
 import (
 	"bytes"
@@ -30,9 +29,9 @@ import (
 
 	sdkworkflow "go.temporal.io/sdk/workflow"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	bootworker "go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -106,7 +105,7 @@ func pollAgent(
 ) func() {
 	t.Helper()
 
-	opts, err := bootworker.AgentWorkerOptions(fatal, cancel, wait)
+	opts, err := temporalworker.AgentWorkerOptions(fatal, cancel, wait)
 	check(t, err)
 
 	opts.MaxHeartbeatThrottleInterval = 50 * time.Millisecond

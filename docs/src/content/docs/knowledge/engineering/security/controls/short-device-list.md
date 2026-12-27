@@ -32,7 +32,7 @@ x-afakt-requirements:
   - id: no-other-device
     text: On macOS the virtual machine has only four disks plus a socket device and a source of random numbers.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestTrial
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestTrial
         shows: real-guest
   - id: serial-port-only
     text: On Linux the only extra device is a serial port for output.

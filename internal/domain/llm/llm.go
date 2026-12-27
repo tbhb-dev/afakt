@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package port
+// Package llm defines a model request on its way to its provider, the answer, and
+// why either fails.
+package llm
 
-import (
-	"context"
-	"errors"
-	"io"
-)
+import "errors"
 
 // ModelPlaceholder is what a harness in a workload has in place of a sign-in's token.
 const ModelPlaceholder = "placeholder"
 
-// ErrModelCertificate reports that the model provider's certificate isn't accepted.
-var ErrModelCertificate = errors.New("model provider's certificate isn't accepted")
+var (
+	// ErrModelCertificate reports that the model provider's certificate isn't accepted.
+	ErrModelCertificate = errors.New("model provider's certificate isn't accepted")
+	// ErrModelServerUnreachable reports that no connection to the server could be
+	// made, so the server got nothing of the request.
+	ErrModelServerUnreachable = errors.New("the server can't be reached")
+	// ErrModelServerHung reports that the established server connection timed out.
+	ErrModelServerHung = errors.New("the server stopped answering")
+)
 
 // ModelAddressError reports that afakt doesn't connect to an address that the name
 // of the model provider has. Its text is afakt's own, so it can go to a log.
@@ -49,21 +54,8 @@ type ModelScope struct {
 	Host string
 }
 
-// ModelResponse is the provider's answer. Body returns [io.EOF] only when the
-// provider ended the answer, and the caller closes it. When the request's
-// context ends, the connection closes, which fails a blocked read of Body.
+// ModelResponse is the head of the provider's answer.
 type ModelResponse struct {
 	Status int
 	Header map[string][]string
-	Body   io.ReadCloser
-}
-
-// ModelProvider sends model requests to their provider.
-type ModelProvider interface {
-	// Send returns the head of the provider's answer. The caller controls how long
-	// to wait for it through ctx. Send never sends a request twice, and returns a
-	// redirect without following it. The text of an error can
-	// quote the provider's bytes. Those of ErrModelCertificate and
-	// [*ModelAddressError] in its chain don't.
-	Send(ctx context.Context, scope ModelScope, request ModelRequest) (ModelResponse, error)
 }
