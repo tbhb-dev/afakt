@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
 	"go.tbhb.dev/afakt/internal/bootstrap/workload"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
@@ -132,7 +133,7 @@ func (missingResolver) LookupNetIP(context.Context, string, string) ([]netip.Add
 	return nil, errMissingAddress
 }
 
-func publicStandIn(t *testing.T) dialFunc {
+func publicStandIn(t *testing.T) supervisortest.DialFunc {
 	t.Helper()
 
 	near, far := net.Pipe()
@@ -147,7 +148,7 @@ func publicStandIn(t *testing.T) dialFunc {
 	return func(ctx context.Context, name string, port uint16) (guestconn.Conn, error) {
 		switch {
 		case name == "public.example" && port == 8443:
-			return upstream{near}, nil
+			return supervisortest.Upstream{Conn: near}, nil
 		case name == "missing.example":
 			_, err := missing.Dial(ctx, name, port)
 
@@ -183,25 +184,25 @@ func checkPublicEcho(t *testing.T, session *hostconn.Session) {
 func TestModelOnly(t *testing.T) {
 	t.Parallel()
 
-	machine, ended := newMachine(t), make(chan struct{})
-	machine.config.Dial = publicStandIn(t)
+	machine, ended := supervisortest.New(t), make(chan struct{})
+	machine.Config.Dial = publicStandIn(t)
 	log := filepath.Join(t.TempDir(), "model.log")
 
 	model := vmprovider.Model{
 		Profile: "claude-code:try", Socket: modelServer(t, ended), Log: log,
 	}
 
-	end, err := workload.ConnectModel("workload-1", model, &machine.config)
+	end, err := workload.ConnectModel("workload-1", model, &machine.Config)
 	if err != nil || end == nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	_, session := machine.connect(t)
+	_, session := machine.Connect(t)
 
 	refuses(t, session)
 	checkPublicEcho(t, session)
 
-	err = ask(t, session, *machine.config.Create.CaCertificate)
+	err = ask(t, session, *machine.Config.Create.CaCertificate)
 
 	end()
 
@@ -209,10 +210,10 @@ func TestModelOnly(t *testing.T) {
 		<-ended
 	}
 
-	late, _ := machine.config.Dial.Dial(t.Context(), "llm.afakt.internal", 443)
+	late, _ := machine.Config.Dial.Dial(t.Context(), "llm.afakt.internal", 443)
 
 	// Without a log of its own, the workload doesn't start.
-	_, taken := workload.ConnectModel("workload-2", model, &machine.config)
+	_, taken := workload.ConnectModel("workload-2", model, &machine.Config)
 	lines, readErr := os.ReadFile(log) //nolint:gosec // The test's own file.
 
 	if err != nil || readErr != nil || late != nil || !errors.Is(taken, os.ErrExist) ||

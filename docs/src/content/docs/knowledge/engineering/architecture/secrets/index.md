@@ -22,7 +22,8 @@ The server keeps secret records and audit entries in the database, and values in
 ![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request. As a proposal, afakt gets an image token for local workloads.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
-- **A [secret provider](providers.md) creates it.** That's Go code in the server, one package for each type. For `afakt secret create codex-login codex-primary`, it runs the vendor's own sign-in. For a key, it asks the person.
+- **A person gets the value from the vendor,** with the vendor's own sign-in in their terminal, or as a key. Then they give it to afakt.
+- **A [secret provider](providers.md) cleans and checks it.** That's Go code in the server, one package for each type. It never talks to the person.
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [renews](rotation.md) a used `agy` sign-in** and saves the new version before the gateway uses it.

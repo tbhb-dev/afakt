@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload
+package workload_test
 
 import (
 	"bufio"
@@ -16,31 +16,36 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	app "go.tbhb.dev/afakt/internal/app/supervisor"
+	"go.tbhb.dev/afakt/internal/bootstrap/workload"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
-	refused    = "503 server-unavailable"
-	socketName = "link.sock"
-	unixSocket = "unix"
+	refused     = "503 server-unavailable"
+	refusedDial = "the host refuses this connection"
+	socketName  = "link.sock"
+	unixSocket  = "unix"
 )
-
-type connKey struct{}
 
 func requireOK(t *testing.T, err error) {
 	t.Helper()
@@ -66,33 +71,40 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 }
 
 // serve runs a fake server that answers with the workload, the profile and the
-// first line of the message. For /cut, it breaks off the connection after that.
-func serve(t *testing.T) string {
+// first line of the message. The function cuts the connection of the first request,
+// and returns once the client has noticed.
+func serve(t *testing.T) (string, func()) {
 	t.Helper()
 
 	listener, path := listen(t)
+	opened, closed := make(chan net.Conn, 1), make(chan struct{})
 
-	var protocols http.Protocols
+	var (
+		protocols http.Protocols
+		first     sync.Once
+	)
 
 	protocols.SetUnencryptedHTTP2(true)
 
 	//nolint:exhaustruct_v5,gosec // The test ends each connection.
 	server := &http.Server{
 		Protocols: &protocols,
-		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
-			return context.WithValue(ctx, connKey{}, conn)
+		ConnState: func(conn net.Conn, state http.ConnState) {
+			switch state { //nolint:exhaustive // The others say nothing about the cut.
+			case http.StateNew:
+				first.Do(func() { opened <- conn })
+			case http.StateClosed:
+				select {
+				case closed <- struct{}{}:
+				case <-t.Context().Done():
+				}
+			}
 		},
 		Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			message, _ := io.ReadAll(request.Body)
 			line, _, _ := strings.Cut(string(message), "\r\n")
 			_, _ = fmt.Fprintf(writer, "%s %s %s", request.Header.Get("Afakt-Workload-Id"),
 				request.Header.Get("Afakt-Profile"), line)
-			_ = http.NewResponseController(writer).Flush()
-
-			conn, ok := request.Context().Value(connKey{}).(net.Conn)
-			if ok && strings.Contains(line, "/cut") {
-				_ = conn.Close()
-			}
 		}),
 	}
 
@@ -100,7 +112,19 @@ func serve(t *testing.T) string {
 
 	t.Cleanup(func() { _ = server.Close() })
 
-	return path
+	return path, func() {
+		conn, ok := (<-opened).(*net.UnixConn)
+		if !ok {
+			t.Fatal("the server has no Unix socket")
+
+			return // For the nil analyzer.
+		}
+
+		// The client closes its end when it sees this one closed, and dials anew
+		// for the next request.
+		requireOK(t, conn.CloseWrite())
+		<-closed
+	}
 }
 
 // agent runs the proxy, and returns what sends a request as a program in the
@@ -162,7 +186,7 @@ func TestModelProxy(t *testing.T) {
 
 	var logs bytes.Buffer
 
-	path := serve(t)
+	path, cut := serve(t)
 	folder := filepath.Dir(path)
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	proxy, certificate, err := llmproxy.Open(
@@ -182,7 +206,7 @@ func TestModelProxy(t *testing.T) {
 	const answer = "200 workload-1 claude-code:try GET "
 
 	check("/one", answer+"/one HTTP/1.1")
-	check("/cut", answer+"/cut HTTP/1.1")
+	cut()
 	requireOK(t, os.Chmod(folder, 0o755)) //nolint:gosec // The proxy has to refuse it.
 	check("/open", refused)
 	check("/open", refused)
@@ -285,7 +309,7 @@ func TestConnectModelInvalidProfile(t *testing.T) {
 	//nolint:exhaustruct_v5 // Only Profile and Log matter before the error.
 	model := vmprovider.Model{Profile: "invalid", Log: logPath}
 
-	stop, err := ConnectModel("workload-1", model, &config)
+	stop, err := workload.ConnectModel("workload-1", model, &config)
 	if stop != nil || !errors.Is(err, llmprofile.ErrInvalidRef) {
 		t.Fatalf("got stop=%t, err=%v, want ErrInvalidRef", stop != nil, err)
 	}
@@ -334,7 +358,7 @@ func TestAgyTokenProxy(t *testing.T) {
 			Socket:  path,
 			Log:     filepath.Join(t.TempDir(), "model.log"),
 		}
-		stop, err := ConnectModel(profile, model, &cfg)
+		stop, err := workload.ConnectModel(profile, model, &cfg)
 		requireOK(t, err)
 		t.Cleanup(stop)
 
@@ -439,4 +463,241 @@ func readTokenReply(
 	requireOK(t, err)
 
 	return resp.StatusCode, resp.Header.Get("Afakt-Llm-Gateway-Error"), string(body)
+}
+
+// refusedDial is all that a guest's connection hears about a refusal.
+func TestLocalEgress(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		var config supervisor.Config
+
+		workload.ConnectPublic(&config)
+
+		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
+		conn, err := config.Dial.Dial(t.Context(), denied, 443)
+
+		if conn != nil || !errors.Is(err, network.ErrDenied) {
+			run.Fatalf("%s: got %v, %v", denied, conn, err)
+		}
+	})
+}
+
+// The guest connection finds the proxy's own write limit on the connection, and a
+// plain nil when the proxy refuses.
+func TestTunnelWriteLimitSurvivesConversion(t *testing.T) {
+	t.Parallel()
+
+	var config supervisor.Config
+
+	attachTestModel(t, true, &config)
+
+	conn, err := config.Dial.Dial(t.Context(), network.ModelName, 443)
+	requireOK(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+
+	limit, ok := conn.(guestconn.WriteTimeout)
+	if !ok || limit.WriteTimeout() != 5*time.Minute {
+		t.Errorf("a %T has no limit of 5 minutes", conn)
+	}
+
+	refused, err := config.Dial.Dial(t.Context(), network.ModelName, 80)
+	if refused != nil || err == nil {
+		t.Errorf("port 80: got %v, %v", refused, err)
+	}
+}
+
+// A flood of refused dials leaves all 16 places of the proxy to the model, and a
+// closed connection gives its place back.
+func TestDialPlaces(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var config supervisor.Config
+
+		attachTestModel(t, true, &config)
+
+		for range 1000 {
+			go func() { _, _ = config.Dial.Dial(t.Context(), "other.example", 443) }()
+		}
+
+		var (
+			last interface{ Close() error }
+			err  error
+		)
+
+		for range 16 {
+			last, err = config.Dial.Dial(t.Context(), network.ModelName, 443)
+			requireOK(t, err)
+		}
+
+		conn, err := config.Dial.Dial(t.Context(), network.ModelName, 443)
+		if conn != nil || err == nil || err.Error() != refusedDial {
+			t.Errorf("the 17th: %v, %v", conn, err)
+		}
+
+		requireOK(t, last.Close())
+		synctest.Wait()
+
+		_, err = config.Dial.Dial(t.Context(), network.ModelName, 443)
+		requireOK(t, err)
+	})
+}
+
+// TestRefusedAtOnce swaps slog.Default(), so it can't run in parallel with
+// TestLocalEgress.
+//
+//nolint:paralleltest // Swaps slog.Default(), which TestLocalEgress logs to in parallel.
+func TestRefusedAtOnce(t *testing.T) {
+	var buf bytes.Buffer
+
+	old := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	for _, withProfile := range []bool{false, true} {
+		var config supervisor.Config
+
+		workload.ConnectPublic(&config)
+
+		modelPath := attachTestModel(t, withProfile, &config)
+
+		for _, target := range []struct {
+			name string
+			port uint16
+			rule string
+		}{
+			{"10.0.0.1", 22, "private address"},
+			{"api.afakt.internal", 443, "internal name"},
+		} {
+			buf.Reset()
+
+			var (
+				dialErr error
+				elapsed time.Duration
+			)
+
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				conn, err := config.Dial.Dial(t.Context(), target.name, target.port)
+				elapsed = time.Since(start)
+				dialErr = err
+
+				if conn != nil {
+					t.Errorf("profile=%t %s:%d connected", withProfile, target.name, target.port)
+				}
+			})
+
+			checkDialRefusal(t, withProfile, target.name, target.port, target.rule,
+				elapsed, dialErr, buf.String(), modelPath)
+		}
+	}
+}
+
+func attachTestModel(t *testing.T, withProfile bool, config *supervisor.Config) string {
+	t.Helper()
+
+	if !withProfile {
+		return ""
+	}
+
+	dir := t.TempDir()
+	modelPath := filepath.Join(dir, "model.log")
+	model := vmprovider.Model{
+		Profile: "claude-code:try",
+		Socket:  filepath.Join(dir, "none.sock"),
+		Log:     modelPath,
+	}
+
+	stop, err := workload.ConnectModel("workload-1", model, config)
+	requireOK(t, err)
+	t.Cleanup(stop)
+
+	return modelPath
+}
+
+func checkDialRefusal(
+	t *testing.T,
+	withProfile bool,
+	name string,
+	port uint16,
+	rule string,
+	elapsed time.Duration,
+	dialErr error,
+	line, modelPath string,
+) {
+	t.Helper()
+
+	if elapsed != 0 {
+		t.Errorf("profile=%t %s:%d waited %s", withProfile, name, port, elapsed)
+	}
+
+	if withProfile {
+		checkProfileRefusal(t, name, port, dialErr, modelPath)
+	} else if !errors.Is(dialErr, network.ErrDenied) {
+		t.Errorf("profile=false %s:%d got %v, want ErrDenied", name, port, dialErr)
+	}
+
+	want := fmt.Sprintf(
+		"msg=\"refused a connection of the guest\" name=%s port=%d protocol=tcp rule=%q",
+		name,
+		port,
+		rule,
+	)
+	if !strings.Contains(line, want) {
+		t.Errorf("profile=%t: got the log %q, want %q", withProfile, line, want)
+	}
+}
+
+func checkProfileRefusal(t *testing.T, name string, port uint16, dialErr error, modelPath string) {
+	t.Helper()
+
+	if dialErr == nil || dialErr.Error() != refusedDial ||
+		errors.Is(dialErr, network.ErrDenied) {
+		t.Errorf("profile=true %s:%d got %v, want the fixed refusal", name, port, dialErr)
+	}
+
+	data, err := os.ReadFile(modelPath) //nolint:gosec // Test temp file.
+	if err != nil || strings.Contains(string(data), name) {
+		t.Errorf("model log for %s:%d: %q, %v", name, port, data, err)
+	}
+}
+
+func TestTwoWorkloadsAllowed(t *testing.T) {
+	t.Parallel()
+
+	first := netip.MustParseAddrPort("10.254.254.1:5432")
+	second := netip.MustParseAddrPort("10.254.254.2:6379")
+
+	var cfgA, cfgB supervisor.Config
+
+	workload.ConnectPublic(&cfgA, first)
+	workload.ConnectPublic(&cfgB, second)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// Each workload's own exception passes policy, and the other's is denied.
+	// How an allowed connect ends depends on the system, so only ErrDenied counts.
+	for _, test := range []struct {
+		name   string
+		cfg    supervisor.Config
+		target netip.AddrPort
+		denied bool
+	}{
+		{"A own", cfgA, first, false},
+		{"A other", cfgA, second, true},
+		{"B own", cfgB, second, false},
+		{"B other", cfgB, first, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := test.cfg.Dial.Dial(ctx, test.target.Addr().String(), test.target.Port())
+			if errors.Is(err, network.ErrDenied) != test.denied {
+				t.Errorf("%s: got %v, want denied=%t", test.name, err, test.denied)
+			}
+		})
+	}
 }

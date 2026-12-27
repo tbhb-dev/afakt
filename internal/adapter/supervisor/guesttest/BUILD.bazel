@@ -36,6 +36,7 @@ go_test(
         "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/vmprovider",
         "//internal/adapter/supervisor",
+        "//internal/adapter/supervisor/supervisortest",
         "//internal/bootstrap/workload",
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",

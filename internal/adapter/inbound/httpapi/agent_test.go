@@ -21,6 +21,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -43,17 +44,18 @@ func (start launchStarter) Start(ctx context.Context, launch workload.AgentLaunc
 	return start(ctx, launch)
 }
 
-func (launchStarter) Result(context.Context, string) (workload.AgentResult, error) {
-	return workload.AgentResult{}, workload.ErrLaunchNotFound
-}
-
 // launchReader answers every read with what it returns.
 type launchReader func() (workload.AgentResult, error)
 
-func (launchReader) Start(context.Context, workload.AgentLaunch) error { return nil }
-
 func (read launchReader) Result(context.Context, string) (workload.AgentResult, error) {
 	return read()
+}
+
+// register adds the routes for a test that submits nothing.
+func (read launchReader) register(mux *http.ServeMux, log *slog.Logger, uid int) error {
+	launches := launch.Service{ProjectID: "", Profiles: nil, Starter: nil}
+
+	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, read, uid))
 }
 
 func TestLaunchResult(t *testing.T) {
@@ -86,8 +88,7 @@ func TestLaunchResult(t *testing.T) {
 	} {
 		reader := launchReader(func() (workload.AgentResult, error) { return lost, test.err })
 		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
-			return httpapi.RegisterAgentLaunches(mux, log, "project_1", fakeProfiles(nil),
-				reader, test.uid)
+			return reader.register(mux, log, test.uid)
 		}
 		srv := serve(t, unixNetwork, register)
 		status, _, body := send(srv.dial(t), "GET /api/v1/agent-launches/"+test.id+"/result", 0, "")
@@ -118,14 +119,7 @@ func TestLaunchFailureText(t *testing.T) {
 		t,
 		unixNetwork,
 		func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
-			return httpapi.RegisterAgentLaunches(
-				mux,
-				log,
-				"project_1",
-				fakeProfiles(nil),
-				reader,
-				os.Geteuid(),
-			)
+			return reader.register(mux, log, os.Geteuid())
 		},
 	)
 	path := "/api/v1/agent-launches/" + typeid.New(
@@ -166,7 +160,9 @@ func startLaunches(
 			})
 		}
 
-		return httpapi.RegisterAgentLaunches(routes, log, "project_1", profiles, start, uid)
+		launches := launch.Service{ProjectID: "project_1", Profiles: profiles, Starter: start}
+
+		return httpapi.RegisterAgentLaunches(routes, log, launches, launchReader(nil), uid)
 	})
 	t.Cleanup(func() { requireOK(t, srv.stop()) })
 
@@ -224,8 +220,6 @@ func TestLaunchAdmission(t *testing.T) {
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
 		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
-		{"", "", llmprofile.StateNeedsRotation, nil, 422, profileNotReady},
-		{"", "", llmprofile.StateSecretDeleted, nil, 422, profileNotReady},
 		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
 		{"", "", "", errStorage, 500, internal},
 	}

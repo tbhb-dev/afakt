@@ -22,8 +22,8 @@ func TestSecretValueAndErrorText(t *testing.T) {
 		t.Errorf("Reveal() = %q, or a zero value reveals bytes", got)
 	}
 
-	bare := &port.SecretError{Code: port.SecretTimeout, Detail: "", Granted: false}
-	full := &port.SecretError{Code: port.SecretTimeout, Detail: "late", Granted: false}
+	bare := &port.SecretError{Code: port.SecretTimeout, Detail: ""}
+	full := &port.SecretError{Code: port.SecretTimeout, Detail: "late"}
 
 	if bare.Error() != "timeout" || full.Error() != "timeout: late" {
 		t.Errorf("Error() = %q and %q", bare, full)

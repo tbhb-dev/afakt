@@ -84,7 +84,7 @@ func TestStorage(t *testing.T) {
 }
 
 // A socket folder that's too deep is refused before anything gets made. Without a
-// number, nobody knows whether the disk has space.
+// number, nobody knows whether the disk has space, and the error names no fault.
 func TestStorageRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -102,8 +102,8 @@ func TestStorageRefuses(t *testing.T) {
 	unread.free = func(string) (uint64, error) { return workload.MinFreeSpace, os.ErrPermission }
 
 	_, err = unread.storage()
-	if !errors.Is(err, os.ErrPermission) {
-		t.Errorf("unreadable space: %v", err)
+	if fault, named := faults.Of(err); named || !errors.Is(err, os.ErrPermission) {
+		t.Errorf("unreadable space: %v, %v", fault, err)
 	}
 }
 

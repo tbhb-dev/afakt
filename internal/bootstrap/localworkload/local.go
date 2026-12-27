@@ -36,6 +36,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/folders"
+	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -249,33 +250,33 @@ func start(ctx context.Context, boot app.Boot, template string, opts workload.Lo
 	return workloadID, nil
 }
 
+// service returns what works with the local workloads that exist.
+func service() app.Service {
+	return app.Service{
+		Host: newHost(nil), Signals: signals.New(), Terminal: terminaltool.Terminal{},
+		Unavailable: programs.Driver{}.CheckWorkloads(),
+	}
+}
+
 // View describes one local workload.
 func (Workloads) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
-	view, err := newHost(nil).View(ctx, workloadID)
+	view, err := service().View(ctx, workloadID)
 
 	return view, errors.Join(err)
 }
 
 // List describes the local workloads, newest first.
 func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
-	found, err := newHost(nil).List(ctx)
+	found, err := service().List(ctx)
 
 	return found, errors.Join(err)
 }
 
-// Exec runs argv in a live local workload. A nil stdin gives it an empty input.
-func (Workloads) Exec(
-	ctx context.Context,
-	workloadID string,
-	args []string,
-	stdin io.Reader,
-	stdout, stderr io.Writer,
+// Exec runs args in a live local workload. A nil stdin gives it an empty input.
+func (Workloads) Exec(ctx context.Context, workloadID string, args []string,
+	stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
-	interrupts, ignore := signals.New().Interrupts()
-	defer ignore()
-
-	code, err := app.Exec(ctx, newHost(nil), workloadID, args,
-		stdin, stdout, stderr, interrupts)
+	code, err := service().Exec(ctx, workloadID, args, stdin, stdout, stderr)
 
 	return code, errors.Join(err)
 }
@@ -284,11 +285,7 @@ func (Workloads) Exec(
 func (Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
-	interrupts, ignore := signals.New().Interrupts()
-	defer ignore()
-
-	code, err := app.Shell(ctx, newHost(nil), terminaltool.Terminal{},
-		workloadID, terminalType, stdin, stdout, stderr, interrupts)
+	code, err := service().Shell(ctx, workloadID, terminalType, stdin, stdout, stderr)
 
 	return code, errors.Join(err)
 }
@@ -296,7 +293,7 @@ func (Workloads) Shell(ctx context.Context, workloadID, terminalType string,
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	return errors.Join(newHost(nil).Delete(ctx, workloadID))
+	return errors.Join(service().Delete(ctx, workloadID))
 }
 
 func (w Workloads) createWithRepository(

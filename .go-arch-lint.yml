@@ -119,6 +119,7 @@ components:
   domain_watchdog: {in: internal/domain/watchdog}
   domain_workload: {in: internal/domain/workload}
   app_kb: {in: internal/app/kb}
+  app_launch: {in: internal/app/launch}
   app_llmgateway: {in: internal/app/llmgateway}
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_ownership: {in: internal/app/ownership}
@@ -136,6 +137,7 @@ components:
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
   supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
+  supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
@@ -424,6 +426,7 @@ deps:
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
+  app_launch: {mayDependOn: [app_launch, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]}
   app_llmgateway:
     mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
                   s_faults, s_httphead, out_secretstoretest]
@@ -453,12 +456,13 @@ deps:
                   s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, control, in_guestconn, out_egress, out_vmprovider, boot_workload,
-                  guest_hostconn, guest_tasklog, s_guestconn, api_guest]
+    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress, out_vmprovider,
+                  boot_workload, guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
+  supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
     mayDependOn: [in_httpapi, driver_sockets_host, s_idbytes, s_wirecheck, domain_agentrun, domain_llmprofile,
-                  domain_port, domain_secret, domain_typeid, domain_workload, app_secrets, api_server]
+                  domain_port, domain_secret, domain_typeid, domain_workload, app_launch, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
@@ -512,7 +516,7 @@ deps:
     mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
+    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages: {mayDependOn: [app_secrets, domain_port, out_secretprovider_githubpackages]}
   out_secretprovider_claudecode:
@@ -595,7 +599,7 @@ deps:
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
-                  drv_files_host, s_program, s_atomicfile]
+                  drv_files_host, driver_process_host, s_program, s_atomicfile, s_capture]
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
@@ -669,7 +673,7 @@ deps:
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
-    mayDependOn: [driver_process_host, drv_files, drv_files_host, s_program, s_atomicfile, s_capture]
+    mayDependOn: [drv_files, drv_files_host, s_program, s_atomicfile]
 
   guest_agent:
     mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_runtime, api_guest, s_guestconn]
@@ -784,8 +788,8 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_port, domain_secret,
-                  app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes, in_httpapi,
-                  in_webhook,
+                  app_launch, app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
+                  in_httpapi, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
@@ -799,14 +803,15 @@ deps:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
-    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_hypervisor,
-                  drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults]
+    mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
+                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
                   out_watchdogrecord]
   boot_localworkload:
-    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
+    mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_programs_host,
+                  driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]

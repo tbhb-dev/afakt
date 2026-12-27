@@ -305,6 +305,24 @@ func TestAttach(t *testing.T) {
 	stop(t, running, connected)
 }
 
+// Four VMs start at the same moment, because the guest's kernel once crashed only
+// then. Parallel subtests wait for the end of this function, and then all go on.
+//
+//nolint:paralleltest // Only its own VMs run beside each other.
+func TestFourAtOnce(t *testing.T) {
+	for number := range 4 {
+		spec, config := machine(t, "")
+
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			t.Parallel()
+
+			running, connected := launch(t, spec, config)
+			connected.expect(`"works\n" "" 0 <nil>`, "", "exec", command("echo", "works"))
+			stop(t, running, connected)
+		})
+	}
+}
+
 // The guest has the certificates of another boot.
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
