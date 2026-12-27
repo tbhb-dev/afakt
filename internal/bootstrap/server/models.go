@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -102,8 +101,7 @@ func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
 	requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
 ) func() {
-	if gateway == nil || cfg.Folders.Link == "" ||
-		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
+	if gateway == nil || !cfg.ModelsEnabled() {
 		return func() {}
 	}
 
@@ -154,10 +152,9 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, errAPISocket
 	}
 
-	err := config.CheckSocket(path)
+	err := config.CheckModelSocket(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
-			"or use a shorter HOME", err)
+		return nil, errors.Join(err)
 	}
 
 	err = config.PrepareDirectory(filepath.Dir(path))

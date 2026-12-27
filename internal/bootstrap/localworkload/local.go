@@ -115,15 +115,9 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 //
 //nolint:forbidigo // A probe with a limit of 1 second, for a running server.
 func checkLink(ctx context.Context, path string) error {
-	if path == "" {
-		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
-			os.ErrInvalid)
-	}
-
-	err := config.CheckSocket(path)
+	err := config.CheckModelSocket(path)
 	if err != nil {
-		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
-			"or use a shorter HOME", err)
+		return errors.Join(err)
 	}
 
 	err = host.New().CheckOwnedDir(filepath.Dir(path))

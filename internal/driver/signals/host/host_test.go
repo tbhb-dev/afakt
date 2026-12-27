@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build darwin || linux
+
+package host_test
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/signals/host"
+)
+
+const (
+	programEnv = "AFAKT_TEST_SIGNALS"
+	limit      = 10 * time.Second
+)
+
+// child runs the test in a process of its own, because its signals reach the whole
+// process. There, it returns true. The shell can prepare how the process starts.
+func child(t *testing.T, prepare string) bool {
+	t.Helper()
+
+	if os.Getenv(programEnv) != "" {
+		return true
+	}
+
+	command := exec.CommandContext(t.Context(), "/bin/sh")
+	command.Env = append(os.Environ(), programEnv+"="+os.Args[0], "AFAKT_TEST_NAME=^"+t.Name()+"$")
+	command.Stdin = strings.NewReader(prepare +
+		`; exec "$AFAKT_TEST_SIGNALS" "-test.run=$AFAKT_TEST_NAME" -test.timeout=1m`)
+
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Errorf("%v: %s", err, output)
+	}
+
+	return false
+}
+
+func raise(t *testing.T, sig os.Signal) {
+	t.Helper()
+
+	self, err := os.FindProcess(os.Getpid())
+	if err == nil {
+		err = self.Signal(sig)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func arrive(t *testing.T, signals <-chan os.Signal, want os.Signal) {
+	t.Helper()
+
+	select {
+	case got := <-signals:
+		if got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	case <-time.After(limit):
+		t.Fatalf("%v didn't arrive", want)
+	}
+}
+
+func TestSignals(t *testing.T) {
+	t.Parallel()
+
+	if !child(t, ":") {
+		return
+	}
+
+	driver := host.New()
+
+	interrupts, ignore := driver.Interrupts()
+	// Both fit, before anyone reads one.
+	raise(t, os.Interrupt)
+	arriveLater(t, interrupts, 1)
+	raise(t, syscall.SIGTERM)
+	arriveLater(t, interrupts, 2)
+	arrive(t, interrupts, os.Interrupt)
+	arrive(t, interrupts, syscall.SIGTERM)
+
+	quits, stop := driver.Quit()
+
+	raise(t, syscall.SIGQUIT)
+	arrive(t, quits, syscall.SIGQUIT)
+	stop()
+
+	if sig, open := <-quits; open {
+		t.Errorf("after the end, %v arrived", sig)
+	}
+
+	ctx, cancel, heard := driver.Hangup(t.Context())
+	if ctx == nil || !heard || ctx.Err() != nil {
+		t.Fatalf("before SIGHUP: %v, heard %t", ctx, heard)
+
+		return
+	}
+
+	defer cancel()
+
+	raise(t, syscall.SIGHUP)
+
+	select {
+	case <-ctx.Done():
+	case <-time.After(limit):
+		t.Error("SIGHUP doesn't cancel the context")
+	}
+
+	if t.Context().Err() != nil || len(interrupts) != 0 {
+		t.Error("SIGHUP reaches more than its context")
+	}
+
+	ignore()
+}
+
+// arriveLater waits until count signals are in the channel.
+func arriveLater(t *testing.T, signals <-chan os.Signal, count int) {
+	t.Helper()
+
+	for start := time.Now(); len(signals) < count; {
+		if time.Since(start) > limit {
+			t.Fatalf("%d of %d signals arrived", len(signals), count)
+		}
+
+		<-time.After(time.Millisecond) // Reading one would make room for the next.
+	}
+}
+
+func TestHangupIgnored(t *testing.T) {
+	t.Parallel()
+
+	// As nohup does, which can fail on macOS without a terminal.
+	if !child(t, `trap "" HUP`) {
+		return
+	}
+
+	parent, end := context.WithCancel(t.Context())
+	defer end()
+
+	ctx, cancel, heard := host.New().Hangup(parent)
+
+	raise(t, syscall.SIGHUP)
+
+	if ctx == nil || heard || ctx.Err() != nil {
+		t.Fatalf("an ignored SIGHUP: %v, heard %t", ctx, heard)
+
+		return
+	}
+
+	defer cancel()
+
+	end()
+
+	if ctx.Err() == nil {
+		t.Error("the end of the parent doesn't cancel the context")
+	}
+}

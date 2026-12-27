@@ -595,6 +595,55 @@ func TestServerLongSocket(t *testing.T) {
 	}
 }
 
+// Both programs refuse the same paths, and neither creates anything for a check.
+func TestModelSettings(t *testing.T) {
+	t.Parallel()
+
+	folder := filepath.Join(t.TempDir(), "run")
+	// Windows needs a volume, and 103 bytes fits on all three systems.
+	root := filepath.VolumeName(folder) + string(filepath.Separator)
+	fits := root + strings.Repeat("s", 103-len(root))
+
+	for path, want := range map[string]string{
+		fits:           "",
+		"":             "an LLM profile needs an absolute AFAKT_STORAGE_ASSETS",
+		fits + "12345": "set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME",
+	} {
+		err := config.CheckModelSocket(path)
+		if (err == nil) != (want == "") || err != nil &&
+			(!errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: got %v, want %q", path, err, want)
+		}
+	}
+
+	_ = config.CheckModelSocket(filepath.Join(folder, "s")) // It can also be too long.
+
+	_, err := os.Lstat(folder)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the check made a folder: %v", err)
+	}
+
+	both := []string{"interface:lo", "unix"}
+
+	for _, test := range []struct {
+		link  string
+		binds []string
+		want  bool
+	}{
+		{fits, both, true},
+		{"", both, false},
+		{fits, both[:1], false},
+		{fits, nil, false},
+	} {
+		var cfg config.Config
+
+		cfg.Folders.Link, cfg.Server.UnauthenticatedBinds = test.link, test.binds
+		if cfg.ModelsEnabled() != test.want {
+			t.Errorf("link %q, binds %v: want %t", test.link, test.binds, test.want)
+		}
+	}
+}
+
 func TestWorkerNameConfig(t *testing.T) {
 	t.Parallel()
 

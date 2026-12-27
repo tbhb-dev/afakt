@@ -199,6 +199,11 @@ components:
   driver_linux_sockets: {in: internal/driver/linux/sockets}
   driver_macos_sockets: {in: internal/driver/macos/sockets}
   driver_windows_sockets: {in: internal/driver/windows/sockets}
+  driver_signals: {in: internal/driver/signals}
+  driver_signals_host: {in: internal/driver/signals/host}
+  driver_linux_signals: {in: internal/driver/linux/signals}
+  driver_macos_signals: {in: internal/driver/macos/signals}
+  driver_windows_signals: {in: internal/driver/windows/signals}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_diskspace_host: {in: internal/driver/diskspace/host}
   driver_linux_diskspace: {in: internal/driver/linux/diskspace}
@@ -543,6 +548,12 @@ deps:
   driver_linux_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_macos_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
+  driver_signals_host:
+    mayDependOn: [driver_signals, driver_signals_host, driver_linux_signals, driver_macos_signals,
+                  driver_windows_signals]
+  driver_linux_signals: {mayDependOn: [driver_signals]}
+  driver_macos_signals: {mayDependOn: [driver_signals]}
+  driver_windows_signals: {mayDependOn: [driver_signals, driver_windows_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
   driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
   driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
@@ -761,7 +772,7 @@ deps:
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
-                  out_serverfiles, driver_sockets, driver_sockets_host]
+                  out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only the worker runs workflows. Only a test can use rapid, as in domain.
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
