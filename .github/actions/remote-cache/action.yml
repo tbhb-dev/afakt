@@ -51,7 +51,8 @@ runs:
     # GitHub keeps one disk cache for each platform, and only a run on main saves
     # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
     # Windows. A release doesn't read it, and neither does the job `choose`,
-    # which only queries and would unpack it for nothing.
+    # which only queries and would unpack it for nothing. The job `files` needs
+    # few results, but unpacking is still faster than loading them remotely.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-

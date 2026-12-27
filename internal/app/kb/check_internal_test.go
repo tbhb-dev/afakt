@@ -5,14 +5,6 @@ package kb
 
 import (
 	"errors"
-	"io"
-	"reflect"
-	"runtime"
-	"slices"
-	"strconv"
-	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -79,8 +71,7 @@ func checkCitationViews(
 
 	views := rapid.Permutation([]*kb.Page{active, index, worktree}).Draw(check, "views")
 	for _, view := range views {
-		request := input(page, view)
-		findings := run(t, set, request).Findings
+		findings := run(t, set, page, view)
 
 		if (len(findings) == 0) != (view == active) ||
 			len(findings) > 0 && (len(findings) != 1 || findings[0].Rule != name) {
@@ -121,18 +112,6 @@ func ruleSet(t *testing.T, checks map[kblint.Name]kblint.Check) *kblint.Set {
 	return set
 }
 
-func input(pages ...*kb.Page) checkInput {
-	var request checkInput
-
-	request.now = new(kb.Corpus)
-	request.now.Pages = pages
-	request.schema = func() (Schema, error) {
-		return schemaFunc(func(*kb.Page) []kblint.Failure { return nil }), nil
-	}
-
-	return request
-}
-
 func pagesAt(paths ...string) []*kb.Page {
 	pages := make([]*kb.Page, len(paths))
 	for index, path := range paths {
@@ -151,15 +130,18 @@ func failureOf(rule kblint.Name) []kblint.Failure {
 	return failures
 }
 
-func run(t *testing.T, set *kblint.Set, request checkInput) kblint.Report {
+func run(t *testing.T, set *kblint.Set, pages ...*kb.Page) []kblint.Finding {
 	t.Helper()
 
-	report, err := check(set, request)
+	findings, err := loaded{
+		corpus: &kb.Corpus{Pages: pages, SitePages: nil, Files: nil}, rules: set,
+		relations: nil, failures: make([][]kblint.Failure, len(pages)),
+	}.check()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return report
+	return findings
 }
 
 func emitProblem(_ *kb.Page, emit kblint.Emit) {
@@ -168,236 +150,56 @@ func emitProblem(_ *kb.Page, emit kblint.Emit) {
 	emit(problem)
 }
 
+// No rule but page.unreadable looks at an unreadable page.
 func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
-	for _, message := range []string{"invalid frontmatter", "page exceeds 1 MiB"} {
-		pages := pagesAt("bad.md", "good.md")
-		pages[0].Unreadable = message
-		request := input(pages...)
-		request.schema = func() (Schema, error) {
-			return schemaFunc(func(page *kb.Page) []kblint.Failure {
-				if page.Unreadable != "" {
-					t.Error("schema checked unreadable page")
-				}
+	const message = "invalid frontmatter"
 
-				return nil
-			}), nil
-		}
-		set := ruleSet(t, map[kblint.Name]kblint.Check{
-			unreadable: kblint.SchemaCheck{},
-			pageCheck:  kblint.PageCheck(emitProblem),
-		})
-
-		report := run(t, set, request)
-		if len(report.Findings) != 2 || report.Findings[0].Rule != unreadable ||
-			report.Findings[0].Page != "bad.md" || report.Findings[0].Message != message ||
-			report.Findings[1].Page != "good.md" {
-			t.Fatalf("report = %+v", report)
-		}
-	}
-}
-
-func selectionRules(t *testing.T) *kblint.Set {
-	t.Helper()
-
-	return ruleSet(t, map[kblint.Name]kblint.Check{
-		"schema.check": kblint.SchemaCheck{},
-		pageCheck:      kblint.PageCheck(emitProblem),
-		"corpus.check": kblint.CorpusCheck(func(_ *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
-			var problem kblint.Problem
-
-			problem.Related = make([]kblint.Related, 1)
-			problem.Related[0].Page = corpus.Pages[0].Path
-			emit(problem)
-		}),
-	})
-}
-
-// recorder counts the schemas of the workers, and keeps the pages that they saw.
-type recorder struct {
-	lock  sync.Mutex
-	made  int
-	pages []string
-}
-
-//nolint:ireturn // checkInput.schema returns this interface.
-func (r *recorder) schema() (Schema, error) {
-	r.lock.Lock()
-	defer r.lock.Unlock()
-
-	r.made++
-
-	return schemaFunc(func(page *kb.Page) []kblint.Failure {
-		r.lock.Lock()
-		defer r.lock.Unlock()
-
-		r.pages = append(r.pages, page.Path)
-
-		return failureOf("schema.check")
-	}), nil
-}
-
-func (r *recorder) expect(t *testing.T, pages string) {
-	t.Helper()
-	slices.Sort(r.pages)
-
-	if strings.Join(r.pages, "") != pages || r.made > len(r.pages) {
-		t.Errorf("%d schemas checked %v, want %s", r.made, r.pages, pages)
-	}
-}
-
-func TestSelection(t *testing.T) {
-	t.Parallel()
-
-	request := input(pagesAt("a", "b", "c")...)
-	seen := new(recorder)
-	request.schema = seen.schema
-	set := selectionRules(t)
-	changed := func(page string) bool { return page == "b" }
-
-	for _, row := range []struct {
-		pages   []string
-		changed func(string) bool
-		want    string
-		asked   string
-	}{
-		{[]string{"a"}, nil, "aaabc", "a"},
-		{nil, nil, "aaabbbccc", "abc"},
-		{nil, changed, "aabbbcc", "b"},
-	} {
-		request.pages, request.changed = row.pages, row.changed
-		seen.made, seen.pages = 0, nil
-
-		report := run(t, set, request)
-
-		var paths strings.Builder
-		for _, finding := range report.Findings {
-			paths.WriteString(finding.Page)
-		}
-
-		if report.Pages != 3 || paths.String() != row.want {
-			t.Fatalf("report = %+v", report)
-		}
-
-		seen.expect(t, row.asked)
-	}
-}
-
-// All workers check a page at the same moment.
-//
-//nolint:paralleltest,exhaustruct_v5 // GOMAXPROCS is process-wide; tests set only relevant fields.
-func TestEachWorkerHasItsOwnSchema(t *testing.T) {
-	const workers = 8
-
-	old := runtime.GOMAXPROCS(workers)
-
-	t.Cleanup(func() { runtime.GOMAXPROCS(old) })
-
-	var together sync.WaitGroup
-
-	together.Add(workers)
-
-	pages := make([]*kb.Page, workers)
-	for index := range pages {
-		pages[index] = &kb.Page{Path: strconv.Itoa(index)}
-	}
-
-	request := input(pages...)
-	request.schema = func() (Schema, error) {
-		busy := new(atomic.Bool)
-
-		return schemaFunc(func(page *kb.Page) []kblint.Failure {
-			if !busy.CompareAndSwap(false, true) {
-				t.Errorf("page %s got a schema that another worker uses", page.Path)
-			}
-
-			together.Done()
-			together.Wait()
-			busy.Store(false)
-
-			return nil
-		}), nil
-	}
-
-	run(t, ruleSet(t, nil), request)
-}
-
-func TestSchemaErrors(t *testing.T) {
-	t.Parallel()
-
-	set := ruleSet(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
-	for _, row := range []struct {
-		name        kblint.Name
-		start, want error
-	}{
-		{"unknown.rule", nil, errRule},
-		{pageCheck, nil, errRule},
-		{"", io.ErrUnexpectedEOF, io.ErrUnexpectedEOF},
-	} {
-		request := input(pagesAt("a")...)
-		request.schema = func() (Schema, error) {
-			return schemaFunc(func(*kb.Page) []kblint.Failure {
-				return failureOf(row.name)
-			}), row.start
-		}
-
-		_, err := check(set, request)
-		if !errors.Is(err, row.want) {
-			t.Errorf("rule %q: error = %v, want %v", row.name, err, row.want)
-		}
-	}
-}
-
-func TestEmpty(t *testing.T) {
-	t.Parallel()
-
-	report := run(t, ruleSet(t, nil), input())
-	if report.Pages != 0 || len(report.Findings) != 0 {
-		t.Fatalf("report = %+v", report)
-	}
-}
-
-//nolint:paralleltest,exhaustruct_v5 // GOMAXPROCS is process-wide; tests set only relevant fields.
-func TestWorkerOrder(t *testing.T) {
-	pages := []*kb.Page{
-		{Path: "a"},
-		{Path: "b"},
-		{Path: "c"},
-		{Path: "d"},
-		{Path: "e"},
-		{Path: "f"},
-		{Path: "g"},
-		{Path: "h"},
-	}
-
-	problems := []kblint.Problem{
-		{Key: "b", Got: "a"},
-		{Key: "a", Got: "b"},
-		{Key: "a", Got: "a", At: kb.Span{End: 2}},
-		{Key: "a", Got: "a", At: kb.Span{End: 1}},
-	}
+	pages := pagesAt("bad.md", "good.md")
+	pages[0].Unreadable = message
 	set := ruleSet(t, map[kblint.Name]kblint.Check{
-		pageCheck: kblint.PageCheck(func(_ *kb.Page, emit kblint.Emit) {
-			for _, problem := range problems {
-				emit(problem)
-			}
-		}),
+		unreadable: kblint.SchemaCheck{},
+		pageCheck:  kblint.PageCheck(emitProblem),
 	})
-	request := input(pages...)
 
-	old := runtime.GOMAXPROCS(1)
+	got := run(t, set, pages...)
+	if len(got) != 2 || got[0].Rule != unreadable || got[0].Page != "bad.md" ||
+		got[0].Message != message || got[1].Rule != pageCheck || got[1].Page != "good.md" {
+		t.Errorf("got %+v", got)
+	}
+}
 
-	t.Cleanup(func() { runtime.GOMAXPROCS(old) })
+func TestUnknownRule(t *testing.T) {
+	t.Parallel()
 
-	first := run(t, set, request)
+	corpus := &kb.Corpus{Pages: pagesAt("a"), SitePages: nil, Files: nil}
+	failures := [][]kblint.Failure{failureOf("unknown.rule")}
 
-	runtime.GOMAXPROCS(8)
-	slices.Reverse(problems)
+	_, err := loaded{
+		corpus: corpus, rules: ruleSet(t, nil), relations: nil, failures: failures,
+	}.check()
+	if !errors.Is(err, errRule) {
+		t.Errorf("got %v", err)
+	}
+}
 
-	second := run(t, set, request)
+// A selected page also gets the findings of others that lead to it.
+func TestTouches(t *testing.T) {
+	t.Parallel()
 
-	if len(first.Findings) != 32 || !reflect.DeepEqual(first, second) {
-		t.Fatalf("reports differ: %+v, %+v", first, second)
+	var item kblint.Finding
+
+	item.Page, item.Related = "a", make([]kblint.Related, 1)
+	item.Related[0].Page = "b"
+
+	for page, want := range map[string]bool{"a": true, "b": true, "c": false} {
+		if touches(item, []string{page}) != want {
+			t.Errorf("%s: want %t", page, want)
+		}
+	}
+
+	if !touches(item, nil) {
+		t.Error("no selection: left out")
 	}
 }

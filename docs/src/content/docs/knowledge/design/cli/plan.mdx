@@ -332,7 +332,7 @@ The sign-in plan includes the initial session and its callers. They can run befo
 
 | Pull request | Scope | Verification |
 | --- | --- | --- |
-| 1. Tokens and rules | Generate `clitokens`, add marks, and check contrast. In this first code change, amend [Human command-line experience](/knowledge/design/rules/ux-cli-human/) to cover color alone under `NO_COLOR`, plain unattended runs in `CI` and linear output with terminal prompts under `ACCESSIBLE`. | `//design/packages/tokens:contrast`, `clitokens_sync_test`, docs, and architecture tests |
+| 1. Tokens and rules | Generate `clitokens`, add marks, and check contrast. In this first code change, amend [Human command-line experience](/knowledge/design/rules/ux-cli-human/) to cover color alone under `NO_COLOR`, plain unattended runs in `CI` and linear output with terminal prompts under `ACCESSIBLE`. | `//design/packages/tokens:tokens_test`, `clitokens_sync_test`, docs, and architecture tests |
 | 2. Output for sign-in | Add `cliout.Detect` and `Printer` for styles, marks, hints, and errors. Restrict Lip Gloss and color profiles to `cliout`. | Unit tests, golden output, architecture, and import violation tests |
 | 3. Pauses and progress | Extend the sign-in session with `WaitEnter` and `Spin`, on the session's own reader. `cliprompt` imports nothing from Charm. | Idle pipe, pseudo-terminal and static progress tests |
 | 4. Sign-in output | Wire the factory, `cmdutil.Exit` and sign-in commands to the printers and progress methods. Add each caller's import grant with its first import. | Command tests for interactive sign-in, `--secret`, `--stdin`, automation, and hints. Measure startup against `tbhb-dev/afakt#969`. |
