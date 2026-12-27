@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
@@ -24,7 +25,7 @@ const testPrefix = "sk-ant-"
 func testToken() string { return testPrefix + "oat01-" + strings.Repeat("a", 40) }
 
 type fakePerson struct {
-	port.SecretPerson
+	secrets.Person
 
 	shown    []string
 	question port.SecretQuestion

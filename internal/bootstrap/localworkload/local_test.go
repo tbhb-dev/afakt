@@ -276,64 +276,17 @@ func TestCreateRefusesLink(t *testing.T) {
 		checkBadAssetsLink(t, assets, err)
 	}
 
-	for name, setup := range map[string]func(t *testing.T, run string) error{
-		"no run folder": func(*testing.T, string) error { return nil },
-		"no socket":     func(_ *testing.T, run string) error { return os.Mkdir(run, 0o700) },
-		"normal file": func(_ *testing.T, run string) error {
-			return errors.Join(os.Mkdir(run, 0o700),
-				os.WriteFile(filepath.Join(run, "link.sock"), nil, 0o600))
-		},
-		"open run folder": func(t *testing.T, run string) error {
-			t.Helper()
+	assets := shortFolder(t)
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
-			return errors.Join(os.Mkdir(run, 0o700), listenLink(t, run),
-				os.Chmod(run, 0o755)) //nolint:gosec // The folder has to be open to others.
-		},
-		"stale socket": staleLinkSocket,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assets := shortFolder(t)
-			t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-			checkRefusedLink(t, assets, opts, setup)
-		})
-	}
-
-	run := filepath.Join(shortFolder(t), "run")
-
-	err := errors.Join(os.Mkdir(run, 0o700), listenLink(t, run))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = checkLink(t.Context(), filepath.Join(run, "link.sock"))
-	if err != nil {
-		t.Errorf("valid socket: %v", err)
-	}
-}
-
-func checkRefusedLink(
-	t *testing.T, assets string, opts workload.LocalOptions,
-	setup func(t *testing.T, run string) error,
-) {
-	t.Helper()
-
-	run := filepath.Join(assets, "run")
-
-	err := setup(t, run)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
+	_, err := (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
 	if fault, ok := faults.Of(err); !ok || fault != faults.ModelSocketMissing {
-		t.Errorf("%s: %v", t.Name(), err)
+		t.Errorf("without a server: %v", err)
 	}
 
-	for _, sub := range []string{"state", "local"} {
-		_, statErr := os.Stat(filepath.Join(assets, sub))
-		if !errors.Is(statErr, os.ErrNotExist) {
-			t.Errorf("%s: %s folder error %v", t.Name(), sub, statErr)
-		}
+	made, err := os.ReadDir(assets)
+	if err != nil || len(made) != 0 {
+		t.Errorf("create made %v: %v", made, err)
 	}
 }
 
@@ -362,39 +315,6 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 			t.Errorf("%s: error %q missing %q", assets, err, want)
 		}
 	}
-}
-
-func staleLinkSocket(_ *testing.T, run string) error {
-	err := os.Mkdir(run, 0o700)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{
-		Name: filepath.Join(run, "link.sock"), Net: "unix",
-	})
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	listener.SetUnlinkOnClose(false)
-
-	return errors.Join(listener.Close())
-}
-
-func listenLink(t *testing.T, run string) error {
-	t.Helper()
-
-	var lc net.ListenConfig
-
-	listener, err := lc.Listen(t.Context(), "unix", filepath.Join(run, "link.sock"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	t.Cleanup(func() { _ = listener.Close() })
-
-	return nil
 }
 
 func TestCreateRefusesBadImage(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
@@ -26,7 +26,7 @@ const (
 )
 
 type memoryStore struct {
-	port.SecretStore
+	secrets.Records
 
 	secrets  map[string]secret.Secret
 	profiles map[string]llmprofile.Profile

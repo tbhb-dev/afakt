@@ -16,7 +16,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/port"],
+    deps = [
+        "//internal/app/secrets",
+        "//internal/domain/port",
+    ],
 )
 
 go_test(

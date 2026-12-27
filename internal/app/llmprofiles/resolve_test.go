@@ -28,7 +28,7 @@ const valuePrefix = "made-up-"
 // secret. It stands in for the audit log, the server's lock, and the value store.
 type resolving struct {
 	*secretstoretest.Fake
-	port.SecretAuditLog
+	secrets.AuditLog
 
 	svc           *Service
 	store         *memoryStore
@@ -65,8 +65,6 @@ func (f *resolving) AppendSecretAudit(context.Context, secret.AuditEntry) error 
 
 	return f.auditErr
 }
-
-func (*resolving) Release() error { return nil }
 
 func (f *resolving) Held(context.Context) error {
 	f.onGrant()

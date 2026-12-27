@@ -119,7 +119,8 @@ jobs:
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
           if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            "internal/domain/port/*store.go" internal/bootstrap/server internal/adapter/outbound/serverfiles \
+            internal/app/secrets/interfaces.go internal/domain/ownership \
+            internal/bootstrap/server internal/adapter/outbound/serverfiles \
             .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
             exit 0
@@ -593,6 +594,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/llmlink:llmlink_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/terminaltool:terminaltool_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
@@ -632,6 +634,7 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/installation:installation_test' || '' }}
+          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/llmlink:llmlink_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/terminaltool:terminaltool_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}

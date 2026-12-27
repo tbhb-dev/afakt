@@ -44,7 +44,7 @@ const (
 	agyHead = " HTTP/1.1\r\nHost: " + network.ModelName + "\r\nAuthorization: Bearer placeholder\r\n"
 )
 
-func createAgyProfile(t *testing.T, folder string, values port.SecretValueStore) {
+func createAgyProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
 	store, err := openStore(t.Context(), folder)
@@ -159,7 +159,7 @@ type fakeAgyRefresher struct {
 }
 
 func (*fakeAgyRefresher) Create(
-	context.Context, string, port.SecretPerson, port.SecretOptions,
+	context.Context, string, secrets.Person, port.SecretOptions,
 ) (port.SecretResult, error) {
 	return port.SecretResult{}, port.ErrSecretStoreUnavailable
 }
@@ -198,7 +198,7 @@ func unifiedAgyJSON(access, refresh string, expiry time.Time) string {
 }
 
 func createUnifiedAgy(
-	t *testing.T, state string, values port.SecretValueStore, value string,
+	t *testing.T, state string, values secrets.ValueStore, value string,
 ) (string, string) {
 	t.Helper()
 
@@ -224,8 +224,8 @@ func createUnifiedAgy(
 }
 
 func startAgyServer(
-	t *testing.T, logs *bytes.Buffer, state string, values port.SecretValueStore,
-	agy port.SecretProvider, upstream llmupstream.Options,
+	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
+	agy secrets.Provider, upstream llmupstream.Options,
 ) (func(target, body string) (int, string), func() error) {
 	t.Helper()
 
@@ -426,7 +426,7 @@ func checkAgyReplies(
 }
 
 func checkAgyRenewalState(
-	t *testing.T, state string, values port.SecretValueStore,
+	t *testing.T, state string, values secrets.ValueStore,
 	deployment, secretID, wantFile string, refreshes, upstream int64,
 ) {
 	t.Helper()

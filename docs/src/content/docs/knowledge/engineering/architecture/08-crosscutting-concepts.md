@@ -31,7 +31,7 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still declares most of these interfaces. They move beside their callers, and the package goes away (planned).
+`main` isn't there yet: `internal/domain/port` still declares some of these interfaces. They move beside their callers, and the package goes away (planned).
 
 ## Sources of truth
 

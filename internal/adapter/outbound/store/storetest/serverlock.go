@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -56,7 +57,7 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 	must(t, err)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
@@ -65,17 +66,17 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 
 	must(t, first.Release())
 	must(t, first.Release())
-	wantError(t, first.Held(t.Context()), port.ErrServerLockLost)
+	wantError(t, first.Held(t.Context()), ownership.ErrServerLockLost)
 
 	kill := holdInChild(t, database)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 	kill()
 
 	// A database learns of a death a moment after it happens.
 	next, err := lock(t.Context(), database)
-	for end := time.Now().Add(noticedIn); errors.Is(err, port.ErrServerRunning) && time.Now().Before(end); {
+	for end := time.Now().Add(noticedIn); errors.Is(err, ownership.ErrServerRunning) && time.Now().Before(end); {
 		time.Sleep(pause)
 
 		next, err = lock(t.Context(), database)

@@ -10,6 +10,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -109,7 +110,8 @@ func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 		view.Reason = llmprofile.ReasonSecretStoreUnanswered
 	case errors.Is(err, port.ErrSecretStoreDenied):
 		view.Reason = llmprofile.ReasonSecretStoreDenied
-	case errors.Is(err, port.ErrSecretStoreUnavailable), errors.Is(err, port.ErrServerLockLost):
+	case errors.Is(err, port.ErrSecretStoreUnavailable),
+		errors.Is(err, ownership.ErrServerLockLost):
 		view.Reason = llmprofile.ReasonSecretStoreUnavailable
 	default:
 		return view, false
