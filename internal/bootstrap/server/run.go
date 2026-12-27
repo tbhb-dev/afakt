@@ -46,7 +46,7 @@ func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Confi
 // providers that check new ones, and the way to the model provider.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
-	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
 	upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	err := cfg.Server.Validate()
@@ -68,7 +68,7 @@ func run(
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, lock port.ServerLock,
-	values port.SecretValueStore, providers map[secret.Type]port.SecretProvider,
+	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
 	upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)

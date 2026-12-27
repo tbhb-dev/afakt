@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
@@ -49,7 +50,7 @@ func TestSecondServerRefused(t *testing.T) {
 	cfg.Folders.Store = storeDir
 
 	err = tryStart(t, cfg)
-	if !errors.Is(err, port.ErrServerRunning) {
+	if !errors.Is(err, ownership.ErrServerRunning) {
 		t.Fatalf("Run() = %v, want ErrServerRunning", err)
 	}
 }
@@ -110,7 +111,7 @@ func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
 
 	if m.held[cfg.Folders.Store] != nil {
 		err := tryStart(t, cfg)
-		if !errors.Is(err, port.ErrServerRunning) {
+		if !errors.Is(err, ownership.ErrServerRunning) {
 			run.Fatalf("a second server: %v, want ErrServerRunning", err)
 		}
 
@@ -169,7 +170,7 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	other.Folders.Store = t.TempDir()
 
 	err := tryStart(t, builtIn)
-	if !errors.Is(err, port.ErrServerRunning) {
+	if !errors.Is(err, ownership.ErrServerRunning) {
 		t.Errorf("same folder: %v, want ErrServerRunning", err)
 	}
 
@@ -178,7 +179,7 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	err = tryStart(t, other)
-	if !errors.Is(err, port.ErrServerRunning) {
+	if !errors.Is(err, ownership.ErrServerRunning) {
 		t.Errorf("same database: %v, want ErrServerRunning", err)
 	}
 }
@@ -297,10 +298,10 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 
 	values.Fail(nil)
 
-	lock.err = port.ErrServerLockLost
+	lock.err = ownership.ErrServerLockLost
 
 	_, err = startSecrets(t.Context(), log, store, &lock, values)
-	if !errors.Is(err, port.ErrServerLockLost) {
+	if !errors.Is(err, ownership.ErrServerLockLost) {
 		t.Fatalf("startSecrets(lost) = %v, want ErrServerLockLost", err)
 	}
 
@@ -447,7 +448,7 @@ func TestWatchLockStopsIdleServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	lock := &fakeLock{port.ErrServerLockLost}
+	lock := &fakeLock{ownership.ErrServerLockLost}
 
 	stop, lockErr := watchLock(
 		t.Context(), cancel, lock, 10*time.Millisecond, slog.New(slog.DiscardHandler),
@@ -462,7 +463,7 @@ func TestWatchLockStopsIdleServer(t *testing.T) {
 
 	stop()
 
-	if !errors.Is(lockErr(), port.ErrServerLockLost) {
+	if !errors.Is(lockErr(), ownership.ErrServerLockLost) {
 		t.Fatalf("lockErr() = %v, want ErrServerLockLost", lockErr())
 	}
 }

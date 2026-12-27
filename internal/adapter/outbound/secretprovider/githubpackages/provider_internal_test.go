@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -23,7 +24,7 @@ const validUser = `{"login":"tbhb-agent"}`
 var errUnexpectedRequest = errors.New("unexpected request")
 
 type tokenPerson struct {
-	port.SecretPerson
+	secrets.Person
 
 	value    port.SecretValue
 	question port.SecretQuestion

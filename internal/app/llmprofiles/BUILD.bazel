@@ -19,6 +19,7 @@ go_library(
     deps = [
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
+        "//internal/domain/ownership",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/support/idbytes",
@@ -39,6 +40,7 @@ go_test(
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
+        "//internal/domain/ownership",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/support/idbytes",

@@ -70,7 +70,7 @@ func saveBesideLoad(send func(target, body string) (int, string), slow slowStore
 }
 
 // waitGone waits until the socket is gone, and expects this many saved values then.
-func waitGone(t *testing.T, socket string, values port.SecretValueStore, count int) {
+func waitGone(t *testing.T, socket string, values secrets.ValueStore, count int) {
 	t.Helper()
 
 	for _, err := os.Lstat(socket); err == nil; _, err = os.Lstat(socket) {
@@ -153,7 +153,7 @@ func finish(t *testing.T, next chan<- struct{}, answers ...io.Reader) {
 }
 
 // createProfile makes claude-code:try in the database that the server opens later.
-func createProfile(t *testing.T, folder string, values port.SecretValueStore) {
+func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
 	store, err := openStore(t.Context(), folder)
@@ -499,7 +499,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
-	claude := map[secret.Type]port.SecretProvider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
+	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
 	homes, refusal := signInHomes(ctx, log, cfg)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)

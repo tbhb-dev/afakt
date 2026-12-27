@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
@@ -127,15 +129,6 @@ func (handle *guest) signalRecorded(
 	return errors.Join(err)
 }
 
-func recordProcess(dir string, pid int) error {
-	record, err := host.Identity(context.Background(), pid)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
-	}
-
-	return errors.Join(err)
-}
-
 func writeFence(path string, owner workload.Owner) error {
 	data, err := json.Marshal(owner)
 	if err == nil {
@@ -147,4 +140,137 @@ func writeFence(path string, owner workload.Owner) error {
 	}
 
 	return errors.Join(err)
+}
+
+// Shutdown keeps the guest's folder, so only a caller that needs nothing in it
+// may delete it. It joins a shutdown that's already running.
+func (handle *guest) Shutdown(ctx context.Context) error {
+	handle.keep.Store(true)
+	handle.mu.Lock()
+
+	run := handle.shutdown
+	if run == nil {
+		run = sync.OnceValue(func() error {
+			defer func() {
+				handle.mu.Lock()
+				defer handle.mu.Unlock()
+
+				handle.shutdown = nil
+			}()
+
+			return handle.stop(ctx, 'S')
+		})
+		handle.shutdown = run
+	}
+
+	handle.mu.Unlock()
+
+	return run()
+}
+
+// Kill forces the guest to stop, even while a shutdown is running, and deletes
+// its folder. It returns [workload.ErrFilesLeft] if the folder is still there.
+func (handle *guest) Kill(ctx context.Context) error {
+	ended := handle.exited(0)
+
+	handle.kills.Add(1)
+
+	err := handle.stop(ctx, 'K')
+	if err != nil {
+		handle.kills.Add(-1)
+
+		return err
+	}
+
+	// The disks of a managed guest that ended by itself may be the only copy.
+	if handle.owner.Generation != 0 && !ended {
+		return handle.filesLeft(os.RemoveAll(handle.dir))
+	}
+
+	return handle.filesLeft(handle.left)
+}
+
+// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved].
+// Once begun it runs to its end, whatever the caller does: every wait has a limit.
+func (handle *guest) stop(ctx context.Context, operation byte) error {
+	select {
+	case <-handle.done:
+		return nil
+	default:
+	}
+
+	handle.stops.Add(1)
+
+	defer func() {
+		if !handle.exited(0) {
+			handle.stops.Add(-1)
+		}
+	}()
+
+	var result [1]byte
+
+	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
+	defer cancel()
+
+	conn, err := handle.askStop(own, operation)
+	if err == nil {
+		defer func() { _ = conn.Close() }()
+
+		if operation == 'S' {
+			_ = conn.SetDeadline(time.Now().Add(resultLimit))
+			_, _ = io.ReadFull(conn, result[:])
+		}
+	}
+
+	err = handle.await(ctx, err)
+
+	switch {
+	case err != nil:
+		return err
+	case operation == 'S' && result[0] != savedResult:
+		return workload.ErrUnsaved
+	}
+
+	return nil
+}
+
+// filesLeft reports what a kill didn't delete. A nil cause and a folder mean
+// that the guest ended before the kill.
+func (handle *guest) filesLeft(cause error) error {
+	_, err := os.Lstat(handle.dir)
+
+	switch {
+	case !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%w: %s is still there: %w",
+			workload.ErrFilesLeft, handle.dir, cmp.Or(cause, errEndedFirst))
+	case cause != nil: // Only the log is left.
+		return fmt.Errorf("%w: %w", workload.ErrFilesLeft, cause)
+	}
+
+	return nil
+}
+
+// askStop redials until ctx ends, because a queue can be full for a moment.
+func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, error) {
+	for {
+		conn, err := handle.ask(ctx, operation, answerLimit)
+		if !errors.Is(err, errUnheard) || ctx.Err() != nil || handle.exited(retryDelay) {
+			return conn, err
+		}
+	}
+}
+
+// await waits for the guest to end, and ends a supervisor that's silent or slow.
+// It never signals one that refused.
+func (handle *guest) await(ctx context.Context, asked error) error {
+	switch {
+	case asked == nil && handle.exited(stopLimit):
+		return nil
+	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
+		return handle.end(ctx)
+	case handle.exited(answerLimit):
+		return nil
+	}
+
+	return workload.ErrStopped
 }

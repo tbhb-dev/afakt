@@ -22,7 +22,7 @@ const promptLimit = 30 * time.Second
 
 const foreignItem = "%w: the item of %s belongs to another key"
 
-// store gives a host's driver the contract of port.SecretValueStore.
+// store gives a host's driver the contract of secrets.ValueStore.
 type store struct {
 	driver secret.Driver
 	limit  time.Duration

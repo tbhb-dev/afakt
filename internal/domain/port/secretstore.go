@@ -4,13 +4,12 @@
 package port
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strconv"
 )
 
-// Failures that a SecretValueStore's callers tell apart.
+// Failures that a value store's callers tell apart.
 var (
 	// ErrSecretNotFound means that the key has no item.
 	ErrSecretNotFound = errors.New("secret not found")
@@ -40,24 +39,6 @@ type SecretValueStoreCapabilities struct {
 	MayPrompt bool
 	// MaxBytes is the size of the largest value, or zero without a known limit.
 	MaxBytes int
-}
-
-// SecretValueStore keeps the values of secrets. An item never changes: a new value
-// gets a new key. A locked or unavailable store never reports an item as missing.
-type SecretValueStore interface {
-	// Put writes a new item. It fails with ErrSecretExists if the key has one.
-	// If the call can still write after returning, it returns a *SecretPutPendingError.
-	Put(ctx context.Context, key string, value []byte) error
-	// Get returns the value.
-	Get(ctx context.Context, key string) ([]byte, error)
-	// Delete deletes the item. Deleting a missing item succeeds.
-	Delete(ctx context.Context, key string) error
-	// List returns the keys that start with prefix, sorted as plain strings, so
-	// version 10 comes before 2.
-	List(ctx context.Context, prefix string) ([]string, error)
-	// Status reports what the store can do, and as its error why it doesn't
-	// work right now.
-	Status(ctx context.Context) (SecretValueStoreCapabilities, error)
 }
 
 // SecretPutPendingError reports a failed wait for a write that may still finish.

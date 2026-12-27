@@ -31,7 +31,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider.go
-    names: [Kill, removeFiles, filesLeft]
+    names: [removeFiles]
+  - file: internal/adapter/outbound/vmprovider/stop.go
+    names: [Kill, filesLeft]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [watch, removeLocal]
 ---
