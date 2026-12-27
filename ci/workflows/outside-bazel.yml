@@ -38,6 +38,7 @@ ci.yml:
   Report the 20 slowest tests: Writes the job summary and checks nothing.
   Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
+  Shut down Bazel: Stops writes to the cache before the job saves it, and checks nothing.
   Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
@@ -67,7 +68,9 @@ mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Build what CI's macOS tests use: Fills GitHub's cache and checks nothing.
+  Shut down Bazel: Stops writes to the cache before the job saves it, and checks nothing.
   Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
+  Shut down Bazel on Windows: Stops writes to the cache before the job saves it, and checks nothing.
   Drop unused files from the Windows disk cache: Prepares the cache for later runs and checks nothing.
 previews-build.yml:
   Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.

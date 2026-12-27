@@ -237,17 +237,27 @@ jobs:
             sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
             sed 1d "$RUNNER_TEMP/coverage.txt" | sort -n | sed -n '1,10s/^/    /p'
           } >>"$GITHUB_STEP_SUMMARY"
+      - name: Shut down Bazel
+        id: disk
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        run: |
+          bazel shutdown
+          size=$(du -sm ~/.cache/bazel-disk)
+          echo "mb=${size%%[!0-9]*}" >> "$GITHUB_OUTPUT"
       # The remote-cache action restores this in later runs. Without the files that
       # this run didn't use, it doesn't grow from run to run.
       - name: Drop unused files from Bazel's disk cache
         if: github.event_name == 'push'
         run: |
-          bazel shutdown
           find ~/.cache/bazel-disk -type f ! -newer "$RUNNER_TEMP/bazel-disk-start" -delete
           du -sh ~/.cache/bazel-disk
           df -h ~
+      # Also after a failed run, because each result in it is still right. But one that
+      # fails early can have an almost empty cache, which later jobs would load.
       - name: Save Bazel's disk cache
-        if: github.event_name == 'push'
+        if: >-
+          github.event_name == 'push' &&
+          (success() || !cancelled() && steps.disk.outputs.mb > 500)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/bazel-disk
