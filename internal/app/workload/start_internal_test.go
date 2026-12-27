@@ -307,6 +307,24 @@ func TestRunMainStart(t *testing.T) {
 	}
 }
 
+// After the boot, a worker's run has the status of the main process, and the error of a
+// removal that failed.
+func TestRunMainEnd(t *testing.T) {
+	t.Parallel()
+
+	host, attached := newStarter(""), newStubborn(errRepoLocked)
+	host.attached = attached
+
+	close(attached.killed)
+
+	_, code, err := host.service().
+		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
+	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
+		errors.Is(err, workload.ErrNotStarted) {
+		t.Errorf("the worker's run: %d, %v", code, err)
+	}
+}
+
 // If nobody can read the ID, nothing boots.
 func TestRunWithoutID(t *testing.T) {
 	t.Parallel()
