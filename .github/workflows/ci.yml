@@ -811,7 +811,18 @@ jobs:
       - name: Build the Arm VM image
         run: >-
           timeout -k 30s 28m ci/release/with-btf-tools.sh arm64
-          build --config=ci //images/vm-base:arm64
+          build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
+      # For a start on a Mac before the merge. Its modules have no signature, so it
+      # starts only without a module pack.
+      - name: Keep the Arm VM image for a day
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: vm-base-arm64
+          path: .bazel-bin/images/vm-base/arm64.tar
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
 
   # Tests the image with the coding agents. Their licenses don't let us publish
   # their programs, so they must not leave the runner: no artifact, no remote or
