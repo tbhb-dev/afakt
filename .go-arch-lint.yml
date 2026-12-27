@@ -816,4 +816,5 @@ deps:
     canUse: [oci_registry]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_workload, activities, boot_localworkload, boot_worker,
-                  drv_files, drv_files_host]
+                  domain_agentrun, domain_workload, drv_files, drv_files_host, drv_folders, out_temporalserver,
+                  out_vmprovider, out_vmprovider_local]
