@@ -39,8 +39,8 @@ inputs:
     default: ""
   pr-token:
     description: >-
-      The org's PR token, used on a pull request. Its entries go to the pull
-      request's own namespace.
+      The org's PR token, used on a pull request, which reads main's results
+      and uploads none.
     required: false
     default: ""
 
@@ -196,10 +196,13 @@ runs:
           # If the cache goes away during a build, don't wait long for it.
           echo "common --remote_timeout=15"
           echo "common --remote_retries=1"
-          # This token may write, so undo the repository's .bazelrc, which
-          # turns uploads off for --config=ci.
-          echo "common:ci --remote_upload_local_results"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
+            # A pull request only reads. Its results would help nobody but its
+            # own next push, and each test waits until its result is sent.
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
+          else
+            # Undo the repository's .bazelrc, which turns uploads off for
+            # --config=ci.
+            echo "common:ci --remote_upload_local_results"
           fi
         } >> "${HOME}/.bazelrc"
