@@ -78,6 +78,7 @@ jobs:
             //internal/adapter/outbound/imagecache:imagecache_test \
             //internal/adapter/outbound/imagedisk:imagedisk_test \
             //internal/adapter/outbound/installation:installation_test \
+            //internal/adapter/outbound/llmlink:llmlink_test \
             //internal/adapter/outbound/secretstore:secretstore_test \
             //internal/adapter/outbound/serverprocess:serverprocess_test \
             //internal/adapter/outbound/vendortool:vendortool_test \

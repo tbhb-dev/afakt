@@ -6,6 +6,7 @@ package terminaltool
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/signal"
 	"sync"
@@ -66,6 +67,16 @@ func (c console) Restore(context.Context) error {
 	c.stop()
 
 	return errors.Join(term.Restore(c.terminalFD, c.state))
+}
+
+// Progress returns the standard error if a person sees it in a terminal, and otherwise
+// nil, so scripts see nothing new.
+func Progress() io.Writer {
+	if !term.IsTerminal(int(os.Stderr.Fd())) {
+		return nil
+	}
+
+	return os.Stderr
 }
 
 // resizes returns a channel that gets a value after the window's size changes, until

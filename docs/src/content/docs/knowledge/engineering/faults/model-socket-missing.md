@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
+  - test: "internal/adapter/outbound/llmlink/probe_internal_test.go#TestProbeRefuses"
+    shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
     shows: stand-in
   - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
@@ -34,8 +36,8 @@ x-afakt-code:
     names: [startModels, listenModels]
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
     names: [note, Present, Watch]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [checkLink]
+  - file: internal/adapter/outbound/llmlink/probe.go
+    names: [Check]
   - file: internal/bootstrap/workload/models.go
     names: [connect, ConnectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go

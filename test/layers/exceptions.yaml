@@ -8,8 +8,6 @@
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
-      uses golang.org/x/term.IsTerminal, uses os.Stderr, uses internal/support/faults.ModelSocketMissing,
-      uses internal/support/faults.Wrap, uses os.Geteuid, uses net.Dialer, uses syscall.ECONNREFUSED,
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
       uses crypto/rand.Text, uses os.ReadFile, uses os.ErrNotExist, has the method entrance.Enter,
       has the method entrance.Exited, has the method Workloads.View, has the method Workloads.List,
