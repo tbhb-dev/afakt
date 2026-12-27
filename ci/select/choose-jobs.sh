@@ -167,7 +167,8 @@ needs() {
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
-        'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' ||
+        'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
+        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' ||
       rules_build || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -176,11 +177,14 @@ needs() {
       feeds '//internal/driver/... - //internal/driver/linux/... +
         //cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
         //cmd/afakt-workload:signed +
+        //internal/adapter/inbound/temporalworker/servertest:servertest_test +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/gitbundle:gitbundle_test +
         //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
         //internal/adapter/outbound/vendortool:vendortool_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
+        //internal/adapter/outbound/terminaltool:terminaltool_test +
+        //internal/app/workload:workload_test +
         //internal/adapter/outbound/hcs:hcs_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +

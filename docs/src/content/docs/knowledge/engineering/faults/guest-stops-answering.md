@@ -21,9 +21,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+  - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
     shows: stand-in

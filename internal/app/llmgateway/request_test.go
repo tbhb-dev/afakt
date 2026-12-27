@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
@@ -63,9 +63,9 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"traceparent: 00-1-2-01\r\n", "{}",
 	)), given, unlimited)
 
-	want := port.ModelRequest{
+	want := llm.ModelRequest{
 		Method: http.MethodPost, Target: messages, Body: []byte("{}"),
-		Header: []port.HeaderField{
+		Header: []llm.HeaderField{
 			{Name: "Host", Value: "llm.afakt.internal"},
 			{Name: "User-Agent", Value: "claude-cli"},
 			{Name: "x-Repeated", Value: "one"},
@@ -92,7 +92,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 		credential+beta+"Transfer-Encoding: chunked\r\n", "1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
 	)), given, unlimited)
 
-	last := port.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
+	last := llm.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
 	if err != nil || string(got.Body) != "{}" || got.Header[len(got.Header)-1] != last {
 		t.Fatalf("got %+v, error %v", got, err)
 	}
@@ -184,7 +184,7 @@ func TestRefusalKeepsTheReadError(t *testing.T) {
 	}
 }
 
-func tokenOnlyInItsField(t *testing.T, got port.ModelRequest, calls int) {
+func tokenOnlyInItsField(t *testing.T, got llm.ModelRequest, calls int) {
 	t.Helper()
 
 	var rest strings.Builder

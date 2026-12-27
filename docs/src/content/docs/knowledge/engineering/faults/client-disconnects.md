@@ -25,7 +25,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/runtime/signals_linux_test.go#TestSignalGroup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
   - test: "internal/adapter/outbound/agentstore/transcript_test.go#TestStoreLock"
     shows: stand-in

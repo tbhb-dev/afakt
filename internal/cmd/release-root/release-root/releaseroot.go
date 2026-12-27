@@ -15,9 +15,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/bootstrap/releasesigner"
 	"go.tbhb.dev/afakt/internal/cmd/release-root/create"
 	"go.tbhb.dev/afakt/internal/cmd/release-root/factory"
 	"go.tbhb.dev/afakt/internal/cmd/release-root/renew"
@@ -31,15 +30,25 @@ var (
 	errKey = errors.New("RELEASE_ROOT_KEY is not one Ed25519 private key in a PKCS #8 PEM block")
 )
 
+// signer signs a root file and writes it.
+type signer interface {
+	ParseKey(text string) (ed25519.PrivateKey, bool)
+	CreateRoot(path string, rootKey, online ed25519.PrivateKey) error
+	RenewRoot(current string, rootKey, online ed25519.PrivateKey) (string, error)
+}
+
 // Main runs release-root and returns its process status.
 func Main(args []string, stdout *os.File, stderr io.Writer, getenv func(string) string) int {
 	// A pipe leaves no copy of the keys behind, unlike a file or a terminal, and
 	// /dev/null and a closed output would lose them.
 	info, err := stdout.Stat()
+	list := releasesigner.New()
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Getenv: getenv,
 		Pipe: err == nil && info != nil && info.Mode()&fs.ModeNamedPipe != 0,
-	}, runCreate, runRenew)
+	},
+		func(opts create.Options) error { return runCreate(list, opts) },
+		func(opts renew.Options) error { return runRenew(list, opts) })
 	cmd.SetArgs(args)
 
 	var plain cmdutil.OutputMode // The zero mode reports errors as plain text.
@@ -47,7 +56,7 @@ func Main(args []string, stdout *os.File, stderr io.Writer, getenv func(string) 
 	return cmdutil.Exit(cmd.Execute(), stderr, plain)
 }
 
-func runCreate(opts create.Options) error {
+func runCreate(list signer, opts create.Options) error {
 	if !opts.Pipe {
 		return errNotPipe
 	}
@@ -60,7 +69,7 @@ func runCreate(opts create.Options) error {
 		return err
 	}
 
-	err = releaselist.CreateRoot(opts.Root, rootKey, online, time.Now())
+	err = list.CreateRoot(opts.Root, rootKey, online)
 	if err != nil {
 		return fmt.Errorf("create: %w", err)
 	}
@@ -96,7 +105,7 @@ func handOver(stdout io.Writer, path string, keys map[string]string) error {
 	return nil
 }
 
-func runRenew(opts renew.Options) error {
+func runRenew(list signer, opts renew.Options) error {
 	var (
 		online ed25519.PrivateKey
 		text   string
@@ -114,12 +123,12 @@ func runRenew(opts renew.Options) error {
 		}
 	}
 
-	rootKey, ok := releaselist.ParseKey(opts.Getenv("RELEASE_ROOT_KEY"))
+	rootKey, ok := list.ParseKey(opts.Getenv("RELEASE_ROOT_KEY"))
 	if !ok {
 		return errKey
 	}
 
-	path, err := releaselist.RenewRoot(opts.Root, rootKey, online, time.Now())
+	path, err := list.RenewRoot(opts.Root, rootKey, online)
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}

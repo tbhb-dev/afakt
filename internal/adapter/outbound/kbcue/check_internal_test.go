@@ -104,6 +104,8 @@ func TestCheck(t *testing.T) {
 		}
 	}
 
+	checkEveryRuleHasCase(t, untouched)
+
 	page := pageOf(pagePath, "Overview")
 	page.Data["x"] = []any{
 		map[string]any{"a.b": 1, "y": map[any]any{1: "CUE has no text for this key"}},
@@ -113,6 +115,28 @@ func TestCheck(t *testing.T) {
 	const want = "error page.bad-value 5-9 x[0].y: x[0].y has a key that isn't text. Put quotes around it. []"
 	if got := findings(t, schema, *page); !slices.Equal(got, []string{want}) {
 		t.Errorf("key that isn't text: got %q, want %q", got, want)
+	}
+}
+
+// Each schema rule needs a page that breaks it, and one of the same type that is fine.
+// The type is what's wrong where no schema covers it, so any good page will do there.
+func checkEveryRuleHasCase(t *testing.T, cases []checkFixture) {
+	t.Helper()
+
+	good := make(map[any]bool)
+	for _, row := range cases {
+		good[row.Page.Data["type"]] = good[row.Page.Data["type"]] || len(row.Want) == 0
+	}
+
+	for _, rule := range ruleSet(t).All() {
+		if rule.Scope() == kblint.SchemaScope &&
+			!slices.ContainsFunc(cases, func(row checkFixture) bool {
+				return slices.ContainsFunc(row.Want, func(line string) bool {
+					return strings.Contains(line, " "+string(rule.Name)+" ")
+				}) && (rule.Name == "page.unknown-type" || good[row.Page.Data["type"]])
+			}) {
+			t.Errorf("no case breaks %s", rule.Name)
+		}
 	}
 }
 

@@ -15,23 +15,25 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentWorker"
+  - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentWorker"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentTimeouts"
+  - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentTimeouts"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSingleAttempt"
+  - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestSupervisorHoldsTheLock"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSlotWait"
+  - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotWait"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/agent_test.go#TestAgentSlotTimeout"
+  - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotTimeout"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/bootstrap/worker/run.go
-    names: [Run, runNamed, AgentWorkerOptions]
+    names: [Run, runNamed]
+  - file: internal/adapter/inbound/temporalworker/slots.go
+    names: [AgentWorkerOptions]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go

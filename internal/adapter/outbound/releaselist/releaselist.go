@@ -100,6 +100,11 @@ func check(listed release.Release) error {
 	return nil
 }
 
+// Signer signs the list and its root file at the time that Now returns.
+type Signer struct {
+	Now func() time.Time
+}
+
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev, and reports whether it did. It does nothing when the list holds it with
 // the same bundle digests. It refuses an invalid release before it signs anything.
@@ -110,10 +115,10 @@ func check(listed release.Release) error {
 // It can't tell that all of dir, or only its signed timestamp.json, was put back
 // to an older state, which rewinds the list. So dir must come from the protected
 // repository's history, never from a download of the website.
-func Publish(
-	dir string, rootData []byte, key ed25519.PrivateKey, next release.Release, now time.Time,
+func (s Signer) Publish(
+	dir string, rootData []byte, key ed25519.PrivateKey, next release.Release,
 ) (bool, []error, error) {
-	now = now.UTC().Truncate(time.Second)
+	now := s.Now().UTC().Truncate(time.Second)
 
 	err := check(next)
 	if err != nil {
@@ -163,10 +168,10 @@ func Publish(
 // previousData is nil, except once after the online key was replaced. It then
 // is the root version right before rootData, which has to have signed the files
 // of the list, and Renew signs every role with the new key.
-func Renew(
-	dir string, rootData, previousData []byte, key ed25519.PrivateKey, now time.Time,
+func (s Signer) Renew(
+	dir string, rootData, previousData []byte, key ed25519.PrivateKey,
 ) (bool, []error, error) {
-	now = now.UTC().Truncate(time.Second)
+	now := s.Now().UTC().Truncate(time.Second)
 
 	root, ids, err := trust(rootData, now)
 	if err != nil {
