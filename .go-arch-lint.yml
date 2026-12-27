@@ -625,7 +625,7 @@ deps:
     canUse: [oci_registry, xsys, rapid]
   out_vmprovider_local:
     mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_files,
-                  drv_files_host, drv_folders, driver_programs_host]
+                  drv_files_host, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
@@ -809,7 +809,7 @@ deps:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_signals_host,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
-                  drv_files, drv_folders, s_program, boot_localworkload, out_vmprovidertest]
+                  drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
