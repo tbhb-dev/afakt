@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -19,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
@@ -37,35 +37,38 @@ func readRequest(conn io.Reader) string {
 	return raw.String()
 }
 
-// recordProvider returns the connections and the roots of a provider at name that sends
+// recordProvider returns the options to reach a provider at name that sends
 // each request to seen, byte for byte, and answers it with what comes from replies.
 func recordProvider(
 	t *testing.T, name string, seen chan<- string, replies <-chan string,
-) (llmupstream.Dial, *x509.CertPool) {
+) llmupstream.Options {
 	t.Helper()
 
-	config, roots := certify(t, name)
+	config, roots := llmupstreamtest.Certify(t, name)
 
-	return func(_ context.Context, _, address string) (net.Conn, error) {
-		if address != name+":443" {
-			t.Errorf("connected to %s", address)
-		}
-
-		near, far := net.Pipe()
-
-		go func() {
-			conn := tls.Server(far, config)
-			for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
-				seen <- raw
-
-				_, _ = io.WriteString(conn, <-replies)
+	return llmupstream.Options{
+		Roots: roots,
+		Dial: func(_ context.Context, _, address string) (net.Conn, error) {
+			if address != name+":443" {
+				t.Errorf("connected to %s", address)
 			}
 
-			_ = far.Close()
-		}()
+			near, far := net.Pipe()
 
-		return near, nil
-	}, roots
+			go func() {
+				conn := tls.Server(far, config)
+				for raw := readRequest(conn); raw != ""; raw = readRequest(conn) {
+					seen <- raw
+
+					_, _ = io.WriteString(conn, <-replies)
+				}
+
+				_ = far.Close()
+			}()
+
+			return near, nil
+		},
+	}
 }
 
 // The whole way, from a harness to the provider and back. Only the placeholder of a
@@ -84,8 +87,8 @@ func TestHarnessUnaltered(t *testing.T) {
 	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+routeValue,
 		"Host: "+network.ModelName, "Host: "+providerName, "Connection: keep-alive\r\n", "")
 	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordProvider(t, providerName, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "claude-code:try")
+	upstream := recordProvider(t, providerName, seen, replies)
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "claude-code:try")
 
 	for request, reply := range map[string]string{
 		string(recorded):         "401 Unauthorized\r\nContent-Length: 6\r\nSet-Cookie: a=b\r\n\r\ntheirs",

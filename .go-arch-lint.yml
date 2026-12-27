@@ -226,6 +226,7 @@ components:
   driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
+  out_llmupstreamtest: {in: internal/adapter/outbound/llmupstream/llmupstreamtest}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_serverprocess: {in: internal/adapter/outbound/serverprocess}
   out_serverfiles: {in: internal/adapter/outbound/serverfiles}
@@ -423,7 +424,7 @@ deps:
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
   app_llmgateway:
     mayDependOn: [domain_llm, domain_llmprofile, domain_port, domain_secret, app_llmgateway, app_llmprofiles,
-                  app_secrets, s_httphead, out_secretstoretest]
+                  app_secrets, s_faults, s_httphead, out_secretstoretest]
     canUse: [rapid]
   app_llmprofiles:
     mayDependOn: [domain_llmprofile, domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego,
@@ -595,7 +596,8 @@ deps:
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
-  out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm]}
+  out_llmupstream: {mayDependOn: [out_llmupstream, domain_llm, domain_network]}
+  out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink:
     mayDependOn: [out_llmlink, domain_llm, drv_files, drv_files_host, s_faults]
     canUse: [rapid]  # Only tests can use rapid.
@@ -777,7 +779,8 @@ deps:
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
-                  in_supervisorlink, out_llmupstream, out_egress, out_llmlink, out_stackdump, in_llmproxy, s_faults,
+                  in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
+                  in_llmproxy, s_faults,
                   out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/network"
@@ -57,8 +58,8 @@ func TestCodexReachesChatGPT(t *testing.T) {
 	t.Parallel()
 
 	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordProvider(t, chatGPT, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
+	upstream := recordProvider(t, chatGPT, seen, replies)
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "codex:try")
 	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+codexAccess,
 		"account-id: placeholder", "account-id: "+codexAccount,
 		"host: "+network.ModelName, "host: "+chatGPT)
@@ -108,8 +109,8 @@ func TestCodexStream(t *testing.T) {
 	t.Parallel()
 
 	next := make(chan bool)
-	dial, roots := serveTLS(t, chatGPT, events(next))
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
+	upstream := llmupstreamtest.ServeTLS(t, chatGPT, events(next))
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "codex:try")
 
 	const request = "POST /backend-api/codex/responses" + codexHead + "content-length: 2\r\n\r\n{}"
 

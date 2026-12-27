@@ -32,7 +32,14 @@ func TestStackDump(t *testing.T) {
 	var logs bytes.Buffer
 
 	state := stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, secretstoretest.NewFake(0), nil, nil, nil)
+	send, stop := startSignIns(
+		t,
+		&logs,
+		state,
+		secretstoretest.NewFake(0),
+		nil,
+		noProvider(),
+	)
 
 	for range 2 {
 		dump := awaitDump(t, self, state)

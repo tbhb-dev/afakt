@@ -196,6 +196,10 @@ linters:
       - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
+      # Its server stands in for a model provider in tests.
+      - path: '^internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
       # Reason: prints a failed update's retry time for a person (time-007).
       - path: '^internal/app/update/update\.go$'
         linters: [gosmopolitan]
@@ -238,6 +242,10 @@ linters:
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
+      - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
