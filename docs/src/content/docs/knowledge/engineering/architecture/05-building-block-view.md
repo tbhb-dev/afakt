@@ -39,7 +39,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
 | Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
 | Workload guest | An untrusted Linux microVM with one or more containers while the workload runs. An `exited` workload keeps its disks on the host and has no VM. |
-| Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
+| Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. Today, a person starts each check, and the restart works on a Mac. Nobody has built the rest of this row yet. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
 | Observer | (Proposed) On a separate computer, `afakt-observer` alarms the operator if the watchdog's signal stops. It has no access to the server's computer. It replies to each signal so the watchdog can also detect its absence. See [The observer](fdir/observer.md). |
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
 | Inference server | (Proposed) Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
@@ -116,7 +116,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | --- | --- |
 | Guest endpoint | Ends the guest's Transport Layer Security (TLS) 1.3 session, and accepts only the client certificate of that workload's guest. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
 | Reconcile loop | (Proposed) Compares the workload specification with its containers and decides start order, restarts, probes, and completion. |
-| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the supervisor connection. |
+| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints (proposed) receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the supervisor connection. |
 
 ## Workload guest components (level 2)
 
@@ -124,12 +124,12 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| s6 | Runs as PID 1 and supervises containerd and `afakt-guest-agent`. The design adds services such as Docker, and loads eBPF hooks at startup (proposed). It also reaps processes and shuts down the guest. |
-| `afakt-guest-agent` | Dials the guest connection and drives containerd. It mounts disks attached after boot. It captures traffic and answers DNS. |
+| s6 | (Proposed) Runs as PID 1 and supervises containerd, `afakt-guest-agent`, and add-on services such as Docker. It loads the eBPF hooks at startup. It also reaps processes and shuts down the guest. Today, s6 only prepares the kernel. Then `afakt-guest-init` runs as PID 1 and starts containerd. |
+| `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
 | Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). |
-| `af` | (Proposed) Calls the REST API through `api.afakt.internal` without holding a credential. The server authenticates the launch and authorizes each request. |
+| `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
 
