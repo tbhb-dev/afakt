@@ -20,7 +20,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/driver/hypervisor",
             "//internal/driver/linux/vmsandbox",
@@ -28,7 +27,6 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/driver/hypervisor",
             "//internal/driver/linux/vmsandbox",
@@ -51,12 +49,12 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/domain/port",
             "//internal/domain/workload",
+            "//internal/driver/hypervisor",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/domain/port",
             "//internal/domain/workload",
+            "//internal/driver/hypervisor",
         ],
         "//conditions:default": [],
     }),

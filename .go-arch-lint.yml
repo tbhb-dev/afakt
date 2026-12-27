@@ -583,32 +583,31 @@ deps:
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_faults, s_faultstest, domain_port, domain_workload, drv_files, drv_files_host,
-                  s_guestconn, api_guest, driver_process_host, s_atomicfile]
+                  drv_hypervisor, s_guestconn, api_guest, driver_process_host, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
-  drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_port, domain_workload]}
+  drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
   drv_hypervisor_host:
     mayDependOn: [drv_hypervisor, driver_linux_cloudhypervisor, driver_macos_vz]
   # bpf is for the test of the filter. depguard keeps it out of other files.
   driver_linux_vmsandbox: {canUse: [bpf, xsys]}
   driver_linux_vmsandbox_hostile: {canUse: [xsys]}
   driver_linux_cloudhypervisor:
-    mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_port, domain_workload,
-                  s_capture]
+    mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, control, domain_port,
+    mayDependOn: [driver_linux_cloudhypervisor, drv_hypervisor, out_vmimage, out_imagedisk, supervisor, control,
                   domain_workload, s_guestconn, api_guest]
     canUse: [oci_registry, xsys]
-  driver_macos_vz: {mayDependOn: [driver_macos_vz, domain_port, domain_workload], canUse: [vz]}
+  driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   out_vz_boot:
-    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, control, domain_port, domain_workload, s_guestconn,
+    mayDependOn: [driver_macos_vz, drv_hypervisor, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
                   api_guest]
     canUse: [xsys]
-  out_hcs: {mayDependOn: [domain_port, domain_workload, out_hcs], canUse: [winio, xsys]}
+  out_hcs: {mayDependOn: [drv_hypervisor, domain_workload, out_hcs], canUse: [winio, xsys]}
   out_hcs_boot:
-    mayDependOn: [out_hcs, s_cow, out_imagedisk, supervisor, control, domain_port, domain_workload, s_guestconn,
+    mayDependOn: [out_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
                   api_guest]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
@@ -758,7 +757,7 @@ deps:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
                   out_releasebundle, out_releasefeed]
   boot_workload:
-    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, domain_port, in_guestconn, in_llmproxy, drv_files,
+    mayDependOn: [app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy, drv_files,
                   drv_files_host, drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider,
                   supervisor, s_faults, s_process, s_program]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
