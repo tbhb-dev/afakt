@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package sockets
 
 import (
@@ -33,9 +31,14 @@ func place(t *testing.T) string {
 	t.Helper()
 
 	//nolint:usetesting // A test's own folder is too long for a socket on macOS.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
+	folder, err := os.MkdirTemp("", "afakt")
 	check(t, err)
 	t.Cleanup(func() { check(t, os.RemoveAll(folder)) })
+
+	info, err := os.Lstat(folder)
+	if err != nil || info.Mode().Perm() != folderMode {
+		t.Skipf("no private folders by mode here, so Listen doesn't fit: %v", err)
+	}
 
 	return filepath.Join(folder, "s")
 }
