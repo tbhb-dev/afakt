@@ -49,11 +49,6 @@ func (h Host) Open(ctx context.Context) (vmprovider.Provider, error) {
 
 // Wait waits for the last supervisor of this named worker.
 func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) error {
-	err := Unavailable()
-	if err != nil {
-		return err
-	}
-
 	provider, err := h.Open(ctx)
 	if err != nil {
 		return err

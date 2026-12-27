@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -45,7 +46,11 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	var local localworkload.Workloads
 
 	if cfg.WorkerName != "" {
-		err := localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
+		err := workload.CheckWorkerPlatform(host.Driver{}.Platform())
+		if err == nil {
+			err = localworkload.WaitWorker(ctx, log.Info, cfg.WorkerName)
+		}
+
 		if err != nil {
 			return fmt.Errorf("worker: %w", err)
 		}
