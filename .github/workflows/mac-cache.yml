@@ -137,7 +137,6 @@ jobs:
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/process:process_test //internal/support/program:program_test
-          //internal/adapter/outbound/hcs:hcs_test
           //internal/adapter/outbound/imagedisk:imagedisk_test
           //internal/adapter/outbound/imagecache:imagecache_test
           //internal/adapter/outbound/vmimage:vmimage_test

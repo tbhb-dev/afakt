@@ -212,6 +212,7 @@ components:
   driver_linux_vmsandbox_hostile: {in: internal/driver/linux/vmsandbox/hostile}
   driver_linux_cloudhypervisor: {in: internal/driver/linux/cloudhypervisor}
   driver_macos_vz: {in: internal/driver/macos/vz}
+  driver_windows_hcs: {in: internal/driver/windows/hcs}
   out_guestprobe: {in: internal/driver/linux/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -233,7 +234,6 @@ components:
   out_installation: {in: internal/adapter/outbound/installation}
   out_releasetest: {in: internal/adapter/outbound/releasetest}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
-  out_hcs: {in: internal/adapter/outbound/hcs}
   # support, one each
   s_atomicfile: {in: internal/support/atomicfile}
   s_capture: {in: internal/support/capture}
@@ -605,10 +605,10 @@ deps:
     mayDependOn: [driver_macos_vz, drv_hypervisor, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
                   api_guest]
     canUse: [xsys]
-  out_hcs: {mayDependOn: [drv_hypervisor, domain_workload, out_hcs], canUse: [winio, xsys]}
+  driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
   out_hcs_boot:
-    mayDependOn: [out_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
-                  api_guest]
+    mayDependOn: [driver_windows_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload,
+                  s_guestconn, api_guest]
 
   s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
   s_cow: {mayDependOn: [s_cow, drv_files, drv_files_host], canUse: [rapid]}  # Only a test can use rapid.
