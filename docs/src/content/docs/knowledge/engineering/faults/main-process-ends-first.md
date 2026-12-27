@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/workload/killed_internal_test.go#TestWhyKilled"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestLostWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

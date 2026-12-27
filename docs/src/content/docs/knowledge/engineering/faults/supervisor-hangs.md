@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestSilentWorkload"
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in

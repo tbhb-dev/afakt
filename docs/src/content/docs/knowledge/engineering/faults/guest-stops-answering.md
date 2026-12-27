@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestSilentWorkload"
     shows: stand-in
   - test: "internal/app/workload/exec_internal_test.go#TestSilentWorkload"
     shows: stand-in

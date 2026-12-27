@@ -622,8 +622,8 @@ deps:
                   drv_hypervisor, s_guestconn, api_guest, driver_process_host, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_vmprovider_local:
-    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_folders,
-                  driver_programs_host]
+    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_files,
+                  drv_files_host, drv_folders, driver_programs_host]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, domain_port, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}
