@@ -416,7 +416,7 @@ deps:
   app_supervisor: {mayDependOn: [domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
-  app_workload: {mayDependOn: [domain_agentrun, domain_port, domain_workload, app_workload], canUse: [rapid]}
+  app_workload: {mayDependOn: [domain_agentrun, domain_port, domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
@@ -487,7 +487,9 @@ deps:
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_port, drv_files, drv_files_host, s_errs, s_process]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
-  out_terminaltool: {mayDependOn: [out_terminaltool, s_process, driver_terminal_host], canUse: [term, pty, rapid]}
+  out_terminaltool:
+    mayDependOn: [out_terminaltool, app_workload, domain_workload, s_process, driver_terminal_host]
+    canUse: [term, pty, rapid]
   out_vendortool:
     mayDependOn: [domain_port, out_vendortool, driver_process_host, s_process, s_capture]
     canUse: [semver]
@@ -520,7 +522,7 @@ deps:
   driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
   driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
-  driver_macos_terminal: {canUse: [xsys]}
+  driver_macos_terminal: {mayDependOn: [driver_macos_terminal], canUse: [xsys]}
   driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, s_atomicfile], canUse: [rapid]}
@@ -742,8 +744,8 @@ deps:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, out_serverprocess, out_stackdump, out_watchdogrecord]
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, drv_files_host, out_imagecache,
-                  out_registryhttp, out_gitbundle, out_releasebundle, out_vmimage, out_vmimagetest, out_vmprovider,
-                  s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
+                  out_registryhttp, out_gitbundle, out_releasebundle, out_terminaltool, out_vmimage, out_vmimagetest,
+                  out_vmprovider, s_faults, drv_files, s_program, boot_localworkload, out_vmprovidertest]
     canUse: [oci_registry, pty, xsys, term, rapid]  # Only a test can use rapid.
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:

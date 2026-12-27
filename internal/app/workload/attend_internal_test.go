@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload //nolint:testpackage // Exercise the private lifecycle.
+package workload
 
 import (
 	"context"
@@ -14,11 +14,14 @@ import (
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
 type fakeAttached struct {
+	port.Process
+
 	starts, runs                            time.Duration
 	followErr, waitErr, removeErr, closeErr error
 
@@ -96,7 +99,7 @@ func TestAttachedCleanup(t *testing.T) {
 			defer cancel()
 
 			began := time.Now()
-			code, err = attendHeadless(ctx, attached, io.Discard, io.Discard)
+			code, err = AttendHeadless(ctx, attached, io.Discard, io.Discard)
 			took = time.Since(began)
 		})
 
@@ -105,7 +108,7 @@ func TestAttachedCleanup(t *testing.T) {
 		clean := attached.removeErr == nil && attached.closeErr == nil
 
 		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
-			(code == 7) != ran || (code == unknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
+			(code == 7) != ran || (code == UnknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
 			check.Fatalf("%q: %d, %v; ran %t, took %s", attached.calls, code, err, ran, took)
 		}
 	})

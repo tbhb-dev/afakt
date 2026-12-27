@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package workload
 
 import (
 	"context"
@@ -9,29 +9,34 @@ import (
 	"io"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
-	unknownStatus = -1 // The exit status of a main process that nobody knows.
-	removeLimit   = 30 * time.Second
+	// UnknownStatus is the exit status of a main process that nobody knows.
+	UnknownStatus = -1
+
+	removeLimit = 30 * time.Second
 )
 
-// attachedWorkload is a new workload whose main process the caller waits for, as
-// a vmprovider.Attached is.
-type attachedWorkload interface {
+// Attached is a new workload whose main process the caller waits for.
+type Attached interface {
+	port.Process
+
+	// Follow starts the main process, and copies its output until Wait returns.
 	Follow(ctx context.Context, size *workload.TerminalSize, stdout, stderr io.Writer) error
-	Wait() (workload.Exit, error)
+	// Remove deletes the workload, or returns ErrFilesLeft.
 	Remove(ctx context.Context) error
 	Close() error // Closes the pipe that the supervisor watches.
 }
 
-// attendHeadless starts the main process, waits until it or ctx ends, and removes the
+// AttendHeadless starts the main process, waits until it or ctx ends, and removes the
 // workload. With a known exit status, an error is from the removal.
-func attendHeadless(
-	ctx context.Context, attached attachedWorkload, stdout, stderr io.Writer,
+func AttendHeadless(
+	ctx context.Context, attached Attached, stdout, stderr io.Writer,
 ) (int, error) {
-	code := unknownStatus
+	code := UnknownStatus
 
 	// The end of ctx gives up the output, which ends the wait.
 	err := attached.Follow(ctx, nil, stdout, stderr)

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -17,6 +17,23 @@ go_library(
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "terminal_test",
+    srcs = ["terminal_darwin_test.go"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            ":terminal",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            ":terminal",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],

@@ -32,7 +32,9 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 | Package | Its part |
 | --- | --- |
-| `internal/bootstrap/localworkload` | Finds the workload and returns the exit status. Also passes on signals and input |
+| `internal/app/workload` | Starts the command and returns its exit status. Also passes on signals and input |
+| `internal/bootstrap/localworkload` | Finds the workload, and takes the signals that `afakt` gets |
+| `internal/adapter/outbound/terminaltool` | Reads the terminal in raw mode, and follows the size of its window |
 | `internal/adapter/outbound/vmprovider` | Both ends of the control socket: the client in `afakt`, and `Serve` in the supervisor |
 | `internal/adapter/control` | Both ends of a request on the control socket. The supervisor's end checks the key and the request |
 | `internal/adapter/supervisor` | What the supervisor does with its guest, from the sign-in to the save of the disks |
@@ -57,7 +59,7 @@ On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the tempor
 
 The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder. After a failed start, a copy stays as `ID.failed.log` in the folder for logs, or beside the workloads' folders if you selected another one.
 
-`enter` refuses the command in four cases:
+`Enter` in `localworkload` refuses the command in four cases:
 
 1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
@@ -135,12 +137,12 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the request | 5 seconds | `requestTimeout` in `control` |
 | Size of a request | 64 KiB | `MaxMessage` in `support/guestconn` |
-| Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
+| Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `app/workload` |
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
 | Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
-| Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
-| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `localworkload` |
-| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `localworkload` |
+| Holding back the end of the input | 0.1 seconds | `endDelay` in `app/workload` |
+| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `app/workload` |
+| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `app/workload` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 

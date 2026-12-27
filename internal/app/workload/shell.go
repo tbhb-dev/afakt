@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
-package localworkload
+package workload
 
 import (
 	"context"
@@ -11,52 +9,53 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"slices"
 	"sync"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
-	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// WaitWorker waits for the last supervisor of this named worker.
-func WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
-	local, err := provider(ctx)
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(local.WaitWorker(ctx, log, name))
+// Terminal is what a session needs from the terminals on this computer. A terminal
+// is a file descriptor.
+type Terminal interface {
+	Size(ctx context.Context, terminalFD int) (workload.TerminalSize, error)
+	// Raw puts the terminal in raw mode until Restore. The end of ctx changes nothing.
+	Raw(ctx context.Context, terminalFD int) (Console, error)
 }
 
-// Shell opens a terminal in a live local workload.
-func (w Workloads) Shell(ctx context.Context, workloadID, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer,
+// Console is a terminal in raw mode.
+type Console interface {
+	// Read returns 0 and no error if no key comes for a moment, so its caller can end
+	// between two keys.
+	Read(ctx context.Context, buffer []byte) (int, error)
+	// Changes gets a value after the window's size changes. One value can stand for
+	// more than one change.
+	Changes() <-chan struct{}
+	// Restore gives the terminal its old mode again, and ends Changes.
+	Restore(ctx context.Context) error
+}
+
+// Shell opens a terminal in a live workload. stdin is that terminal. A signal on
+// signals ends the wait for the start of the shell.
+func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, terminalType string,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
 ) (int, error) {
-	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
-
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
-
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := await(ctx, nil, func() (port.Guest, error) {
-		return enter(ctx, workloadID, w.answerWait)
+		return enter(ctx, local, workloadID)
 	})
 	if err != nil {
 		return 0, err
 	}
 
-	code, err := interact(ctx, guest, terminalType, stdin, stdout, stderr, signals)
+	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
 	if err != nil || code != killedStatus {
 		return code, err
 	}
 
-	return code, explainKilled(ctx, workloadID, code, nil)
+	return code, whyKilled(ctx, local, workloadID, code, nil)
 }
 
 // killWait is how long shell waits for the workload to take the kill of a shell
@@ -80,14 +79,14 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 	}
 }
 
-func interact(caller context.Context, guest port.Guest, terminalType string,
+func interact(caller context.Context, guest port.Guest, terminal Terminal, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
 
-	size, err := windowSize(terminalFD)
+	size, err := terminal.Size(caller, terminalFD)
 	if err != nil {
-		return 0, err
+		return 0, errors.Join(err)
 	}
 
 	ctx, cancel := context.WithCancelCause(caller)
@@ -104,7 +103,7 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 
 	var inputErr error
 
-	restore, err := console(ctx, terminalFD, proc, new(keyWatch), func(failed error) {
+	restore, err := console(ctx, terminal, terminalFD, proc, new(keyWatch), func(failed error) {
 		inputErr = failed
 		cancel(failed)
 	})
@@ -137,9 +136,10 @@ func interact(caller context.Context, guest port.Guest, terminalType string,
 // input that ends by itself goes to failed. The returned function ends both and
 // restores the terminal.
 func console(
-	ctx context.Context, terminalFD int, proc port.Process, keys *keyWatch, failed func(error),
+	ctx context.Context, terminal Terminal, terminalFD int, proc port.Process, keys *keyWatch,
+	failed func(error),
 ) (func() error, error) {
-	state, err := term.MakeRaw(terminalFD)
+	raw, err := terminal.Raw(ctx, terminalFD)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -151,7 +151,7 @@ func console(
 	go func() {
 		defer close(reading)
 
-		err := copyInput(ctx, terminalFD, proc.Stdin(), keys)
+		err := copyInput(ctx, raw, proc.Stdin(), keys)
 		if err != nil && ctx.Err() == nil {
 			failed(err)
 		}
@@ -160,14 +160,14 @@ func console(
 	go func() {
 		defer close(sizing)
 
-		followSize(ctx, terminalFD, proc)
+		followSize(ctx, terminal, terminalFD, raw.Changes(), proc)
 	}()
 
 	return sync.OnceValue(func() error {
 		cancel()
 		<-reading // Or it could take the person's next keys.
 
-		err := term.Restore(terminalFD, state)
+		err := raw.Restore(context.WithoutCancel(ctx))
 		// A size can wait as long as a program that reads no input runs.
 		select {
 		case <-sizing:
@@ -178,17 +178,10 @@ func console(
 	}), nil
 }
 
-func windowSize(terminalFD int) (workload.TerminalSize, error) {
-	width, height, err := term.GetSize(terminalFD)
-
-	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
-	return workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)}, errors.Join(err)
-}
-
 // usableSize is the window's size, or nil if there's none to send. The guest would
 // end the program's input after a zero.
-func usableSize(terminalFD int) *workload.TerminalSize {
-	size, err := windowSize(terminalFD)
+func usableSize(ctx context.Context, terminal Terminal, terminalFD int) *workload.TerminalSize {
+	size, err := terminal.Size(ctx, terminalFD)
 	if err != nil || size.Rows == 0 || size.Columns == 0 {
 		return nil
 	}
@@ -199,14 +192,12 @@ func usableSize(terminalFD int) *workload.TerminalSize {
 // followSize sends the window's size to proc, now and after each change, until ctx
 // ends. The window can already have changed while the shell started. A size that's out
 // of date when its turn comes is never sent.
-func followSize(ctx context.Context, terminalFD int, proc port.Process) {
-	changed := make(chan os.Signal, 1)
-
-	signal.Notify(changed, unix.SIGWINCH)
-	defer signal.Stop(changed)
-
+func followSize(
+	ctx context.Context, terminal Terminal, terminalFD int, changed <-chan struct{},
+	proc port.Process,
+) {
 	for ctx.Err() == nil { // A change can wait beside the end of ctx.
-		if size := usableSize(terminalFD); size != nil {
+		if size := usableSize(ctx, terminal, terminalFD); size != nil {
 			_ = proc.Resize(*size) // The program also works with the old size.
 		}
 
@@ -248,7 +239,7 @@ var errTerminalRead = errors.New("read the terminal")
 // copyInput reads the terminal until ctx ends, a read or a write fails, or, with
 // keys, the user presses the leave keys. It doesn't write to dest itself: a write
 // waits for a shell that takes no input, and the leave keys can come after that.
-func copyInput(ctx context.Context, terminalFD int, dest io.Writer, keys *keyWatch) error {
+func copyInput(ctx context.Context, raw Console, dest io.Writer, keys *keyWatch) error {
 	// waitingReads is how many reads of the terminal can wait for the shell.
 	const waitingReads = 1024
 
@@ -265,7 +256,7 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer, keys *keyWat
 		default:
 		}
 
-		count, err := readInput(terminalFD, buffer[:])
+		count, err := raw.Read(ctx, buffer[:])
 		if err != nil {
 			return fmt.Errorf("%w: %w", errTerminalRead, err)
 		}
@@ -304,39 +295,4 @@ func writeInput(ctx context.Context, reads <-chan []byte, dest io.Writer) error 
 	}
 
 	return nil
-}
-
-// Poll keeps an idle terminal read interruptible when the guest exits. Without
-// input, readInput returns 0 and no error.
-func readInput(terminalFD int, buffer []byte) (int, error) {
-	const pollMillis = 100
-
-	//nolint:gosec // File descriptors are signed 32-bit integers on Darwin.
-	fds := []unix.PollFd{{Fd: int32(terminalFD), Events: unix.POLLIN, Revents: 0}}
-
-	ready, err := unix.Poll(fds, pollMillis)
-	//nolint:err113 // x/sys returns the bare errno.
-	if err == unix.EINTR || ready == 0 && err == nil {
-		return 0, nil
-	}
-
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-
-	count, err := unix.Read(terminalFD, buffer)
-	//nolint:err113 // x/sys returns the bare errno.
-	if err == unix.EINTR {
-		return 0, nil
-	}
-
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-
-	if count == 0 {
-		return 0, io.EOF
-	}
-
-	return count, nil
 }
