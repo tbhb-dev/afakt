@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -29,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -136,7 +136,7 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sameUser,
+		err := supervisorlink.Serve(ctx, log, listener, sockets.New().SameUser,
 			countedGateway{gateway, requests})
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
@@ -165,12 +165,7 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, err //nolint:wrapcheck // Has the path.
 	}
 
-	return listenSocket(ctx, path)
-}
+	listener, err := sockets.New().Listen(ctx, path)
 
-// sameUser reports whether the server's own user is at the other end.
-func sameUser(conn net.Conn) bool {
-	uid, err := httpapi.CallerUID(conn)
-
-	return err == nil && uid == os.Geteuid()
+	return listener, errors.Join(err)
 }

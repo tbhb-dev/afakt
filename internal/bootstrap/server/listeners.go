@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/config"
+	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
 
 const unixNetwork = "unix"
@@ -28,9 +29,9 @@ type endpoint struct {
 // listen adds a socket to files, because someone can delete it while the server runs.
 func (e endpoint) listen(ctx context.Context, files *serverfiles.Files) (net.Listener, error) {
 	if e.network == unixNetwork {
-		listener, err := listenSocket(ctx, e.address)
+		listener, err := sockets.New().Listen(ctx, e.address)
 		if err != nil {
-			return nil, err
+			return nil, errors.Join(err)
 		}
 
 		err = files.Add(serverfiles.Socket, e.address)

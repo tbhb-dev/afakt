@@ -63,7 +63,7 @@
       uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Report,
       uses internal/support/faults.Reporter, uses internal/support/faults.Unresolved, uses net.Conn,
       uses net.Listener, uses net.SplitHostPort, uses net/http.HandlerFunc, uses net/http.Request,
-      uses net/http.ResponseWriter, uses os.Geteuid]
+      uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
       is one file too many, uses crypto/x509.CertPool, uses net.JoinHostPort, uses net/http.NewServeMux,
@@ -77,12 +77,6 @@
       is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
-    internal/bootstrap/server/socket_unix.go: [
-      is one file too many, uses io/fs.ErrNotExist, uses io/fs.FileInfo, uses io/fs.ModeSocket, uses net.Dialer,
-      uses net.ListenConfig, uses net.Listener, uses os.Chmod, uses os.Geteuid, uses os.Lstat, uses os.Remove,
-      uses os.SameFile, uses syscall.ECONNREFUSED, uses syscall.Errno, uses syscall.Stat_t]
-    internal/bootstrap/server/socket_unix_internal_test.go: [is one file too many]
-    internal/bootstrap/server/socket_windows.go: [is one file too many, uses net.ListenConfig, uses net.Listener]
     internal/bootstrap/server/store.go: [is one file too many, uses os.ErrInvalid, uses os.Lstat]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
     internal/bootstrap/server/temporal.go: [
@@ -118,7 +112,7 @@
       has the method serverSocket.connect, has the method serverSocket.dial, has the method serverSocket.proxy,
       is one file too many, uses internal/support/faults.Report, uses internal/support/faults.Reporter,
       uses internal/support/faults.ServerHangs, uses internal/support/faults.Unresolved,
-      uses internal/support/process.CheckPeer, uses internal/support/process.PeerUID, uses net.Conn, uses net.Dialer,
+      uses net.Conn, uses net.Dialer,
       uses net.UnixAddr, uses os.ErrNotExist, uses os.Geteuid]
     internal/bootstrap/workload/models_internal_test.go: [is one file too many]
     internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
