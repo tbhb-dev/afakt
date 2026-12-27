@@ -43,9 +43,7 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
-	guest, err := await(ctx, nil, func() (port.Guest, error) {
-		return enter(ctx, local, workloadID)
-	})
+	guest, err := enter(ctx, local, workloadID)
 	if err != nil {
 		return 0, err
 	}
@@ -55,7 +53,7 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 		return code, err
 	}
 
-	return code, whyKilled(ctx, local, workloadID, code, nil)
+	return code, whyKilled(ctx, local, workloadID, nil)
 }
 
 // killWait is how long shell waits for the workload to take the kill of a shell
@@ -74,7 +72,7 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 		TTY:  true,
 		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
 		Env:  nil,
-		Dir:  "",
+		Dir:  workspaceDir,
 		Size: &size,
 	}
 }

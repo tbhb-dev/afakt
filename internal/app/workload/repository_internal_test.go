@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const killRefused = "kill refused"
+const badBundle = "unreadable bundle"
 
 type copyTestGuest struct {
 	port.Guest
@@ -45,6 +45,7 @@ type copyTestProcess struct {
 	done   <-chan struct{}
 	blocks bool
 	closed atomic.Bool
+	killed atomic.Bool // While its stream was still open.
 }
 
 func (p *copyTestProcess) Stdin() io.WriteCloser { return p }
@@ -65,7 +66,16 @@ func (p *copyTestProcess) Close() error {
 	return nil
 }
 
-func (*copyTestProcess) Signal(workload.Signal) error { return workload.ErrUnsupported }
+// Signal fails, as if the kill never reached the shell.
+func (p *copyTestProcess) Signal(sig workload.Signal) error {
+	select {
+	case <-p.done:
+	default:
+		p.killed.Store(sig == workload.Kill)
+	}
+
+	return workload.ErrUnsupported
+}
 
 func (p *copyTestProcess) Wait() (workload.Exit, error) {
 	<-p.done
@@ -76,7 +86,7 @@ func (p *copyTestProcess) Wait() (workload.Exit, error) {
 func TestSendRepositoryLimit(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"start", "input", "wait", stepCancel, killRefused} {
+	for _, mode := range []string{"start", "input", "wait", stepCancel, badBundle} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { checkCopyLimit(t, mode) })
@@ -118,7 +128,7 @@ func checkCopyLimit(t *testing.T, mode string) {
 		defer timer.Stop()
 
 		wantErr, wantTime = context.Canceled, time.Second
-	case killRefused:
+	case badBundle:
 		input = io.MultiReader(input, iotest.ErrReader(io.ErrUnexpectedEOF))
 		wantErr, wantTime = io.ErrUnexpectedEOF, 0
 	}
@@ -126,15 +136,13 @@ func checkCopyLimit(t *testing.T, mode string) {
 	start := time.Now()
 	err := sendRepository(ctx, guest, testBundle(0), input)
 	elapsed := time.Since(start)
-	closedEarly := mode == killRefused && proc.closed.Load()
+	closed, killed := proc.closed.Load(), proc.killed.Load()
 
-	if !errors.Is(err, wantErr) || elapsed != wantTime || closedEarly {
-		t.Fatalf(
-			"copy returned %v after %s, closed after refused kill: %t",
-			err,
-			elapsed,
-			closedEarly,
-		)
+	// Only a whole bundle ends the shell's input, and only an unreadable one its life.
+	if !errors.Is(err, wantErr) || elapsed != wantTime || killed != (mode == badBundle) ||
+		closed != (mode == "wait" || mode == stepCancel) {
+		t.Fatalf("copy returned %v after %s, ended the input: %t, killed the shell: %t",
+			err, elapsed, closed, killed)
 	}
 }
 

@@ -78,27 +78,29 @@ func sendRepository(
 		return repositoryFailure(ctx, "start", err)
 	}
 
-	ended := passBundle(bundle, proc.Stdin())
-	done := async(proc.Wait)
+	input := &shellInput{dest: proc.Stdin(), failed: false}
 
-	select {
-	case err := <-ended:
-		if err != nil {
-			killErr := stopRepositoryCopy(ctx, proc)
+	// The end of the shell or of ctx also ends a write or a close that waits for the shell.
+	_, err = io.Copy(input, bundle)
 
-			cancel()
-			<-done
+	switch {
+	case err == nil:
+		_ = proc.Stdin().Close()
+	case !input.failed:
+		// Deleting the workload can fail, so end the shell too. Without the end of its
+		// input, it can't take a part for the whole.
+		_ = proc.Signal(workload.Kill)
 
-			return errors.Join(fmt.Errorf("%w: read bundle: %w", errRepositoryCopy, err), killErr)
-		}
+		cancel()
 
-		// Close can wait for a shell that reads slowly, and must not hold up its end.
-		go func() { _ = proc.Stdin().Close() }()
-	case result := <-done:
-		return repositoryResult(ctx, result, stderr)
+		_, _ = proc.Wait()
+
+		return fmt.Errorf("%w: read bundle: %w", errRepositoryCopy, err)
 	}
 
-	return repositoryResult(ctx, <-done, stderr)
+	exit, err := proc.Wait() // After a failed write, it says how the copy went.
+
+	return repositoryResult(ctx, exit.Code, err, stderr)
 }
 
 // shellInput notes a failed write, which isn't a failure to read the bundle.
@@ -112,22 +114,6 @@ func (w *shellInput) Write(data []byte) (int, error) {
 	w.failed = err != nil
 
 	return count, errors.Join(err)
-}
-
-// passBundle starts to copy bundle to dest. The channel gets the end of the bundle
-// as nil, or a failure to read it. It gets nothing after a failed write, because the
-// exit status then says how the copy went.
-func passBundle(bundle io.Reader, dest io.Writer) <-chan error {
-	ended, input := make(chan error, 1), &shellInput{dest: dest, failed: false}
-
-	go func() {
-		_, err := io.Copy(input, bundle)
-		if !input.failed {
-			ended <- err
-		}
-	}()
-
-	return ended
 }
 
 // result is what a call has returned.
@@ -148,29 +134,6 @@ func async[T any](call func() (T, error)) <-chan result[T] {
 	return results
 }
 
-func stopRepositoryCopy(ctx context.Context, proc port.Process) error {
-	stopped := async(func() (struct{}, error) {
-		err := proc.Signal(workload.Kill)
-		// EOF after a failed kill could let the shell publish the copy.
-		if err == nil {
-			_ = proc.Stdin().Close()
-		}
-
-		return struct{}{}, errors.Join(err)
-	})
-
-	select {
-	case result := <-stopped:
-		if result.err != nil {
-			return repositoryFailure(ctx, "stop", result.err)
-		}
-
-		return nil
-	case <-ctx.Done():
-		return repositoryFailure(ctx, "stop", ctx.Err())
-	}
-}
-
 func repositoryFailure(ctx context.Context, step string, err error) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("%w: %w", errRepositoryCopy, ctx.Err())
@@ -182,16 +145,10 @@ func repositoryFailure(ctx context.Context, step string, err error) error {
 	return fmt.Errorf("%w: %s: %s", errRepositoryCopy, step, quoted)
 }
 
-func repositoryResult(
-	ctx context.Context,
-	result result[workload.Exit],
-	stderr *repositoryTail,
-) error {
-	if result.err != nil || ctx.Err() != nil {
-		return repositoryFailure(ctx, "wait", result.err)
+func repositoryResult(ctx context.Context, code int, err error, stderr *repositoryTail) error {
+	if err != nil || ctx.Err() != nil {
+		return repositoryFailure(ctx, "wait", err)
 	}
-
-	code := result.value.Code
 
 	switch code {
 	case 0:
@@ -247,10 +204,6 @@ func CreateWithRepository(
 	})
 	if err != nil {
 		return "", errors.Join(err)
-	}
-
-	if guest == nil {
-		return "", fmt.Errorf("%w: workload %q did not launch", errRepositoryCopy, workloadID)
 	}
 
 	err = sendRepository(ctx, guest, info, bundle)
