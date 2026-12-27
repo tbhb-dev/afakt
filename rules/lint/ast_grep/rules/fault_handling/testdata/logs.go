@@ -39,6 +39,20 @@ func logsAndContinues(ctx context.Context, log *slog.Logger) {
 	}
 }
 
+func logsThroughTheDefault() {
+	err := save()
+	if err != nil { // want fault-handling-002
+		slog.Default().Warn("save", "reason", err)
+	}
+}
+
+func logsThroughAField(s *server) {
+	err := save()
+	if err != nil { // want fault-handling-002
+		s.Logger.Warn("save", "reason", err)
+	}
+}
+
 func logsOneKind() {
 	err := save()
 	if err != nil && !errors.Is(err, errGone) { // want fault-handling-002

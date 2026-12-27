@@ -1,6 +1,7 @@
 import { interaction } from '@afakt/fixtures'
 import { SbC24ComponentGapsRelease as release } from '@afakt/fixtures'
 import { Example, activate } from '@afakt/fixtures'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
@@ -29,11 +30,16 @@ const Build = () => (
   </Example>
 )
 export const Active = { render: Build, play: activate('.tabs span:nth-child(2) button') }
-export const Disabled = () => (
-  <Example>
-    <SiblingTabs label="Release" disabled="History" items={{ Overview: 'History is offline.', History: null }} />
-  </Example>
-)
+export const Disabled = {
+  render: () => (
+    <Example>
+      <SiblingTabs label="Release" disabled="History" items={{ Overview: 'History is offline.', History: null }} />
+    </Example>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('tab', { name: 'History' })).toBeDisabled()
+  },
+}
 export const LongText = () => (
   <Example>
     <SiblingTabs label="Related issues" items={{ [release]: 'Waiting for review', History: 'Review requested' }} />

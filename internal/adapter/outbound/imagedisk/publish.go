@@ -4,12 +4,14 @@
 package imagedisk
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -21,7 +23,7 @@ const (
 // Cache is a folder of image disks.
 type Cache struct{ dir string }
 
-// Open makes the folder at dir if it isn't there, and removes the partial files that a run which
+// Open makes the folder at dir if it isn't there, and removes the partial folders that a run which
 // died left behind. A writer holds the folder's lock, and while one does, Open removes none.
 func Open(dir string) (Cache, error) {
 	name := filepath.Join(dir, lockFile)
@@ -31,7 +33,7 @@ func Open(dir string) (Cache, error) {
 		return Cache{}, errors.Join(err)
 	}
 
-	held, err := files.TryLock(name, files.Exclusive)
+	held, err := host.New().TryLock(name, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return Cache{dir}, nil
 	}
@@ -43,16 +45,17 @@ func Open(dir string) (Cache, error) {
 	entries, err := os.ReadDir(dir)
 	for _, entry := range entries {
 		if strings.HasSuffix(entry.Name(), partial) {
-			err = errors.Join(err, os.Remove(filepath.Join(dir, entry.Name())))
+			err = errors.Join(err, os.RemoveAll(filepath.Join(dir, entry.Name())))
 		}
 	}
 
 	return Cache{dir}, errors.Join(err, held.Unlock())
 }
 
-// Publish writes the disk of the layers to name, read-only. It writes under a temporary name in the
-// same folder and renames, so two runs at once are safe, and only a whole disk ever has the name.
-func Publish(name string, layers ...Layer) error {
+// Publish writes the disk of the layers to name, read-only. It builds in a temporary folder beside
+// the disk and renames, so two runs at once are safe, and only a whole disk ever has the name.
+// While another run cleans the folder, it waits until ctx ends.
+func Publish(ctx context.Context, name string, layers ...Layer) error {
 	// The layers' files wait next to the disk, because a host's /tmp can be in memory.
 	dir := filepath.Dir(name)
 
@@ -63,22 +66,26 @@ func Publish(name string, layers ...Layer) error {
 		return errors.Join(err)
 	}
 
-	held, err := files.WaitLock(lock, files.Shared)
+	held, err := host.New().WaitLock(ctx, lock, files.Shared)
 	if err != nil {
 		return errors.Join(err)
 	}
 
 	defer func() { _ = held.Unlock() }()
 
-	file, err := os.CreateTemp(dir, "*"+partial)
+	build, err := os.MkdirTemp(dir, "*"+partial)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	// After the rename there is nothing left here to remove.
-	defer func() { _ = os.Remove(file.Name()) }()
+	defer func() { _ = os.RemoveAll(build) }()
 
-	err = Write(file, dir, layers...)
+	file, err := os.CreateTemp(build, "disk-*")
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = Write(file, build, layers...)
 	if err == nil {
 		err = errors.Join(file.Chmod(0o400), file.Sync()) //nolint:mnd // Read-only.
 	}
@@ -88,5 +95,14 @@ func Publish(name string, layers ...Layer) error {
 		return err
 	}
 
-	return errors.Join(os.Rename(file.Name(), name))
+	err = os.Rename(file.Name(), name)
+	// Windows refuses to replace another run's read-only disk.
+	if errors.Is(err, os.ErrPermission) {
+		info, statErr := os.Stat(name)
+		if statErr == nil && info.Mode().IsRegular() {
+			return nil
+		}
+	}
+
+	return errors.Join(err)
 }

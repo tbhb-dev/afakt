@@ -67,6 +67,7 @@ type workload struct {
 	exited   chan guestv1.ContainerExitedParams
 	stop     func() error     // ends Serve, and returns its error
 	client   *http.ClientConn // of the session that command opened
+	window   int              // guest stream receive window; 0 uses 64 KiB
 	// gate, once set, keeps the guest from reading until it closes.
 	gate atomic.Pointer[chan struct{}]
 }
@@ -147,11 +148,16 @@ func (w *workload) connect(t *testing.T) *http.ClientConn {
 		t.Fatal(err)
 	}
 
+	window := w.window
+	if window == 0 {
+		window = 64 << 10
+	}
+
 	//nolint:exhaustruct_v5 // the fields that matter
 	transport := &http.Transport{
 		Protocols: h2c(),
-		// The guest agent's stream window.
-		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10},
+		// The guest agent's stream window, unless the test asks for a larger one.
+		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: window},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return secured, nil },
 	}
 

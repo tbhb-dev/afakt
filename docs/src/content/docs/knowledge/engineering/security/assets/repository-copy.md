@@ -1,0 +1,41 @@
+---
+type: Asset
+title: "Copy of a repository (AF12)"
+sidebar:
+  order: 12
+description: "The files of a commit that the user has copied into a workload."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-25"
+x-afakt-id: 01mapsahj9fer871w5nbmjh60d
+x-afakt-label: AF12
+x-afakt-asset-class: confidential
+x-afakt-relations:
+  crosses:
+    - ../boundaries/guest-to-supervisor.md
+  protected-by:
+    - ../controls/only-the-checked-out-commit.md
+    - ../controls/separate-disks.md
+---
+
+# Copy of a repository (AF12)
+
+The files of the commit that `create --repo` copies into a workload.
+
+| Class | Crosses |
+| --- | --- |
+| Confidential | [TB2](../boundaries/guest-to-supervisor.md) |
+
+## Location
+
+On the Mac, `afakt` builds the copy in a private temporary folder and deletes that folder before the virtual machine starts. After that, the copy is in an open file without a name, until `create` ends.
+
+In the guest, the files are on the workspace disk. The copied file `.git/copy.bundle` is there too while the guest unpacks it.
+
+## When it's destroyed
+
+With the workload. If the copy fails, `create` deletes the workload. After a `kill -9` of `create`, the temporary folder or the workload can still exist.
+
+## Controls
+
+The copy contains only the files of the checked-out commit ([C18](../controls/only-the-checked-out-commit.md)). Once they're in the guest, they're on a disk that the host doesn't mount ([C3](../controls/separate-disks.md)).

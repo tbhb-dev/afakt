@@ -3,7 +3,7 @@ type: Term
 title: LLM profile
 x-afakt-id: 01map7z00xfs59es36b08778jw
 description: A named pairing of an LLM provider with one of its secrets.
-x-afakt-term-status: draft
+x-afakt-term-status: approved
 tags: [credentials, gateways]
 x-afakt-relations:
   distinct-from: [agent-profile.md]

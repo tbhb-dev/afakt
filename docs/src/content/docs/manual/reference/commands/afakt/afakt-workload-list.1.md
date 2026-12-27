@@ -48,6 +48,9 @@ The table has these columns:
 `IMAGE`
 : The name of the container image, without its digest. In a narrow terminal, `list` cuts a long name short.
 
+`LLM PROFILE`
+: The profile the workload selected at launch, such as `claude-code:primary`. A dash (`-`) means it selected none. The full name remains visible if you stop the server or delete the profile.
+
 `AGE`
 : The time since the workload's creation, as a whole number with its unit: `s` for seconds, `m` for minutes, `h` for hours, or `d` for days.
 
@@ -78,6 +81,8 @@ Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. Whe
 ## JSON output
 
 One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. `list` also reports a failure to list the workloads as JSON, on standard error. A usage error is plain text.
+
+`llm_profile` holds the saved provider and name. The object omits it for a workload started without a profile.
 
 ## Exit status
 

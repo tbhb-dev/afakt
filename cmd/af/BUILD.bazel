@@ -37,13 +37,15 @@ linked_test(
         "go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown",
-        "go.tbhb.dev/afakt/internal/app/kbcheck",
+        "go.tbhb.dev/afakt/internal/app/kb",
         "go.tbhb.dev/afakt/internal/bootstrap/kb",
         "go.tbhb.dev/afakt/internal/domain/kb",
         "go.tbhb.dev/afakt/internal/domain/kblint",
         "go.tbhb.dev/afakt/internal/domain/kblint/rules",
         "go.tbhb.dev/afakt/internal/domain/kbquery",
+        "go.tbhb.dev/afakt/internal/domain/typeid",
         "go.yaml.in/yaml/v3",
+        "go.tbhb.dev/afakt/internal/lintpackages",
         "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",
     ] + select({
@@ -123,6 +125,7 @@ linked_test(
         visibility = [
             "//images/base-alpine:__pkg__",
             "//images/base-ubuntu:__pkg__",
+            "//images/workload-agents:__pkg__",
         ],
     )
     for arch in [

@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "rules",
     srcs = [
+        "citations.go",
         "rules.go",
         "schema.go",
     ],
@@ -31,5 +32,6 @@ go_test(
         ":rules",
         "//internal/domain/kb",
         "//internal/domain/kblint",
+        "//vendor/pgregory.net/rapid",
     ],
 )

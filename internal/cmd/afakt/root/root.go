@@ -47,7 +47,7 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.SetHelpCommand(help)
 
 	cmd.AddCommand(server.NewCmdServer(deps))
-	cmd.AddCommand(worker.NewCmdWorker(deps))
+	cmd.AddCommand(worker.NewCmdWorker(deps.StartWorker))
 	cmd.AddCommand(configcmd.NewCmdConfig(deps))
 	cmd.AddCommand(llm.NewCmdLLM(deps))
 	cmd.AddCommand(workload.NewCmdWorkload(deps))

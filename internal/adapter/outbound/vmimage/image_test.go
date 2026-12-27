@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage_test
 
 import (
@@ -189,7 +187,7 @@ func TestImageSlowRegistry(t *testing.T) {
 	fix := newImageFixture(t)
 	// The whole takes several silence limits, and each pause is well under one.
 	fix.fetcher.Silence = imageWait
-	fix.registry.Intercept = slowly(fix.layer, 8, imageWait/5)
+	fix.registry.SetIntercept(slowly(fix.layer, 8, imageWait/5))
 
 	err := fix.image(t.Context(), t)
 	if err != nil {
@@ -202,7 +200,7 @@ func TestImageStoppedRegistry(t *testing.T) {
 
 	fix := newImageFixture(t)
 	fix.fetcher.Silence = imageWait
-	fix.registry.Intercept = halfway(fix.layer)
+	fix.registry.SetIntercept(halfway(fix.layer))
 
 	start := time.Now()
 
@@ -222,11 +220,11 @@ func TestImageStoppedRegistry(t *testing.T) {
 	// The next fetch resumes where this one stopped.
 	var asked string
 
-	fix.registry.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	fix.registry.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		asked += req.Header.Get("Range")
 
 		return false
-	}
+	})
 
 	err = fix.image(t.Context(), t)
 	want := "bytes=" + strconv.FormatInt(fix.layer.Size/2, 10) + "-"
@@ -255,7 +253,7 @@ func TestImageCallerContextEndsFetch(t *testing.T) {
 	t.Parallel()
 
 	fix := newImageFixture(t)
-	fix.registry.Intercept = halfway(fix.layer)
+	fix.registry.SetIntercept(halfway(fix.layer))
 
 	ctx, cancel := context.WithTimeout(t.Context(), imageWait)
 	defer cancel()
@@ -270,7 +268,7 @@ func TestImageConcurrentFetches(t *testing.T) {
 	t.Parallel()
 
 	fix := newImageFixture(t)
-	fix.registry.Intercept = slowly(fix.layer, 4, 50*time.Millisecond)
+	fix.registry.SetIntercept(slowly(fix.layer, 4, 50*time.Millisecond))
 
 	results := make(chan error)
 
@@ -296,7 +294,7 @@ func TestImageWrongDigest(t *testing.T) {
 
 	// The manifest comes first: once it's cached, it isn't asked for again.
 	for _, wrong := range []ocispec.Descriptor{fix.manifest, fix.layer} {
-		fix.registry.Intercept = func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
+		intercept := func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
 			if !strings.HasSuffix(req.URL.Path, wrong.Digest.String()) {
 				return false
 			}
@@ -305,6 +303,7 @@ func TestImageWrongDigest(t *testing.T) {
 
 			return true
 		}
+		fix.registry.SetIntercept(intercept)
 
 		err := fix.image(t.Context(), t)
 		if err == nil || !strings.Contains(err.Error(), wrong.Digest.String()) ||
@@ -355,11 +354,11 @@ func TestImageRefused(t *testing.T) {
 		t.Errorf("other architecture: %v", err)
 	}
 
-	fix.registry.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+	fix.registry.SetIntercept(func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
 		writer.Header().Set("Content-Length", strconv.Itoa(1<<30))
 
 		return true
-	}
+	})
 
 	err = fix.image(t.Context(), t)
 	if err == nil || !strings.Contains(err.Error(), "and the limit is") {

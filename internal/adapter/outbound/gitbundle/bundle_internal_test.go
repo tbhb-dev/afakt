@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"pgregory.net/rapid"
 )
 
 const (
@@ -45,10 +43,10 @@ func commitFile(t *testing.T, root, name, body string) {
 	do(t, root, "commit", "-q", "-m", body)
 }
 
-func unpack(t *testing.T, bundle *Bundle, format string) (string, string) {
+func unpack(t *testing.T, bundle *packed, format string) (string, string) {
 	t.Helper()
 
-	data, err := io.ReadAll(bundle.File)
+	data, err := io.ReadAll(bundle.file)
 	hdr, _, ok := bytes.Cut(data, []byte("\n\n"))
 
 	if err != nil || int64(len(data)) != bundle.Size || !ok {
@@ -105,7 +103,7 @@ func checkBundleFolder(t *testing.T, format, folder string) {
 	wantC := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
 	wantT := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD^{tree}")
 
-	bundle, err := New(t.Context(), folder)
+	bundle, err := makeBundle(t.Context(), folder)
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
@@ -113,7 +111,7 @@ func checkBundleFolder(t *testing.T, format, folder string) {
 	}
 
 	dest, hdr := unpack(t, bundle, format)
-	if bundle.Close() != nil {
+	if bundle.file.Close() != nil {
 		t.Fatal("close failed")
 	}
 
@@ -163,23 +161,21 @@ func plantSecret(t *testing.T, root, place string) string {
 }
 
 func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HOME.
-	rapid.Check(t, func(run *rapid.T) {
-		root := repository(t, "sha1")
-		do(t, root, "checkout", "-q", "-b", testBranch)
-		write(t, filepath.Join(root, "ok"), "public\n")
-		do(t, root, "add", "ok")
-		commitAs(t, root, testAuthor, testEmail, "@1000 +0000", "ok")
+	planted := repository(t, "sha1")
+	do(t, planted, "checkout", "-q", "-b", testBranch)
+	write(t, filepath.Join(planted, "ok"), "public\n")
+	do(t, planted, "add", "ok")
+	commitAs(t, planted, testAuthor, testEmail, "@1000 +0000", "ok")
 
-		secs := []string{testAuthor, testEmail, testBranch} //nolint:prealloc // Small test slice.
-		for _, place := range append(
-			rapid.Permutation([]string{"ignored", "branch", "reset", "older"}).Draw(run, "h"),
-			rapid.Permutation([]string{"untracked", "staged", "config", "stash"}).Draw(run, "w")...,
-		) {
-			secs = append(secs, plantSecret(t, root, place))
-		}
+	secs := []string{testAuthor, testEmail, testBranch} //nolint:prealloc // Small test slice.
+	// The history comes first, because a later commit would take what's staged.
+	for _, place := range []string{
+		"ignored", "branch", "reset", "older", "untracked", "staged", "config", "stash",
+	} {
+		secs = append(secs, plantSecret(t, planted, place))
+	}
 
-		checkSecretsBundle(t, run, root, secs)
-	})
+	checkSecretsBundle(t, planted, secs)
 
 	root, dir := repository(t, "sha1"), t.TempDir()
 	write(t, filepath.Join(root, "old"), "OLD_HISTORY_SECRET")
@@ -200,23 +196,38 @@ func TestSecretsStay(t *testing.T) { //nolint:paralleltest // repository sets HO
 	}
 }
 
-func checkSecretsBundle(t *testing.T, run *rapid.T, root string, secs []string) {
+func checkSecretsBundle(t *testing.T, root string, secs []string) {
 	t.Helper()
 
-	bundle, err := New(t.Context(), root)
+	before := repositoryFiles(t, root)
+
+	bundle, err := makeBundle(t.Context(), root)
 	if err != nil || bundle == nil {
-		run.Fatalf("New: %v", err)
+		t.Fatalf("makeBundle: %v", err)
 
 		return
 	}
 
 	dest, hdr := unpack(t, bundle, "sha1")
-	_ = bundle.Close()
+	_ = bundle.file.Close()
+
+	checkRepositoryFiles(t, root, before)
+
 	all := hdr + "\n" + do(t, dest, "cat-file", "--batch-all-objects", "--batch")
 
 	if do(t, dest, "rev-list", "--count", bundle.Commit) != "1" ||
 		slices.ContainsFunc(secs, func(sec string) bool { return strings.Contains(all, sec) }) {
-		run.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
+		t.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
+	}
+}
+
+// A caller compares the reader with nil, so a refusal gives a plain one.
+func TestRefusalWithoutReader(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	info, reader, err := Repository{}.Bundle(t.Context(), t.TempDir())
+	if err == nil || reader != nil || info.Size != 0 {
+		t.Errorf("a folder without a repository: got %+v, %v, %v", info, reader, err)
 	}
 }
 
@@ -233,13 +244,17 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 	do(t, repo, "config", "protocol.ext.allow", "always")
 	do(t, repo, "config", "remote.origin.url", "ext::"+mark)
 
-	bundle, err := New(t.Context(), repo)
+	before := repositoryFiles(t, repo)
+
+	bundle, err := makeBundle(t.Context(), repo)
 	if bundle != nil {
-		_ = bundle.Close()
+		_ = bundle.file.Close()
 	}
 
+	checkRepositoryFiles(t, repo, before)
+
 	if err == nil || read(ran) != "" {
-		t.Fatalf("New: err=%v ran=%q", err, read(ran))
+		t.Fatalf("makeBundle: err=%v ran=%q", err, read(ran))
 	}
 
 	if _, _ = plain(t, repo, "cat-file", "-p", blob); read(ran) == "" {

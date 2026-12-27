@@ -60,6 +60,8 @@ func startHost(
 				return hostprocess.Terminate(cmd.Process)
 			case workload.Interrupt:
 				return cmd.Process.Signal(os.Interrupt)
+			case workload.Hangup:
+				return workload.ErrUnsupported
 			default:
 				return workload.ErrUnsupported
 			}

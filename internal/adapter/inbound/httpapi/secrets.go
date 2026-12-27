@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
@@ -123,6 +124,10 @@ var secretProblems = []struct {
 		"provider takes another type of secret"},
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
+	{errProfileNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
+	{workload.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{errTemporalUnavailable, unavailable, "temporal-unavailable", "Temporal did not acknowledge " +
+		"the launch. The workflow may have started. Read the result at Location before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
@@ -148,6 +153,7 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
+	{workload.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{port.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
 		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
@@ -163,6 +169,21 @@ var secretProblems = []struct {
 		"others' write permission with chmod go-w, and start the server again"},
 	{port.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
+	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
+		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
+		"the previous record still exists."},
+	{port.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that tbhb-agent " +
+		"can read the package. If it can, create a replacement token and store it under a new " +
+		"name as afakt-secret-create(1) describes."},
+	{port.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
+		"with the publisher and confirm that tbhb-agent can read the package."},
+	{port.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
+		"verify the publishing workflow's signature. Ask the publisher to check the signing " +
+		"run and publish a correctly signed version."},
+	{port.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
+		"for the download failure. Check available disk space and connectivity to GitHub and " +
+		"Sigstore, then retry."},
 }
 
 // secretProblem answers an error in words that hold nothing of the error's text, except

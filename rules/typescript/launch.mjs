@@ -15,7 +15,9 @@
 //
 // Usage: launch.mjs <tool> [args...]
 
+import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -266,6 +268,72 @@ async function runBin(name, bin, args) {
   await import(pathToFileURL(path).href);
 }
 
+// The files below a directory of the check's tree, outside node_modules.
+function filesBelow(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.name === "node_modules") {
+      return [];
+    }
+    const path = dir === "." ? entry.name : `${dir}/${entry.name}`;
+    return entry.isDirectory() ? filesBelow(path) : [path];
+  });
+}
+
+// Cruises each planted case in its own folder, after copying into it every
+// file of the tree that's in no case, such as the config. A case passes when
+// the errors name its rule and no other.
+function depcruiseRules([config, ...args]) {
+  const cases = args.map((arg) => {
+    const at = arg.lastIndexOf("=");
+    return { dir: arg.slice(0, at), rule: arg.slice(at + 1) };
+  });
+  const shared = filesBelow(".").filter(
+    (file) => !cases.some(({ dir }) => file.startsWith(`${dir}/`)),
+  );
+  const bin = join(
+    pinnedDir("dependency-cruiser"),
+    "bin/dependency-cruiser.mjs",
+  );
+  let failed = 0;
+  for (const { dir, rule } of cases) {
+    const planted = filesBelow(dir).map((file) => relative(dir, file));
+    for (const file of shared) {
+      cpSync(file, join(dir, file));
+    }
+    const run = spawnSync(
+      process.execPath,
+      [bin, "--config", config, "--output-type", "json", ...planted],
+      { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    if (run.status !== 0) {
+      failed += 1;
+      console.log(`FAIL ${dir}: dependency-cruiser didn't run\n${run.stderr}`);
+      continue;
+    }
+    const errors = JSON.parse(run.stdout).summary.violations.filter(
+      (violation) => violation.rule.severity === "error",
+    );
+    const got = [...new Set(errors.map((violation) => violation.rule.name))];
+    if (got.length === 1 && got[0] === rule) {
+      console.log(`ok ${dir}: refused by ${rule}`);
+      continue;
+    }
+    failed += 1;
+    console.log(
+      `FAIL ${dir}: want ${rule}, got ${got.join(", ") || "no rule"}`,
+    );
+    for (const { rule: broken, from, to } of errors) {
+      console.log(`  ${broken.name}: ${from} → ${to}`);
+    }
+  }
+  console.log(
+    failed === 0
+      ? `depcruise-rules: ${cases.length} cases, each refused by its rule alone`
+      : `depcruise-rules: ${failed} of ${cases.length} cases failed`,
+  );
+  process.exitCode = failed === 0 ? 0 : 1;
+}
+
 async function eslint(args) {
   if (args.length > 0) {
     throw new Error(
@@ -403,6 +471,9 @@ switch (tool) {
     break;
   case "depcruise":
     await runBin("dependency-cruiser", "bin/dependency-cruiser.mjs", args);
+    break;
+  case "depcruise-rules":
+    depcruiseRules(args);
     break;
   case "eslint":
     await eslint(args);

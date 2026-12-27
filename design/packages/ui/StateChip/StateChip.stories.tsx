@@ -4,6 +4,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { StateChip } from './StateChip'
 
 export default {
@@ -28,6 +29,9 @@ export const Default = () => (
   </div>
 )
 Default.parameters = { layout: 'centered' }
+Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  expect(within(canvasElement).getByText('Unknown')).toBeInTheDocument()
+}
 export const Blocked = () => (
   <StateChip state="Watch">
     {issues[1].id} · {issues[1].readiness}

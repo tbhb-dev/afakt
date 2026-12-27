@@ -21,18 +21,20 @@ x-afakt-rules:
         shows: No literal in the change is a password, token, or key that a real service accepts, even if it looks like ordinary text.
   go-security-002:
     level: must
-    rule: Wrap each secret in a named type whose `String`, `GoString`, `LogValue`, and `MarshalText` methods return a fixed mask.
+    rule: Wrap each secret in a named type whose `String`, `LogValue`, and `MarshalText` methods return a fixed mask, and so does `GoString` or a `Format` method that replaces it.
     reason: A secret passed to `log/slog` or `fmt` stays masked without a call-site rule.
     verification:
       - method: inspection
         shows: Each secret that leaves its package has a type whose `String`, `LogValue`, and `MarshalText` methods return one fixed mask, and so does its `GoString` method or a `Format` method that replaces it.
   go-security-003:
     level: must
-    rule: Decode untrusted input into a typed value, reject unknown fields, and bound the bytes read with `io.LimitReader` or `http.MaxBytesReader`.
+    rule: Decode untrusted input into a typed value, and bound the bytes read with `io.LimitReader` or `http.MaxBytesReader`. If a message has its length in front, the code can instead refuse a length over a fixed limit, and then read no more than that length. Reject unknown fields in a format that afakt defines, such as its configuration, its control socket, and guest messages. In a format of others, such as GitHub's webhooks, ignore them and check each field that the code uses.
     reason: A bounded, typed decode rejects input that's malformed or too large before any policy runs.
     verification:
       - method: inspection
-        shows: "`io.LimitReader` or `http.MaxBytesReader` caps the input before anything decodes it, and the decoder fills a struct and fails on a field that it doesn't know."
+        shows: Before anything decodes the input, `io.LimitReader` or `http.MaxBytesReader` caps it, or the code refuses a length in front that's over a fixed limit, and then reads no more than the length it accepted.
+      - method: inspection
+        shows: The decoder fills a struct and, in a format that afakt defines, fails on a field that it doesn't know, and in any other format, the code checks each field that it uses.
   go-security-004:
     level: must
     rule: Open a path that comes from untrusted input with `os.Root` or after `filepath.IsLocal` accepts it.
@@ -48,8 +50,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` doesn't find an `exec.Command`, and where `gosec` rule G204 finds a program or an argument from a variable, a `nolint` comment gives the reason."
-      - method: inspection
-        shows: In `rules/go`, where neither linter runs, each child process starts with `exec.CommandContext`, a fixed program, and a list of arguments, and none is a shell that gets input.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
   go-security-006:
     level: must
     rule: Build each outbound request with `http.NewRequestWithContext` and close each response body.
@@ -58,8 +61,9 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`noctx` finds a context on each outbound request, and `bodyclose` finds a call that closes each response body."
-      - method: inspection
-        shows: In `rules/go`, where neither linter runs, each outbound request comes from `http.NewRequestWithContext`, and the code closes each response body.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
   go-security-007:
     level: must
     rule: Give each outbound client Transport Layer Security (TLS) 1.2 or later.
@@ -68,8 +72,11 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: "`gosec` rule G402 doesn't find a TLS configuration that allows a version below 1.2."
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: Where a variable sets the lowest version that a client accepts, the code raises anything older to 1.2, and no client in `rules/go` accepts a version below that.
+        shows: Where a variable sets the lowest version that a client accepts, the code raises anything older to 1.2.
   go-security-008:
     level: must
     rule: Create files with mode `0o600` and directories with `0o700`, unless the content is public and the code says so.
@@ -78,8 +85,11 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: Where a file mode is above `0o600` or a folder mode above `0o750`, `gosec` rules G301, G302, and G306 find a `nolint` comment with the reason.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, which is `0o600` in `rules/go` too, unless a comment says why the content is public.
+        shows: A new folder has the mode `0o700`, and a new file comes from a call that sets its mode, unless a comment says why the content is public.
   go-security-009:
     level: must
     rule: Run `govulncheck_test` and `go_mod_scan_test` on every Go module.
@@ -93,10 +103,10 @@ x-afakt-rules:
     reason: "Hand-built cryptography and unsafe memory access pose high risks, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it."
     verification:
       - method: test
-        program: //:crypto_imports_test
-        shows: On every platform, no Go file of the root module outside tests imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
+        program: //test/lint:crypto_imports_test
+        shows: On every platform, no Go file of either module outside tests and fixtures imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
       - method: inspection
-        shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`, and outside tests, `rules/go` doesn't import a package on the list.
+        shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`.
   go-security-011:
     level: must
     rule: Read a credential or key through an injected resolver at the adapter that uses it.
@@ -106,13 +116,61 @@ x-afakt-rules:
         shows: The adapter that uses a credential receives a function, an interface, or a file's path to get it from, and no other package reads the value and hands it over.
   go-security-012:
     level: must
-    rule: Give each outbound client a total timeout, a fixed destination, and explicit redirect and proxy settings.
-    reason: A stalled or redirected call can't reach a host the caller didn't choose.
+    rule: Give each outbound client a fixed destination, explicit redirect and proxy settings, and a limit on the total time, which is its `Timeout` or the deadline of each request's context. The code sets both, also where the choice equals Go's default. A client follows a redirect only if the service needs it and the new address uses HTTPS. It connects directly or uses the proxy from the environment for HTTPS requests only. For a download that the caller can cancel, a timeout that starts again with each piece of data can replace the total limit, together with a limit on the size. It's an explicit timeout, as `security-008` in the [security standard](../security.yaml) demands. The size of an answer, such as a model's, doesn't need a limit if the code passes it on as it arrives and never stores it whole. The client still needs that timeout for silence, a limit on the time until the answer starts, and a caller that can cancel.
+    reason: A stalled call ends, and a redirected one can't reach a host that the caller didn't choose without that choice being explicit.
     verification:
       - method: inspection
-        shows: Each outbound client sets `Timeout`, `CheckRedirect`, and the `Proxy` of its transport, and its host is a constant or a setting that the code checks.
+        shows: Each outbound client has a `Timeout` or gets a context with a deadline, or, for a download, has a timeout for silence, a limit on the size, and a context that its caller can cancel, or, for an answer that the code passes on as it arrives and never stores whole, has a timeout for silence, a limit on the time until the answer starts, and a context that its caller can cancel.
+      - method: inspection
+        shows: Each client sets `CheckRedirect` and the `Proxy` of its transport in code, or calls a transport directly, which follows no redirect.
+      - method: inspection
+        shows: A client that follows redirects refuses one to a plain HTTP address.
+      - method: inspection
+        shows: Each client's host is a constant or a setting that the code checks.
+  go-security-013:
+    level: must
+    rule: Compare a presented secret with a stored one by comparing their `SHA-256` digests or with a constant-time comparison such as `subtle.ConstantTimeCompare`, never with `==` or `bytes.Equal` on the raw values. See [`internal/adapter/control/control.go`](../../../../../internal/adapter/control/control.go).
+    reason: The time a comparison takes reveals nothing about the stored secret.
+    verification:
+      - method: test
+        program: //internal/adapter/control:control_test
+        shows: "`TestControlAuthentication` rejects a connection whose key doesn't match the control key checked with `subtle.ConstantTimeCompare`."
+      - method: inspection
+        shows: Code that compares a presented secret with a stored one hashes both with `SHA-256` and compares the digests, or calls a constant-time function such as `subtle.ConstantTimeCompare`, and never uses `==`, `!=`, or `bytes.Equal` on the raw secret values.
+  go-security-014:
+    level: must
+    rule: "Set `Cache-Control: no-store` on HTTP responses afakt writes with data the caller had to authenticate to read. Leave a model provider's answer to the harness as it came, as [`security-013`](../security.yaml#security-013) requires."
+    reason: No shared cache keeps a protected response for another caller.
+    verification:
+      - method: test
+        program: //internal/adapter/inbound/httpapi:httpapi_test
+        shows: "`TestImagePullAnswers`, `TestLLMProfileAnswers`, `TestLLMProfileChanges`, and `TestNewSecretAnswers` confirm that responses from `secretRoutes` include `Cache-Control: no-store`."
+      - method: inspection
+        shows: "Each handler that writes its own response with data the caller had to authenticate to read sets `Cache-Control: no-store` before sending the headers."
+  go-security-015:
+    level: must
+    rule: Reject a credential that matches entries for two different owners or roles.
+    reason: A credential must identify who can act and with what authority.
+    verification:
+      - method: inspection
+        shows: The server either checks a credential against one owner and role or checks all matching entries and refuses any match that spans owners or roles.
+  go-security-016:
+    level: must
+    rule: Answer an unexpected failure with a status code and a fixed message that contains no error text, stack trace, or content from another server's answer. This applies to answers afakt writes itself. Leave a model provider's answer to the harness as it came, as `go-security-014` and `security-013` require.
+    reason: A caller learns nothing about internal state or a secret from an unexpected failure.
+    verification:
+      - method: test
+        program: //internal/adapter/inbound/httpapi:httpapi_test
+        shows: "`TestLLMProfileAnswers` checks that an unexpected storage failure gives HTTP 500 with the fixed problem code `internal-error`."
+      - method: test
+        program: //internal/adapter/control:control_test
+        shows: "`TestRouterErrors` checks that an unexpected local error on the supervisor's control socket gives status `-32603` and the fixed message `internal error`."
+      - method: inspection
+        shows: Each response afakt writes for an unexpected failure uses a fixed message with no error text, stack trace, or content from another server's answer.
 x-afakt-exceptions:
   - Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
+  - "`go-security-012`: the clients for image and bundle downloads don't set redirects or proxy in their code yet, and keep Go's defaults. Neither do the release trust and feed clients, or the server readiness probe. `afaktup` downloads with the release feed and bundle clients. tbhb-dev/afakt#1798 tracks explicit settings."
+  - "`go-security-016`: the guest sends the text of an unexpected error to the host (`encode` in `internal/guest/hostconn/calls.go`), and the control socket passes it on to the person who runs the workload. This exception ends with tbhb-dev/afakt#1821."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

@@ -39,7 +39,10 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
 
 	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
-		DNSNames:  []string{"api.anthropic.com"},
+		DNSNames: []string{
+			"api.anthropic.com", "chatgpt.com",
+			"daily-cloudcode-pa.googleapis.com", "www.googleapis.com",
+		},
 		NotBefore: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:  time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
 		IsCA:      true, BasicConstraintsValid: true,
@@ -90,7 +93,9 @@ func answer(reply string) play {
 }
 
 func scope() port.ModelScope {
-	return port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1}
+	return port.ModelScope{
+		WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "api.anthropic.com",
+	}
 }
 
 func model() port.ModelRequest {
@@ -326,12 +331,25 @@ func TestConnectionReuse(t *testing.T) {
 		revised.SecretVersion++
 		secret := first
 		secret.SecretID = "other"
+		// Only the provider differs from first, which has an idle connection by then.
+		elsewhere := first
+		elsewhere.Host = "chatgpt.com"
+		agyAPI, agyInfo := first, first
+		agyAPI.Host, agyInfo.Host = "daily-cloudcode-pa.googleapis.com", "www.googleapis.com"
 
 		for _, test := range []struct {
 			scope port.ModelScope
 			want  int32
 		}{
-			{first, 1}, {other, 2}, {first, 2}, {first, 3}, {revised, 4}, {secret, 5},
+			{first, 1},
+			{other, 2},
+			{first, 2},
+			{first, 3},
+			{elsewhere, 4},
+			{agyAPI, 5},
+			{agyInfo, 6},
+			{revised, 7},
+			{secret, 8},
 		} {
 			_, got, err := fetch(t.Context(), client, test.scope, model())
 

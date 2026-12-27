@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-memory-short.md, mac-disk-full.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [Create, find]
 ---
 

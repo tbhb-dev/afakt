@@ -19,8 +19,10 @@ import (
 )
 
 // The test ends kills first starts, and spreads the first migrationKills of them
-// over the time that the migrations take. The others come later in the start.
-const kills, migrationKills = 12, 10
+// over the time that the migrations take. The others come later in the start. On
+// a busy machine, all of them can come too late. Up to mostKills, more kills then
+// follow as soon as there's a database, until one interrupts the migrations.
+const kills, migrationKills, mostKills = 12, 10, 60
 
 // look separates two looks at the server's files.
 const look = 100 * time.Microsecond
@@ -36,11 +38,15 @@ func TestKilledFirstStart(t *testing.T) {
 	migrating := server.migrating(t)
 	server.kill()
 
-	interrupted := 0
+	interrupted, number := 0, 0
 
-	for number := range kills {
+	for ; number < kills || interrupted == 0 && number < mostKills; number++ {
 		folder := filepath.Join(root, strconv.Itoa(number))
+
 		moment := migrating * time.Duration(number) / migrationKills
+		if number >= kills {
+			moment = 0
+		}
 
 		server = startServer(t, binary, folder)
 		server.awaitDatabase(t)
@@ -61,7 +67,7 @@ func TestKilledFirstStart(t *testing.T) {
 		server.kill()
 	}
 
-	t.Logf("%d of %d kills interrupted migrations of %s", interrupted, kills, migrating)
+	t.Logf("%d of %d kills interrupted migrations of %s", interrupted, number, migrating)
 
 	if interrupted == 0 {
 		t.Error("no kill interrupted the migrations")

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwttee8yrvqwzms7jza9m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a model provider refuses a new sign-in, or doesn't answer while the server checks it
+  system: server
+  shall: save nothing, and say which of the two happened
+x-afakt-reason: A bad token would otherwise show up only when an agent fails with it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  refused:
+    method: test
+    level: part
+    shows: After the provider has refused a made-up token, the command fails and says that the provider refused it. The server has no new secret and no new profile.
+  provider-away:
+    method: test
+    level: part
+    shows: During the check, the provider doesn't answer. The server saves nothing, and the error says that the check failed.

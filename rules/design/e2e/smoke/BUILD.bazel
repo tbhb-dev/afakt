@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_design//:defs.bzl", "elk_layout")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+
+OPTIONS = {
+    "node": {
+        "width": 42,
+        "height": 28,
+    },
+    "label": {
+        "char_width": 7.5,
+        "padding": 6,
+        "height": 10,
+    },
+    "layout": {
+        "elk.algorithm": "layered",
+        "elk.direction": "DOWN",
+    },
+}
+
+elk_layout(
+    name = "generate",
+    out = "layout.json",
+    graph = "routes.ts",
+    options = OPTIONS,
+)
+
+diff_test(
+    name = "layout_test",
+    file1 = ":layout.json",
+    file2 = "golden/layout.json",
+)
+
+tree_check_test(
+    name = "unknown_stop",
+    srcs = ["bad_routes.mjs"],
+    env = {
+        "AFAKT_ELK_GRAPH": "bad_routes.mjs",
+        "AFAKT_ELK_OPTIONS": json.encode(OPTIONS),
+        "AFAKT_ELK_OUT": "layout.json",
+        "BAZEL_BINDIR": ".",
+    },
+    tags = ["manual"],
+    tool = "@afakt_rules_design//:layout",
+)
+
+expect_failure_test(
+    name = "unknown_stop_test",
+    exit_status = 1,
+    pattern = 'Route "review", edge 1 "Open" to "Approved": unknown stop "Approved"',
+    test = ":unknown_stop",
+)

@@ -53,7 +53,7 @@ utils:
     kind: call_expression
     has:
       field: function
-      regex: '(^|\.)(slog|log|logger|Log)\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
+      regex: '(^|\.)(slog|[Ll]og(ger)?)(\.Default\(\))?\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
   # Such as beat(). A loop that only logs and waits still tries again.
   works:
     kind: expression_statement

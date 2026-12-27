@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+config_setting(
+    name = "darwin_cgo",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"@rules_go//go/config:pure": "false"},
+)
+
+go_library(
+    name = "vz",
+    srcs = [
+        "configuration.go",
+        "doc.go",
+        "driver.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/driver/macos/vz",
+    # The linter can't type-check the Objective-C dependency, so nogo alone
+    # checks this package.
+    tags = ["no-go-lint"],
+    # Every file needs cgo, so a pure build has nothing to compile.
+    target_compatible_with = select({
+        ":darwin_cgo": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["//:__subpackages__"],
+    # keep
+    # Gazelle cannot infer the pure transition from the cgo build tag.
+    deps = select({
+        ":darwin_cgo": [
+            "//internal/domain/port",
+            "//internal/domain/workload",
+            "//vendor/github.com/Code-Hex/vz/v4:vz",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "vz_test",
+    srcs = ["driver_test.go"],
+    # keep
+    pure = "off",
+    tags = ["no-go-lint"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    # keep
+    deps = [
+        ":vz",
+        "//internal/domain/workload",
+    ],
+)

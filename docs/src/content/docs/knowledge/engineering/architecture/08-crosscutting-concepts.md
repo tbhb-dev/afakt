@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-26"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -20,9 +20,18 @@ sidebar: {order: 8}
 
 The [threat model](../security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../security/controls/index.md) say which control answers each threat. Both describe what the code does, and these pages describe the design.
 
-## Ports and adapters
+## Interfaces and adapters
 
-The domain defines every port, and adapters supply the code behind them. Application code reaches these through ports and no other way: stores, Temporal, NATS, the secret store, the VM providers, and the forge. Sibling adapters never import each other. When one adapter needs another's work, a port sits between them and a composition root wires the two. Every adapter of a port passes the same contract suite.
+An interface to the outside belongs to the code that calls it, and adapters supply the code behind it. Application code reaches these through its interfaces and no other way: stores, Temporal, NATS, the secret store, the VM providers, and the forge.
+
+- **Use cases:** a use case in `internal/app/<area>` declares the interfaces that it calls. The values and errors in them come from `internal/domain/<area>`, which has only entities, values, errors, and pure rules.
+- **Adapters:** an adapter may declare a narrow interface beside itself if it's the only caller, and if no decision of a use case sits between it and the supplier. A callback of a protocol that only one adapter uses stays in that adapter.
+- **Drivers:** a driver's contract in `internal/driver/<concern>` describes a resource of the operating system.
+- **Contract suites:** every adapter of an interface passes the same suite. The suite may declare the operations that it tests.
+
+Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
+
+`main` isn't there yet: `internal/domain/port` still declares most of these interfaces. They move beside their callers, and the package goes away (planned).
 
 ## Sources of truth
 

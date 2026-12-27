@@ -135,8 +135,7 @@ func handler(table *Table) dns.HandlerFunc {
 	}
 }
 
-// answer turns a query into its reply. A name in the table exists and has an A
-// and an AAAA record. Every other name doesn't exist.
+// answer assigns an address pair on the first address query for a public name.
 func answer(table *Table, query *dns.Msg) *dns.Msg {
 	reply := dnsutil.SetReply(query)
 	reply.RecursionAvailable = true
@@ -150,16 +149,28 @@ func answer(table *Table, query *dns.Msg) *dns.Msg {
 	question := reply.Question[0]
 	name := question.Header().Name
 
-	addresses, ok := table.Addresses(name)
-	if !ok {
+	canonical := normalize(name)
+	if !table.queryable(canonical) {
 		reply.Rcode = dns.RcodeNameError
+
+		return reply
+	}
+
+	kind := dns.RRToType(question)
+	if kind != dns.TypeA && kind != dns.TypeAAAA {
+		return reply
+	}
+
+	addresses, err := table.assign(canonical)
+	if err != nil {
+		reply.Rcode = dns.RcodeServerFailure
 
 		return reply
 	}
 
 	header := dns.Header{Name: name, Class: dns.ClassINET, TTL: ttl}
 
-	switch dns.RRToType(question) {
+	switch kind {
 	case dns.TypeA:
 		reply.Answer = []dns.RR{&dns.A{Hdr: header, Addr: addresses.IPv4}}
 	case dns.TypeAAAA:

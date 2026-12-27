@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"path/filepath"
 	"regexp"
 	"time"
 
@@ -43,13 +42,8 @@ var (
 
 // Claude returns the vendortool specification for the claude CLI.
 func Claude(personHome string) vendortool.Vendor {
-	folders := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
-	if filepath.IsAbs(personHome) {
-		folders = append([]string{filepath.Join(personHome, ".local", "bin")}, folders...)
-	}
-
 	return vendortool.Vendor{
-		Name: "claude", Folders: folders, Answer: versionRe,
+		Name: "claude", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
 		Oldest: "v2.1.346", Before: "v2.2.0", Requirement: requirement,
 	}
 }

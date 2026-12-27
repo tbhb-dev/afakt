@@ -21,16 +21,13 @@ import (
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
-	Create(ctx context.Context, opts workload.LocalOptions, command []string) (string, error)
-	// Run is Create, then waits for the main process. remove deletes the
-	// workload afterwards.
-	Run(
-		ctx context.Context,
-		opts workload.LocalOptions,
-		command []string,
-		remove bool,
-		stdout, stderr io.Writer,
-	) (int, error)
+	// Repository copy messages go to stderr.
+	Create(
+		ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
+	) (string, error)
+	// Run is Create, then waits for the main process. A nil stdin gives it an empty input.
+	Run(ctx context.Context, opts workload.LocalRun, stdin io.Reader,
+		stdout, stderr io.Writer) (int, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,
@@ -101,7 +98,7 @@ type Factory struct {
 
 	Version        string
 	StartServer    service.Handler
-	WorkerRun      service.Runner
+	StartWorker    service.Handler
 	LocalWorkloads LocalWorkloads
 	Server         Server
 	Prompter       Prompter // It's nil if the command may ask no questions.
@@ -111,7 +108,7 @@ var errLocal = errors.New("--local is required; server workloads are not availab
 
 // RequireLocal registers the local flag and refuses the unavailable server path.
 func RequireLocal(cmd *cobra.Command) {
-	local := cmd.Flags().Bool("local", false, "Use the local macOS workload supervisor")
+	local := cmd.Flags().Bool("local", false, "Use the local workload supervisor on macOS or Linux")
 	cmd.PreRunE = func(command *cobra.Command, _ []string) error {
 		if !*local {
 			return cmdutil.FlagErrorFunc(command, errLocal)

@@ -10,14 +10,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// VMProvider launches independently managed guests.
-type VMProvider interface {
-	Launch(ctx context.Context, spec workload.WorkloadSpec) (Guest, error)
-	// Discard destroys any guest of the spec's workload under spec.Owner, and
-	// boots none. It returns nil only once no such guest is running.
-	Discard(ctx context.Context, spec workload.WorkloadSpec) error
-}
-
 // Guest owns the resources of one launch until Shutdown or Kill returns.
 type Guest interface {
 	Health(ctx context.Context) error
@@ -44,10 +36,4 @@ type Process interface {
 	// reads slowly, but only until the command or Start's context ends.
 	Resize(size workload.TerminalSize) error
 	Wait() (workload.Exit, error)
-}
-
-// LeaseStore records each lease state and its triggering event together.
-// The initial request has an empty action. Reject stale generations.
-type LeaseStore interface {
-	RecordLease(ctx context.Context, lease workload.Lease, action workload.Action) error
 }

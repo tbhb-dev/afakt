@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Migrate, Compare, Dirty, ErrTooNew]
+    names: [Migrate, Compare, ErrTooNew]
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [checkVersion, migrateDatabase]
 ---
@@ -36,7 +36,7 @@ Someone gives the server a wrong PostgreSQL address, or shares one database betw
 
 What happens depends on what the other program keeps there:
 
-- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its next step there and fails. That changes the other program's record, and that program may then refuse to start.
+- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. If one fails, as after number 3 or 7, the database [undoes them all](migration-interrupted.md), and the server stops. After number 0 or 13, they all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
 - **The same table at afakt's newest number.** The server starts, but it has none of its own tables.
 - **The same table at a higher number than afakt knows, or with other columns.** The server stops without a change to the database.
 - **No such table.** The server adds its tables next to the other program's.
@@ -45,7 +45,7 @@ Severity is 3 because a person has to repair the other program's record.
 
 ## Cause
 
-A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced each case at `579dec05`. The probability is a guess, because nobody has counted.
+A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced the first case at `50bab31a4`, and the others at `579dec05`. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -53,7 +53,7 @@ None. The server's manual page doesn't say that afakt needs a database of its ow
 
 ## Detection
 
-If the server stops, its error blames afakt's own database, such as `Dirty database version` with a number, or `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`, which comes from reading the code. If the server starts, it doesn't show an error.
+If the server stops, its error doesn't mention another program. Examples are `0004_create_workspaces.up.sql: ERROR: relation "projects" does not exist` and `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`. If the server starts, it doesn't show an error.
 
 ## Handling
 

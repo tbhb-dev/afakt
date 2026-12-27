@@ -9,7 +9,9 @@ func file(_ name: String) -> URL {
 }
 
 func disk(_ name: String, _ id: String) throws -> VZVirtioBlockDeviceConfiguration {
-    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base")
+    // The Mac driver has the reason for this caching mode.
+    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base",
+                                                            cachingMode: .cached, synchronizationMode: .full)
     let device = VZVirtioBlockDeviceConfiguration(attachment: attachment)
     device.blockDeviceIdentifier = "afakt-" + id
     return device
@@ -32,7 +34,7 @@ final class GuestEnd: NSObject, VZVirtualMachineDelegate {
 let config = VZVirtualMachineConfiguration()
 let loader = VZLinuxBootLoader(kernelURL: file("kernel"))
 loader.initialRamdiskURL = file("initrd")
-loader.commandLine = try "console=hvc0 panic=1 afakt.base=\(bytes("base")) afakt.scratch=\(bytes("scratch")) afakt.work=\(bytes("workspace.ext4"))"
+loader.commandLine = try "console=hvc0 panic=1 afakt.packs=none afakt.base=\(bytes("base")) afakt.scratch=\(bytes("scratch")) afakt.work=\(bytes("workspace.ext4"))"
 config.bootLoader = loader
 config.cpuCount = 4
 config.memorySize = 6 << 30

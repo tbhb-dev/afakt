@@ -17,9 +17,9 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -30,7 +30,7 @@ x-afakt-code:
     names: [end, Discard]
   - file: internal/guest/hostconn/exec.go
     names: [openTimeout, serveOutput]
-  - file: internal/bootstrap/localworkload/shell_darwin.go
+  - file: internal/bootstrap/localworkload/shell.go
     names: [copyInput, killUnreachable]
 ---
 

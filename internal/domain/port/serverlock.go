@@ -8,10 +8,11 @@ import (
 	"errors"
 )
 
-// Failures of a server's lock on its database.
+// Failures of a server's lock on its database or its folder.
 var (
-	// ErrServerRunning means that another server holds the lock.
-	ErrServerRunning = errors.New("server-already-running: another afakt server uses this database")
+	// ErrServerRunning means that another server holds the lock. Each adapter adds
+	// what that server uses.
+	ErrServerRunning = errors.New("server-already-running")
 	// ErrServerLockLost means that this server no longer holds the lock.
 	ErrServerLockLost = errors.New("server-lock-lost: this server no longer holds its database")
 )

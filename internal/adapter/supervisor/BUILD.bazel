@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -11,7 +11,9 @@ go_library(
     srcs = [
         "attach.go",
         "commands.go",
+        "firstboot.go",
         "guest.go",
+        "modellog.go",
         "port.go",
         "save.go",
     ],
@@ -24,4 +26,19 @@ go_library(
         "//internal/support/guestconn",
         "//internal/support/wire",
     ],
+)
+
+go_test(
+    name = "supervisor_test",
+    srcs = [
+        "firstboot_test.go",
+        "modellog_internal_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    embed = [":supervisor"],
+    deps = ["//vendor/pgregory.net/rapid"],
 )

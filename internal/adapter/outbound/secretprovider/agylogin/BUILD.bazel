@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "agylogin",
+    srcs = ["agylogin.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/vendortool",
+        "//internal/domain/port",
+        "//internal/domain/secret",
+    ],
+)
+
+go_test(
+    name = "agylogin_test",
+    srcs = ["refresh_test.go"],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
+    ],
+    data = ["testdata/agy.sh"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":agylogin",
+        "//internal/domain/port",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

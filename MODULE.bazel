@@ -48,9 +48,6 @@ local_path_override(
     path = "rules/diagrams/d2",
 )
 
-d2_tools = use_extension("@afakt_rules_d2//private:tools.bzl", "tools")
-use_repo(d2_tools, "afakt_rules_d2_cli")
-
 bazel_dep(name = "afakt_rules_structurizr", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_structurizr",
@@ -61,6 +58,12 @@ bazel_dep(name = "afakt_rules_go", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_go",
     path = "rules/go",
+)
+
+bazel_dep(name = "afakt_rules_design", version = "0.0.0")
+local_path_override(
+    module_name = "afakt_rules_design",
+    path = "rules/design",
 )
 
 bazel_dep(name = "afakt_rules_playwright", version = "0.0.0")
@@ -120,7 +123,7 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
-# The oras that the publish jobs install, for //:push_built_test. Keep the
+# The oras that the publish jobs install, for //ci/release:push_built_test. Keep the
 # version equal to the one in .github/workflows/base-images.yml.
 [
     http_archive(
@@ -158,7 +161,7 @@ register_toolchains(
     "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
 )
 
-# Runs each rules e2e workspace as a Bazel test (//:rules_smoke_*).
+# Runs each rules e2e workspace as a Bazel test (//test/rules:rules_smoke_*).
 bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
 
 bazel_binaries = use_extension(
@@ -199,6 +202,13 @@ go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
 # The generator of the API types, with a go.mod of its own so that its
 # dependencies stay out of the root go.mod and vendor/.
 go_deps.from_file(go_mod = "//third_party/oapi-codegen:go.mod")
+
+# The vendored nogo analyzers import x/tools directly.
+go_deps.module(
+    path = "golang.org/x/tools",
+    sum = "h1:T3bIVp3zjHG9/aEiFk6BXxFh5/Vcbk7JA5hRq1cG8IU=",
+    version = "v0.53.0",
+)
 use_repo(go_deps, "com_github_oapi_codegen_oapi_codegen_v2", "org_golang_x_tools")
 
 tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
@@ -265,6 +275,7 @@ npm.npm_translate_lock(
         "//:package.json",
         "//:pnpm-workspace.yaml",
         "//design:package.json",
+        "//design/agent-use:package.json",
         "//design/packages/fixtures:package.json",
         "//design/packages/starlight-d2:package.json",
         "//design/packages/starlight-frontmatter:package.json",
@@ -287,13 +298,29 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
 
-# The static Cloud Hypervisor that the Linux driver's boot test runs.
+# Static Cloud Hypervisor for the Linux releases and the amd64 boot test.
 http_file(
     name = "cloud_hypervisor",
     downloaded_file_path = "cloud-hypervisor",
     executable = True,
     sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
+
+http_file(
+    name = "cloud_hypervisor_arm64",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "446de7552dacc83bc86d1137e7ffa7c2d204cdda4850eac4f2d2666d63c0f697",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static-aarch64",
+)
+
+http_archive(
+    name = "cloud_hypervisor_licenses",
+    build_file_content = 'exports_files(["Apache-2.0.txt", "BSD-3-Clause.txt"])',
+    sha256 = "20cdf2d0cc5ff73d35ee978dab352563ccac78f83d14c686e204c07497771208",
+    strip_prefix = "cloud-hypervisor-v55.0/LICENSES",
+    urls = ["https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-v55.0.tar.xz"],
 )
 
 # Match mise.lock for the hook checks.
@@ -355,4 +382,4 @@ use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8
 
 include("//images/base-alpine:base.MODULE.bazel")
 include("//images/base-ubuntu:base.MODULE.bazel")
-include("//images/workload-alpine:agents.MODULE.bazel")
+include("//images/workload-agents:agents.MODULE.bazel")

@@ -11,7 +11,7 @@
     "@afakt/tokens": "workspace:*",
     "parse5": "8.1.1",
     "sharp": "0.35.6",
-    "astro": "7.5.1",
+    "astro": "7.5.2",
     "@astrojs/starlight": "0.43.3"
   }
 }

@@ -7,6 +7,8 @@ afakt
 afaktup
 afenc
 afixture
+agentrun
+agentstore
 ahosts
 AIAA
 AIVM
@@ -331,7 +333,6 @@ journalctl
 jsonlog
 jsonproto
 junitxml
-kbcheck
 kbcue
 kbdinteractiveauthentication
 kblint
@@ -865,3 +866,4 @@ zqxw
 ziglang
 svid
 vulnscan
+Sparkline

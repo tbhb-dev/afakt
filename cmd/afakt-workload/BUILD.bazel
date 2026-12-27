@@ -9,7 +9,7 @@ repo_files()
 exports_files(
     ["sign.sh"],
     visibility = [
-        "//:__pkg__",
+        "//ci/release:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
 )

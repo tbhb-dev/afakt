@@ -20,7 +20,7 @@ type SecretProvider interface {
 	Create(
 		ctx context.Context, home string, person SecretPerson, options SecretOptions,
 	) (SecretResult, error)
-	// Check asks the vendor whether it accepts the value, and whose it is.
+	// Check validates a value and returns metadata about its account or expiry.
 	Check(ctx context.Context, home string, value SecretValue) (SecretAccount, error)
 }
 
@@ -31,6 +31,15 @@ type SecretPreparer interface {
 	// returns the absolute path of the program for that sign-in. home is an empty
 	// folder for the vendor's tool.
 	Prepare(ctx context.Context, home string) (tool string, err error)
+}
+
+// SecretRefresher is a SecretProvider whose values change in use. Call it only through
+// the secrets use case.
+type SecretRefresher interface {
+	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
+	// folder that the caller removes after saving the replacement. It returns
+	// an error if the tool didn't replace the value.
+	Refresh(ctx context.Context, home string, value SecretValue) (SecretResult, error)
 }
 
 // SecretPerson is whoever runs the command that creates a secret.

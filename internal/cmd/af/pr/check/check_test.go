@@ -57,7 +57,7 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	line := name + " " + strings.Join(args, " ")
 
 	for prefix, answer := range map[string]string{
-		"git merge-base": "base\n", "git rev-parse": s.commits, "bash ": "only:p\n",
+		"git merge-base": "base\n", "git rev-parse": s.commits,
 		"git diff -z": s.diff, "git diff --name-only HEAD": s.diff, "git diff --name-only base": s.pages,
 		"bazelisk query": "//p:p_test\n//q:q_test\n", "bazelisk info": "root\n",
 		// Bazel's answer for q's test, which can't run here, is an empty line.
@@ -97,7 +97,15 @@ func run(t *testing.T, test scenario) (string, error) {
 		Stderr: cmp.Or(test.stderr, io.Discard),
 		Getenv: os.Getenv,
 	}
-	cmd := check.NewCmdCheck(deps, mode, test.part(sizePart), test.part(coveragePart), test.exec)
+	lint := func(_ context.Context, base string) string { return "only:p-since-" + base }
+	cmd := check.NewCmdCheck(
+		deps,
+		mode,
+		test.part(sizePart),
+		test.part(coveragePart),
+		lint,
+		test.exec,
+	)
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())
 
@@ -127,23 +135,23 @@ func TestCheck(t *testing.T) {
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
 				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci", "cue_test"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test"},
 		},
-		"wrong front matter": {
-			pages: "docs/src/content/docs/a.md\n", fail: "cue_test", args: []string{hookFlag},
-			want: []string{"bazelisk test //docs:cue_test\n", "FAIL front matter\n", "PASS JS"},
+		"wrong knowledge base": {
+			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
+			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p //:golangci_lint_test //:go_fix_test",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p-since-base //:golangci_lint_test //:go_fix_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
-			without: []string{"deleted.go", "testdata", "front matter"},
+			without: []string{"deleted.go", "testdata", "knowledge base"},
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
@@ -165,6 +173,41 @@ func TestCheck(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// With //... as its universe, the query downloads tools for every platform.
+func TestTestsQuery(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var test scenario
+
+	test.diff = goFile
+
+	got, err := run(t, test)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, query, _ := strings.Cut(got, "bazelisk query ")
+	query, _, _ = strings.Cut(query, "\n")
+
+	if strings.Contains(query, "rdeps(//...") {
+		t.Errorf("the universe of the query is every target:\n%s", query)
+	}
+
+	for _, part := range []string{
+		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
+		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
+	} {
+		if !strings.Contains(query, part) {
+			t.Errorf("%q is missing in the query:\n%s", part, query)
+		}
 	}
 }
 

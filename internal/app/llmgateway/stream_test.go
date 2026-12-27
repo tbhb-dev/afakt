@@ -39,6 +39,15 @@ func (p provider) Send(
 	return p(ctx, r)
 }
 
+// scoped is a provider that also sees the scope of each request.
+type scoped func(context.Context, port.ModelScope, port.ModelRequest) (port.ModelResponse, error)
+
+func (p scoped) Send(
+	ctx context.Context, scope port.ModelScope, r port.ModelRequest,
+) (port.ModelResponse, error) {
+	return p(ctx, scope, r)
+}
+
 func answers(header http.Header, body io.Reader) provider {
 	return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
 		return port.ModelResponse{
@@ -54,8 +63,10 @@ func full(ctx context.Context, sent port.ModelRequest) (port.ModelResponse, erro
 
 func binding() llmgateway.Binding {
 	return llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "test"},
+		Scope: port.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profileName},
 	}
 }
 

@@ -158,6 +158,7 @@ try {
     ["error: failure: server: listen on /tmp/example/s.sock: nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it", "socket-left-behind"],
     [`{"time":"2026-12-25T10:00:00Z","level":"WARN","msg":"secret recovery incomplete","error":"recover secrets: secret store unavailable"}`, "keychain-locked"],
     [`{"time":"2026-12-25T10:00:15Z","level":"ERROR","msg":"fault","fault":"server-folder-deleted","subject":"server.db.lock","state":"unresolved","since":"2026-12-25T10:00:15Z","tries":0,"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"database"}`, "server-folder-deleted"],
+    ["error: failure: check: the release list has expired (valid until 2026-12-24T12:00:00Z, computer clock 2026-12-25T18:00:00Z; check the clock or wait for a renewed list): expired metadata error: timestamp.json is expired", "release-list-expired"],
   ]) {
     await fill(line)
     assert.equal((await listed())[0], `/knowledge/engineering/faults/${name}/`, line)
@@ -213,6 +214,23 @@ try {
     assert.equal(await result.textContent(), found.length ? `${found.length - old} of ${active} faults${old ? ` and ${old} retired` : ""}` : "No faults match", words)
   }
   const pasted = "error: failure: server: listen on /tmp/example/s.sock: server-already-running: a program answers on this socket"
+  // Going back brings it back anyway, and so does loading the page again.
+  await fill(pasted)
+  const [first] = await listed()
+  await page.locator(`.catalog a[href="${first}"]`).click()
+  await page.waitForURL(new URL(first, list).href)
+  for (const again of [() => page.goBack(), () => page.reload()]) {
+    await again()
+    await result.filter({ hasText: / of / }).waitFor()
+    assert.equal(page.url(), list)
+    assert.equal(await search.inputValue(), pasted)
+    assert.equal((await listed())[0], first)
+  }
+  // The link to the page itself starts again with the whole list.
+  const [link] = await page.locator(`a[href="${new URL(list).pathname}"]:visible`).all()
+  await Promise.all([page.waitForEvent("load"), link.click()])
+  assert.equal(await search.inputValue(), "")
+  assert.deepEqual(await listed(), built.map(({ path }) => path))
   await page.goto(`${list}?${new URLSearchParams({ q: pasted, system: "server" })}`)
   await page.waitForURL(`${list}?system=server`)
   assert.equal(await search.inputValue(), pasted)
@@ -227,6 +245,7 @@ try {
 
   await fill("zzz")
   await result.filter({ hasText: "No faults match" }).waitFor()
+  await clear.click()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(list)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "No sideways scroll on a phone")

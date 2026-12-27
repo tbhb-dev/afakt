@@ -48,7 +48,7 @@ Each secret that the other program stored asks once. The window comes when the s
 
 ## Prevention
 
-Releases have the signature of one developer and a fixed identifier for each program, which `.github/release/macos-sign.sh` sets. macOS recognizes the next release by them.
+Releases have the signature of one developer and a fixed identifier for each program, which `ci/release/macos-sign.sh` sets. macOS recognizes the next release by them.
 
 Somebody tried that on December 25, 2026, on a Mac with its real login keychain and a made-up token. The server of release `v0.1.0-dev.4240+9ea824d` stored the token. The server could read it after two restarts, and after the update to `v0.1.0-dev.4251+d9749d6`. macOS didn't ask at any point. Both programs had the signature of the same developer and the identifier `dev.tbhb.afakt-server`.
 
@@ -63,6 +63,8 @@ A `GET` request for the LLM profile succeeds in both cases, with status 200. Its
 ### What afakt does
 
 It stops waiting after 30 seconds. The window may still be there. A save without an answer can still write its value later, although the server didn't create the secret. At its next start, the server deletes that value. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret. It also drops the value if it can't check for other profiles after a deletion.
+
+During [agy renewal](sign-in-not-renewed.md), the server waits while the keychain can still write the replacement. Shutdown bounds that wait, and database lock loss interrupts it. A later server can use a replacement that the keychain saved.
 
 ### What to do
 

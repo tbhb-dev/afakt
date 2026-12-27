@@ -6,6 +6,7 @@
 package folders
 
 import (
+	"context"
 	"fmt"
 	"os"
 )
@@ -18,6 +19,11 @@ type Lookup func(string) (string, bool)
 
 // Resolver is what each system's driver offers.
 type Resolver interface {
+	// Resolve returns the host's folders. AssetsEnv wins over assets, which a
+	// config file set. Windows leaves its own folders out unless local is set.
+	Resolve(lookup Lookup, assets string, local bool) (Folders, error)
+	// Local returns the folders for local workloads.
+	Local(ctx context.Context, lookup Lookup, assets string) (Folders, error)
 	// HostConfigFiles lists where the host keeps config files, with the least
 	// important one first. A file may be missing.
 	HostConfigFiles(lookup Lookup) ([]string, error)
@@ -44,7 +50,8 @@ func Create(path string) error {
 // LimitSocket refuses a socket's path that has more than limit bytes.
 func LimitSocket(path string, limit int) error {
 	if len(path) > limit {
-		return fmt.Errorf("socket %q exceeds %d bytes: %w", path, limit, os.ErrInvalid)
+		return fmt.Errorf("socket %q has %d bytes and exceeds the %d-byte limit: %w",
+			path, len(path), limit, os.ErrInvalid)
 	}
 
 	return nil

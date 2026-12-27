@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,14 +26,30 @@ import (
 const releaseURL = "https://go.dev/dl/?mode=json&include=all"
 
 func main() {
-	client := &http.Client{Timeout: 60 * time.Second}
-	os.Exit(run(os.Args[1:], os.Getenv("BUILD_WORKSPACE_DIRECTORY"), os.Stdout, client, git))
+	ctx := context.Background()
+	workspace := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
+	os.Exit(run(ctx, os.Args[1:], workspace, os.Stdout, newClient(), git(ctx)))
 }
 
-func git(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	return cmd.Output()
+// newClient makes the client for the release list. It follows no redirect, so
+// it asks no other host, and fetch refuses the redirect's status.
+func newClient() *http.Client {
+	return &http.Client{
+		Timeout:   60 * time.Second,
+		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
+// git runs Git with ctx.
+func git(ctx context.Context) gitCommand {
+	return func(dir string, args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // The program is always Git.
+		cmd.Dir = dir
+		return cmd.Output()
+	}
 }
 
 type gitCommand func(string, ...string) ([]byte, error)
@@ -83,16 +100,30 @@ func changed(dir, base string, pins []sdkchecksums.Pin, command gitCommand) bool
 func canonical(pins []sdkchecksums.Pin) []string {
 	result := make([]string, 0, len(pins))
 	for _, pin := range pins {
-		result = append(result, strings.Join([]string{pin.Version, pin.Platform, pin.Filename, pin.SHA256}, "\x00"))
+		result = append(
+			result,
+			strings.Join([]string{pin.Version, pin.Platform, pin.Filename, pin.SHA256}, "\x00"),
+		)
 	}
 	slices.Sort(result)
 	return result
 }
 
-func run(args []string, workspace string, out io.Writer, client *http.Client, command gitCommand) int {
+func run(
+	ctx context.Context,
+	args []string,
+	workspace string,
+	out io.Writer,
+	client *http.Client,
+	command gitCommand,
+) int {
 	flags := flag.NewFlagSet("go_sdk_checksums", flag.ContinueOnError)
 	flags.SetOutput(out)
-	base := flags.String("changed-since", "", "only check SDK records changed since this Git revision")
+	base := flags.String(
+		"changed-since",
+		"",
+		"only check SDK records changed since this Git revision",
+	)
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}
@@ -126,12 +157,17 @@ func run(args []string, workspace string, out io.Writer, client *http.Client, co
 	if !selected {
 		return 0
 	}
-	data, err := fetch(client)
+	data, err := fetch(ctx, client)
 	if err == nil {
 		var count int
 		count, err = sdkchecksums.Compare(pins, data)
 		if err == nil {
-			_, _ = fmt.Fprintf(out, "Go SDK checksums: checked %d archive checksums against %s\n", count, releaseURL)
+			_, _ = fmt.Fprintf(
+				out,
+				"Go SDK checksums: checked %d archive checksums against %s\n",
+				count,
+				releaseURL,
+			)
 			return 0
 		}
 	}
@@ -139,8 +175,12 @@ func run(args []string, workspace string, out io.Writer, client *http.Client, co
 	return 1
 }
 
-func fetch(client *http.Client) ([]byte, error) {
-	response, err := client.Get(releaseURL)
+func fetch(ctx context.Context, client *http.Client) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseURL, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, err
 	}

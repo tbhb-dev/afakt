@@ -236,6 +236,45 @@ func logsThatItIsNotReady(ctx context.Context) {
 	}
 }
 
+// A log is no work, whichever logger writes it.
+func logsThroughTheDefaultThatItIsNotReady(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !ready() {
+			slog.Default().InfoContext(ctx, "not ready yet")
+
+			continue
+		}
+
+		return
+	}
+}
+
+func logsThroughAFieldThatItIsNotReady(ctx context.Context, s *server) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		if !ready() {
+			s.Logger.InfoContext(ctx, "not ready yet")
+
+			continue
+		}
+
+		return
+	}
+}
+
 func triesAgainAfterATimeoutButNotACancel(ctx context.Context) error {
 	for { // want fault-handling-003
 		err := connect(ctx)
@@ -262,6 +301,24 @@ func beatsUntilTheShutdown(ctx context.Context, ticker *time.Ticker) {
 		beat()
 
 		if draining() {
+			return
+		}
+	}
+}
+
+// The second call can be the one that's tried again, so an assignment isn't work.
+func pingsUntilItIsReady(ctx context.Context) {
+	for { // want fault-handling-003
+		time.Sleep(time.Second)
+
+		err := connect(ctx)
+		if err != nil {
+			continue
+		}
+
+		err = ping(ctx)
+
+		if ready() {
 			return
 		}
 	}

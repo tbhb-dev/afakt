@@ -2,21 +2,41 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "workload",
     srcs = [
-        "deadlines.go",
-        "exec.go",
-        "lease.go",
+        "agent.go",
+        "command.go",
+        "repository.go",
     ],
+    embedsrcs = ["repository.sh"],
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/agentrun",
         "//internal/domain/port",
         "//internal/domain/workload",
+    ],
+)
+
+go_test(
+    name = "workload_test",
+    srcs = [
+        "agent_test.go",
+        "command_test.go",
+        "repository_internal_test.go",
+    ],
+    args = ["-rapid.nofailfile"],
+    embed = [":workload"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/domain/agentrun",
+        "//internal/domain/port",
+        "//internal/domain/workload",
+        "//vendor/pgregory.net/rapid",
     ],
 )

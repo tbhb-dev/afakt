@@ -6,9 +6,14 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
+exports_files(["testdata/context.json"])
+
 go_library(
     name = "kbquery",
-    srcs = ["query.go"],
+    srcs = [
+        "context.go",
+        "query.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kbquery",
     visibility = ["//:__subpackages__"],
     deps = ["//internal/domain/kb"],
@@ -20,6 +25,8 @@ go_test(
         "query_test.go",
         "relation_test.go",
     ],
+    data = glob(["testdata/**"]),
+    embedsrcs = ["testdata/context.json"],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",

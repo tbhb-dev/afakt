@@ -1,5 +1,6 @@
 import React from 'react'
 import { useState } from 'react'
+import { expect, within } from 'storybook/test'
 import { Screen, Stamp, Work } from '@afakt/fixtures'
 import { SbC08PatternsIssue as issue } from '@afakt/fixtures'
 import { AlarmsReadAt as readAt, AlarmsTriage as triage } from '@afakt/fixtures'
@@ -121,6 +122,13 @@ function Queue({ initial = 'Ready', alarms = [] }: { initial?: string; alarms?: 
   )
 }
 export const RankedScope = () => <Queue alarms={triage} />
+RankedScope.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const canvas = within(canvasElement)
+  const levels = [...canvasElement.querySelectorAll('.alarm-list .alarm-badge')].map(badge => badge.textContent)
+  expect(levels).toEqual(['Now · Shelved', 'Today · Open', 'Today · Open'])
+  expect(canvas.getByRole('region', { name: 'Alarm counts' }).textContent).toBe('FactoryNow 1Today 2')
+  expect(canvas.getByText('Decision queue')).toBeInTheDocument()
+}
 export const Empty = () => <Queue initial="Empty" />
 export const Loading = () => <Queue initial="Loading" />
 export const Unknown = () => <Queue initial="Unknown" />

@@ -16,17 +16,23 @@ for file; do
   *) packages+=("$PWD/$file") ;;
   esac
 done
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d "${TMPDIR:-/tmp}/base-alpine.XXXXXX")
+apk_dir=
+trap 'rm -rf "$work" ${apk_dir:+"$apk_dir"}' EXIT
+# Keep apk.static beside the output so the installation root can sit on a noexec tmpfs.
+apk_dir=$(mktemp -d "$(dirname -- "$out")/apk.XXXXXX")
 base=$work/base root=$work/root
 "$rootfs" "$jq" "$layout" "$base"
 cp -a "$base" "$root"
-tar -xzf "$tool" -C "$work" sbin/apk.static
+tar -xzf "$tool" -C "$apk_dir" sbin/apk.static
 # apk checks each package's signature against the base image's keys. It runs no
 # package scripts, so this works for both architectures on one machine.
-"$work/sbin/apk.static" --arch "$arch" --root "$root" --keys-dir "$base/etc/apk/keys" \
+# The locally supplied archives form a build layer; without
+# --force-non-repository, apk refuses an installation root on tmpfs because the
+# installed packages would disappear at reboot.
+"$apk_dir/sbin/apk.static" --arch "$arch" --root "$root" --keys-dir "$base/etc/apk/keys" \
   --repositories-file /dev/null --no-network --no-cache --usermode --no-scripts \
-  add "${packages[@]}" >&2
+  --force-non-repository add "${packages[@]}" >&2
 # Adding files pins them by checksum. Name them plainly, so apk can upgrade them.
 printf '%s\n' bash git | sort - "$base/etc/apk/world" >"$root/etc/apk/world"
 echo /bin/bash >>"$root/etc/shells" # bash's install script does this.

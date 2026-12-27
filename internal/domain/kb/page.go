@@ -10,20 +10,6 @@ import (
 	"strings"
 )
 
-// IsRecord reports whether a normalized repository-relative path identifies a record.
-func IsRecord(name string) bool {
-	relative, ok := strings.CutPrefix(name, "docs/src/")
-	if !ok || path.Ext(relative) != ".yaml" || path.Clean(name) != name {
-		return false
-	}
-
-	folder, _, nested := strings.Cut(relative, "/")
-
-	return nested && slices.Contains(
-		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
-	)
-}
-
 // Span identifies a half-open byte interval in the original document.
 type Span struct{ Start, End int }
 
@@ -55,6 +41,15 @@ type Link struct {
 	At     Span
 }
 
+// Citation records a rule ID and its source location. Key is set for YAML fields.
+// InCode marks IDs read from inline code that is not a rule link's matching label.
+type Citation struct {
+	ID     string
+	At     Span
+	Key    string
+	InCode bool
+}
+
 // Kind describes the schema metadata for a page type.
 type Kind struct{ StatusKey string }
 
@@ -65,9 +60,9 @@ type Page struct {
 	Source     []byte
 	Data       map[string]any
 	Fields     map[string]Span
-	Headings   []Heading
 	Outline    Outline
 	Links      []Link
+	Citations  []Citation
 	Unreadable string
 }
 
@@ -91,6 +86,61 @@ const WIP = "wip"
 type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
+	Files     []string // Every file of the view, in order.
+}
+
+// HasFile reports whether the view has the file or, for a name that ends in a
+// slash, a file below that folder.
+func (c *Corpus) HasFile(name string) bool {
+	index, found := slices.BinarySearch(c.Files, name)
+	if !strings.HasSuffix(name, "/") {
+		return found
+	}
+
+	return index < len(c.Files) && strings.HasPrefix(c.Files[index], name)
+}
+
+// Paths returns the entries under x-afakt-paths. A folder ends in a slash.
+func (p *Page) Paths() []string {
+	values, _ := p.Data["x-afakt-paths"].([]any)
+
+	return stringsIn(values)
+}
+
+// CodeFiles returns the files under x-afakt-code.
+func (p *Page) CodeFiles() []string {
+	entries, _ := p.Data["x-afakt-code"].([]any)
+
+	files := make([]any, 0, len(entries))
+	for _, entry := range entries {
+		fields, _ := entry.(map[string]any)
+		files = append(files, fields["file"])
+	}
+
+	return stringsIn(files)
+}
+
+// CodeKey returns the key under which the page names the file or folder at name,
+// or an empty string. A folder under x-afakt-paths covers everything below it,
+// and a file also counts for the folder that it's directly in.
+func (p *Page) CodeKey(name string) string {
+	name = strings.TrimSuffix(name, "/")
+	isFile := func(file string) bool { return name == file || name == path.Dir(file) }
+
+	for _, entry := range p.Paths() {
+		folder, isFolder := strings.CutSuffix(entry, "/")
+
+		below := isFolder && (name == folder || strings.HasPrefix(name, entry))
+		if below || !isFolder && isFile(entry) {
+			return "x-afakt-paths"
+		}
+	}
+
+	if slices.ContainsFunc(p.CodeFiles(), isFile) {
+		return "x-afakt-code"
+	}
+
+	return ""
 }
 
 // ID reads the declared page identifier.
@@ -191,9 +241,4 @@ func (c *Corpus) WithID(id string) []*Page {
 	}
 
 	return pages
-}
-
-// Files answers existence queries against the same repository view as the corpus.
-type Files interface {
-	Has(path string) bool
 }

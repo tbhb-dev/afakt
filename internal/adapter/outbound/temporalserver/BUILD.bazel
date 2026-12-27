@@ -9,12 +9,20 @@ repo_files()
 go_library(
     name = "temporalserver",
     srcs = [
+        "agent.go",
         "doc.go",
         "server.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/agentrun",
+        "//internal/domain/workload",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/converter",
+        "//vendor/go.temporal.io/sdk/temporal",
         "//vendor/go.temporal.io/sdk/worker",
         "//vendor/go.temporal.io/server/temporaltest",
     ],
@@ -22,10 +30,20 @@ go_library(
 
 go_test(
     name = "temporalserver_test",
-    srcs = ["server_test.go"],
+    srcs = [
+        "agent_test.go",
+        "server_test.go",
+    ],
     deps = [
         ":temporalserver",
+        "//internal/domain/agentrun",
+        "//internal/domain/typeid",
+        "//internal/domain/workload",
         "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/workflow/v1:workflow",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
         "//vendor/go.temporal.io/sdk/client",
+        "//vendor/pgregory.net/rapid",
     ],
 )

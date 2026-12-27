@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: boot
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -16,12 +15,12 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
+  - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/cloudhypervisor/host_linux.go
+  - file: internal/driver/linux/cloudhypervisor/host_linux.go
     names: [check]
   - file: internal/adapter/outbound/hcs/computecore.go
     names: [checkHost, failure]
@@ -41,7 +40,7 @@ No workload starts on that computer. Severity is 2, because a person has to chan
 
 ## Cause
 
-Virtualization is off in the computer's firmware, a program is missing, or the user isn't in the right group. A cloud server often doesn't offer virtualization at all. Reproduced on Linux at `8b067635d` with stand-ins for the missing parts. The part about Windows comes from reading the code. Probability is 2, a guess. afakt runs workloads only on a Mac today. This needs commands or a worker that start them on Linux or Windows.
+Virtualization is off in the computer's firmware, a program is missing, or the user isn't in the right group. A cloud server often doesn't offer virtualization at all. Reproduced on Linux at `8b067635d` with stand-ins for the missing parts. The part about Windows comes from reading the code. Probability is 2, a guess.
 
 ## Prevention
 
@@ -55,10 +54,11 @@ The start fails. The error says what's missing and what to do about it:
 | --- | --- |
 | Linux | `cloud-hypervisor is unavailable: no access to /dev/kvm: add your user to the kvm group, then log in again (a user service also needs the user manager restarted)` |
 | Linux | `cloud-hypervisor is unavailable: can't open /dev/kvm: turn on virtualization in the firmware, or nested virtualization for a VM, and load the kvm module` |
+| Linux | `cloud-hypervisor is missing beside afakt-workload: install the release again` |
 | Windows | `hcs is unavailable: add this account to Hyper-V Administrators` |
 | Windows | `hcs is unavailable: turn Hyper-V on, in Windows Pro or Enterprise` |
 
-On Linux, the same error also comes when Cloud Hypervisor is missing (`install the static build of Cloud Hypervisor (cloud-hypervisor-static) and point afakt at it`), when afakt's own program is missing (`install afakt-workload`), or when `the sandbox can't run`. Virtualization isn't the problem then.
+Other Linux errors include `not an executable file`, `install afakt-workload`, and `the sandbox can't run`.
 
 On a Mac, afakt has no such check. There, it would look like [a workload that fails to start](guest-boot-fails.md).
 
@@ -66,7 +66,7 @@ On a Mac, afakt has no such check. There, it would look like [a workload that fa
 
 ### What afakt does
 
-On Linux, it checks these requirements before each start. The first problem ends the start before afakt makes any files. Windows reports a missing group only when afakt creates the virtual machine.
+On Linux, it checks these requirements before each start. The first problem ends the start before the hypervisor gets its disks and sockets. Windows reports a missing group only when afakt creates the virtual machine.
 
 ### What to do
 

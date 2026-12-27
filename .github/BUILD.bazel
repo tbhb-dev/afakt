@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+filegroup(
+    name = "workflows",
+    srcs = glob(
+        [
+            "workflows/*.yml",
+            "workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//ci:__subpackages__"],
+)
+
+filegroup(
+    name = "previews_workflows",
+    srcs = glob(["workflows/previews-*.yml"]),
+    visibility = ["//ci/previews:__pkg__"],
+)
+
+filegroup(
+    name = "actions",
+    srcs = glob(["actions/*/action.yml"]),
+    visibility = ["//ci/workflows:__pkg__"],
+)
+
+exports_files(
+    [
+        "actionlint.yaml",
+        "actions/affected-targets/action.yml",
+        "zizmor.yml",
+    ] + glob(
+        ["workflows/*.yml"],
+        exclude = ["workflows/vz.yml"],
+    ),
+    visibility = ["//ci:__subpackages__"],
+)
+
+# A test in the rules module reads it, too.
+exports_files(["actions/ci-conclusion/action.yml"])
+
+# The security pages name the tests that it runs with a real guest.
+exports_files(
+    ["workflows/vz.yml"],
+    visibility = ["//docs:__pkg__"],
+)
+
+sh_test(
+    name = "affected_targets_test",
+    size = "small",
+    srcs = ["actions/affected-targets/select_test.sh"],
+    data = ["actions/affected-targets/select.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)

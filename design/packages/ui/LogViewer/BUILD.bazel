@@ -33,10 +33,7 @@ design_project(
 design_project(
     name = "LogViewer_tests",
     testonly = True,
-    srcs = [
-        "LogViewer.stories.tsx",
-        "LogViewer.test.tsx",
-    ],
+    srcs = ["LogViewer.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -46,9 +43,8 @@ design_project(
     deps = [
         ":LogViewer",
         "//design:node_modules/@storybook/react-vite",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
     ],

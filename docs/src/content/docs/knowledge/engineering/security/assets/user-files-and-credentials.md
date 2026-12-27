@@ -6,7 +6,7 @@ sidebar:
 description: "The user's own files and credentials on the Mac."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-25"
 x-afakt-id: 01mafc4gsxfh9tj5m137106bys
 x-afakt-label: AF1
 x-afakt-asset-class: restricted
@@ -25,7 +25,7 @@ The user's own files and credentials on the Mac.
 
 ## Location
 
-The user's account ([Z3](../zones/user-account.md)). afakt sends a guest only what the user types or pipes to a command.
+The user's account ([Z3](../zones/user-account.md)). afakt sends a guest only what the user types or pipes to a command, and [the copy of a repository](repository-copy.md) that `create --repo` makes.
 
 ## When it's destroyed
 

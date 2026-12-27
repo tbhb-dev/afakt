@@ -4,6 +4,7 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("//:defs.bzl", "radix_palettes")
 load("//private:radix.bzl", "RADIX_SCALES")
 load(":rules_tests.bzl", "rules_test_suite")
 
@@ -47,6 +48,26 @@ expect_failure_test(
     pattern = "scales_test: RADIX_SCALES in private/radix.bzl disagrees with the pinned @radix-ui/colors: add blue, remove cerulean",
     target_compatible_with = NOT_WINDOWS,
     test = ":proof_scales_drift",
+)
+
+# Every scale as radix_palettes writes it, against the package's own values.
+radix_palettes(
+    name = "radix",
+    scales = RADIX_SCALES,
+)
+
+js_test(
+    name = "palettes_test",
+    data = [
+        ":radix",
+        "//:node_modules/@radix-ui/colors",
+    ],
+    entry_point = "palettes_test.mjs",
+    env = {
+        "AFAKT_PALETTES": "$(rlocationpaths :radix)",
+        "AFAKT_RADIX_SCALES": " ".join(RADIX_SCALES),
+    },
+    target_compatible_with = NOT_WINDOWS,
 )
 
 test_suite(

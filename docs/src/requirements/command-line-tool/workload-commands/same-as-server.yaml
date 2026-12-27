@@ -6,7 +6,7 @@ x-afakt-id: 01mafxg3yqfxd9m9wtbn50gw48
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: workload commands
-  shall: take the same options and give the same output with `--local` as through a server
+  shall: take the same options and give the same output with `--local` as through a server, except for the workspace after a `delete`
 x-afakt-reason: A local run is a test of the real thing only if both behave alike. Scripts also keep working when they move to a server.
 x-afakt-relations:
   derived-from:

@@ -335,7 +335,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
 
-`resources.disks` sets the sizes of the `workspace`, `scratch`, and `home` disks (proposed). Each size is a power of two, from 2 GiB. As first defaults, afakt uses 32 GiB, 16 GiB, and 16 GiB. Nobody has measured yet whether they fit. On the host, a disk takes up only the space of its data.
+`resources.disks` sets the sizes of the `workspace`, `scratch`, and `home` disks. Each size is a power of two, from 2 GiB (proposed). As first defaults, afakt uses 32 GiB, 64 GiB, and 16 GiB. Nobody has measured yet whether the workspace and home disks fit. On the host, a disk takes up only the space of its data.
 
 ## Network
 
@@ -388,7 +388,7 @@ The spec takes its field names from a Kubernetes [pod](https://kubernetes.io/doc
 | --- | --- | --- |
 | Boundary | Containers share the host's kernel by default | Each workload has its own kernel |
 | Address | A pod has an IP address, and Docker can publish a port on the host | Neither exists |
-| Creation | Kubernetes starts a pod as soon as it creates it | `create` starts nothing, as in Docker |
+| Creation | Kubernetes starts a pod as soon as it creates it | `create` starts it too, unlike `docker create` (proposed) |
 | Cost of a created workload | A created Docker container doesn't use memory | It uses a virtual machine, and its lease runs |
 | Limits | The kernel of the host applies those of each container | The host applies only the size of the virtual machine |
 | HTTP probes | `httpGet` | None |
@@ -447,10 +447,10 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 
 - **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are templates, probes, and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
-- **Network access, repositories, home disks, and add-ons come later.** `/workspace` starts empty.
+- **A workload connects to public addresses,** and to its model if it has an LLM profile. `--repo` copies a commit into `/workspace`, which starts empty otherwise. Home disks and add-ons come later.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
 - **The virtual machine runs on when the command has ended.** `exec` refuses to work then, and only `delete` ends the machine. A container without a command runs a program from its image that waits, and not `catatonit`.
-- **The guest connection and network access come next,** inside `afakt-guest-init`. After that, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
+- **The guest connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
 - **Suspending a workspace and running an agent** come later too.
 
 ## Open questions

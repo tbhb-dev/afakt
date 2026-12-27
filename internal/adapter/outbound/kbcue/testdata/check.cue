@@ -397,4 +397,21 @@ _others: [
 	{name: "topic without rules", want: [
 		#"error page.bad-value 0-1 x-afakt-rules: x-afakt-rules has to fit struct.MinFields(1), not {}. []"#,
 	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Scripts.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "draft", "x-afakt-scope": "Every script.", "x-afakt-rules": {}}}},
+	{name: "retired topic without active rules", want: [], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Retired.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "retired", "x-afakt-scope": "Formerly scripts.", "x-afakt-retired-rules": ["shell-001"]}}},
+	{name: "retired topic without retired IDs", want: [
+		#"error page.incomplete 0-1 x-afakt-retired-rules: The key x-afakt-retired-rules is missing. It has to be [=~"^[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{3}$", ...=~"^[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{3}$"]. []"#,
+	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Retired.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "retired", "x-afakt-scope": "Formerly scripts."}}},
+	{name: "retired topic with active rules", want: [
+		#"error page.bad-value 0-1 x-afakt-rules: x-afakt-rules isn't allowed here: a retired file has no rules in force. []"#,
+	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Retired.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "retired", "x-afakt-scope": "Formerly scripts.", "x-afakt-retired-rules": ["shell-002"], "x-afakt-rules": {"shell-001": {level: "must", rule: "Do it.", reason: "It helps.", verification: [{method: "inspection", shows: "The script does the thing."}]}}}}},
+	{name: "retired topic with empty active map", want: [
+		#"error page.bad-value 0-1 x-afakt-rules: x-afakt-rules isn't allowed here: a retired file has no rules in force. []"#,
+	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Retired.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "retired", "x-afakt-scope": "Formerly scripts.", "x-afakt-retired-rules": ["shell-001"], "x-afakt-rules": {}}}},
+	{name: "draft topic without rules map", want: [
+		#"error page.incomplete 0-1 x-afakt-rules: The key x-afakt-rules is missing. It has to be _ & struct.MinFields(1) & {[#RuleID]: #Rule} & _. []"#,
+	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Scripts.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "draft", "x-afakt-scope": "Every script."}}},
+	{name: "wip topic without rules map", want: [
+		#"advice page.incomplete 0-1 x-afakt-rules: The key x-afakt-rules is missing. It has to be _ & struct.MinFields(1) & {[#RuleID]: #Rule} & _. []"#,
+	], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Scripts.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "wip", "x-afakt-scope": "Every script."}}},
+	{name: "active topic with past retirements", want: [], page: {Path: "docs/src/rules/a.yaml", Data: {type: "Rules", title: "Shell", description: "Scripts.", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-rules-status": "approved", "x-afakt-scope": "Every script.", "x-afakt-retired-rules": ["shell-002"], "x-afakt-rules": {"shell-001": {level: "must", rule: "Do it.", reason: "It helps.", verification: [{method: "inspection", shows: "The script does the thing."}]}}}}},
 ]

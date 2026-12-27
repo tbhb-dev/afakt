@@ -41,6 +41,7 @@ for (const [given, want] of [
   [[one, two, alias], null],
   [[one, distinct], null],
   [[term("index")], /nonreserved slug/],
+  [[term("drafts")], /nonreserved slug/],
   [[{ ...one, file: folder + "more/one.md" }], /matching filename/],
   [[{ ...one, file: "docs/src/content/docs/one.md" }], /only Term/],
   [[{ ...one, data: { ...one.data, "x-afakt-id": "" } }], /set x-afakt-id/],

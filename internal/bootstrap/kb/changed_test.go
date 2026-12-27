@@ -31,7 +31,7 @@ func TestChanged(t *testing.T) {
 		{outside, "page.md", ""},
 		{outside, "", ""},
 	} {
-		got, touched := kb.Changed(t.Context(), row.dir, row.file, time.Time{})
+		got, touched := kb.New().Changed(t.Context(), row.dir, row.file, time.Time{})
 		if row.root == "" {
 			if got != "" || touched != nil {
 				t.Errorf("%q: unexpected checkout %q", row, got)
@@ -65,7 +65,7 @@ func TestChangedSince(t *testing.T) {
 
 	dir, since := filepath.Join(root, "docs"), past.Add(time.Minute)
 
-	got, touched := kb.Changed(t.Context(), dir, "", since)
+	got, touched := kb.New().Changed(t.Context(), dir, "", since)
 	if got != "" || touched != nil {
 		t.Errorf("unexpected checkout %q without a change", got)
 	}
@@ -75,9 +75,46 @@ func TestChangedSince(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, touched = kb.Changed(t.Context(), dir, "", since)
+	got, touched = kb.New().Changed(t.Context(), dir, "", since)
 	if !sameFile(t, got, root) || !touched(page) || touched(source) || touched("/"+page) {
 		t.Errorf("checkout %q after a removal", got)
+	}
+}
+
+// A file can go and come back while a check runs, so each question looks again.
+//
+//nolint:paralleltest // The temporary repository needs its own Git environment variables.
+func TestDeleteAndRecreateDuringCheck(t *testing.T) {
+	const page = docs + "again/page.md"
+
+	root := fixture(t)
+	write(t, root, page, "")
+
+	past := time.Now().Add(-time.Hour)
+
+	err := os.Chtimes(filepath.Join(root, page), past, past)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, touched := kb.New().Changed(t.Context(), root, "", past.Add(time.Minute))
+	if touched == nil {
+		t.Fatal("the new folder doesn't count as a change")
+	}
+
+	for step, want := range []bool{false, true, false} {
+		if step == 1 {
+			err = os.Remove(filepath.Join(root, page))
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if step > 1 {
+			write(t, root, page, "")
+		}
+
+		if got := touched(page); got != want {
+			t.Errorf("step %d: got %t, want %t", step, got, want)
+		}
 	}
 }
 

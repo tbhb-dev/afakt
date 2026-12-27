@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@bazel_lib//lib:diff_test.bzl", "diff_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+pytest_test(
+    name = "crypto_imports_test",
+    srcs = [
+        "test_crypto_imports.py",
+        "//:.golangci.yml",
+        "//:all_files",
+    ],
+    args = ["test/lint/test_crypto_imports.py"],
+    coverage = ["test_crypto_imports"],
+)
+
+# After a change to .golangci.yml, run
+# `cp .golangci.yml rules/go/.golangci.yml`.
+diff_test(
+    name = "rules_go_golangci_config_test",
+    file1 = "//:.golangci.yml",
+    file2 = "@afakt_rules_go//:.golangci.yml",
+)
+
+# Runs the linter with .golangci.yml on examples that it has to refuse or accept.
+sh_test(
+    name = "golangci_config_test",
+    srcs = ["golangci_config_test.sh"],
+    args = ["$(rootpath @afakt_rules_go//private:golangci_fmt_tool)"],
+    data = [
+        "//:.golangci.yml",
+        "@afakt_rules_go//private:golangci_fmt_tool",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
+    name = "arch_violation_test",
+    srcs = ["arch_violation_test.sh"],
+    args = ["$(rootpath @afakt_rules_go_arch_lint//:go-arch-lint)"],
+    data = [
+        "//:.go-arch-lint.yml",
+        "//:go.mod",
+        "//:repo_files",
+        "@afakt_rules_go_arch_lint//:go-arch-lint",
+    ],
+)

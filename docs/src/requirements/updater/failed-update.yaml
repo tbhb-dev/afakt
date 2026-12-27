@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvtjdfet91edgb38gvyze
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: afakt's worker doesn't pass its health check after an automatic update
+  system: updater
+  shall: go back to the version from before
+x-afakt-reason: Nobody watches an automatic update, so a bad release would otherwise stop the work until somebody notices.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  unhealthy-worker:
+    method: test
+    level: whole
+    shows: The worker of a new release starts and never passes its health check. Without a person, the worker of the version from before runs again and takes jobs.
+  next-release:
+    method: test
+    level: part
+    shows: After that, a newer and good release appears. The computer runs it.

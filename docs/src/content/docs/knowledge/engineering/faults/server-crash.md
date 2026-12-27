@@ -45,7 +45,7 @@ No API and no jobs until the server starts again. Once supervisors start the pro
 
 ## Cause
 
-A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal ends the server at once too, because it doesn't handle the hangup signal. That's reproduced at `00763aa28`. It then doesn't finish its open work, as it does after Ctrl-C. The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash by itself, so probability is a guess.
+A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal while the server starts ends it at once too, because it handles the hangup signal only while it listens. From then on, it [finishes its requests first](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description). The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash by itself, so probability is a guess.
 
 ## Prevention
 

@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:62a5b28813a5f903
     at: "2026-12-24T02:47:06Z"
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -24,7 +24,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-The program `afakt-worker` only answers health checks today. `afakt worker start` still runs the worker inside `afakt`, and the server doesn't start one.
+Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks. The server takes launch requests on its Unix socket, but no `afakt` command sends one yet, and the server returns a launch's result on the same socket. You can start `afakt-worker` with either worker command or run it directly.
 
 The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
 
@@ -54,7 +54,7 @@ Use the database for fenced and queryable records. Temporal holds timers and tur
 
 ### Names of long-running programs
 
-Services and containers start `afakt-server` and `afakt-worker` directly, without `afakt`. Today, `afakt` still contains the worker too, and the services on worker hosts start that one. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
+Services and containers start `afakt-server` and `afakt-worker` directly. In these names, `NAME` is the role of any long-running program of afakt, such as `server` or `worker`:
 
 | What | Name |
 | --- | --- |
@@ -137,8 +137,8 @@ The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API ca
 
 | Layer | Packages | Contents |
 | --- | --- | --- |
-| Domain | `internal/domain/*` | Entities, rules, and every port, with dependencies on nothing outside the layer. |
-| Application | `internal/app/*` | Use cases such as intake, dispatch, runner, session, workspace, the gateways, and alarms. |
+| Domain | `internal/domain/*` | Entities, values, errors, and pure rules, with dependencies on nothing outside the layer. `internal/domain/port` still has interfaces, which move [beside their callers](08-crosscutting-concepts.md#interfaces-and-adapters) (planned). |
+| Application | `internal/app/*` | Use cases such as intake, dispatch, runner, session, workspace, the gateways, and alarms, and the interfaces to the outside that they call. |
 | Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Activities are the one part that calls the app layer. |
 | Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, connection endpoints, and webhook receiver. |
 | Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, network access, the portable VM provider, Git, the forge, and native harness tools. Adapters call driver interfaces for host-specific behavior. |
@@ -146,4 +146,4 @@ The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API ca
 | Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{afaktup,server,worker,workload}` | Each program has its own composition root and a folder in `cmd/`: `afakt`, `afakt-server`, `afakt-worker`, `afakt-workload`, `afakt-workload-proxy`, `afakt-watchdog`, `afakt-observer`, `afaktup`, and `af`. The guest's programs, such as `afakt-launch`, have folders there too. See [Program layout](https://github.com/tbhb-dev/afakt/issues/969). |
 | Guest | `internal/guest/*` | The guest agent and launcher, linked with a small allowed set of packages. |
 
-CI enforces the dependency direction with `go-arch-lint` and `depguard`. Every adapter of a port must pass the same contract suite.
+CI enforces the dependency direction with `go-arch-lint` and `depguard`. In `.go-arch-lint.yml`, each package is a component of its own, with a list of the packages that it may import. Every adapter of an interface must pass the same contract suite.

@@ -9,4 +9,8 @@ generic: frontmatter: {
 }
 pages: Index: generic
 records: {systems: #Record, requirements: #Record}
+records: rules: {
+	#Record
+	"x-afakt-rules-status"?: string
+}
 relations: "made-of": {}

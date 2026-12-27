@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwtvxea28kck3zmcpe3fr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a request about secrets, or with an LLM profile, comes from another account on the computer
+  system: server
+  shall: refuse the request
+x-afakt-reason: Other people may use the same computer, and they'd otherwise work at this person's cost.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../content/docs/knowledge/engineering/security/threats/model-credential-misuse.md"
+x-afakt-verification:
+  other-account:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: From another account on the computer, a person requests the list of secrets and sends a model request. The server refuses both, and answers the same two requests from the person who started it.
+  over-the-network-address:
+    method: test
+    level: part
+    shows: A request about secrets on the TCP address gets the status 403.

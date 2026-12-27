@@ -86,7 +86,7 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 	}
 
 	if !taken {
-		return port.ErrServerRunning
+		return fmt.Errorf("%w: another afakt server uses this database", port.ErrServerRunning)
 	}
 
 	return nil

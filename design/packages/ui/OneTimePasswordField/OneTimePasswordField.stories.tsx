@@ -1,4 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { OneTimePasswordField } from './OneTimePasswordField'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
@@ -29,7 +30,13 @@ export const Default = () => <Example />
 export const Partial = () => <Example defaultValue="481" />
 export const Complete = () => <Example defaultValue="481320" />
 export const ReadOnly = () => <Example readOnly defaultValue="481320" />
-export const Invalid = () => <Example invalid />
+export const Invalid = {
+  render: () => <Example invalid />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByLabelText(/Digit/)).toHaveLength(6)
+    await expect(canvas.getByLabelText('Digit 6')).toHaveAttribute('aria-invalid', 'true')
+  },
+}
 export const Disabled = () => <Example disabled />
 export const Hover = {
   render: () => <Default />,

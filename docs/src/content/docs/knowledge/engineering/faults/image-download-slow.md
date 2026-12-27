@@ -32,11 +32,9 @@ x-afakt-code:
   - file: internal/support/faults/http.go
     names: [RoundTrip, ErrSilent]
   - file: internal/adapter/outbound/vmimage/fetch.go
-    names: [silenceLimit, downloadLimit, place, body]
+    names: [silenceLimit, DownloadLimit, place, body]
   - file: internal/adapter/outbound/vmimage/progress.go
     names: [transfer]
-  - file: internal/workflow/workload.go
-    names: [WorkloadCreate]
 ---
 
 # The image download is too slow
@@ -67,7 +65,7 @@ A terminal shows the progress of each download. The `run` caller with redirected
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it. A worker's create allows 2 hours for each attempt.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 

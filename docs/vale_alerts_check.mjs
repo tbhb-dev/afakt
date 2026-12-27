@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, like //:hooks_test.
+// CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, like //ci/run:hooks_test.
 // It fails when a pull request raises a number of Vale alerts.
 
 import { execFileSync } from "node:child_process"

@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,12 +16,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
 	fixtureMode   = 0o700
 	privateMarker = "private-fixture-text"
-	windows       = "windows"
 )
 
 func vendor(t *testing.T) vendortool.Vendor {
@@ -69,7 +68,7 @@ func TestFind(t *testing.T) {
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if runtime.GOOS == windows {
+	if !host.Groups() {
 		requireCode(t, err, port.SecretToolUntested)
 
 		return
@@ -92,8 +91,11 @@ func TestFind(t *testing.T) {
 
 	script(t, path, `touch "$HOME/ran"; echo '1.2.3 (fixture)'`)
 
-	if runtime.GOOS == "darwin" {
-		spec.Requirement = `anchor apple generic and identifier "fixture.invalid"`
+	const requirement = `anchor apple generic and identifier "fixture.invalid"`
+
+	_, unsupported := host.Signed(t.Context(), path, requirement)
+	if unsupported == nil {
+		spec.Requirement = requirement
 		_, err = spec.Find(t.Context(), home)
 		requireCode(t, err, port.SecretToolUntested)
 
@@ -109,12 +111,22 @@ func TestFind(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unverified tool ran: %v", err)
 	}
+
+	// A system without signatures relies on the other checks.
+	if errors.Is(unsupported, errors.ErrUnsupported) {
+		must(t, os.Remove(path))
+		script(t, path, `echo '1.2.3 (fixture)'`)
+
+		spec.Requirement = requirement
+		_, err = spec.Find(t.Context(), home)
+		must(t, err)
+	}
 }
 
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
-	if runtime.GOOS == windows {
+	if !host.Groups() {
 		t.Skip("process groups unavailable")
 	}
 

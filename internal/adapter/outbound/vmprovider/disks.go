@@ -15,14 +15,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
 	workspaceDisk = "workspace.ext4"
 	diskSize      = 2 << 30
+	workspaceSize = 32 << 30
+	scratchSize   = 64 << 30
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
 	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
@@ -83,7 +86,12 @@ func createDisk(path string, format bool) error {
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 
-	err = errors.Join(file.Truncate(diskSize), file.Close())
+	err = host.New().MarkSparse(file)
+	if err == nil {
+		err = file.Truncate(diskSize)
+	}
+
+	err = errors.Join(err, file.Close())
 	if err != nil {
 		return err
 	}
@@ -96,54 +104,40 @@ func createDisk(path string, format bool) error {
 	return errors.Join(err)
 }
 
-// firstBootScript runs as PID 1 before the image's init and formats the
-// workspace disk, which the host found blank. It looks for a disk for 5 seconds
-// at most. The kernel command line allows no double quote in it.
-const firstBootScript = `set -eu; b=/bin/busybox
-$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys
-disk() { for i in $($b seq 500); do
-d=$($b grep -lx afakt-$1 /sys/block/*/serial) && d=${d%/serial} && d=/dev/${d##*/} &&
-[ -b $d ] && echo $d && return
-$b sleep 0.01
-done; return 1; }
-work=$(disk work); base=$(disk base)
-$b mount -t erofs -o ro $base /base
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q $work
-$b umount /base
-$b umount /sys; $b umount /dev
-exec /init`
+// formatsWork reports whether the first boot formats disk, a local workload's
+// own copy of the workspace disk.
+func (plan boot) formatsWork(disk string) (bool, error) {
+	if plan.Managed || plan.Spec.Workspace != nil {
+		return false, nil
+	}
+
+	err := statMark(filepath.Join(plan.Templates, workspaceDisk))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	return blankDisk(disk)
+}
 
 // firstBoot ends args with the script that formats disk, a local workload's own
 // copy of the workspace disk, if that is marked new and the copy is blank.
 // Nothing may follow it.
 func (plan boot) firstBoot(args, disk string) (string, error) {
-	if plan.Managed || plan.Spec.Workspace != nil {
-		return args, nil
-	}
-
-	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
-	if errors.Is(err, os.ErrNotExist) {
-		return args, nil
-	}
-
-	if err != nil {
+	format, err := plan.formatsWork(disk)
+	if err != nil || !format {
 		return args, err
 	}
 
-	empty, err := blankDisk(disk)
-	if err != nil || !empty {
-		return args, err
-	}
-
-	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, nil
+	return args + supervisor.FirstBoot, nil
 }
 
-// statMark looks for the mark beside a linked disk's real place.
+// statMark looks for the mark beside the disk.
 func statMark(path string) error {
-	target, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		_, err = os.Stat(target + newMark)
-	}
+	_, err := os.Stat(path + newMark)
 
 	return errors.Join(err)
 }

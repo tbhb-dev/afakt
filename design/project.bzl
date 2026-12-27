@@ -4,7 +4,8 @@
 """Run the tests discovered by Gazelle with their source dependency closure."""
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 
 def _sources(dep):
@@ -35,22 +36,19 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
         deps = [_sources(d) for d in deps if ":node_modules/" not in d],
         testonly = testonly or examples,
     )
-    if not testonly:
-        return
-    for kind, suffix in [("unit", ".test.tsx"), ("stories", ".stories.tsx")]:
-        files = [package.removeprefix("design/") + "/" + f for f in srcs if f.endswith(suffix)]
-        if files:
-            js_test(
-                name = name + "_" + kind,
-                args = [kind] + files,
-                chdir = "design",
-                data = [
-                    ":" + name + "_sources",
-                    "//design:node_modules",
-                    "//design:test_support",
-                ],
-                entry_point = "//design:runner",
-            )
+    if any([f.endswith(".stories.tsx") for f in srcs]):
+        storybook_test(
+            name = name + "_stories",
+            srcs = [
+                ":" + name + "_sources",
+                "//design:package.json",
+                "//design/storybook:storybook_sources",
+            ],
+            config_dir = "storybook",
+            framework = "react",
+            node_modules = "//design:node_modules",
+            package = "design",
+        )
 
 def site_files():
     """Stage source files in their owning package for the Storybook build."""
@@ -58,7 +56,7 @@ def site_files():
         name = "site_files",
         srcs = native.glob(
             ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs", "**/*.astro"],
-            exclude = ["tokens.css", "values.mjs", "values.json", "layout.json"],
+            exclude = ["testdata/**", "tokens.css", "values.mjs", "values.json", "layout.json"],
             allow_empty = True,
         ),
         deps = ["//" + native.package_name() + "/" + sub + ":site_files" for sub in native.subpackages(include = ["**"], allow_empty = True)],

@@ -5,11 +5,13 @@
 package secrets
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +32,8 @@ var (
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
 	ErrUnusable = errors.New("secret-unusable")
+	// ErrNoImageToken means that no checked secret can read afakt's private image.
+	ErrNoImageToken = errors.New("image-token-missing")
 )
 
 // Service is the only part of the server that reaches secret values. It makes one
@@ -165,6 +169,60 @@ func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, 
 	return s.grantGateway(ctx, secretID, secret.ProfileLoad, "")
 }
 
+// GrantImagePull grants one pull of afakt's private image using the project's
+// newest packages token that isn't deleted, unchecked or past an exact expiry;
+// if that one isn't ready, it returns ErrNoImageToken. Check the local user first.
+func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return Grant{}, err
+	}
+	defer done()
+
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	records, err := s.List(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	now := time.Now()
+
+	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
+		return imageTokenExcluded(record, projectID, now)
+	})
+	if len(tokens) == 0 {
+		return Grant{}, ErrNoImageToken
+	}
+
+	// SQLite's times have milliseconds, so two records can have the same one.
+	newest := slices.MaxFunc(tokens, func(a, b secret.Secret) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
+	})
+	if newest.State != secret.Ready {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
+
+	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
+	if errors.Is(err, port.ErrSecretNotFound) {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
+
+	return grant, err
+}
+
+func imageTokenExcluded(record secret.Secret, projectID string, now time.Time) bool {
+	expired := record.Expiry == secret.ExpiryExact && !now.Before(record.ExpiresAt)
+
+	return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
+		record.State == secret.Deleted || record.State == secret.Unchecked || expired
+}
+
 // Recover deletes the values that an interrupted Create left without a record.
 // A value that the audit log can't explain stays, because an older backup of the
 // database can lack its record.
@@ -221,13 +279,21 @@ func (s *Service) grantGateway(
 		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
 	}
 
+	return s.grantHeld(ctx, record, secret.LLMGateway, purpose, launchID)
+}
+
+// grantHeld hands out the value of a record that the caller allowed for this use,
+// after the audit entry. The caller has the turn.
+func (s *Service) grantHeld(
+	ctx context.Context, record secret.Secret, part, purpose, launchID string,
+) (Grant, error) {
 	var entry secret.AuditEntry
 
 	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
 	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
-	entry.Part, entry.Purpose = secret.LLMGateway, purpose
+	entry.Part, entry.Purpose = part, purpose
 
-	err = s.record(ctx, entry)
+	err := s.record(ctx, entry)
 	if err != nil {
 		return Grant{}, err
 	}
@@ -349,4 +415,117 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 	}
 
 	return nil
+}
+
+func (s *Service) replaceHeld(ctx context.Context, record secret.Secret, value []byte) error {
+	key := port.SecretKey(s.deployment, record.ID, record.Version+1)
+
+	putErr := s.values.Put(ctx, key, value)
+	if putErr != nil {
+		if pending, ok := errors.AsType[*port.SecretPutPendingError](putErr); ok {
+			select {
+			case <-pending.Done:
+			case <-ctx.Done():
+				return fmt.Errorf("save replacement: %w", putErr)
+			}
+		}
+
+		_, err := s.values.Get(ctx, key)
+		if err != nil {
+			return fmt.Errorf("save replacement: %w", errors.Join(putErr, err))
+		}
+	}
+
+	return s.moveVersion(ctx, record.ID, record.Version, record.Version+1)
+}
+
+func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return fmt.Errorf("move secret version: %w", err)
+	}
+
+	var value secret.Value
+
+	value.Version, value.State, value.Expiry = next, secret.Ready, secret.ExpiryUnknown
+
+	err = s.records.MoveSecretVersion(ctx, secretID, from, value)
+	if err != nil {
+		record, readErr := s.readHeld(ctx, secretID)
+		if readErr != nil || record.Version != next || record.State == secret.Deleted {
+			return fmt.Errorf("move secret version: %w", errors.Join(err, readErr))
+		}
+	}
+
+	return nil
+}
+
+// reconcileVersions promotes any saved replacement before a caller can spend the old
+// token. With from set, it can also save a replacement of that version.
+func (s *Service) reconcileVersions(
+	ctx context.Context, secretID string, from uint64, value []byte,
+) (secret.Secret, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	defer done()
+
+	record, err := s.readHeld(ctx, secretID)
+	switch {
+	case err != nil:
+		return record, fmt.Errorf("recover secret version: %w", err)
+	case record.State == secret.Deleted:
+		return record, secret.ErrNotFound
+	case from > record.Version:
+		return record, secret.ErrStale
+	}
+
+	prefix := strings.TrimSuffix(port.SecretKey(s.deployment, secretID, 0), "0")
+
+	keys, err := s.values.List(ctx, prefix)
+	if err != nil {
+		return record, fmt.Errorf("list secret versions: %w", err)
+	}
+
+	latest := record.Version
+	for _, key := range keys {
+		latest = max(latest, versionOf(key, prefix))
+	}
+
+	switch {
+	case latest > record.Version:
+		err = s.moveVersion(ctx, secretID, record.Version, latest)
+	case from == latest:
+		err = s.replaceHeld(ctx, record, value)
+
+		latest++
+	}
+
+	if err == nil {
+		s.deleteOlder(ctx, keys, prefix, latest)
+		record.Version = latest
+	}
+
+	return record, err
+}
+
+func versionOf(key, prefix string) uint64 {
+	number, err := strconv.ParseUint(strings.TrimPrefix(key, prefix), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return number
+}
+
+func (s *Service) deleteOlder(ctx context.Context, keys []string, prefix string, latest uint64) {
+	for _, key := range keys {
+		if number := versionOf(key, prefix); number != 0 && number < latest {
+			err := s.values.Delete(ctx, key)
+			if err != nil {
+				s.log.WarnContext(ctx, "remove old secret version", "error", err)
+			}
+		}
+	}
 }

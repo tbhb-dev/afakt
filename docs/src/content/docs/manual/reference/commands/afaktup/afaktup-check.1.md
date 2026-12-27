@@ -7,7 +7,7 @@ sidebar:
 description: Compare the installed afakt with the newest release.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -93,4 +93,4 @@ newest   v0.1.0-dev.3685+d99436e
 
 ## See also
 
-[afaktup(1)](afaktup.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup(1)](afaktup.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-version(1)](afaktup-version.1.md)

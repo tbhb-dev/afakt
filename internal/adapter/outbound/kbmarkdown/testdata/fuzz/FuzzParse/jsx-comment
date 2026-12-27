@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("---\nx: y\n---\n{/* `a\n\n## hidden\n*/}\n\n`{/*` {/* [b](c.md)")

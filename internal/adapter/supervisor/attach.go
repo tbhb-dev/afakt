@@ -75,14 +75,25 @@ func (g *Guest) Attach(
 	before := guestv1.AttachResult{NextOffset: 0, Exited: false}
 	offset := params.Tunnel.Offset
 
-	if params.TaskId != mainTask || offset != nil && *offset != 0 || !g.claim() {
+	if params.TaskId != mainTask || offset != nil && *offset != 0 {
+		return before, nil, refusal(guestv1.ErrorCodeFailedPrecondition, "not_attachable",
+			"only the first client can attach, to a main process that waits for it")
+	}
+
+	if params.TtySize != nil && !g.config.Create.Tty {
+		return before, nil, refusal(guestv1.ErrorCodeInvalidParams, "invalid_params",
+			"tty_size requires a container with a terminal")
+	}
+
+	if !g.claim() {
 		return before, nil, refusal(guestv1.ErrorCodeFailedPrecondition, "not_attachable",
 			"only the first client can attach, to a main process that waits for it")
 	}
 
 	exec := g.control.OpenExec(mainTask)
 
-	go g.startMain(context.WithoutCancel(ctx), exec.Tunnel) // until the session ends
+	// Runs until the session ends.
+	go g.startMain(context.WithoutCancel(ctx), exec.Tunnel, params.TtySize)
 
 	err := g.main.wait(ctx)
 	if err != nil {
@@ -110,14 +121,24 @@ func (g *Guest) claim() bool {
 
 // startMain sends the only container.start. If the guest refuses it, the guest is
 // of no use anymore. The end of the session has a reason of its own.
-func (g *Guest) startMain(ctx context.Context, tunnel guestv1.ExecTunnel) {
-	//nolint:exhaustruct_v5 // no terminal
+func (g *Guest) startMain(ctx context.Context, tunnel guestv1.ExecTunnel, size *guestv1.TtySize) {
+	//nolint:exhaustruct_v5 // no _meta
 	err := g.control.Call(ctx, "container.start", guestv1.ContainerStartParams{
-		Name: g.config.Create.Name, TaskId: new(mainTask), Tunnel: &tunnel,
+		Name: g.config.Create.Name, TaskId: new(mainTask), TtySize: size, Tunnel: &tunnel,
 	}, nil)
 	if err == nil {
 		g.main.settle(started, nil)
-	} else if g.main.settle(failed, err) && !errors.Is(err, guestconn.ErrSessionEnded) {
-		g.end(fmt.Errorf("container did not start: %w", err))
+
+		return
+	}
+
+	translated := containerError(err)
+	if errors.Is(translated, errImageTooOld) {
+		translated = refusal(guestv1.ErrorCodeFailedPrecondition, "image_too_old",
+			errImageTooOld.Error())
+	}
+
+	if g.main.settle(failed, translated) && !errors.Is(err, guestconn.ErrSessionEnded) {
+		g.end(fmt.Errorf("container did not start: %w", containerError(err)))
 	}
 }

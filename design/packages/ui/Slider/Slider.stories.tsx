@@ -1,5 +1,6 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Slider } from './Slider'
 import { FixturesHistoryRun as historyRun, FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -45,3 +46,10 @@ export const Range = () => (
     <Slider min={1} max={12} defaultValue={[3, 9]} />
   </div>
 )
+export const InitialValue = {
+  tags: ['test-case'],
+  render: () => <Slider defaultValue={[42]} />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(within(canvasElement).getByRole('slider')).toHaveAttribute('aria-valuenow', '42')
+  },
+}

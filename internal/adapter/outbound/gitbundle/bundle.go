@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -27,19 +29,32 @@ const (
 // logAnswer matches "git log -1 --no-walk --format=%T %ct".
 var logAnswer = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64}) (-?[0-9]+)\n$")
 
-// Bundle has the files of one commit. Close releases the file, which has no name.
-type Bundle struct {
-	File       *os.File // At its start.
-	Size       int64
-	Source     string   // The commit in the person's repository.
-	Commit     string   // The commit in the bundle, which has no parent.
-	Format     string   // sha1 or sha256
-	Submodules []string // Their paths. The bundle doesn't have their files.
+// Repository reads the repositories on this computer.
+type Repository struct{}
+
+// Bundle makes a bundle with the files of the checked-out commit in folder and
+// nothing else. The caller closes the bundle's file, which has no name.
+func (Repository) Bundle(
+	ctx context.Context, folder string,
+) (workload.BundleInfo, io.ReadCloser, error) {
+	made, err := makeBundle(ctx, folder)
+	if err != nil {
+		var none workload.BundleInfo
+
+		return none, nil, err
+	}
+
+	return made.BundleInfo, made.file, nil
 }
 
-// New makes a bundle with the files of the checked-out commit in folder and
-// nothing else. Close releases the returned file.
-func New(ctx context.Context, folder string) (*Bundle, error) {
+// packed is a bundle with the files of one commit.
+type packed struct {
+	workload.BundleInfo
+
+	file *os.File // At its start.
+}
+
+func makeBundle(ctx context.Context, folder string) (*packed, error) {
 	found, err := find(ctx)
 	if err != nil {
 		return nil, err
@@ -58,19 +73,9 @@ func New(ctx context.Context, folder string) (*Bundle, error) {
 	return bundle, nil
 }
 
-// Close releases the bundle's unnamed file.
-func (b *Bundle) Close() error {
-	err := b.File.Close()
-	if err != nil {
-		return fmt.Errorf("close bundle: %w", err)
-	}
-
-	return nil
-}
-
 // bundle builds a single-commit bundle from head inside a temporary bare
 // repository under parent, keeping no settings, refs, or remotes of the source.
-func (g git) bundle(ctx context.Context, head Head, parent string) (*Bundle, error) {
+func (g git) bundle(ctx context.Context, head Head, parent string) (*packed, error) {
 	temp, err := os.MkdirTemp(parent, "afakt-bundle-*")
 	if err != nil {
 		return nil, fmt.Errorf("create temp folder: %w", err)
@@ -127,7 +132,7 @@ func (g git) bundle(ctx context.Context, head Head, parent string) (*Bundle, err
 	return iso.pack(ctx, temp, head, commit)
 }
 
-func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*Bundle, error) {
+func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*packed, error) {
 	file, err := os.CreateTemp(temp, "bundle-*")
 	if err != nil {
 		return nil, fmt.Errorf("create bundle file: %w", err)
@@ -170,8 +175,8 @@ func (g git) pack(ctx context.Context, temp string, head Head, commit string) (*
 
 	keep = true
 
-	return &Bundle{
-		File: file, Size: info.Size(), Source: head.Commit,
+	return &packed{
+		file: file, Size: info.Size(), Source: head.Commit,
 		Commit: commit, Format: head.Format, Submodules: subs.paths,
 	}, nil
 }

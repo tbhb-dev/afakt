@@ -29,6 +29,7 @@ visibility("//...")
 _PACKAGES = {
     "biome": ["@biomejs/biome"],
     "depcruise": ["dependency-cruiser", "typescript"],
+    "depcruise-rules": ["dependency-cruiser", "typescript"],
     "eslint": ["eslint", "eslint-plugin-sonarjs", "eslint-plugin-storybook", "typescript", "typescript-eslint", "vitest"],
     "knip": ["knip", "typescript", "vitest"],
     "pnpm-audit": ["pnpm"],
@@ -267,6 +268,49 @@ def depcruise_test(name, srcs, config = ".dependency-cruiser.cjs", dirs = ["src"
         tool_args = ["--config", config, "--output-type", "err-long", "--no-progress"] + dirs,
         # depcruise's summary counts the modules it cruised.
         output_guard = "[1-9][0-9]* modules",
+        **kwargs
+    )
+
+def depcruise_rules_test(name, srcs, cases, config = ".dependency-cruiser.cjs", node_modules = [], **kwargs):
+    """Checks that dependency-cruiser rules still refuse planted imports.
+
+    `depcruise_test` passes when nothing breaks a rule, so it also passes
+    when a rule no longer matches anything. This test cruises planted files
+    under the same config, one case at a time.
+
+    A case is a directory of the calling package that holds a small tree laid
+    out from the package's root, such as
+    `testdata/cycle/src/a.ts`. Its tree also gets `config` and `srcs`, at
+    their places below the package. A case passes when the errors of its
+    cruise name its rule and no other, so it fails when no rule refuses it.
+    A tsconfig that the config names must include the planted files, so lay
+    them out as its `include` expects.
+
+    Keep the planted files out of every other check, such as with
+    `repo_files(exclude = ["testdata/**"])`.
+
+    Args:
+        name: Target name.
+        srcs: The files that every case needs beside its own, such as
+            `tsconfig.json`. Leave the project's sources out: an error in one
+            of them would count for every case.
+        cases: A dict from each case's directory, relative to the calling
+            package, to the name of the rule that must refuse it.
+        config: The dependency-cruiser config, a file of the calling package.
+        node_modules: The consumer's `npm_link_all_packages` target, such as `//:node_modules`.
+        **kwargs: Passed to `tree_check_test`.
+    """
+    if not cases:
+        fail("cases is empty: a test with no planted case proves nothing")
+    _check(
+        name,
+        "depcruise-rules",
+        srcs + native.glob([case + "/**" for case in cases], allow_empty = False),
+        config = config,
+        node_modules = node_modules,
+        strip_prefix = native.package_name(),
+        tool_args = ["{config}"] + ["{}={}".format(case, rule) for case, rule in cases.items()],
+        output_guard = "depcruise-rules: [1-9][0-9]* cases, each refused by its rule alone",
         **kwargs
     )
 

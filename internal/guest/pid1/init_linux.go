@@ -220,8 +220,8 @@ func Main() {
 }
 
 func checkModuleLock() error {
-	// Linux checks modules_disabled before checking for duplicate modules.
-	// An unlocked kernel would return EEXIST for the loaded FUSE driver.
+	// Linux checks modules_disabled before inspecting the file descriptor.
+	// With /dev/null on stdin, privileged init gets EPERM only when locked.
 	if !errors.Is(unix.FinitModule(unix.Stdin, "", 0), unix.EPERM) {
 		return errModuleLock
 	}

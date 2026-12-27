@@ -30,7 +30,7 @@ func TestStoreFolder(t *testing.T) {
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Store = "relative"
 
-	_, err := lockServer(t.Context(), slog.New(slog.DiscardHandler), cfg)
+	_, err := lockFolder(t.Context(), slog.New(slog.DiscardHandler), cfg)
 	if !errors.Is(err, os.ErrInvalid) {
 		t.Errorf("lock of a relative folder: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestPermissionWarning(t *testing.T) {
 
 	// The second start has nothing to change.
 	for range 2 {
-		lock, err := lockServer(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
+		lock, err := lockFolder(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
 		requireOK(t, err)
 
 		if lock != nil {

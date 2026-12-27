@@ -8,14 +8,24 @@ x-afakt-scope: This standard applies to command-line programs in any language in
 x-afakt-rules:
   errors-and-exit-codes-001:
     level: must
-    rule: Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`).
-    reason: Callers can tell interruption, authentication, and an available update from other failures.
+    rule: Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`). `afakt-launch` returns `126` if the program exists but can't run, and `127` if the program doesn't exist or its working folder is missing or isn't a folder. `afakt workload run`, `afakt workload exec`, and `afakt workload shell` pass those statuses through from the launcher. `afakt workload exec`, `afakt workload shell`, an attached `afakt workload run`, and `afakt-launch` return `125` for any other failure of their own, except that `run`, `exec`, and `shell` return `2` after an interruption.
+    reason: Callers can tell interruption, authentication, and an available update from other failures, and a failure of afakt from one of the program that it ran. Because a command can exit with `1` itself, `exec`, `shell`, and an attached `run` use `125` for afakt's own failures, as planned in [command execution](../../content/docs/knowledge/engineering/architecture/workloads/command-execution.md#signals-and-exit-codes).
     verification:
       - method: test
         program: //internal/cmdutil:cmdutil_test
-        shows: "`cmdutil.Exit` turns each class of error into the number that this list has for it, and writes nothing to `stderr` for an update."
+        shows: "`TestExit` checks statuses `0`, `1`, `2`, `3`, `4` for missing credentials, `75`, and `100`, with nothing on `stderr` for an update."
+      - method: test
+        program: //internal/guest/launch:launch_test
+        shows: "`TestExitCodes` checks `126` for a program that can't run, `127` for a missing program and for a working folder that's missing or isn't a folder, and `125` for an invalid request."
+      - method: test
+        program: //internal/cmd/afakt/workload/run:run_test
+        shows: "`TestFlags` checks `125` for a wrong command line, and `TestExitStatus` checks `125` for a missing image, `2` after an interruption, and pass-through of a child status."
       - method: inspection
         shows: Each failure in a changed command returns the error whose class says what happened, and a program that doesn't end through `cmdutil.Exit` exits with the number that this list has for the case.
+      - method: inspection
+        shows: "`afakt workload run`, `afakt workload exec`, and `afakt workload shell` pass the launcher's `126` and `127` through."
+      - method: inspection
+        shows: For `afakt workload exec` and `afakt workload shell`, an interruption returns `2` and other failures of afakt return `125`.
       - method: inspection
         shows: For each failure that a changed command documents, the process exits with the status in the fixture for that failure.
   errors-and-exit-codes-002:

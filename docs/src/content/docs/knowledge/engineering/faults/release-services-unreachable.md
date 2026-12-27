@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: download-release
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 1
@@ -23,6 +22,8 @@ x-afakt-tests:
   - test: "internal/adapter/outbound/bundlefetch/fetch_test.go#TestArchiveSilenceLimit"
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/trust_test.go#TestTrustedRoot"
+    shows: stand-in
+  - test: "test/e2e/afaktup/install_test.go#TestInstallAfterADrop"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
@@ -47,9 +48,11 @@ An update reads the signed list from a web server and the files from a container
 
 New versions don't arrive until the service answers again. The installed version keeps working. Severity is 1.
 
+On a first install, a connection drop during the `afaktup` trial leaves `afakt` available if its trial passed.
+
 ## Cause
 
-The computer is offline, a proxy or firewall blocks a service, or the service is down. Reproduced at `00763aa28` with the committed tests, which use local servers. No command of `afaktup` uses this code yet. Probability is 3, a guess, because laptops are often offline.
+The computer is offline, a proxy or firewall blocks a service, or the service is down. Reproduced at `00763aa28` with the committed tests, which use local servers. Probability is 3, a guess, because laptops are often offline.
 
 ## Prevention
 
@@ -70,6 +73,8 @@ A registry that sends a byte now and then reaches only the limit of six hours. T
 ### What afakt does
 
 `afaktup` deletes the part that it downloaded, and leaves the installed version alone. It doesn't try again by itself. The next run starts the download from the beginning.
+
+A list that `afaktup update` can't read doesn't start a wait. A download that fails starts a wait for that release.
 
 ### What to do
 

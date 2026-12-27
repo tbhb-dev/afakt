@@ -1,0 +1,2 @@
+go test fuzz v1
+string("agent 0\nstop cancelled\ncheck 1\n")

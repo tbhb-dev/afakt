@@ -25,7 +25,12 @@ export function buildSidebar(root) {
         if (settings.hidden) return []
         const label = settings.label ?? folderLabel(entry.name)
         const order = settings.order ?? Infinity
-        if (settings.link) return [{ name: entry.name, order, item: { label, link: `/${relativePath(root, path)}/` } }]
+        if (settings.link) {
+          const link = `/${relativePath(root, path)}/`
+          // These stay with their folder's entry, so they follow its link however the siblings sort.
+          const pages = Object.entries(settings.pages ?? {}).map(([part, label]) => ({ label, link: `${link}${part}/` }))
+          return [{ name: entry.name, order, item: { label, link }, pages }]
+        }
         const children = entries(path)
         if (!children.length) return []
         if (settings.flatten) return children
@@ -61,7 +66,7 @@ export function buildSidebar(root) {
   }
   const sorted = items => items.sort((a, b) => a.order === b.order
     ? collator.compare(a.name, b.name)
-    : a.order - b.order).map(({ item }) => item)
+    : a.order - b.order).flatMap(({ item, pages = [] }) => [item, ...pages])
   return sorted(entries(root))
 }
 

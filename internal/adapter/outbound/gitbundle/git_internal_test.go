@@ -280,13 +280,14 @@ func runCounted(t *testing.T, fake string, size int, stream string) (string, str
 	return out, text, err
 }
 
-// A canceled call returns although a child of Git still holds its output. It
-// needs a real child process, so it runs in real time.
+// A canceled call returns although a child that has left Git's group still
+// holds its output. It needs a real child process, so it runs in real time.
 func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	t.Parallel()
 
 	fake := filepath.Join(t.TempDir(), "git")
-	write(t, fake, "#!/bin/sh\n/bin/sleep 20 &\nwait")
+	// set -m puts the child in its own process group, so the group kill misses it.
+	write(t, fake, "#!/bin/bash\nset -m\n/bin/sleep 20 &\nwait")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()

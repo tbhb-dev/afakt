@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import sys
+import tarfile
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -21,12 +22,12 @@ WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 ROOT = Path(__file__).resolve().parent
 if WINDOWS:
-    BINARY = ROOT / "bin/afakt.exe"
+    BINARY = ROOT / "bin/afakt-worker.exe"
 elif MAC:
-    BINARY = ROOT / "bin/afakt"
+    BINARY = ROOT / "bin/afakt-worker"
 else:
-    BINARY = Path.home() / ".local/bin/afakt"
-PACKAGE = "ghcr.io/tbhb-dev/afakt"
+    BINARY = Path.home() / ".local/bin/afakt-worker"
+PACKAGE = "ghcr.io/tbhb-dev/afakt-bundle"
 IDENTITY = (
     "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 )
@@ -36,7 +37,7 @@ LOG = logging.getLogger(__name__)
 def download(tag: str, directory: Path) -> Path:
     arch = {"amd64": "amd64", "x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
     machine = arch[platform.machine().lower()]
-    name = f"afakt-{platform.system().lower()}_{machine}{BINARY.suffix}"
+    name = f"afakt-{platform.system().lower()}_{machine}.tar.gz"
     ref = PACKAGE + ":" + tag.replace("+", "_")
     manifest = json.loads(run("oras", "manifest", "fetch", ref))
     for filename in (name, name + ".sigstore.json"):
@@ -58,18 +59,26 @@ def download(tag: str, directory: Path) -> Path:
             PACKAGE + "@" + digest,
             timeout=150,
         )
-    candidate = directory / name
+    bundle = directory / name
     run(
         "cosign",
         "verify-blob",
         "--bundle",
-        str(candidate) + ".sigstore.json",
+        str(bundle) + ".sigstore.json",
         "--certificate-identity",
         IDENTITY,
         "--certificate-oidc-issuer",
         "https://token.actions.githubusercontent.com",
-        str(candidate),
+        str(bundle),
     )
+    candidate = directory / BINARY.name
+    with tarfile.open(bundle, "r:gz") as archive:
+        member = archive.getmember(candidate.name)
+        if not member.isfile():
+            msg = "Worker in release bundle must be a regular file"
+            raise ValueError(msg)
+        with archive.extractfile(member) as source, candidate.open("xb") as target:
+            shutil.copyfileobj(source, target)
     candidate.chmod(0o755)
     if run(str(candidate), "--version") != tag:
         msg = "Verified worker version differs from selected tag"
@@ -84,7 +93,8 @@ def service(action: str) -> str:
             "start": "Start-Service afakt-worker",
             "pid": (
                 "if ((Get-Service afakt-worker).Status -eq 'Running') "
-                "{ (Get-Process afakt-worker).Id }"
+                "{ (Get-Process afakt-worker | Where-Object Path -eq "
+                '"$env:ProgramData\\afakt\\afakt-worker.exe").Id }'
             ),
         }[action]
         return run(

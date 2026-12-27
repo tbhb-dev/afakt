@@ -8,12 +8,11 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor launc
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,19 +23,81 @@ import (
 	"time"
 
 	"oras.land/oras-go/v2/errdef"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
-	fixtureImage = "fixture"
+	fixtureImage = "alpine"
 	ubuntuImage  = "ubuntu"
 	vmRepository = "test/vm"
 )
+
+func TestBootConnect(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		var plan boot
+
+		var config supervisor.Config
+
+		var modelErr error
+
+		plan.Managed = rapid.Bool().Draw(run, "managed")
+
+		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
+			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
+		}).Draw(run, "egress")
+
+		calls, want := "", ""
+
+		if !plan.Managed && plan.Spec.Egress == "" {
+			want = "local "
+		}
+
+		if rapid.Bool().Draw(run, "profile") {
+			plan.Model = new(Model)
+			want += "model "
+
+			if rapid.Bool().Draw(run, "broken model") {
+				modelErr = os.ErrNotExist
+			} else {
+				want += "ended"
+			}
+		}
+
+		plan.Spec.AllowPrivate = []netip.AddrPort{netip.MustParseAddrPort("10.0.0.5:5432")}
+
+		var gotAllowed []netip.AddrPort
+
+		end, err := plan.connect(Connect{
+			Local: func(_ *supervisor.Config, allowed ...netip.AddrPort) {
+				calls += "local "
+				gotAllowed = allowed
+			},
+			Model: func(string, Model, *supervisor.Config) (func(), error) {
+				calls += "model "
+
+				return func() { calls += "ended" }, modelErr
+			},
+		}, &config)
+		if err == nil {
+			end()
+		}
+
+		if calls != want || !errors.Is(err, modelErr) ||
+			(strings.Contains(want, "local") && !slices.Equal(gotAllowed, plan.Spec.AllowPrivate)) {
+			run.Fatalf("callbacks %q, want %q, allowed %v, error %v",
+				calls, want, gotAllowed, err)
+		}
+	})
+}
 
 // checkUses wants the VM image's manifest and layer named, for the cache's cleanup.
 func checkUses(t *testing.T, cache, assets string) {
@@ -75,11 +136,9 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	reg.from.fetcher.Transport = reg.Transport()
 	reg.cache = filepath.Join(t.TempDir(), "cache")
 
-	for _, path := range []string{"workspaces", "oci/blobs"} {
-		err := os.MkdirAll(filepath.Join(reg.assets, path), privateDir)
-		if err != nil {
-			t.Fatal(err)
-		}
+	err := os.MkdirAll(filepath.Join(reg.assets, "workspaces"), privateDir)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	for _, name := range []string{scratchDisk, "workspace.ext4"} {
@@ -90,44 +149,13 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	}
 
 	reg.publish(t, runtime.GOARCH)
-	writeImageLayout(t, filepath.Join(reg.assets, "oci"))
+	layer := reg.Put("application/vnd.oci.image.layer.v1.tar", vmimagetest.Tar(t, nil))
+	config := reg.Put("application/vnd.oci.image.config.v1+json", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":[%q]}}`,
+		runtime.GOARCH, layer.Digest))
+	reg.Tag("test/afakt-base-alpine", "latest", reg.Manifest(t, config, layer))
 
 	return &reg
-}
-
-// writeImageLayout fills dir with the smallest image that becomes a disk: one
-// layer, a tar archive without entries.
-func writeImageLayout(t *testing.T, dir string) {
-	t.Helper()
-
-	put := func(name string, data []byte) string {
-		sum := sha256.Sum256(data)
-		if name == "" {
-			name = filepath.Join("blobs", "sha256", hex.EncodeToString(sum[:]))
-		}
-
-		err := os.WriteFile(filepath.Join(dir, name), data, privateFile)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return fmt.Sprintf(`"digest":"sha256:%x","size":%d`, sum, len(data))
-	}
-
-	err := os.MkdirAll(filepath.Join(dir, "blobs", "sha256"), privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	layer := make([]byte, 1024)
-	blob := put("", layer)
-	config := put("", fmt.Appendf(nil,
-		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
-		runtime.GOARCH, sha256.Sum256(layer)))
-	manifest := put("", fmt.Appendf(nil, `{"config":{%s},"layers":[{`+
-		`"mediaType":"application/vnd.oci.image.layer.v1.tar",%s}]}`, config, blob))
-	put("index.json", fmt.Appendf(nil, `{"manifests":[{`+
-		`"mediaType":"application/vnd.oci.image.manifest.v1+json",%s}]}`, manifest))
 }
 
 // publish pins a VM archive that claims to be built for arch.
@@ -245,15 +273,15 @@ func TestPinnedImageGone(t *testing.T) {
 	}
 
 	var (
-		reg  emptyRegistry
-		from source
+		reg     emptyRegistry
+		fetcher vmimage.Fetcher
 	)
 
-	from.fetcher.Transport = &reg
+	fetcher.Cache, fetcher.Transport = t.TempDir(), &reg
 
 	const missing = "the registry no longer has the VM image that this afakt boots, "
 
-	err = prepareAssets(t.Context(), t.TempDir(), newFixtureRegistry(t).plan(), from)
+	err = fetchVM(t.Context(), t.TempDir(), "", fetcher)
 	if err == nil || !errors.Is(err, errdef.ErrNotFound) ||
 		!strings.HasPrefix(err.Error(), missing+pin+": install a newer afakt: ") {
 		t.Fatal(err)
@@ -280,6 +308,27 @@ func TestContainerImageGone(t *testing.T) {
 		strings.Contains(err.Error(), "newer afakt") {
 		t.Fatal(err)
 	}
+}
+
+func TestInvalidImageDoesNotUseLocalLayout(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
+	plan.Spec.ImageRef = "fixture"
+	dir := t.TempDir()
+
+	err := os.Mkdir(filepath.Join(reg.assets, "oci"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = prepareAssets(t.Context(), dir, plan, reg.from)
+	if !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("invalid image accepted: %v", err)
+	}
+
+	checkNoFolder(t, dir)
 }
 
 func TestHalfWrittenFolder(t *testing.T) {
@@ -343,14 +392,14 @@ func TestFetchTogether(t *testing.T) {
 
 	asked.Add(2)
 
-	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if req.Method == http.MethodHead {
 			asked.Done()
 			asked.Wait()
 		}
 
 		return false
-	}
+	})
 
 	plan := reg.plan()
 	plan.Spec.ImageRef = ubuntuImage
@@ -384,7 +433,8 @@ func TestFetchFailsTogether(t *testing.T) {
 		reg.Image(t, "test/"+base, runtime.GOARCH)
 
 		started := make(chan struct{})
-		reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+
+		reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 			if strings.Contains(req.URL.Path, waiting) {
 				close(started)
 				<-req.Context().Done()
@@ -396,7 +446,7 @@ func TestFetchFailsTogether(t *testing.T) {
 			http.NotFound(writer, req)
 
 			return true
-		}
+		})
 
 		plan := reg.plan()
 		plan.Spec.ImageRef = ubuntuImage
@@ -501,8 +551,22 @@ func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
 func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	t.Helper()
 
-	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, "workspace.ext4"} {
-		path := filepath.Join(workload, bootDir, name)
+	assets := filepath.Join(workload, bootDir)
+	for _, name := range []string{scratchDisk, workspaceDisk, "workspaces"} {
+		_, err := os.Lstat(filepath.Join(assets, name))
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("boot folder contains %s: %v", name, err)
+		}
+	}
+
+	for _, file := range []struct{ folder, name string }{
+		{assets, "kernel"},
+		{assets, "initrd"},
+		{assets, baseDisk},
+		{plan.Assets, scratchDisk},
+		{plan.Assets, workspaceDisk},
+	} {
+		path := filepath.Join(file.folder, file.name)
 
 		err := os.Rename(path, path+".gone")
 		if err != nil {
@@ -510,8 +574,8 @@ func checkMissingFiles(t *testing.T, plan boot, workload string) {
 		}
 
 		_, err = plan.finished(workload)
-		if err == nil || !strings.Contains(err.Error(), "is missing "+name) {
-			t.Fatalf("folder without %s: %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), "is missing "+file.name) {
+			t.Fatalf("folder without %s: %v", file.name, err)
 		}
 
 		err = os.Rename(path+".gone", path)
@@ -535,11 +599,11 @@ func TestFetchDeadline(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
 		<-r.Context().Done()
 
 		return true
-	}
+	})
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
@@ -614,11 +678,15 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 	reg := newFixtureRegistry(t)
 	manifest, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
+	newer, _ := reg.Image(t, "custom/debian", runtime.GOARCH)
 	tagRef := reg.Host() + "/custom/debian:stable"
 	digestRef := reg.Host() + "/custom/debian@" + manifest.Digest.String()
-	reg.Tag("custom/debian", "stable", manifest)
+	reg.Tag("custom/debian", "stable", newer)
+	reg.Tag("custom/debian", "latest", newer)
 
-	for _, ref := range []string{tagRef, digestRef} {
+	for ref, digest := range map[string]string{
+		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
+	} {
 		plan := reg.plan()
 		plan.Managed, plan.Spec.ImageRef = false, ref
 		dir := t.TempDir()
@@ -630,7 +698,7 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 
 		ready, err := plan.finished(dir)
 
-		want := strings.Split(ref, "@")[0] + "@" + manifest.Digest.String()
+		want := strings.Split(ref, "@")[0] + "@" + digest
 		if err != nil || ready.Spec.ImageRef != want {
 			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
 		}
@@ -647,15 +715,26 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 func TestCheckImageConfig(t *testing.T) {
 	t.Parallel()
 
+	const app, refused = "/app", "USER"
+
 	for _, testCase := range []struct {
 		entrypoint, cmd []string
 		user, want      string
 	}{
 		{nil, []string{"bash"}, "", ""},
 		{nil, nil, "1000", ""},
-		{nil, nil, "1000:1000", ""},
-		{[]string{"/app"}, nil, "", "ENTRYPOINT"},
-		{nil, nil, "65532", "USER"},
+		{nil, nil, runUser, ""},
+		{[]string{app}, nil, "", ""},
+		{[]string{app, "-v"}, []string{"x"}, "1000", ""},
+		{nil, nil, "root", ""},
+		{nil, nil, "0", ""},
+		{nil, nil, "root:root", ""},
+		{nil, nil, "0:0", ""},
+		{nil, nil, "65532", refused},
+		{nil, nil, "node", refused},
+		{[]string{app}, nil, "1000:0", refused},
+		{nil, nil, "0:1000", refused},
+		{nil, nil, "root:0", refused},
 	} {
 		var img imagedisk.Image
 
@@ -668,5 +747,79 @@ func TestCheckImageConfig(t *testing.T) {
 			!strings.Contains(err.Error(), testCase.want)) {
 			t.Errorf("%s: %v", testCase.want, err)
 		}
+	}
+}
+
+// Safety: only run asks for the image's own command, and it never holds the
+// container open. Without a command to run, it's refused.
+func TestImageCommand(t *testing.T) {
+	t.Parallel()
+
+	entry, cmd, words := []string{"/entry"}, []string{"serve"}, []string{"word"}
+
+	for _, test := range []struct {
+		entrypoint, cmd, given []string
+		imageCommand           bool
+		want                   []string // Nil holds the container open.
+		err                    error
+	}{
+		{nil, cmd, nil, true, cmd, nil},
+		{entry, cmd, nil, true, slices.Concat(entry, cmd), nil},
+		{entry, nil, nil, true, entry, nil},
+		{nil, nil, nil, true, nil, errNoImageCommand},
+		{entry, cmd, nil, false, nil, nil},
+		{nil, cmd, nil, false, nil, nil},
+		{entry, cmd, words, false, slices.Concat(entry, words), nil},
+		{entry, cmd, words, true, slices.Concat(entry, words), nil},
+	} {
+		var (
+			img  imagedisk.Image
+			spec workload.WorkloadSpec
+			args []string
+		)
+
+		img.Entrypoint, img.Cmd = test.entrypoint, test.cmd
+		spec.Command, spec.ImageCommand = test.given, test.imageCommand
+
+		create, err := containerCreate(img, spec)
+		if create.Args != nil {
+			args = *create.Args
+		}
+
+		if !errors.Is(err, test.err) || !slices.Equal(args, test.want) ||
+			create.Hold != (test.want == nil && test.err == nil) {
+			t.Errorf("%+v: args %q, hold %t, %v", test, args, create.Hold, err)
+		}
+	}
+}
+
+// Safety: run without a command asks for the image's own, so it never waits for a
+// held container. create with the same spec holds it.
+func TestRunImageCommand(t *testing.T) {
+	t.Parallel()
+
+	started := filepath.Join(t.TempDir(), "started")
+	provider := standInProvider(t, newFixtureRegistry(t), "touch '"+started+"'")
+
+	var (
+		spec   workload.WorkloadSpec
+		client Client
+	)
+
+	spec.ImageRef, client.Remove = fixtureImage, true
+
+	attached, err := provider.Run(t.Context(), spec, client)
+	_, statErr := os.Stat(started)
+
+	if attached != nil || !errors.Is(err, errNoImageCommand) ||
+		!errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("run: %v, supervisor: %v", err, statErr)
+	}
+
+	_, err = provider.Launch(t.Context(), spec) // The stand-in ends at once.
+	_, statErr = os.Stat(started)
+
+	if !errors.Is(err, workload.ErrStopped) || statErr != nil {
+		t.Fatalf("create: %v, supervisor: %v", err, statErr)
 	}
 }

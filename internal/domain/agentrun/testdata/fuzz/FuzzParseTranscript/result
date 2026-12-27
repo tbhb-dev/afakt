@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"type\":\"assistant\",\"error\":\"rate_limit\"}\n{\"type\":\"result\",\"is_error\":false,\"usage\":{\"output_tokens\":2}}")

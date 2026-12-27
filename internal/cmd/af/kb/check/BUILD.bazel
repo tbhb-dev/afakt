@@ -39,5 +39,6 @@ go_test(
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/pgregory.net/rapid",
     ],
 )

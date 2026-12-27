@@ -173,7 +173,7 @@ For each `exec` or `shell`, the guest agent checks that the container runs and c
 
 | Task | User | Working folder |
 | --- | --- | --- |
-| Main process | The container's `user`. Root is possible | `working_dir`, then the image's, then `/` |
+| Main process | The container's `user`. Root is possible | `working_dir`, then the image's. `/workspace` if that's missing or `/` |
 | Launch | The run user, or root if the agent's profile allows it | From the request, else `/workspace` |
 | Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace`. In a container without that folder, the same as for a main process (proposed) |
 | A [hook](security-presets.md#development-containers) of a development container (proposed) | The image's user for tools. In `strict`, the run user | The same as for a command |

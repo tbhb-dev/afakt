@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvq9ewfabnncnqgxsvbr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the operator hasn't set up a database, a message bus, or Temporal
+  system: server
+  shall: start with built-in ones
+x-afakt-reason: One command is then enough to try afakt, or to run it on one computer.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  fresh-computer:
+    method: test
+    level: whole
+    shows: On a computer without any of the three and without a configuration file, `afakt server start` gets ready within a minute.

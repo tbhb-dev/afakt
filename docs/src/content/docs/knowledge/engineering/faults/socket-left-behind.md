@@ -42,7 +42,7 @@ None if the file is in a private folder, as the default one is. In any other fol
 
 ## Cause
 
-`kill -9`, a closed terminal, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9` and, at `00763aa28`, with the hangup signal of a closed terminal. How often it happens is a guess.
+`kill -9`, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9`. How often it happens is a guess.
 
 ## Prevention
 

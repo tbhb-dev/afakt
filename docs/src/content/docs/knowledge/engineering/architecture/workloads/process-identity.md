@@ -174,8 +174,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 
 ## In the first iteration
 
-- **It doesn't exist yet, and neither does the network.**
-- **Networking starts with the capture through `nftables`.** All connections then belong to the workload or its launch, without a program.
+- **It doesn't exist yet.** The network does, with its capture through `nftables`. All connections belong to the workload, without a program.
 - **s6 and `afakt-guest-agent` come next,** and process identity after them. It needs the `bpf` step of s6.
 
 ## Open questions

@@ -13,10 +13,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 )
 
-func newCA(t *testing.T) (*llmproxy.CA, *x509.CertPool) {
+func newCA(t *testing.T, extraNames ...string) (*llmproxy.CA, *x509.CertPool) {
 	t.Helper()
 
-	authority, err := llmproxy.NewCA()
+	authority, err := llmproxy.NewCA(extraNames...)
 	roots := x509.NewCertPool()
 
 	if err == nil && authority != nil && roots.AppendCertsFromPEM(authority.CertificatePEM()) {
@@ -26,6 +26,61 @@ func newCA(t *testing.T) (*llmproxy.CA, *x509.CertPool) {
 	t.Fatalf("make a CA and trust it: %v", err)
 
 	return new(llmproxy.CA), roots
+}
+
+const (
+	upperAgyHost = "OAUTH2.GOOGLEAPIS.COM"
+	testIPv4     = "192.0.2.1"
+)
+
+func TestCANameConstraints(t *testing.T) {
+	t.Parallel()
+
+	for _, bad := range []string{
+		"", upperAgyHost, "oauth2.googleapis.com.", "*.googleapis.com",
+		"oauth2.googleapis.com:443", "-a.example", testIPv4,
+	} {
+		_, err := llmproxy.NewCA(bad)
+		if err == nil {
+			t.Errorf("NewCA(%q) succeeded", bad)
+		}
+	}
+
+	def, defRoots := newCA(t)
+
+	_, err := def.ServerCertificateFor(llmproxy.AgyTokenHost)
+	if err == nil {
+		t.Fatal("default CA issued for AgyTokenHost")
+	}
+
+	checkLeaf(t, def, defRoots, llmproxy.AgyTokenHost, false)
+
+	agy, agyRoots := newCA(t, llmproxy.AgyTokenHost, llmproxy.AgyTokenHost)
+	for name, allowed := range map[string]bool{
+		llmproxy.Name: true, llmproxy.AgyTokenHost: true,
+		"api.anthropic.com": false, testIPv4: false, "2001:db8::1": false,
+	} {
+		checkLeaf(t, agy, agyRoots, name, allowed)
+	}
+}
+
+func checkLeaf(t *testing.T, auth *llmproxy.CA, roots *x509.CertPool, name string, allowed bool) {
+	t.Helper()
+
+	leaf, err := issue(t, auth, name), error(nil)
+	if allowed {
+		leaf, err = auth.ServerCertificateFor(name)
+	}
+
+	if err == nil {
+		err = handshake(t, leaf, roots, name)
+	}
+
+	var invalid x509.CertificateInvalidError
+	if allowed && err != nil || !allowed && (!errors.As(err, &invalid) ||
+		invalid.Reason != x509.CANotAuthorizedForThisName) {
+		t.Errorf("%s (want %t): %v", name, allowed, err)
+	}
 }
 
 func TestCAOnlySignsTheModelProxyName(t *testing.T) {
@@ -38,7 +93,7 @@ func TestCAOnlySignsTheModelProxyName(t *testing.T) {
 		"api.anthropic.com":  false,
 		"mcp.afakt.internal": false,
 		"afakt.internal":     false,
-		"192.0.2.1":          false,
+		testIPv4:             false,
 		"2001:db8::1":        false,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -74,7 +129,7 @@ func issue(t *testing.T, authority *llmproxy.CA, name string) tls.Certificate {
 
 	switch ip := net.ParseIP(name); {
 	case name == llmproxy.Name:
-		cert, err = authority.ServerCertificate()
+		cert, err = authority.ServerCertificateFor(name)
 	case ip != nil:
 		cert, err = authority.IssueIP(ip)
 	default:

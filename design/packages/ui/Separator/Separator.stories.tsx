@@ -1,4 +1,5 @@
 import { RecordText } from '../RecordText/RecordText'
+import { expect } from 'storybook/test'
 import React from 'react'
 import { Separator } from './Separator'
 import { FixturesIssues as issues } from '@afakt/fixtures'
@@ -29,5 +30,10 @@ const Example = ({ vertical = false, decorative = false }) => (
   </div>
 )
 export const Default = () => <Example />
-export const Vertical = () => <Example vertical />
+export const Vertical = {
+  render: () => <Example vertical />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('separator')).toHaveAttribute('aria-orientation', 'vertical')
+  },
+}
 export const Decorative = () => <Example decorative />

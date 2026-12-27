@@ -18,16 +18,17 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/files"
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 // The reasons not to use the server's socket. They go to the log, so none has
 // the path.
 var (
-	errNoSocket = errors.New("there's no link.sock, so no server runs here")
+	errNoSocket = errors.New("link.sock or its folder is missing")
 	errFolder   = errors.New("the folder of link.sock isn't this user's own with mode 0700")
 	errSocket   = errors.New("link.sock isn't a socket of this user")
 	errNoAnswer = errors.New("nothing answers on link.sock")
@@ -38,28 +39,46 @@ var (
 // CA certificate that the guest has to trust, as PEM. The proxy sends the model
 // requests to the server's socket at path, link.sock.
 func newModelProxy(
-	log *slog.Logger, workloadID, profile, path string,
+	log *slog.Logger, workloadID, profile, path string, localTokenHosts ...string,
 ) (*llmproxy.Proxy, []byte, error) {
-	return newServerSocket(log, path).proxy(workloadID, profile)
+	return newServerSocket(log, path).proxy(workloadID, profile, localTokenHosts...)
 }
 
-// ConnectModel is a [vmprovider.Connect]. It starts the workload's model proxy, and
+// ConnectModel starts the workload's model proxy, and
 // gives the container the proxy's name, its certificate and the variables.
 func ConnectModel(
 	workloadID string, model vmprovider.Model, config *supervisor.Config,
 ) (func(), error) {
-	log, file, err := newModelLog(model.Log)
+	ref, err := llmprofile.ParseRef(model.Profile)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse model profile: %w", err)
 	}
 
-	proxy, certificate, err := newModelProxy(log, workloadID, model.Profile, model.Socket)
+	log, file, err := supervisor.NewModelLog(model.Log)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	var localTokenHosts []string
+	if ref.Provider == llmprofile.Agy {
+		localTokenHosts = []string{llmproxy.AgyTokenHost}
+	}
+
+	proxy, certificate, err := newModelProxy(
+		log,
+		workloadID,
+		model.Profile,
+		model.Socket,
+		localTokenHosts...,
+	)
 	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
 
-	allowModel(&config.Create, certificate)
-	config.Dial = newModelDialer(log, proxy).Dial
+	allowModel(&config.Create, ref.Provider, certificate)
+
+	dialer := newModelDialer(log, proxy, localTokenHosts...)
+	dialer.outside, config.Dial = config.Dial, dialer.Dial
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -91,15 +110,18 @@ func newServerSocket(log *slog.Logger, path string) *serverSocket {
 	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: process.PeerUID}
 }
 
-func (s *serverSocket) proxy(workloadID, profile string) (*llmproxy.Proxy, []byte, error) {
-	authority, err := llmproxy.NewCA()
+func (s *serverSocket) proxy(
+	workloadID, profile string,
+	localTokenHosts ...string,
+) (*llmproxy.Proxy, []byte, error) {
+	authority, err := llmproxy.NewCA(localTokenHosts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the workload's CA: %w", err)
 	}
 
 	link := modelLink(s.dial, workloadID, profile, faults.LogReporter{Log: s.log})
 
-	proxy, err := llmproxy.New(authority, link)
+	proxy, err := llmproxy.New(authority, link, localTokenHosts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("make the model proxy: %w", err)
 	}
@@ -156,7 +178,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 		return nil, errFolder
 	}
 
-	owner, err := files.SocketOwner(s.path)
+	owner, err := files.SocketOwner(s.path, host.Owner)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):

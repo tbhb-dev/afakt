@@ -563,7 +563,7 @@ Viewers get the page with `503`. A page with live reload that tries to connect a
 
 ## In the first iteration
 
-**A workload has no network, and its ports aren't available outside.** [No network](../../security/guarantees/no-network.md) covers this direction too. For now, nothing in the guest looks for ports, the host has no call that connects to one, and neither a command nor the server opens any.
+**A workload's ports aren't available outside.** [No private networks](../../security/guarantees/no-private-networks.md) covers this direction too. For now, nothing in the guest looks for ports, the host has no call that connects to one, and neither a command nor the server opens any.
 
 The parts come in this order:
 

@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "config_windows.go",
         "directory_windows.go",
+        "folders_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/folders",
     target_compatible_with = ["@platforms//os:windows"],
@@ -29,6 +30,7 @@ go_test(
     srcs = [
         "config_internal_test.go",
         "directory_internal_test.go",
+        "folders_internal_test.go",
     ],
     embed = [":folders"],
     tags = ["windows"],
@@ -36,6 +38,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//internal/driver/folders",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],

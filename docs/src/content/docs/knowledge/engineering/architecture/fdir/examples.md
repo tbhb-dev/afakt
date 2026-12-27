@@ -81,7 +81,7 @@ if err != nil {
 return provider.Launch(ctx, permit, spec)
 ```
 
-**Rule:** 013. The bad one doesn't compile.
+In the [permit design](responses.md#restrictions), the bad one doesn't compile.
 
 ## When something waits
 
@@ -219,7 +219,7 @@ if free < limit {
 return []faults.Result{{Subject: computer, Status: status}}, nil
 ```
 
-**Rules:** 015 and 016. A shared test takes the data away from each detector, and expects `Unknown`.
+The [detector contract](detectors.md#the-contract) keeps the check read-only. A shared test takes the data away from each detector and expects `Unknown`, as `fault-handling-016` requires.
 
 ## In the supervisor, from a workload
 

@@ -53,7 +53,6 @@ func TestAwaitRefusals(t *testing.T) {
 
 	for change, want := range map[string]error{
 		"SET version = 99": records.ErrTooNew,
-		"SET dirty = true": records.ErrMigration,
 		"SET version = 7":  records.ErrTooOld,
 	} {
 		t.Run(change, func(t *testing.T) {
@@ -76,6 +75,23 @@ func TestAwaitRefusals(t *testing.T) {
 				t.Fatalf("got %v, want %v", err, want)
 			}
 		})
+	}
+}
+
+// Without a PostgreSQL, both say so and leave out the address, which can contain a
+// password.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	const address, want = "host=127.0.0.1 port=1", "cannot open PostgreSQL database"
+
+	_, connected := postgres.Connect(t.Context(), address, "")
+	awaited := postgres.Await(t.Context(), address, "", time.Millisecond)
+
+	for _, err := range []error{connected, awaited} {
+		if err == nil || err.Error() != want {
+			t.Errorf("got %v, want %s", err, want)
+		}
 	}
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { linearRgb, luminance } from './luminance.mjs'
+import Color from 'colorjs.io'
 
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url)))
 const values = read('values.json')
@@ -23,17 +23,10 @@ const warnings = new Set([
   'statusBarItem.warningForeground',
 ])
 
-// Linear sRGB to OKLab, from https://bottosson.github.io/posts/oklab/
-function oklab(hex) {
-  const [r, g, b] = linearRgb(hex)
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ]
+// colorjs.io's contrast and distance ignore alpha, so take opaque colors only.
+function opaque(hex) {
+  assert.match(hex, /^#[\da-f]{6}$/i)
+  return new Color(hex)
 }
 
 function distinguish(mode, entries) {
@@ -41,10 +34,8 @@ function distinguish(mode, entries) {
   // distance (0.02) because small glyphs offer less area than swatches.
   const minimum = 0.03
   for (const [i, [id, color]] of entries.entries()) {
-    const [l, a, b] = oklab(color)
     for (const [other, value] of entries.slice(i + 1)) {
-      const [ll, aa, bb] = oklab(value)
-      const distance = Math.hypot(l - ll, a - aa, b - bb)
+      const distance = opaque(color).distance(opaque(value), 'oklab')
       assert(distance >= minimum, mode + ' ' + id + ' vs ' + other + ': ' + distance)
     }
   }
@@ -111,9 +102,7 @@ for (const { path, uiTheme } of themes) {
       !/^(activityBarBadge|badge|profileBadge|terminalCommandDecoration|editorMarkerNavigation\w+\.background|editorGutter|progressBar|scrollbarSlider|minimapSlider|editor(Indent|BracketPair)Guide)/.test(id))
     .map(([, color]) => composite(color)))
   function contrast(id, color, background) {
-    const a = luminance(color)
-    const b = luminance(background)
-    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    const ratio = opaque(background).contrast(opaque(color), 'WCAG21')
     assert(ratio >= 4.5, mode + ' ' + id + ' on ' + background + ': ' + ratio)
   }
   function check(id, color) {

@@ -28,7 +28,8 @@ utils:
     all:
       - has:
           field: function
-          regex: '(^|\.)(slog|log|logger|Log)\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$'
+          regex: >-
+            (^|\.)(slog|[Ll]og(ger)?)(\.Default\(\))?\.(Log|LogAttrs|(Debug|Info|Warn|Error)(Context)?|Print(f|ln)?)$
       - has: {field: arguments, has: {stopBy: end, matches: this-error}}
   cleans-up:
     kind: call_expression

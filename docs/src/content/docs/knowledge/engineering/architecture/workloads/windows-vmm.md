@@ -15,6 +15,17 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 25}
+x-afakt-paths:
+  - internal/adapter/outbound/hcs/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../constraints/windows-home.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
+    - ../../../../../../constraints/windows-vm-group-reach.yaml
+    - ../../../../../../constraints/windows-vm-pause-disconnects.yaml
+    - ../../../../../../constraints/windows-vm-permission.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

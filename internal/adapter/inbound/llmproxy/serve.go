@@ -41,6 +41,8 @@ type connection struct {
 	out    *bufio.Writer
 	link   port.ModelLink
 	copies *sync.WaitGroup
+	name   string
+	local  bool
 }
 
 // Serve answers the requests on one connection of an agent, one at a time, and
@@ -50,6 +52,12 @@ type connection struct {
 // It limits the wait for a request, its head, and each write of an answer.
 // Limits on an upload and on the start of an answer are the server's job.
 func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
+	serveConn(ctx, conn, Name, link, false)
+}
+
+func serveConn(
+	ctx context.Context, conn net.Conn, name string, link port.ModelLink, local bool,
+) {
 	var copies sync.WaitGroup
 
 	defer copies.Wait() // once everything that they read and write is closed
@@ -73,6 +81,7 @@ func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
 	served := &connection{
 		source: bufio.NewReader(source), sink: sink,
 		out: bufio.NewWriter(stalling{conn}), link: link, copies: &copies,
+		name: name, local: local,
 	}
 	for served.next(ctx) {
 	}
@@ -88,12 +97,14 @@ func (c *connection) next(ctx context.Context) bool {
 	}
 
 	switch {
-	case !strings.EqualFold(head.Host, Name) && !strings.EqualFold(head.Host, Name+":443"):
+	case !strings.EqualFold(head.Host, c.name) && !strings.EqualFold(head.Host, c.name+":443"):
 		c.refuse(head.Method, http.StatusBadRequest, "ambiguous-authority",
-			"the request has to be for "+Name)
+			"the request has to be for "+c.name)
 	case value(head, "Upgrade") != "":
 		c.refuse(head.Method, http.StatusUpgradeRequired, "upgrade-refused",
 			"upgrades aren't supported")
+	case c.local:
+		return c.answerToken(head)
 	default:
 		return c.forward(ctx, head)
 	}

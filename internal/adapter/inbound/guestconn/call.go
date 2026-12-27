@@ -86,9 +86,7 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 
 func newID(prefix string) string {
 	// A ULID is what a TypeID has after its prefix, in upper case.
-	id := strings.TrimPrefix(typeid.New(prefix, time.Now()), prefix+"_")
-
-	return prefix + "_" + strings.ToUpper(id)
+	return prefix + "_" + strings.ToUpper(typeid.Suffix(time.Now()))
 }
 
 // Call runs one method in the guest, and decodes the answer into result, which
@@ -227,14 +225,18 @@ func (c *Control) forget(callID string, why error) error {
 	return fmt.Errorf("%w: %w", ErrNotSent, why)
 }
 
-// abandon drops a call that nobody waits for anymore. It reports whether the
-// writer takes over its slot to cancel an exec that still needs an answer.
+// abandon moves a sent call that nobody waits for into abandoned so one late
+// answer is accepted. It reports whether the writer takes over its slot to
+// cancel an exec that still needs an answer.
 func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	_, open := c.pending[callID]
-	delete(c.pending, callID)
+	if open {
+		delete(c.pending, callID)
+		c.abandoned.add(callID)
+	}
 
 	if !open || name != "exec" {
 		return false

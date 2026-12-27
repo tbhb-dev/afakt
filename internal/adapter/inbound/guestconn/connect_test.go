@@ -20,6 +20,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 )
 
@@ -378,6 +380,178 @@ func TestTunnelTargetsAndLimit(t *testing.T) {
 			t.Errorf("after a broken tunnel: %v, %d", err, got)
 		}
 	})(t)
+}
+
+// A guest that ends its sending side without canceling the stream against a
+// silent upstream frees its slot at the write limit, and reads an error rather
+// than a clean EOF.
+//
+//nolint:paralleltest,thelper // bubble runs the test in parallel
+func TestAbandonedTunnels(t *testing.T) {
+	bubble(func(t *testing.T) {
+		machine := start(t)
+		conn := machine.session(t, "1")
+		tunnels, others := make([]tunnel, 64), make([]*upstream, 64)
+
+		for i := range tunnels {
+			tunnels[i], others[i] = machine.tunnel(t, conn)
+			_ = tunnels[i].up.Close()
+		}
+
+		time.Sleep(2*time.Minute - time.Nanosecond)
+
+		if countGone(others) != 0 ||
+			open(t.Context(), t, conn, "a:1").status != http.StatusServiceUnavailable {
+			t.Fatal("slot freed before the limit")
+		}
+
+		time.Sleep(time.Nanosecond)
+
+		if countGone(others) != len(others) {
+			t.Fatal("abandoned tunnel stayed open after the limit")
+		}
+
+		for _, tun := range tunnels {
+			_, err := io.Copy(io.Discard, tun.down)
+			if err == nil {
+				t.Error("abandoned tunnel ended without an error")
+			}
+		}
+
+		if got := open(t.Context(), t, conn, "a:1").status; got != http.StatusOK {
+			t.Fatalf("65th tunnel after limit: %d", got)
+		}
+	})(t)
+}
+
+func countGone(others []*upstream) int {
+	synctest.Wait()
+
+	count := 0
+
+	for _, other := range others {
+		if gone(other) {
+			count++
+		}
+	}
+
+	return count
+}
+
+// A half-closed tunnel keeps waiting while the upstream sends data within the
+// write limit on each gap.
+//
+//nolint:paralleltest,thelper // bubble runs the test in parallel
+func TestHalfClosedTunnelWaitsForAnswer(t *testing.T) {
+	bubble(func(t *testing.T) {
+		machine := start(t)
+		tun, other := machine.tunnel(t, machine.session(t, "1"))
+		_ = tun.up.Close()
+
+		go func() {
+			for _, chunk := range []string{"ok", "!"} {
+				time.Sleep(2*time.Minute - time.Nanosecond)
+
+				_, _ = other.out.Write([]byte(chunk))
+			}
+
+			_ = other.out.Close()
+		}()
+
+		got, err := io.ReadAll(tun.down)
+		if err != nil || string(got) != "ok!" {
+			t.Fatalf("got %q, %v", got, err)
+		}
+	})(t)
+}
+
+// Taken tunnel slots never exceed 64 and return to 0 after every program closes
+// and the write limit passes, in any order of closes.
+//
+//nolint:cyclop,funlen,gocognit // single property loop
+func TestTunnelSlotsProperty(t *testing.T) {
+	t.Parallel()
+
+	type slotEntry struct {
+		tun    tunnel
+		other  *upstream
+		cancel context.CancelFunc
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		kinds := rapid.SliceOfN(rapid.IntRange(0, 5), 1, 80).Draw(run, "kinds")
+		idxs := rapid.SliceOfN(rapid.IntRange(0, 69), len(kinds), len(kinds)).Draw(run, "idxs")
+		longs := rapid.SliceOfN(rapid.Bool(), len(kinds), len(kinds)).Draw(run, "longs")
+
+		synctest.Test(t, func(t *testing.T) {
+			machine := start(t)
+			conn := machine.session(t, "1")
+
+			var entries []slotEntry
+
+			var others []*upstream
+
+			taken := func() int { return len(others) - countGone(others) }
+
+			for pos, kind := range kinds {
+				switch {
+				case kind == 0:
+					full := taken() == 64
+					ctx, cancel := context.WithCancel(t.Context())
+					tun := open(ctx, t, conn, "a:1")
+
+					if full && tun.status != http.StatusServiceUnavailable ||
+						!full && tun.status != http.StatusOK {
+						t.Fatalf("full %t: got %d", full, tun.status)
+					}
+
+					if full {
+						cancel()
+					} else {
+						go func() { _, _ = io.Copy(io.Discard, tun.down) }()
+
+						other := <-machine.upstream
+						entries = append(entries, slotEntry{tun, other, cancel})
+						others = append(others, other)
+					}
+				case kind == 5:
+					waits := map[bool]time.Duration{false: time.Second, true: 2 * time.Minute}
+					time.Sleep(waits[longs[pos]])
+				case len(entries) > 0:
+					entry := entries[idxs[pos]%len(entries)]
+
+					switch kind {
+					case 1:
+						_ = entry.tun.up.Close()
+					case 2:
+						entry.cancel()
+					case 3:
+						go func() { _, _ = entry.other.out.Write([]byte("x")) }()
+					case 4:
+						_ = entry.other.out.Close()
+					}
+				}
+
+				if count := taken(); count > 64 {
+					t.Fatalf("taken %d > 64", count)
+				}
+			}
+
+			for _, entry := range entries {
+				_ = entry.tun.up.Close()
+			}
+
+			time.Sleep(2 * time.Minute)
+
+			if count := taken(); count != 0 {
+				t.Fatalf("still open: %d", count)
+			}
+
+			for _, entry := range entries {
+				entry.cancel()
+			}
+		})
+	})
 }
 
 // Both sides close at once, many times over.

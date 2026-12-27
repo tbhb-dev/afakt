@@ -16,6 +16,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
+const databaseFile = "server.db"
+
 // prepareFolder makes one of the server's folders private, and warns when that
 // changed its permissions. The warning names the folder by its use, because
 // logs don't contain paths.
@@ -59,7 +61,7 @@ func databaseFiles(
 		return files, nil
 	}
 
-	err := files.add(databaseCheck, filepath.Join(cfg.Folders.Store, "server.db"))
+	err := files.add(databaseCheck, filepath.Join(cfg.Folders.Store, databaseFile))
 	if held, ok := lock.(*sqlite.ServerLock); ok && err == nil {
 		err = files.add(databaseCheck, held.Path())
 	}
@@ -80,7 +82,7 @@ func openStore(ctx context.Context, state string) (sqlite.Store, error) {
 			return sqlite.Store{}, fmt.Errorf("create workload state: %w", err)
 		}
 
-		path = filepath.Join(state, "server.db")
+		path = filepath.Join(state, databaseFile)
 	}
 
 	store, err := sqlite.Open(ctx, path)

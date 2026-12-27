@@ -7,15 +7,15 @@ package worker
 import (
 	"github.com/spf13/cobra"
 
-	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/start"
+	"go.tbhb.dev/afakt/internal/cmdutil/service"
 )
 
 // NewCmdWorker registers the worker commands.
-func NewCmdWorker(deps factory.Factory) *cobra.Command {
-	cmd := start.NewCmdStart(deps, deps.WorkerRun)
+func NewCmdWorker(handle service.Handler) *cobra.Command {
+	cmd := start.NewCmdStart(handle)
 	cmd.Use = "worker"
-	cmd.AddCommand(start.NewCmdStart(deps, deps.WorkerRun))
+	cmd.AddCommand(start.NewCmdStart(handle))
 
 	return cmd
 }

@@ -64,6 +64,12 @@ When you resize the window, programs in the shell get the new size.
 
 `shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or doesn't answer for 60 seconds, its main process has ended, or standard input isn't a terminal. If an interrupt arrives before the shell opens, a `SIGTERM` arrives at any time, or you leave with Ctrl-P and Ctrl-Q, it returns 2.
 
+`125`
+: The shell can't start, because a program in the workload has removed the permission to enter `/workspace`. A line from [afakt-launch(8)](afakt-launch.8.md) on standard error says so.
+
+`127`
+: The shell can't start, because `/workspace` doesn't exist. A line from [afakt-launch(8)](afakt-launch.8.md) on standard error says so.
+
 `137`
 : The shell ended with status 137. This happens if the main process ends and takes the shell with it. `shell` checks for the main process's exit record for up to one second. If it finds the record, it reports the main process's status on standard error.
 

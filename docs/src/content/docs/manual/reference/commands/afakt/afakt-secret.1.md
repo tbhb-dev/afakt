@@ -85,13 +85,7 @@ These commands talk to `afakt server` through its socket, so the server has to b
 
 ## Examples
 
-Sign in to Codex, look at the result, and replace the sign-in later:
-
-```sh
-afakt secret create codex-login codex-primary
-afakt secret view codex-primary
-afakt secret rotate codex-primary
-```
+[Store a Codex sign-in](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) through the server's Unix socket and use it with an LLM profile.
 
 [Store a GitHub packages token](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) through the server's Unix socket.
 

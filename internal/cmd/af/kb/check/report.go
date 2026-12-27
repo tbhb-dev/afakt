@@ -56,15 +56,14 @@ type finding struct {
 
 //nolint:tagliatelle // The CLI schema requires snake_case fields.
 type summary struct {
-	SchemaVersion string         `json:"schema_version"`
-	PagesChecked  int            `json:"pages_checked"`
-	Errors        int            `json:"errors"`
-	Advice        int            `json:"advice"`
-	Shown         int            `json:"findings_shown"`
-	Total         int            `json:"findings_total"`
-	Hint          string         `json:"hint,omitempty"`
-	Skipped       []kblint.Scope `json:"skipped_scopes"`
-	Findings      []finding      `json:"findings"`
+	SchemaVersion string    `json:"schema_version"`
+	PagesChecked  int       `json:"pages_checked"`
+	Errors        int       `json:"errors"`
+	Advice        int       `json:"advice"`
+	Shown         int       `json:"findings_shown"`
+	Total         int       `json:"findings_total"`
+	Hint          string    `json:"hint,omitempty"`
+	Findings      []finding `json:"findings"`
 	pages         int
 }
 
@@ -89,13 +88,10 @@ func excerpt(value string) string {
 	return out.String()
 }
 
-func locate(path string, span kb.Span, now, base *kb.Corpus) place {
+func locate(path string, span kb.Span, now *kb.Corpus) place {
 	result := place{Page: excerpt(path), Line: 0, Column: 0, End: nil}
 
 	page := now.At(path)
-	if page == nil && base != nil {
-		page = base.At(path)
-	}
 
 	if page != nil && span.End > 0 && span.Start >= 0 &&
 		span.End >= span.Start && span.End <= len(page.Source) {
@@ -114,11 +110,11 @@ func coordinates(prefix []byte) position {
 	}
 }
 
-func describe(item kblint.Finding, now, base *kb.Corpus, rules *kblint.Set) finding {
+func describe(item kblint.Finding, now *kb.Corpus, rules *kblint.Set) finding {
 	rule, _ := rules.Get(item.Rule)
 
 	got := finding{
-		place: locate(item.Page, item.At, now, base),
+		place: locate(item.Page, item.At, now),
 		Rule:  item.Rule, Level: item.Level, Key: excerpt(item.Key),
 		Message: excerpt(item.Message), Fix: rule.Fix, Value: excerpt(item.Got),
 		Allowed: []string{}, Related: []related{},
@@ -141,17 +137,16 @@ func describe(item kblint.Finding, now, base *kb.Corpus, rules *kblint.Set) find
 	}
 
 	for _, r := range item.Related {
-		location := locate(r.Page, r.At, now, base)
+		location := locate(r.Page, r.At, now)
 		got.Related = append(got.Related, related{place: location, Note: excerpt(r.Note)})
 	}
 
 	return got
 }
 
-func summarize(report kblint.Report, now, base *kb.Corpus, rules *kblint.Set) summary {
+func summarize(report kblint.Report, now *kb.Corpus, rules *kblint.Set) summary {
 	result := summary{
 		SchemaVersion: "v1", PagesChecked: report.Pages,
-		Skipped:  append([]kblint.Scope{}, report.Skipped...),
 		Findings: make([]finding, 0, len(report.Findings)),
 		Errors:   0, Advice: 0, Shown: len(report.Findings),
 		Total: len(report.Findings), Hint: "", pages: 0,
@@ -166,7 +161,7 @@ func summarize(report kblint.Report, now, base *kb.Corpus, rules *kblint.Set) su
 			result.Advice++
 		}
 
-		result.Findings = append(result.Findings, describe(item, now, base, rules))
+		result.Findings = append(result.Findings, describe(item, now, rules))
 	}
 
 	result.pages = len(pages)
@@ -215,10 +210,6 @@ func (s summary) text() []byte {
 
 	if s.Hint != "" {
 		fmt.Fprintf(&out, " Showing %d of %d findings. %s", s.Shown, s.Total, s.Hint)
-	}
-
-	for _, scope := range s.Skipped {
-		fmt.Fprintf(&out, " Skipped %s checks.", scope)
 	}
 
 	out.WriteByte('\n')

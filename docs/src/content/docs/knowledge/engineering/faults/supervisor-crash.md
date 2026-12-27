@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestLostWorkload"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard"
     shows: stand-in
@@ -23,7 +23,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md, workload-ends-during-command.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve, supervise]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Lost, DiscardLost]

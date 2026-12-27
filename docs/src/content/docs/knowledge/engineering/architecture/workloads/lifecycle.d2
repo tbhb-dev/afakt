@@ -7,7 +7,7 @@ provisioning -> created: create
 provisioning -> idle: start or resume
 provisioning -> busy: launch
 provisioning -> terminating: delete or failure
-created -> idle: start
+created -> idle: start, by itself after create
 created -> busy: launch
 idle -> exited: stop or exit
 busy -> exited: launch ends

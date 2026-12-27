@@ -45,3 +45,11 @@ common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
 # That job writes `common --config=cover` here. A test that starts its own Bazel
 # reads ~/.bazelrc too, in a workspace without this config, but not this file.
 try-import /etc/afakt-ci.bazelrc
+# `bazelisk test --config=race TARGETS` runs the Go tests among the targets with
+# the race detector, as race.yml does on main. The detector needs cgo. A second
+# attempt would hide a race that shows only now and then.
+common:race --@rules_go//go/config:race
+common:race --@rules_go//go/config:pure=false
+test:race --build_tests_only
+test:race --test_lang_filters=go
+test:race --flaky_test_attempts=1

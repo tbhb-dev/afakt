@@ -128,7 +128,7 @@ func TestCheckRecordInEachFolder(t *testing.T) {
 
 		own := strings.Split(row.Page.Path, "/")[2]
 
-		for _, folder := range schema.RecordFolders() {
+		for folder := range schema.records {
 			row.Page.Path = "docs/src/" + folder + "/a.yaml"
 			keys := failedKeys(schema.Check(row.Page))
 

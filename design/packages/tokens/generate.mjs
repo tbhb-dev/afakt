@@ -36,7 +36,6 @@ function flatten(group, mode, prefix = '', values = {}) {
 }
 const property = name => '--afakt-' + name.replaceAll('.', '-')
 const reference = /^\{([\w.-]+)\}$/
-const styles = []
 const resolved = {}
 function block(mode) {
   const values = { ...flatten(base, mode), ...flatten({ palette: palette(mode), role }, mode), ...flatten(semantic, mode) }
@@ -67,14 +66,11 @@ function block(mode) {
         : kind === 'cross' ? line(angle) + ', ' + line(Number(angle) + 90) : line(angle)
     }
     if (typeof value === 'object') {
-      const { fontWeight, fontSize, lineHeight, fontFamily, letterSpacing } = value
+      const { fontWeight, fontSize, lineHeight, fontFamily } = value
       output = css(fontWeight) + ' ' + css(fontSize) + '/' + css(lineHeight) + ' ' + css(fontFamily)
-      if (mode === 'light') styles.push('.' + property(name).slice(2) + ' { font: var(' + property(name) + '); letter-spacing: ' + css(letterSpacing) + '; }')
     }
     if (name.startsWith('layout.breakpoint.') || name.startsWith('docs.breakpoint.')) {
-      const width = resolve(name)
-      if (mode === 'light') styles.push('@custom-media ' + property(name) + ' (min-width: ' + width + ');')
-      output = width
+      output = resolve(name)
     }
     lines.push('  ' + property(name) + ': ' + output + ';')
   }
@@ -86,4 +82,4 @@ fs.writeFileSync('values.json', JSON.stringify(resolved, null, 2) + '\n')
 fs.writeFileSync('values.mjs', 'export const { light, dark } = ' + JSON.stringify(resolved, null, 2) + '\n')
 fs.writeFileSync('tokens.css', ':root, [data-mode="light"]' + light +
   '@media (prefers-color-scheme: dark) {\n:root:not([data-mode="light"])' + dark +
-  '}\n[data-mode="dark"]' + dark + styles.join('\n') + '\n')
+  '}\n[data-mode="dark"]' + dark)

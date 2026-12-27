@@ -19,10 +19,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestCreateReportsFilesLeft"
+  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateReportsFilesLeft"
     shows: stand-in
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/bootstrap/localworkload/local.go
     names: [prepare, provider, create]
   - file: internal/adapter/outbound/vmprovider/provider.go
     names: [Launch, start, spawn]
@@ -53,7 +53,7 @@ A file is in place of a folder, afakt lacks write permission on a folder, or the
 
 ## Prevention
 
-afakt checks the control socket path and makes its folders private before preparing disks.
+afakt checks the length of the control socket path before preparing disks. On Linux, a fresh home without `XDG_RUNTIME_DIR` can use the state folder for control sockets. The supervisor creates missing parents with mode `0700` before binding.
 
 ## Detection
 
@@ -67,7 +67,7 @@ It aborts the launch and removes the new workload's folder. It never removes a f
 
 ### What to do
 
-Check the selected local folders, their permissions, and available space. Check also the folder `afakt` in the one that `getconf DARWIN_USER_TEMP_DIR` prints. It has to belong to you and have mode `0700`. Correct the cause and try again. Use `list --local` to check whether a partial workload remains.
+Check the selected local folders, their permissions, and available space. Check the control socket folder too. On macOS, look for `afakt` under the folder that `getconf DARWIN_USER_TEMP_DIR` prints. On Linux, look in `$XDG_RUNTIME_DIR/afakt` or `$XDG_STATE_HOME/afakt/run` if there is no runtime directory. The socket directories must belong to you and have mode `0700`. Correct the cause and try again. Use `list --local` to check whether a partial workload remains.
 
 ### Not built yet
 

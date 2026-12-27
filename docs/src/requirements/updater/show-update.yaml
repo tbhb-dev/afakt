@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvtj0f2zsr49d2twwv7eh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person checks for an update
+  system: updater
+  shall: show the installed versions and the newest one, and change none of the programs
+x-afakt-reason: A person can then choose the time of an update, and a script can tell whether there is one.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  update-there:
+    method: test
+    level: part
+    shows: With an older version installed, `afaktup check` shows both versions and ends with status 100. With `--json`, it shows the same versions as JSON. The installed version is the same as before.
+  up-to-date:
+    method: test
+    level: part
+    shows: With the newest version installed, `afaktup check` ends with status 0.
+  nothing-installed:
+    method: test
+    level: part
+    shows: Without an installed version, `afaktup check` says so and shows the newest one.

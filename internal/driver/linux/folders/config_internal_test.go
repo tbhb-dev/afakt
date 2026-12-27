@@ -44,7 +44,7 @@ func TestHostConfigFiles(t *testing.T) {
 		}
 
 		folder := rapid.SampledFrom([]string{"", "relative", "/absolute"})
-		home, user := folder.Draw(trial, "HOME"), folder.Draw(trial, "XDG_CONFIG_HOME")
+		home, user := folder.Draw(trial, homeEnv), folder.Draw(trial, "XDG_CONFIG_HOME")
 
 		switch "/absolute" {
 		case user:
@@ -54,7 +54,7 @@ func TestHostConfigFiles(t *testing.T) {
 		}
 
 		env := map[string]string{
-			"HOME": home, "XDG_CONFIG_HOME": user, "XDG_CONFIG_DIRS": strings.Join(dirs, ":"),
+			homeEnv: home, "XDG_CONFIG_HOME": user, "XDG_CONFIG_DIRS": strings.Join(dirs, ":"),
 		}
 
 		got, err := Resolver{}.HostConfigFiles(func(name string) (string, bool) {

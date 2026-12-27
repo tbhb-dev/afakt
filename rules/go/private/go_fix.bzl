@@ -6,7 +6,7 @@
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
-load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module", "sdk_files")
+load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module_entries", "proxy_root", "scratch_tree", "sdk_files")
 load(":golangci_lint.bzl", "selected")
 
 # Internal: consumers load //:defs.bzl.
@@ -16,7 +16,7 @@ def _go_fix_test_impl(ctx):
     srcs = depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs]).to_list()
     if not srcs:
         fail("srcs reach no Go source of the main repository")
-    module = go_module(ctx, "checked")
+    tree = scratch_tree(ctx, [(f, rel) for _, f, rel in go_module_entries(ctx, "checked")])
 
     # The directories, relative to the module's, of the selected packages' files.
     prefix = ctx.file.go_mod.short_path[:-len("go.mod")]
@@ -27,8 +27,8 @@ def _go_fix_test_impl(ctx):
             for f in srcs
             if f.short_path.startswith(prefix) and selected(f, ctx.attr.packages)
         })
-    roots = [f for f in ctx.files.proxy if f.basename == "go_mod_proxy.root"]
-    proxy_rel = shell.quote(roots[0].short_path.rpartition("/")[0]) if roots else "''"
+    proxy = proxy_root(ctx)
+    proxy_rel = shell.quote(proxy.short_path.rpartition("/")[0]) if proxy else "''"
 
     sdk = ctx.toolchains[GO_TOOLCHAIN].sdk
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
@@ -37,9 +37,9 @@ def _go_fix_test_impl(ctx):
         output = script,
         substitutions = {
             "@@GO@@": sdk.go.short_path,
-            "@@MANIFEST@@": module.manifest.short_path,
             "@@PATTERNS@@": " ".join([shell.quote(p) for p in patterns]),
             "@@PROXY@@": proxy_rel,
+            "@@SOURCES@@": shell.quote(tree.path),
         },
         is_executable = True,
     )
@@ -47,9 +47,9 @@ def _go_fix_test_impl(ctx):
         runfiles = ctx.runfiles()
     else:
         runfiles = ctx.runfiles(
-            files = [module.manifest] + module.files + ctx.files.proxy,
+            files = ctx.files.proxy,
             transitive_files = sdk_files(ctx),
-        )
+        ).merge(tree.runfiles)
     executable, runfiles = shell_executable(ctx, script, runfiles)
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 

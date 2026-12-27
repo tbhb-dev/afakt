@@ -15,7 +15,7 @@ Trace a property in the <a href={tokenFile}>token definitions</a> from its use t
 2. **Roles.** A role assigns a scale to a purpose. The role `role.accent.3` selects `palette.cyan.3`.
 3. **Semantic and component tokens.** Use `color.highlight.bg` for a match or `button.primary.border` for the primary outline. A token can refer to another semantic token or to a role. It can also refer to a base value. Typography combines references into a font shorthand.
 
-Import `@afakt/tokens` to load the styles and read the named `tokens` export in TypeScript. For JavaScript without CSS imports, read `light` and `dark` from `@afakt/tokens/values` by path, such as `light['color.highlight.bg']`. Replace dots with hyphens and add the prefix `--afakt-` in CSS. Use `var(--afakt-color-highlight-bg)` as the CSS form of that path. The browser follows its preferred color scheme until a container sets `data-mode="light"` or `data-mode="dark"`.
+Import `@afakt/tokens` to load the styles and read the values of each mode from `light` and `dark` by path, such as `light['color.highlight.bg']`. For JavaScript without CSS imports, import the same two objects from `@afakt/tokens/values`. Replace dots with hyphens and add the prefix `--afakt-` in CSS. Use `var(--afakt-color-highlight-bg)` as the CSS form of that path. The browser follows its preferred color scheme until a container sets `data-mode="light"` or `data-mode="dark"`.
 
 ## Behavior rules
 

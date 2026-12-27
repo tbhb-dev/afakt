@@ -26,12 +26,12 @@ func TestQuery(t *testing.T) {
 	write(t, root, bad, "invalid")
 
 	dir := filepath.Join(root, "docs")
-
-	got, err := kb.Query(t.Context(), dir, "..", []string{"type:Fruit", "tag:green"})
+	got, err := kb.New().Query(t.Context(), dir, "..", []string{"type:Fruit", "tag:green"})
 	want := kbquery.Answer{
-		Results: []kbquery.Result{
-			{ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: ""},
-		},
+		Results: []kbquery.Result{{
+			ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear",
+			Description: "",
+		}},
 		Read: 2, Unreadable: []string{bad}, Unmatched: nil,
 	}
 
@@ -59,7 +59,7 @@ func TestQuery(t *testing.T) {
 		{"..", "folder:" + filepath.Join(root, bad), true},
 		{"..", "made-of:src", true},
 	} {
-		_, err = kb.Query(t.Context(), dir, row.tree, strings.Fields(row.filter))
+		_, err = kb.New().Query(t.Context(), dir, row.tree, strings.Fields(row.filter))
 		if _, usage := errors.AsType[*kbquery.UsageError](err); err == nil || usage != row.usage {
 			t.Errorf("%s in %s: got %v", row.filter, row.tree, err)
 		}
@@ -67,7 +67,7 @@ func TestQuery(t *testing.T) {
 
 	// Paths start at the current folder.
 	for _, folder := range []string{"src", filepath.Join(root, "docs"), ".."} {
-		got, err = kb.Query(t.Context(), dir, "..", []string{"folder:" + folder})
+		got, err = kb.New().Query(t.Context(), dir, "..", []string{"folder:" + folder})
 		if err != nil || len(got.Results) != 2 {
 			t.Errorf("folder %s: got %+v, %v", folder, got, err)
 		}
@@ -76,7 +76,7 @@ func TestQuery(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err = kb.Query(cancelled, dir, "..", nil)
+	_, err = kb.New().Query(cancelled, dir, "..", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled query: got %v", err)
 	}
@@ -91,7 +91,7 @@ func TestQueryWithoutResults(t *testing.T) {
 	write(t, root, record, "type: Fruit\n")
 
 	for _, filter := range []string{"made-of:" + record, "folder:docs/cue"} {
-		got, err := kb.Query(t.Context(), root, root, []string{filter})
+		got, err := kb.New().Query(t.Context(), root, root, []string{filter})
 		if err != nil || !slices.Equal(got.Unmatched, []string{filter}) {
 			t.Errorf("%s: got %+v, %v", filter, got, err)
 		}
@@ -110,7 +110,7 @@ func TestQueryTexts(t *testing.T) {
 	checkTitle := func(want string) {
 		t.Helper()
 
-		answer, err := kb.Query(t.Context(), root, root, nil)
+		answer, err := kb.New().Query(t.Context(), root, root, nil)
 		if err != nil || len(answer.Results) != 1 || answer.Results[0].Title != want {
 			t.Errorf("got %+v, %v; want title %q", answer, err, want)
 		}
@@ -123,7 +123,7 @@ func TestQueryTexts(t *testing.T) {
 
 	write(t, root, texts, `{"Fruit": `)
 
-	_, err := kb.Query(t.Context(), root, root, nil)
+	_, err := kb.New().Query(t.Context(), root, root, nil)
 	if err == nil || !strings.Contains(err.Error(), texts) {
 		t.Errorf("invalid JSON: got %v", err)
 	}

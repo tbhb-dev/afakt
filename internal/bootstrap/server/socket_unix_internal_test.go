@@ -16,8 +16,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -141,7 +143,7 @@ func TestServerStatus(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
 		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil)))
+			new(secrets.Creator), nil, new(httpapi.Requests), newOwnFiles(nil), nil, nil))
 
 		return
 	}
@@ -189,15 +191,26 @@ func TestStatusCount(t *testing.T) {
 
 	wantStatus(t, socket, os.Getpid(), 0)
 
+	finish := halfWebhook(t, tcp)
+	wantStatus(t, socket, os.Getpid(), 1)
+	finish()
+	wantStatus(t, socket, os.Getpid(), 0)
+}
+
+// halfWebhook returns once the server works on a webhook that has sent half its
+// body. The function that it returns sends the rest, expects the answer, and returns
+// what reads the connection. All of that has five seconds, as on the server.
+func halfWebhook(t *testing.T, tcp string) func() *bufio.Reader {
+	t.Helper()
+
 	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", tcp)
 	if err != nil {
 		t.Fatal(err)
 
-		return
+		return nil
 	}
 
-	defer func() { _ = conn.Close() }()
-
+	t.Cleanup(func() { _ = conn.Close() })
 	requireOK(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 	answers := bufio.NewReader(conn)
@@ -222,7 +235,42 @@ func TestStatusCount(t *testing.T) {
 
 	_, err = io.WriteString(conn, "{}")
 	requireOK(t, err)
+
+	return func() *bufio.Reader {
+		expect("{}", http.StatusUnauthorized)
+
+		return answers
+	}
+}
+
+//nolint:paralleltest // The signal reaches the server of each test in this process.
+func TestSIGHUPWaitsForRequest(t *testing.T) {
+	// This also keeps a signal after the server's end from ending the test.
+	hangups := make(chan os.Signal, 1)
+	signal.Notify(hangups, syscall.SIGHUP)
+	t.Cleanup(func() { signal.Stop(hangups) })
+
+	socket := filepath.Join(socketFolder(t), "server.sock")
+	addresses := make(chan string, 2)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	tcp := serveSecrets(t, log, addresses, socket, nil, nil) // Its cleanup checks the end.
+	finish := halfWebhook(t, tcp)
+
+	for range 2 {
+		requireOK(t, syscall.Kill(os.Getpid(), syscall.SIGHUP))
+		<-hangups
+	}
+
+	status, body := caller(t, "tcp", tcp)("GET /api/v1/health", "")
+	if status != http.StatusOK {
+		t.Errorf("another request after SIGHUP: %d %s", status, body)
+	}
+
 	wantStatus(t, socket, os.Getpid(), 1)
-	expect("{}", http.StatusUnauthorized)
-	wantStatus(t, socket, os.Getpid(), 0)
+
+	// A server that goes on keeps the connection for longer than the reader waits.
+	_, err := finish().ReadByte()
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("the server goes on without a request: %v", err)
+	}
 }

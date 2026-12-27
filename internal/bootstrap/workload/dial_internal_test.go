@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +19,12 @@ import (
 	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // Run a failed case again with the seed from its output:
@@ -47,6 +53,10 @@ func names() *rapid.Generator[string] {
 	return rapid.OneOf(
 		rapid.Just(llmproxy.Name),
 		rapid.SampledFrom([]string{
+			llmproxy.AgyTokenHost, "oauth2.googleapis.com.",
+			"OAUTH2.GOOGLEAPIS.COM", "OAUTH2.GOOGLEAPIS.COM.",
+		}),
+		rapid.SampledFrom([]string{
 			"", "llm.afakt.internal.", "LLM.AFAKT.INTERNAL", ".llm.afakt.internal",
 			"llm.afakt.internal:443", "llm.afakt.internal\x00", " llm.afakt.internal",
 			"llm.afakt.internal.evil.example", "afakt.internal", "api.afakt.internal",
@@ -69,37 +79,104 @@ func names() *rapid.Generator[string] {
 func TestDialTargets(t *testing.T) {
 	t.Parallel()
 
+	rapid.Check(t, checkDialTarget)
+}
+
+func checkDialTarget(run *rapid.T) {
+	name := names().Draw(run, "name")
+	port := rapid.OneOf(rapid.Just(uint16(443)), rapid.Uint16()).Draw(run, "port")
+	agy, busy := rapid.Bool().Draw(run, "agy"), rapid.Bool().Draw(run, "busy")
+	model, outside, reason := wantDialTarget(name, port, agy, busy)
+
+	reached, delegated := false, false
+
+	dialer, logs := recorded(func(string, uint16) error {
+		reached = true
+
+		return reason
+	})
+
+	if agy {
+		dialer.localTokenHosts = []string{llmproxy.AgyTokenHost}
+	}
+
+	dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
+		delegated = true
+
+		return nil, net.ErrClosed
+	}
+
+	conn, err := dialer.Dial(run.Context(), name, port)
+	if reached != model || delegated != outside ||
+		(conn == nil) != (reason != nil) || (err == nil) != (reason == nil) {
+		run.Fatalf("got %v, %v, proxy=%t, outside=%t", conn, err, reached, delegated)
+	}
+
+	// The same text each time, so the caller learns nothing from it.
+	if reason != nil && (err.Error() != errRefused.Error() ||
+		!strings.Contains(logs.String(), reason.Error())) {
+		run.Fatalf("got %v and the log %s, want %v", err, logs, reason)
+	}
+}
+
+func wantDialTarget(name string, port uint16, agy, busy bool) (bool, bool, error) {
+	model := (name == llmproxy.Name || agy && name == llmproxy.AgyTokenHost) && port == 443
+	reserved := agy && strings.EqualFold(strings.TrimSuffix(name, "."), llmproxy.AgyTokenHost)
+
+	switch {
+	case model && busy:
+		return true, false, llmproxy.ErrBusy
+	case model:
+		return true, false, nil
+	case reserved:
+		return false, false, llmproxy.ErrTarget
+	default:
+		return false, true, net.ErrClosed
+	}
+}
+
+func TestLocalEgress(t *testing.T) {
+	t.Parallel()
+
 	rapid.Check(t, func(run *rapid.T) {
-		name := names().Draw(run, "name")
-		port := rapid.OneOf(rapid.Just(uint16(443)), rapid.Uint16()).Draw(run, "port")
-		busy, reached := rapid.Bool().Draw(run, "busy"), false
-		model := name == "llm.afakt.internal" && port == 443
+		var config supervisor.Config
 
-		var answer, reason error // the proxy's, and the one in the log
+		ConnectPublic(&config)
 
-		if busy {
-			answer, reason = llmproxy.ErrBusy, llmproxy.ErrBusy
+		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
+		conn, err := config.Dial(t.Context(), denied, 443)
+
+		if conn != nil || !errors.Is(err, network.ErrDenied) {
+			run.Fatalf("%s: got %v, %v", denied, conn, err)
 		}
 
-		if !model {
-			reason = llmproxy.ErrTarget
-		}
+		const public = "public.example"
 
-		dialer, logs := recorded(func(string, uint16) error {
-			reached = true
+		peer := new(net.TCPConn)
+		port := rapid.Uint16Range(1, 65535).Draw(run, "port")
+		dial := publicDial(func(_ context.Context, name string, got uint16) (egress.Conn, error) {
+			if name == public && got == port {
+				return peer, nil
+			}
 
-			return answer
+			return (*net.TCPConn)(nil), net.ErrClosed
 		})
+		refusal := net.ErrClosed
 
-		conn, err := dialer.Dial(t.Context(), name, port)
-		if reached != model || (conn == nil) != (reason != nil) || (err == nil) != (reason == nil) {
-			run.Fatalf("got %v, %v, and reached the proxy: %t", conn, err, reached)
+		if rapid.Bool().Draw(run, "profile") {
+			model, _ := recorded(func(string, uint16) error { return nil })
+			model.outside = dial
+			dial, refusal = model.Dial, errRefused
 		}
 
-		// The same text each time, so the caller learns nothing from it.
-		if reason != nil && (err.Error() != errRefused.Error() ||
-			!strings.Contains(logs.String(), reason.Error())) {
-			run.Fatalf("got %v and the log %s, want %v", err, logs, reason)
+		wantConn := map[string]guestconn.Conn{public: peer}
+		wantErr := map[string]error{"missing.example": refusal}
+
+		for _, name := range rapid.Permutation([]string{public, "missing.example"}).Draw(run, "dial order") {
+			conn, err := dial(t.Context(), name, port)
+			if conn != wantConn[name] || !errors.Is(err, wantErr[name]) {
+				run.Fatalf("dial %s: %v, %v", name, conn, err)
+			}
 		}
 	})
 }
@@ -176,6 +253,9 @@ func play(ctx context.Context, plan []burst) string {
 	)
 
 	dialer, logs := recorded(func(string, uint16) error { return nil })
+	dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
+		return nil, net.ErrClosed
+	}
 
 	for _, next := range plan {
 		time.Sleep(next.Wait)
@@ -217,6 +297,9 @@ func TestDialPlaces(t *testing.T) {
 		go proxy.Run(t.Context())
 
 		dialer := newModelDialer(log, proxy)
+		dialer.outside = func(context.Context, string, uint16) (guestconn.Conn, error) {
+			return nil, net.ErrClosed
+		}
 
 		for range 1000 {
 			go func() { _, _ = dialer.Dial(t.Context(), "other.example", 443) }()
@@ -247,23 +330,44 @@ func TestDialPlaces(t *testing.T) {
 func TestAllowModel(t *testing.T) {
 	t.Parallel()
 
-	var params guestv1.ContainerCreateParams
+	const (
+		wantClaude = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
+			"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
+		wantCodex = "CODEX_CA_CERTIFICATE=/.afakt/ca/afakt.pem"
+		wantAgy   = "CLOUD_CODE_URL=https://llm.afakt.internal " +
+			"USER_INFO_OVERRIDE_URL=https://llm.afakt.internal/oauth2/v2/userinfo " +
+			"AGY_CA_CERT=/.afakt/ca/afakt.pem"
+	)
 
-	allowModel(&params, []byte("certificate"))
-
-	const want = "ANTHROPIC_BASE_URL=https://llm.afakt.internal " +
-		"CLAUDE_CODE_OAUTH_TOKEN=placeholder NODE_EXTRA_CA_CERTS=/.afakt/ca/afakt.pem"
-
-	if strings.Join(*params.Env, " ") != want || *params.CaCertificate != "certificate" ||
-		!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
-		t.Errorf("got %q, %q and %q", *params.Env, *params.CaCertificate, *params.Names)
+	// The API providers have no program in a workload, so they get no variables.
+	wants := map[llmprofile.Provider]string{
+		llmprofile.ClaudeCode:   wantClaude,
+		llmprofile.Codex:        wantCodex,
+		llmprofile.Agy:          wantAgy,
+		llmprofile.AnthropicAPI: "",
+		llmprofile.GeminiAPI:    "",
+		llmprofile.OpenAIAPI:    "",
 	}
 
-	params.Env = &[]string{"A=b"}
+	for _, provider := range llmprofile.Providers() {
+		want := strings.Fields(wants[provider])
 
-	allowModel(&params, nil)
+		var params guestv1.ContainerCreateParams
 
-	if strings.Join(*params.Env, " ") != want+" A=b" {
-		t.Errorf("got %q", *params.Env)
+		allowModel(&params, provider, []byte("certificate"))
+
+		if !slices.Equal(*params.Env, want) || *params.CaCertificate != "certificate" ||
+			!slices.Equal(*params.Names, []string{"llm.afakt.internal"}) {
+			t.Errorf("%s: got %q, %q and %q",
+				provider, *params.Env, *params.CaCertificate, *params.Names)
+		}
+
+		params.Env = &[]string{"A=b"}
+
+		allowModel(&params, provider, nil)
+
+		if !slices.Equal(*params.Env, append(want, "A=b")) {
+			t.Errorf("%s: got %q", provider, *params.Env)
+		}
 	}
 }

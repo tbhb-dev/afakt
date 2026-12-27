@@ -26,6 +26,7 @@ package boottest_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -50,9 +51,12 @@ import (
 const (
 	bootLimit = time.Minute
 
-	memory      = 2 << 30
-	scratchSize = 2 << 30
-	guestPort   = 29173 // The port that the published guest dials.
+	memory       = 2 << 30
+	scratchSize  = 2 << 30
+	guestPort    = 29173 // The port that the published guest dials.
+	sectorSize   = 512
+	footerSizeAt = 48
+	footerCookie = "conectix"
 )
 
 // discard deletes the initrd after the test's VM has ended. It also makes the
@@ -91,6 +95,72 @@ func imageDisk(t *testing.T, inputs, dir string) (imagedisk.Image, string) {
 	return image, disk
 }
 
+// sparseDisk clones an empty file so that Windows marks the copy sparse before
+// enlarging it.
+func sparseDisk(t *testing.T, dir, name string) string {
+	t.Helper()
+
+	empty := filepath.Join(dir, name+".empty")
+	disk := filepath.Join(dir, name+".vhd")
+
+	err := os.WriteFile(empty, nil, 0o600)
+	if err == nil {
+		err = cow.Clone(t.Context(), empty, disk)
+	}
+
+	if err == nil {
+		err = os.Truncate(disk, scratchSize)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_ = os.Remove(empty)
+
+	return disk
+}
+
+// rawSize returns the byte size of the disk at path without its VHD footer.
+func rawSize(t *testing.T, path string) int64 {
+	t.Helper()
+
+	file, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		panic(fmt.Sprint("open a disk: ", err))
+	}
+	defer func() { _ = file.Close() }()
+
+	info, err := file.Stat()
+	if err != nil || info == nil {
+		// A panic, because nilaway doesn't know that t.Fatal ends the test.
+		panic(fmt.Sprint("measure a disk: ", err))
+	}
+
+	size := info.Size()
+	if size >= sectorSize {
+		last := make([]byte, sectorSize)
+
+		_, err = file.ReadAt(last, size-sectorSize)
+		if err != nil {
+			panic(fmt.Sprint("read a disk's end: ", err))
+		}
+
+		var capacity int64
+
+		_, err = binary.Decode(last[footerSizeAt:], binary.BigEndian, &capacity)
+		if err != nil {
+			panic(fmt.Sprint("read a disk's capacity: ", err))
+		}
+
+		if string(last[:len(footerCookie)]) == footerCookie && capacity == size-sectorSize {
+			return size - sectorSize
+		}
+	}
+
+	return size
+}
+
 // addFooters turns the raw disks into those that the driver takes, and returns the
 // kernel's arguments, with the size of each disk.
 func addFooters(t *testing.T, disks []workload.Disk) string {
@@ -101,15 +171,9 @@ func addFooters(t *testing.T, disks []workload.Disk) string {
 	args.WriteString("panic=1")
 
 	for _, disk := range disks {
-		info, err := os.Stat(disk.Path)
-		if err != nil || info == nil {
-			// A panic, because nilaway doesn't know that t.Fatal ends the test.
-			panic(fmt.Sprint("measure a disk: ", err))
-		}
+		fmt.Fprintf(&args, " afakt.%s=%d", disk.Name, rawSize(t, disk.Path))
 
-		fmt.Fprintf(&args, " afakt.%s=%d", disk.Name, info.Size())
-
-		err = hcs.AddFooter(disk.Path)
+		err := hcs.AddFooter(disk.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,14 +187,25 @@ func addFooters(t *testing.T, disks []workload.Disk) string {
 func machine(t *testing.T) (workload.Machine, supervisor.Config) {
 	t.Helper()
 
+	return machineWith(t, "", false)
+}
+
+// machineWith builds a VM spec. When work is set, it attaches that disk first,
+// makes a sparse scratch disk with afakt.scratch.blank=1, and appends
+// supervisor.FirstBoot when firstBoot is true.
+func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, supervisor.Config) {
+	t.Helper()
+
 	inputs := os.Getenv("AFAKT_VM_BASE")
 	if inputs == "" {
 		t.Fatal("set AFAKT_VM_BASE")
 	}
 
 	dir := t.TempDir()
-	files := map[string]string{
-		"kernel": "kernel", "base": "base.vhd", "workspace.ext4": "work.vhd",
+	files := map[string]string{"kernel": "kernel", "base": "base.vhd"}
+
+	if work == "" {
+		files["workspace.ext4"] = "work.vhd"
 	}
 
 	for source, name := range files {
@@ -144,20 +219,43 @@ func machine(t *testing.T) (workload.Machine, supervisor.Config) {
 	scratch, initrd := filepath.Join(dir, "scratch.vhd"), filepath.Join(dir, "initrd")
 
 	host, credentials, err := guestconn.New()
+	if work == "" {
+		err = errors.Join(err, os.WriteFile(scratch, nil, 0o600), os.Truncate(scratch, scratchSize))
+	} else {
+		scratch = sparseDisk(t, dir, "scratch")
+	}
 
-	err = errors.Join(err, os.WriteFile(scratch, nil, 0o600), os.Truncate(scratch, scratchSize),
-		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), initrd))
+	err = errors.Join(err, credentials.WriteInitrd(filepath.Join(inputs, "initrd"), initrd))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { discard(t, initrd, image.Disk) })
 
-	disks := []workload.Disk{
-		{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
-		{Name: "scratch", Path: scratch, ReadOnly: false},
-		{Name: "work", Path: filepath.Join(dir, "work.vhd"), ReadOnly: false},
-		{Name: "image", Path: disk, ReadOnly: true},
+	var disks []workload.Disk
+	if work == "" {
+		disks = []workload.Disk{
+			{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
+			{Name: "scratch", Path: scratch, ReadOnly: false},
+			{Name: "work", Path: filepath.Join(dir, "work.vhd"), ReadOnly: false},
+			{Name: "image", Path: disk, ReadOnly: true},
+		}
+	} else {
+		disks = []workload.Disk{
+			{Name: "work", Path: work, ReadOnly: false},
+			{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
+			{Name: "scratch", Path: scratch, ReadOnly: false},
+			{Name: "image", Path: disk, ReadOnly: true},
+		}
+	}
+
+	commandLine := addFooters(t, disks)
+	if work != "" {
+		commandLine += " afakt.scratch.blank=1"
+	}
+
+	if firstBoot {
+		commandLine += supervisor.FirstBoot
 	}
 
 	//nolint:exhaustruct_v5 // The rest is for a main process and for tunnels.
@@ -172,7 +270,7 @@ func machine(t *testing.T) (workload.Machine, supervisor.Config) {
 
 	return workload.Machine{
 		Kernel: filepath.Join(dir, "kernel"), Initrd: initrd,
-		CommandLine: addFooters(t, disks), VCPUs: 2, MemoryBytes: memory,
+		CommandLine: commandLine, VCPUs: 2, MemoryBytes: memory,
 		GuestPort: guestPort, Disks: disks,
 	}, config
 }
@@ -220,13 +318,15 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 	return running, read
 }
 
-// boot starts a VM, signs its guest in, and has it make the container.
+// boot starts spec, signs its guest in, and checks that the console shows
+// the kernel's first line.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
-func boot(t *testing.T) (port.VM, *supervisor.Guest) {
+func boot(
+	t *testing.T, spec workload.Machine, config supervisor.Config,
+) (port.VM, *supervisor.Guest) {
 	t.Helper()
 
-	spec, config := machine(t)
 	began := time.Now()
 	running, console := start(t, spec)
 
@@ -319,7 +419,8 @@ func ends(t *testing.T, running port.VM, want workload.VMExit) {
 
 //nolint:paralleltest // It logs times, so it runs alone.
 func TestBootAndShutdown(t *testing.T) {
-	running, guest := boot(t)
+	spec, config := machine(t)
+	running, guest := boot(t, spec, config)
 
 	got := run(t, guest, "cat; pwd; id -u; echo err >&2; exit 7", "abc\n")
 	if want := `"abc\n/workspace\n1000\n" "err\n" 7`; got != want {
@@ -356,7 +457,8 @@ func TestWrongCertificate(t *testing.T) {
 
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestDestroy(t *testing.T) {
-	running, _ := boot(t)
+	spec, config := machine(t)
+	running, _ := boot(t, spec, config)
 	began := time.Now()
 
 	destroy(t, running)
@@ -382,4 +484,39 @@ func TestFailedVM(t *testing.T) {
 	if !strings.Contains(console(), "Kernel panic") {
 		t.Errorf("the console lacks the panic: %q", console())
 	}
+}
+
+// TestFirstBoot formats a blank sparse workspace attached first, writes a file,
+// saves, then boots the same workspace again without FirstBoot and reads it.
+func TestFirstBoot(t *testing.T) {
+	t.Parallel()
+
+	work := sparseDisk(t, t.TempDir(), "work")
+
+	bootWorkspace(t, work, true, "echo saved >/workspace/file", `"" "" 0`)
+	bootWorkspace(t, work, false, "cat /workspace/file", `"saved\n" "" 0`)
+}
+
+func bootWorkspace(t *testing.T, work string, firstBoot bool, script, want string) {
+	t.Helper()
+
+	spec, config := machineWith(t, work, firstBoot)
+	wantWork := fmt.Sprintf(" afakt.work=%d ", scratchSize)
+
+	if !strings.Contains(spec.CommandLine, wantWork) {
+		t.Fatalf("command line %q lacks %q", spec.CommandLine, wantWork)
+	}
+
+	running, guest := boot(t, spec, config)
+	if got := run(t, guest, script, ""); got != want {
+		t.Fatalf("%q: got %s, want %s", script, got, want)
+	}
+
+	err := guest.Save(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ends(t, running, workload.VMExit{Status: 0, Reason: workload.VMStopped})
+	destroy(t, running)
 }

@@ -23,7 +23,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -33,7 +34,7 @@ func TestEarlyRefusals(t *testing.T) {
 	handle, plan, provider := new(guest), new(boot), new(Provider)
 
 	// Nothing can be made under a device.
-	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
+	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/afakt/a/control"
 	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()
@@ -75,7 +76,7 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := files.TryLock(lock, files.Exclusive)
+	held, err := host.New().TryLock(lock, files.Exclusive)
 	if err != nil || held == nil {
 		t.Fatal(err)
 
@@ -112,7 +113,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 
 	for name, use := range map[string]func(Provider, *guest){
 		"reap": func(_ Provider, handle *guest) {
-			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
+			lock, _ := host.New().TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
 
 			<-handle.done
@@ -180,7 +181,7 @@ func checkReleased(t *testing.T, path string, use func()) {
 		use()
 		calls.Add(1)
 
-		lock, err := files.TryLock(path, files.Exclusive)
+		lock, err := host.New().TryLock(path, files.Exclusive)
 		if err != nil || lock == nil {
 			t.Fatalf("the lock isn't free after %d copies: %v", seen, err)
 

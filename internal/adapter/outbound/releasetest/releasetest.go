@@ -8,9 +8,11 @@ package releasetest
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/ed25519"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +27,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // Site is where releases come from. The registry's transport also reaches the list.
@@ -33,6 +36,12 @@ type Site struct {
 
 	List string // The address of the signed list.
 	Root []byte // The list's first root file.
+	// Authority is the certificate of both servers, for another process.
+	Authority []byte
+	// Age is how long ago Publish signs the list.
+	Age time.Duration
+	// Version overrides the generated release version when set.
+	Version string
 
 	folder string
 	key    ed25519.PrivateKey
@@ -58,9 +67,14 @@ func New(tb testing.TB) *Site {
 	server := httptest.NewTLSServer(http.FileServer(http.Dir(folder)))
 	tb.Cleanup(server.Close)
 
+	var certificate pem.Block
+
+	certificate.Type, certificate.Bytes = "CERTIFICATE", server.Certificate().Raw
+
 	return &Site{
 		Registry: vmimagetest.New(tb), List: server.URL, Root: root,
-		folder: folder, key: key, last: 0,
+		Authority: pem.EncodeToMemory(&certificate),
+		folder:    folder, key: key, last: 0, Age: 0, Version: "",
 	}
 }
 
@@ -68,13 +82,15 @@ func New(tb testing.TB) *Site {
 func (s *Site) Next() string { return fmt.Sprintf("v0.1.0-dev.%d+%07x", s.last+1, s.last+1) }
 
 // Publish lists the next release for every system, with files in its bundle by
-// name. [Verify] accepts it unless forged.
-func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) releaselist.Release {
+// name. [Verifier] accepts it unless forged.
+func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) release.Release {
 	tb.Helper()
 
-	release := releaselist.Release{
-		Version: s.Next(), Sequence: s.last + 1, Commit: fmt.Sprintf("%040x", s.last+1),
-		Identity: "x", Platforms: map[string]releaselist.Platform{},
+	listed := release.Release{
+		Version:  cmp.Or(s.Version, s.Next()),
+		Sequence: s.last + 1,
+		Commit:   fmt.Sprintf("%040x", s.last+1),
+		Identity: "x", Platforms: map[string]release.Platform{},
 	}
 	s.last++
 
@@ -86,29 +102,32 @@ func (s *Site) Publish(tb testing.TB, files map[string]string, forged bool) rele
 		bundle.Annotations = map[string]string{ocispec.AnnotationTitle: title}
 		proof.Annotations = map[string]string{ocispec.AnnotationTitle: title + ".sigstore.json"}
 		manifest := s.Manifest(tb, proof, bundle, proof)
-		release.Platforms[platform] = releaselist.Platform{
+		listed.Platforms[platform] = release.Platform{
 			Address: s.Host() + "/test/bundle@" + manifest.Digest.String(),
 			Digest:  bundle.Digest.String(), Size: bundle.Size,
 		}
 	}
 
-	_, left, err := releaselist.Publish(s.folder, s.Root, s.key, release, time.Now())
+	_, left, err := releaselist.Publish(s.folder, s.Root, s.key, listed, time.Now().Add(-s.Age))
 
 	err = errors.Join(append(left, err)...)
 	if err != nil {
 		tb.Fatal(err)
 	}
 
-	return release
+	return listed
 }
 
 var errForged = errors.New("wrong signature")
 
-// Verify takes the place of the check of a Sigstore signature.
-func Verify(
-	_ context.Context, release releaselist.Release, platform string, signature []byte, _ string,
+// Verifier takes the place of the check of a Sigstore signature.
+type Verifier struct{}
+
+// Verify accepts the proof that [Site.Publish] made for the listed digest.
+func (Verifier) Verify(
+	_ context.Context, listed release.Release, platform string, signature []byte,
 ) error {
-	if string(signature) != release.Platforms[platform].Digest+" false" {
+	if string(signature) != listed.Platforms[platform].Digest+" false" {
 		return errForged
 	}
 
@@ -122,7 +141,8 @@ func pack(tb testing.TB, files map[string]string) []byte {
 
 	var archive bytes.Buffer
 
-	zipped := gzip.NewWriter(&archive)
+	// Fast, because a bundle can have a program, and the race detector slows this.
+	zipped, zipErr := gzip.NewWriterLevel(&archive, gzip.BestSpeed)
 	writer := tar.NewWriter(zipped)
 
 	for name, content := range files {
@@ -145,7 +165,7 @@ func pack(tb testing.TB, files map[string]string) []byte {
 		}
 	}
 
-	err := errors.Join(writer.Close(), zipped.Close())
+	err := errors.Join(zipErr, writer.Close(), zipped.Close())
 	if err != nil {
 		tb.Fatal(err)
 	}
