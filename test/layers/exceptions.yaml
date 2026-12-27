@@ -4,19 +4,9 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: These tests are about app/kb and its adapters, and move beside them.
-  files:
-    internal/bootstrap/kb/assemble_test.go: [is one file too many]
-    internal/bootstrap/kb/bench_test.go: [is one file too many]
-    internal/bootstrap/kb/changed_test.go: [is one file too many]
-    internal/bootstrap/kb/examples_test.go: [is one file too many]
-    internal/bootstrap/kb/load_test.go: [is one file too many]
-    internal/bootstrap/kb/query_test.go: [is one file too many]
-    internal/bootstrap/kb/schema_test.go: [is one file too many]
 - reason: Its use cases and adapters still have to move out.
   files:
     internal/bootstrap/localworkload/doc.go: [is one file too many]
-    internal/bootstrap/localworkload/exec_test.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
       has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
@@ -25,19 +15,15 @@
       has the method imagePull.pull, has the method repositoryTarget.Launch, is one file too many,
       uses crypto/rand.Text, uses golang.org/x/term.IsTerminal, uses internal/support/faults.ErrSilent,
       uses internal/support/faults.ModelSocketMissing, uses internal/support/faults.Wrap, uses io/fs.PathError,
-      uses net.Dialer, uses oras.land/oras-go/v2/errdef.ErrNotFound, uses os.ErrInvalid, uses os.ErrNotExist,
-      uses os.File, uses os.Geteuid, uses os.Interrupt, uses os.LookupEnv, uses os.MkdirTemp, uses os.ReadFile,
-      uses os.RemoveAll, uses os.Signal, uses os.Stderr, uses os/signal.Ignored, uses os/signal.Notify,
-      uses os/signal.NotifyContext, uses os/signal.Stop, uses syscall.ECONNREFUSED, uses syscall.ENOSPC,
-      uses syscall.Errno, uses syscall.SIGHUP, uses syscall.SIGTERM]
+      uses net.Dialer, uses oras.land/oras-go/v2/errdef.ErrNotFound, uses os.ErrNotExist, uses os.File,
+      uses os.Geteuid, uses os.LookupEnv, uses os.MkdirTemp, uses os.ReadFile, uses os.RemoveAll, uses os.Stderr,
+      uses syscall.ECONNREFUSED, uses syscall.ENOSPC, uses syscall.Errno]
     internal/bootstrap/localworkload/local_other.go: [
       has the method Workloads.Create, has the method Workloads.Delete, has the method Workloads.Exec,
       has the method Workloads.List, has the method Workloads.Run, has the method Workloads.RunMain,
       has the method Workloads.Shell, has the method Workloads.View, is one file too many, uses os.File]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/repository_test.go: [is one file too many]
-    internal/bootstrap/localworkload/shell_test.go: [is one file too many]
     internal/bootstrap/localworkload/space.go: [
       is one file too many, uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap]
     internal/bootstrap/localworkload/space_test.go: [is one file too many]
@@ -63,13 +49,11 @@
       uses internal/support/faults.ProviderUnreachable, uses internal/support/faults.Report,
       uses internal/support/faults.Reporter, uses internal/support/faults.Unresolved, uses net.Conn,
       uses net.Listener, uses net.SplitHostPort, uses net/http.HandlerFunc, uses net/http.Request,
-      uses net/http.ResponseWriter, uses os.Geteuid]
+      uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
       is one file too many, uses crypto/x509.CertPool, uses net.JoinHostPort, uses net/http.NewServeMux,
-      uses net/http.ServeMux, uses os.File, uses os.Geteuid, uses os.Signal,
-      uses os/signal.Ignored, uses os/signal.Notify, uses os/signal.NotifyContext, uses os/signal.Stop,
-      uses syscall.SIGHUP, uses syscall.SIGQUIT]
+      uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets.go: [
@@ -77,12 +61,6 @@
       is one file too many, uses os.ErrInvalid, uses os.ReadDir, uses os.UserHomeDir]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [imports internal/bootstrap/watchdog, is one file too many]
-    internal/bootstrap/server/socket_unix.go: [
-      is one file too many, uses io/fs.ErrNotExist, uses io/fs.FileInfo, uses io/fs.ModeSocket, uses net.Dialer,
-      uses net.ListenConfig, uses net.Listener, uses os.Chmod, uses os.Geteuid, uses os.Lstat, uses os.Remove,
-      uses os.SameFile, uses syscall.ECONNREFUSED, uses syscall.Errno, uses syscall.Stat_t]
-    internal/bootstrap/server/socket_unix_internal_test.go: [is one file too many]
-    internal/bootstrap/server/socket_windows.go: [is one file too many, uses net.ListenConfig, uses net.Listener]
     internal/bootstrap/server/store.go: [is one file too many, uses os.ErrInvalid, uses os.Lstat]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
 - reason: Temporal's worker still has to become an inbound adapter.
@@ -103,13 +81,10 @@
       has the method serverSocket.connect, has the method serverSocket.dial, has the method serverSocket.proxy,
       is one file too many, uses internal/support/faults.Report, uses internal/support/faults.Reporter,
       uses internal/support/faults.ServerHangs, uses internal/support/faults.Unresolved,
-      uses internal/support/process.CheckPeer, uses internal/support/process.PeerUID, uses net.Conn, uses net.Dialer,
+      uses net.Conn, uses net.Dialer,
       uses net.UnixAddr, uses os.ErrNotExist, uses os.Geteuid]
     internal/bootstrap/workload/models_internal_test.go: [is one file too many]
     internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
 - reason: The tests of the guest session borrow the supervisor's wiring.
   files:
     internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
-- reason: The command tree still builds its reader itself.
-  files:
-    internal/cmd/af/root/root.go: [imports internal/bootstrap/kb]

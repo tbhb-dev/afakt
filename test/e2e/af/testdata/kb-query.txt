@@ -48,6 +48,22 @@ af kb query --root ../../.. --plain folder:.
 stdout '^1 result\. '
 stdout '^  docs/src/needs/need\.yaml$'
 cd ../../..
+cd docs
+af kb query --root .. --plain folder:src
+stdout '^4 results\. Read 4 files\.$'
+af kb query --root .. --plain folder:$WORK/docs
+stdout '^4 results\. Read 4 files\.$'
+af kb query --root .. --plain folder:..
+stdout '^4 results\. Read 4 files\.$'
+cd ..
+[symlink] symlink linked -> .
+[symlink] af kb query --root linked --plain folder:$WORK/linked/docs
+[symlink] stdout '^4 results\. Read 4 files\.$'
+[symlink] rm linked
+
+# The folder of the schemas has no page or record.
+af kb query --root . --plain folder:docs/cue
+stdout '^No file has folder:docs/cue\.$'
 
 # The schemas declare a relation that no file uses.
 af kb query --root . --plain lasts-until:deep-1
@@ -97,6 +113,7 @@ stderr '"code":"usage","exit_code":1,"hint":"af kb query --help","message":"unkn
 stderr '^error: failure: query pages: load repository: '
 
 # The file with the pieces of the sentences has to be valid.
+cp docs/src/records/texts.json texts.json
 cp broken.json docs/src/records/texts.json
 ! af kb query --root . --plain
 ! stdout .
@@ -132,6 +149,20 @@ env BUILD_WORKING_DIRECTORY=$WORK/checkout/docs
 af kb query --plain
 stdout '^1 result\. Read 1 file\.$'
 
+# A record without a title gets its path as one, or its text.
+cp untitled.txt checkout/docs/src/needs/need.yaml
+af kb query --plain
+stdout '^docs/src/needs/need\.yaml\n  Need, '
+mkdir checkout/docs/src/records
+cp texts.json checkout/docs/src/records/texts.json
+af kb query --plain
+stdout '^The agent needs to get an answer\.\n  Need, '
+
+-- untitled.txt --
+type: Need
+x-afakt-need:
+  who: agent
+  needs-to: get an answer
 -- policy.txt --
 1 result. Read 4 files.
 House rules

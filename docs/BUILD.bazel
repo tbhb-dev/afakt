@@ -230,7 +230,6 @@ filegroup(
     ],
     visibility = [
         "//internal/adapter/outbound/kbcue:__pkg__",
-        "//internal/bootstrap/kb:__pkg__",
         "//internal/cmd/af/kb/generate-id:__pkg__",
     ],
 )
@@ -463,6 +462,7 @@ CONTROL_CODE = [
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
     "//internal/driver/macos/vz:repo_files",
+    "//internal/driver/sockets:repo_files",
     "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/adapter/supervisor:repo_files",
     "//internal/app/llmgateway:repo_files",

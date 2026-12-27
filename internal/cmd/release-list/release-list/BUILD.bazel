@@ -12,7 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/release-list/release-list",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/releaselist",
+        "//internal/bootstrap/releasesigner",
         "//internal/cmd/release-list/factory",
         "//internal/cmd/release-list/publish",
         "//internal/cmd/release-list/renew",
@@ -27,6 +27,6 @@ go_test(
     srcs = ["releaselist_test.go"],
     deps = [
         ":release-list",
-        "//internal/adapter/outbound/releaselist",
+        "//internal/bootstrap/releasesigner",
     ],
 )

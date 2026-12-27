@@ -16,8 +16,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/workload/models.go
     names: [connect]
-  - file: internal/bootstrap/server/models.go
-    names: [sameUser]
+  - file: internal/driver/sockets/sockets.go
+    names: [SameUser]
   - file: internal/adapter/inbound/supervisorlink/serve.go
     names: [Serve]
 x-afakt-requirements:
@@ -60,4 +60,4 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 
 ## Source files
 
-`connect` in [`models.go`](../../../../../../../../internal/bootstrap/workload/models.go) has the supervisor's checks. `sameUser` in the server's [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.
+`connect` in [`models.go`](../../../../../../../../internal/bootstrap/workload/models.go) has the supervisor's checks. `SameUser` in [`sockets.go`](../../../../../../../../internal/driver/sockets/sockets.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.

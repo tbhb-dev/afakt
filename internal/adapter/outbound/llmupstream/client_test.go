@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
@@ -92,32 +92,32 @@ func answer(reply string) play {
 	}
 }
 
-func scope() port.ModelScope {
-	return port.ModelScope{
+func scope() llm.ModelScope {
+	return llm.ModelScope{
 		WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "api.anthropic.com",
 	}
 }
 
-func model() port.ModelRequest {
-	return port.ModelRequest{
+func model() llm.ModelRequest {
+	return llm.ModelRequest{
 		Method: "POST", Target: "/v1/messages?beta=true", Body: nil,
-		Header: []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
+		Header: []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}},
 	}
 }
 
 // fetch sends one request and reads the whole answer.
 func fetch(
 	ctx context.Context, client *llmupstream.Client,
-	binding port.ModelScope, request port.ModelRequest,
-) (port.ModelResponse, string, error) {
-	response, err := client.Send(ctx, binding, request)
+	binding llm.ModelScope, request llm.ModelRequest,
+) (llm.ModelResponse, string, error) {
+	response, answer, err := client.Send(ctx, binding, request)
 	if err != nil {
 		return response, "", err //nolint:wrapcheck // The test reads it.
 	}
 
-	defer func() { _ = response.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	body, err := io.ReadAll(response.Body)
+	body, err := io.ReadAll(answer)
 
 	return response, string(body), err
 }
@@ -140,13 +140,13 @@ func TestBytesOnTheWire(t *testing.T) {
 	})
 
 	//nolint:exhaustruct_v5 // The header comes next.
-	request := port.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
+	request := llm.ModelRequest{Method: "PUT", Target: "//v1%2Fany?x=1", Body: []byte("body")}
 
 	lines := "x-ZULU: 1,host: llm.afakt.internal,Transfer-Encoding: chunked,Afakt-Any: p," +
 		"anthropic-beta: b,anthropic-beta: a"
 	for line := range strings.SplitSeq(lines, ",") {
 		name, value, _ := strings.Cut(line, ": ")
-		request.Header = append(request.Header, port.HeaderField{Name: name, Value: value})
+		request.Header = append(request.Header, llm.HeaderField{Name: name, Value: value})
 	}
 
 	_, _, err := fetch(t.Context(), client, scope(), request)
@@ -155,9 +155,9 @@ func TestBytesOnTheWire(t *testing.T) {
 	}
 
 	named := model().Header[0]
-	length := port.HeaderField{Name: "content-length", Value: "4"}
+	length := llm.HeaderField{Name: "content-length", Value: "4"}
 
-	for name, header := range map[string][]port.HeaderField{
+	for name, header := range map[string][]llm.HeaderField{
 		"a line break": {named, length, {Name: "x", Value: "1\r\nHost: elsewhere"}},
 		"no host":      {length},
 		"two hosts":    {named, length, named},
@@ -166,7 +166,7 @@ func TestBytesOnTheWire(t *testing.T) {
 	} {
 		request.Header = header
 
-		_, err = client.Send(t.Context(), scope(), request)
+		_, _, err = client.Send(t.Context(), scope(), request)
 		if err == nil {
 			t.Errorf("sent a request with %s", name)
 		}
@@ -223,23 +223,23 @@ func TestSlowPieces(t *testing.T) {
 		_, _ = io.WriteString(conn, "3\r\nyou\r\n0\r\n\r\n")
 	})
 
-	response, err := client.Send(t.Context(), scope(), model())
+	_, answer, err := client.Send(t.Context(), scope(), model())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	defer func() { _ = response.Body.Close() }()
+	defer func() { _ = answer.Close() }()
 
-	piece := make([]byte, 16)
+	piece := make([]byte, len("hi"))
 
-	n, err := response.Body.Read(piece)
-	if err != nil || string(piece[:n]) != "hi" {
-		t.Fatalf("first piece %q, error %v", piece[:n], err)
+	_, err = io.ReadFull(answer, piece)
+	if err != nil || string(piece) != "hi" {
+		t.Fatalf("first piece %q, error %v", piece, err)
 	}
 
 	close(next)
 
-	rest, err := io.ReadAll(response.Body)
+	rest, err := io.ReadAll(answer)
 	if err != nil || string(rest) != "you" {
 		t.Errorf("rest %q, error %v", rest, err)
 	}
@@ -338,7 +338,7 @@ func TestConnectionReuse(t *testing.T) {
 		agyAPI.Host, agyInfo.Host = "daily-cloudcode-pa.googleapis.com", "www.googleapis.com"
 
 		for _, test := range []struct {
-			scope port.ModelScope
+			scope llm.ModelScope
 			want  int32
 		}{
 			{first, 1},
@@ -384,7 +384,7 @@ func TestNoRetryAfterWrite(t *testing.T) {
 	// The peer closes after receiving bytes of this request. A second TLS
 	// write is needed so the failure happens during the write of the body.
 	request := model()
-	request.Header = append(request.Header, port.HeaderField{Name: "Content-Length", Value: "4"})
+	request.Header = append(request.Header, llm.HeaderField{Name: "Content-Length", Value: "4"})
 	request.Body = []byte("body")
 
 	_, _, err = fetch(t.Context(), client, scope(), request)

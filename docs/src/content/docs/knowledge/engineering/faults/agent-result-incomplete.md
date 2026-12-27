@@ -20,7 +20,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestRunMain"
+  - test: "internal/bootstrap/localworkload/localworkload_test.go#TestRunMain"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]

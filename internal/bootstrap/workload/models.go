@@ -23,8 +23,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
+	socketshost "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 // The reasons not to use the server's socket. They go to the log, so none has
@@ -113,7 +114,7 @@ type serverSocket struct {
 
 func newServerSocket(log *slog.Logger, path string) *serverSocket {
 	//nolint:exhaustruct_v5 // No dial has ended yet.
-	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: process.PeerUID}
+	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: socketshost.New().Peer}
 }
 
 func (s *serverSocket) proxy(
@@ -202,7 +203,7 @@ func (s *serverSocket) connect(ctx context.Context) (net.Conn, error) {
 	}
 
 	// The file at the path can change after the check of its owner.
-	if process.CheckPeer(conn, s.uid, s.peerUID) != nil {
+	if sockets.CheckPeer(conn, s.uid, s.peerUID) != nil {
 		_ = conn.Close()
 
 		return nil, errPeer

@@ -12,9 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,8 +25,9 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -48,7 +47,7 @@ func dialPublic(ctx context.Context, _, address string) (net.Conn, error) {
 
 	conn, err := egress.New(policy).Dial(ctx, host, uint16(number))
 	if denied, ok := errors.AsType[*network.DeniedError](err); ok {
-		return nil, &port.ModelAddressError{Name: host, Kind: denied.Kind}
+		return nil, &llm.ModelAddressError{Name: host, Kind: denied.Kind}
 	}
 
 	return conn, err //nolint:wrapcheck // Has the address.
@@ -102,8 +101,7 @@ func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
 	requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
 ) func() {
-	if gateway == nil || cfg.Folders.Link == "" ||
-		!slices.Contains(cfg.Server.UnauthenticatedBinds, unixNetwork) {
+	if gateway == nil || !cfg.ModelsEnabled() {
 		return func() {}
 	}
 
@@ -136,7 +134,7 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sameUser,
+		err := supervisorlink.Serve(ctx, log, listener, sockets.New().SameUser,
 			countedGateway{gateway, requests})
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
@@ -154,10 +152,9 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, errAPISocket
 	}
 
-	err := config.CheckSocket(path)
+	err := config.CheckModelSocket(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
-			"or use a shorter HOME", err)
+		return nil, errors.Join(err)
 	}
 
 	err = config.PrepareDirectory(filepath.Dir(path))
@@ -165,12 +162,7 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, err //nolint:wrapcheck // Has the path.
 	}
 
-	return listenSocket(ctx, path)
-}
+	listener, err := sockets.New().Listen(ctx, path)
 
-// sameUser reports whether the server's own user is at the other end.
-func sameUser(conn net.Conn) bool {
-	uid, err := httpapi.CallerUID(conn)
-
-	return err == nil && uid == os.Geteuid()
+	return listener, errors.Join(err)
 }
