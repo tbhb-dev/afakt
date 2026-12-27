@@ -42,6 +42,7 @@ go_library(
             "//internal/config",
             "//internal/driver/diskspace",
             "//internal/driver/folders",
+            "//internal/driver/programs/host",
             "//internal/driver/signals/host",
             "//vendor/oras.land/oras-go/v2/errdef",
         ]

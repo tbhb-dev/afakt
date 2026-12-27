@@ -155,10 +155,12 @@ func TestAssetsOverride(t *testing.T) {
 	}
 }
 
-// alpine is a boot that knows one image.
+// alpine is a boot that only resolves images.
 type alpine struct{ app.Boot }
 
-func (alpine) Resolve(context.Context, string) (string, error) { return "alpine", nil }
+func (alpine) Resolve(_ context.Context, image string) (string, error) {
+	return "resolved " + image, nil
+}
 
 // A failed start that left files names the command that deletes them, and the disk that
 // may be the cause.
@@ -197,6 +199,7 @@ func TestStart(t *testing.T) {
 		)
 
 		opts.AllowPrivate, opts.LLMProfile = slices.Clone(allowed), "claude-code:try"
+		opts.Image = "alpine"
 
 		workloadID, err := start(t.Context(), alpine{Boot: nil}, "", opts, []string{trueCommand},
 			func(_ app.Boot, start app.Start) error {
@@ -211,7 +214,7 @@ func TestStart(t *testing.T) {
 			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.Spec.AllowPrivate, err)
 		}
 
-		if got.Profile != opts.LLMProfile || got.Spec.ImageRef != "alpine" ||
+		if got.Profile != opts.LLMProfile || got.Spec.ImageRef != "resolved alpine" ||
 			!slices.Equal(got.Spec.Command, []string{trueCommand}) ||
 			workloadID == "" || got.Spec.Labels[workloadLabel] != workloadID {
 			t.Errorf("%q started %+v", workloadID, got)
@@ -244,6 +247,64 @@ func TestCreateRefusesLink(t *testing.T) {
 	made, err := os.ReadDir(assets)
 	if err != nil || len(made) != 0 {
 		t.Errorf("create made %v: %v", made, err)
+	}
+}
+
+// Each call goes to the workloads in the folder of this moment. This one has ended.
+func TestLocalWiring(t *testing.T) {
+	assets := t.TempDir()
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
+
+	var (
+		workloads Workloads
+		provider  vmprovider.Provider
+	)
+
+	provider.State = filepath.Join(assets, "local")
+	dir := provider.Folder("gone")
+
+	err := errors.Join(
+		os.MkdirAll(dir, 0o700),
+		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
+		os.WriteFile(
+			filepath.Join(dir, "spec"),
+			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`),
+			0o600,
+		),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, listed := workloads.List(t.Context())
+	view, viewed := workloads.View(t.Context(), "gone")
+
+	if errors.Join(listed, viewed) != nil || len(found) != 1 || found[0].ID != "gone" ||
+		view.Folder != dir {
+		t.Errorf("found %+v, %v, and %+v, %v", found, listed, view, viewed)
+	}
+
+	_, executed := workloads.Exec(
+		t.Context(),
+		"gone",
+		[]string{"true"},
+		nil,
+		io.Discard,
+		io.Discard,
+	)
+	_, opened := workloads.Shell(t.Context(), "gone", "", nil, io.Discard, io.Discard)
+
+	for call, err := range map[string]error{"exec": executed, "shell": opened} {
+		if !errors.Is(err, workload.ErrStopped) {
+			t.Errorf("%s: %v", call, err)
+		}
+	}
+
+	err = workloads.Delete(t.Context(), "gone")
+	_, left := os.Stat(dir)
+
+	if err != nil || !errors.Is(left, os.ErrNotExist) {
+		t.Errorf("delete: %v, %v", err, left)
 	}
 }
 

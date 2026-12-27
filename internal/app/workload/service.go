@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// Host has the local workloads of this computer.
+type Host interface {
+	Local
+	View(ctx context.Context, workloadID string) (workload.LocalView, error)
+	List(ctx context.Context) ([]workload.Local, error)
+	// Delete stops a workload whose supervisor runs, or discards one without.
+	Delete(ctx context.Context, workloadID string) error
+}
+
+// Signals catches the signals that ask a command to end.
+type Signals interface {
+	// Interrupts gets each Ctrl-C and SIGTERM until its caller calls what it returns.
+	Interrupts() (<-chan os.Signal, func())
+}
+
+// Service does what the commands for local workloads ask for.
+type Service struct {
+	Host     Host
+	Signals  Signals
+	Terminal Terminal
+	// Unavailable says why this system has no local workloads. Nil means that it does.
+	Unavailable error
+}
+
+// List describes the local workloads, newest first.
+func (s Service) List(ctx context.Context) ([]workload.Local, error) {
+	if s.Unavailable != nil {
+		return nil, s.Unavailable
+	}
+
+	found, err := s.Host.List(ctx)
+
+	return found, errors.Join(err)
+}
+
+// View describes one local workload.
+func (s Service) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
+	var view workload.LocalView
+
+	if s.Unavailable != nil {
+		return view, s.Unavailable
+	}
+
+	view, err := s.Host.View(ctx, workloadID)
+
+	return view, errors.Join(err)
+}
+
+// Delete stops a local workload whose supervisor runs, or discards one without.
+// Either way, its folder and disks are removed.
+func (s Service) Delete(ctx context.Context, workloadID string) error {
+	if s.Unavailable != nil {
+		return s.Unavailable
+	}
+
+	return errors.Join(s.Host.Delete(ctx, workloadID))
+}
+
+// Exec runs args in a live local workload. A nil stdin gives it an empty input.
+func (s Service) Exec(ctx context.Context, workloadID string, args []string,
+	stdin io.Reader, stdout, stderr io.Writer,
+) (int, error) {
+	if s.Unavailable != nil {
+		return 0, s.Unavailable
+	}
+
+	interrupts, ignore := s.Signals.Interrupts()
+	defer ignore()
+
+	return Exec(ctx, s.Host, workloadID, args, stdin, stdout, stderr, interrupts)
+}
+
+// Shell opens a terminal in a live local workload.
+func (s Service) Shell(ctx context.Context, workloadID, terminalType string,
+	stdin *os.File, stdout, stderr io.Writer,
+) (int, error) {
+	if s.Unavailable != nil {
+		return 0, s.Unavailable
+	}
+
+	interrupts, ignore := s.Signals.Interrupts()
+	defer ignore()
+
+	return Shell(ctx, s.Host, s.Terminal, workloadID, terminalType,
+		stdin, stdout, stderr, interrupts)
+}
