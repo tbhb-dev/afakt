@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -141,11 +142,20 @@ func TestRefreshRefuses(t *testing.T) {
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
-	dir := t.TempDir()
-	target, err := filepath.Abs("testdata/codex.sh")
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "codex")
+	script, err := os.ReadFile("testdata/codex.sh")
 
-	if err != nil || os.Symlink(target, filepath.Join(dir, "codex")) != nil {
-		t.Fatal("symlink fake codex")
+	// Linux doesn't run a file while another test's new process has it open for writing.
+	syscall.ForkLock.RLock()
+	// The checkout's own file can be writable by its group, and afakt refuses such a program.
+	//nolint:gosec // The made-up tool has to be executable.
+	err = errors.Join(err, os.WriteFile(target, script, 0o700))
+
+	syscall.ForkLock.RUnlock()
+
+	err = errors.Join(err, os.Symlink(target, filepath.Join(dir, "codex")))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	vendor := codexlogin.Codex("")
