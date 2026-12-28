@@ -46,7 +46,7 @@ sidebar: {order: 4}
 | The goroutine that sends the signal | `interrupt` | The send mustn't delay a second signal |
 | The grace timer and the end timer | `interrupt` | `B6`: `KILL` after 3 s, then up to 1 s for the end, or no wait after a second signal |
 | The stream's context, from `WithCancel(WithoutCancel(caller))` | `interact` | The stream of the shell ends when `interact` ends it. A signal arrives on the channel |
-| `waiting`, and `input` set to nil | `converse` | The first cause counts, and the loop then waits only for the exit or its limit. `TestShellSignaled`, `TestShellStalledOutput` |
+| `waiting`, and `input` set to nil | `converse` | The first cause counts, and an end of the input that waits beside a signal counts before it. The loop then waits only for the exit or its limit. `TestShellSignaled`, `TestShellStalledOutput` |
 | `late`, from `time.After(exitWait)` | `converse` | `Wait` can't return while nobody takes the shell's output. `TestShellStalledOutput` |
 | `cut` | `converse` | The cause waits for the exit, and a known status comes back. `TestShellKeepsStatusAfterInputError`, `TestShellLeaveAfterEnd` |
 | `cancel()` after each cause | `converse` | A shell's `Wait` can wait for its client until the stream ends. Without it, `TestShellKeepsStatusAfterInputError` deadlocks |
