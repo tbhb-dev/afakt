@@ -134,25 +134,25 @@ Cloudflare doesn't document text messages or calls of its own. It can do what Tw
 - **It has the address for the answers.** Twilio sends the [key that someone presses](https://www.twilio.com/docs/voice/twiml/gather) to an address on the internet. Here, that's a Worker. It checks [Twilio's signature](https://www.twilio.com/docs/usage/webhooks/webhooks-security) and keeps the answer until afakt asks for it.
 - **It keeps the time.** A [Durable Object alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) starts the call after 15 minutes, even while all the operator's computers are off.
 - **It can expect the heartbeat.** With only one computer, it does the job of the [observer](../fdir/observer.md#where-it-runs).
-- **It can send an email** to the operator's own [confirmed address](https://developers.cloudflare.com/email-service/platform/pricing/) for free. That would also work as a second way next to Grafana.
+- **It can send an email** to the operator's own [confirmed address](https://developers.cloudflare.com/email-service/platform/pricing/), and Cloudflare charges nothing for that. It would also work as a second way next to Grafana.
 
 In return, afakt has to protect, update, and watch a program on the internet.
 
 ### Answers through afakt's own webhooks
 
-afakt is going to receive webhooks from GitHub and turn them into events. If the operator gives it a public address for that, an answer could come in the same way, and faster. The programs still have to query the service, for two reasons: a server at home often has no public address, and an alarm about a server that's down can't get its answer through that server.
+afakt is going to receive webhooks from GitHub and turn them into events. If the operator gives it a public address for that, an answer could come in the same way, and faster. The programs still have to query the service. A server at home often has no public address, and a server that's down can't pass on the answer to its own alarm.
 
 ### Trial
 
 The trial succeeds if each of these works on Grafana's free plan, after the trial of the paid one has ended:
 
-1. A text message arrives within a minute, and a call follows if nobody answers.
-2. The call gets through a phone in sleep mode, if the operator allows that number.
+1. Within a minute of an alarm, a text message arrives. A call follows if nobody answers.
+2. If the operator allows that number, the call gets through a phone in sleep mode.
 3. afakt reads the pressed key within a minute.
-4. The same `alert_uid` a second time doesn't notify again, and `state: ok` ends the alarm.
-5. If afakt holds an alarm back, the planned call doesn't come.
+4. Sending the same `alert_uid` again doesn't notify a second time, and `state: ok` ends the alarm.
+5. Once afakt holds an alarm back, the planned call doesn't come.
 6. Without a heartbeat, an alarm comes.
-7. A token that can only read alarms and hold them back is enough.
+7. For all this, afakt needs only a token that can read alarms and hold them back.
 
 ## Does it still work?
 
