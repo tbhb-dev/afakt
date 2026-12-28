@@ -67,6 +67,8 @@ runs:
         github.workflow == 'CI' || github.workflow == 'Mac cache' || github.workflow == 'Release')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
+        # As in save-disk-cache. Without it, Windows doesn't find its cache.
+        enableCrossOsArchive: true
         path: ~/.cache/bazel-disk
         # The jobs `lint`, `docs` and `smoke` need other results, so main saves one for
         # each of them, too. The action save-disk-cache uses the same names.
