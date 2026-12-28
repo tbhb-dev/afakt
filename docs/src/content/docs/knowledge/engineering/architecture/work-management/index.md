@@ -19,9 +19,9 @@ The execution layer doesn't know this model. It runs [agent launches](../../../t
 
 ## The model in one picture
 
-![Projects have work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. A work item is about systems, and its criteria can refer to requirements. Both are in the product's knowledge base, which is in a repository. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
+![Projects have products, work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. A work item is about products and their systems, and its criteria can refer to requirements. Systems and requirements are in the knowledge base of the product. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
-Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/index.md#knowledge-bases) says what the product is, and consists of files in a repository.
+Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/products.md#knowledge-bases) consists of files in a repository.
 
 [Agent launches](launches.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what a launch works on, and on the right is what it leaves.
 
@@ -37,7 +37,8 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **A [launch](launches.md) works on one record and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
 - **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
-- **A [system](requirements.md#systems) is a part of the product.** Work items link to the ones that they're about. Each system then shows its open work.
+- **A [product](../project-management/products.md) is what a project makes and keeps.** Its [systems](requirements.md#systems) are how it's built.
+- **Work items link to the products and systems that they're about.** Each of these then shows its open work.
 - **A [requirement](requirements.md) still counts after the work is over.** Criteria can refer to one, and the item is `done` only if the product meets it.
 
 ## An example
@@ -93,7 +94,7 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 
 | Part | Last word |
 | --- | --- |
-| Projects, work items, criteria, plans, questions, and answers | afakt |
+| Projects, products, work items, criteria, plans, questions, and answers | afakt |
 | The link between a pull and a work item | afakt |
 | What each launch worked on, and what it left | afakt |
 | Verifications and validations | afakt |
@@ -122,6 +123,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - GitHub is the only forge at the start.
 - A launch can work on a work item. It can also work on what belongs to one, such as a pull or a review.
 - A review has a verdict, and a question has an answer.
+- A product has a record of its own. Its systems are how it's built, and more can belong to it later.
 - Work items link to systems. These are the ones in the inventory of the product.
 - Each product that afakt builds has its own knowledge base, with its needs, requirements, systems, and everything else. afakt's is one of them.
 - A question is a record of its own. When a project uses GitHub for its work, questions can be issues there, and so can work items.
@@ -136,7 +138,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - **Pull** means the record in afakt, and pull request the one on GitHub. Downloading an image is always an image pull, as in the route `/image-pulls`.
 - **Head** is the commit that a pull proposes. It isn't called a revision, because `revision` counts the changes to a record in afakt's API.
 - **Plan** describes how to do one work item, and never the order of the items in a project.
-- **System** means a part of a product. GitHub and other services that an integration connects to are always outside systems.
+- **System** means one part of how a product works inside. GitHub and other services that an integration connects to are always outside systems.
 - **Change** has only its ordinary meaning.
 
 ## Later

@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-28"
 ---
 
-Each product has its own, with its needs, constraints, requirements, [systems](system.md), faults, and alarms, and with pages such as its architecture. This one belongs to afakt. See [Project management](../engineering/architecture/project-management/index.md#knowledge-bases).
+Each [product](product.md) has its own, with its needs, constraints, requirements, [systems](system.md), faults, and alarms, and with pages such as its architecture. This one belongs to afakt. See [Products](../engineering/architecture/project-management/products.md#knowledge-bases).

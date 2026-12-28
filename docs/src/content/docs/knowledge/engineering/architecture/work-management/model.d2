@@ -20,6 +20,7 @@ repository: Repository {
   class: forge
 }
 integration: Integration
+product: Product
 item: Work item {
   style.bold: true
 }
@@ -47,8 +48,11 @@ knowledge: Knowledge base {
 
 project -> integration: has
 project -> repository: has
+project -> product: has
 project -> item: has
-repository -> knowledge: has
+product -> knowledge: has
+product <-> repository: "any number,\nboth ways"
+item -> product: is about
 item -> knowledge.system: is about
 item -> knowledge.requirement: "criteria\nrefer to"
 item -> plan: has

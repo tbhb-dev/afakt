@@ -27,22 +27,12 @@ This page is a planned design, and a proposal except for the [settled points](..
 | Pulls and their merges | Those of its repositories | [Pulls](../work-management/pulls.md) |
 | Reviews and checks | Those of its work items, plans, and pulls | [Reviews and checks](../work-management/reviews.md) |
 | Workloads, workspaces, and agent launches | Any number | [Workload architecture](../workloads/index.md) |
-| Knowledge bases | One for each product, as files in a repository | [Knowledge bases](#knowledge-bases) |
+| Products, with their knowledge bases | Any number | [Products](products.md) |
 | Secrets and LLM profiles | Any number | [Secrets architecture](../secrets/index.md) |
 
 The [subject of an event](../08-crosscutting-concepts.md) contains the project, so a client can follow one project.
 
 Workers don't belong to a project. They're the computers that run the workloads of all projects.
-
-## Knowledge bases
-
-A **knowledge base** says what a product is and what it has to do. It has the product's needs, constraints, requirements, [systems](../work-management/requirements.md#systems), faults, and alarms, and pages such as its architecture. These are files in a repository, so they change through [pulls](../work-management/pulls.md).
-
-**Each product has its own.** You're reading the one of afakt, and afakt is only one of the products that afakt builds. The model has the kinds of records and their links. It never depends on a system or a requirement of afakt's.
-
-**A product has one, even if its code is in two repositories.** The system at the top of its inventory stands for the whole product.
-
-**A link to one of these records has its repository and its ID.** It still works after somebody changes the title or moves the file.
 
 ## Work across repositories and integrations
 
@@ -64,6 +54,7 @@ That works because of these rules:
 ## Differences from similar terms
 
 - **A [goal](../work-management/work-items.md#goals)** is a work item with an end. Projects go on, while goals come and go in them.
+- **A [product](products.md)** is what a project makes. A project can have two or more, and a new one often has none.
 - **A repository** is one part of a project. A project can have two or more, and one work item can need changes in each.
 - **A GitHub project** is a board of issues. In afakt, a board would be a view of a project's work items.
 
@@ -76,7 +67,6 @@ That works because of these rules:
 
 1. **May links cross projects?** The proposal says no. That has a cost when two projects share a goal, because each one needs a work item of its own.
 2. **Can one repository be in two projects?** The proposal says no. Otherwise, both projects would keep a record of the same pull.
-3. **Does a product need a record of its own?** The proposal says no, because its top system already stands for it. Most projects have one product, but two or more also work.
 
 ## Later
 

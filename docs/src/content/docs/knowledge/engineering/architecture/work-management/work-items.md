@@ -30,6 +30,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Intent](#intent) | What a person wants and why | 1, or the parent's |
 | [Criteria](#criteria) | Statements that show when the item is `done` | 1 or more |
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
+| [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
 | [Systems](requirements.md#systems) | The parts of the product that it's about | Any |
 | Blockers | Items that have to be `done` first. They can't form a circle | Any |
 | [Plan](#plan) | How to do it | 0 or 1 |

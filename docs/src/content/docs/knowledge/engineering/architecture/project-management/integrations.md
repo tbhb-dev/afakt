@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-28T04:51:00Z"
 tags: [afakt, project-management, integrations, architecture]
-sidebar: {order: 1}
+sidebar: {order: 2}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
