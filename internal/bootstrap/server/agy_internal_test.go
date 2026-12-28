@@ -236,10 +236,12 @@ func startAgyServer(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.AgyLogin] = agy
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
+	var noImages secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
 
 	for range 2 {
 		select {

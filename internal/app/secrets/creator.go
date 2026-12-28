@@ -317,14 +317,14 @@ func (c *Creator) save(
 }
 
 func errCheckRequired() error {
-	return &port.SecretError{
-		Code:   port.SecretValueInvalid,
+	return &secret.Error{
+		Code:   secret.ValueInvalid,
 		Detail: "this type requires a check before it can be stored",
 	}
 }
 
 func errCancelled() error {
-	return &port.SecretError{Code: port.SecretCancelled, Detail: ""}
+	return &secret.Error{Code: secret.Cancelled, Detail: ""}
 }
 
 // report publishes the first result for callers. Only the renewal worker calls it.

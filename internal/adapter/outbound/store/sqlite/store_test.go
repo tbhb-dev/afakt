@@ -274,22 +274,22 @@ func TestConnectCanceled(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 
-	store, path, err := records.Connect(ctx, folder.Open)
-	if store != nil || path != "" || err != nil {
-		t.Errorf("after the stop: %v, %q, %v", store, path, err)
+	_, path, err := records.Connect(ctx, folder.Open)
+	if !errors.Is(err, records.ErrStopped) || path != "" {
+		t.Errorf("after the stop: %q, %v", path, err)
 	}
 
 	file := filepath.Join(state, "file")
 	requireNoError(t, os.WriteFile(file, nil, 0o600))
 
-	store, _, err = records.Connect(t.Context(), sqlite.Folder{State: file, Log: nil}.Open)
-	if store != nil || err == nil {
-		t.Errorf("a failure while running: %v, %v", store, err)
+	_, _, err = records.Connect(t.Context(), sqlite.Folder{State: file, Log: nil}.Open)
+	if err == nil || errors.Is(err, records.ErrStopped) {
+		t.Errorf("a failure while running: %v", err)
 	}
 
-	store, path, err = records.Connect(t.Context(), folder.Open)
-	if err != nil || store == nil || path != filepath.Join(state, "server.db") {
-		t.Fatalf("a start: %v, %q, %v", store, path, err)
+	store, path, err := records.Connect(t.Context(), folder.Open)
+	if err != nil || path != filepath.Join(state, "server.db") {
+		t.Fatalf("a start: %q, %v", path, err)
 
 		return
 	}

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -75,6 +76,19 @@ func socketFolder(t *testing.T) string {
 	return folder
 }
 
+// askForDump asks this process for a stack dump, on a system that has the signal. If the
+// server doesn't catch it, the test's process ends.
+func askForDump(t *testing.T) {
+	t.Helper()
+
+	self, err := os.FindProcess(os.Getpid())
+	requireOK(t, err)
+
+	if self.Signal(syscall.Signal(0)) == nil {
+		requireOK(t, self.Signal(syscall.SIGQUIT))
+	}
+}
+
 func listenerConfig(host, socket string) config.Config {
 	var unset config.Config
 
@@ -101,7 +115,7 @@ func TestRunRefusesWildcard(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err := Run(nil)(ctx, log, listenerConfig("0.0.0.0", ""))
+	err := Run("")(ctx, log, listenerConfig("0.0.0.0", ""))
 	if !errors.Is(err, config.ErrBind) {
 		t.Errorf("Run: %v, want ErrBind", err)
 	}

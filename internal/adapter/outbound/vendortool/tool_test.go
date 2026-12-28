@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -61,10 +61,10 @@ func script(t *testing.T, path, body string) {
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
 }
 
-func requireCode(t *testing.T, err error, code port.SecretCode) {
+func requireCode(t *testing.T, err error, code secret.Code) {
 	t.Helper()
 
-	failure, ok := errors.AsType[*port.SecretError](err)
+	failure, ok := errors.AsType[*secret.Error](err)
 	if !ok || failure.Code != code || strings.Contains(err.Error(), privateMarker) {
 		t.Fatalf("want redacted %s, got %v", code, err)
 	}
@@ -76,13 +76,13 @@ func TestFind(t *testing.T) {
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if !host.Groups() {
-		requireCode(t, err, port.SecretToolUntested)
+	if !process.Groups() {
+		requireCode(t, err, secret.ToolUntested)
 
 		return
 	}
 
-	requireCode(t, err, port.SecretToolMissing)
+	requireCode(t, err, secret.ToolMissing)
 
 	path := filepath.Join(spec.Folders[0], spec.Name)
 	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
@@ -94,18 +94,18 @@ func TestFind(t *testing.T) {
 	} {
 		script(t, path, body)
 		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, port.SecretToolUntested)
+		requireCode(t, err, secret.ToolUntested)
 	}
 
 	script(t, path, `touch "$HOME/ran"; echo '1.2.3 (fixture)'`)
 
 	const requirement = `anchor apple generic and identifier "fixture.invalid"`
 
-	_, unsupported := host.Signed(t.Context(), path, requirement)
+	_, unsupported := process.Signed(t.Context(), path, requirement)
 	if unsupported == nil {
 		spec.Requirement = requirement
 		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, port.SecretToolUntested)
+		requireCode(t, err, secret.ToolUntested)
 
 		spec.Requirement = ""
 	}
@@ -113,7 +113,7 @@ func TestFind(t *testing.T) {
 	//nolint:gosec // Exercise rejection of writable executables.
 	must(t, os.Chmod(path, 0o722))
 	_, err = spec.Find(t.Context(), home)
-	requireCode(t, err, port.SecretToolUntested)
+	requireCode(t, err, secret.ToolUntested)
 
 	_, err = os.Stat(filepath.Join(home, "ran"))
 	if !errors.Is(err, os.ErrNotExist) {
@@ -136,7 +136,7 @@ func TestFind(t *testing.T) {
 func TestFindWaits(t *testing.T) {
 	t.Parallel()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("process groups unavailable")
 	}
 
@@ -172,7 +172,7 @@ func TestFindWaits(t *testing.T) {
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("process groups unavailable")
 	}
 
@@ -199,11 +199,11 @@ func TestOutput(t *testing.T) {
 	}
 
 	_, _, err = tool.Output(t.Context(), home, nil, "overflow")
-	requireCode(t, err, port.SecretToolFailed)
+	requireCode(t, err, secret.ToolFailed)
 	must(t, os.RemoveAll(filepath.Join(home, processFile)))
 	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
 	_, _, err = tool.Output(t.Context(), home, nil, "wait")
-	requireCode(t, err, port.SecretToolFailed)
+	requireCode(t, err, secret.ToolFailed)
 }
 
 // The tool of a child has ended by itself, and the other one waits. The end of the call doesn't
@@ -245,7 +245,7 @@ func TestOutputEndsChildren(t *testing.T) {
 			began := time.Now()
 
 			cancel()
-			requireCode(t, <-done, port.SecretCancelled)
+			requireCode(t, <-done, secret.Cancelled)
 
 			if took := time.Since(began); took > waitLimit {
 				t.Errorf("the end took %s", took)

@@ -8,16 +8,47 @@ repo_files()
 
 go_library(
     name = "process",
-    srcs = ["process.go"],
+    srcs = [
+        "identity_darwin.go",
+        "identity_linux.go",
+        "identity_windows.go",
+        "process.go",
+        "process_darwin.go",
+        "process_linux.go",
+        "process_unix.go",
+        "process_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/process",
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
     name = "process_test",
-    srcs = ["process_test.go"],
+    srcs = [
+        "process_darwin_test.go",
+        "process_linux_test.go",
+        "process_test.go",
+        "process_unix_test.go",
+        "process_windows_test.go",
+    ],
     deps = [
         ":process",
-        "//internal/driver/process/host",
-    ],
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

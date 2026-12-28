@@ -2,33 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Fails when the merged golangci-lint reports hold a finding, or when a Go
-# file the test expects to be linted is in no report. Generated from
+# Fails when a golangci-lint report holds a finding, or when no run covers a
+# Go file that the test expects to be linted. Generated from
 # golangci_lint_test.sh.tpl by a golangci_lint_test rule; the @@NAME@@
 # markers are filled in at analysis time.
 
 set -euo pipefail
 
-manifest=@@MANIFEST@@
-covers=@@COVERS@@
-merge=@@MERGE@@
+reports=(@@REPORTS@@)
+covered=@@COVERED@@
+count=@@COUNT@@
 expected=@@EXPECTED@@
 excludes=(@@EXCLUDES@@)
 
-count=$(grep -c "" "$covers" || true)
-if ((count == 0)); then
-  echo "golangci_lint_test: FAIL: no package was linted; srcs reach no Go target of the main repository" >&2
-  exit 1
-fi
-
 status=0
 
-# Every expected Go file must be covered by some report. Go itself ignores
+# Every expected Go file must be covered by some run. Go itself ignores
 # testdata/ and vendor/, so those never count.
-covered="$TEST_TMPDIR/covered.txt"
-while IFS= read -r report; do
-  tail -n +2 "$report"
-done <"$covers" | LC_ALL=C sort -u >"$covered"
 missing=()
 while IFS= read -r file; do
   case /$file in
@@ -55,9 +45,7 @@ if ((${#missing[@]} > 0)); then
 fi
 
 findings="$TEST_TMPDIR/findings.txt"
-"$merge" "$manifest" >"$findings"
-# What the test says it linted: the selected reports.
-count=$(grep -c "" "$manifest" || true)
+cat ${reports[@]+"${reports[@]}"} </dev/null | LC_ALL=C sort -u >"$findings"
 if [[ -s $findings ]]; then
   cat "$findings"
   issues=$(grep -c "" "$findings")

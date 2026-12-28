@@ -12,8 +12,14 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
@@ -22,14 +28,16 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -37,42 +45,65 @@ const (
 	lockCheckInterval = 15 * time.Second
 )
 
-// Run returns what starts the server with its resolved configuration. With a pull
-// function and a cache folder, the server also pulls afakt's private image.
-func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {
+// Run returns what starts the server with its resolved configuration. The programs of vendors
+// can be in the folder home. If it's empty, they can only be in the system's folders.
+func Run(home string) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-		return run(ctx, log, cfg, secretstore.New(), secretProviders(), provider(), pull)
+		var fetcher vmimage.Fetcher
+
+		fetcher.Reporter = faults.LogReporter{Log: log}
+
+		return run(ctx, log, cfg, secretstore.New(), secretProviders(home), provider(),
+			privateImage(fetcher))
+	}
+}
+
+// secretProviders returns the providers of the types that this server can create.
+func secretProviders(home string) map[secret.Type]secrets.Provider {
+	//nolint:exhaustive // The other types have no provider here yet.
+	return map[secret.Type]secrets.Provider{
+		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
+		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
+		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+	}
+}
+
+// privateImage downloads afakt's private image with fetcher, and checks who signed it.
+func privateImage(fetcher vmimage.Fetcher) secrets.Pull {
+	return secrets.Pull{
+		Cache: imagecache.Cache{},
+		Images: vmimage.Private{
+			Fetcher: fetcher, Verify: releasebundle.VerifyImage,
+			Signature: releasebundle.ErrSignature, Root: releasebundle.ErrTrustedRoot,
+		},
+		Unsupported: local.Unavailable(),
 	}
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
-// providers that check new ones, and the way to the model provider.
+// providers that check new ones, the way to the model provider, and the private image.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
-	upstream llmupstream.Options, pull port.ImagePuller,
+	upstream llmupstream.Options, images secrets.Pull,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
 		return fmt.Errorf("%w", err)
 	}
 
-	direct := postgres.Direct{
-		DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
-		PasswordFile: cfg.PostgresPasswordFile, Log: log,
-	}
+	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
+	open := folder.Open
 
 	var database ownership.Acquire // The built-in one has the lock of the folder.
 
 	if cfg.PostgresURL != "" {
-		database = direct.Acquire
-	}
-
-	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
-	open := folder.Open
-
-	if cfg.PostgresURL != "" {
-		open = direct.Open
+		direct := postgres.Direct{
+			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
+			PasswordFile: cfg.PostgresPasswordFile, Log: log,
+		}
+		database, open = direct.Acquire, direct.Open
 	}
 
 	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
@@ -83,31 +114,29 @@ func run(
 	defer release()
 	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.New().Quit)()
 
-	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, pull)
+	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, images)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, hold ownership.Hold,
 	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
-	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, pull port.ImagePuller,
+	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, images secrets.Pull,
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
 		return err //nolint:wrapcheck // ReadSecret already names the setting.
 	}
 
-	connected, path, err := records.Connect(ctx, open)
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-
+	store, path, err := records.Connect(ctx, open)
 	// A stop while waiting for the database is a clean one.
-	if connected == nil {
+	if errors.Is(err, records.ErrStopped) {
 		return nil
 	}
 
-	store := *connected
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
 
 	defer func() { _ = store.Close() }()
 
@@ -129,7 +158,7 @@ func runLocked(
 	api := newAPI(cfg, files)
 	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
 	api.Launches.Profiles = profiles
-	api.Pull = imagePullWithGrant(service, pull, cfg.Folders.Cache)
+	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
 
 	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
@@ -212,22 +241,4 @@ func runServer(
 	}
 
 	return nil
-}
-
-// imagePullWithGrant returns nil without a pull function or a folder for the image.
-func imagePullWithGrant(
-	service *secrets.Service, pull port.ImagePuller, cache string,
-) func(context.Context, string) (string, error) {
-	if pull == nil || cache == "" {
-		return nil
-	}
-
-	return func(ctx context.Context, ref string) (string, error) {
-		grant, err := service.GrantImagePull(ctx, defaultProject)
-		if err != nil {
-			return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
-		}
-
-		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
-	}
 }

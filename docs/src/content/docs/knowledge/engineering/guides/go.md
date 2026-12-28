@@ -56,15 +56,6 @@ A change to one of these checks every package again:
 - The Go version
 - The lint rules
 
-On a pull request or in the merge queue, CI shares the whole lint among four jobs, `lint-0` to `lint-3`, after a change to one of these:
-
-- `.golangci.yml`
-- `lint.bzl`
-- The lint rule in `rules/go/private`: `golangci_lint.bzl`, `golangci_lint.sh`, `driver/main.go`, or `report/main.go`
-- The pin of golangci-lint for Linux x86-64 in `rules/go/private/tools.bzl`
-
-Each job lints a quarter of the packages, and `conclusion` needs all four. The job `Lint Go` then leaves out `//:golangci_lint_test` and still runs the other Go linters. After any other change that checks every package, such as a new Go version, `Lint Go` runs them all. The command on your machine stays the same.
-
 To check only your changed packages and the packages that import them, run this command:
 
 ```sh

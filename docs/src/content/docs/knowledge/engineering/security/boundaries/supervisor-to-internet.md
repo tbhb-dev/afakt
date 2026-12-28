@@ -6,7 +6,7 @@ sidebar:
 description: "The connections of programs in a workload to public addresses, and to private ones that the user allowed."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01maq9krajfx0r72cpzzbkgk49
 x-afakt-label: TB8
 x-afakt-relations:
@@ -24,7 +24,7 @@ From [Z3](../zones/user-account.md) to [Z6](../zones/internet.md).
 
 ## What crosses
 
-The bytes of each connection that a guest opened, in both directions. The supervisor copies them unread. It also has macOS look up the names that the guest chose.
+The bytes of each connection that a guest opened, in both directions. The supervisor copies them unread. It also has the computer look up the names that the guest chose.
 
 ## What protects it
 
