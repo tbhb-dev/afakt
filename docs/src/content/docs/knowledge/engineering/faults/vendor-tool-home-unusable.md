@@ -94,7 +94,7 @@ The server fails the request, and doesn't store a secret. The next request gets 
 
 ### What to do
 
-Look in the server's log for the path. Check that the server's user owns `sign-ins` and every folder above it, that no other user can write to them, and that the disk has space. If the server started with the folder unusable, start it again after the repair, because it looks only at its start. After `check-failed` with `the server couldn't check the value`, check these before you blame the token or the network.
+Look in the server's log for the path. Check that the server's user owns `sign-ins`, that no other user can write to it or to a folder above it, and that the disk has space. Folders above it can belong to `root`, as `/Users` does. Repair only the one that's wrong. If the server started with the folder unusable, start it again after the repair, because it looks only at its start. With the built-in Temporal, save [the results of your agent launches](agent-result-lost.md) first. After `check-failed` with `the server couldn't check the value`, check these before you blame the token or the network.
 
 ### Not built yet
 

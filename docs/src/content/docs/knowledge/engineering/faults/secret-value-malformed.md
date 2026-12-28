@@ -78,6 +78,11 @@ The request gets `value-invalid` with HTTP status 422. A dry run takes no value,
 - **GitHub:** `this isn't a classic GitHub token`.
 - **An empty value:** `this isn't a whole secret value`.
 
+An incomplete value can still have the right form, such as the first line of a Claude token that takes up two. Then only the vendor notices. The request gets `value-refused`, also with status 422, and one of these messages:
+
+- **Claude:** `Claude refused this token, so check that you copied all of it and nothing else and, if you did, run claude setup-token to make a new one.` If the account or its organization is the reason, it's only `Claude refused the token`.
+- **GitHub:** `GitHub refused the token`. A whole token with the wrong settings gets `the token needs the scope read:packages and no other`, `the token has to belong to the account tbhb-agent`, `the token needs an end date`, or `the token has to end within 366 days`.
+
 ## Handling
 
 ### What afakt does
@@ -92,8 +97,8 @@ To tell whether the value or the server is wrong after a check fails, look at th
 
 | Code | What's wrong | What to do |
 | --- | --- | --- |
-| `value-invalid` | The value has the wrong form, or a Codex sign-in has expired | Copy it again, or [sign in to Codex again](provider-refuses-secret.md#detection) |
-| `value-refused` | The vendor refused the value, or a GitHub token has the wrong account, scope, or end date | Make a new token |
+| `value-invalid` | The value has the wrong form, or a Codex sign-in has expired. A request that skips the check gets this too, even as a dry run, if the type needs one | Copy it again, or [sign in to Codex again](provider-refuses-secret.md#detection). Don't skip the check |
+| `value-refused` | The vendor refused the value, or a GitHub token has the wrong account, scope, or end date | Copy it again, and then make a new token. If the message is only `Claude refused the token`, a new one doesn't help. Claude has put the account on hold, or the organization doesn't allow it |
 | `check-failed` | Nobody knows. The check didn't finish with an answer, so the value may be right. afakt can't check an `agy` sign-in at all yet | [Check the server's network](provider-unreachable.md), or [GitHub's side](github-token-check-unavailable.md), and [the folder of the vendor's tool](vendor-tool-home-unusable.md) |
 | `timeout` | The check took over 2 minutes, such as when [the vendor's program hangs](vendor-tool-hangs.md) | Try again |
 | `tool-missing`, `tool-untested`, `tool-failed` | [The vendor's program on the server's computer](vendor-tool-unusable.md) | Fix it there |

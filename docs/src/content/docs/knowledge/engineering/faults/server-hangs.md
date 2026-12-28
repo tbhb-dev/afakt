@@ -148,7 +148,7 @@ When the watchdog's own run fails, look for these:
 - `failure: restart the server`, with the reason.
 - `the check didn't end within`, after a minute. Nobody has triggered this one.
 
-A reply of the wrong form has no message of its own. The log says only `server-silent`, as for no reply at all. While another run has the lock, a run exits with status 0 without output.
+A reply of the wrong form has no message of its own. The log says only `server-silent`, as for no reply at all. If the server never sent a right one before, it says `server-down`. While another run has the lock, a run exits with status 0 without output.
 
 On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
 
@@ -184,7 +184,7 @@ The table shows how each failure affects the count of three misses and the limit
 
 One exception comes from reading the code. If the service manager fails to name the process, and the watchdog then can't save its record a second time, the record still says `restarted`, and the hour counts.
 
-Checks more than 45 seconds apart don't count as in a row, and a longer run of failures starts the count again. A service manager that takes all 40 seconds does the same. In the test, the next miss counted as the first one, so the restart needed two more.
+Checks more than 45 seconds apart don't count as in a row, and a longer run of failures starts the count again. That can happen if the service manager takes its whole 40 seconds and the next check comes late. In the test, the next miss counted as the first one, so the restart needed two more.
 
 ### What to do
 

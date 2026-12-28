@@ -55,7 +55,7 @@ At its start, the server logs `secrets unavailable: the database didn't give its
 - **A new secret, or its dry run:** `secret-store-unavailable` with status 503, and `the store failed, see the server's log`. The log has `check new secret: secret store unavailable`.
 - **Model requests:** status 503, `secret-store-unavailable`, with `afakt can't get its secret right now`, from reading the code.
 - **A pull of the private image:** the same code, with status 503.
-- **The LLM profile:** its state stays `not-loaded`.
+- **The LLM profile:** in the list, its state stays `not-loaded`. If you ask for that one profile, it's `unavailable`, with the reason `secret-store-unavailable`.
 
 These messages blame the store of secrets, but the keychain isn't at fault.
 
