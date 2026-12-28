@@ -173,6 +173,11 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
 
+	if !c.hook {
+		exceptions := []string{"@afakt_rules//lint:lint_baselines", "--", base, "HEAD"}
+		c.report.add("linter exceptions", "", c.bazel(ctx, "run", exceptions...))
+	}
+
 	c.checkDocs(ctx, base)
 	c.checkBuildFiles(ctx)
 
@@ -225,8 +230,8 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the fault handling, architecture and format tests, and the Go linter
-// outside the hook.
+// checkLint runs the fault handling, architecture and format tests. Outside the hook,
+// it also runs the Go linter and the checks of prose.
 func (c *checker) checkLint(ctx context.Context, base string) error {
 	args := []string{
 		"--keep_going", "--skip_incompatible_explicit_targets",
@@ -235,7 +240,8 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 
 	if !c.hook {
 		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+c.lint(ctx, base),
-			"//:golangci_lint_test")
+			"//:golangci_lint_test",
+			"//:vale_test", "//:rumdl_test", "//:markdown_wrap_test", "//:cspell_test")
 	}
 
 	return c.bazel(ctx, "test", args...)
