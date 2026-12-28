@@ -25,4 +25,4 @@ x-afakt-verification:
   nothing-missing:
     method: test
     level: part
-    shows: A client comes back while the server still has every event since it left. It gets each of them, and doesn't load everything again.
+    shows: The server hasn't restarted, and still has every event since a client left. When the client comes back, it gets each of them and doesn't load everything again.
