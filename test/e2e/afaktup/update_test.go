@@ -144,7 +144,9 @@ func hasData(path string) bool {
 	return err == nil && info != nil && info.Size() > 0
 }
 
-// kill ends the updater, once a part of the bundle is in the file at path.
+// kill ends the updater, once a part of the bundle is in the file at path. It holds
+// the connection until then: on a busy machine, an updater that sees a broken
+// download can still empty its folder between the signal and its end.
 func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	process := <-updater
 
@@ -160,6 +162,8 @@ func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	}
 
 	_ = process.Kill()
+
+	<-req.Context().Done()
 }
 
 func silence(_ string, _ <-chan *os.Process, req *http.Request) { <-req.Context().Done() }
