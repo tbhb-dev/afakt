@@ -5,11 +5,11 @@ package workload_test
 
 import (
 	"errors"
-	"os"
+	"io/fs"
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestCheckCommand(t *testing.T) {
@@ -24,7 +24,9 @@ func TestCheckCommand(t *testing.T) {
 			return
 		}
 
-		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
+		// The text is the one that afakt has always printed.
+		if !errors.Is(err, fs.ErrInvalid) ||
+			err.Error() != "the command must be UTF-8 and at most 32 KiB: invalid argument" {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}

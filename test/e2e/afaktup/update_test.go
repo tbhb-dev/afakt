@@ -186,8 +186,8 @@ func TestStoppedRuns(t *testing.T) {
 		"killed_in_the_download":       {"", kill, "", killed, "", false, true},
 		"killed_before_the_first_link": {"afakt kill", nil, "", killed, "", false, false},
 		"killed_between_the_links":     {"afaktup kill", nil, "", killed, "", true, true},
-		// Room for a slow and busy machine to get to the download.
-		"a_silent_server": {"", silence, "STANDIN_LIMIT=10s ", 1, "deadline exceeded", false, false},
+		// The limit leaves the download alone. It has room for a busy machine to get there.
+		"a_silent_server": {"", silence, "STANDIN_LIMIT=10s ", 1, "no data arrived", false, false},
 		"a_full_disk":     {"", nil, "ulimit -f 2048; ", 1, "file too large", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {

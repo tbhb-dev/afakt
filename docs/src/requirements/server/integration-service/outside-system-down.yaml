@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bmwedevnd3nybxa7eke
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an outside system doesn't answer
+  system: integration service
+  shall: keep the changes meant for it, and send them once it answers again
+x-afakt-reason: Work in afakt goes on during an outage, and nobody wants to enter anything twice.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-content-limit.yaml"
+x-afakt-verification:
+  outage:
+    method: test
+    level: part
+    shows: The forge doesn't answer while the operator edits a work item and an agent finishes a review. After the outage, the forge shows each of them once.
+  backlog:
+    method: test
+    level: part
+    shows: After an outage, 600 comments wait for the forge, which accepts only 500 in an hour. They all arrive, each one once.
