@@ -33,6 +33,11 @@ x-afakt-relations:
     - ../../../../../../requirements/server/result-without-worker.yaml
     - ../../../../../../requirements/server/cause-of-failed-start.yaml
     - ../../../../../../requirements/server/records-after-restart.yaml
+    - ../../../../../../requirements/server/drafts-in-result.yaml
+    - ../../../../../../requirements/server/invalid-draft.yaml
+    - ../../../../../../requirements/server/run-files-limit.yaml
+    - ../../../../../../requirements/worker/files-of-this-launch.yaml
+    - ../../../../../../requirements/workload/run-files-read-only.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -117,7 +122,7 @@ For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../
 
 - **`list`, `get`, and `kill`** follow later. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
 - **A launch doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent may commit checkpoints for the workflow to squash. Its drafts go to `/output`.
-- **A workload command can take a launch's ID** (proposed). `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
+- **A workload command can take a launch's ID.** `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
 
 ### Launches in the server's database
 
@@ -128,14 +133,14 @@ For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../
 3. The launcher gets a workspace from the workspaces layer, and a workload with it from the workloads layer. [A repository](#a-repository-and-more-than-five-minutes) has the steps.
 4. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
 5. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers and ends the launch's gateway access. Each launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
-6. Afterwards, the caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
+6. Afterwards, the caller reads the result, the diff, and the drafts. afakt applies the workspace's patch to its own copy of the repository at the start commit, and makes any signed commit there, outside the guest.
 
-Each change of a launch's state commits in one transaction with an agent launch event, and sends one of afakt's events. The design of events in `architecture/events/` says how (proposed). Any change from a state that the launch has left fails a guarded update. Temporal then keeps only the running workflows, and a restart of the server loses nothing that it confirmed.
+Each change of a launch's state commits in one transaction with an agent launch event, and sends the event `dev.afakt.agent-launch.changed`. A change of a session sends `dev.afakt.agent-session.changed`. The design of events in `architecture/events/` says how (proposed). Any change from a state that the launch has left fails a guarded update. Temporal then keeps only the running workflows, and a restart of the server loses nothing that it confirmed.
 
 | Table | Holds |
 | --- | --- |
 | `agent_launch_requests` | What the caller asked for |
-| `agent_launches` | One run: its state, mode, harness, LLM profile, workload, outcome, and reason |
+| `agent_launches` | One run: its state, mode, harness, LLM profile with its provider, the models that its requests used, workload, workspace, outcome, and reason |
 | `agent_sessions`, and a table that joins sessions and launches | The conversations. See [Sessions](#sessions-and-agent-start) |
 
 - **Each launch points to its workload.** Nothing in the workload's record points back.
@@ -155,7 +160,7 @@ These steps are the same for an agent that works on one task alone, and for one 
 2. Its virtual machine boots, unless it's there already.
 3. The agents layer has the workload write `/input` and `/context` with `writeRunFiles` (proposed).
 4. It has the workload create the main container with the command, the user, the variables, and the port list of this launch, and start it.
-5. When the program ends, the workload sends its output, the changes in the workspace, and a copy of `/output` to the host, and is `exited`. The agents layer puts the copy of `/output` into the launch's result.
+5. When the program ends, the workload sends its output to the host, and is `exited`. The workspace's patch and its archive of `/output` go to the host too. The agents layer puts the archive into the launch's result.
 
 #### The run's folders
 
@@ -167,13 +172,13 @@ A launch gets material in two folders and leaves drafts in a third. Their names 
 | Variable | `AFAKT_INPUT_DIR` | `AFAKT_CONTEXT_DIR` | `AFAKT_OUTPUT_DIR` |
 | Who fills it | The agents layer, from the caller's request, before the main process starts | The agents layer, from the caller's request and the workspace's setup log | The agent |
 | Who may write | Nobody in a container. The files belong to root, and the mount is read-only | The same | The run user |
-| Who reads it, and when | The agent, during the launch | The agent, during the launch | The agents layer, from the copy that the workload sends to the host when its main process has ended |
-| Size | Up to 32 regular files and 8 MiB for each launch (proposed). A larger request fails before the workload starts | The same limits as `/input` | The workload's limit for the copy at its end, and a lower one from the agent's profile (proposed) |
+| Who reads it, and when | The agent, during the launch | The agent, during the launch | The agents layer, from the archive that the workspace sends to the host when the main process has ended |
+| Size | Up to 32 regular files and 8 MiB for each launch (proposed). A [larger request fails](../../../../../../requirements/server/run-files-limit.yaml) before the workload starts | The same limits as `/input` | The workload's limit for the copy at its end, and a lower one from the agent's profile (proposed) |
 | After the launch | The next launch's files replace it | The same. Only `/context/setup.log` stays | It stays on the workspace's disk for the next launch, and the launch's result keeps a copy |
 
-**`/output` stays from one launch to the next.** A continuation revises its earlier drafts in place. If each launch started with an empty folder, a continuation would have to write each draft again, and would lose what a fixing turn left alone. A stale draft still can't pass as new. For each declared file, the agents layer records its SHA-256 and whether this launch changed it, and `get` shows both. A missing draft fails the launch with `output-missing`, and one that fails its schema with `output-invalid`.
+**`/output` stays from one launch to the next.** A continuation revises its earlier drafts in place. If each launch started with an empty folder, a continuation would have to write each draft again, and would lose what a fixing turn left alone. A stale draft still can't pass as new. For each declared file, the agents layer [records its SHA-256](../../../../../../requirements/server/drafts-in-result.yaml) and whether this launch changed it, and `get` shows both. A missing draft fails the launch with `output-missing`, as for a [launch without a result](../../../../../../requirements/server/launch-without-result.yaml), and one that fails its schema with [`output-invalid`](../../../../../../requirements/server/invalid-draft.yaml).
 
-**When a launch fails,** its result still gets `/output`. The workload sends a copy when the main process ends, as [Exit](../workloads/lifecycle.md#exit) describes. If that copy is missing, as after a lost workload, the files are still on the workspace's disk. The agents layer adds them to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
+**When a launch fails,** its result still gets `/output`. The archive comes when the main process ends, as [Exit](../workloads/lifecycle.md#exit) describes. If that archive is missing, as after a lost workload, the files are still on the workspace's disk. The agents layer adds them to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
 
 **A hostile run can't harm the host through these folders:**
 
@@ -187,9 +192,9 @@ A launch gets material in two folders and leaves drafts in a third. Their names 
 
 | Part | Side |
 | --- | --- |
-| The mounts, `writeRunFiles`, the copy at the end, ownership, and modes | Workloads. They know folders, and not what's in them |
-| `/output` on the workspace's disk | Workspaces |
-| What goes into `/input` and `/context`, when to write them, the limits, the checks of declared drafts, and the copy in the result | Agents |
+| The mounts, `writeRunFiles`, ownership, and modes | Workloads. They know folders, and not what's in them |
+| `/output` on the workspace's disk, its archive at the end of a workload, and the patch | Workspaces |
+| What goes into `/input` and `/context`, when to write them, the limits, the checks of declared drafts, the copy in the result, and what becomes of the patch | Agents |
 
 On `main`, every container gets `/result`, and none of the three. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user. The run user can't write to `/result`. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
 
@@ -199,6 +204,7 @@ Each harness has an adapter in the agents layer. The adapter knows the harness's
 
 - **afakt never alters a harness.** It runs the vendor's unaltered program, and only puts the token in place, outside the workload.
 - **The outcome comes from the harness's events first,** and from its exit code second (proposed). A harness can exit with 0 after a failed turn.
+- **An agent can use another harness in its next workload.** [Providers](identity.md#providers) has the rules.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Proposal: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 
 #### The image with the harnesses
@@ -233,7 +239,7 @@ For `agy`, the build takes the hash from the release on GitHub, because the vend
 
 On Linux, a worker runs workloads with Cloud Hypervisor. Nothing in the agents layer changes for that, because it only calls the workload API, and `CheckWorkerPlatform` goes once Linux workloads run under a worker.
 
-A worker shouldn't run code of the agents layer (proposed). Instead, the launch's workflow runs on the server's queue and asks the worker for workload operations: create, wait for the main process, read and write files, and delete. On the server, the harness's adapter reads the output. [Open questions](index.md#open-questions) has the choice.
+A worker doesn't run code of the agents layer. Instead, the launch's workflow runs on the server's queue and asks the worker for workload operations: create, wait for the main process, read and write files, and delete. On the server, the harness's adapter reads the output. A new harness then doesn't need a new worker.
 
 ### Sessions and `agent start`
 
@@ -243,6 +249,7 @@ Rulings settle these points, and the rest waits for its own design:
 - **One launch can work in more than one session,** such as after a `/resume`. One session can span more than one launch, such as after `exec --resume`. A table records when each launch attached to each session, and when it detached.
 - **The transcript is a JetStream stream for each session,** with a size limit. The database keeps the session's metadata. Archives belong to the session, and not to a launch.
 - **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
+- **A session stays with its harness.** After a switch of provider, the agent starts a new session from its files and its notes.
 - **A position in a log isn't a position in the session.** The server's transcript counts for itself, and goes on across programs, workers, and workloads.
 - **If a turn was running when the program ended,** the server marks it as interrupted.
 
@@ -265,9 +272,9 @@ The planned steps of a session:
 | Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
 | Time to start | A claim from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
 | Host | Any with the same CPU architecture | The one with the disks |
-| Agent | Any that may use the workspace | The same one |
+| Agent | Any that may use the workspace, with any provider on its list | The same one, with the same LLM profile |
 
-**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](../workloads/lifecycle.md#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says.
+**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](../workloads/lifecycle.md#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says. A new provider does too.
 
 **A running agent can take more than one message.** Between two of them, its program waits, and the workload keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](../workloads/network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the home folder.
 
@@ -278,7 +285,7 @@ An agent's profile belongs to each launch. It sets the harness, the models, the 
 - **Its defaults apply** to commands, and to launches that don't specify a profile of their own, in every container.
 - **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
 - **It doesn't replace the profile of a launch.** A launch that specifies its own profile gets its user and its Landlock rules from there.
-- **It can limit the LLM profiles** that a launch may pick. It has a list of the allowed ones, and it can set a default (proposed).
+- **It can limit the LLM profiles** that a launch may pick. That list now belongs to the agent's rights, as [Providers](identity.md#providers) says.
 
 **A workload should stop referencing a profile** (proposed). Instead, the agents layer turns the profile into the spec of the workload that it requests, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. Whoever starts a launch may pick its security level, up to the profile's `max`. With `run_as: root`, the `max` has to be `standard` or higher. [Security presets](../workloads/security-presets.md) has the levels.
 

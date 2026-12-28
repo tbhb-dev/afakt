@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsh1tepnsv56mfrrk9xc6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a stream from a workload opens
+  system: server
+  shall: count it as a stream of the launch that runs in the stream's boot, from its own records, or as the workload's own if none runs
+x-afakt-reason: A hostile guest could claim to serve any launch. The server's records say which one it runs.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  running-launch:
+    method: test
+    level: whole
+    shows: A stream that opens while a launch runs gets that launch's rights, and its records have the launch and its agent.
+  no-launch:
+    method: test
+    level: whole
+    shows: A stream that opens before a launch, or after its end, gets only the workload's own rights.
+  guest-header:
+    method: test
+    level: part
+    shows: A header from the guest with another launch's ID doesn't change the stream's rights.

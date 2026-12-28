@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maynsh0yf8grjq7d7yrvt6sn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: workload
+  shall: mount `/input` and `/context` read-only in each container, with files that belong to root
+x-afakt-reason: The run's material then stays as the caller sent it, and an agent can't take its own notes for the caller's.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  run-user:
+    method: test
+    level: whole
+    shows: As the run user, a write, a deletion, or a new file in `/input` or `/context` fails.
+  output-writable:
+    method: test
+    level: whole
+    shows: In the same container, the run user can write to `/output`.

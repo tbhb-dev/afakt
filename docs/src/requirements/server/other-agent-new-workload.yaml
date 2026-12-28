@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsh38fd3v1psfvkzb3gyt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch would use a workload whose last boot served another agent, or no agent
+  system: server
+  shall: start the launch in a new workload, and move only the workspace's files to it
+x-afakt-reason: A process that the earlier boot left behind would otherwise gain the new agent's access.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-agent:
+    method: test
+    level: whole
+    shows: A launch of a second agent on the workspace of a first one runs in a new workload, and the first workload's record doesn't change.
+  no-agent-before:
+    method: test
+    level: whole
+    shows: A launch on the workspace of a workload that ran without an agent runs in a new workload.
+  same-agent:
+    method: test
+    level: part
+    shows: A later launch of the same agent, with the same LLM profile, may start the same workload again.
