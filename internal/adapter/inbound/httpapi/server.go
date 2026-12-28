@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/launch"
-	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
@@ -167,7 +167,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 
 	before, _ := os.Lstat(s.Runtime)
 
-	err := folders.New().PrepareDirectory(s.Runtime)
+	err := folders.PrepareDirectory(s.Runtime)
 	if err != nil {
 		return err //nolint:wrapcheck // Has the path.
 	}
