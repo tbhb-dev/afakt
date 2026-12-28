@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01mar3f03ee4j9yvvcasx9339w
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   while:
     - the updater waits after a failed update
@@ -19,7 +19,7 @@ x-afakt-verification:
   during-the-wait:
     method: test
     level: part
-    shows: Five minutes after a failed update, a person runs `afaktup update`. It fails, and the error has the five minutes and the time with its zone. Beside them is the command that updates at once, and it doesn't wait. In the last minute, the error still says that some time is left.
+    shows: Three minutes after a failed update, a person runs `afaktup update`. It fails, and the error has the remaining seven minutes and the time with its zone. Beside them is the command that updates at once, and it doesn't wait. In the last minute, the error still says that some time is left.
   clocks-go-back:
     method: test
     level: part

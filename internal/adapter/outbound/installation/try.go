@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
-	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // Tells the errortype analyzer how ExitError is used.
@@ -118,7 +118,7 @@ func (i Installation) tryCheck(ctx context.Context, version string) error {
 		return value, found
 	})
 	if err == nil {
-		err = fileshost.New().MakePrivate(i.State())
+		err = files.MakePrivate(i.State())
 	}
 
 	if err == nil {
