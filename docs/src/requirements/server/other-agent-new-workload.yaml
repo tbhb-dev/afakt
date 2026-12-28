@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01maynsh38fd3v1psfvkzb3gyt
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a launch would use a workload whose last boot served another agent, or no agent
+  when: a launch would use a workload whose last boot had another LLM profile, or served another agent or none
   system: server
-  shall: start the launch in a new workload, and move only the workspace's files to it
-x-afakt-reason: A process that the earlier boot left behind would otherwise gain the new agent's access.
+  shall: start the launch in a new workload, and give it the old home folder only if the agent is the same
+x-afakt-reason: A process that the earlier boot left behind, or a hook in the home folder, would otherwise gain the new agent's access.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"
@@ -16,11 +16,15 @@ x-afakt-verification:
   other-agent:
     method: test
     level: whole
-    shows: A launch of a second agent on the workspace of a first one runs in a new workload, and the first workload's record doesn't change.
+    shows: A launch of a second agent on the workspace of a first one runs in a new workload, with `/workspace` and a home folder from the image, and the first workload's record doesn't change.
   no-agent-before:
     method: test
     level: whole
     shows: A launch on the workspace of a workload that ran without an agent runs in a new workload.
+  other-profile:
+    method: test
+    level: whole
+    shows: A launch of the same agent with another LLM profile runs in a new workload, with the same `/workspace` and home folder.
   same-agent:
     method: test
     level: part

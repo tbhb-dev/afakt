@@ -178,7 +178,7 @@ A launch gets material in two folders and leaves drafts in a third. Their names 
 
 **`/output` stays from one launch to the next.** A continuation revises its earlier drafts in place. If each launch started with an empty folder, a continuation would have to write each draft again, and would lose what a fixing turn left alone. A stale draft still can't pass as new. For each declared file, the agents layer [records its SHA-256](../../../../../../requirements/server/drafts-in-result.yaml) and whether this launch changed it, and `get` shows both. A missing draft fails the launch with `output-missing`, as for a [launch without a result](../../../../../../requirements/server/launch-without-result.yaml), and one that fails its schema with [`output-invalid`](../../../../../../requirements/server/invalid-draft.yaml).
 
-**When a launch fails,** its result still gets `/output`. The archive comes when the main process ends, as [Exit](../workloads/lifecycle.md#exit) describes. If that archive is missing, as after a lost workload, the files are still on the workspace's disk. The agents layer adds them to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
+**When a launch fails,** its result still gets `/output`. The archive comes when the main process ends, as [Exit](../workloads/lifecycle.md#exit) describes. If that archive is missing, as after a lost workload, the files are still on the workspace's disk. The agents layer adds them to the launch's result later, marked as incomplete. A virtual machine reads them from that disk, because the host never mounts a disk that a guest has written to ([C3](../../security/controls/separate-disks.md)). [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
 
 **A hostile run can't harm the host through these folders:**
 
@@ -265,14 +265,14 @@ The planned steps of a session:
 
 ### Launches that follow each other
 
-**Launches that follow each other** have two ways. Both keep the workspace and the home folder:
+**Launches that follow each other** have two ways. Both keep the workspace. The same agent also keeps its home folder, with any provider on its list. Another agent gets a new home folder from the image, as [One principal for each boot](identity.md#one-principal-for-each-boot) says:
 
 | | A new workload each time | A new start of the same workload |
 | --- | --- | --- |
 | Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
 | Time to start | A claim from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
 | Host | Any with the same CPU architecture | The one with the disks |
-| Agent | Any that may use the workspace, with any provider on its list | The same one, with the same LLM profile |
+| Agent | Any that may use the workspace. Another agent gets only `/workspace` | The same one, with the same LLM profile |
 
 **afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](../workloads/lifecycle.md#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says. A new provider does too.
 
