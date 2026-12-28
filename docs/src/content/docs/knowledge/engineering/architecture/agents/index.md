@@ -77,7 +77,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 | `internal/domain/workload/agent.go`, `internal/app/workload/agent.go` | The launch's types, and the run of the harness | Agents | `internal/domain/agent` and `internal/app/agent`, which call the workload service through a port |
 | `internal/app/launch` | Admission and the trust of a result | Agents | It goes into `internal/app/agent` (planned, in a change in progress) |
 | `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Agents | They stay, and workload code never imports them |
-| `internal/domain/agentrun` | `Outcome`, and types that only `agentstore` uses | Agents | `Outcome` goes into `internal/domain/agent`, and the rest of `agentrun` goes. No package imports `agentstore`, so it goes too (planned, in a change in progress) |
+| `internal/domain/agentrun` | `Outcome`, the only type left in it | Agents | `Outcome` goes into `internal/domain/agent`, and `agentrun` goes (planned, in a change in progress) |
 | `.go-arch-lint.yml` | `domain_workload` and `app_workload` may depend on `domain_agentrun` | Agents | No workload or workspace package imports an agent package |
 | `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | Unchanged. The agents layer only picks the worker |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
