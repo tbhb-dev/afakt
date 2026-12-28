@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const killRefused = "kill refused"
+const badBundle = "unreadable bundle"
 
 type copyTestGuest struct {
 	port.Guest
@@ -44,7 +44,9 @@ type copyTestProcess struct {
 
 	done   <-chan struct{}
 	blocks bool
+	delay  time.Duration // How long a signal takes.
 	closed atomic.Bool
+	killed atomic.Bool // While its stream was still open.
 }
 
 func (p *copyTestProcess) Stdin() io.WriteCloser { return p }
@@ -65,7 +67,18 @@ func (p *copyTestProcess) Close() error {
 	return nil
 }
 
-func (*copyTestProcess) Signal(workload.Signal) error { return workload.ErrUnsupported }
+// Signal fails, as if the kill never reached the shell.
+func (p *copyTestProcess) Signal(sig workload.Signal) error {
+	select {
+	case <-p.done:
+	default:
+		p.killed.Store(sig == workload.Kill)
+	}
+
+	time.Sleep(p.delay)
+
+	return workload.ErrUnsupported
+}
 
 func (p *copyTestProcess) Wait() (workload.Exit, error) {
 	<-p.done
@@ -73,10 +86,19 @@ func (p *copyTestProcess) Wait() (workload.Exit, error) {
 	return workload.Exit{}, context.Canceled
 }
 
+// lateReader is a bundle that can't be read after this time.
+type lateReader time.Duration
+
+func (r lateReader) Read([]byte) (int, error) {
+	time.Sleep(time.Duration(r))
+
+	return 0, io.ErrUnexpectedEOF
+}
+
 func TestSendRepositoryLimit(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"start", "input", "wait", stepCancel, killRefused} {
+	for _, mode := range []string{"start", "input", "wait", stepCancel, badBundle, "late"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { checkCopyLimit(t, mode) })
@@ -118,23 +140,27 @@ func checkCopyLimit(t *testing.T, mode string) {
 		defer timer.Stop()
 
 		wantErr, wantTime = context.Canceled, time.Second
-	case killRefused:
+	case badBundle:
 		input = io.MultiReader(input, iotest.ErrReader(io.ErrUnexpectedEOF))
 		wantErr, wantTime = io.ErrUnexpectedEOF, 0
+	case "late":
+		proc.delay = time.Second
+		input, wantErr = lateReader(repositoryLimit-time.Millisecond), io.ErrUnexpectedEOF
 	}
 
 	start := time.Now()
 	err := sendRepository(ctx, guest, testBundle(0), input)
 	elapsed := time.Since(start)
-	closedEarly := mode == killRefused && proc.closed.Load()
+	closed, killed := proc.closed.Load(), proc.killed.Load()
 
-	if !errors.Is(err, wantErr) || elapsed != wantTime || closedEarly {
-		t.Fatalf(
-			"copy returned %v after %s, closed after refused kill: %t",
-			err,
-			elapsed,
-			closedEarly,
-		)
+	time.Sleep(proc.delay) // The copy doesn't wait for a slow signal, but the test has to.
+
+	// Only a whole bundle ends the shell's input, and only an unreadable one its life.
+	if !errors.Is(err, wantErr) || elapsed != wantTime ||
+		killed != errors.Is(wantErr, io.ErrUnexpectedEOF) ||
+		closed != (mode == "wait" || mode == stepCancel) {
+		t.Fatalf("copy returned %v after %s, ended the input: %t, killed the shell: %t",
+			err, elapsed, closed, killed)
 	}
 }
 

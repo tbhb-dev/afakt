@@ -572,21 +572,9 @@ jobs:
       - name: Record the memory for a crash report
         if: runner.os == 'macOS'
         run: ci/run/keep-crash.sh watch >/dev/null 2>&1 &
-      # Each Bazel command below that can download has a warm-up before it: the
-      # same options and targets as `build --nobuild`, tried again after a failed
-      # download (tbhb-dev/afakt#1415). The command then finds its analysis done.
-      # For `test`, that includes the options that .bazelrc gives only to tests.
-      # Match the shell too. On Windows, switching shells can change the path to
-      # Bash and cause Bazel to restart its server.
+      # On Windows, switching shells can change the path to Bash and cause Bazel to
+      # restart its server, so each command below uses the same shell there.
       # Override the CI preset's retries of failed tests in this matrix.
-      # A client of Bazel can hang on macOS after its work is done, so a warm-up
-      # has a time limit, and the job goes on to the command.
-      - name: Load and analyze the workload supervisor
-        if: runner.os == 'macOS'
-        timeout-minutes: 8
-        continue-on-error: true
-        run: >-
-          ci/run/fetch-retry.sh --config=ci //cmd/afakt-workload:signed
       - name: Build the workload supervisor
         if: runner.os == 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload:signed
@@ -599,25 +587,11 @@ jobs:
           grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
           pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
           grep -F "${pin:?}" "$RUNNER_TEMP/actions"
-      - name: Load and analyze the second supervisor build
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
-        timeout-minutes: 8
-        continue-on-error: true
-        run: >-
-          ci/run/fetch-retry.sh --output_base="$RUNNER_TEMP/second" --config=ci --disk_cache=
-          --remote_upload_local_results=false //cmd/afakt-workload:signed
       - name: Build the workload supervisor with a second Bazel server
         if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: >-
           bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache=
           --remote_upload_local_results=false //cmd/afakt-workload:signed
-      - name: Load and analyze the pure Go supervisor
-        if: runner.os == 'Windows'
-        timeout-minutes: 8
-        continue-on-error: true
-        shell: pwsh
-        run: >-
-          ci/run/fetch-retry.ps1 --config=ci //cmd/afakt-workload
       - name: Build the pure Go supervisor
         if: runner.os != 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload
@@ -636,48 +610,6 @@ jobs:
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
           //test/e2e/bundle:bundle_test
-      - name: Load and analyze the tests
-        if: runner.os == 'macOS' || runner.os == 'Windows'
-        timeout-minutes: 8
-        continue-on-error: true
-        shell: pwsh
-        run: >-
-          ci/run/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
-          --experimental_thread_dump_interval=5m --flaky_test_attempts=1
-          --test_output=errors --test_summary=terse '--test_timeout=60,180,300,900'
-          ${{ runner.os == 'macOS' && '"--@rules_go//go/config:pure"' || '' }}
-          //internal/cmdutil/...
-          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/config:config_test
-          //internal/support/cow:cow_test
-          //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
-          //internal/app/watchdog:watchdog_test
-          //internal/bootstrap/localworkload:localworkload_test
-          //internal/support/cliprompt:cliprompt_test
-          //internal/support/program:program_test
-          //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
-          //internal/adapter/outbound/installation:installation_test
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/llmlink:llmlink_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/secretstore:secretstore_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/terminaltool:terminaltool_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider/local:local_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/app/workload:workload_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/serverprocess:serverprocess_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/bootstrap/watchdog:watchdog_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test' || '' }}
-          ${{ runner.os == 'macOS' && '//test/e2e/afakt-watchdog:afakt-watchdog_test' || '' }}
-          ${{ runner.os == 'macOS' && '//test/e2e/bundle:bundle_test' || '' }}
-          //internal/adapter/outbound/imagedisk:imagedisk_test
-          //internal/adapter/outbound/imagecache:imagecache_test
-          //internal/adapter/outbound/vmimage:vmimage_test
-          //internal/driver/...
-          ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -721,35 +653,11 @@ jobs:
           ${{ runner.os == 'macOS' && '//ci/release:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-      - name: Load and analyze the signature test on macOS
-        if: runner.os == 'macOS'
-        timeout-minutes: 8
-        continue-on-error: true
-        run: >-
-          ci/run/fetch-retry.sh --config=ci --nozip_undeclared_test_outputs
-          --flaky_test_attempts=1 --test_output=errors --test_summary=terse
-          --test_timeout=60,180,300,900 --@rules_go//go/config:pure
-          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
-          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //ci/release:signature_test
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
           ${{ runner.os == 'macOS' && '--flaky_test_attempts=1' || '' }}
-          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
-          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          //ci/release:signature_test
-      - name: Load and analyze the signature test on Windows
-        if: runner.os == 'Windows'
-        timeout-minutes: 8
-        continue-on-error: true
-        shell: pwsh
-        run: >-
-          ci/run/fetch-retry.ps1 --config=ci --experimental_enable_thread_dump
-          --experimental_thread_dump_interval=2m --nozip_undeclared_test_outputs
-          --flaky_test_attempts=1 --test_output=errors --test_summary=terse
-          '--test_timeout=60,180,300,900'
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //ci/release:signature_test
