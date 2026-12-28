@@ -9,7 +9,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Check takes a sign-in whether or not its access token has ended, and reports no end for
@@ -25,7 +25,7 @@ func TestCheckExpiry(t *testing.T) {
 		left := rapid.Int64Range(-month, month).Draw(run, "seconds to expiry")
 		raw := authJSON("check", oldAcct, time.Now().Unix()+left, 0)
 
-		account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
+		account, err := provider.Check(run.Context(), "", secret.NewBytes([]byte(raw)))
 		if err != nil || account.Name != "" || !account.Expires.IsZero() {
 			run.Fatalf("Check() = %v, %v with %d seconds left", account, err, left)
 		}

@@ -19,6 +19,9 @@ import (
 	// How soon somebody has to act. "now" tells the operator and an agent at the same moment.
 	"x-afakt-alarm-level"!: "now" | "today"
 
+	// Whether users of a product have trouble whenever it's open. If so, it opens an incident at once.
+	"x-afakt-alarm-affects-users"!: bool
+
 	// Only a person can end it, and this says why. The operator hears about it at once, and an agent too.
 	"x-afakt-alarm-needs-person"?: #Prose
 

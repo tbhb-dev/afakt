@@ -102,9 +102,25 @@ func Decode[T any](checker *Checker, definition string, data []byte) (T, error) 
 	return value, nil
 }
 
-func (c *Checker) check(definition string, data []byte) error {
+// Validate checks a value that's already decoded, such as a plain text, against the named
+// definition.
+func (c *Checker) Validate(definition string, value any) error {
 	schema, ok := c.definitions[definition]
 	if !ok {
+		return fmt.Errorf("%w: %s", ErrDefinition, definition)
+	}
+
+	err := schema.Validate(value)
+	if err != nil {
+		return fmt.Errorf("%s: %w", definition, wire.Invalid(err))
+	}
+
+	return nil
+}
+
+func (c *Checker) check(definition string, data []byte) error {
+	// A wrong name is the caller's mistake, whatever the data is.
+	if c.definitions[definition] == nil {
 		return fmt.Errorf("%w: %s", ErrDefinition, definition)
 	}
 
@@ -116,15 +132,11 @@ func (c *Checker) check(definition string, data []byte) error {
 	var instance any
 
 	err = json.Unmarshal(data, &instance)
-	if err == nil {
-		err = schema.Validate(instance)
-	}
-
 	if err != nil {
 		return fmt.Errorf("%s: %w", definition, wire.Invalid(err))
 	}
 
-	return nil
+	return c.Validate(definition, instance)
 }
 
 func read(files fs.FS, name string) (*jsonschema.Schema, error) {

@@ -104,6 +104,16 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+// A name that no schema has is an error of its own, also for data that isn't JSON.
+func TestUnknownDefinition(t *testing.T) {
+	t.Parallel()
+
+	_, err := wirecheck.Decode[guestv1.HelloParams](checker(t), "Nobody", []byte("{"))
+	if !errors.Is(err, wirecheck.ErrDefinition) {
+		t.Errorf("got %v, want %v", err, wirecheck.ErrDefinition)
+	}
+}
+
 // golden has a decoder for each definition with golden messages.
 func golden() map[string]func(*wirecheck.Checker, []byte) error {
 	return map[string]func(*wirecheck.Checker, []byte) error{
