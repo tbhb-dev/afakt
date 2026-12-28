@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Collapsible, Popover, ToggleGroup } from 'radix-ui'
 import {
   BarChartIcon,
@@ -16,14 +16,10 @@ import {
   Component1Icon,
   HamburgerMenuIcon,
 } from '@radix-ui/react-icons'
-import { Tooltip } from '../Tooltip/Tooltip'
-import { Button } from '../Button/Button'
-import { TimeZoneProvider, useTimeZone } from '../Time/Time'
-import { floatingGap } from '@afakt/tokens'
-import { AlarmCounts } from '../AlarmCounts/AlarmCounts'
-import type { AlarmLevel } from '../AlarmBadge/AlarmBadge'
-import { AccountControl, type Account } from '../AccountControl/AccountControl'
-import './AppShell.css'
+import { AccountControl, AlarmCounts, Button, TimeZoneProvider, Tooltip, useTimeZone, type Account, type AlarmLevel,
+  AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui'
+import { floatingGap, light } from '@afakt/tokens'
+import './DemoShell.css'
 
 const areas = [
   ['Products', CubeIcon, [
@@ -184,7 +180,7 @@ type ShellProps = {
   counts?: Record<AlarmLevel, number>
 }
 
-export function AppShell({
+export function DemoShell({
   defaultAccount = { state: 'signed-out' },
   defaultCollapsed = false,
   defaultCurrent = 'Issues',
@@ -206,8 +202,7 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
   const area = areas.find(([, , links]) =>
     links.some(link => link[0] === current),
   )![0]
-  const drawer = useRef<HTMLDialogElement>(null)
-  const [query] = useState(() => window.matchMedia('(max-width: 46rem)'))
+  const [query] = useState(() => window.matchMedia(`(max-width: ${light['layout.breakpoint.medium']})`))
   const [phone, setPhone] = useState(query.matches)
   useEffect(() => {
     const update = () => setPhone(query.matches)
@@ -216,11 +211,9 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
   }, [query])
 
   const navigation = (
-    <nav aria-label="Workspaces" id="workspaces">
+    <nav aria-label="Workspaces" id="workspaces" className="demo-nav" data-compact={!phone && compact}>
       {phone ? (
-        <Button aria-label="Close navigation" onClick={() => drawer.current?.close()}>
-          Close
-        </Button>
+        <AppShellPanelButton panel="left" label="Close navigation" />
       ) : (
         <Button
           className="width"
@@ -245,10 +238,7 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
               compact={!phone && compact}
               current={current}
               active={area === title}
-              select={(name) => {
-                setCurrent(name)
-                drawer.current?.close()
-              }}
+              select={setCurrent}
             />
           </React.Fragment>
         )
@@ -256,13 +246,9 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
     </nav>
   )
   return (
-    <div className="shell" data-compact={!phone && compact}>
-      <header>
-        {phone ? (
-          <Button aria-label="Open navigation" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>
-            <HamburgerMenuIcon />
-          </Button>
-        ) : <CubeIcon />}
+    <AppShell>
+      <AppShellHeader>
+        {phone ? <AppShellPanelButton panel="left" label="Open navigation" /> : <CubeIcon />}
         <div className="shell-context">
           <strong>Sky Route</strong>
           {!phone && <span className="muted">/</span>}
@@ -276,17 +262,13 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
             onLogout={() => setAccount({ state: 'signed-out' })}
           />
         </div>
-      </header>
+      </AppShellHeader>
       <div className="strip" role="region" aria-label="Alarm counts">
         <b>Factory</b>
         <AlarmCounts counts={counts} />
       </div>
-      {phone ? (
-        <dialog ref={drawer} className="workspace-drawer" aria-label="Workspaces">
-          {navigation}
-        </dialog>
-      ) : navigation}
-      <main id="workspace" tabIndex={-1}>
+      <AppShellLeftPanel label="Workspaces">{navigation}</AppShellLeftPanel>
+      <AppShellContent>
         {showHeading && (
           <>
             <div className="eyebrow">{area} / Sky Route</div>
@@ -298,7 +280,7 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
         ) : (
           <p className="muted">No {current.toLowerCase()} to display.</p>
         )}
-      </main>
-    </div>
+      </AppShellContent>
+    </AppShell>
   )
 }

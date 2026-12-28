@@ -12,7 +12,6 @@ go_library(
         "agent.go",
         "attend.go",
         "boot.go",
-        "command.go",
         "exec.go",
         "guest.go",
         "killed.go",
@@ -40,7 +39,6 @@ go_test(
     srcs = [
         "agent_test.go",
         "attend_internal_test.go",
-        "command_test.go",
         "exec_internal_test.go",
         "exec_test.go",
         "killed_internal_test.go",

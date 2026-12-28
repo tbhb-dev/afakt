@@ -39,7 +39,7 @@ type Console interface {
 // Shell opens a terminal in a live workload. stdin is that terminal. A signal on
 // signals ends the wait for the start of the shell.
 func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := enter(ctx, local, workloadID)
@@ -48,7 +48,7 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 	}
 
 	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
-	if err != nil || code != killedStatus {
+	if err != nil || code != workload.KilledStatus {
 		return code, err
 	}
 
@@ -77,7 +77,7 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 }
 
 func interact(caller context.Context, guest Guest, terminal Terminal, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
 

@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Bash",
+        "hooks": [
+          { "type": "command", "command": "af kb check --format hook || exit 1", "timeout": 15 }
+        ]
+      }
+    ]
+  }
+}

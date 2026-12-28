@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bjmephb9nfgxbzw97gk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody lists the work items or pulls of a project
+  system: work service
+  shall: show them in one list, wherever they come from
+x-afakt-reason: With a list for each system, people miss what's in the other one.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keep-their-tools.yaml"
+x-afakt-verification:
+  two-forges:
+    method: test
+    level: part
+    shows: A project has a repository on each of two forges. One list shows the pulls of both, and each pull says where it came from.
+  two-origins:
+    method: test
+    level: part
+    shows: Some work items come from an issue tracker, and others from afakt itself. One list shows them all.

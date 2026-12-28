@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews
+    title: Approving a pull request with required reviews
+x-afakt-id: 01mayhyv6fevwsc46w2hta596j
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows the owners and administrators of a repository to merge a pull request without an approving review
+x-afakt-consequence: afakt can't stop such a merge, and hears about it only afterward. A repository can have stricter rules, but its administrators can change them.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to who may merge on GitHub
