@@ -22,6 +22,8 @@ const (
 	progressLimit = 30 * time.Second // For each part of the answer.
 )
 
+var errBrokeOff = errors.New("the bundle broke off")
+
 // Repositories has the repositories of the launches that wait for a worker.
 type Repositories interface {
 	// Bundle makes the bundle of a launch, once. It returns [agent.ErrNoRepository] if the
@@ -47,39 +49,53 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 
 		ctx, launchID := request.Context(), request.PathValue("launch")
 
-		info, bundle, err := makeBundle(ctx, repositories, launchID)
-		if errors.Is(err, agent.ErrNoRepository) {
-			http.Error(writer, "no repository", http.StatusNotFound)
-
-			return
-		}
-
-		// ast-grep-ignore: fault-handling-002 -- The worker gets status 500, and its launch fails.
+		err := answer(ctx, writer, repositories, launchID)
 		if err != nil {
-			// The error can name the person's folder, so the log gets only its kind.
-			log.WarnContext(ctx, "couldn't bundle the repository of a launch",
-				"launch", launchID, "timeout", errors.Is(err, context.DeadlineExceeded))
-			http.Error(writer, "no bundle", http.StatusInternalServerError)
-
-			return
+			repositoryProblem(ctx, log, writer, launchID, err)
 		}
+	}
+}
 
-		defer func() { _ = bundle.Close() }()
+func answer(
+	ctx context.Context, writer http.ResponseWriter, repositories Repositories, launchID string,
+) error {
+	info, bundle, err := makeBundle(ctx, repositories, launchID)
+	if err != nil {
+		return err
+	}
 
-		header := writer.Header()
-		header.Set("Content-Type", "application/octet-stream")
-		header.Set("Cache-Control", "no-store")
-		header.Set("Content-Length", strconv.FormatInt(info.Size, 10))
-		header.Set("Afakt-Repository-Source", info.Source)
-		header.Set("Afakt-Repository-Commit", info.Commit)
+	defer func() { _ = bundle.Close() }()
 
+	header := writer.Header()
+	header.Set("Content-Type", "application/octet-stream")
+	header.Set("Cache-Control", "no-store")
+	header.Set("Content-Length", strconv.FormatInt(info.Size, 10))
+	header.Set("Afakt-Repository-Source", info.Source)
+	header.Set("Afakt-Repository-Commit", info.Commit)
+
+	err = send(ctx, writer, bundle)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errBrokeOff, err)
+	}
+
+	return nil
+}
+
+// repositoryProblem logs an error, and answers it if the answer hasn't started.
+func repositoryProblem(
+	ctx context.Context, log *slog.Logger, writer http.ResponseWriter, launchID string, err error,
+) {
+	switch {
+	case errors.Is(err, errBrokeOff):
 		// The worker knows the size, so it can't take a part for the whole.
-		err = send(ctx, writer, bundle)
-		// ast-grep-ignore: fault-handling-002 -- The worker gets less than the size, and its launch fails.
-		if err != nil {
-			log.WarnContext(ctx, "the bundle of a launch broke off",
-				"launch", launchID, "error", err)
-		}
+		log.WarnContext(ctx, "no whole repository for a launch", "launch", launchID, "error", err)
+	case errors.Is(err, agent.ErrNoRepository):
+		http.Error(writer, "no repository", http.StatusNotFound)
+	default:
+		// The error can name the person's folder, so the log gets only its kind.
+		log.WarnContext(ctx, "couldn't bundle the repository of a launch",
+			"launch", launchID, "timeout", errors.Is(err, context.DeadlineExceeded))
+		http.Error(writer, "no bundle", http.StatusInternalServerError)
 	}
 }
 
