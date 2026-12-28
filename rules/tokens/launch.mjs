@@ -864,11 +864,14 @@ function aliasProblems(rules, resolution, resolved, ids, unmatched) {
   return problems.list(resolved.length);
 }
 
-// Whether any part of a value is written out and not an alias.
+// Whether any part of a value is written out and not an alias. An empty list
+// or object is written out too.
 function hasRaw(value) {
-  return value !== null && typeof value === "object"
-    ? Object.values(value).some(hasRaw)
-    : aliasOf(value) === undefined;
+  if (value === null || typeof value !== "object") {
+    return aliasOf(value) === undefined;
+  }
+  const parts = Object.values(value);
+  return parts.length === 0 || parts.some(hasRaw);
 }
 
 // raw_values: each token with a raw value in a file it doesn't name. This
