@@ -127,8 +127,8 @@ func TestHasFolderAndExists(t *testing.T) {
 		{"broken", false, true},
 		{"gone", false, false},
 	} {
-		folder := Sources{}.HasFolder(t.Context(), root, row.name)
-		exists := Sources{}.Exists(t.Context(), root, row.name)
+		folder := Sources{}.HasFolder(root, row.name)
+		exists := Sources{}.Exists(root, row.name)
 
 		if folder != row.folder || exists != row.exists {
 			t.Errorf("%s: folder %t, exists %t", row.name, folder, exists)

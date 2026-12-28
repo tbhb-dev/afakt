@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/app/launch/launch_test.go#TestSubmit"
+    shows: stand-in
   - test: "internal/adapter/inbound/httpapi/agent_test.go#TestLaunchSubmission"
     shows: stand-in
   - test: "internal/adapter/inbound/httpapi/agent_test.go#TestLaunchResponse"
@@ -25,7 +27,9 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/agent.go
-    names: [RegisterAgentLaunches]
+    names: [submitLaunch]
+  - file: internal/app/launch/launch.go
+    names: [Submit]
   - file: internal/adapter/outbound/temporalserver/agent.go
     names: [Start, Result]
 ---

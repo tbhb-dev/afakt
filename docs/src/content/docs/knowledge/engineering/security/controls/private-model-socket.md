@@ -26,7 +26,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets
         shows: stand-in
-      - test: internal/bootstrap/workload/models_internal_test.go#TestModelProxy
+      - test: internal/bootstrap/workload/workload_test.go#TestModelProxy
         shows: stand-in
   - id: server-checks
     text: The server closes a connection that isn't from its own user.
