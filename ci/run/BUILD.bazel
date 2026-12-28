@@ -114,6 +114,26 @@ sh_test(
     ],
 )
 
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "outside_growth_test",
+    size = "small",
+    srcs = ["outside-growth.sh"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+sh_test(
+    name = "outside_growth_script_test",
+    size = "small",
+    srcs = ["outside-growth_test.sh"],
+    data = ["outside-growth.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # Gazelle in diff mode reads the repository's files, which the test declares, so Bazel reuses a
 # result until one of them changes. It exits 1 when a BUILD file would change.
 sh_test(
