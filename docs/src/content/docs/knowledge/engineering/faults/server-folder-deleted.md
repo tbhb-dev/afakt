@@ -63,7 +63,7 @@ None. [The manual](../../../manual/reference/commands/afakt/afakt-server-start.1
 
 - **`/readyz`** answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server listens for local model requests. It answers 200 again once the server's own file is back.
 - **The log** has a line within 15 seconds, even if nobody asks `/readyz`. For the database files and `server.sock`, it has `server-folder-deleted`, the file's name, and `someone deleted or replaced this file, so stop the server and start it again`. For `link.sock`, it reports [`model-socket-missing`](model-socket-missing.md) instead. Another line with `ended` follows when the file is back.
-- **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `server-unreachable: No afakt server answers on this computer`, although the server still runs.
+- **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `No afakt server answers on this computer`, with the code `server-unreachable`, although the server still runs.
 
 If the system can't say which file is there, for example because a parent folder is now a file, the server isn't ready either. The log line is then `server not ready`, with the file's name and the system's reason.
 
@@ -77,7 +77,7 @@ It only reports the lost file, and goes on until someone stops it. It doesn't en
 
 ### What to do
 
-If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's.
+If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's. Without that key, the place depends on `AFAKT_STORAGE_ASSETS`, so compare that variable too.
 
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
