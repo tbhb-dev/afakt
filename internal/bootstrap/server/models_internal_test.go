@@ -13,11 +13,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -671,7 +673,9 @@ func recordProvider(t *testing.T, name, reply string, seen chan<- string) llmups
 func TestProfilesReachTheirProvider(t *testing.T) {
 	t.Parallel()
 
-	const reply = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\ntheirs"
+	const reply = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nSet-Cookie: c=d\r\nSet-Cookie: a=b\r\n\r\ntheirs"
+
+	wantHeader := http.Header{"Content-Length": {"6"}, "Set-Cookie": {"c=d", "a=b"}}
 
 	for profile, test := range map[string]struct{ provider, request, token, account string }{
 		"claude-code:try": {providerName, modelMessage, routeValue, ""},
@@ -702,7 +706,8 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 		requireOK(t, err)
 		requireOK(t, answer.Body.Close())
 
-		if sent := <-seen; sent != want || string(body) != "theirs" {
+		if sent := <-seen; sent != want || string(body) != "theirs" ||
+			!maps.EqualFunc(answer.Header, wantHeader, slices.Equal) {
 			t.Errorf("%s: the provider got\n%q\nwant\n%q\nthe harness got %q",
 				profile, sent, want, body)
 		}

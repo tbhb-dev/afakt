@@ -28,8 +28,6 @@ x-afakt-code:
     names: [Strict]
   - file: internal/app/llmgateway/stream.go
     names: [providerHosts]
-  - file: internal/adapter/outbound/llmupstream/options.go
-    names: [Strict]
   - file: internal/bootstrap/server/models.go
     names: [provider]
 x-afakt-requirements:

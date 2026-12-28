@@ -110,8 +110,11 @@ x-afakt-rules:
     reason: People use harnesses with their own subscriptions, so a provider has to see the program that its maker built. If a check in afakt clashes with what a harness does, the check goes.
     verification:
       - method: test
+        program: //internal/app/llmgateway:llmgateway_test
+        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ.
+      - method: test
         program: //internal/bootstrap/server:server_test
-        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ, while an answer keeps every header, value, status, and byte of its body, and the gateway doesn't add any.
+        shows: An answer keeps every header and value, and the bytes of its body, from the provider to the harness, and nothing along the way adds any.
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
