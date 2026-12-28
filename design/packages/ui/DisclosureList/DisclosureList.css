@@ -12,7 +12,8 @@
 }
 .disclosure-list > li > details > summary {
   display: flex;
-  align-items: baseline;
+  /* Not the baseline: a tall cell, such as a wrapped chip, would push the others down. */
+  align-items: flex-start;
   gap: var(--afakt-space-12);
   padding: var(--afakt-space-12) var(--afakt-space-8);
   list-style: none;
@@ -29,7 +30,6 @@
 }
 .disclosure-list > li > details > summary > svg {
   flex: none;
-  align-self: flex-start;
   width: var(--afakt-space-16);
   height: var(--afakt-size-20);
   color: var(--afakt-color-fg-muted);
