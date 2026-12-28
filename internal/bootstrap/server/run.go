@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
@@ -42,6 +44,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -193,7 +196,7 @@ func runServer(
 	service *secrets.Service,
 	creator *secrets.Creator,
 	profiles *llmprofiles.Service,
-	gateway *llmgateway.Gateway,
+	gateway supervisorlink.Gateway,
 	files *serverfiles.Files,
 	pull imagePull,
 ) error {
@@ -221,7 +224,7 @@ func runServer(
 	checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
 	requests := new(httpapi.Requests)
-	stopModels := startModels(ctx, log, cfg, gateway, requests, files, checks)
+	stopModels := supervisorlink.Start(ctx, log, modelOptions(cfg, requests, files, checks), gateway)
 	starter := srv.AgentStarter()
 	err = serve(
 		ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull, starter,
@@ -240,6 +243,37 @@ func runServer(
 	}
 
 	return nil
+}
+
+// modelOptions say where the server takes model requests from local workloads, and the
+// parts of other adapters that the listener uses.
+func modelOptions(
+	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+) supervisorlink.Options {
+	return supervisorlink.Options{
+		Enabled: cfg.ModelsEnabled(), Path: cfg.Folders.Link, API: cfg.Server.Socket,
+		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
+		Own: sockets.New().SameUser, Listen: sockets.New().Listen,
+		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
+	}
+}
+
+// provider connects to public addresses alone, as a workload's own egress does.
+func provider() llmupstream.Options {
+	var policy egress.Config // Its zero value is the strictest.
+
+	return llmupstream.Strict(egress.New(policy).Dial)
+}
+
+// newGateway returns what answers model requests with the secrets of profiles.
+func newGateway(
+	log *slog.Logger, profiles *llmprofiles.Service, upstream llmupstream.Options,
+	renewer llmgateway.Renewer,
+) *llmgateway.Gateway {
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
+
+	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
 }
 
 // serve adds no routes for LLM profiles if profiles is nil. It ends when ctx does.
