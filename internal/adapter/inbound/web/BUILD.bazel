@@ -42,6 +42,7 @@ go_test(
     name = "web_test",
     srcs = [
         "files_internal_test.go",
+        "helpers_test.go",
         "web_test.go",
     ],
     # The API's routes, which the test sends to this listener.
@@ -49,3 +50,18 @@ go_test(
     embed = [":web"],
     visibility = ["//:__pkg__"],
 )
+
+# TestApp needs the web app, so a Windows computer doesn't build it.
+# gazelle:exclude app_test.go
+[
+    go_test(
+        name = "app_test",
+        srcs = [
+            "app_test.go",
+            "helpers_test.go",
+        ],
+        visibility = ["//:__pkg__"],
+        deps = [":web"],
+    )
+    for _ in _APP
+]

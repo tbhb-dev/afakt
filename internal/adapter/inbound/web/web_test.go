@@ -4,56 +4,15 @@
 package web_test
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 )
-
-const (
-	origin = "http://afakt.localhost:8082"
-	host   = "afakt.localhost:8082"
-	same   = "same-origin"
-)
-
-// sent is what a request holds. A header without a value is left out.
-type sent struct {
-	method, path, host string
-	origins, sites     []string
-}
-
-// listen returns the listener with the web app that Bazel built.
-func listen(t *testing.T) http.Handler {
-	t.Helper()
-
-	listener, err := web.New(origin)
-	if err != nil {
-		t.Error(err)
-
-		return http.NotFoundHandler()
-	}
-
-	return listener
-}
-
-// ask sends one request to the listener.
-func ask(ctx context.Context, listener http.Handler, request sent) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(ctx, request.method, "/", nil)
-	req.URL.Path, req.Host = request.path, request.host
-	req.Header = http.Header{"Origin": request.origins, "Sec-Fetch-Site": request.sites}
-	answer := httptest.NewRecorder()
-	listener.ServeHTTP(answer, req)
-
-	return answer
-}
 
 // cross returns each of requests with each of values.
 func cross[T any](requests []sent, set func(*sent, T), values ...T) []sent {
@@ -206,44 +165,6 @@ func refusesRoutes(t *testing.T, patterns []string) {
 
 		if !closed {
 			t.Errorf("%s: %d %s", pattern, answer.Code, answer.Body)
-		}
-	}
-}
-
-// The page comes from the web app. It loads its files from here, and a browser may keep them.
-func TestApp(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS == "windows" {
-		t.Skip("a Windows computer can't build the web app yet")
-	}
-
-	listener := listen(t)
-	send := func(method, path string) *httptest.ResponseRecorder {
-		return ask(t.Context(), listener, sent{method, path, host, nil, nil})
-	}
-	page := send(http.MethodGet, "/").Body.String()
-
-	// The policy refuses a script or a style inside the page.
-	if regexp.MustCompile(`<style|style=|<script[^>]*>[^<]`).MatchString(page) {
-		t.Error("a script or a style inside the page:", page)
-	}
-
-	for ending, kind := range map[string]string{"js": "text/javascript", "css": "text/css"} {
-		link := regexp.MustCompile(`"(/assets/[^"]*\.` + ending + `)"`).FindStringSubmatch(page)
-		if link == nil {
-			t.Fatalf("the page loads no %s: %s", kind, page)
-		}
-
-		answer := send(http.MethodGet, link[1])
-		if answer.Code != http.StatusOK || answer.Body.Len() == 0 ||
-			answer.Header().Get("Content-Type") != kind+"; charset=utf-8" ||
-			answer.Header().Get("Cache-Control") != "max-age=31536000, immutable" {
-			t.Errorf("%s: %d %v", link[1], answer.Code, answer.Header())
-		}
-
-		if code := send(http.MethodPost, link[1]).Code; code != http.StatusMethodNotAllowed {
-			t.Errorf("POST %s: %d", link[1], code)
 		}
 	}
 }
