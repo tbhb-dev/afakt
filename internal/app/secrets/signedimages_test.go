@@ -16,12 +16,17 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+const (
+	imageA, imageB, imageC = "sha256:a", "sha256:b", "sha256:c"
+	sharedFile             = "shared"
+)
+
 // imageFiles are the files of each image. Two of them share one.
 func imageFiles() map[string][]string {
 	return map[string][]string{
-		"sha256:a": {"sha256:a", "shared", "own-a"},
-		"sha256:b": {"sha256:b", "shared", "own-b"},
-		"sha256:c": {"sha256:c"},
+		imageA: {imageA, sharedFile, "own-a"},
+		imageB: {imageB, sharedFile, "own-b"},
+		imageC: {imageC},
 	}
 }
 
@@ -103,15 +108,20 @@ func TestSignedImages(t *testing.T) {
 
 		defer func() {
 			for _, pull := range pending {
+				pull.cancel()
+
 				pull.end <- ending{"", errDown}
 
-				<-pull.done
+				err := <-pull.done
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("a pull that nobody ended: %v", err)
+				}
 			}
 		}()
 
 		run.Repeat(map[string]func(*rapid.T){
 			"start": func(run *rapid.T) {
-				references := []string{"latest", "sha256:a", "sha256:b", "sha256:c"}
+				references := []string{"latest", imageA, imageB, imageC}
 				reference := rapid.SampledFrom(references).Draw(run, "reference")
 				pending = append(pending, startPull(t.Context(), images, held, reference))
 			},
@@ -134,7 +144,7 @@ func TestSignedImages(t *testing.T) {
 // checkOpen expects the files of the good images to open, and no other one.
 func checkOpen(run *rapid.T, images *secrets.SignedImages, good map[string]bool) {
 	for _, part := range []string{
-		"sha256:a", "sha256:b", "sha256:c", "shared", "own-a", "own-b", "unknown",
+		imageA, imageB, imageC, sharedFile, "own-a", "own-b", "unknown",
 	} {
 		want := false
 		for digest, files := range imageFiles() {
@@ -151,7 +161,7 @@ func checkOpen(run *rapid.T, images *secrets.SignedImages, good map[string]bool)
 func endPull(run *rapid.T, pull pendingPull, good map[string]bool) {
 	how := ending{pull.reference, nil}
 	if pull.reference == "latest" {
-		how.digest = rapid.SampledFrom([]string{"sha256:a", "sha256:b"}).Draw(run, "names")
+		how.digest = rapid.SampledFrom([]string{imageA, imageB}).Draw(run, "names")
 	}
 
 	how.err = rapid.SampledFrom([]error{

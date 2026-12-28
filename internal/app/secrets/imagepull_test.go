@@ -336,7 +336,9 @@ func (p *pulls) signed() *secrets.SignedImages { return p.signedFor(p) }
 
 // signedFor returns the pulls of a server that can pull, with these images.
 func (p *pulls) signedFor(images secrets.Images) *secrets.SignedImages {
-	signed := secrets.Pull{Cache: p, Images: images, Unsupported: nil}.Signed(p.service, "p1", "CACHE")
+	pull := secrets.Pull{Cache: p, Images: images, Unsupported: nil}
+
+	signed := pull.Signed(p.service, "p1", "CACHE")
 	if signed == nil {
 		panic("no pulls") // nilaway doesn't know that t.Fatal ends the test.
 	}
