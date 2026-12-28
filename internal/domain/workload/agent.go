@@ -17,8 +17,6 @@ import (
 const (
 	// ErrInvalidLaunch is a launch with a field outside its limit.
 	ErrInvalidLaunch Error = "invalid agent launch"
-	// ErrNotStarted marks a failure after which the main process certainly didn't run.
-	ErrNotStarted Error = "the main process didn't start"
 	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
 	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
@@ -37,29 +35,11 @@ const (
 	ErrLaunchFailed Error = "the launch failed"
 	// ErrLaunchUnreadable means that a launch ended with something other than a result.
 	ErrLaunchUnreadable Error = "the launch's result isn't one"
-	// ErrWorkerPlatform means that this system can't run a named worker yet.
-	ErrWorkerPlatform Error = "named workers need macOS for now"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.
 
-var (
-	workerName  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
-	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-)
-
-// ValidWorkerName reports whether name matches the worker name syntax.
-func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
-
-// CheckWorkerPlatform returns [ErrWorkerPlatform] unless a named worker can run on
-// platform, which has its name from a release, such as darwin_arm64.
-func CheckWorkerPlatform(platform string) error {
-	if strings.HasPrefix(platform, "darwin_") {
-		return nil
-	}
-
-	return ErrWorkerPlatform
-}
+var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // AgentLaunch asks a worker to run a coding agent once, in an empty workload.
 //
@@ -98,7 +78,7 @@ func (l AgentLaunch) Validate() error {
 		name  string
 	}{
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
-		{workerName.MatchString(l.Worker), "worker name"},
+		{ValidWorkerName(l.Worker), "worker name"},
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},

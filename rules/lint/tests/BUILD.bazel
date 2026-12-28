@@ -286,15 +286,9 @@ pytest_test(
 pytest_test(
     name = "lint_baselines_test",
     srcs = ["//:repo_files"],
-    args = [
-        "lint/tests/test_check_lint_baselines.py",
-        "lint/tests/unit/preflight/test_preflight.py",
-    ],
+    args = ["lint/tests/test_check_lint_baselines.py"],
     coverage = None,
-    path_tools = [
-        "//lint:commit_messages",
-        "@afakt_rules_git//:git",
-    ],
+    path_tools = ["@afakt_rules_git//:git"],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -540,7 +534,7 @@ gitleaks_history_test(
     ]
 ]
 
-# `bazel run` with the range set, as preflight calls it.
+# `bazel run` with the range set.
 gitleaks_history_scenario_test(
     name = "history_run_range_test",
     scenario = "test_old_secret",

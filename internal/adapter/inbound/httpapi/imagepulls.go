@@ -12,7 +12,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -59,7 +59,7 @@ func RegisterImagePulls(
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		digest, err := pull(use, asked.Reference)
 		if err != nil {
-			if _, safe := errors.AsType[*port.ImageError](err); safe {
+			if _, safe := errors.AsType[*workload.ImageError](err); safe {
 				return 0, nil, err
 			}
 
