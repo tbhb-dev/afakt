@@ -9,7 +9,8 @@ x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
 x-afakt-alarm-affects-users: true
 x-afakt-alarm-raised-by: server
-x-afakt-alarm-ends-when: the readiness check passes, and the server's built-in services answer
+x-afakt-alarm-ends-when: the readiness check passes with the built-in services running, and the server can use
+  its secrets
 x-afakt-consequence: New work fails or waits, while the server still answers.
 x-afakt-relations:
   detects:
