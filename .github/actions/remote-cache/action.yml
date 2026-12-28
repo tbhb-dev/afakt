@@ -2,9 +2,9 @@
 # Copyright Tony Burns
 
 ---
-# Gives the job's Bazel its caches. Every workflow in this repository uses this
-# action, so the setup lives in one place. The caller checks out first: a local
-# action is only reachable by path after checkout.
+# Gives the job's Bazel its caches. Every workflow with a cache uses this action,
+# so the setup lives in one place. The caller checks out first: a local action is
+# only reachable by path after checkout.
 #
 # GitHub keeps a disk cache, but not for Arm Linux. The remote cache runs in our
 # private network, so a Linux job joins that network first. Without an address

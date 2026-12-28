@@ -187,14 +187,6 @@ needs() {
         //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
         //images/base-ubuntu:af_arm64_v8_test'
     ;;
-  vendor)
-    touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
-    ;;
-  # The signatures of the VM images that the two images.txt pin, and their check.
-  vm_pins)
-    touches internal/adapter/outbound/vmimage/images.txt \
-      internal/adapter/outbound/vmimage/hyperv/images.txt ci/release/vm-images.sh
-    ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
     exit 2

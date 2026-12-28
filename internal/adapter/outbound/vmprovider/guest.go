@@ -383,6 +383,8 @@ func (i taskInput) Close() error {
 
 func (g *guest) Done() <-chan struct{} { return g.done }
 
+// ready waits for the first answer of the supervisor. A command of create can end
+// before that, and the supervisor with it. Then the launch has worked, too.
 func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
@@ -394,6 +396,10 @@ func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-g.done:
+			if g.keepsFiles() {
+				return nil
+			}
+
 			return g.failed(workload.ErrStopped)
 		case <-ctx.Done():
 			_ = g.Kill(context.WithoutCancel(ctx))

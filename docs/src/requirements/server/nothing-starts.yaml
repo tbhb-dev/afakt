@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01mam9vhxmfckrb4rmj0s7sg8h
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a launch in a queue could have started for three minutes and hasn't
   system: server
