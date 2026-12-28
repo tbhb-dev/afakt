@@ -90,6 +90,7 @@ design_project(
         "//design/packages/ui/Sparkline",
         "//design/packages/ui/StateChip",
         "//design/packages/ui/StatusTile",
+        "//design/packages/ui/StructuredList",
         "//design/packages/ui/Switch",
         "//design/packages/ui/Tabs",
         "//design/packages/ui/TermHelp",
