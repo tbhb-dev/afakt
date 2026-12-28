@@ -43,7 +43,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -59,10 +59,8 @@ func Run(home string) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		var fetcher vmimage.Fetcher
 
-		fetcher.Reporter = faults.LogReporter{Log: log}
-
 		return run(ctx, log, cfg, secretstore.New(), secretProviders(home), provider(),
-			privateImage(fetcher))
+			privateImage(log, fetcher))
 	}
 }
 
@@ -77,8 +75,11 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 	}
 }
 
-// privateImage downloads afakt's private image with fetcher, and checks who signed it.
-func privateImage(fetcher vmimage.Fetcher) secrets.Pull {
+// privateImage downloads afakt's private image with fetcher, and checks who signed it. It
+// reports to log.
+func privateImage(log *slog.Logger, fetcher vmimage.Fetcher) secrets.Pull {
+	fetcher.Reporter = faults.LogReporter{Log: log}
+
 	return secrets.Pull{
 		Cache: imagecache.Cache{},
 		Images: vmimage.Private{
@@ -120,7 +121,7 @@ func run(
 	}
 
 	defer release()
-	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.New().Quit)()
+	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.Driver{}.Quit)()
 
 	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, images)
 }
@@ -289,7 +290,7 @@ func serve(
 	defer cancel()
 
 	// Until stop, more such signals do nothing.
-	hangup, stop, heard := signals.New().Hangup(ctx)
+	hangup, stop, heard := signals.Driver{}.Hangup(ctx)
 	defer stop()
 
 	// Started with nohup, the server outlives its terminal.

@@ -17,27 +17,30 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // New returns the service for local workloads and its host, which a worker asks for its
 // slot. lookup finds the settings in the environment, and each call uses the current
-// ones. Without telemetry, nobody records the calls of an image fetch.
+// ones. Without telemetry, nobody records the calls of an image fetch. pull has the server
+// download afakt's private image. It's nil for a worker, which takes that image from its cache.
 func New(
 	lookup func(string) (string, bool), telemetry *faults.Telemetry,
+	pull func(ctx context.Context, reference string) (digest string, err error),
 ) (app.Service, local.Host) {
 	host := local.Host{
 		Folders: func(ctx context.Context) (folders.Folders, error) {
 			return config.LocalFolders(ctx, lookup)
 		},
 		Progress: terminaltool.Progress, Free: diskspace.Free, Telemetry: telemetry,
+		PullImage: pull,
 	}
 
 	return app.Service{
 		Host:        host,
 		ModelSocket: llmlink.Probe{Validate: config.CheckModelSocket},
-		Signals:     signals.New(),
+		Signals:     signals.Driver{},
 		Terminal:    terminaltool.Terminal{},
 		Repository:  gitbundle.Repository{},
 		Unavailable: programs.Driver{}.CheckWorkloads(),

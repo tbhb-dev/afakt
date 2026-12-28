@@ -2,12 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Saves GitHub's few macOS runners for the merge queue.
+# Asks GitHub what the merge queue did, so that main doesn't repeat it, and saves
+# the few macOS runners for the queue.
 #
-# Usage: merge-queue.sh matrix
-#          Writes os=[...], the runners of CI's binary job, to GITHUB_OUTPUT. A
-#          push leaves macOS out when the merge queue passed its job on this
-#          commit.
+# Usage: merge-queue.sh rest
+#          Writes which jobs a push to main still has to run to GITHUB_OUTPUT.
+#          It leaves out those that the merge queue passed on this commit:
+#          os=[...] holds the runners of the binary job, and binary=false,
+#          kernel=false and agents=false leave out a whole job. A failed read
+#          leaves nothing out.
 #        merge-queue.sh wait
 #          Returns once every merge group's macOS job has a runner, or after
 #          half an hour. A failed read doesn't hold anyone up.
@@ -29,14 +32,23 @@ jobs() {
   gh api "$api/runs/$1/jobs?per_page=100" --jq '.jobs[] | "\(.status) \(.conclusion) \(.name)"'
 }
 
-passed() {
+# queue: the names of the jobs that the merge queue passed on this commit.
+queue() {
   local ids id list
   ids=$(runs "head_sha=${GITHUB_SHA:?}") || return 1
   for id in $ids; do
     list=$(jobs "$id") || return 1
-    ! grep -Fxq "completed success $mac" <<<"$list" || return 0
+    sed -n 's/^completed success //p' <<<"$list"
   done
-  return 1
+}
+
+# passed JOB...: the merge queue passed all these jobs, and the log says so.
+passed() {
+  local job
+  for job; do
+    grep -Fxq "$job" <<<"$names" || return 1
+  done
+  printf 'main leaves out "%s": the merge queue passed it on this commit\n' "$@"
 }
 
 # A run wants a runner until its macOS job starts, unless its matrix left macOS
@@ -72,12 +84,19 @@ due() {
 }
 
 case ${1:-} in
-matrix)
-  os='"ubuntu-26.04","macos-latest","windows-latest"'
-  if [[ ${GITHUB_EVENT_NAME:?} == push ]] && passed; then
-    os='"ubuntu-26.04","windows-latest"'
-  fi
-  echo "os=[$os]" | tee -a "${GITHUB_OUTPUT:?}"
+rest)
+  names=$(queue) || names=
+  os=
+  for runner in ubuntu-26.04 macos-latest windows-latest; do
+    passed "afakt ($runner)" || os+=",\"$runner\""
+  done
+  {
+    echo "os=[${os#,}]"
+    [[ -n $os ]] || echo binary=false
+  } | tee -a "${GITHUB_OUTPUT:?}"
+  ! passed 'Boot the kernel on both hypervisors' || echo kernel=false | tee -a "$GITHUB_OUTPUT"
+  ! passed "Test the agents' image (ubuntu-26.04)" "Test the agents' image (ubuntu-26.04-arm)" ||
+    echo agents=false | tee -a "$GITHUB_OUTPUT"
   ;;
 wait)
   deadline=$((SECONDS + ${WAIT_SECONDS:-1800}))
@@ -95,7 +114,7 @@ due)
   echo "due=$answer" | tee -a "${GITHUB_OUTPUT:?}"
   ;;
 *)
-  echo 'usage: merge-queue.sh matrix|wait|due' >&2
+  echo 'usage: merge-queue.sh rest|wait|due' >&2
   exit 2
   ;;
 esac
