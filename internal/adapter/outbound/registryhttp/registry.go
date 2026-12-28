@@ -26,7 +26,7 @@ import (
 
 var (
 	// ErrRefused means that the registry wants a sign-in, or refuses the one it got.
-	ErrRefused = errors.New("only public images work")
+	ErrRefused = errors.New("only public images and afakt's private image work")
 	// ErrOrigin means that a request would have taken the sign-in to another
 	// address than the registry's.
 	ErrOrigin = errors.New("the registry asked for the sign-in at another address")
