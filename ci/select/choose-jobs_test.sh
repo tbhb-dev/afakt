@@ -5,6 +5,7 @@
 # Checks which jobs choose-jobs.sh picks for a diff of each kind.
 set -euo pipefail
 script=$PWD/ci/select/choose-jobs.sh
+workflow=$PWD/.github/workflows/ci.yml
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/choose.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output GITHUB_EVENT_NAME=pull_request
@@ -15,7 +16,7 @@ export BASE_SHA=HEAD~1 # Each case is one commit.
 bazel() {
   [[ -z ${FAIL_QUERY:-} ]] || return 1
   case "$*" in
-  *signature_test*)
+  *'labels(srcs,'*)
     echo //images/vm-base:vz.plist
     grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
     ;;
@@ -35,6 +36,10 @@ bazel() {
     if [[ $* == *//internal/adapter/inbound/temporalworker/servertest:servertest_test* ]]; then
       printf '%s\n' //internal/adapter/inbound/temporalworker{:slots,/servertest:agent_test}.go
     fi
+    [[ $* != *//internal/adapter/outbound/imagedisk:imagedisk_test* ]] ||
+      echo //internal/adapter/outbound/imagedisk:disk_test.go
+    [[ $* != *//test/e2e/af:af_test* ]] || echo //internal/app/kb:query.go
+    printf '%s\n' "$*" >"$RUNNER_TEMP/binary-query"
     ;;
   *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
   *//images/kernel:*) printf '%s\n' //images/kernel:common.config //images/kernel:amd64.config \
@@ -67,7 +72,8 @@ git config user.name Test
 git config user.email test@example.org
 git config commit.gpgsign false
 git config maintenance.auto false
-mkdir -p internal/app internal/leaf
+mkdir -p internal/app internal/leaf .github/workflows
+cat "$workflow" >.github/workflows/ci.yml
 touch internal/app/BUILD.bazel internal/app/app.go internal/app/old.go
 git add .
 git commit -qm base
@@ -89,6 +95,16 @@ change() {
 
 # One Go package, in the binary and outside it.
 change internal/app/app.go binary
+# The query names every test of the job.
+tests=$(awk '/^  [a-z-]*:$/ { job = $1 } job == "binary:"' "$workflow" |
+  grep -oE '//[a-z/-]+:[a-z_-]+_test')
+count=$(wc -l <<<"$tests")
+((count > 30))
+while IFS= read -r test; do
+  grep -Fq -- "$test" "$scratch/binary-query" || { echo "the query lacks $test" >&2 && exit 1; }
+done <<<"$tests"
+change internal/adapter/outbound/imagedisk/disk_test.go binary
+change internal/app/kb/query.go binary
 change internal/leaf/leaf.go
 # The Mac runs Apple's Git, which the tests of this package meet there.
 change internal/adapter/outbound/gitbundle/git.go binary mac
@@ -230,6 +246,12 @@ GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary
 GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh kernel amd64_image arm_image
 GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac
 
+# Without the job in the workflow, the script can't rule it out.
+sed -i 's/^  binary:$/  programs:/' .github/workflows/ci.yml
+git commit -qam rename
+change internal/leaf/leaf.go binary
+cat "$workflow" >.github/workflows/ci.yml
+git commit -qam restore
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
 FAIL_QUERY=1 chosen binary mac kernel amd64_image arm_image hostile boot agents
