@@ -110,7 +110,7 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 : The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Without `unix`, the server has no default socket and none for model requests, and it refuses to start if `socket` has a path. Whatever the list says, the server refuses a public address. The list covers `web_addresses` too.
 
 `web_origin`
-: The address that people open for the web UI, such as `https://afakt.example.com` or `http://afakt.localhost:8082`. It has `http` or `https`, a host, and an optional port. A path, even only `/`, is an error. Write it as a browser does: in lowercase, and without port 80 for `http` or 443 for `https`. Without this key, which is the default, the server doesn't listen for a web UI.
+: The address that people open for the web UI, such as `https://afakt.example.com` or `http://afakt.localhost:8082`. It has `http` or `https`, a host, and an optional port. A path, even only `/`, is an error. Write it as a browser does: in lowercase, and without port 80 for `http` or 443 for `https`. With `http`, use a name that ends in `localhost`. For any other name, browsers only send the header that the [web UI](#the-web-ui) needs over `https`. Without this key, which is the default, the server doesn't listen for a web UI.
 
 `web_addresses`
 : The IP addresses that the web UI listens on, `["127.0.0.1", "::1"]` by default. The server opens each of them or doesn't start.

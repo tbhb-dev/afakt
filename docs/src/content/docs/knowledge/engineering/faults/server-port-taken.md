@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/port_test.go#TestPortTaken"
     shows: real-service
-  - test: "internal/bootstrap/server/server_internal_test.go#TestWebListenerAllOrNone"
+  - test: "internal/adapter/inbound/httpapi/server_test.go#TestServeWeb"
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
