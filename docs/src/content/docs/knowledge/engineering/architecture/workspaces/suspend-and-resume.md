@@ -39,9 +39,9 @@ An `exited` workload doesn't use memory, but its disks take up space on one host
 
 | Workload | What happens after 5 minutes |
 | --- | --- |
-| `exited`, of the type `agent` or `empty` | The server suspends the workspace |
+| `exited`, if it's of the type `empty`, or if whoever created it asked for a suspend, as the agents layer does for each launch (proposed) | The server suspends the workspace |
 | `idle`, and its main container has `hold` | The supervisor stops the workload first, as with `stop`. Then the server suspends the workspace |
-| `exited`, of another type | Nothing. A person may want to `start` it again, with everything on its scratch disk. Only the lease ends it |
+| Any other that's `exited` | Nothing. A person may want to `start` it again, with everything on its scratch disk. Only the lease ends it |
 | With a main process or a launch that runs, or paused | Nothing |
 
 - **A command from `exec` or `shell` is a use** (proposed), even after a disconnect. Another use is an [editor](../workloads/network-ingress.md#end-of-the-editor) that somebody has open. Each delays the stop for as long as it's there, leaving only the `ttl` to end the workload.
@@ -81,7 +81,7 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 4. Once it has mounted the disks, the guest compares the generation with the one in `populated.json`, before any container starts. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed), with the command of the launch if there is one.
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
-7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`, and afakt then holds an `agent` workload open as with `start --hold` (proposed).
+7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`. If whoever created it asked for a suspend, afakt holds it open as with `start --hold` (proposed).
 
 The database allows one live workload for each workspace. If two people resume the same one, the second gets `workload-busy`.
 

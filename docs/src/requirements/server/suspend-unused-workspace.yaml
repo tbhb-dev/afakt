@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayhcxnaf3rscanqtdx759wp
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: the auto-suspend delay has passed since the last use of an `exited` workload of the type `agent` or `empty`
+  when: the auto-suspend delay has passed since the last use of an `exited` workload that's of the type `empty`, or whose creator asked for a suspend
   system: server
   shall: suspend the workload's workspace
 x-afakt-reason: The disks of an unused workload take space on one host, and only that host can start it again.
