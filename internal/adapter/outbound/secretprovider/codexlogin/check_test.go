@@ -12,6 +12,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Check reports when a sign-in ends, and refuses one that has ended, with the field that
@@ -35,11 +36,11 @@ func TestCheckExpiry(t *testing.T) {
 
 			raw = authJSON("check", oldAcct, now.Unix(), 0)
 			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			failure, ok := errors.AsType[*port.SecretError](err)
+			failure, ok := errors.AsType[*secret.Error](err)
 
 			const claim = "tokens.access_token.exp "
 
-			if !ok || failure.Code != port.SecretValueInvalid ||
+			if !ok || failure.Code != secret.ValueInvalid ||
 				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
 				run.Fatal("the provider did not reject an ended sign-in with a field error")
 			}

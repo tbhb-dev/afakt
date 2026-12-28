@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/process"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -276,7 +275,7 @@ func (c readyChild) waitGone(t *testing.T) {
 	t.Helper()
 
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		after, err := host.Identity(context.Background(), c.pid)
+		after, err := process.Identity(context.Background(), c.pid)
 		if errors.Is(err, process.ErrGone) || err == nil && after != c.identity {
 			return
 		}
@@ -307,7 +306,7 @@ func readReadyChild(ctx context.Context, ready string) readyChild {
 		}
 	}
 
-	identity, err := host.Identity(ctx, pid)
+	identity, err := process.Identity(ctx, pid)
 	if err != nil {
 		return readyChild{
 			pid:      pid,

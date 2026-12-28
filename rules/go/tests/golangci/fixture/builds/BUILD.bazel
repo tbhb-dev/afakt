@@ -25,6 +25,7 @@ go_test(
         "internal_test.go",
     ],
     embed = [":builds"],
+    pure = "off",  # `.bazelrc` turns cgo off for tests on a Mac.
     tags = ["manual"],
     visibility = ["//tests:__subpackages__"],
 )

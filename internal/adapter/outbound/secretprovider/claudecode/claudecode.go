@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -95,26 +96,26 @@ func validateToken(raw []byte) error {
 	case tokenRe.Match(raw):
 		return nil
 	case bytes.Contains(raw, []byte(oauthPrefix)):
-		return errCode(port.SecretValueInvalid, damagedToken)
+		return errCode(secret.ValueInvalid, damagedToken)
 	case bytes.Contains(raw, []byte(apiKeyPrefix)):
-		return errCode(port.SecretValueInvalid, apiKey)
+		return errCode(secret.ValueInvalid, apiKey)
 	}
 
-	return errCode(port.SecretValueInvalid, noToken)
+	return errCode(secret.ValueInvalid, noToken)
 }
 
-func callFailure(ctx context.Context, code port.SecretCode) error {
+func callFailure(ctx context.Context, code secret.Code) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return errCode(port.SecretCancelled, "")
+		return errCode(secret.Cancelled, "")
 	}
 
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return errCode(port.SecretTimeout, "")
+		return errCode(secret.Timeout, "")
 	}
 
 	return errCode(code, "")
 }
 
-func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail}
+func errCode(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }

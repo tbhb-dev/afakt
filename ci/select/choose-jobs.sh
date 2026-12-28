@@ -8,9 +8,7 @@
 # every check except the images', which vz.yml and base-images.yml build there. A
 # change to the workflow or to this script needs every check, and so does a
 # change that the script can't read. The check `mac` is narrow on pull requests
-# and merge groups. The check `split_lint` takes none of those shortcuts: it's
-# true only on those two events, for a change that it can read and that lints
-# every package again.
+# and merge groups.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
@@ -62,6 +60,14 @@ feeds() {
       "$work/paths" || return 0
   done <"$work/deleted"
   return 1
+}
+
+# job_targets JOB: every target that the job's steps in ci.yml name, for a query. A
+# list of its own here would miss the tests that someone adds there. Without the job,
+# the query fails, so the job runs.
+job_targets() {
+  sed -n "/^  $1:\$/,/^  [a-z-]*:\$/p" .github/workflows/ci.yml |
+    grep -oE "(^|[ '])//[a-z][^ '\"]*" | tr -d " '" | sort -u | paste -sd+ -
 }
 
 # mac_package DIR: before or after the change, DIR holds a Go file that macOS
@@ -131,27 +137,6 @@ rules_build() {
   return 1
 }
 
-# linter_archive REV: the Linux amd64 golangci-lint pin, without the other
-# tools in its file.
-linter_archive() {
-  git show "$1:rules/go/private/tools.bzl" 2>/dev/null |
-    awk -v RS= '/name = "afakt_rules_golangci_lint_linux_x86_64",/'
-}
-
-# split_lint: the diff changes what every lint report reads, so CI shares the
-# lint among four runners.
-split_lint() {
-  [[ $GITHUB_EVENT_NAME == pull_request || $GITHUB_EVENT_NAME == merge_group ]] || return 1
-  ! touches .golangci.yml lint.bzl rules/go/private/golangci_lint.{bzl,sh} \
-    rules/go/private/{driver,report}/main.go || return 0
-  touches rules/go/private/tools.bzl || return 1
-  local before after
-  # A revision without the file has no pin.
-  before=$(linter_archive "$BASE_SHA") || true
-  after=$(linter_archive HEAD) || true
-  [[ $before != "$after" ]]
-}
-
 needs() {
   case $1 in
   # The macOS entry of the binary job. Pull requests and merge groups take a
@@ -171,29 +156,11 @@ needs() {
         'internal/bootstrap/localworkload/*' ||
       rules_build || mac_driver || mac_code || mac_signing
     ;;
-  # The macOS and Windows jobs. A change under rules/ can change how they build.
+  # The macOS and Windows jobs. A change under rules/ can change how they build. No
+  # job of another system builds Linux's drivers for their own sake.
   binary)
     global || touches '.github/*' 'ci/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
-      feeds '//internal/driver/... - //internal/driver/linux/... +
-        //cmd/afakt + //cmd/afakt-server + //cmd/afakt-worker + //test/e2e/afakt:afakt_test +
-        //cmd/afakt-workload:signed +
-        //internal/adapter/inbound/temporalworker/servertest:servertest_test +
-        //internal/adapter/outbound/secretstore:secretstore_test +
-        //internal/adapter/outbound/gitbundle:gitbundle_test +
-        //internal/adapter/outbound/llmlink:llmlink_test +
-        //internal/adapter/outbound/egress:egress_test + //internal/domain/network:network_test +
-        //internal/adapter/outbound/vendortool:vendortool_test +
-        //internal/adapter/outbound/vmprovider:vmprovider_test +
-        //internal/adapter/outbound/vmprovider/local:local_test +
-        //internal/adapter/outbound/terminaltool:terminaltool_test +
-        //internal/app/workload:workload_test +
-        //internal/bootstrap/localworkload:localworkload_test +
-        //internal/adapter/outbound/installation:installation_test +
-        //internal/support/cliprompt:cliprompt_test +
-        //internal/app/watchdog:watchdog_test +
-        //internal/bootstrap/watchdog:watchdog_test +
-        //internal/cmd/afakt-watchdog/afakt-watchdog:afakt-watchdog_test +
-        //test/e2e/afakt-watchdog:afakt-watchdog_test'
+      feeds "$(job_targets binary || true) - //internal/driver/linux/..."
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
@@ -222,14 +189,6 @@ needs() {
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
     ;;
-  gazelle)
-    touches '*.go' '*.proto' '*BUILD' '*BUILD.bazel' '*.bzl' go.mod go.sum rules/go/go.mod \
-      rules/go/go.sum '*MODULE.bazel*'
-    ;;
-  gazelle_js)
-    touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
-      '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'
-    ;;
   # The signatures of the VM images that the two images.txt pin, and their check.
   vm_pins)
     touches internal/adapter/outbound/vmimage/images.txt \
@@ -245,9 +204,7 @@ needs() {
 ! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
 for check; do
   value=false
-  if [[ $check == split_lint ]]; then
-    ! split_lint || value=true
-  elif [[ $main == true && $check == *_image ]]; then
+  if [[ $main == true && $check == *_image ]]; then
     : # Another workflow builds the image.
   elif [[ $all == true ]] || needs "$check"; then
     value=true

@@ -26,9 +26,7 @@ x-afakt-relations:
   can-cause: [secrets-database-mismatch.md]
 x-afakt-code:
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
-    names: [look, Present, Watch]
-  - file: internal/bootstrap/server/store.go
-    names: [databaseFiles]
+    names: [look, Present, Watch, ForDatabase]
   - file: internal/bootstrap/server/run.go
     names: [addFileChecks]
   - file: internal/bootstrap/server/listeners.go

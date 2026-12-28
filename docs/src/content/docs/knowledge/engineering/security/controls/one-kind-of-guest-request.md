@@ -6,7 +6,7 @@ sidebar:
 description: "A guest can request a connection, and any other request ends its session."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gskfe0a6psxrn8x4t8v
 x-afakt-label: C4
 x-afakt-tested: automated
@@ -94,6 +94,8 @@ A guest can request a connection to a name and a port. Any other request ends th
 One workload can have at most 64 connections at a time. Where a connection goes depends on its target:
 
 **A public address or name.** The supervisor connects to it, after [a check of each address](public-addresses-only.md), and copies the bytes in both directions without reading them.
+
+**A private address that the user allowed.** For each `--allow-private ADDRESS:PORT` of a new workload, the supervisor also connects to that private IPv4 address, and only on that port. It never does that for [the computer's own addresses](public-addresses-only.md).
 
 **The model.** With an LLM profile, `llm.afakt.internal` on port 443 leads to the model proxy. That connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. For an `agy` profile, `oauth2.googleapis.com` on port 443 also leads to the proxy. The token request ends in the supervisor, which sends the placeholder directly to the guest. The supervisor refuses other ports or spellings of the token host. Across these hosts it accepts at most 64 new connections each second, with at most 16 open at a time for each host.
 

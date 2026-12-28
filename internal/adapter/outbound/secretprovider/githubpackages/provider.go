@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -111,7 +112,7 @@ func (p *Provider) Check(
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userURL, http.NoBody)
 	if err != nil {
-		return none, errCode(port.SecretInternal, "could not prepare the token check")
+		return none, errCode(secret.Internal, "could not prepare the token check")
 	}
 
 	req.Header.Set("Authorization", "Bearer "+string(raw))
@@ -120,7 +121,7 @@ func (p *Provider) Check(
 
 	res, err := p.client.Do(req)
 	if err != nil {
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 
 	defer func() { _ = res.Body.Close() }()
@@ -129,26 +130,26 @@ func (p *Provider) Check(
 	case http.StatusOK:
 		return readAccount(ctx, res, p.now())
 	case http.StatusUnauthorized:
-		return none, errCode(port.SecretValueRefused, "GitHub refused the token")
+		return none, errCode(secret.ValueRefused, "GitHub refused the token")
 	default:
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 }
 
 func invalidToken() error {
-	return errCode(port.SecretValueInvalid, "this isn't a classic GitHub token")
+	return errCode(secret.ValueInvalid, "this isn't a classic GitHub token")
 }
 
-func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail}
+func errCode(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }
 
-func callFailure(ctx context.Context, code port.SecretCode) error {
+func callFailure(ctx context.Context, code secret.Code) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
-		return errCode(port.SecretCancelled, "")
+		return errCode(secret.Cancelled, "")
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return errCode(port.SecretTimeout, "")
+		return errCode(secret.Timeout, "")
 	default:
 		return errCode(code, "")
 	}

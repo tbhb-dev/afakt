@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const configPerm, settingsPerm = 0o700, 0o600
@@ -60,7 +61,7 @@ func (p *Provider) Check(
 
 	tool, err := p.claude.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Already a port.SecretError with its final code.
+		return none, err //nolint:wrapcheck // The search for claude returns a finished secret.Error.
 	}
 
 	config := filepath.Join(home, "config")
@@ -86,7 +87,7 @@ func (p *Provider) Check(
 		"--setting-sources", "user", "--no-session-persistence",
 		"--system-prompt", "Answer with OK.", "--output-format", "stream-json", "--verbose")
 	if err != nil {
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 
 	return none, parseCheck(out, status)
@@ -196,10 +197,10 @@ func evalError(category string, status *int) error {
 	case category == "rate_limit" && *status == http.StatusTooManyRequests:
 		return nil
 	case refused && (*status == http.StatusUnauthorized || *status == http.StatusForbidden):
-		return errCode(port.SecretValueRefused, advice)
+		return errCode(secret.ValueRefused, advice)
 	}
 
 	return undecided("Claude could not check the token")
 }
 
-func undecided(detail string) error { return errCode(port.SecretCheckFailed, detail) }
+func undecided(detail string) error { return errCode(secret.CheckFailed, detail) }

@@ -6,7 +6,7 @@ sidebar:
 description: "The key that a guest signs in with, once for each boot."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mand2t4zerktewxevaww1dge
 x-afakt-label: AF7
 x-afakt-asset-class: confidential
@@ -27,11 +27,11 @@ The private key that the guest shows its certificate with when it signs in to it
 
 ## Location
 
-On the Mac, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program. After a save, `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) searches the guest's two writable disks for the whole key, as text and as binary data, and doesn't find it.
+On the computer, the file `initrd.signed` in the workload's folder `boot`, until the sign-in. In the guest, a folder in memory that only root can open, and then the memory of the guest's program. After a save, `TestBootKey` in [`boot_test.go`](../../../../../../../../internal/adapter/outbound/vz/boottest/boot_test.go) searches the guest's two writable disks for the whole key, as text and as binary data, and doesn't find it.
 
 ## When it's destroyed
 
-The supervisor empties and deletes the file when the guest signs in, or when the boot fails. The guest deletes its copy as soon as it has read it. After a crash of the supervisor, the file stays until the next command for the workload, such as `list` or `delete`. None of this erases the data from the Mac's storage.
+The supervisor empties and deletes the file when the guest signs in, or when the boot fails. The guest deletes its copy as soon as it has read it. After a crash of the supervisor, the file stays until the next command for the workload, such as `list` or `delete`. None of this erases the data from the computer's storage.
 
 ## Controls
 

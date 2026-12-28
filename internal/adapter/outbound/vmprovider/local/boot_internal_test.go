@@ -20,6 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
+var errPull = errors.New("the test pulls no image")
+
 // newBoot returns a boot whose folders are in folders of the test, and its disk has 7
 // bytes left. The folder for the assets is open to others.
 func newBoot(t *testing.T) *boot {
@@ -191,15 +193,22 @@ func TestOpen(t *testing.T) {
 	}
 	here.Progress = func() io.Writer { return io.Discard }
 	here.Telemetry = new(faults.Telemetry)
+	here.PullImage = func(context.Context, string) (string, error) { return "", errPull }
 
 	want.Assets, want.State, want.Logs = "/assets", "/state", "/logs"
 	want.Cache, want.Sockets, want.Link = "/cache", "/sockets", "/link.sock"
 	want.Progress, want.Telemetry = io.Discard, here.Telemetry
 
 	opened, link, err := here.Open(t.Context())
-	got, ok := opened.(*boot)
+	got, passed := opened.(*boot)
 
-	if err != nil || !ok || link != paths.Link || reads != 1 ||
+	if passed {
+		_, pull := got.provider.PullImage(t.Context(), "latest")
+		passed = errors.Is(pull, errPull)
+		got.provider.PullImage = nil // DeepEqual never finds two functions equal.
+	}
+
+	if err != nil || !passed || link != paths.Link || reads != 1 ||
 		!reflect.DeepEqual(got.provider, want) {
 		t.Errorf("read %d times, and got %+v with %q, want %+v: %v", reads, opened, link, want, err)
 	}
