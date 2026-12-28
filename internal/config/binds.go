@@ -31,14 +31,31 @@ var ErrBind = errors.New("unauthenticated-bind")
 var errWebOrigin = errors.New("must be http or https, a host, and an optional port that " +
 	"isn't the default one, in lowercase and nothing else")
 
+const (
+	apiEnv   = "AFAKT_SERVER_API_ADDRESS"
+	bindsEnv = "AFAKT_SERVER_UNAUTHENTICATED_BINDS"
+)
+
+// WithoutServerVariables returns lookup without the variables that only the server
+// reads. With one of them in its shell, a client would look for another socket.
+func WithoutServerVariables(lookup func(string) (string, bool)) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		if name == apiEnv || name == bindsEnv {
+			return "", false
+		}
+
+		return lookup(name)
+	}
+}
+
 // overrideServer applies the variables that beat the files, since a pod learns its
 // address only when it starts. An empty variable counts as unset.
 func overrideServer(server *Server, lookup func(string) (string, bool)) {
-	if address, ok := lookup("AFAKT_SERVER_API_ADDRESS"); ok && address != "" {
+	if address, ok := lookup(apiEnv); ok && address != "" {
 		server.API = address
 	}
 
-	if binds, ok := lookup("AFAKT_SERVER_UNAUTHENTICATED_BINDS"); ok && binds != "" {
+	if binds, ok := lookup(bindsEnv); ok && binds != "" {
 		server.UnauthenticatedBinds = strings.Split(binds, ",")
 	}
 }
