@@ -99,8 +99,20 @@ $listening || fail_pooler "PgBouncer isn't listening on port $pooler_port"
 export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=postgres sslmode=disable"
 export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=$pooler_port sslmode=disable"
 export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/dbname=postgres/dbname=afakt_server_test}"
+# With coverage on, each program writes the same go.cover in the outputs folder, and the
+# second would overwrite the first. Keep the first one, and add it to the second one's
+# without its mode line.
+profile=${TEST_UNDECLARED_OUTPUTS_DIR:-$scratch}/go.cover
 "$store" -rapid.checks=40 -rapid.nofailfile -test.v | tee "$scratch/store.out"
+if [[ -f $profile ]]; then mv "$profile" "$scratch/store.cover"; fi
 "$server" -rapid.nofailfile -test.v | tee "$scratch/server.out"
+if [[ -f $scratch/store.cover ]]; then
+  if [[ -f $profile ]]; then
+    tail -n +2 "$scratch/store.cover" >>"$profile"
+  else
+    mv "$scratch/store.cover" "$profile"
+  fi
+fi
 if grep -q -- '--- SKIP' "$scratch/store.out" "$scratch/server.out"; then
   die "a test skipped, so it didn't reach the database"
 fi
