@@ -14,6 +14,10 @@ generated:
       at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 4}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/supervisor/control-key.yaml
+    - ../../security/controls/control-key.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

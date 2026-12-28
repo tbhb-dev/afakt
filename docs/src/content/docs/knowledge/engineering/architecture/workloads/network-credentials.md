@@ -21,9 +21,12 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/no-credentials.yaml
-    - ../../../../../../requirements/server/replace-sign-in.yaml
+    - ../../../../../../requirements/server/higher-cost-counts.yaml
     - ../../../../../../requirements/server/locked-credential-store.yaml
     - ../../../../../../requirements/server/other-accounts-refused.yaml
+    - ../../../../../../requirements/server/replace-sign-in.yaml
+    - ../../../../../../requirements/server/spending-limits.yaml
+    - ../../../../../../requirements/server/stop-model-streams.yaml
     - ../../security/controls/credential-in-the-server.md
     - ../../security/controls/private-model-socket.md
 ---

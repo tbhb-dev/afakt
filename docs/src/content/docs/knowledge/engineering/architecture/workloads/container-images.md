@@ -15,6 +15,19 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-container-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../constraints/github-private-images.yaml
+    - ../../../../../../constraints/github-public-package.yaml
+    - ../../security/controls/image-digests.md
+    - ../../security/controls/packages-token-stays-with-github.md
+    - ../../security/controls/private-image-signature.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

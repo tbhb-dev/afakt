@@ -14,6 +14,10 @@ generated:
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 20}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/supervisor/allowed-destination.yaml
+    - ../../../../../../requirements/supervisor/refused-connection.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
