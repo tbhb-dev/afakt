@@ -37,8 +37,8 @@ type decoder struct {
 	deadline time.Time
 }
 
-// read does what [Read] says.
-func read(from queue, wait time.Duration, buf []byte) (int, error) {
+// decode does what [Read] says.
+func decode(from queue, wait time.Duration, buf []byte) (int, error) {
 	if len(buf) < utf8.UTFMax {
 		return 0, errConsole
 	}

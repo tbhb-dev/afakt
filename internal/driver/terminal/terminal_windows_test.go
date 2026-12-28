@@ -17,7 +17,7 @@ import (
 
 	console "github.com/charmbracelet/x/windows"
 
-	"go.tbhb.dev/afakt/internal/driver/windows/terminal"
+	"go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 const childEnv = "AFAKT_WINDOWS_CONSOLE_CHILD"
@@ -40,6 +40,7 @@ func TestConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	//nolint:gosec // The program that it starts is this test itself.
 	cmd := exec.CommandContext(ctx, program, "-test.run=^TestConsole$")
 
 	cmd.Env = append(os.Environ(), childEnv+"=1")
@@ -117,6 +118,7 @@ func press(t *testing.T, input uintptr, events []console.InputRecord) {
 
 	var written uint32
 
+	//nolint:gosec // No library has this call, and it takes only addresses.
 	done, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("WriteConsoleInputW").Call(
 		input, uintptr(unsafe.Pointer(&events[0])), uintptr(len(events)), uintptr(unsafe.Pointer(&written)),
 	)
