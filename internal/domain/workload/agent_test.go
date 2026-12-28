@@ -22,10 +22,6 @@ func TestAgentLaunchValidate(t *testing.T) {
 		Prompt: strings.Repeat("a", 4<<10),
 	}
 
-	if !workload.ValidWorkerName("alpha") || workload.ValidWorkerName("Bad") {
-		t.Fatal("ValidWorkerName mismatch")
-	}
-
 	// Ordinary prompts such as Markdown lists may start with a hyphen.
 	for _, prompt := range []string{"-p", "- first item"} {
 		dashed := valid

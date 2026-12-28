@@ -20,9 +20,8 @@ import (
 	"strings"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -45,9 +44,7 @@ var _ error = syscall.Errno(0) // The errortype analyzer needs it.
 
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
 // until [Record] has named what the workload uses. It waits for a running cleanup until ctx ends.
-//
-//nolint:ireturn // Callers must not see which system's lock they have.
-func Use(ctx context.Context, dir string) (files.Lock, error) {
+func Use(ctx context.Context, dir string) (*files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 
 	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
@@ -56,7 +53,7 @@ func Use(ctx context.Context, dir string) (files.Lock, error) {
 		return nil, fmt.Errorf("prepare the image cache: %w", err)
 	}
 
-	held, err := host.New().WaitLock(ctx, name, files.Shared)
+	held, err := files.WaitLock(ctx, name, files.Shared)
 	if err != nil {
 		return nil, fmt.Errorf("lock the image cache: %w", err)
 	}
@@ -79,7 +76,7 @@ func (Cache) Use(ctx context.Context, dir string) (func(), error) {
 		reason = "the disk is full"
 	}
 
-	return nil, &port.ImageError{Kind: port.ErrImagePull, Reason: reason}
+	return nil, &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the
@@ -110,7 +107,7 @@ type entry struct {
 // the cache has at most limit bytes. What a workload uses stays. It does nothing while anyone holds
 // [Use]. Under the limit it reads only the workload folder records.
 func Clean(dir string, limit int64) error {
-	held, err := host.New().TryLock(filepath.Join(dir, lockFile), files.Exclusive)
+	held, err := files.TryLock(filepath.Join(dir, lockFile), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return nil
 	}
@@ -273,15 +270,10 @@ func readFolder(name string) (string, error) {
 }
 
 // holds reports whether the workload in folder still needs what it uses. It does while its
-// supervisor holds the lock on its owner file, and a managed one also while it's stopped. An
-// unmanaged workload without a supervisor is lost, and can only be deleted.
+// supervisor holds the lock on its owner file. A workload without one is lost, and can only
+// be deleted.
 func holds(folder string) (bool, error) {
-	_, err := os.Stat(filepath.Join(folder, "managed"))
-	if !errors.Is(err, fs.ErrNotExist) {
-		return true, errors.Join(err)
-	}
-
-	held, err := host.New().TryLock(filepath.Join(folder, "owner"), files.Shared)
+	held, err := files.TryLock(filepath.Join(folder, "owner"), files.Shared)
 	if errors.Is(err, files.ErrLocked) {
 		return true, nil
 	}

@@ -15,8 +15,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
-	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -72,7 +71,7 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 func (f Folder) prepare(ctx context.Context) error {
 	before, _ := os.Lstat(f.State)
 
-	err := folders.New().PrepareDirectory(f.State)
+	err := folders.PrepareDirectory(f.State)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -105,7 +104,7 @@ func lockServer(path string) (*serverLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	lock, err := host.New().TryLock(beside, files.Exclusive)
+	lock, err := files.TryLock(beside, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return nil, fmt.Errorf("%w: another afakt server uses the folder %s",
 			ownership.ErrServerRunning, filepath.Dir(beside))
@@ -119,7 +118,7 @@ func lockServer(path string) (*serverLock, error) {
 }
 
 type serverLock struct {
-	lock     files.Lock
+	lock     *files.Lock
 	path     string
 	released atomic.Bool
 }

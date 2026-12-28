@@ -3,7 +3,7 @@
 
 package vmprovider
 
-// These serve unmanaged workloads by ID. Unlike worker discovery, they never
+// These serve workloads by ID. Unlike worker discovery, they never
 // boot a workload, and they remove a folder only when a caller asks.
 
 import (
@@ -19,10 +19,9 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -35,12 +34,8 @@ const (
 	lockAttempts = 20 // A reader holds the lock only for an instant.
 )
 
-var (
-	errManaged = errors.New("a worker manages this workload, so leave it to that worker: " +
-		"--local commands take only the IDs that 'afakt workload create --local' prints")
-	errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
-		"wait a moment and run the command again")
-)
+var errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
+	"wait a moment and run the command again")
 
 // WaitWorker waits for a previous supervisor before this worker polls Temporal.
 func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
@@ -56,7 +51,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 	wait, cancel := context.WithTimeout(ctx, workerWait)
 	defer cancel()
 
-	lock, err := host.New().WaitLock(wait, path, files.Exclusive)
+	lock, err := files.WaitLock(wait, path, files.Exclusive)
 	if err != nil {
 		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
 	}
@@ -64,7 +59,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 	return errors.Join(lock.Unlock())
 }
 
-// Lost reports whether an unmanaged workload's supervisor is gone, and then
+// Lost reports whether a workload's supervisor is gone, and then
 // deletes the boot files that a killed one leaves behind. It changes nothing else.
 // It returns [os.ErrNotExist] for an unknown ID.
 func (p Provider) Lost(workloadID string) (bool, error) {
@@ -82,14 +77,12 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	switch {
 	case errors.Is(recordErr, os.ErrNotExist) && time.Since(info.ModTime()) < recordGrace:
 		return false, os.ErrNotExist
-	case record.Managed:
-		return false, errManaged
 	case recordErr == nil && record.Spec.Labels[idLabel] != workloadID:
 		return false, os.ErrNotExist
 	}
 
 	// A shared lock, so that two readers never see each other as a supervisor.
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -126,14 +119,14 @@ func discardBoot(dir string) error {
 	)
 }
 
-// Adopt returns the guest of a running unmanaged workload. It never boots one.
+// Adopt returns the guest of a running workload. It never boots one.
 // The folder stays if the supervisor ends without a kill from this handle.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (p Provider) Adopt(workloadID string) (port.Guest, error) {
+func (p Provider) Adopt(workloadID string) (app.Guest, error) {
 	dir := p.Folder(workloadID)
 
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if !errors.Is(err, files.ErrLocked) {
 		if err == nil {
 			err = lock.Unlock()
@@ -143,8 +136,8 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	}
 
 	record, recordErr := readBoot(dir)
-	if recordErr != nil || record.Managed ||
-		len(record.Key) != control.KeySize || record.Spec.Labels[idLabel] != workloadID {
+	if recordErr != nil || len(record.Key) != control.KeySize ||
+		record.Spec.Labels[idLabel] != workloadID {
 		return nil, errors.Join(workload.ErrStopped, recordErr)
 	}
 
@@ -195,8 +188,8 @@ func (p Provider) Booting(workloadID string) bool {
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
 func (handle *guest) watch(dir string, log *os.File) {
-	lock, err := host.New().
-		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+	path := filepath.Join(dir, ownerLock)
+	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 
 	handle.failure = endReason(log)
 	_ = log.Close()
@@ -212,7 +205,7 @@ func (handle *guest) watch(dir string, log *os.File) {
 	close(handle.done)
 }
 
-// DiscardLost removes the folder and the disks of a lost unmanaged workload. It
+// DiscardLost removes the folder and the disks of a lost workload. It
 // refuses while a supervisor holds the lock, and holds the lock as it removes.
 func (p Provider) DiscardLost(workloadID string) error {
 	lost, err := p.Lost(workloadID)
@@ -233,7 +226,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errors.Join(err)
 	}
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	for range lockAttempts {
 		if !errors.Is(err, files.ErrLocked) {
 			break
@@ -241,7 +234,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 		time.Sleep(retryDelay)
 
-		lock, err = host.New().TryLock(path, files.Exclusive)
+		lock, err = files.TryLock(path, files.Exclusive)
 	}
 
 	if errors.Is(err, files.ErrLocked) {
@@ -253,11 +246,6 @@ func (p Provider) DiscardLost(workloadID string) error {
 	}
 
 	defer func() { _ = lock.Unlock() }()
-
-	_, err = os.Lstat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
-		return errManaged
-	}
 
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }
@@ -320,7 +308,7 @@ func (p Provider) workerLock(name string) string { return filepath.Join(p.State,
 
 // startSupervisor keeps the named worker's slot locked across a worker crash.
 // The supervisor inherits the slot after the owner lock and attachment pipe.
-func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID string) error {
+func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID string) error {
 	lock.ShareWith(cmd)
 
 	if p.client != nil {
@@ -328,7 +316,7 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID str
 	}
 
 	if p.client != nil && p.client.Worker != "" {
-		slot, err := host.New().TryLock(p.workerLock(p.client.Worker), files.Exclusive)
+		slot, err := files.TryLock(p.workerLock(p.client.Worker), files.Exclusive)
 		if err != nil {
 			return fmt.Errorf("reserve worker slot: %w", err)
 		}

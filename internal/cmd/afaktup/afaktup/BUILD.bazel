@@ -29,6 +29,7 @@ go_test(
     srcs = [
         "afaktup_test.go",
         "releases_test.go",
+        "slow_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [

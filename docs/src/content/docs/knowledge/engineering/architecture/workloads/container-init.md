@@ -323,7 +323,7 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 A workload has one container. `afakt-guest-init`, process 1 of the guest, starts it and each command beside it, with the Go client for containerd. It sends the signals itself. [The path of a command](command-path.md) describes it.
 
 - **Process 1 in the container** is the container's own command already, or the launcher as its parent when `container.create` sets `tty`. In a workload without one, `catatonit` holds the container open.
-- **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
+- **The virtual machine stops** after the main command ends. `exec` and `shell` then refuse the workload.
 - **A command** starts through the launcher (as user 1000, without capabilities). Its working folder is the main process's, unless the request specifies one. When it ends, its children in the container stay.
 - **Output** goes to a log for each command in the guest's `/run`, with up to 16 MiB that nobody has read yet. It goes away with the command.
 - **Up to 64 commands can run at once,** beside the main process. One more fails with `too_many_tasks`.

@@ -151,7 +151,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload | Worker, before anything else |
+| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Lease generation file | The current lease generation | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -349,7 +349,7 @@ The folder is in the user's own data:
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
+**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
 
 **Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 
@@ -374,7 +374,7 @@ The first iteration is `--local` on macOS and Linux. [How local workloads work](
 - **A connection that breaks** ends the workload: the supervisor then stops the virtual machine, and the guest can't connect again. Silence alone doesn't break it. Commands wait then, and [a fault page](../../faults/guest-stops-answering.md) says what to do.
 - **The time limits differ from the design.** The guest has 60 seconds to sign in after the boot, and then 20 seconds for its clock and its container. A save can take 10 seconds, and the guest then has 1 second to power off.
 - **The output of a command only goes to its client.** Without a client, the guest discards it.
-- **The virtual machine and its supervisor run on** after the workload's command has ended. The record of the end is only the exit status, in the file `exited`. There's no `start`.
+- **The workload's command ends the boot.** The supervisor writes the exit status to `exited`. It sends any remaining output and the status to the attached client before asking the guest to save its disks and stopping the virtual machine. There's no `start`.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **Linux, macOS, and Windows each have a driver.** The Linux and macOS drivers run local workloads. The pages for [Linux](linux-vmm.md#in-the-first-iteration) and [Windows](windows-vmm.md#in-the-first-iteration) say what theirs can do.
 - **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.

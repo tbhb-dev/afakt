@@ -4,7 +4,9 @@
 
 import json
 import os
+import re
 import shlex
+import shutil
 import sys
 from itertools import accumulate
 from typing import TYPE_CHECKING
@@ -51,7 +53,8 @@ def test_briefs(
         path = tmp_path / name
         path.parent.mkdir(exist_ok=True)
         path.write_text(contents, encoding="utf-8")
-    assert main([*ARGS, "--brief"]) == 0
+    for _ in range(2):
+        assert main([*ARGS, "--brief"]) == 0
     brief = (answers / "brief.md").read_text(encoding="utf-8")
     assert brief == "\n\n".join(["Instructions", *pages, "Task\n"])
     reduced = answers / "brief-noprops.md"
@@ -62,7 +65,21 @@ def test_briefs(
     assert str(brief_path) in capsys.readouterr().out
     (tmp_path / "code/index.md").write_text("# Code\n", encoding="utf-8")
     assert main([*ARGS, "--brief"]) == 2
-    assert "no Props section" in capsys.readouterr().err
+    message = "Agent use: The documentation has no Props section.\n"
+    assert capsys.readouterr().err == message
+
+
+def test_help(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("COLUMNS", "80")
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    out = capsys.readouterr().out
+    purpose = "Have agents do a task from documentation, and check their answers."
+    assert f"\n\n{purpose}\n\n" in out
+    assert re.search(r"^  --brief +write both briefs$", out, re.MULTILINE)
+    assert re.search(r"^  --check +check saved answers$", out, re.MULTILINE)
 
 
 def test_no_answers(answers: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -79,19 +96,21 @@ assert not any(key.startswith("AFAKT_PYTHON_") or key in {
     "PYTHONPATH", "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE",
     "PYTHONSAFEPATH", "UV_PYTHON", "UV_PYTHON_DOWNLOADS",
 } for key in os.environ)
-assert os.environ["PATH"] == str(Path(__file__).parent)
+assert os.environ["PATH"] == f"{Path(__file__).parent}:one:two"
 assert sys.argv[1:3] == ["test", "--keep_going"]
 prefix = "//design/tasks:widget_"
 checks = ("types", "imports", "raw_values", "use")
 answers = {p.parent.name: p.read_text() for p in Path("answers/widget").glob("*/*.tsx")}
-assert sys.argv[4:] == [
+assert sys.argv[4:] and sys.argv[4:] == [
     prefix + name + "_" + check + "_test"
     for name in sorted(answers) for check in checks
 ]
 case = os.environ.get("TEST_BAZEL_CASE")
 if case == "build":
     sys.exit("analysis failed")
-with Path(sys.argv[3].removeprefix("--build_event_json_file=")).open("w") as stream:
+events = Path(sys.argv[3].removeprefix("--build_event_json_file="))
+assert events.name == "events.jsonl"
+with events.open("w") as stream:
     stream.write('{}\n')
     for label in sys.argv[4:]:
         if case == "incomplete":
@@ -99,12 +118,13 @@ with Path(sys.argv[3].removeprefix("--build_event_json_file=")).open("w") as str
         name, check = label.removeprefix(prefix).removesuffix("_test").split("_", 1)
         words = dict(word.split("=") for word in answers[name].split())
         status = words.get(check, "PASSED")
-        Path("test.log").write_text("TS2322: fixture diagnostic\n")
+        Path("test.log").write_bytes(b"TS2322: fixture \xff\n")
         log = Path.cwd() / ("unavailable.log" if "lost" in words else "test.log")
-        event = {"id": {"testSummary": {"label": label}}, "testSummary": {
-            "overallStatus": status,
-            "failed": [{"uri": log.as_uri()}] if status != "PASSED" else [],
-        }}
+        # Bazel leaves out a field without a value.
+        summary = {} if case == "unknown" else {"overallStatus": status}
+        if status != "PASSED":
+            summary["failed"] = [{"uri": log.as_uri()}]
+        event = {"id": {"testSummary": {"label": label}}, "testSummary": summary}
         stream.write(json.dumps(event) + '\n')
 sys.exit(3)
 """
@@ -130,7 +150,9 @@ def until(event):
         time.sleep(0.02)
 
 assert os.getsid(0) == os.getpid(), "a terminal's Ctrl-C would reach this"
-_, verb, *args = sys.argv[1:]
+assert Path.cwd() == Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
+agent, verb, *args = sys.argv[1:]
+assert agent == "agent"
 name = args[-2] if verb == "launch" else args[-1]
 folder = name.removeprefix("agent-use-widget-").rsplit("-", 1)[0]
 case = json.loads(os.environ["TEST_CASE"]).get(folder, {})
@@ -149,6 +171,7 @@ if verb == "wait":
     print("exit_code=0 host=secret-host")
     sys.exit(case.get("fail", 0))
 if verb == "log":
+    sys.stdout.reconfigure(errors="surrogateescape")
     good = "" if "noprops" not in folder else "types=FAILED"
     print(case.get("reply", "```tsx\n" + case.get("code", good) + "\n```"))
 sys.exit(case.get(verb, 0))
@@ -165,6 +188,10 @@ def fake_program(folder: Path, name: str, source: str) -> None:
 
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="The fakes need POSIX.")
+NO_VERDICT = (
+    "Agent use: Bazel did not report a verdict for "
+    "//design/tasks:widget_example-1_types_test.\n"
+)
 
 
 @posix
@@ -176,8 +203,9 @@ posix = pytest.mark.skipif(sys.platform == "win32", reason="The fakes need POSIX
         ({"example-1": "imports=FAILED raw_values=FLAKY use=TIMEOUT"}, 3, "FLAKY"),
         ({"example-1": "types=FAILED lost=1"}, 1, "example-1 | full | fail | types"),
         ({"example-noprops-1": ""}, 1, "the task doesn't need the props"),
-        ({"build": ""}, 2, "analysis failed"),
-        ({"incomplete": ""}, 2, "did not report a verdict"),
+        ({"build": ""}, 2, "Agent use: Bazel exited 1.\nanalysis failed\n"),
+        ({"incomplete": ""}, 2, NO_VERDICT),
+        ({"unknown": ""}, 2, NO_VERDICT),
         # tbhb-dev/afakt#1765: a timeout isn't the failure that the control needs.
         ({"example-noprops-1": "use=TIMEOUT"}, 3, "inconclusive | use (TIMEOUT)"),
         ({"example-1": "types=FAILED", "example-noprops-1": "use=FLAKY"}, 1, "FLAKY"),
@@ -208,17 +236,18 @@ def test_saved_answers(
         "UV_PYTHON_DOWNLOADS",
     ):
         monkeypatch.setenv(key, "launcher-value")
-    monkeypatch.setenv("PATH", f"shims:python-bin:{tmp_path}")
+    monkeypatch.setenv("PATH", f"shims:python-bin:{tmp_path}:one:two")
     if "incomplete" in contents:
         monkeypatch.delenv("AFAKT_PYTHON_BIN")
-        monkeypatch.setenv("PATH", str(tmp_path))
+        monkeypatch.setenv("PATH", f"{tmp_path}:one:two")
     monkeypatch.setenv("TEST_BAZEL_CASE", next(iter(contents), ""))
 
     assert main([*ARGS, "--check"]) == code
     captured = capsys.readouterr()
-    assert expected in captured.out + captured.err
     if code == 2:
+        assert captured.err == expected
         return
+    assert expected in captured.out
     for run in json.loads((answers / "result.json").read_bytes())["runs"]:
         words = dict(word.split("=") for word in (good | contents)[run["name"]].split())
         assert run["checks"] == {check: words.get(check, "PASSED") for check in CHECKS}
@@ -239,7 +268,7 @@ def trial(
         (tmp_path / name).write_text("## Props\n", encoding="utf-8")
     fake_program(tmp_path, "bazelisk", FAKE_BAZEL)
     fake_program(tmp_path, "tbhbdev", FAKE_TBHBDEV)
-    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("PATH", f"{tmp_path}:one:two")
     monkeypatch.setenv("TEST_PID", str(os.getpid()))
     monkeypatch.setenv("PYTHONPATH", "launcher-value")
     (answers / "stale").mkdir(parents=True)
@@ -264,6 +293,37 @@ def trial(
     return run
 
 
+@posix
+@pytest.mark.usefixtures("trial")
+def test_report(answers: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    shutil.rmtree(answers)
+    for name, contents in {
+        "a": "types=FAILED use=TIMEOUT",
+        "a-noprops": "imports=FAILED lost=1",
+    }.items():
+        (answers / name).mkdir(parents=True)
+        (answers / name / "answer.tsx").write_text(contents, encoding="utf-8")
+    assert main([*ARGS, "--check"]) == 3
+    lost = (answers.parents[1] / "unavailable.log").as_uri()
+    assert capsys.readouterr().out == (
+        "Answer | Pages | Result | Failed checks\n"
+        "a | full | inconclusive | types, use (TIMEOUT)\n"
+        "a-noprops | no props | expected failure | imports\n"
+        "\na / types\nTS2322: fixture \N{REPLACEMENT CHARACTER}\n"
+        "\na / use\nTS2322: fixture \N{REPLACEMENT CHARACTER}\n"
+        f"\na-noprops / imports\nTest log unavailable at {lost}\n"
+    )
+    passed = dict.fromkeys(CHECKS, "PASSED")
+    full = passed | {"types": "FAILED", "use": "TIMEOUT"}
+    runs = [
+        {"name": "a", "props": True, "passed": None, "checks": full, "reason": ""},
+        {"name": "a-noprops", "props": False, "passed": False}
+        | {"checks": passed | {"imports": "FAILED"}, "reason": ""},
+    ]
+    expected = json.dumps({"component": "widget", "runs": runs}, indent=2) + "\n"
+    assert (answers / "result.json").read_text(encoding="utf-8") == expected
+
+
 def cleaned(calls: list[list[str]]) -> set[str]:
     return {call[1] for call in calls if call[0] == "clean"}
 
@@ -280,7 +340,8 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
     launches = {call[1]: call[2:] for call in log if call[0] == "launch"}
     assert len(launches) == 8
     assert cleaned(log) == set(launches)
-    name = next(n for n in launches if "-coda-noprops-1-" in n)
+    pattern = re.compile("agent-use-widget-coda-noprops-1-[0-9a-f]{6}")
+    [name] = filter(pattern.fullmatch, launches)
     assert launches[name] == [
         *("--profile", "scratch", "--no-tools", "--harness", "codex"),
         *("--model", "coda-model", "--effort", "high", "--timeout", "600"),
@@ -289,7 +350,9 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
     ]
     running = accumulate({"launch": 1, "clean": -1}.get(call[0], 0) for call in log)
     assert max(running) <= 5
-    for agent in launches:
+    for agent, words in launches.items():
+        brief = "brief-noprops.md" if "noprops" in agent else "brief.md"
+        assert words[-1] == str(answers / brief)
         steps = [call for call in log if call[1] == agent and call[0] != "launched"]
         assert [call[0] for call in steps] == ["launch", "wait", "log", "clean"]
         assert steps[-1][2:] == ["--force", agent]
@@ -308,6 +371,7 @@ def test_launches_every_run(answers: Path, trial: Trial) -> None:
         ({"claudia-2": {"code": "use=FAILED"}}, 2, 0, "claudia | 2 of 3 | pass"),
         ({"claudia-2": {"code": "use=TIMEOUT"}}, 3, 3, "2 of 3 | inconclusive"),
         ({"claudia-2": {"reply": "none"}}, 3, 1, "fail | no single tsx block"),
+        ({"coda-2": {"reply": "\udc80\n```tsx\n```"}}, 3, 0, "coda | 3 of 3 | pass"),
         ({"claudia-2": {"reply": "```tsx\n```\n" * 2}}, 3, 1, "fail | no single tsx"),
     ],
 )
@@ -323,13 +387,16 @@ def test_model_verdicts(
 
 @posix
 def test_skipped_models(answers: Path, trial: Trial) -> None:
+    shutil.rmtree(answers.parent)
     code, out, _, log = trial(gemma="agy", big="claude")
     assert code == 1
+    assert "\n\nModel | Passed | Result\nclaudia | 3 of 3 | pass\n" in out
     assert "gemma | | not run: no tool-free launch for agy yet" in out
     assert "Not a full pass: 2 of 4 models didn't run." in out
     result = json.loads((answers / "result.json").read_text(encoding="utf-8"))
     reasons = {"gemma": "no tool-free launch for agy yet", "big": "stage 2"}
     assert result["skipped"] == reasons
+    assert len(result["runs"]) == 8
     assert len(cleaned(log)) == 8
     # A run without any tsx block leaves Bazel nothing to check.
     every = {call[1].rsplit("-", 1)[0][17:]: {"reply": "no"} for call in log}
@@ -344,6 +411,7 @@ def test_skipped_models(answers: Path, trial: Trial) -> None:
     [
         ({"coda-1": {"refuse": 3, "kill": 1}}, "coda-1: launch exited 3"),
         ({"coda-1": {"fail": 124}}, "coda-1: wait exited 124"),
+        ({"coda-1": {"log": 1}}, "coda-1: log exited 1"),
         ({"coda-1": {"interrupt": 1}}, "interrupted"),
     ],
 )

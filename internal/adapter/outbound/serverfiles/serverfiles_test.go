@@ -132,7 +132,7 @@ func TestWatchLogsLostFile(t *testing.T) {
 		requireOK(t, os.WriteFile(socket, nil, 0o600))
 		requireOK(t, os.WriteFile(model, nil, 0o600))
 		requireOK(t, files.Add(serverfiles.Database, database))
-		requireOK(t, files.Add(serverfiles.Socket, socket))
+		requireOK(t, files.Add("socket", socket))
 		requireOK(t, files.Add(serverfiles.ModelSocket, model))
 
 		synctest.Test(t, func(t *testing.T) {

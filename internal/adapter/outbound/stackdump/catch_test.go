@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 )
 
 func requireOK(t *testing.T, err error) {
@@ -63,7 +63,7 @@ func TestCatch(t *testing.T) {
 
 	logs, folder := new(lockedBuffer), t.TempDir()
 	stop := stackdump.Catch(
-		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), folder, signals.New().Quit,
+		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), folder, signals.Driver{}.Quit,
 	)
 
 	for round := 1; round <= 2; round++ {
@@ -84,6 +84,7 @@ func TestCatch(t *testing.T) {
 
 // awaitDump asks this process for a dump, waits until the log says that it's the nth, and
 // returns it. A file's time can't say that, because the system's clock for files is coarse.
+// It empties the file, so the next dump can't be this one.
 func awaitDump(
 	t *testing.T, self *os.Process, folder string, logs *lockedBuffer, nth int,
 ) string {
@@ -101,10 +102,11 @@ func awaitDump(
 		<-time.After(10 * time.Millisecond)
 	}
 
-	name := stackdump.Folder(folder).Newest(time.Time{})
+	name := filepath.Join(folder, stackdump.Folder(folder).Newest(time.Time{}))
 
-	dump, err := os.ReadFile(filepath.Join(folder, name)) // #nosec G304 -- The test's own.
+	dump, err := os.ReadFile(name) // #nosec G304 -- The test's own.
 	requireOK(t, err)
+	requireOK(t, os.Truncate(name, 0))
 
 	return string(dump)
 }
@@ -116,7 +118,7 @@ func checkNoFile(t *testing.T, self *os.Process, folder string) {
 	var logs bytes.Buffer
 
 	end := stackdump.Catch(
-		t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), folder, signals.New().Quit,
+		t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), folder, signals.Driver{}.Quit,
 	)
 	caught := make(chan os.Signal, 1)
 

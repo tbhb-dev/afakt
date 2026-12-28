@@ -28,9 +28,28 @@ const (
 	// An accepted shutdown has this long to report: the save, then power-off.
 	resultLimit   = supervisor.SaveLimit + stopLimit
 	processRecord = "process" // The supervisor's ID and start time.
-	fenceRecord   = "fence"   // The managed guest's current owner.
 	savedResult   = 's'
 )
+
+// stopAfterExit requests shutdown after a record attempt and after the
+// attached output has finished. over also ends the wait on a failed session.
+func stopAfterExit(tried, over, output <-chan struct{}, stop func()) {
+	select {
+	case <-tried:
+	case <-over:
+		return
+	}
+
+	if output != nil {
+		select {
+		case <-output:
+		case <-over:
+			return
+		}
+	}
+
+	stop()
+}
 
 var (
 	errRefused = errors.New("supervisor refused the request")
@@ -88,15 +107,6 @@ func (handle *guest) signal(ctx context.Context, stop func(*os.Process) error) e
 		return workload.ErrStopped
 	}
 
-	if handle.owner.Generation != 0 {
-		fence, _ := os.ReadFile(filepath.Join(handle.dir, fenceRecord))
-
-		owner, err := json.Marshal(handle.owner) // As writeFence wrote it.
-		if err != nil || !bytes.Equal(fence, owner) {
-			return workload.ErrStopped
-		}
-	}
-
 	// The handle names our own child exactly, even after its ID is reused.
 	if handle.child != nil {
 		_ = stop(handle.child) // It fails only once the child has ended.
@@ -124,19 +134,6 @@ func (handle *guest) signalRecorded(
 	target, err := os.FindProcess(pid)
 	if err == nil {
 		_ = stop(target)
-	}
-
-	return errors.Join(err)
-}
-
-func writeFence(path string, owner workload.Owner) error {
-	data, err := json.Marshal(owner)
-	if err == nil {
-		err = os.WriteFile(path+".new", data, privateFile)
-	}
-
-	if err == nil {
-		err = os.Rename(path+".new", path)
 	}
 
 	return errors.Join(err)
@@ -171,8 +168,6 @@ func (handle *guest) Shutdown(ctx context.Context) error {
 // Kill forces the guest to stop, even while a shutdown is running, and deletes
 // its folder. It returns [workload.ErrFilesLeft] if the folder is still there.
 func (handle *guest) Kill(ctx context.Context) error {
-	ended := handle.exited(0)
-
 	handle.kills.Add(1)
 
 	err := handle.stop(ctx, 'K')
@@ -180,11 +175,6 @@ func (handle *guest) Kill(ctx context.Context) error {
 		handle.kills.Add(-1)
 
 		return err
-	}
-
-	// The disks of a managed guest that ended by itself may be the only copy.
-	if handle.owner.Generation != 0 && !ended {
-		return handle.filesLeft(os.RemoveAll(handle.dir))
 	}
 
 	return handle.filesLeft(handle.left)

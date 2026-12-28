@@ -2,12 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Saves GitHub's few macOS runners for the merge queue.
+# Asks GitHub which jobs passed already, so that main doesn't repeat them, and
+# saves the few macOS runners for the merge queue.
 #
-# Usage: merge-queue.sh matrix
-#          Writes os=[...], the runners of CI's binary job, to GITHUB_OUTPUT. A
-#          push leaves macOS out when the merge queue passed its job on this
-#          commit.
+# Usage: merge-queue.sh rest
+#          Writes which jobs a push to main still has to run to GITHUB_OUTPUT.
+#          It leaves out a job that passed on this commit or an earlier one, in
+#          the queue or on main, when nothing since then changes it. A job has
+#          to pass once in 24 hours, because the choice of jobs can miss a file.
+#          os=[...] holds the runners of the binary job, and binary=false,
+#          kernel=false and agents=false leave out a whole job. An incomplete
+#          answer from GitHub, a failed comparison in Git, and a failed query
+#          leave nothing out.
 #        merge-queue.sh wait
 #          Returns once every merge group's macOS job has a runner, or after
 #          half an hour. A failed read doesn't hold anyone up.
@@ -29,14 +35,63 @@ jobs() {
   gh api "$api/runs/$1/jobs?per_page=100" --jq '.jobs[] | "\(.status) \(.conclusion) \(.name)"'
 }
 
-passed() {
-  local ids id list
-  ids=$(runs "head_sha=${GITHUB_SHA:?}") || return 1
-  for id in $ids; do
-    list=$(jobs "$id") || return 1
-    ! grep -Fxq "completed success $mac" <<<"$list" || return 0
+# history COMMIT...: what CI's jobs did on these commits. GitHub lists the oldest
+# runs of a commit first: the queue's, and then the push's. Its filter for a
+# job's name finds nothing, so this one is for GitHub Actions.
+history() {
+  local commit parts=
+  for commit; do parts+=" c$commit: object(oid: \"$commit\") { ...jobs }"; done
+  gh api graphql -f query="
+    { repository(owner: \"${GITHUB_REPOSITORY%/*}\", name: \"${GITHUB_REPOSITORY#*/}\") {$parts } }
+    fragment jobs on Commit { checkSuites(first: 100, filterBy: {appId: 15368}) {
+      pageInfo { hasNextPage } nodes {
+      workflowRun { event workflow { name } }
+      checkRuns(first: 50, filterBy: {checkType: LATEST, status: COMPLETED}) {
+        pageInfo { hasNextPage } nodes {
+        name conclusion completedAt detailsUrl } } } } }"
+}
+
+# last JOB: the commit where this job ran last, and the run, if it passed there
+# in the last 24 hours. A job that was left out itself didn't run. An answer that's
+# missing or cut off can hide a later failure, so no commit before it counts.
+last() {
+  jq -enr --arg job "$1" '
+    ([inputs.data.repository] | add) as $on
+    | first($ARGS.positional[] as $commit | $on["c" + $commit].checkSuites
+      | if all(.pageInfo, .nodes[].checkRuns.pageInfo; .hasNextPage == false) then .
+        else error("the answer for \($commit) is missing or cut off") end
+      | [.nodes[] | select(.workflowRun
+          | .workflow.name == "CI" and (.event == "push" or .event == "merge_group"))
+        | .checkRuns.nodes[] | select(.name == $job and .conclusion != "SKIPPED")]
+      | select(length > 0) | max_by(.completedAt) + {$commit})
+    | select(.conclusion == "SUCCESS" and (.completedAt | fromdate) > now - 86400)
+    | "\(.commit) \(.detailsUrl)"' "$work/history" --args "${commits[@]}"
+}
+
+# unchanged CHECK COMMIT: nothing since this commit can change what the check
+# tests. The workflows, this choice, the toolchains and the lock files change all.
+unchanged() {
+  local changed
+  [[ $2 != "$GITHUB_SHA" ]] || return 0
+  changed=$(git -c core.quotePath=false diff --no-renames --name-only "$2" "$GITHUB_SHA") || return 1
+  ! grep -Eq '^(\.github|ci/run|ci/select)/|(^|/)(go\.(mod|sum)|mise\.toml|\.bazel(rc|version)|[^/]*MODULE\.bazel)$|(\.lock|lock\.(json|yaml))$' \
+    <<<"$changed" || return 1
+  : >"$work/chosen"
+  BASE_SHA=$2 GITHUB_EVENT_NAME=merge_group GITHUB_OUTPUT=$work/chosen \
+    bash ci/select/choose-jobs.sh "$1" >"$work/log" || return 1
+  grep -Fxq "$1=false" "$work/chosen"
+}
+
+# spare CHECK JOB...: main can leave these jobs out, and the log says why.
+spare() {
+  local check=$1 job at said=
+  shift
+  for job; do
+    at=$(last "$job") || return 1
+    unchanged "$check" "${at% *}" || return 1
+    said+="main leaves out \"$job\": it passed on ${at% *}, and nothing since then changes it: ${at#* }"$'\n'
   done
-  return 1
+  printf '%s' "$said"
 }
 
 # A run wants a runner until its macOS job starts, unless its matrix left macOS
@@ -72,12 +127,30 @@ due() {
 }
 
 case ${1:-} in
-matrix)
-  os='"ubuntu-26.04","macos-latest","windows-latest"'
-  if [[ ${GITHUB_EVENT_NAME:?} == push ]] && passed; then
-    os='"ubuntu-26.04","windows-latest"'
-  fi
-  echo "os=[$os]" | tee -a "${GITHUB_OUTPUT:?}"
+rest)
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  # The branches that main merged don't count, because CI tested them together
+  # with an older main. GitHub refuses to read many of them at once. When one
+  # read fails, the newer commits still count.
+  commits=$(git log --first-parent -n 100 --format=%H "$GITHUB_SHA")
+  mapfile -t commits <<<"$commits"
+  : >"$work/history"
+  for ((i = 0; i < ${#commits[@]}; i += 10)); do
+    history "${commits[@]:i:10}" >"$work/answer" || break
+    cat "$work/answer" >>"$work/history"
+  done
+  os=
+  for runner in ubuntu-26.04 macos-latest windows-latest; do
+    spare binary "afakt ($runner)" || os+=",\"$runner\""
+  done
+  {
+    echo "os=[${os#,}]"
+    [[ -n $os ]] || echo binary=false
+  } | tee -a "${GITHUB_OUTPUT:?}"
+  ! spare kernel 'Boot the kernel on both hypervisors' || echo kernel=false | tee -a "$GITHUB_OUTPUT"
+  ! spare agents "Test the agents' image (ubuntu-26.04)" "Test the agents' image (ubuntu-26.04-arm)" ||
+    echo agents=false | tee -a "$GITHUB_OUTPUT"
   ;;
 wait)
   deadline=$((SECONDS + ${WAIT_SECONDS:-1800}))
@@ -95,7 +168,7 @@ due)
   echo "due=$answer" | tee -a "${GITHUB_OUTPUT:?}"
   ;;
 *)
-  echo 'usage: merge-queue.sh matrix|wait|due' >&2
+  echo 'usage: merge-queue.sh rest|wait|due' >&2
   exit 2
   ;;
 esac

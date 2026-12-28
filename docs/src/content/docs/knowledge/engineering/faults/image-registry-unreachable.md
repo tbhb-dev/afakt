@@ -1,9 +1,9 @@
 ---
 type: Fault
 title: The image registry doesn't answer
-description: A new workload can't get its image, unless the image is on the Mac and the command names it by digest.
+description: A new workload can't get its image, unless the image is on the Mac and the command names it by digest. afakt's private image always needs the registry.
 x-afakt-id: 01maff46vafx3rfw6vpayme9wk
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
@@ -11,8 +11,8 @@ x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: retry
 x-afakt-fault-severity: 2
-x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestRegistryFails"
@@ -50,7 +50,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Retry | 2 | 2 | 4 | Read in code | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Retry | 2 | 3 | 6, critical | Read in code | Stand in |
 
 Each workload needs two images. The VM image belongs to the installed afakt, which knows its digest. The container image is afakt's own or the one from `--image`. For a container image with a tag, such as `latest`, `create` and `run` ask the registry for the current digest.
 
@@ -60,7 +60,7 @@ No new workload starts from an image with a tag, though that image may already b
 
 ## Cause
 
-No network, or a registry outage. The probability is a guess, because nobody has counted.
+No network, or a registry outage. Probability is 3, a guess, because laptops are often offline.
 
 A registry can also answer that it no longer has the VM image of an older afakt. That stops new workloads too, but only on a Mac without a copy.
 
@@ -69,11 +69,11 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 - **The VM image** boots from the cache without the registry, once it's there.
 - **A container image by digest** does too, such as `--image debian@sha256:` with the rest of the digest.
 - **A container image by tag** always needs the registry.
-- **afakt's private image** always needs it too, even by digest, because each pull checks the signature again. The check also needs the public keys of `sigstore`. afakt saves a copy of them, and uses it while it's valid. No command pulls this image yet.
+- **A pull of afakt's private image** always needs it too, even by digest, because the server checks the signature again each time. The check also needs the public keys of `sigstore`. The server saves a copy of them, and uses it while it's valid. `create` and `run` get the image through the server, so each start from it needs the server and the registry. A named worker reads only its computer's cache, and doesn't ask the registry for this image.
 
 ## Detection
 
-`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error has `the registry can't be reached`, and says that `afakt doesn't work offline yet`.
+`create` fails with the error `image-registry-unreachable`. The message has the registry and the reason. `run` returns 125. If afakt resolved the image before, the error has `the registry can't be reached`, and says that `afakt doesn't work offline yet`. When an agent launch on a worker fails this way, the worker's log has `agent workload didn't start` with this error.
 
 These count as this fault:
 
@@ -87,20 +87,22 @@ A registry that refuses the image, or doesn't have it, did answer. That's an err
 
 For a missing VM image, the error is `the registry no longer has the VM image that this afakt boots`, with its name and `install a newer afakt`.
 
-For the private image, the error is `image-pull-failed` with a reason in afakt's own words, such as `the registry or the download failed` or `Sigstore's trusted root can't be loaded`.
+For a pull of the private image, the server's answer has the code `image-pull-failed`, and `create` and `run` show it. Only the server's log has the reason, such as `image-pull-failed: the registry or the download failed`, `image-pull-failed: Sigstore's trusted root can't be loaded`, or, for a registry that doesn't answer in time, `image-pull-failed: the transfer was interrupted or damaged`.
 
 ## Handling
 
 ### What afakt does
 
-`create` and `run` make at most three tries, with a short wait between them. If a registry accepts connections but doesn't send any data, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. A worker's create fails after the same tries, and doesn't start another attempt.
+`create` and `run` make at most three tries, with a short wait between them. If a registry takes requests but doesn't answer them, that takes about 90 seconds. Then the command fails. For a container image by tag, it doesn't use the saved image. An agent launch on a worker fails after the same tries, as `failed` with `workload-not-started`, and the worker doesn't start it again.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
 ### What to do
 
-Wait for the network, then run the command again. If the VM image is missing, install a newer afakt.
+Wait for the network, then run the command again. For a certificate that isn't trusted, look for a proxy or a filter that replaces it. A missing VM image needs a newer afakt. Submit a failed agent launch again once the network is back.
+
+If both images are on the Mac, you don't have to wait, except for afakt's private image: use `--image NAME@sha256:...` with the digest that the error names if afakt resolved the tag before. Without `--image`, the name is `ghcr.io/tbhb-dev/afakt-base-alpine`.
 
 ### Not built yet
 
-Nobody has decided whether `create` should use the saved image when the registry is away.
+The plan is that `create` also works without the registry if the images are on the Mac, even with a tag. With the option [`--offline`](../architecture/workloads/vm-images.md#on-a-persons-machine), it won't use the network at all.

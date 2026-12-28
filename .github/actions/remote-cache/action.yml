@@ -2,9 +2,9 @@
 # Copyright Tony Burns
 
 ---
-# Gives the job's Bazel its caches. Every workflow in this repository uses this
-# action, so the setup lives in one place. The caller checks out first: a local
-# action is only reachable by path after checkout.
+# Gives the job's Bazel its caches. Every workflow with a cache uses this action,
+# so the setup lives in one place. The caller checks out first: a local action is
+# only reachable by path after checkout.
 #
 # GitHub keeps a disk cache, but not for Arm Linux. The remote cache runs in our
 # private network, so a Linux job joins that network first. Without an address
@@ -15,6 +15,10 @@
 # push to main or in a merge queue run, the PR token on a pull request, and no
 # remote cache for anything else. A credential helper reads the token from a
 # mode-600 file, so it never appears in a flag or the build's logs.
+#
+# If a result in a cache could be wrong, delete GitHub's entries that start with
+# `bazel-disk-`, too. Main saves each new entry from the last one, so a wrong result
+# would stay in them.
 name: Use Bazel's caches
 description: Configure Bazel's disk cache and its remote cache.
 
@@ -51,13 +55,14 @@ runs:
     # GitHub keeps one disk cache for each platform, and only a run on main saves
     # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
     # Windows. The job `choose` doesn't read it, because it only queries and would
-    # unpack it for nothing. The job `files` needs few results, but unpacking is
-    # still faster than loading them remotely.
+    # unpack it for nothing. The job `vet` builds for other systems, whose results it
+    # doesn't have. The job `files` needs few results, but unpacking is still faster
+    # than loading them remotely.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
         (runner.os != 'Linux' || runner.arch == 'X64') && runner.environment == 'github-hosted' &&
-        github.job != 'choose' &&
+        github.job != 'choose' && github.job != 'vet' &&
         (github.event_name == 'pull_request' || github.event_name == 'merge_group' ||
         github.workflow == 'CI' || github.workflow == 'Mac cache' || github.workflow == 'Release')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -211,13 +216,13 @@ runs:
           echo
           echo "common --remote_cache=${CACHE_URL}"
           echo "common --credential_helper=${host}=${dir}/credential-helper"
-          # If the cache goes away during a build, don't wait long for it.
-          echo "common --remote_timeout=15"
-          echo "common --remote_retries=1"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
             # A pull request only reads. Its results would help nobody but its
             # own next push, and each test waits until its result is sent.
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
+            # The smoke tests of the rules start their own Bazel, whose preset
+            # turns uploads on.
+            echo "common:ci --noremote_upload_local_results"
           else
             # Undo the repository's .bazelrc, which turns uploads off for
             # --config=ci.

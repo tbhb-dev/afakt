@@ -282,11 +282,11 @@ case_name="missing signing certificate"
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
-cat >ci/release/with-btf-tools.sh <<'STUB'
+cat >bin/bazel <<'STUB'
 #!/usr/bin/env bash
-[[ $* == "arm64 build //images/vm-base:arm64" ]]
+[[ $* == "build //images/vm-base:arm64" ]]
 STUB
-chmod +x ci/release/with-btf-tools.sh
+chmod +x bin/bazel
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null
@@ -387,9 +387,9 @@ grep -q 'Unexpected signed files' notice
 
 # The Hyper-V image is an amd64 target with a name of its own.
 export IMAGE=vm-base-hyperv-amd64
-cat >ci/release/with-btf-tools.sh <<'STUB'
+cat >bin/bazel <<'STUB'
 #!/usr/bin/env bash
-[[ $* == "amd64 build //images/vm-base:hyperv-amd64" ]]
+[[ $* == "build //images/vm-base:hyperv-amd64" ]]
 STUB
 mv packs/gpu.cpio.gz packs/kvm.cpio.gz
 sha256sum packs/* >SHA256SUMS

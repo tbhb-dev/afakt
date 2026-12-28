@@ -38,9 +38,9 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image. In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, a workload from `create` keeps running until you delete it, while `run --image` runs the image's own command. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. By default the container runs afakt's Alpine Linux image. The `--image` option selects another public image, or [afakt's private image](afakt-workload-create.1.md#afakts-private-image). In it, [`shell`](afakt-workload-shell.1.md) needs `/bin/sh`, and uses `awk` and `id` to find the login shell in `/etc/passwd`. `create --repo` needs `sh` and `git`. The main process is the command that you give `create` or `run`, behind the image's `ENTRYPOINT` if it has one. Without a command, a workload from `create` keeps running until you delete it, while `run --image` runs the image's own command. A workload from `create` runs on after the terminal that created it closes. The program that runs its virtual machine stops a command from `run` then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If that program ends before the main process does, the workload is `lost`. You can't run commands in it, and its files stay until you delete it. You can run more than one workload at a time.
 
-Workloads run on macOS and on Linux amd64. Every command requires `--local`, and `--llm-profile` is available on macOS with the [afakt server](afakt-server-start.1.md).
+Workloads run on macOS and on Linux amd64. Every command requires `--local`, and `--llm-profile` is available on macOS with the [afakt server](afakt-server-start.1.md). No worker takes part. A start from afakt's private image needs the server too, to download the image and to check who signed it. Other workloads don't use the server.
 
 Inside the container:
 
@@ -76,11 +76,11 @@ Model
 
   With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
 
-The workload enters the `exited` state when the main process ends. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it. Copy out the files that you need before then, because you can't read them afterwards. After a restart, the workload keeps its `exited` state and exit status.
+When the main process ends, the supervisor records its exit status. Then it asks the guest to save its disks, and stops the virtual machine even if the guest can't. In that case, [the last writes can be missing](../../../../knowledge/engineering/faults/last-save-fails.md). The files and the status stay until you delete the workload, unless you ran it with `--rm`. With a saved status, `list` and `view` still show the workload as `exited` after a restart. Without one, as on [a full disk](../../../../knowledge/engineering/faults/mac-disk-full.md), they show `lost`. `exec` and `shell` don't work on it anymore, and say that its main process has ended. Copy out the files that you need while the command still runs, because you can't read them afterwards.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
-The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, when the guest closes its connection, or when a command [still runs after its `run` has ended](afakt-workload-run.1.md#interrupts-and-disconnects). A guest that doesn't answer keeps running.
+The supervisor also stops when someone asks or when the virtual machine ends on its own. If the guest closes its connection, the supervisor stops the virtual machine. A silent guest can keep running. If a command [still runs after `run` ends](afakt-workload-run.1.md#interrupts-and-disconnects), the supervisor first tries to end the command with a signal.
 
 ## Commands
 

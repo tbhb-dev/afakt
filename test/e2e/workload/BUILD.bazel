@@ -6,6 +6,8 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
+# It runs on Linux only, and `manual` keeps it out of every other run. Without a
+# system here, the nogo tests for the others check it too.
 go_test(
     name = "workload_test",
     size = "medium",
@@ -22,14 +24,12 @@ go_test(
         "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
         "AFAKT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload)",
     },
-    exec_compatible_with = ["@platforms//cpu:x86_64"],
     rundir = ".",
     tags = [
         "local",
         "manual",
         "requires-network",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//internal/support/testkit",
         "//vendor/github.com/creack/pty",

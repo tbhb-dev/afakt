@@ -31,6 +31,13 @@ const hookFlag = "--hook"
 const lintTests = "--keep_going --skip_incompatible_explicit_targets " +
 	"//:fault_handling_test //:go_arch_lint_test //:format_test"
 
+// What only the full check runs.
+const (
+	slowTests = "//:golangci_lint_test " +
+		"//:vale_test //:rumdl_test //:markdown_wrap_test //:cspell_test\n"
+	exceptions = "@afakt_rules//lint:lint_baselines -- base HEAD\n"
+)
+
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
 type scenario struct {
@@ -112,8 +119,9 @@ func run(t *testing.T, test scenario) (string, error) {
 	return test.log.String(), err
 }
 
-//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
-func TestCheck(t *testing.T) {
+// workspace changes to a folder with a Go package and the coverage profile of its test.
+func workspace(t *testing.T) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 
 	for name, content := range map[string]string{
@@ -127,6 +135,11 @@ func TestCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
+func TestCheck(t *testing.T) {
+	workspace(t)
 
 	for name, test := range map[string]scenario{
 		"no Go files": {
@@ -135,7 +148,7 @@ func TestCheck(t *testing.T) {
 				"git merge-base origin/main HEAD", "size-part base HEAD", "bazelisk run //:gazelle.check",
 				"bazelisk test " + lintTests + "\n", `"base":"base","passed":true`,
 			},
-			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test"},
+			without: []string{"query", "--config=cover", coveragePart, "golangci", "kb_check_test", exceptions},
 		},
 		"wrong knowledge base": {
 			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
@@ -146,8 +159,8 @@ func TestCheck(t *testing.T) {
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p-since-base //:golangci_lint_test",
-				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p-since-base " + slowTests,
+				exceptions, "bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
@@ -155,6 +168,8 @@ func TestCheck(t *testing.T) {
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
+		"a wrong word":      {fail: "cspell", want: []string{"FAIL linters and formatting\n", "PASS BUILD files\n"}},
+		"a new exception":   {fail: "baselines", want: []string{"FAIL linter exceptions\n", "PASS BUILD files\n"}},
 		"unformatted Go": {
 			diff: goFile, args: []string{hookFlag}, fail: "golangci_fmt_tool",
 			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
@@ -201,7 +216,9 @@ func TestTestsQuery(t *testing.T) {
 		t.Errorf("the universe of the query is every target:\n%s", query)
 	}
 
+	// Without the anchors, Bazel also finds go_nogo_test, which builds every package.
 	for _, part := range []string{
+		"kind('^go_test rule$', //...)",
 		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
 		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
 	} {
