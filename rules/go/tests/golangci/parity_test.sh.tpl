@@ -2,20 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Passes when the aspect's reports, merged as golangci_lint_test merges
-# them, hold exactly the oracle's findings. Generated from parity_test.sh.tpl by golangci_lint_parity_test.
+# Passes when the reports of a golangci_lint_test hold exactly the oracle's
+# findings. Generated from parity_test.sh.tpl by golangci_lint_parity_test.
 
 set -euo pipefail
 
-manifest=@@MANIFEST@@
-merge=@@MERGE@@
+reports=(@@REPORTS@@)
 oracle=@@ORACLE@@
 strip=@@STRIP@@
 
-aspect_findings=$TEST_TMPDIR/aspect.txt
+lint_findings=$TEST_TMPDIR/lint.txt
 oracle_findings=$TEST_TMPDIR/oracle.txt
 
-"$merge" "$manifest" | sed "s|^$strip||" | LC_ALL=C sort -u >"$aspect_findings"
+sed "s|^$strip||" "${reports[@]}" | LC_ALL=C sort -u >"$lint_findings"
 LC_ALL=C sort -u "$oracle" >"$oracle_findings"
 
 count=$(grep -c "" "$oracle_findings" || true)
@@ -26,16 +25,16 @@ if [[ ! -s $oracle_findings ]]; then
   echo "golangci_lint_parity_test: FAIL: the oracle found nothing; the fixture must plant findings" >&2
   exit 1
 fi
-if grep -q '^golangci-lint did not complete' "$oracle_findings" "$aspect_findings"; then
+if grep -q '^golangci-lint did not complete' "$oracle_findings" "$lint_findings"; then
   echo "golangci_lint_parity_test: FAIL: a run did not complete" >&2
-  cat "$aspect_findings"
+  cat "$lint_findings"
   exit 1
 fi
 # Not diff(1): MSYS2 does not ship it.
-if [[ "$(<"$oracle_findings")" != "$(<"$aspect_findings")" ]]; then
-  echo "--- aspect findings ---"
-  cat "$aspect_findings"
-  echo "golangci_lint_parity_test: FAIL: the aspect's findings (+) differ from the oracle's (-)" >&2
+if [[ "$(<"$oracle_findings")" != "$(<"$lint_findings")" ]]; then
+  echo "--- findings ---"
+  cat "$lint_findings"
+  echo "golangci_lint_parity_test: FAIL: the test's findings (+) differ from the oracle's (-)" >&2
   exit 1
 fi
-echo "golangci_lint_parity_test: ok: the aspect reports the oracle's $count findings"
+echo "golangci_lint_parity_test: ok: the test reports the oracle's $count findings"
