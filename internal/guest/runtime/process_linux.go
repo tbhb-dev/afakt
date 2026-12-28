@@ -73,7 +73,7 @@ func (r *running) Write(input []byte) (int, error) {
 		return 0, errNoInput
 	}
 
-	return r.input.Write(input)
+	return r.input.Write(input) //nolint:wrapcheck // It says that the pipe is closed.
 }
 
 // CloseWrite never waits: what copies the input tells containerd of its end.
