@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -83,6 +85,43 @@ func TestCodexRenewalDue(t *testing.T) {
 				run.Fatalf("%s left: %d renewals, %v, log %q", left, calls, err, fix.output)
 			}
 		})
+	})
+}
+
+// Fifty requests at once with a sign-in that's due cause one renewal, also two weeks after
+// its access token ended, and all of them get the new token.
+func TestFiftyShareOneRenewal(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+
+		fix, creator := signedIn(t.Context(), t, secret.CodexLogin, -14*24*time.Hour,
+			func(context.Context) error {
+				calls.Add(1)
+				time.Sleep(30 * time.Second)
+
+				return nil
+			})
+
+		var group sync.WaitGroup
+
+		for range 50 {
+			group.Go(func() {
+				err := creator.Refresh(t.Context(), "due", 1)
+				grant, grantErr := fix.service.GrantForProfile(t.Context(), "due")
+
+				if err != nil || grantErr != nil || string(grant.Value()) != madeUp {
+					t.Errorf("Refresh() = %v, then a grant: %v", err, grantErr)
+				}
+			})
+		}
+
+		group.Wait()
+
+		if calls.Load() != 1 {
+			t.Errorf("%d renewals, want one", calls.Load())
+		}
 	})
 }
 

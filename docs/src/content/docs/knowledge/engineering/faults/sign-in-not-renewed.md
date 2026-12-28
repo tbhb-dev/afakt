@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/renewal_test.go#TestGatewayCodexRenewal"
     shows: stand-in
+  - test: "internal/app/secrets/renewal_test.go#TestFiftyShareOneRenewal"
+    shows: stand-in
   - test: "internal/app/secrets/renewal_test.go#TestRenewalLimit"
     shows: stand-in
   - test: "internal/app/secrets/renewal_test.go#TestRenewalWarning"
