@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
+# web/ has its targets by hand, because each check takes the whole package.
+# gazelle:exclude web
 
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
@@ -150,6 +152,7 @@ repo_layout_test(
         "rules",
         "test",
         "third_party",
+        "web",
     ],
 )
 

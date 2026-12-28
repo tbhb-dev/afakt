@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -161,11 +162,18 @@ func TestRefreshRefuses(t *testing.T) {
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
-	dir := t.TempDir()
-	target, err := filepath.Abs("testdata/codex.sh")
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "codex")
 
-	if err != nil || os.Symlink(target, filepath.Join(dir, "codex")) != nil {
-		t.Fatal("symlink fake codex")
+	script, err := os.ReadFile("testdata/codex.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	testkit.WriteProgram(t, target, script)
+
+	err = os.Symlink(target, filepath.Join(dir, "codex"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	vendor := codexlogin.Codex("")
