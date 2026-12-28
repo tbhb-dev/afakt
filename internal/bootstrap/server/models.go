@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/config"
-	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -105,7 +105,7 @@ func startModels(
 	go func() {
 		defer close(done)
 
-		err := supervisorlink.Serve(ctx, log, listener, sockets.New().SameUser,
+		err := supervisorlink.Serve(ctx, log, listener, sockets.SameUser,
 			countedGateway{gateway, requests})
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
@@ -133,7 +133,7 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 		return nil, err //nolint:wrapcheck // Has the path.
 	}
 
-	listener, err := sockets.New().Listen(ctx, path)
+	listener, err := sockets.Listen(ctx, path)
 
 	return listener, errors.Join(err)
 }

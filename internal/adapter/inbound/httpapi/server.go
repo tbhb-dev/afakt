@@ -17,9 +17,10 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/launch"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
-	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 const (
@@ -151,7 +152,7 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 		return listeners, nil
 	}
 
-	socket, err := sockets.New().Listen(ctx, s.Socket)
+	socket, err := sockets.Listen(ctx, s.Socket)
 	if err == nil {
 		listeners = append(listeners, socket)
 		err = s.Files.Add(socketCheck, s.Socket)
@@ -162,7 +163,7 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 			err = errors.Join(err, opened.Close())
 		}
 
-		return nil, fmt.Errorf("listen on %s: %w", s.Socket, err)
+		return nil, fmt.Errorf("listen on %s: %w", s.Socket, explain(err))
 	}
 
 	return listeners, nil
@@ -190,6 +191,18 @@ func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Liste
 	}
 
 	return web, nil
+}
+
+// explain adds what a socket that the server can't take means to the person who starts it.
+func explain(err error) error {
+	switch {
+	case errors.Is(err, sockets.ErrInUse):
+		return fmt.Errorf("%w: %w", ownership.ErrServerRunning, err)
+	case errors.Is(err, sockets.ErrKept):
+		return fmt.Errorf("%w: check that no server uses it, then delete it", err)
+	default:
+		return err
+	}
 }
 
 // prepareFolder makes afakt's own folder private when the socket is in it, and warns when

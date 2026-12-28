@@ -46,7 +46,7 @@ go_library(
         "//internal/config",
         "//internal/domain/secret",
         "//internal/driver/signals",
-        "//internal/driver/sockets/host",
+        "//internal/driver/sockets",
         "//internal/support/faults",
     ],
 )

@@ -20,7 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 const (
@@ -291,9 +291,7 @@ func callerUID(conn net.Conn) (int, error) {
 		unknown error
 	)
 
-	driver := host.New()
-
-	err = raw.Control(func(fd uintptr) { uid, unknown = driver.Peer(fd) })
+	err = raw.Control(func(fd uintptr) { uid, unknown = sockets.Peer(fd) })
 
 	return uid, errors.Join(err, unknown)
 }

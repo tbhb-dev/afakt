@@ -186,10 +186,6 @@ components:
   driver_service_host: {in: internal/driver/service/host}
   driver_process: {in: internal/driver/process}
   driver_sockets: {in: internal/driver/sockets}
-  driver_sockets_host: {in: internal/driver/sockets/host}
-  driver_linux_sockets: {in: internal/driver/linux/sockets}
-  driver_macos_sockets: {in: internal/driver/macos/sockets}
-  driver_windows_sockets: {in: internal/driver/windows/sockets}
   driver_signals: {in: internal/driver/signals}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_terminal: {in: internal/driver/terminal}
@@ -442,9 +438,9 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets_host, s_idbytes, s_wirecheck,
-                  domain_agentrun, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
-                  app_launch, app_secrets, api_server]
+    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
+                  domain_agentrun, domain_llmprofile, domain_ownership, domain_port, domain_secret, domain_typeid,
+                  domain_workload, app_launch, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
@@ -508,7 +504,7 @@ deps:
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, driver_sockets,
-                  driver_sockets_host, s_errs]
+                  s_errs]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_workload,
@@ -528,13 +524,7 @@ deps:
   driver_service: {mayDependOn: [driver_service]}
   driver_service_host: {mayDependOn: [driver_service, driver_macos_service]}
   driver_process: {mayDependOn: [driver_process], canUse: [xsys]}
-  driver_sockets: {mayDependOn: [driver_sockets]}
-  driver_sockets_host:
-    mayDependOn: [driver_sockets, driver_sockets_host, driver_linux_sockets, driver_macos_sockets,
-                  driver_windows_sockets]
-  driver_linux_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
-  driver_macos_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
-  driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
+  driver_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_signals: {mayDependOn: [domain_workload, driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
   driver_terminal: {mayDependOn: [driver_terminal], canUse: [charm_windows, xsys, rapid]}
@@ -570,7 +560,7 @@ deps:
     canUse: [rapid]
   out_llmupstreamtest: {mayDependOn: [out_llmupstream], canUse: [rapid]}  # Only tests use it.
   out_llmlink:
-    mayDependOn: [out_llmlink, domain_llm, driver_sockets, driver_sockets_host, drv_files, s_faults]
+    mayDependOn: [out_llmlink, domain_llm, driver_sockets, drv_files, s_faults]
     canUse: [rapid]  # Only tests can use rapid.
   out_serverprocess: {mayDependOn: [driver_process, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
@@ -756,7 +746,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults,
-                  out_serverfiles, out_records, driver_signals, driver_sockets_host]
+                  out_serverfiles, out_records, driver_signals, driver_sockets]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/sockets"
-	socketshost "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -63,7 +62,7 @@ type serverSocket struct {
 
 func newServerSocket(log *slog.Logger, path string) *serverSocket {
 	//nolint:exhaustruct_v5 // No dial has ended yet.
-	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: socketshost.New().Peer}
+	return &serverSocket{log: log, path: path, uid: os.Geteuid(), peerUID: sockets.Peer}
 }
 
 // dial opens a connection to the server, and logs why it can't. The guest can

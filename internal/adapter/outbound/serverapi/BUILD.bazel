@@ -25,7 +25,6 @@ go_library(
         "//internal/domain/ownership",
         "//internal/driver/files",
         "//internal/driver/sockets",
-        "//internal/driver/sockets/host",
         "//internal/support/errs",
         "//vendor/golang.org/x/mod/semver",
     ],

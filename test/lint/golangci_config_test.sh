@@ -76,6 +76,9 @@ client "internal/other/$vmimagetest"
 local_time internal/app/update/other.go
 local_time internal/other/local.go
 local_time internal/other/internal/app/update/update.go
+for name in a a_unix internal_a; do
+  file "internal/other/names/${name}_test.go" </dev/null
+done
 
 # Refused in one layer, whatever name the file gives the import.
 file internal/domain/workload/bans.go <<'GO'
@@ -130,6 +133,9 @@ imports internal/app/secrets/context.go context net/http
 file internal/cmd/af/af/af.go <<<$'import "os"\n\nvar _ = os.Args'
 file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remote"'
 client "$vmimagetest"
+for name in internal internal_unix a_internal a_internal_unix; do
+  file "internal/other/names/${name}_test.go" </dev/null
+done
 file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
 
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
@@ -139,10 +145,19 @@ no_local="usage of time.Local (gosmopolitan)"
 banned() {
   echo "internal/$1:$2: import '$4' is not allowed from list '$3'${5:+: $5} (depguard)"
 }
+# inside PATH...: prints testpackage's finding for a test in the package that it tests.
+inside() {
+  local path package
+  for path in "$@"; do
+    package=$(basename "${path%/*}")
+    echo "$path:1: package should be \`${package}_test\` instead of \`$package\` (testpackage)"
+  done
+}
 bans=domain/workload/bans.go port=domain/port/bans.go app=app/workload/bans.go
 beside="declare the interface that the use case needs beside it"
 no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
 {
+  inside internal/other/names/{a,a_unix,internal_a}_test.go internal/app/secrets/fake_test.go "$registryhttp/retry_test.go"
   banned $bans 4 'domain i/o' context
   banned $bans 5 domain crypto/rand
   banned $bans 6 domain database/sql
@@ -187,7 +202,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan,testpackage \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?

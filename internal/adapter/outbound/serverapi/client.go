@@ -22,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
-	socketshost "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -51,7 +50,7 @@ func New(version string, socket func() (string, error)) *Client {
 		version: version,
 		socket:  socket,
 		uid:     os.Geteuid(),
-		peerUID: socketshost.New().Peer,
+		peerUID: sockets.Peer,
 		open:    nil,
 	}
 	client.open = client.connect
