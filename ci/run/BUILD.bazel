@@ -7,6 +7,12 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
 
+# The Renovate test reads the command that the script runs.
+exports_files(
+    ["vendor.sh"],
+    visibility = ["//ci/renovate:__pkg__"],
+)
+
 pytest_test(
     name = "watchdog_test",
     srcs = [
@@ -145,6 +151,40 @@ sh_test(
         "//:all_files",
         "//:gazelle.check",
     ],
+)
+
+# Renovate regenerates vendor/. The test runs the same script on a copy of the repository and
+# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the test
+# again when one changes. It needs the network to download Go modules.
+sh_test(
+    name = "vendor_test",
+    size = "medium",
+    srcs = ["vendor.sh"],
+    args = [
+        "$(rootpath @rules_go//go)",
+        "$(rootpath @gazelle//cmd/gazelle)",
+    ],
+    data = [
+        "vendor-lib.sh",
+        "//:all_files",
+        "//:go.mod",
+        "//:go.sum",
+        "@gazelle//cmd/gazelle",
+        "@rules_go//go",
+        "@vendor_manifest//:manifest.txt",
+    ],
+    tags = [
+        "no-sandbox",
+        "requires-network",
+    ],
+)
+
+sh_test(
+    name = "vendor_lib_test",
+    size = "small",
+    srcs = ["vendor-lib_test.sh"],
+    data = ["vendor-lib.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # CI runs this after the job's own tests, with the same flags, so that bazel-testlogs still holds

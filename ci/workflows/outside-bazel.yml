@@ -22,7 +22,7 @@ cancel-closed.yml:
   Report cancellation of the older preview pull request run: Reports cancellation requested by the concurrency group.
   Report cancellation of the older preview push run: Reports cancellation requested by the concurrency group.
 ci.yml:
-  Turn on Go coverage: Prepares the machine.
+  Prepare the runner for Bazel: Prepares the machine.
   Record the memory for a crash report: Watches the runner and checks nothing.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
   Build and test affected targets: Runs bazel test on the selection without what the next two run.
@@ -30,9 +30,6 @@ ci.yml:
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
-  Choose the file checks: Chooses what the next steps check.
-  Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
-  Check vendored Go sources and BUILD files: "part 2 of #894"
   Choose the jobs: Chooses which jobs run.
   Leave out what the merge queue passed: Chooses which jobs run.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.

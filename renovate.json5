@@ -111,6 +111,16 @@
     },
     {
       customType: "regex",
+      description: "cosign in MODULE.bazel: version and checksum of each release file",
+      managerFilePatterns: ["/(^|/)MODULE\\.bazel$/"],
+      matchStrings: [
+        "sha256\\s*=\\s*\"(?<currentDigest>[0-9a-f]{64})\",\\s*url\\s*=\\s*\"https://github\\.com/sigstore/cosign/releases/download/(?<currentValue>v[0-9.]+)/cosign-linux-(?:amd64|arm64)\"",
+      ],
+      depNameTemplate: "sigstore/cosign",
+      datasourceTemplate: "github-release-attachments",
+    },
+    {
+      customType: "regex",
       description: "uv required-version, pinned exactly",
       managerFilePatterns: ["/(^|/)pyproject\\.toml$/"],
       matchStrings: ["required-version = \"==(?<currentValue>[^\"]+)\""],
@@ -225,6 +235,12 @@
       matchPackageNames: ["desktop/dugite-native"],
       matchDatasources: ["github-releases", "github-tags"],
       enabled: false,
+    },
+    {
+      description: "Both cosign files in one PR",
+      matchDepNames: ["sigstore/cosign"],
+      groupName: "sigstore/cosign",
+      rebaseWhen: "conflicted",
     },
     {
       description: "One PR per upstream across platforms",

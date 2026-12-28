@@ -72,7 +72,14 @@ func (f FS) WaitLock(ctx context.Context, path string, mode files.Mode) (files.L
 }
 
 // Unlock closes this process's handle. A child that ShareWith named keeps its own.
-func (l *lock) Unlock() error { return l.Close() }
+func (l *lock) Unlock() error {
+	err := l.Close()
+	if err != nil {
+		return fmt.Errorf("unlock: %w", err)
+	}
+
+	return nil
+}
 
 // ShareWith passes the lock to command, which then holds it for as long as it
 // runs. Call it before command starts.
