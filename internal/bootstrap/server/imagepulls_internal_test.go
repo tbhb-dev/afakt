@@ -17,11 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -38,11 +37,11 @@ func serveImagePulls(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() {
-		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, service,
-			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), pull,
-			temporalserver.AgentStarter{Client: nil})
-	}()
+	api := newAPI(cfg, serverfiles.New(nil))
+	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Pull = imagePullWithGrant(service, pull, cfg.Folders.Cache)
+
+	go func() { done <- api.Serve(ctx, log) }()
 
 	finish := sync.OnceFunc(func() { stop(); requireOK(t, <-done) })
 	t.Cleanup(finish)

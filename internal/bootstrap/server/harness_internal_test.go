@@ -10,17 +10,108 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 )
+
+const unixNetwork = "unix"
+
+// Capture the actual ephemeral ports without reserving and releasing a port.
+type listenerLog struct {
+	slog.Handler
+
+	addresses chan string
+}
+
+func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
+	// First, because a test that has the addresses can read the log.
+	err := l.Handler.Handle(ctx, record)
+
+	if record.Message == "listening" {
+		record.Attrs(func(attr slog.Attr) bool {
+			if attr.Key == "address" {
+				l.addresses <- attr.Value.String()
+			}
+
+			return true
+		})
+	}
+
+	return err //nolint:wrapcheck // slog ignores it, and no test looks at it.
+}
+
+func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
+}
+
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// socketFolder returns a private folder whose path is short enough for a socket.
+func socketFolder(t *testing.T) string {
+	t.Helper()
+
+	//nolint:usetesting // Bazel's own folder is too long for a socket.
+	folder, err := os.MkdirTemp("/tmp", "afakt")
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
+
+	return folder
+}
+
+func listenerConfig(host, socket string) config.Config {
+	var unset config.Config
+
+	return config.Config{
+		Addresses:            unset.Addresses,
+		Folders:              unset.Folders,
+		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
+		Version: "test",
+
+		Port: 0, Source: "test", WorkerName: "",
+		Server: config.Server{
+			API: host, Socket: socket,
+			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+		},
+	}
+}
+
+func TestRunRefusesWildcard(t *testing.T) {
+	t.Parallel()
+
+	addresses := make(chan string, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	err := Run(nil)(ctx, log, listenerConfig("0.0.0.0", ""))
+	if !errors.Is(err, config.ErrBind) {
+		t.Errorf("Run: %v, want ErrBind", err)
+	}
+
+	select {
+	case address := <-addresses:
+		t.Errorf("refused listener started on %s", address)
+	default:
+	}
+}
 
 // readRequest returns the next request on conn with all its bytes, or nothing at the end.
 func readRequest(conn io.Reader) string {

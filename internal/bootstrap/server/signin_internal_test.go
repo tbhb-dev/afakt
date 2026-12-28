@@ -171,7 +171,16 @@ func startSignIns(
 	for range 2 {
 		select {
 		case address := <-addresses:
-			if state != "" && address != cfg.Server.Socket {
+			if address == cfg.Server.Socket {
+				continue
+			}
+
+			// On another address, other computers could reach it.
+			if !strings.HasPrefix(address, cfg.Server.API+":") {
+				t.Errorf("the API listens on %s, want %s", address, cfg.Server.API)
+			}
+
+			if state != "" {
 				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
 			}
 		case err := <-done:
